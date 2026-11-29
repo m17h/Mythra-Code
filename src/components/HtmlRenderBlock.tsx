@@ -177,7 +177,8 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
   themeRef.current = theme;
   const environmentRef = useRef(environment);
   environmentRef.current = environment;
-  const [link, setLink] = useState<ViewLink | null>(null);
+  // The frame that asked: its link is only ever shown while that frame is.
+  const [link, setLink] = useState<(ViewLink & { frame: HTMLIFrameElement }) | null>(null);
   const label = useMemo(() => titleFromDocument(code) ?? "HTML view", [code]);
   const live = complete && Boolean(host);
   // Source and view are a choice only where a view can exist.
@@ -201,8 +202,10 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
   // The first theme travels in the URL fragment so the view never flashes
   // another scheme; later changes are posted. Changing it never reloads.
   const frameSource = useMemo(() => url ? `${url}#${encodeURIComponent(JSON.stringify(themeRef.current))}` : null, [url, reloads]);
-  // A replaced or reloaded frame's pending link is not its own.
+  // A replaced or reloaded frame's pending link is not its own, and a frame
+  // that left (source view, closed dialog) takes its link with it.
   useEffect(() => setLink(null), [frameSource]);
+  useEffect(() => { setLink((current) => current && !current.frame.isConnected ? null : current); });
 
   useEffect(() => {
     postToFrame(frameRef.current, { type: "theme", theme });
@@ -226,7 +229,7 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
         if (!target || !openExternalUrl || canOpenLink?.(target.url) === false) return;
         // The shown destination is frozen until it is opened or dismissed,
         // so a view can't swap it while the person is pressing Open.
-        setLink((current) => current ?? target);
+        setLink((current) => current?.frame.isConnected ? current : { ...target, frame });
       } else if (message.type === "escape" && frame === dialog) setExpanded(false);
     };
     window.addEventListener("message", onMessage);
