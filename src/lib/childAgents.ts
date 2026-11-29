@@ -44,6 +44,10 @@ export interface ChildAgentReadiness {
   lmStudioReady?: boolean;
   claudeReady: boolean;
   cursorReady: boolean;
+  /** OpenAI runs on an API key, so its sub-agents are billed per token. */
+  openAiApiKey?: boolean;
+  /** Claude runs on an Anthropic API key, so its sub-agents are billed per token. */
+  claudeApiKey?: boolean;
 }
 
 /** The delegation policy a root thread carries between atomic turn-boundary edits. */
@@ -468,14 +472,42 @@ export interface SubagentModelHint {
 }
 
 /**
+ * Whether sub-agents on this provider bill per token rather than through a
+ * subscription. The parent may use such a provider only when the user names
+ * it; OpenRouter also runs only the models the user chose.
+ */
+export function childAgentProviderPerToken(provider: Provider, readiness: ChildAgentReadiness): boolean {
+  return provider === "openrouter"
+    || provider === "openai" && readiness.openAiApiKey === true
+    || provider === "claude" && readiness.claudeApiKey === true;
+}
+
+/**
+ * Why an OpenRouter model may not run now, or null. Checked against the
+ * user's current list at every dispatch, not the list a crew captured, so a
+ * model removed in Settings stops costing money straight away.
+ */
+export function openRouterModelAllowedIssue(
+  provider: Provider,
+  model: string,
+  allowed: readonly string[] | undefined,
+): string | null {
+  if (provider !== "openrouter" || allowed?.includes(model)) return null;
+  return `${model ? `\`${model}\`` : "This model"} is no longer one of your OpenRouter models for sub-agents in Settings.`;
+}
+
+/**
  * The crew Mythra Code builds by itself: every signed-in provider, each with
  * enough worker slots to use the whole parallel budget. The parent chooses
  * the provider and model of each spawn, so nothing here is configured.
+ * `reserved` maps slot IDs unfinished children still hold to their provider;
+ * a generated ID never reuses one held on a different provider.
  */
 export function automaticChildAgentSettings(
   readiness: ChildAgentReadiness,
   maxConcurrent: unknown,
   hints: Partial<Record<Provider, SubagentModelHint>> = {},
+  reserved: ReadonlyMap<string, Provider> = new Map(),
 ): ChildAgentSettings {
   // OpenRouter bills per token, so it joins only with models the user chose.
   const ready = CHILD_AGENT_PROVIDERS.filter((provider) => provider !== "openrouter"
@@ -497,9 +529,14 @@ export function automaticChildAgentSettings(
     // LM Studio has no provider default; its first loaded model stands in.
     const defaultModel = suggested && !suggested.startsWith("-") ? suggested.slice(0, 128)
       : provider === "lmstudio" ? models[0] ?? "" : "";
+    const perToken = childAgentProviderPerToken(provider, readiness);
+    let next = 1;
     for (let slot = 1; slot <= perProvider; slot += 1) {
+      let id = `${provider}-${next++}`;
+      // An older editor let a destination change provider and keep its ID.
+      while (reserved.has(id) && reserved.get(id) !== provider) id = `${provider}-${next++}`;
       targets.push({
-        id: `${provider}-${slot}`,
+        id,
         provider,
         model: defaultModel,
         label: providerDisplayName(provider),
@@ -511,6 +548,7 @@ export function automaticChildAgentSettings(
         // The provider's suggestions ride on its first slot only; the rest
         // stay small in every saved thread policy.
         models: slot === 1 ? models : [],
+        ...(perToken ? { perToken: true as const } : {}),
       });
     }
   }
@@ -518,11 +556,28 @@ export function automaticChildAgentSettings(
 }
 
 /**
+ * Slot IDs that unfinished children of a root still hold, with each child's
+ * provider: working, awaiting review or awaiting sign-off.
+ */
+export function heldChildAgentSlotIds(
+  links: Record<string, ChildAgentLink>,
+  rootThreadId: string,
+): Map<string, Provider> {
+  if (!rootThreadId) return new Map();
+  return new Map(Object.values(links)
+    .filter((link) => link.rootThreadId === rootThreadId && link.childThreadId !== rootThreadId && !link.acceptedAt
+      && (link.signoff === "required" || !link.terminalStatus || link.activationPending === true))
+    .map((link) => [link.targetId, link.provider]));
+}
+
+/**
  * Slots from a thread's earlier crew that unfinished children still need: a
  * child keeps its own slot for follow-ups, so a recapture must not drop it
- * while that child is working, awaiting review or awaiting sign-off. Only
- * providers in the new crew keep slots; the slot becomes automatic, so the
- * child may continue on its own model. Slots already in `crew` are skipped.
+ * while that child is working, awaiting review or awaiting sign-off. The slot
+ * is kept even when its provider has signed out, so other providers keep
+ * working; it becomes automatic, so the child may continue on its own model,
+ * and it is held-only, so it never admits a new spawn. Slots already in
+ * `crew` are skipped.
  */
 export function heldChildAgentSlots(
   crew: ChildAgentTarget[],
@@ -530,16 +585,24 @@ export function heldChildAgentSlots(
   links: Record<string, ChildAgentLink>,
   rootThreadId: string,
 ): ChildAgentTarget[] {
-  if (!rootThreadId) return [];
   const ids = new Set(crew.map((target) => target.id));
-  const providers = new Set(crew.map((target) => target.provider));
-  const held = new Set(Object.values(links)
-    .filter((link) => link.rootThreadId === rootThreadId && link.childThreadId !== rootThreadId && !link.acceptedAt
-      && (link.signoff === "required" || !link.terminalStatus || link.activationPending === true))
-    .map((link) => link.targetId));
+  const held = heldChildAgentSlotIds(links, rootThreadId);
   return previous
-    .filter((target) => target.enabled && held.has(target.id) && !ids.has(target.id) && providers.has(target.provider))
-    .map((target) => ({ ...target, reasoningMode: "agent" as const, reasoningMaxEffort: "max" as const, models: [] }));
+    .filter((target) => target.enabled && held.has(target.id) && !ids.has(target.id))
+    .map((target) => ({ ...target, reasoningMode: "agent" as const, reasoningMaxEffort: "max" as const, models: [], heldOnly: true as const }));
+}
+
+/**
+ * What a crew comparison treats as policy. Suggested models on a provider
+ * that accepts any model are only presentation (favorites reorder them), so
+ * only whether there are any counts; OpenRouter's list is its allow-list and
+ * counts as a set.
+ */
+export function childAgentCrewPolicyKey(targets: ChildAgentTarget[]): string {
+  return JSON.stringify(targets.map((target) => !target.models ? target : {
+    ...target,
+    models: target.provider === "openrouter" ? [...target.models].sort() : target.models.length > 0,
+  }));
 }
 
 /** Explicit unsupported or malformed preferences cannot launch provider defaults. */
@@ -592,6 +655,8 @@ export function sanitizeChildAgentSettings(stored: unknown): ChildAgentSettings 
       reasoningMaxEffort: isReasoningEffort(entry.reasoningMaxEffort) ? entry.reasoningMaxEffort : "high",
       ...(entry.autoCompactTokens !== undefined ? { autoCompactTokens: storedAutoCompactTokens(entry.autoCompactTokens) } : {}),
       ...(Array.isArray(entry.models) ? { models: sanitizeModelHints(entry.models) } : {}),
+      ...(entry.perToken === true ? { perToken: true as const } : {}),
+      ...(entry.heldOnly === true ? { heldOnly: true as const } : {}),
     });
   }
   // The roster is the provider allow-list. A legacy cross-provider switch
@@ -883,6 +948,8 @@ export function childAgentSessionOptions(policy: ChildAgentPolicy, knownChildren
     reasoningMaxEffort: ReasoningEffort;
     autoCompactTokens?: number;
     models?: string[];
+    perToken?: true;
+    heldOnly?: true;
   }>;
 } {
   return {
@@ -901,6 +968,8 @@ export function childAgentSessionOptions(policy: ChildAgentPolicy, knownChildren
       reasoningMaxEffort: target.reasoningMaxEffort,
       ...(target.autoCompactTokens !== undefined ? { autoCompactTokens: target.autoCompactTokens } : {}),
       ...(target.models ? { models: [...target.models] } : {}),
+      ...(target.perToken ? { perToken: true as const } : {}),
+      ...(target.heldOnly ? { heldOnly: true as const } : {}),
     })),
   };
 }

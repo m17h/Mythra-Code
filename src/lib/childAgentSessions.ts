@@ -22,6 +22,8 @@ import {
   type ChildAgentPolicy,
   type ChildAgentReadiness,
   type SubagentModelHint,
+  childAgentCrewPolicyKey,
+  heldChildAgentSlotIds,
   heldChildAgentSlots,
 } from "./childAgents";
 import type { AppSettings, PermissionMode, Provider, SubagentModelGuidance } from "../types";
@@ -653,20 +655,28 @@ async function ensureChildAgentBridgeOnce(
   // never strands a child awaiting review or blocks new work behind it. An
   // empty crew (no provider ready) is a real recapture: it revokes spawning
   // like the off switch does, while the stored policy is kept for later.
-  const automaticCrew = automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints);
+  const crewRoot = stored?.rootThreadId || input.threadId || "";
+  // Generated slot IDs avoid ones unfinished children hold on other providers.
+  const automaticCrew = automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints,
+    heldChildAgentSlotIds(input.links, crewRoot));
   const automaticLimit = crewSafeConcurrency(input.settings.subagentMax);
   const recaptureAllowed = input.promoteStagedEdits === true && input.recaptureCrew !== false;
   const recapturedTargets = recaptureAllowed && stored?.targets.length ? [
     ...automaticCrew.targets,
-    ...heldChildAgentSlots(automaticCrew.targets, stored.targets, input.links, stored.rootThreadId || input.threadId || ""),
+    ...heldChildAgentSlots(automaticCrew.targets, stored.targets, input.links, crewRoot),
   ] : [];
+  // Reordered model suggestions alone must not rotate the bridge.
   const automaticRecapture = recaptureAllowed && stored?.targets.length
-    && (JSON.stringify(stored.targets) !== JSON.stringify(recapturedTargets) || stored.maxConcurrent !== automaticLimit)
+    && (childAgentCrewPolicyKey(stored.targets) !== childAgentCrewPolicyKey(recapturedTargets) || stored.maxConcurrent !== automaticLimit)
     ? { maxConcurrent: automaticLimit, targets: recapturedTargets, approvedAt: Date.now() }
     : undefined;
   const pending = automaticRecapture;
-  const readyTargets = pending ? readyChildAgentTargets({ enabled: true, targets: pending.targets }, input.readiness) : [];
-  const clearedRoster = Boolean(pending && !readyTargets.length);
+  // A held-only slot stays whatever its provider's readiness, so a provider
+  // signing out never strands its child or blocks the other providers. It
+  // admits no new spawn, so a crew of only held slots counts as empty.
+  const readyTargets = pending ? pending.targets.filter((target) => target.heldOnly
+    || readyChildAgentTargets({ enabled: true, targets: [target] }, input.readiness).length > 0) : [];
+  const clearedRoster = Boolean(pending && !readyTargets.some((target) => !target.heldOnly));
   const recapture = pending && readyTargets.length ? { ...pending, targets: readyTargets } : undefined;
   const frozenExisting = recapture ? {
     ...stored!,

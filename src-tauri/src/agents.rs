@@ -186,6 +186,14 @@ pub(super) struct ChildAgentTarget {
     /// legacy user-configured destination, whose model is fixed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Vec<String>>,
+    /// Billed per token (an API key or OpenRouter): the parent may use this
+    /// provider only when the user names it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub per_token: bool,
+    /// Kept only so an unfinished child from an earlier crew can continue;
+    /// it never admits a new spawn and is not offered to the parent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_only: bool,
 }
 
 impl ChildAgentTarget {
@@ -576,7 +584,7 @@ impl SessionRuntime {
     fn free_slots<'a>(&self, targets: &'a [ChildAgentTarget]) -> Vec<&'a str> {
         targets
             .iter()
-            .filter(|target| self.slot_holder(&target.id, None).is_none())
+            .filter(|target| !target.held_only && self.slot_holder(&target.id, None).is_none())
             .map(|target| target.id.as_str())
             .collect()
     }
@@ -1556,6 +1564,7 @@ pub(super) fn tokens_match(left: &str, right: &str) -> bool {
 /// One provider of an automatic crew, as the spawn tool presents it.
 struct OpenProvider<'a> {
     provider: &'a str,
+    per_token: bool,
     slots: usize,
     default_model: &'a str,
     models: Vec<&'a str>,
@@ -1565,13 +1574,14 @@ struct OpenProvider<'a> {
 /// Providers of an automatic crew in crew order, with their slot counts.
 fn open_providers(targets: &[ChildAgentTarget]) -> Vec<OpenProvider<'_>> {
     let mut providers: Vec<OpenProvider> = Vec::new();
-    for target in targets.iter().filter(|target| target.open_model()) {
+    for target in targets.iter().filter(|target| target.open_model() && !target.held_only) {
         if let Some(entry) = providers.iter_mut().find(|entry| entry.provider == target.provider) {
             entry.slots += 1;
             continue;
         }
         providers.push(OpenProvider {
             provider: &target.provider,
+            per_token: strict_models(&target.provider) || target.per_token,
             slots: 1,
             default_model: &target.model,
             models: target.models.iter().flatten().map(String::as_str).collect(),
@@ -1605,6 +1615,12 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
                 String::new()
             } else {
                 format!("; also available: {}", suggested.join(", "))
+            };
+            // An API key bills per token: never the parent's own pick.
+            let suggested = if entry.per_token && !strict_models(entry.provider) {
+                format!("; billed per token, so only when the user asks for `{}` or one of its models by name{suggested}", entry.provider)
+            } else {
+                suggested
             };
             format!(
                 "`{}`: {default}{suggested}; up to {} at a time",

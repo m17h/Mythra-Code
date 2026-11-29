@@ -1555,6 +1555,9 @@ export default function App() {
     lmStudioReady,
     claudeReady: Boolean(claudeStatus?.available && claudeStatus.loggedIn),
     cursorReady: cursorCanAttemptRequest(cursorStatus),
+    // API keys bill per token, so the parent uses them only when named.
+    openAiApiKey: account?.type === "apiKey",
+    claudeApiKey: claudeStatus?.billing === "apiKey",
   }), [account?.type, claudeStatus, cursorStatus, lmStudioReady, openRouterReady, runtimeStatus?.available]);
   const nativeReasoningEfforts = useMemo<Partial<Record<string, ReasoningEffort[]>>>(() => Object.fromEntries(runtimeModels.map((model) => [model.model || model.id, model.supportedReasoningEfforts.flatMap((option) => ["low", "medium", "high", "xhigh", "max", "ultra"].includes(option.reasoningEffort) ? [option.reasoningEffort as ReasoningEffort] : [])])), [runtimeModels]);
   const nativeUnavailableReason = nativeSubagentUnavailableReason(activeProvider, {
@@ -6758,6 +6761,7 @@ export default function App() {
     probeParentExecution,
     getParentFollowUpLimit,
     openRouterModels,
+    subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(settings.subagentOpenRouterModels),
     lmStudioModels,
     lmStudioBaseUrl: settings.lmStudioBaseUrl,
     readiness: childAgentReadiness,
