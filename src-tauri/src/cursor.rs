@@ -1965,11 +1965,23 @@ fn cursor_mode_for_permission(permission: &str) -> &'static str {
     if permission == "read-only" { "ask" } else { "agent" }
 }
 
+/// Whether an advertised list names `mode` under `key`. ACP select options
+/// may also come grouped (`[{ group, name, options: [...] }]`).
+fn cursor_offers_mode(entries: &[Value], key: &str, mode: &str) -> bool {
+    entries.iter().any(|entry| {
+        entry.get(key).and_then(Value::as_str) == Some(mode)
+            || entry
+                .get("options")
+                .and_then(Value::as_array)
+                .is_some_and(|group| cursor_offers_mode(group, key, mode))
+    })
+}
+
 /// The request that selects `mode`, using only what this session advertised:
 /// the "mode" config option first, then the legacy `modes` list.
 fn cursor_mode_request(setup: &Value, session_id: &str, mode: &str) -> Option<(&'static str, Value)> {
     let offers = |entries: Option<&Vec<Value>>, key: &str| {
-        entries.is_some_and(|entries| entries.iter().any(|entry| entry.get(key).and_then(Value::as_str) == Some(mode)))
+        entries.is_some_and(|entries| cursor_offers_mode(entries, key, mode))
     };
     if let Some(option) = setup.get("configOptions").and_then(Value::as_array).and_then(|options| {
         options.iter().find(|option| {
@@ -2200,9 +2212,14 @@ pub async fn cursor_turn_start(
                     eprintln!("Cursor did not switch to its {mode} mode: {error}");
                 }
             }
+            // Denying permission requests can't make a Cursor turn read-only:
+            // it edits inside the workspace without asking.
+            None if mode == "ask" => {
+                return Err("This Cursor Agent offers no Ask mode, so this Read-only turn was not started. Update Cursor Agent or choose another permission mode.".into());
+            }
             None => {
                 if !CURSOR_MODES_UNADVERTISED_LOGGED.swap(true, Ordering::Relaxed) {
-                    eprintln!("Cursor Agent advertised no session modes; Read-only relies on denying permission requests only.");
+                    eprintln!("Cursor Agent advertised no session modes; turns use its default mode.");
                 }
             }
         }
