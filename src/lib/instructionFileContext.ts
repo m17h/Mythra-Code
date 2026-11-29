@@ -68,9 +68,11 @@ function shownPath(path: string): string {
  * Callers pass the skill-resolved (normally empty) app layer as `prompt`, so
  * the files lead the prompt, ahead of learned preferences and Mythra Code's
  * own guidance. `projectPath` is the turn's execution folder (project root or
- * the thread's worktree), or null for a chat. In a thread worktree the
- * native reader takes a missing CLAUDE.local.md or AGENTS.override.md from
- * the project folder, since those are usually gitignored.
+ * the thread's worktree), or null for a chat. `savedProjectPath` is the
+ * saved project folder: when the turn runs elsewhere (a thread worktree),
+ * the native reader takes a missing CLAUDE.local.md or AGENTS.override.md
+ * from it, since those are usually gitignored. The instructions editor
+ * follows the same rule (worktreeProjectInstructionFileIO).
  *
  * A file that is too large, isn't text or can't be read is left out instead of blocking
  * every turn; `onSkipped` gets a short note for each file left out, which
@@ -82,6 +84,7 @@ export async function appendInstructionFileContext(
   provider: Provider,
   assertCurrent: (() => void) | undefined,
   onSkipped?: (warning: string) => void,
+  savedProjectPath?: string | null,
 ): Promise<string> {
   const root = projectPath || null;
   assertCurrent?.();
@@ -91,6 +94,7 @@ export async function appendInstructionFileContext(
       family: instructionFileFamily(provider),
       projectPath: root,
       includeProject: Boolean(root) && !providerReadsProjectInstructionFiles(provider),
+      savedProjectPath: root && savedProjectPath && savedProjectPath !== root ? savedProjectPath : null,
     });
   } catch (reason) {
     // Stop owns a preparation that was revoked during disk work, even when

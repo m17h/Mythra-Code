@@ -1866,6 +1866,7 @@ export function useChildAgents(context: ChildAgentContext): {
       result = await startChildAgentTurn(target, prompt, {
         policy,
         executionPath,
+        projectPath: logicalPath,
         additionalWorkspaceRoots: gitDir ? [gitDir] : [],
         projectId,
         reasoningEffort,
@@ -3112,6 +3113,7 @@ export function useChildAgents(context: ChildAgentContext): {
         policy,
         links: linksIncludingPending(contextRef.current.links),
         executionPath,
+        projectPath: logicalPath,
         additionalWorkspaceRoots: gitDir ? [gitDir] : [],
         projectId,
         serviceName: ctx.serviceNameFor(rootThreadId),

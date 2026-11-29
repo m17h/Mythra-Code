@@ -1401,7 +1401,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       // turn runs in. They take the place of the retired app prompt layer.
       resolvedSystemPrompt = await appendInstructionFileContext(
         resolvedSystemPrompt, activeProject ? executionPath : null, effectiveSettings.provider, assertCanStart,
-        (warning) => skippedInstructionFiles.push(warning),
+        (warning) => skippedInstructionFiles.push(warning), activeWorkspace.path,
       );
       const instructionsWithFiles = resolvedSystemPrompt;
       // Learned documents never enter authored skill resolution or saved

@@ -283,7 +283,7 @@ export function useScheduler(deps: SchedulerDeps): void {
         const skipped: string[] = [];
         const withFiles = await appendInstructionFileContext(
           resolved.systemPrompt, scheduled.projectId === null ? null : folder, run.provider, check,
-          (warning) => skipped.push(warning),
+          (warning) => skipped.push(warning), project.path,
         );
         skippedFiles = skipped;
         check();
