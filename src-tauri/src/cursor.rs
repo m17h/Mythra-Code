@@ -14,7 +14,7 @@ use std::{
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout},
@@ -1533,8 +1533,9 @@ async fn spawn_cursor_process_remote(app:&AppHandle,cwd:&Path,event_context:Opti
     let mut spawn=||command.spawn().map_err(|error|format!("Could not start Cursor Agent at `{}`: {error}",runtime.display_path()));
     let child=if let Some(remote)=remote{remote.verify_preparation_root(&cwd.to_string_lossy())?;remote.check_spawn(spawn)?}else if let Some(local)=local{local.spawn(spawn)?}else{spawn()?};
     let app = app.clone();
+    // Journaled at the base, so the stamped payload is the tagged one.
     let emit: CursorEmit = Arc::new(move |event: &str, payload: Value| {
-        let _ = app.emit(event, payload);
+        crate::provider_journal::emit_provider_event(&app, event, payload);
     });
     let emit = with_cursor_start_id(emit, start_request_id.map(str::to_owned));
     attach_cursor_process(

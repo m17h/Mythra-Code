@@ -59,6 +59,7 @@ mod tray;
 mod preference_learning;
 mod pricing_sources;
 mod process_launch;
+mod provider_journal;
 mod project_git;
 mod provider_auth;
 mod release_qa;
@@ -6689,7 +6690,9 @@ fn claude_effort(value: &str) -> &str {
 }
 
 async fn emit_claude_event(app: &AppHandle, thread_id: &str, turn_id: &str, message: Value) {
-    let _ = app.emit(
+    // Journaled and stamped with `journalEpoch` / `journalSeq` on the way out.
+    provider_journal::emit_provider_event(
+        app,
         "claude-event",
         json!({ "threadId": thread_id, "turnId": turn_id, "message": message }),
     );
@@ -7555,7 +7558,7 @@ async fn claude_turn_start(
         let mut provisional_result = false;
         let flush_deltas = |buffer: &mut ProviderDeltaBatch, app: &AppHandle| {
             if let Some(batch) = buffer.take() {
-                let _ = app.emit("claude-events", batch);
+                provider_journal::emit_provider_event(app, "claude-events", batch);
             }
         };
 
@@ -10669,6 +10672,7 @@ pub fn run() {
         .manage(RuntimeState::default())
         .manage(ClaudeState::default())
         .manage(CursorState::default())
+        .manage(provider_journal::ProviderJournal::default())
         .manage(ChildAgentState::default())
         .manage(RunDiscoveryState::default())
         .manage(preference_learning::PreferenceLearningState::default())
@@ -10759,6 +10763,8 @@ pub fn run() {
                     cursor_turn_settled,
                     cursor_turn_state,
                     cursor_permission_respond,
+                    provider_journal::provider_journal_read,
+                    provider_journal::provider_journal_position,
                     state_read,
                     state_read_raw,
                     persistence::state_read_snapshot,
