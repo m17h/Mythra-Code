@@ -1687,6 +1687,8 @@ export default function App() {
     if (sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews") {
       const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, effectiveSettings.subagentCrewId, effectiveSettings.subagentCrewEdit);
       const members = crew.targets.length;
+      const orphaned = crew.edited && Boolean(effectiveSettings.subagentCrewId) && !settings.childAgentPresets.some((preset) => preset.id === effectiveSettings.subagentCrewId);
+      if (orphaned) return `Unsaved crew · ${members} member${members === 1 ? "" : "s"}`;
       return crew.crew ? `${crew.crew.name}${crew.edited ? " (changed for this thread)" : ""} · ${members} member${members === 1 ? "" : "s"}` : "No crew saved";
     }
     return describeAutomaticCrew(childAgentReadiness, currentSubagentModelHints);
@@ -2578,6 +2580,10 @@ export default function App() {
       persistThreadSubagentChoice({ enabled: next.enabled });
       // Native authority does not write through to the retained Mythra crew.
       if (effectiveSettings.subagentEngine === "native") return;
+      // In "My crews" mode the policy carries the conversation's crew, not the
+      // automatic defaults: writing it back would overwrite the app or project
+      // limit and roster with the crew's. Crew edits have their own handlers.
+      if (sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews") return;
       // Preserve reusable roster/limit editing; the enable switch alone is
       // local authority. An enabled stored default is legacy state only.
       if (next.maxConcurrent === projectSettings.subagentMax && JSON.stringify(next.childAgents) === JSON.stringify(projectSettings.childAgents)) return;
@@ -2589,7 +2595,7 @@ export default function App() {
           : project));
       }
     },
-    [activeProject, canEditThreadSubagents, effectiveSettings.subagentEngine, persistSettings, persistThreadSubagentChoice, projectSettings, setProjects, settings.subagentsEnabled],
+    [activeProject, canEditThreadSubagents, effectiveSettings.subagentEngine, persistSettings, persistThreadSubagentChoice, projectSettings, setProjects, settings.subagentCrewMode, settings.subagentsEnabled],
   );
 
   /** Replace or clear one project's Run button command. */
@@ -2694,10 +2700,15 @@ export default function App() {
   // "My crews": the conversation's crew and its own changes. Picking a crew
   // or changing members applies from the next message, like the switch.
   const subagentCrewMode = sanitizeSubagentCrewMode(settings.subagentCrewMode);
-  const activeConversationCrew = useMemo(
-    () => conversationCrew(settings.childAgentPresets, settings.defaultCrewId, effectiveSettings.subagentCrewId, effectiveSettings.subagentCrewEdit),
-    [effectiveSettings.subagentCrewEdit, effectiveSettings.subagentCrewId, settings.childAgentPresets, settings.defaultCrewId],
-  );
+  const activeConversationCrew = useMemo(() => {
+    const resolved = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, effectiveSettings.subagentCrewId, effectiveSettings.subagentCrewEdit);
+    // A thread's own change to a crew that was since deleted still decides
+    // what it spawns. Show it as an unsaved crew, never as a change to the
+    // default crew it would otherwise fall back to.
+    const orphaned = Boolean(effectiveSettings.subagentCrewEdit && effectiveSettings.subagentCrewId
+      && !settings.childAgentPresets.some((preset) => preset.id === effectiveSettings.subagentCrewId));
+    return orphaned ? { ...resolved, crew: undefined, orphaned } : { ...resolved, orphaned };
+  }, [effectiveSettings.subagentCrewEdit, effectiveSettings.subagentCrewId, settings.childAgentPresets, settings.defaultCrewId]);
   const persistSubagentCrewMode = useCallback((mode: SubagentCrewMode) => {
     if (!canEditThreadSubagents()) return;
     persistSettings((current) => ({ ...current, subagentCrewMode: mode }));
@@ -2710,8 +2721,11 @@ export default function App() {
   }, [canEditThreadSubagents, persistThreadSubagentChoice, setTransientStatus]);
   const editConversationCrew = useCallback((edit: SubagentCrewEdit | null) => {
     if (!canEditThreadSubagents()) return;
-    persistThreadSubagentChoice({ crewId: activeConversationCrew.crew?.id, crewEdit: edit ?? undefined });
-  }, [activeConversationCrew.crew?.id, canEditThreadSubagents, persistThreadSubagentChoice]);
+    // Keep a deleted crew's ID while its unsaved change lives on; resetting
+    // that change drops the ID too, so the thread falls back to the default.
+    const crewId = activeConversationCrew.orphaned ? (edit ? effectiveSettings.subagentCrewId : undefined) : activeConversationCrew.crew?.id;
+    persistThreadSubagentChoice({ crewId, crewEdit: edit ?? undefined });
+  }, [activeConversationCrew.crew?.id, activeConversationCrew.orphaned, canEditThreadSubagents, effectiveSettings.subagentCrewId, persistThreadSubagentChoice]);
   const saveConversationCrewTo = useCallback((crewId: string, edit: SubagentCrewEdit) => {
     if (!canEditThreadSubagents()) return;
     persistSettings((current) => ({
@@ -2723,11 +2737,12 @@ export default function App() {
     persistThreadSubagentChoice({ crewId, crewEdit: undefined });
     setTransientStatus("Crew saved · threads using it pick this up on their next message");
   }, [canEditThreadSubagents, persistSettings, persistThreadSubagentChoice, setTransientStatus]);
-  const addConversationCrew = useCallback((name: string, members: ChildAgentTarget[], maxConcurrent: number) => {
-    if (!canEditThreadSubagents()) return;
+  /** True once the crew is saved; false leaves the caller's form as it was. */
+  const addConversationCrew = useCallback((name: string, members: ChildAgentTarget[], maxConcurrent: number): boolean => {
+    if (!canEditThreadSubagents()) return false;
     if (settings.childAgentPresets.length >= MAX_CHILD_AGENT_PRESETS) {
       showToast(`You can save up to ${MAX_CHILD_AGENT_PRESETS} crews. Delete one in Settings first.`, "info");
-      return;
+      return false;
     }
     const crew = makeCrew(name, members, maxConcurrent, settings.childAgentPresets);
     persistSettings((current) => ({
@@ -2737,6 +2752,7 @@ export default function App() {
     }));
     persistThreadSubagentChoice({ crewId: crew.id, crewEdit: undefined });
     setTransientStatus(`Saved “${crew.name}” · applies next message`);
+    return true;
   }, [canEditThreadSubagents, persistSettings, persistThreadSubagentChoice, setTransientStatus, settings.childAgentPresets, showToast]);
 
   /**
@@ -6682,13 +6698,32 @@ export default function App() {
       && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
     if (!project) throw new Error("Project sub-agent settings only exist for saved projects, and this conversation is not in one.");
     assertChildAgentProposalAvailable(childAgentPolicies, childAgentLinks, rootThreadId);
-    persistThreadSubagentSettings((current) => ({ ...current, [rootThreadId]: {
-      ...(current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS), enabled: next.enabled,
-    } }));
-    setProjects((current) => current.map((entry) => entry.id === project.id
-      ? { ...entry, overrides: { ...entry.overrides, subagents: { ...next, enabled: entry.overrides?.subagents?.enabled ?? settings.subagentsEnabled } } }
-      : entry));
-    setTransientStatus("Sub-agent settings updated for this thread");
+    if (sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews") {
+      // In "My crews" the thread's crew sets the limit, so an approved limit
+      // becomes this thread's own crew change. The crew's members never leak
+      // into the project's automatic defaults.
+      const resolved = settingsForThreadSubagents(settings, rootThreadId, threadSubagentSettingsRef.current);
+      const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, resolved.subagentCrewId, resolved.subagentCrewEdit);
+      const maxConcurrent = crewConcurrency(next.maxConcurrent, crew.targets);
+      const limitChanged = maxConcurrent !== crew.maxConcurrent;
+      persistThreadSubagentSettings((current) => {
+        const base = current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS;
+        return { ...current, [rootThreadId]: {
+          ...base,
+          enabled: next.enabled,
+          ...(limitChanged ? { crewId: resolved.subagentCrewId ?? crew.crew?.id, crewEdit: { targets: crew.targets, maxConcurrent } } : {}),
+        } };
+      });
+      setTransientStatus(limitChanged ? `Sub-agents: ${maxConcurrent} at once for this thread's crew` : "Sub-agent settings updated for this thread");
+    } else {
+      persistThreadSubagentSettings((current) => ({ ...current, [rootThreadId]: {
+        ...(current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS), enabled: next.enabled,
+      } }));
+      setProjects((current) => current.map((entry) => entry.id === project.id
+        ? { ...entry, overrides: { ...entry.overrides, subagents: { ...next, enabled: entry.overrides?.subagents?.enabled ?? settings.subagentsEnabled } } }
+        : entry));
+      setTransientStatus("Sub-agent settings updated for this thread");
+    }
     // This approval is explicit user authority to refresh the otherwise-frozen
     // roster. The bridge the running turn is holding stays valid — only the
     // cached launch is dropped, so the next prompt rebuilds it with the
@@ -6699,7 +6734,7 @@ export default function App() {
     if (!existing) return;
     // The next prompt captures the approved limit with the automatic crew.
     invalidateChildAgentLaunch(existing.sessionId);
-  }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings.subagentsEnabled, setTransientStatus]);
+  }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings, setTransientStatus, threadSubagentSettingsRef]);
 
   const projectSubagentSettingsForThread = useCallback((rootThreadId: string): ProjectSubagentSettings => {
     const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
@@ -6844,6 +6879,7 @@ export default function App() {
     getParentFollowUpLimit,
     openRouterModels,
     subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(settings.subagentOpenRouterModels),
+    subagentCrewMode: sanitizeSubagentCrewMode(settings.subagentCrewMode),
     lmStudioModels,
     lmStudioBaseUrl: settings.lmStudioBaseUrl,
     readiness: childAgentReadiness,
@@ -11106,12 +11142,13 @@ export default function App() {
                         onSelectCrew: selectConversationCrew,
                         onEdit: editConversationCrew,
                         onSaveToCrew: saveConversationCrewTo,
+                        orphaned: activeConversationCrew.orphaned,
                         onSaveAsCrew: (name, edit) => addConversationCrew(name, edit.targets, edit.maxConcurrent),
                         onCreateCrew: () => {
                           const members = starterCrewMembers(childAgentReadiness, subAgentModelCatalogs);
                           addConversationCrew(nextCrewName(settings.childAgentPresets), members, Math.max(1, members.length));
                         },
-                        onManageCrews: openAgentSettings,
+                        onManageCrews: () => openSettings("agents", { row: "agents.crews" }),
                       }}
                     />
                     <AttachButton count={attachments.length} onClick={() => void addAttachment()} />

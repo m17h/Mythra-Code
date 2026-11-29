@@ -10,7 +10,10 @@ export function createHostSettingsActions(): HostSettingsActions {
       const writes: Record<string, unknown> = {};
       if (values.model) writes[keys[0]] = { ...maps[keys[0]], [threadId]: values.model };
       if (values.effort) writes[keys[1]] = { ...maps[keys[1]], [threadId]: { reasoningEffort: values.effort, ultra: false } };
-      if (values.subagents) writes[keys[2]] = { ...maps[keys[2]], [threadId]: {
+      // Keep fields this write doesn't own, such as the thread's crew choice.
+      const priorSubagents = maps[keys[2]][threadId];
+      const keptSubagents = priorSubagents && typeof priorSubagents === "object" && !Array.isArray(priorSubagents) ? priorSubagents as Record<string, unknown> : {};
+      if (values.subagents) writes[keys[2]] = { ...maps[keys[2]], [threadId]: { ...keptSubagents,
         enabled: values.subagents.enabled, engine: values.subagents.engine, nativeMaxConcurrent: values.subagents.maxConcurrent,
         nativeOptions: values.subagents.nativeOptions, autoCompactTokens: values.subagents.autoCompactTokens } };
       const prior = maps[EXECUTION_PREFERENCES_KEY][threadId];

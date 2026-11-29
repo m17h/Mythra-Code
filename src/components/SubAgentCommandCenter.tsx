@@ -798,7 +798,9 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
       if (event.key !== "Escape") return;
       // A nested Mythra Code select gets the first Escape so it can close without
       // dismissing the entire command center around it.
-      if (panelRef.current?.querySelector("[data-app-select-open='true']")) return;
+      if (panelRef.current?.querySelector("[data-app-select-open='true'], [data-sa-nested-open='true']")) return;
+      // So does inline UI that owns Escape while focused (naming a new crew).
+      if (event.target instanceof Element && event.target.closest("[data-sa-escape-owner]") && panelRef.current?.contains(event.target)) return;
       event.stopPropagation();
       dismiss();
     };
@@ -869,7 +871,9 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
       : `${nativeUnavailable ? "Native unavailable" : `Native: ${nativeMax}`}${unknownNote}`
     : confirmedActive > 0
       ? `Sub-agents ${confirmedActive}/${maxConcurrent}${unknownNote}`
-      : userCrews && props.crewPicker!.selectedCrew
+      : userCrews && props.crewPicker!.edited && (props.crewPicker!.orphaned || !props.crewPicker!.selectedCrew)
+        ? `Unsaved crew: ${maxConcurrent}${unknownNote}`
+        : userCrews && props.crewPicker!.selectedCrew
         ? `${props.crewPicker!.selectedCrew.name}${props.crewPicker!.edited ? "*" : ""}: ${maxConcurrent}${unknownNote}`
         : `Sub-agents: ${maxConcurrent}${rosterReady ? " ↗" : ""}${unknownNote}`;
   const lockedNow = !editable || runLocked;

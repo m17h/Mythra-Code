@@ -573,11 +573,30 @@ export function heldChildAgentSlotIds(
   links: Record<string, ChildAgentLink>,
   rootThreadId: string,
 ): Map<string, Provider> {
-  if (!rootThreadId) return new Map();
-  return new Map(Object.values(links)
+  return new Map(unfinishedChildLinks(links, rootThreadId).map((link) => [link.targetId, link.provider]));
+}
+
+function unfinishedChildLinks(links: Record<string, ChildAgentLink>, rootThreadId: string): ChildAgentLink[] {
+  if (!rootThreadId) return [];
+  return Object.values(links)
     .filter((link) => link.rootThreadId === rootThreadId && link.childThreadId !== rootThreadId && !link.acceptedAt
-      && (link.signoff === "required" || !link.terminalStatus || link.activationPending === true))
-    .map((link) => [link.targetId, link.provider]));
+      && (link.signoff === "required" || !link.terminalStatus || link.activationPending === true));
+}
+
+/**
+ * The same unfinished children as {@link heldChildAgentSlotIds}, keyed by
+ * slot ID with each holder's provider and model, so a crew capture can tell
+ * whether a member reusing that ID would still accept its child.
+ */
+export function heldChildAgentSlotHolders(
+  links: Record<string, ChildAgentLink>,
+  rootThreadId: string,
+): Map<string, Array<{ provider: Provider; model: string }>> {
+  const holders = new Map<string, Array<{ provider: Provider; model: string }>>();
+  for (const link of unfinishedChildLinks(links, rootThreadId)) {
+    holders.set(link.targetId, [...holders.get(link.targetId) ?? [], { provider: link.provider, model: link.model }]);
+  }
+  return holders;
 }
 
 /**
@@ -1194,13 +1213,39 @@ export function conversationCrew(
 }
 
 /**
- * The worker slots a crew captures: its switched-on members, each marked when
- * it bills per token so the spawn path can ask the user first.
+ * The worker slots a crew captures: its switched-on members that are ready
+ * now (a signed-out member is left out, as a first capture leaves it out, so
+ * the comparison with the frozen crew stays stable from prompt to prompt),
+ * each marked when it bills per token so the spawn path can ask the user first.
+ *
+ * `held` maps slot IDs unfinished children of the thread still hold to those
+ * children. Crew member IDs (`claude`, `claude-2`) can match a held slot from
+ * another crew or from the automatic crew. A member that would not accept the
+ * child holding its ID (another provider or model) gets a fresh ID for this
+ * capture, so the held slot keeps its own ID and its child keeps working. The
+ * fresh ID depends only on the crew and the held IDs, so later prompts with
+ * the same children derive the same one.
  */
-export function crewSlotsForCapture(targets: ChildAgentTarget[], readiness: ChildAgentReadiness): ChildAgentTarget[] {
-  return targets.filter((target) => target.enabled).map((target) => {
+export function crewSlotsForCapture(
+  targets: ChildAgentTarget[],
+  readiness: ChildAgentReadiness,
+  held: ReadonlyMap<string, ReadonlyArray<{ provider: Provider; model: string }>> = new Map(),
+): ChildAgentTarget[] {
+  const slots = targets.filter((target) => target.enabled && !childAgentTargetIssue(target, readiness)).map((target) => {
     const member = crewMember(target);
     return childAgentProviderPerToken(target.provider, readiness) ? { ...member, perToken: true as const } : member;
+  });
+  const taken = new Set([...slots.map((slot) => slot.id), ...held.keys()]);
+  return slots.map((slot) => {
+    const holders = held.get(slot.id);
+    if (!holders || holders.every((holder) => childAgentSlotAccepts(slot, holder))) return slot;
+    // Normalized like any stored ID, so a reload reads back the same slot.
+    const base = normalizeChildAgentId(slot.id.slice(0, 34)) || "agent";
+    let suffix = 2;
+    while (taken.has(`${base}-${suffix}`)) suffix += 1;
+    const id = `${base}-${suffix}`;
+    taken.add(id);
+    return { ...slot, id };
   });
 }
 

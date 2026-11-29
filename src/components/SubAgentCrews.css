@@ -67,6 +67,7 @@
 .crew-chip:hover:not(:disabled):not(.selected) { color: var(--text); border-color: var(--line-strong); background: var(--lm-hover, var(--panel-3)); }
 .crew-chip.selected { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
 .crew-chip.selected svg { color: var(--accent); }
+.crew-chip.unsaved { border-style: dashed; }
 .crew-chip.add { width: 26px; padding: 0; justify-content: center; border-style: dashed; }
 .crew-chip:disabled { cursor: default; opacity: .6; }
 .crew-chip:focus-visible, .crew-link:focus-visible, .crew-add-button:focus-visible { outline: none; box-shadow: var(--ring, 0 0 0 2px var(--accent)); }
@@ -132,6 +133,21 @@
 .crew-flag.warn { color: var(--orange); }
 .crew-flag.cost { color: var(--orange); }
 .crew-member-model, .crew-member-reasoning { min-width: 0; }
+/* A locked member's model or reasoning: the trigger's shape, without a menu. */
+.crew-readonly {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 31px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+  cursor: default;
+}
+.crew-readonly > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crew-member-remove { justify-self: end; }
 .crew-empty { margin: 0; color: var(--muted-2); font-size: var(--fs-meta, 11px); }
 
@@ -150,10 +166,14 @@
   cursor: pointer;
 }
 .crew-add-button:hover { color: var(--text); border-style: solid; }
+/* Opens downward: the composer popover and the Settings pane both scroll,
+   and a menu above the button would be cut off at the top of the scroll
+   area (overflow above a scroll container's start can't be scrolled to).
+   Below it, the menu extends the scroll area and is scrolled into view. */
 .crew-add-menu {
   position: absolute;
   z-index: 30;
-  bottom: calc(100% + 4px);
+  top: calc(100% + 4px);
   left: 0;
   display: grid;
   gap: 2px;
@@ -166,7 +186,6 @@
   box-shadow: 0 10px 28px rgb(0 0 0 / .22);
   list-style: none;
 }
-.crew-settings .crew-add-menu { top: calc(100% + 4px); bottom: auto; }
 .crew-add-menu button {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
@@ -181,7 +200,7 @@
   text-align: left;
   cursor: pointer;
 }
-.crew-add-menu button:hover, .crew-add-menu button:focus-visible { outline: none; background: var(--lm-hover, var(--panel-3)); }
+.crew-add-menu button:hover, .crew-add-menu button:focus-visible, .crew-add-menu button:focus { outline: none; background: var(--lm-hover, var(--panel-3)); }
 .crew-add-menu button.unavailable { color: var(--muted-2); }
 .crew-add-menu span { display: grid; gap: 1px; min-width: 0; }
 .crew-add-menu strong { font-size: 12px; font-weight: 600; }

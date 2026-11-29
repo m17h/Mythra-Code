@@ -126,6 +126,20 @@ export function getProviderAuthStatus(): Promise<ProviderAuthStatus> {
   return invoke<ProviderAuthStatus>("provider_auth_status");
 }
 
+export interface ProviderBillingChoices {
+  /** Null when the saved choice could not be read; it is never guessed. */
+  openaiBilling: ClaudeBilling | null;
+  claudeBilling: ClaudeBilling | null;
+}
+
+/**
+ * The saved billing choices that native launches read, without touching the
+ * OS credential store. Cheap enough to call before each billed start.
+ */
+export function getProviderBillingChoices(): Promise<ProviderBillingChoices> {
+  return invoke<ProviderBillingChoices>("provider_billing_choices");
+}
+
 export async function saveProviderApiKey(provider: ApiKeyProvider, apiKey: string): Promise<void> {
   await changeProviderAuth(provider, () => invoke<void>("provider_api_key_save", { provider, apiKey }));
 }

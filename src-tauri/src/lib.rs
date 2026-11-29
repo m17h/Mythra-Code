@@ -10917,6 +10917,7 @@ pub fn run() {
                     language_tools_prepare_project,
                     transcription::transcription_key_status,
                     provider_auth::provider_auth_status,
+                    provider_auth::provider_billing_choices,
                     provider_auth::provider_api_key_save,
                     provider_auth::provider_api_key_remove,
                     provider_auth::openai_api_key_use,

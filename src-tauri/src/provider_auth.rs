@@ -477,6 +477,24 @@ pub(crate) async fn provider_auth_status(app: AppHandle) -> ProviderAuthStatus {
     }
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProviderBillingChoices {
+    openai_billing: Option<ClaudeBilling>,
+    claude_billing: Option<ClaudeBilling>,
+}
+
+/// The saved billing choices only, from memory or the billing file. Unlike
+/// `provider_auth_status` it never reads the OS credential store, so the app
+/// can check it before every sub-agent start. Null means unreadable.
+#[tauri::command]
+pub(crate) async fn provider_billing_choices(app: AppHandle) -> ProviderBillingChoices {
+    ProviderBillingChoices {
+        openai_billing: openai_billing(&app).ok(),
+        claude_billing: claude_billing(&app).ok(),
+    }
+}
+
 /// Saves a key. The OpenAI key only reaches Codex through
 /// `openai_api_key_use`; the Anthropic key bills the next Claude turn when
 /// API-key billing is selected.

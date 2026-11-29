@@ -1,6 +1,6 @@
 import type { AppSettings, ChildAgentTarget } from "../../../types";
 import type { WireCrewTarget, WireEffort, WireExecutionSettings, WireSubagents } from "../wire";
-import { sanitizeChildAgentSettings } from "../../childAgents";
+import { sanitizeChildAgentSettings, sanitizeSubagentCrewMode } from "../../childAgents";
 import { nativeSubagentOptionsAreValid, sanitizeNativeSubagentOptions, autoCompactTokensError } from "../../threadSubagentSettings";
 import { HostReadError, objectArgs } from "./scope";
 import type { HostContextSources } from "./hostContext";
@@ -86,9 +86,12 @@ export function applyHostExecutionPreferences(settings: AppSettings, prefs?: Wir
   const rank = { "read-only": 0, ask: 1, full: 2 };
   const permission = prefs.permission && rank[prefs.permission] <= rank[settings.permission] ? prefs.permission : settings.permission;
   const sub = prefs.subagents;
-  const crew = sub?.crew ?? prefs.crew;
-  return { ...settings, permission, ...(crew ? { childAgents: { enabled: crew.length > 0, targets: crew as ChildAgentTarget[] } } : {}), ...(prefs.model ? { model: prefs.model } : {}), ...(prefs.effort ? { reasoningEffort: prefs.effort, ultra: false } : {}),
+  // A device's saved `crew` is never applied: the automatic crew ignores the
+  // roster, and in "My crews" mode the thread's picked crew (already resolved
+  // into `childAgents` and its limit) is the only roster a turn may capture.
+  const userCrew = sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews";
+  return { ...settings, permission, ...(prefs.model ? { model: prefs.model } : {}), ...(prefs.effort ? { reasoningEffort: prefs.effort, ultra: false } : {}),
     ...(prefs.serviceTier !== undefined ? { serviceTier: nativeServiceTier(prefs.serviceTier) } : {}),
     ...(sub ? { subagentsEnabled: sub.enabled, subagentEngine: sub.engine, nativeSubagentMax: sub.maxConcurrent,
-      subagentMax: sub.maxConcurrent, nativeSubagentOptions: sub.nativeOptions, autoCompactTokens: sub.autoCompactTokens } : {}) };
+      ...(userCrew ? {} : { subagentMax: sub.maxConcurrent }), nativeSubagentOptions: sub.nativeOptions, autoCompactTokens: sub.autoCompactTokens } : {}) };
 }

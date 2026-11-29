@@ -1,7 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes, type KeyboardEvent } from "react";
 import { AlertTriangle, Check, ChevronDown, Copy, CreditCard, Minus, Plus, RotateCcw, Star, Trash2, UsersRound, X } from "lucide-react";
 import { ProviderLogo } from "./BrandLogos";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
+import { rovingChoiceKeyDown } from "./SettingsBits";
+import { useMenuKeyboard } from "../hooks/useMenuKeyboard";
 import { defaultChildAgentModel, defaultChildAgentModelIssue, modelOptionsFor, type ChildAgentModelCatalogs } from "./subAgentModelOptions";
 import {
   CHILD_AGENT_PROVIDERS,
@@ -14,8 +16,9 @@ import {
   isReasoningEffort,
   providerDisplayName,
   providerSignInIssue,
+  isValidChildAgentId,
+  normalizeChildAgentId,
   uniqueChildAgentId,
-  uniqueChildAgentPresetId,
   type ChildAgentReadiness,
 } from "../lib/childAgents";
 import { favoriteModels, type ModelFavorites } from "../lib/modelFavorites";
@@ -100,12 +103,28 @@ export function starterCrewMembers(readiness: ChildAgentReadiness, catalogs: Chi
   return members;
 }
 
-/** A crew ready to save, with a unique ID and a limit that fits its members. */
+/**
+ * An opaque ID for a new crew ("crew-" and 10 random base-36 characters).
+ * Threads remember their crew by ID, so it must never come from the editable
+ * name: a deleted "Crew 1" and a new "Crew 1" are different crews.
+ */
+function newCrewId(existing: readonly ChildAgentPreset[]): string {
+  const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
+  for (;;) {
+    const bytes = new Uint8Array(10);
+    if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+    else for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+    const id = `crew-${Array.from(bytes, (byte) => alphabet[byte % 36]).join("")}`;
+    if (isValidChildAgentId(id) && normalizeChildAgentId(id) === id && !existing.some((crew) => crew.id === id)) return id;
+  }
+}
+
+/** A crew ready to save, with a new opaque ID and a limit that fits its members. */
 export function makeCrew(name: string, members: ChildAgentTarget[], maxConcurrent: number, existing: readonly ChildAgentPreset[]): ChildAgentPreset {
   const targets = members.map(crewMember);
   const trimmed = name.trim().slice(0, 60) || "Crew";
   return {
-    id: uniqueChildAgentPresetId(trimmed, [...existing]),
+    id: newCrewId(existing),
     name: trimmed,
     policy: { enabled: true, maxConcurrent: crewConcurrency(maxConcurrent, targets), childAgents: { enabled: targets.length > 0, targets } },
   };
@@ -117,6 +136,33 @@ export function nextCrewName(existing: readonly ChildAgentPreset[]): string {
     const name = `Crew ${index}`;
     if (!existing.some((crew) => crew.name === name)) return name;
   }
+}
+
+/**
+ * A name field that keeps exactly what the user types while it has focus.
+ * Settings saves (and trims) as you go; without this, a saved value flowing
+ * back mid-typing would eat the space in "Code Review". Every keystroke is
+ * still committed; the trimmed value (or `fallback` when empty) on blur.
+ */
+function NameInput({ value, onCommit, fallback, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "onBlur" | "onFocus"> & {
+  value: string;
+  onCommit: (value: string) => void;
+  fallback: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      {...rest}
+      value={draft ?? value}
+      onFocus={() => setDraft(value)}
+      onChange={(event) => { setDraft(event.target.value); onCommit(event.target.value); }}
+      onBlur={(event) => {
+        const finished = event.target.value.trim() || fallback;
+        setDraft(null);
+        if (finished !== value) onCommit(finished);
+      }}
+    />
+  );
 }
 
 interface MemberListProps {
@@ -152,12 +198,12 @@ export function CrewMemberList(props: MemberListProps) {
                 </span>
                 <span className="crew-member-name">
                   {props.renameable && !disabled ? (
-                    <input
+                    <NameInput
                       aria-label={`Name of ${member.label || member.id}`}
                       value={member.label}
                       maxLength={80}
-                      onChange={(event) => update(member.id, { label: event.target.value })}
-                      onBlur={(event) => { if (!event.target.value.trim()) update(member.id, { label: providerDisplayName(member.provider) }); }}
+                      fallback={providerDisplayName(member.provider)}
+                      onCommit={(label) => update(member.id, { label })}
                     />
                   ) : <strong title={member.label || member.id}>{member.label || member.id}</strong>}
                   {(signIn || apiBilled || member.provider === "openrouter") && (
@@ -169,7 +215,9 @@ export function CrewMemberList(props: MemberListProps) {
                   )}
                 </span>
                 <span className="crew-member-model">
-                  <AppSelectMenu
+                  {disabled ? (
+                    <ReadOnlyChoice label={`Model for ${member.label || member.id}`} value={modelOptions.find((option) => option.value === model)?.label ?? (model || "Default model")} />
+                  ) : <AppSelectMenu
                     portal
                     ariaLabel={`Model for ${member.label || member.id}`}
                     value={model}
@@ -179,17 +227,19 @@ export function CrewMemberList(props: MemberListProps) {
                     {...(props.onToggleModelFavorite ? { onToggleFavorite: (value: string) => props.onToggleModelFavorite?.(member.provider, value) } : {})}
                     placeholder={member.provider === "openrouter" ? "Choose an OpenRouter model" : member.provider === "lmstudio" ? "Choose an LM Studio model" : "Choose a model"}
                     emptyMessage="No models are listed for this provider. Refresh models in Settings."
-                    onChange={(value) => { if (!disabled) update(member.id, { model: value }); }}
-                  />
+                    onChange={(value) => update(member.id, { model: value })}
+                  />}
                 </span>
                 <span className="crew-member-reasoning">
-                  <AppSelectMenu
+                  {disabled ? (
+                    <ReadOnlyChoice label={`Reasoning for ${member.label || member.id}`} value={REASONING_CHOICES.find((option) => option.value === reasoningValue(member))?.label ?? "Same as parent"} />
+                  ) : <AppSelectMenu
                     portal
                     ariaLabel={`Reasoning for ${member.label || member.id}`}
                     value={reasoningValue(member)}
                     options={REASONING_CHOICES}
-                    onChange={(value) => { if (!disabled) onChange(members.map((entry) => entry.id === member.id ? withReasoning(entry, value) : entry)); }}
-                  />
+                    onChange={(value) => onChange(members.map((entry) => entry.id === member.id ? withReasoning(entry, value) : entry))}
+                  />}
                 </span>
                 {!disabled && (
                   <button type="button" className="icon-button tiny subtle crew-member-remove" aria-label={`Remove ${member.label || member.id}`} title="Remove"
@@ -221,6 +271,15 @@ export function CrewMemberList(props: MemberListProps) {
   );
 }
 
+/** A locked member's model or reasoning: shown, not offered as a menu. */
+function ReadOnlyChoice({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="crew-readonly" aria-label={`${label}: ${value}`} title={value}>
+      <span aria-hidden="true">{value}</span>
+    </span>
+  );
+}
+
 function AddMemberMenu({ readiness, modelCatalogs, onAdd, onUnavailable }: {
   readiness: ChildAgentReadiness;
   modelCatalogs?: ChildAgentModelCatalogs;
@@ -230,34 +289,40 @@ function AddMemberMenu({ readiness, modelCatalogs, onAdd, onUnavailable }: {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLUListElement | null>(null);
+  // The shared menu contract: focus the first item on open, ↑/↓/Home/End,
+  // type-ahead, and Escape closes only this menu and returns to the button.
+  const keys = useMenuKeyboard({ open, setOpen, menuRef, triggerRef, initial: "first" });
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } };
     document.addEventListener("pointerdown", onPointer, true);
-    document.addEventListener("keydown", onKey, true);
+    // Inside a scrolling popover or pane the menu opens downward; bring it
+    // into view rather than leaving it below the fold.
+    const frame = requestAnimationFrame(() => menuRef.current?.scrollIntoView?.({ block: "nearest" }));
     return () => {
       document.removeEventListener("pointerdown", onPointer, true);
-      document.removeEventListener("keydown", onKey, true);
+      cancelAnimationFrame(frame);
     };
   }, [open]);
   return (
-    <div className="crew-add" ref={rootRef}>
-      <button type="button" className="crew-add-button" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen((value) => !value)}>
+    <div className="crew-add" ref={rootRef} data-sa-nested-open={open || undefined}>
+      <button ref={triggerRef} type="button" className="crew-add-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+        onPointerDown={keys.onTriggerPointerDown} onKeyDown={keys.onTriggerKeyDown} onClick={() => setOpen((value) => !value)}>
         <Plus size={12} aria-hidden="true" /> Add member <ChevronDown size={11} aria-hidden="true" />
       </button>
       {open && (
-        <ul className="crew-add-menu" id={menuId} role="menu">
+        <ul ref={menuRef} className="crew-add-menu" id={menuId} role="menu" aria-label="Add a member" onKeyDown={keys.onMenuKeyDown}>
           {CHILD_AGENT_PROVIDERS.map((provider) => {
             const issue = providerSignInIssue(provider, readiness) || defaultChildAgentModelIssue(provider, modelCatalogs) || "";
             const apiBilled = apiKeyBilledProvider(provider, readiness);
             return (
               <li key={provider} role="none">
-                <button type="button" role="menuitem" aria-disabled={Boolean(issue) || undefined} className={issue ? "unavailable" : ""}
+                <button type="button" role="menuitem" tabIndex={-1} aria-disabled={Boolean(issue) || undefined} className={issue ? "unavailable" : ""}
                   onClick={() => {
                     if (issue) { onUnavailable?.(issue); return; }
-                    setOpen(false);
-                    onAdd(provider);
+                    keys.select(() => onAdd(provider));
                   }}>
                   <ProviderLogo provider={provider} size={12} />
                   <span>
@@ -323,6 +388,22 @@ export function CrewModeChoice({ mode, disabled, onChange, compact }: {
   );
 }
 
+/**
+ * Arrow keys only move focus while the thread has unsaved crew changes, so
+ * browsing the chips never discards them; Enter or Space picks a crew.
+ */
+function focusOnlyChoiceKeyDown(event: KeyboardEvent<HTMLElement>): void {
+  const { key } = event;
+  if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"].includes(key)) return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')].filter((item) => !item.hasAttribute("disabled"));
+  const index = items.indexOf(document.activeElement as HTMLElement);
+  if (index < 0 || !items.length) return;
+  event.preventDefault();
+  const next = key === "Home" ? 0 : key === "End" ? items.length - 1
+    : (index + (key === "ArrowRight" || key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+  items[next]!.focus();
+}
+
 export interface ComposerCrewPickerProps {
   crews: ChildAgentPreset[];
   /** The crew this conversation uses (its own choice or the default). */
@@ -332,6 +413,12 @@ export interface ComposerCrewPickerProps {
   maxConcurrent: number;
   /** This conversation changed the crew for itself. */
   edited: boolean;
+  /**
+   * The conversation's change belongs to a crew that was deleted. It is shown
+   * as an unsaved crew: it can be saved as a new crew or reset, never saved
+   * into another crew.
+   */
+  orphaned?: boolean;
   editable: boolean;
   lockReason?: string;
   readiness: ChildAgentReadiness;
@@ -343,7 +430,8 @@ export interface ComposerCrewPickerProps {
   onEdit: (edit: SubagentCrewEdit | null) => void;
   /** Write the conversation's changes into its saved crew. */
   onSaveToCrew: (crewId: string, edit: SubagentCrewEdit) => void;
-  onSaveAsCrew: (name: string, edit: SubagentCrewEdit) => void;
+  /** True once saved; false keeps the name form open with its text. */
+  onSaveAsCrew: (name: string, edit: SubagentCrewEdit) => boolean;
   onCreateCrew: () => void;
   onManageCrews: () => void;
   onUnavailable?: (message: string) => void;
@@ -354,7 +442,11 @@ export interface ComposerCrewPickerProps {
  * member changes apply to this conversation only, and either can be saved.
  */
 export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
-  const { crews, selectedCrew, members, maxConcurrent, edited, editable } = props;
+  const { crews, members, maxConcurrent, edited, editable } = props;
+  // A change whose crew is gone (or that has no crew at all) is its own,
+  // unsaved crew; it must not read as a change to the default crew.
+  const unsaved = edited && (Boolean(props.orphaned) || !props.selectedCrew);
+  const selectedCrew = unsaved ? undefined : props.selectedCrew;
   const [naming, setNaming] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (naming !== null) nameRef.current?.focus(); }, [naming]);
@@ -366,8 +458,16 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
   const ready = members.filter((member) => member.enabled && !providerSignInIssue(member.provider, props.readiness)).length;
   const currentEdit: SubagentCrewEdit = { targets: members, maxConcurrent };
   const chipsLabel = useId();
+  const saveAsRef = useRef<HTMLButtonElement | null>(null);
+  const cancelNaming = () => {
+    setNaming(null);
+    requestAnimationFrame(() => saveAsRef.current?.focus());
+  };
+  const roomForCrew = crews.length < MAX_CHILD_AGENT_PRESETS;
 
-  if (!crews.length) {
+  // Only an empty page when there is truly nothing: an unsaved change still
+  // decides what the agent may spawn, so it stays visible and editable.
+  if (!crews.length && !edited) {
     return (
       <div className="crew-picker empty">
         <span className="crew-picker-empty-mark" aria-hidden="true"><UsersRound size={15} /></span>
@@ -382,13 +482,31 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
     );
   }
 
+  // Roving focus: only the checked chip (or the first) is in the Tab order;
+  // arrows, Home and End move between chips and pick one.
+  const focusableId = unsaved ? "" : (selectedCrew?.id ?? crews[0]?.id);
+  const saveAsNew = (event: FormEvent) => {
+    event.preventDefault();
+    const name = naming?.trim();
+    if (!name || !editable) return;
+    if (props.onSaveAsCrew(name, currentEdit)) setNaming(null);
+  };
+
   return (
     <div className="crew-picker">
       <div className="crew-chips-head">
         <h3 className="sa-section-heading" id={chipsLabel}>Crew</h3>
         <button type="button" className="crew-link" onClick={props.onManageCrews}>Manage crews</button>
       </div>
-      <div className="crew-chips" role="radiogroup" aria-labelledby={chipsLabel}>
+      <div className="crew-chips" role="radiogroup" aria-labelledby={chipsLabel} onKeyDown={edited ? focusOnlyChoiceKeyDown : rovingChoiceKeyDown}>
+        {unsaved && (
+          <button type="button" role="radio" aria-checked="true" className="crew-chip selected unsaved" tabIndex={0}
+            disabled={!editable} title={editable ? "This thread's own crew. It isn't saved." : props.lockReason}>
+            <Check size={11} aria-hidden="true" />
+            <span>Unsaved crew</span>
+            <small>{members.length}</small>
+          </button>
+        )}
         {crews.map((crew) => {
           const selected = crew.id === selectedCrew?.id;
           const count = crew.policy.childAgents.targets.length;
@@ -398,6 +516,7 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
               type="button"
               role="radio"
               aria-checked={selected}
+              tabIndex={crew.id === focusableId ? 0 : -1}
               className={`crew-chip ${selected ? "selected" : ""}`}
               disabled={!editable}
               title={editable ? `${count} member${count === 1 ? "" : "s"} · ${crew.policy.maxConcurrent} at once` : props.lockReason}
@@ -409,7 +528,7 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
             </button>
           );
         })}
-        {crews.length < MAX_CHILD_AGENT_PRESETS && (
+        {roomForCrew && (
           <button type="button" className="crew-chip add" disabled={!editable} aria-label="Create a crew" title="Create a crew" onClick={props.onCreateCrew}>
             <Plus size={12} aria-hidden="true" />
           </button>
@@ -438,34 +557,40 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
       {edited && (
         <div className="crew-edited" role="status">
           <p>
-            <strong>Changed for this thread only.</strong>
-            <span>Your next message uses these members.</span>
+            {unsaved ? (
+              <>
+                <strong>Unsaved crew for this thread.</strong>
+                <span>{props.orphaned ? "The crew it came from was deleted. " : ""}Your next message uses these members.</span>
+              </>
+            ) : (
+              <>
+                <strong>Changed for this thread only.</strong>
+                <span>Your next message uses these members.</span>
+              </>
+            )}
           </p>
           {naming === null ? (
             <div className="crew-edited-actions">
               {selectedCrew && <button type="button" className="secondary-button" disabled={!editable} onClick={() => props.onSaveToCrew(selectedCrew.id, currentEdit)}>
                 Save to &ldquo;{selectedCrew.name}&rdquo;
               </button>}
-              {crews.length < MAX_CHILD_AGENT_PRESETS && (
-                <button type="button" className="secondary-button" disabled={!editable} onClick={() => setNaming(nextCrewName(crews))}>
+              {roomForCrew && (
+                <button ref={saveAsRef} type="button" className="secondary-button" disabled={!editable} onClick={() => setNaming(nextCrewName(crews))}>
                   <Copy size={11} aria-hidden="true" /> Save as new crew
                 </button>
               )}
-              <button type="button" className="crew-link" disabled={!editable} onClick={() => props.onEdit(null)}>
+              <button type="button" className="crew-link" disabled={!editable} onClick={() => props.onEdit(null)}
+                title={unsaved ? (crews.length ? "Go back to your default crew" : "Discard this thread's crew") : `Go back to “${selectedCrew?.name ?? "the saved crew"}”`}>
                 <RotateCcw size={11} aria-hidden="true" /> Reset
               </button>
             </div>
           ) : (
-            <form className="crew-name-form" onSubmit={(event) => {
-              event.preventDefault();
-              if (!naming.trim()) return;
-              props.onSaveAsCrew(naming.trim(), currentEdit);
-              setNaming(null);
-            }}>
+            // Escape here cancels naming only; the popover stays open.
+            <form className="crew-name-form" data-sa-escape-owner="" onSubmit={saveAsNew}>
               <input ref={nameRef} aria-label="New crew name" maxLength={60} value={naming} onChange={(event) => setNaming(event.target.value)}
-                onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setNaming(null); } }} />
-              <button type="submit" className="primary-button" disabled={!naming.trim()}>Save</button>
-              <button type="button" className="crew-link" onClick={() => setNaming(null)}>Cancel</button>
+                onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelNaming(); } }} />
+              <button type="submit" className="primary-button" disabled={!naming.trim() || !editable}>Save</button>
+              <button type="button" className="crew-link" onClick={cancelNaming}>Cancel</button>
             </form>
           )}
         </div>
@@ -532,9 +657,8 @@ export function CrewSettingsEditor(props: CrewSettingsEditorProps) {
                   <div className="crew-card-body">
                     <label className="crew-card-name">
                       <span>Name</span>
-                      <input value={crew.name} maxLength={60} aria-label="Crew name"
-                        onChange={(event) => updateCrew(crew.id, (current) => ({ ...current, name: event.target.value }))}
-                        onBlur={(event) => { if (!event.target.value.trim()) updateCrew(crew.id, (current) => ({ ...current, name: "Crew" })); }} />
+                      <NameInput value={crew.name} maxLength={60} aria-label="Crew name" fallback="Crew"
+                        onCommit={(name) => updateCrew(crew.id, (current) => ({ ...current, name }))} />
                     </label>
                     <CrewMemberList
                       members={targets}

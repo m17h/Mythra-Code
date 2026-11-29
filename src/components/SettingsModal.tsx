@@ -2586,7 +2586,7 @@ export function SettingsModal({
 
             {policyNotice && <p className="subagent-applied-note" role="status"><Check size={13} aria-hidden="true" /> {policyNotice}</p>}
 
-            <div className="set-group" id="subagents-crews">
+            <div className="set-group" id="subagents-crews" data-settings-row="agents.crews">
               <div className="set-group-head">
                 <h4 tabIndex={-1}>Crews</h4>
                 <span className="set-group-note">{local.childAgentPresets.length} of {MAX_CHILD_AGENT_PRESETS}</span>

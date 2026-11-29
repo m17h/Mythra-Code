@@ -46,7 +46,11 @@ settings) until the user saves it to the crew, saves it as a new crew, or resets
 it. The spawn tool then takes a `target`: only the crew's members are listed,
 each one worker slot, and a member the user named is matched by name or model.
 Editing a saved crew reaches every thread using it at that thread's next
-message.
+message. New crews get an opaque ID (`crew-` and ten random characters), so a
+deleted crew's threads never rebind to a new crew with the same name. If a
+thread changed a crew that is later deleted, the change stays as that thread's
+unsaved crew: it can be saved as a new crew or reset to the default crew, and
+it is never offered for saving into another crew.
 
 ### Both modes
 
@@ -59,19 +63,25 @@ revoked for that turn, as with the off switch. An automatic parent continuation
 never recaptures; it keeps the crew its run started with.
 
 **API-key billing is blocked until the user allows it.** When OpenAI or Claude
-is set to bill an API key in Settings, a sub-agent on that provider doesn't
-start. Mythra Code shows an approval card in the thread instead ("Allow Claude
+is set to bill an API key in Settings, a Mythra-managed sub-agent on that
+provider doesn't start. (Provider-native sub-agents are started and billed by
+the provider's own runtime and aren't covered.) Mythra Code shows an approval card in the thread instead ("Allow Claude
 sub-agents billed to your API key?"). Allow lifts the block for that thread
 only, until the app restarts or that provider's billing changes; concurrent
 spawns share one card. Don't allow (or no answer within three minutes) starts
 nothing, and the parent is told not to retry that provider and to ask the user
 how to continue. This applies in both modes and is enforced by the app, not by
 the model. Billing itself is only ever changed by the user in Settings, and only
-while no work on that provider is running. OpenRouter keeps its own rule above;
-an OpenRouter member of a crew runs the model the user put in it.
+while no work on that provider is running. OpenRouter's allow-list and
+explicit-request rule (above) applies to Automatic mode; in My crews an
+OpenRouter member runs the model the user put in the crew, with no separate
+request needed.
 
 `propose_agent_settings` only switches sub-agents on or off and changes the
-parallel limit. Crews and members are changed only by the user.
+parallel limit. In Automatic mode an approved limit is saved for the project;
+in My crews it becomes that thread's own crew change (capped at one per
+member), so the project's automatic defaults never receive crew members. Crews
+and members are changed only by the user.
 
 The composer's Sub-agents button lists the children working on the current turn
 and those that started or finished during it. Earlier children whose results
