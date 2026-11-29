@@ -301,14 +301,24 @@ impl ProviderJournal {
         self.lock().ring(thread_id).gate.clone()
     }
 
-    /// Hand out `count` consecutive sequence numbers. Call with the thread's
-    /// gate held so reservation order is recording and emission order.
-    fn reserve(&self, thread_id: &str, count: u64) -> (Arc<str>, u64) {
+    /// Hand out `count` consecutive sequence numbers. Call with `gate` (the
+    /// thread's gate) held so reservation order is recording and emission
+    /// order. None when the ring was evicted or replaced after the gate was
+    /// fetched: that gate no longer orders this thread, so fetch it again.
+    fn reserve(&self, thread_id: &str, gate: &Arc<Mutex<()>>, count: u64) -> Option<(Arc<str>, u64)> {
         let mut inner = self.lock();
         let ring = inner.ring(thread_id);
+        if !Arc::ptr_eq(&ring.gate, gate) {
+            return None;
+        }
         let first = ring.reserved + 1;
         ring.reserved += count;
-        (ring.epoch.clone(), first)
+        Some((ring.epoch.clone(), first))
+    }
+
+    /// Drop a thread's ring, for a conversation that was deleted.
+    pub fn forget(&self, thread_id: &str) {
+        self.lock().remove(thread_id);
     }
 
     fn record(&self, thread_id: &str, epoch: &Arc<str>, entries: Vec<Entry>, settled: bool) {
@@ -351,16 +361,20 @@ impl ProviderJournal {
             emit(envelope.to_string());
             return;
         };
-        let gate = self.gate(&thread_id);
-        let _order = gate.lock().unwrap_or_else(PoisonError::into_inner);
-        let (epoch, seq) = self.reserve(&thread_id, 1);
-        stamp(&mut envelope, &epoch, seq);
-        let settled = is_terminal(&envelope);
-        let text = envelope.to_string();
-        drop(envelope);
-        let entry = Entry { seq, event, payload: Arc::from(text.as_str()) };
-        self.record(&thread_id, &epoch, vec![entry], settled);
-        emit(text);
+        loop {
+            let gate = self.gate(&thread_id);
+            let _order = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            // Replaced since its gate was fetched: retry under the new gate.
+            let Some((epoch, seq)) = self.reserve(&thread_id, &gate, 1) else { continue };
+            stamp(&mut envelope, &epoch, seq);
+            let settled = is_terminal(&envelope);
+            let text = envelope.to_string();
+            drop(envelope);
+            let entry = Entry { seq, event, payload: Arc::from(text.as_str()) };
+            self.record(&thread_id, &epoch, vec![entry], settled);
+            emit(text);
+            return;
+        }
     }
 
     /// Journal a batch (one entry per envelope, consecutive sequences) and
@@ -375,31 +389,35 @@ impl ProviderJournal {
                 return;
             }
         };
-        let gate = self.gate(&thread_id);
-        let _order = gate.lock().unwrap_or_else(PoisonError::into_inner);
-        let (epoch, first) = self.reserve(&thread_id, envelopes.len() as u64);
-        let settled = envelopes.last().is_some_and(is_terminal);
-        let mut entries = Vec::with_capacity(envelopes.len());
-        let mut length = 1;
-        for (offset, envelope) in envelopes.iter_mut().enumerate() {
-            let seq = first + offset as u64;
-            stamp(envelope, &epoch, seq);
-            let payload: Arc<str> = Arc::from(envelope.to_string());
-            length += payload.len() + 1;
-            entries.push(Entry { seq, event, payload });
-        }
-        drop(envelopes);
-        let mut text = String::with_capacity(length);
-        text.push('[');
-        for (index, entry) in entries.iter().enumerate() {
-            if index > 0 {
-                text.push(',');
+        loop {
+            let gate = self.gate(&thread_id);
+            let _order = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            // Replaced since its gate was fetched: retry under the new gate.
+            let Some((epoch, first)) = self.reserve(&thread_id, &gate, envelopes.len() as u64) else { continue };
+            let settled = envelopes.last().is_some_and(is_terminal);
+            let mut entries = Vec::with_capacity(envelopes.len());
+            let mut length = 1;
+            for (offset, envelope) in envelopes.iter_mut().enumerate() {
+                let seq = first + offset as u64;
+                stamp(envelope, &epoch, seq);
+                let payload: Arc<str> = Arc::from(envelope.to_string());
+                length += payload.len() + 1;
+                entries.push(Entry { seq, event, payload });
             }
-            text.push_str(&entry.payload);
+            drop(envelopes);
+            let mut text = String::with_capacity(length);
+            text.push('[');
+            for (index, entry) in entries.iter().enumerate() {
+                if index > 0 {
+                    text.push(',');
+                }
+                text.push_str(&entry.payload);
+            }
+            text.push(']');
+            self.record(&thread_id, &epoch, entries, settled);
+            emit(text);
+            return;
         }
-        text.push(']');
-        self.record(&thread_id, &epoch, entries, settled);
-        emit(text);
     }
 
     pub fn bounds(&self, thread_id: &str) -> Option<JournalBounds> {

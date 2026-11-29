@@ -25,6 +25,7 @@ import {
   childAgentReasoningEffort,
   childAgentSlotActivationId,
   childAgentTargetIssue,
+  openRouterModelAllowedIssue,
   childLifecycle,
   childLifecycleForLink,
   childReviewPhase,
@@ -151,6 +152,8 @@ export interface ChildAgentContext {
   persistNativeAgentLinks?: SetPersisted<Record<string, NativeAgentLink>>;
   persistChildAgentLinks: SetPersisted<Record<string, ChildAgentLink>>;
   openRouterModels: OpenRouterModel[];
+  /** The user's current OpenRouter models for sub-agents; checked at every dispatch. */
+  subagentOpenRouterModels?: string[];
   lmStudioModels?: LMStudioModel[];
   lmStudioBaseUrl?: string;
   readiness: ChildAgentReadiness;
@@ -1739,7 +1742,8 @@ export function useChildAgents(context: ChildAgentContext): {
     // parent chose the model, which the bridge forwards as `model`.
     const targetId = String(request.arguments.target ?? "");
     const slotTarget = policy.targets.find((entry) => entry.id === targetId);
-    if (!slotTarget || !slotTarget.enabled) {
+    // A held-only slot exists for its unfinished child's follow-ups alone.
+    if (!slotTarget || !slotTarget.enabled || slotTarget.heldOnly) {
       throw new Error(`\`${targetId}\` is not an approved destination for this thread.`);
     }
     // The crew was captured at turn start; a provider signed out since then
@@ -1752,6 +1756,9 @@ export function useChildAgents(context: ChildAgentContext): {
       const modelIssue = childAgentModelIssue(target.provider, childAgentModel(target));
       if (modelIssue) throw new Error(`${modelIssue} Nothing was started.`);
     }
+    // The crew's list was captured at turn start; the user's current one rules.
+    const allowedIssue = openRouterModelAllowedIssue(target.provider, childAgentModel(target), ctx.subagentOpenRouterModels);
+    if (allowedIssue) throw new Error(`${allowedIssue} Nothing was started.`);
     const compactionError = childAgentAutoCompactIssue(target);
     if (compactionError) throw new Error(compactionError);
     const prompt = String(request.arguments.prompt ?? "").trim();
@@ -2871,6 +2878,11 @@ export function useChildAgents(context: ChildAgentContext): {
         : `This sub-agent's worker slot \`${link.targetId}\` is no longer in this thread's approved crew, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.`);
       return;
     }
+    const allowedIssue = openRouterModelAllowedIssue(link.provider, link.model, ctx.subagentOpenRouterModels);
+    if (allowedIssue) {
+      cancelQueuedForChild(childThreadId, `${allowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`);
+      return;
+    }
     const slotIssue = childAgentTargetIssue(slot, ctx.readiness);
     if (slotIssue) return waitFor(`This sub-agent continues once its provider is ready again. ${slotIssue}`);
     const currentLinks = linksIncludingPending(ctx.links);
@@ -2974,6 +2986,8 @@ export function useChildAgents(context: ChildAgentContext): {
       if (!liveSlot || !childAgentSlotAccepts(liveSlot, link)) {
         throw new FollowUpRefused("This sub-agent's approved worker slot was removed or changed while the follow-up was preparing. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.", "cancel");
       }
+      const liveAllowedIssue = openRouterModelAllowedIssue(link.provider, link.model, live.subagentOpenRouterModels);
+      if (liveAllowedIssue) throw new FollowUpRefused(`${liveAllowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`, "cancel");
       const liveIssue = childAgentTargetIssue(liveSlot, live.readiness);
       if (liveIssue) throw new FollowUpRefused(`This sub-agent continues once its provider is ready again. ${liveIssue}`, "keep");
       if (!dispatched) {

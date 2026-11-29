@@ -409,6 +409,10 @@ export interface ChildAgentTarget {
    * a legacy user-configured destination, whose model is fixed.
    */
   models?: string[];
+  /** Billed per token: the parent uses it only when the user names it. */
+  perToken?: true;
+  /** Kept only so its unfinished child can continue; admits no new spawn. */
+  heldOnly?: true;
 }
 
 export interface ChildAgentSettings {
