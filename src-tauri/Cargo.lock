@@ -2324,7 +2324,7 @@ dependencies = [
 
 [[package]]
 name = "mythra-code"
-version = "1.33.2"
+version = "1.34.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
