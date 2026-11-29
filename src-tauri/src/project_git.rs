@@ -1086,9 +1086,10 @@ pub(super) fn worktree_status_sync(
                 .map(|path| path == worktree)
                 .unwrap_or(false)
         });
+    // A repository's fsmonitor setting names a program; a read must not run it.
     let status = read.stdout(
         &worktree,
-        &["status", "--porcelain=v1", "--untracked-files=all"],
+        &["-c", "core.fsmonitor=false", "status", "--porcelain=v1", "--untracked-files=all"],
     )?;
     let changed_files = status.lines().filter(|line| !line.is_empty()).count();
     let untracked_files = status.lines().filter(|line| line.starts_with("??")).count();

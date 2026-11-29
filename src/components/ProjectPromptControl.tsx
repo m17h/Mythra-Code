@@ -48,6 +48,7 @@ export function ProjectPromptControl({
   returnFocusTo,
   onStateLabel,
   viewOnlyReason,
+  inWorktree = false,
 }: {
   projectName: string;
   /** Discovery, reads and writes for this project's files. Keep it stable per project (memoize it). */
@@ -69,6 +70,8 @@ export function ProjectPromptControl({
   onStateLabel?: (label: string) => void;
   /** Set when the files can be read but not changed here, saying why. */
   viewOnlyReason?: string;
+  /** The files are the active thread's worktree copies (see worktreeProjectInstructionFileIO). */
+  inWorktree?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { ref: panelRef, present } = usePopoverFade(open);
@@ -228,7 +231,7 @@ export function ProjectPromptControl({
     const editorState = editorStates[key];
     const pending = Boolean(editorState?.dirty || editorState?.saving || editorState?.failed);
     const shown = currentSource || pending;
-    const name = relativeTo(io.root, file.path);
+    const name = io.displayName?.(file) ?? relativeTo(io.root, file.path);
     const local = isLocalFile(file);
     const problem = !["ready", "empty", "missing"].includes(file.status);
     const family: InstructionFileFamily = file.provider;
@@ -277,7 +280,9 @@ export function ProjectPromptControl({
           <div className="project-instructions-heading">
             <div>
               <strong>Project instructions</strong>
-              <small>Files in {projectName}, read at the start of every turn</small>
+              <small>{inWorktree
+                ? `Files in this thread's worktree of ${projectName}, read at the start of every turn`
+                : `Files in ${projectName}, read at the start of every turn`}</small>
             </div>
             <button type="button" className="project-instructions-refresh" disabled={busy} aria-label={busy ? "Refreshing files" : "Refresh files"} title="Refresh files" onClick={() => { setDeleted(null); void refresh(); }}>
               {busy ? <PixelWorkingMark /> : <RotateCcw size={12} />}

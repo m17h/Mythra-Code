@@ -26,6 +26,7 @@ import type { GitChangeArea } from "../../lib/gitInspection";
 import { joinPath } from "../../lib/paths";
 import type { GitRoute, GitView, ProjectGitInspection, ProjectPullRequestAccess } from "../../lib/projectGit";
 import type { PullRequestTarget } from "../../lib/pullRequests";
+import { MAX_THREAD_PULL_REQUESTS, threadArchiveBlockedReason } from "../../lib/threadPullRequests";
 import { accessReason, hostProjectWrite, hostRead, hostWrite, writeHostRepository } from "../../lib/remote/remoteActions";
 import { expectRemoteRun, remoteTerminal, remoteTerminalKey, useRemoteTerminals, type RemoteTerminalStatus } from "../../lib/remote/remoteTerminal";
 import { useRemoteWorkflowLaunch } from "./RemoteWorkflowLaunch";
@@ -338,13 +339,44 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
   const threadId = target.threadId;
   // A host from before linked lists reports only its one saved link.
   const listHost = Array.isArray(github?.savedLinks);
-  const savedLinks = useMemo(() => github?.savedLinks ?? (github?.savedLink ? [github.savedLink] : null), [github?.savedLink, github?.savedLinks]);
+  // The host's list on each answer; null until it has answered.
+  const savedLinks = useMemo(() => github ? github.savedLinks ?? (github.savedLink ? [github.savedLink] : []) : null, [github]);
+  /** The links belong to the thread on the host, so they outlast this session. */
+  const saving = useRef(new Set<string>());
+  const saveLink = useCallback((reference: string | null, mode?: "add" | "remove") => {
+    const key = `${mode ?? "set"}\0${reference ?? ""}`;
+    if (saving.current.has(key)) return;
+    saving.current.add(key);
+    void hostWrite(device, name, "thread.pullRequest.set", { ...target, revision: revisionRef.current, reference, ...(mode ? { change: mode } : {}) }).then((outcome) => {
+      if (outcome.ok) reloadGitHub(); else setOutput(outcome.message);
+    }).finally(() => { saving.current.delete(key); });
+  }, [device, name, reloadGitHub, target]);
+  // Only the user's own attach or create here adds a link on the host. A link
+  // missing from the host's answer was removed there and is never sent back.
+  const onLinked = useCallback((_id: string, linkedNow: PullRequestTarget & { url: string }) => {
+    const reference = linkedNow.url || `#${linkedNow.number}`;
+    if (listHost) saveLink(reference, "add");
+    // An older host keeps one link: fill it only when it has none.
+    else if (!github?.savedLink) saveLink(reference);
+  }, [github?.savedLink, listHost, saveLink]);
   const threadPullRequest = useSessionThreadPullRequest({
     threadId: target.threadId ? `${device}/${target.threadId}` : null, cwd: label, projectPath: label, isolated: github?.isolated === true,
     enabled: Boolean(target.threadId && github?.authenticated && github.repository), visible: true,
-    mutationBlockedReason: blocked, checkMutationAllowed: () => null, backend: pullRequests, onChanged: reloadGitHub,
+    mutationBlockedReason: blocked, checkMutationAllowed: () => null, backend: pullRequests, onChanged: reloadGitHub, onLinked,
     // Offered once the host can really do it, so a merge never ends in a half-finished archive.
     ...(threadId && github?.canArchive ? { archiveThread: async () => {
+      // The host's list, read now, decides: a link this session never loaded still counts.
+      const fresh = await pullRequests.access();
+      const hostLinks = (fresh.savedLinks ?? (fresh.savedLink ? [fresh.savedLink] : [])).slice(0, MAX_THREAD_PULL_REQUESTS);
+      // Links from an earlier remote can't be read through this project; the host's saved state counts.
+      const elsewhere = (fresh.openElsewhere ?? []).slice(0, MAX_THREAD_PULL_REQUESTS);
+      if (elsewhere.length) {
+        const names = elsewhere.map((entry) => `${entry.repository}#${entry.number}`).join(", ");
+        throw new Error(`The thread was not archived. ${names} ${elsewhere.length === 1 ? "is" : "are"} still open. Archive the thread once every linked pull request is merged or closed.`);
+      }
+      const states = await Promise.all(hostLinks.map((entry) => pullRequests.view(label, entry.repository, entry.number)));
+      const block = threadArchiveBlockedReason(states);
+      if (block) throw new Error(`The thread was not archived. ${block}`);
       const failure = await runRemoteRowAction(device, name, "thread.archive", { threadId });
       if (failure) throw new Error(`The pull request merged, but ${failure.charAt(0).toLowerCase()}${failure.slice(1)}`);
     } } : {}),
@@ -359,16 +391,6 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
     if (!outcome.ok) throw new Error(outcome.message);
   }, [allowed, device, name, reason, target]);
   const { onAttach: attachHere, onDetach: detachHere, linked, pullRequest, pullRequests: linkedPullRequests } = threadPullRequest;
-  /** The links belong to the thread on the host, so they outlast this session. */
-  const saving = useRef(new Set<string>());
-  const saveLink = useCallback((reference: string | null, mode?: "add" | "remove") => {
-    const key = `${mode ?? "set"}\0${reference ?? ""}`;
-    if (saving.current.has(key)) return;
-    saving.current.add(key);
-    void hostWrite(device, name, "thread.pullRequest.set", { ...target, revision: revisionRef.current, reference, ...(mode ? { change: mode } : {}) }).then((outcome) => {
-      if (outcome.ok) reloadGitHub(); else setOutput(outcome.message);
-    }).finally(() => { saving.current.delete(key); });
-  }, [device, name, reloadGitHub, target]);
   const onAttach = attachHere;
   const onDetach = useCallback((removed?: PullRequestTarget) => {
     const gone = removed ? linkedPullRequests.find((entry) => entry.number === removed.number && entry.repository.toLowerCase() === removed.repository.toLowerCase()) : linkedPullRequests[0];
@@ -378,19 +400,6 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
     // An older host keeps one link: clear it only when that is the one removed.
     else if (github?.savedLink?.number === gone.number) saveLink(null);
   }, [detachHere, github?.savedLink?.number, linkedPullRequests, listHost, saveLink]);
-  // Attach and create both end here, and a saved link that came from the host doesn't go back.
-  const unsaved = useMemo(() => {
-    if (!github || !linked) return [];
-    const saved = new Set((github.savedLinks ?? (github.savedLink ? [github.savedLink] : [])).map((entry) => `${entry.repository.toLowerCase()}#${entry.number}`));
-    return linkedPullRequests.filter((entry) => entry.url && !saved.has(`${entry.repository.toLowerCase()}#${entry.number}`)).map((entry) => entry.url);
-  }, [github, linked, linkedPullRequests]);
-  const unsavedKey = unsaved.join("\n");
-  const primaryUrl = linked ? pullRequest?.url ?? null : null;
-  useEffect(() => {
-    if (!unsavedKey) return;
-    if (listHost) unsavedKey.split("\n").forEach((url) => saveLink(url, "add"));
-    else if (primaryUrl && unsavedKey.split("\n").includes(primaryUrl)) saveLink(primaryUrl);
-  }, [listHost, primaryUrl, saveLink, unsavedKey]);
   const threadLinks = useMemo(() => linkedPullRequests.map((entry) => ({ repository: entry.repository, number: entry.number })), [linkedPullRequests]);
   const projectAccess = useMemo<ProjectPullRequestAccess>(() => ({
     ...pullRequests, cwd: label, projectPath: label, repository: github?.repository ?? null, authenticated: github?.authenticated === true,

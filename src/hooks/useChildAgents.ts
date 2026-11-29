@@ -25,6 +25,7 @@ import {
   childAgentReasoningEffort,
   childAgentSlotActivationId,
   childAgentTargetIssue,
+  openRouterModelAllowedIssue,
   childLifecycle,
   childLifecycleForLink,
   childReviewPhase,
@@ -34,7 +35,7 @@ import {
   type ChildAgentLink,
   type ChildAgentPolicy,
 } from "../lib/childAgents";
-import { childAgentPolicyForSession, childAgentRegistrationForSession, childThreadForBridgeSession, projectTerminalScopeForSession, revokeRootChildAgentRegistration } from "../lib/childAgentSessions";
+import { childAgentPolicyForSession, childAgentRegistrationForSession, childThreadForBridgeSession, projectControlToolsForSession, projectTerminalScopeForSession, revokeRootChildAgentRegistration } from "../lib/childAgentSessions";
 import { getCommitMessageContext, queueCommitMessageSuggestion } from "../lib/commitMessages";
 import { handleThemeToolRequest, isThemeTool } from "../lib/customThemes/toolHandlers";
 import { handleAppToolRequest } from "../lib/appTools/toolHandlers";
@@ -151,6 +152,8 @@ export interface ChildAgentContext {
   persistNativeAgentLinks?: SetPersisted<Record<string, NativeAgentLink>>;
   persistChildAgentLinks: SetPersisted<Record<string, ChildAgentLink>>;
   openRouterModels: OpenRouterModel[];
+  /** The user's current OpenRouter models for sub-agents; checked at every dispatch. */
+  subagentOpenRouterModels?: string[];
   lmStudioModels?: LMStudioModel[];
   lmStudioBaseUrl?: string;
   readiness: ChildAgentReadiness;
@@ -1739,7 +1742,8 @@ export function useChildAgents(context: ChildAgentContext): {
     // parent chose the model, which the bridge forwards as `model`.
     const targetId = String(request.arguments.target ?? "");
     const slotTarget = policy.targets.find((entry) => entry.id === targetId);
-    if (!slotTarget || !slotTarget.enabled) {
+    // A held-only slot exists for its unfinished child's follow-ups alone.
+    if (!slotTarget || !slotTarget.enabled || slotTarget.heldOnly) {
       throw new Error(`\`${targetId}\` is not an approved destination for this thread.`);
     }
     // The crew was captured at turn start; a provider signed out since then
@@ -1752,6 +1756,9 @@ export function useChildAgents(context: ChildAgentContext): {
       const modelIssue = childAgentModelIssue(target.provider, childAgentModel(target));
       if (modelIssue) throw new Error(`${modelIssue} Nothing was started.`);
     }
+    // The crew's list was captured at turn start; the user's current one rules.
+    const allowedIssue = openRouterModelAllowedIssue(target.provider, childAgentModel(target), ctx.subagentOpenRouterModels);
+    if (allowedIssue) throw new Error(`${allowedIssue} Nothing was started.`);
     const compactionError = childAgentAutoCompactIssue(target);
     if (compactionError) throw new Error(compactionError);
     const prompt = String(request.arguments.prompt ?? "").trim();
@@ -1859,6 +1866,7 @@ export function useChildAgents(context: ChildAgentContext): {
       result = await startChildAgentTurn(target, prompt, {
         policy,
         executionPath,
+        projectPath: logicalPath,
         additionalWorkspaceRoots: gitDir ? [gitDir] : [],
         projectId,
         reasoningEffort,
@@ -1888,6 +1896,8 @@ export function useChildAgents(context: ChildAgentContext): {
             linksIncludingPending(contextRef.current.links)) > policy.maxConcurrent
           || contextRef.current.threadUnavailable?.(rootThreadId) === true
           || contextRef.current.threadBusy?.(rootThreadId) === true
+          // A model removed in Settings while the start was preparing.
+          || Boolean(openRouterModelAllowedIssue(target.provider, childAgentModel(target), contextRef.current.subagentOpenRouterModels))
           || executionTargetChanged(),
         validateDispatch: async () => {
           if (!await isChildAgentRequestActive(request)) throw new Error("This sub-agent request belongs to a retired bridge registration.");
@@ -2871,6 +2881,11 @@ export function useChildAgents(context: ChildAgentContext): {
         : `This sub-agent's worker slot \`${link.targetId}\` is no longer in this thread's approved crew, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.`);
       return;
     }
+    const allowedIssue = openRouterModelAllowedIssue(link.provider, link.model, ctx.subagentOpenRouterModels);
+    if (allowedIssue) {
+      cancelQueuedForChild(childThreadId, `${allowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`);
+      return;
+    }
     const slotIssue = childAgentTargetIssue(slot, ctx.readiness);
     if (slotIssue) return waitFor(`This sub-agent continues once its provider is ready again. ${slotIssue}`);
     const currentLinks = linksIncludingPending(ctx.links);
@@ -2974,6 +2989,8 @@ export function useChildAgents(context: ChildAgentContext): {
       if (!liveSlot || !childAgentSlotAccepts(liveSlot, link)) {
         throw new FollowUpRefused("This sub-agent's approved worker slot was removed or changed while the follow-up was preparing. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.", "cancel");
       }
+      const liveAllowedIssue = openRouterModelAllowedIssue(link.provider, link.model, live.subagentOpenRouterModels);
+      if (liveAllowedIssue) throw new FollowUpRefused(`${liveAllowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`, "cancel");
       const liveIssue = childAgentTargetIssue(liveSlot, live.readiness);
       if (liveIssue) throw new FollowUpRefused(`This sub-agent continues once its provider is ready again. ${liveIssue}`, "keep");
       if (!dispatched) {
@@ -3096,6 +3113,7 @@ export function useChildAgents(context: ChildAgentContext): {
         policy,
         links: linksIncludingPending(contextRef.current.links),
         executionPath,
+        projectPath: logicalPath,
         additionalWorkspaceRoots: gitDir ? [gitDir] : [],
         projectId,
         serviceName: ctx.serviceNameFor(rootThreadId),
@@ -3981,6 +3999,8 @@ export function useChildAgents(context: ChildAgentContext): {
     const setupCommand = typeof request.arguments.setupCommand === "string" ? request.arguments.setupCommand.trim() : "";
     const label = typeof request.arguments.label === "string" ? request.arguments.label : "";
     const wantsRun = request.arguments.run === true;
+    // The model turn that asked; its approval card retires when it ends.
+    const turnId = useTaskStore.getState().tasks[rootThreadId]?.activeTurnId;
     const existing = ctx.projectRunCommandForThread(rootThreadId);
     const activity = (title: string, detail: string, kind: "agent" | "warning" = "agent") => useTaskStore.getState().upsertActivity(rootThreadId, {
       id: `run-command-${request.requestId}`,
@@ -4019,6 +4039,21 @@ export function useChildAgents(context: ChildAgentContext): {
       return { saved: true, command: run.command, setupCommand: run.setupCommand ?? null, label: run.label ?? null, note: "Saved for this project. Nothing was executed; the user runs it by clicking the Run button in the top bar." };
     }
 
+    // Starting follows the same gate as start_project_run: the setting and
+    // the root-conversation scope its registration captured. Saving above
+    // stays allowed either way.
+    const notStarted = (reason: string) => {
+      activity("Run command not started", reason, "warning");
+      return { saved, command: run.command, setupCommand: run.setupCommand ?? null, label: run.label ?? null, started: false, reason };
+    };
+    const lead = saved ? "Saved, but nothing was started" : "Nothing was started";
+    if (!projectControlToolsForSession(request.sessionId) || ctx.links[rootThreadId] || ctx.nativeLinks?.[rootThreadId]) {
+      return notStarted(`${lead}: models can start the Run command only when "Let models run your project and checks" is on, in a root project conversation. The user can click Run in the top bar.`);
+    }
+    if (hasRemoteWork(rootThreadId)) {
+      return notStarted(`${lead}: this conversation was last driven from another device. The user can click Run in the top bar.`);
+    }
+
     // In Ask to act, starting needs the same approval card as start_project_run,
     // so saving with `run: true` is not a way around it.
     if (policy.permission === "ask") {
@@ -4028,7 +4063,8 @@ export function useChildAgents(context: ChildAgentContext): {
         title: "Start the Run command?",
         reason: "The model wants to start this project's saved Run command.",
         command: run.setupCommand ? `${run.setupCommand} && ${run.command}` : run.command,
-        stale: () => childAgentPolicyForSession(contextRef.current.policies, request.sessionId)?.rootThreadId !== rootThreadId,
+        stale: () => childAgentPolicyForSession(contextRef.current.policies, request.sessionId)?.rootThreadId !== rootThreadId
+          || useTaskStore.getState().tasks[rootThreadId]?.activeTurnId !== turnId,
       });
       if (approval !== "approved") {
         const reason = approval === "declined" ? "The user chose not to start it. Nothing was started." : "The user did not answer the approval in time. Nothing was started.";

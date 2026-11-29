@@ -3,7 +3,8 @@ import { defaultUrlTransform, type UrlTransform } from "react-markdown";
 /**
  * Where a Markdown image (`![alt](src "title")`) comes from.
  *
- * - `web`: an `https://` address, loaded by the webview (CSP `img-src https:`).
+ * - `web`: an `https://` address, loaded by the webview (CSP `img-src https:`)
+ *   once the person clicks Load image.
  * - `inline`: a `data:image/…` URI, shown as is.
  * - `file`: a file on the computer that ran the agent, given as an absolute
  *   path, a `file://` URL, a `~/` path, or a path relative to the thread's

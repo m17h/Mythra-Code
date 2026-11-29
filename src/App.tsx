@@ -220,8 +220,9 @@ import { EMPTY_REVIEW_DIFF, parseDiffSections, type ReviewDiff } from "./lib/git
 import { EMPTY_WORKING_REVIEW_DIFF, readChangesScope, writeChangesScope, type ChangesScope } from "./lib/changesScope";
 import { getProjectGitChanges, getProjectGitDiff, getProjectGitFileDiff, getProjectGitHistory } from "./lib/gitInspection";
 import { shellCommand } from "./lib/shellCommand";
-import { clearLegacyProjectPrompt, flushPendingInstructionFileEdits, localProjectInstructionFileIO, type InstructionFileDescriptor, type LegacyProjectPromptTarget } from "./lib/instructionFiles";
+import { clearLegacyProjectPrompt, flushPendingInstructionFileEdits, localProjectInstructionFileIO, worktreeProjectInstructionFileIO, type InstructionFileDescriptor, type LegacyProjectPromptTarget } from "./lib/instructionFiles";
 import { instructionFilesAuditLabel } from "./lib/instructionFileContext";
+import { setAutoLoadWebImages } from "./components/MarkdownImage";
 import { SkillDependencyError } from "./lib/skillDependencies";
 import { skillMentionRanges } from "./lib/skillMentions";
 import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeUsageDisplay, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows } from "./lib/providerUsage";
@@ -610,7 +611,9 @@ const initialOnboardingOpen = initialOnboardingVersion < ONBOARDING_VERSION && !
 const rawStoredSettings = loadStored<Partial<AppSettings>>("kiwi.settings", {});
 const storedSettings = { ...rawStoredSettings, defaultModelExplicit: rawStoredSettings.defaultModelExplicit === true, warnOnMaxReasoning: rawStoredSettings.warnOnMaxReasoning !== false, managedSubagentV2: rawStoredSettings.managedSubagentV2 === true, automaticGitInitialization: rawStoredSettings.automaticGitInitialization === true, transcription: sanitizeTranscriptionSettings(rawStoredSettings.transcription) };
 const initialChildAgents = sanitizeChildAgentSettings(storedSettings.childAgents);
-const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
+const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, autoLoadWebImages: storedSettings.autoLoadWebImages !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
+// Before the first render, so an image never loads ahead of the setting.
+setAutoLoadWebImages(initialSettings.autoLoadWebImages !== false);
 // Safe mode: a custom theme the last launch never finished drawing with
 // starts switched off. Then the theme this launch is about to draw is armed
 // before the first render, so a crash while drawing it is caught next time.
@@ -1555,6 +1558,9 @@ export default function App() {
     lmStudioReady,
     claudeReady: Boolean(claudeStatus?.available && claudeStatus.loggedIn),
     cursorReady: cursorCanAttemptRequest(cursorStatus),
+    // API keys bill per token, so the parent uses them only when named.
+    openAiApiKey: account?.type === "apiKey",
+    claudeApiKey: claudeStatus?.billing === "apiKey",
   }), [account?.type, claudeStatus, cursorStatus, lmStudioReady, openRouterReady, runtimeStatus?.available]);
   const nativeReasoningEfforts = useMemo<Partial<Record<string, ReasoningEffort[]>>>(() => Object.fromEntries(runtimeModels.map((model) => [model.model || model.id, model.supportedReasoningEfforts.flatMap((option) => ["low", "medium", "high", "xhigh", "max", "ultra"].includes(option.reasoningEffort) ? [option.reasoningEffort as ReasoningEffort] : [])])), [runtimeModels]);
   const nativeUnavailableReason = nativeSubagentUnavailableReason(activeProvider, {
@@ -2638,9 +2644,17 @@ export default function App() {
       ? { ...project, overrides: clearLegacyProjectPrompt(project.overrides, target) } : project));
   }, [activeProject, setProjects]);
   const activeProjectRoot = activeProject?.path;
-  const activeProjectInstructionIO = useMemo(() => activeProjectRoot
-    ? localProjectInstructionFileIO(activeProjectRoot, isTauri() ? (file) => { void revealItemInDir(file.path).catch(() => {}); } : undefined)
-    : null, [activeProjectRoot]);
+  // A thread in its own worktree reads that worktree's files, so the editor
+  // shows the same ones its turns read.
+  const instructionFolder = activeProjectRoot ? executionPathForThread(activeThreadId, activeProjectRoot, threadWorktrees) : undefined;
+  const instructionWorktree = instructionFolder !== activeProjectRoot ? instructionFolder : undefined;
+  const activeProjectInstructionIO = useMemo(() => {
+    if (!activeProjectRoot) return null;
+    const reveal = isTauri() ? (file: InstructionFileDescriptor) => { void revealItemInDir(file.path).catch(() => {}); } : undefined;
+    return instructionWorktree
+      ? worktreeProjectInstructionFileIO(activeProjectRoot, instructionWorktree, reveal)
+      : localProjectInstructionFileIO(activeProjectRoot, reveal);
+  }, [activeProjectRoot, instructionWorktree]);
 
   const reviewWideShown = reviewWide && studioOpen && studioTab === "changes" && !shownRemote && Boolean(activeProject);
   const reviewWideShownRef = useRef(reviewWideShown);
@@ -2651,6 +2665,7 @@ export default function App() {
     startSidebarSplitResize,
     resizeSidebarSplitWithKeyboard,
   } = useSidebarSplitResize((settings.uiScale || 100) / 100);
+  useEffect(() => { setAutoLoadWebImages(settings.autoLoadWebImages !== false); }, [settings.autoLoadWebImages]);
 
   // Confirmation statuses like "Stopped" used to persist in the topbar forever.
   const transientStatusTimerRef = useRef<number | null>(null);
@@ -4097,7 +4112,15 @@ export default function App() {
     async (workspace: Project | null) => {
       await refreshLocalSkills();
       if (!runtimeStatus?.available) return;
-      const tasks: Array<Promise<unknown>> = [rpc<{ data: Array<{ name: string; tools?: Record<string, unknown>; authStatus?: string }> }>("mcpServerStatus/list", { detail: "full" }).then((result) => setMcpServers((result.data ?? []).map((server) => ({ name: server.name, status: server.authStatus || "ready", tools: Object.keys(server.tools ?? {}).length }))))];
+      const tasks: Array<Promise<unknown>> = [rpc<{ data: Array<{ name: string; tools?: Record<string, unknown>; authStatus?: string }> }>("mcpServerStatus/list", { detail: "full" }).then(async (result) => {
+        const servers = result.data ?? [];
+        // Servers that sign in through Codex stay Codex only: Claude and
+        // Cursor can't reuse that sign-in. Noted before the list updates so
+        // Settings reads the new sharing state.
+        const codexSignIn = servers.filter((server) => ["oAuth", "notLoggedIn", "needsAuth"].includes(server.authStatus ?? "")).map((server) => server.name);
+        await invoke("mcp_note_codex_sign_in", { names: codexSignIn }).catch(() => undefined);
+        setMcpServers(servers.map((server) => ({ name: server.name, status: server.authStatus || "ready", tools: Object.keys(server.tools ?? {}).length })));
+      })];
       if (workspace) tasks.push(rpc("skills/list", { cwds: [workspace.path], forceReload: true }));
       await Promise.allSettled(tasks);
     },
@@ -6758,6 +6781,7 @@ export default function App() {
     probeParentExecution,
     getParentFollowUpLimit,
     openRouterModels,
+    subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(settings.subagentOpenRouterModels),
     lmStudioModels,
     lmStudioBaseUrl: settings.lmStudioBaseUrl,
     readiness: childAgentReadiness,
@@ -10750,6 +10774,7 @@ export default function App() {
                     key={activeProject.id}
                     projectName={activeProject.name}
                     io={activeProjectInstructionIO}
+                    inWorktree={Boolean(instructionWorktree)}
                     legacy={activeProject.overrides}
                     onDeleteLegacy={clearActiveProjectLegacyPrompt}
                     onOpenGlobalInstructions={() => openSettings("prompts")}

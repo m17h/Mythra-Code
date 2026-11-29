@@ -135,6 +135,8 @@ export interface ProjectInstructionFileIO extends InstructionFileIO {
   /** Project root as the source names it, for showing paths relative to it. */
   root: string;
   discover(): Promise<InstructionFileDescriptor[]>;
+  /** A file's shown name, when a path relative to `root` would not do. */
+  displayName?(file: InstructionFileDescriptor): string | undefined;
 }
 
 export const globalInstructionFileIO: InstructionFileIO = {
@@ -152,6 +154,47 @@ export function localProjectInstructionFileIO(projectPath: string, reveal?: (fil
     read: (file) => readProjectInstructionFile(projectPath, file),
     save: (file, content) => saveProjectInstructionFile(projectPath, file, content),
     create: (provider, path, content) => createProjectInstructionFile(projectPath, provider, path, content),
+    ...(reveal ? { reveal } : {}),
+  };
+}
+
+/**
+ * Project instructions for a thread that runs in its own worktree, as its
+ * turns read them (src-tauri instruction_files.rs, read_for_turn_sync):
+ * CLAUDE.md and AGENTS.md from the worktree, which has its own tracked
+ * copies, and CLAUDE.local.md or AGENTS.override.md from the project folder
+ * when the worktree has none, since those are usually gitignored and a new
+ * worktree starts without them. Each file is read and written through the
+ * folder it came from.
+ */
+export function worktreeProjectInstructionFileIO(projectPath: string, worktreePath: string, reveal?: (file: InstructionFileDescriptor) => void): ProjectInstructionFileIO {
+  const worktree = localProjectInstructionFileIO(worktreePath, reveal);
+  const project = localProjectInstructionFileIO(projectPath, reveal);
+  const owners = new Map<string, ProjectInstructionFileIO>();
+  const owner = (path: string) => owners.get(path) ?? worktree;
+  const own = (source: ProjectInstructionFileIO) => (file: InstructionFileDescriptor) => { owners.set(file.path, source); return file; };
+  const present = (file: InstructionFileDescriptor | undefined) => Boolean(file && file.status !== "missing" && file.status !== "empty");
+  return {
+    key: `local:worktree:${projectPath}\u0000${worktreePath}`,
+    root: worktreePath,
+    discover: async () => {
+      const [inWorktree, inProject] = await Promise.all([worktree.discover(), project.discover()]);
+      const fromProject = (file: InstructionFileDescriptor) => {
+        const name = instructionFileName(file);
+        const shared = inProject.find((candidate) => candidate.provider === file.provider && instructionFileName(candidate) === (name === "CLAUDE.local.md" ? name : "AGENTS.override.md"));
+        if (name === "CLAUDE.local.md") return file.status === "missing" ? shared : undefined;
+        return file.provider === "codex" && name !== "AGENTS.override.md" && present(shared) ? shared : undefined;
+      };
+      owners.clear();
+      return inWorktree.map((file) => {
+        const shared = fromProject(file);
+        return shared ? own(project)(shared) : own(worktree)(file);
+      });
+    },
+    read: async (file) => own(owner(file.path))(await owner(file.path).read(file)),
+    save: async (file, content) => own(owner(file.path))(await owner(file.path).save(file, content)),
+    create: async (provider, path, content) => own(owner(path))(await owner(path).create!(provider, path, content)),
+    displayName: (file) => owners.get(file.path) === project ? `${instructionFileName(file)} (project folder)` : undefined,
     ...(reveal ? { reveal } : {}),
   };
 }

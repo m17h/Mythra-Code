@@ -16,7 +16,7 @@ import type { ReasoningEffort } from "../components/ModelPowerControl";
 import type { ChildAgentTarget, ScheduleRunSettings, SkillDependencyReport, SkillReference, Thread, Turn } from "../types";
 import type { ResolvedSkillPrompts } from "./skills";
 import { appendCurrentLearnedPreferences } from "./currentLearnedPreferences";
-import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "./instructionFileContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots, reportSkippedInstructionFiles } from "./instructionFileContext";
 import { startChildAgentSession, type ChildAgentBridgeLaunch, type ProjectBridgeContext } from "./agentBridge";
 import { ensureChildAgentBridge, registerChildProjectLaunch, releaseChildAgentSession } from "./childAgentSessions";
 import { useTaskStore } from "./taskStore";
@@ -38,6 +38,8 @@ export interface ChildRunContext {
   policy: ChildAgentPolicy;
   /** The root thread's execution folder — worktree path when isolated. */
   executionPath: string;
+  /** The root's saved project folder; supplies missing personal instruction files in a worktree. */
+  projectPath?: string;
   additionalWorkspaceRoots: string[];
   /** Stable saved-project identity of the root; null means ordinary Chats. */
   projectId?: string | null;
@@ -242,8 +244,10 @@ export async function startChildAgentTurn(
   assertCanStart();
   // The destination provider's own instruction files, read at the root's
   // execution folder, then learned preferences.
+  const skippedFiles: string[] = [];
   const fileSystemPrompt = await appendInstructionFileContext(
     resolved.systemPrompt, context.projectId ? context.executionPath : null, target.provider, assertCanStart,
+    (warning) => skippedFiles.push(warning), context.projectPath,
   );
   assertCanStart();
   const projectSystemPrompt = await appendCurrentLearnedPreferences(fileSystemPrompt, context.projectId ?? null, providerKeepsInstructionSnapshots(target.provider));
@@ -379,6 +383,7 @@ export async function startChildAgentTurn(
         thread, provider: target.provider, model: run.model, ...provenance, languageSessionId,
       }, () => deleteClaudeTranscript(threadId));
     }
+    reportSkippedInstructionFiles(threadId, skippedFiles, result.turnId);
     return { thread, turnId: result.turnId, provider: "claude", model: run.model, ...provenance, languageSessionId, startRequestId };
   }
 
@@ -426,6 +431,7 @@ export async function startChildAgentTurn(
         thread, provider: target.provider, model: run.model, ...provenance, languageSessionId,
       }, () => deleteCursorTranscript(threadId));
     }
+    reportSkippedInstructionFiles(threadId, skippedFiles, result.turnId);
     return {
       thread,
       turnId: result.turnId,
@@ -505,6 +511,7 @@ export async function startChildAgentTurn(
       thread, provider: target.provider, model: run.model || runtimeModel || "", ...provenance, languageSessionId,
     }, () => rpc("thread/archive", { threadId: thread.id }));
   }
+  reportSkippedInstructionFiles(thread.id, skippedFiles, turn.turn?.id);
   return { thread, turnId: turn.turn?.id, provider: target.provider, model: run.model || runtimeModel || "", ...provenance, languageSessionId };
 }
 
@@ -516,6 +523,8 @@ export interface ChildFollowUpContext {
   /** Ownership graph, so the bridge recognises this as a managed child. */
   links: Record<string, ChildAgentLink>;
   executionPath: string;
+  /** The root's saved project folder; supplies missing personal instruction files in a worktree. */
+  projectPath?: string;
   additionalWorkspaceRoots: string[];
   projectId: string | null;
   serviceName: string;
@@ -601,8 +610,10 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     ? await context.resolveSkillPrompts(prompt, "", "")
     : { prompt, systemPrompt: "" };
   assertCanStart();
+  const skippedFiles: string[] = [];
   const withFiles = await appendInstructionFileContext(
     resolved.systemPrompt, context.projectId ? context.executionPath : null, provider, assertCanStart,
+    (warning) => skippedFiles.push(warning), context.projectPath,
   );
   assertCanStart();
   const projectSystemPrompt = await appendCurrentLearnedPreferences(withFiles, context.projectId, providerKeepsInstructionSnapshots(provider));
@@ -671,6 +682,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
         ...(run.autoCompactTokens !== undefined ? { autoCompactTokens: run.autoCompactTokens } : {}),
         ...(launch ? { childAgentBridgeConfig: launch.configPath } : {}),
       });
+      reportSkippedInstructionFiles(threadId, skippedFiles, result.turnId);
       return { turnId: result.turnId };
     }
     // Reserve the exact renderer owner the adapter admits; its id is the
@@ -693,6 +705,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
         attachments: [],
         ...(launch ? { childAgentBridge: { name: launch.name, command: launch.command, args: launch.args } } : {}),
       });
+      reportSkippedInstructionFiles(threadId, skippedFiles, result.turnId);
       return { turnId: result.turnId, superseded: result.superseded, stopped: result.stopped, cursorSessionId: result.cursorSessionId };
     } catch (reason) {
       // Only an unsent start releases its owner; an uncertain one keeps it.
@@ -745,5 +758,6 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
   );
   context.onDispatch?.();
   const turn = await rpc<{ turn: Turn }>("turn/start", { ...params, expectedRuntimeInstance: state.instance });
+  reportSkippedInstructionFiles(threadId, skippedFiles, turn.turn?.id);
   return { turnId: turn.turn?.id, runtimeModel };
 }

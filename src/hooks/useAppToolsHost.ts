@@ -86,11 +86,12 @@ export function useAppToolsHost(sources: AppToolsHostSources): void {
     terminalSnapshot: (scope, maxCharacters) => sourcesRef.current.terminal.snapshot(scope, maxCharacters),
     terminalRunning: (scope) => sourcesRef.current.terminal.runningIn(scope),
     stopTerminal: (scope) => sourcesRef.current.terminal.stopIn(scope),
-    startChecks: (rootThreadId, permission) => {
+    startChecks: (rootThreadId, permission, command, validateLaunch) => {
       const current = sourcesRef.current;
       const scope = checkScope(current, rootThreadId, permission);
-      if (!scope || current.checks.runningIn(scope.cwd) || scope.canStart?.() === false) return null;
-      return current.checks.startFor(scope);
+      // Only the approved command; a different saved one never starts here.
+      if (!scope || scope.command !== command || current.checks.runningIn(scope.cwd) || scope.canStart?.() === false) return null;
+      return current.checks.startFor({ ...scope, validateLaunch });
     },
     checksRunning: (scope) => sourcesRef.current.checks.runningIn(scope),
     // Permission is not part of a result's identity, so any mode finds it.

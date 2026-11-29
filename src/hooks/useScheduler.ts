@@ -7,7 +7,7 @@ import type { LMStudioModel } from "../lib/lmStudio";
 import type { ResolvedSkillPrompts } from "../lib/skills";
 import { SkillDependencyError } from "../lib/skillDependencies";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
-import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "../lib/instructionFileContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots, reportSkippedInstructionFiles } from "../lib/instructionFileContext";
 import { safeErrorText } from "../lib/errors";
 import { localScheduleTimeZone, nextScheduledRunAt } from "../lib/schedules";
 import { planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "../lib/threadCapabilities";
@@ -278,10 +278,14 @@ export function useScheduler(deps: SchedulerDeps): void {
         : { prompt: await current.resolveSkillPrompt(scheduled.prompt), systemPrompt: "" };
       assertCurrent();
       // Instruction files at the run's folder, then learned preferences.
+      let skippedFiles: string[] = [];
       const prepareSystemPrompt = async (folder: string, check: () => void) => {
+        const skipped: string[] = [];
         const withFiles = await appendInstructionFileContext(
           resolved.systemPrompt, scheduled.projectId === null ? null : folder, run.provider, check,
+          (warning) => skipped.push(warning), project.path,
         );
+        skippedFiles = skipped;
         check();
         return appendCurrentLearnedPreferences(withFiles, scheduled.projectId, providerKeepsInstructionSnapshots(run.provider));
       };
@@ -432,6 +436,7 @@ export function useScheduler(deps: SchedulerDeps): void {
         if (typeof result?.turn?.id !== "string" || !result.turn.id.trim()) {
           throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The runtime accepted the start without returning its turn identifier.");
         }
+        reportSkippedInstructionFiles(started.thread.id, skippedFiles, result.turn.id);
       } catch (reason) {
         // The client identity is reconciled locally from the native prompt
         // echo, not transmitted as a request ID. Use it only when no competing

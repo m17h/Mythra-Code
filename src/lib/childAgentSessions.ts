@@ -22,6 +22,8 @@ import {
   type ChildAgentPolicy,
   type ChildAgentReadiness,
   type SubagentModelHint,
+  childAgentCrewPolicyKey,
+  heldChildAgentSlotIds,
   heldChildAgentSlots,
 } from "./childAgents";
 import type { AppSettings, PermissionMode, Provider, SubagentModelGuidance } from "../types";
@@ -54,6 +56,12 @@ const activePolicies = new Map<string, ChildAgentPolicy>();
 const launchContexts = new Map<string, string>();
 /** Registered read authority outlives a descriptor invalidated for the next turn. */
 const terminalScopes = new Map<string, string>();
+/**
+ * Sessions whose root registration may start the project's Run command: the
+ * "Let models run your project and checks" setting in a root project
+ * conversation. Updated with `terminalScopes`, and read only alongside it.
+ */
+const projectRunSessions = new Set<string>();
 /** Children receive language tools without persisting a delegation policy. */
 const childProjectSessions = new Map<string, string>();
 /** Start/end must reach Rust in order: stale cleanup cannot revoke a newer token. */
@@ -220,6 +228,7 @@ export function resetChildAgentLaunches(): void {
   activePolicies.clear();
   launchContexts.clear();
   terminalScopes.clear();
+  projectRunSessions.clear();
   childProjectSessions.clear();
   sessionRegistrations.clear();
   sessionLifetimes.clear();
@@ -291,6 +300,15 @@ export function childAgentPolicyForSession(
 /** Only a currently registered root bridge may inspect its captured terminal. */
 export function projectTerminalScopeForSession(sessionId: string): string | undefined {
   return terminalScopes.get(sessionId);
+}
+
+/**
+ * True when this session's current root registration may start the project's
+ * Run command: the "Let models run your project and checks" setting in a root
+ * project conversation, under either sub-agent engine.
+ */
+export function projectControlToolsForSession(sessionId: string): boolean {
+  return terminalScopes.has(sessionId) && projectRunSessions.has(sessionId);
 }
 
 export interface ChildAgentBridgeInput {
@@ -381,6 +399,9 @@ async function ensureChildAgentBridgeOnce(
   // inherit the root registration, so it is never offered alongside them.
   const appTools = input.appToolsEnabled === true && !childThread && Boolean(input.projectPath)
     && !(!managedChild && input.settings.subagentEngine === "native");
+  // Starting the saved Run command follows the setting alone: the native
+  // engine keeps `set_project_run_command` without the other project tools.
+  const projectRun = input.appToolsEnabled === true && !childThread && Boolean(input.projectPath);
   const projectContext: ProjectBridgeContext = {
     ...(input.projectPath ? { projectPath: input.projectPath } : {}),
     permission: input.permission,
@@ -420,6 +441,8 @@ async function ensureChildAgentBridgeOnce(
   // a new registration exactly like a changed execution context.
   const contextIdentityFor = (policy: ChildAgentPolicy, guidance = guidanceFor(policy)?.guidance ?? []) => JSON.stringify({
     ...projectContext,
+    // App-side only: toggling the setting re-registers, even where no tool changes.
+    ...(projectRun ? { projectRun: true } : {}),
     collaborationV2: policy.collaborationV2 === true,
     ...(guidance.length ? { modelGuidance: guidance } : {}),
   });
@@ -566,6 +589,8 @@ async function ensureChildAgentBridgeOnce(
         && launch.toolNames.includes("read_project_terminal")) {
         terminalScopes.set(sessionId, projectContext.projectPath);
       } else terminalScopes.delete(sessionId);
+      if (projectRun) projectRunSessions.add(sessionId);
+      else projectRunSessions.delete(sessionId);
       return launch;
     });
     if (!request) return { launch: await started, owner: { policy, prompt: promoting } };
@@ -653,20 +678,28 @@ async function ensureChildAgentBridgeOnce(
   // never strands a child awaiting review or blocks new work behind it. An
   // empty crew (no provider ready) is a real recapture: it revokes spawning
   // like the off switch does, while the stored policy is kept for later.
-  const automaticCrew = automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints);
+  const crewRoot = stored?.rootThreadId || input.threadId || "";
+  // Generated slot IDs avoid ones unfinished children hold on other providers.
+  const automaticCrew = automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints,
+    heldChildAgentSlotIds(input.links, crewRoot));
   const automaticLimit = crewSafeConcurrency(input.settings.subagentMax);
   const recaptureAllowed = input.promoteStagedEdits === true && input.recaptureCrew !== false;
   const recapturedTargets = recaptureAllowed && stored?.targets.length ? [
     ...automaticCrew.targets,
-    ...heldChildAgentSlots(automaticCrew.targets, stored.targets, input.links, stored.rootThreadId || input.threadId || ""),
+    ...heldChildAgentSlots(automaticCrew.targets, stored.targets, input.links, crewRoot),
   ] : [];
+  // Reordered model suggestions alone must not rotate the bridge.
   const automaticRecapture = recaptureAllowed && stored?.targets.length
-    && (JSON.stringify(stored.targets) !== JSON.stringify(recapturedTargets) || stored.maxConcurrent !== automaticLimit)
+    && (childAgentCrewPolicyKey(stored.targets) !== childAgentCrewPolicyKey(recapturedTargets) || stored.maxConcurrent !== automaticLimit)
     ? { maxConcurrent: automaticLimit, targets: recapturedTargets, approvedAt: Date.now() }
     : undefined;
   const pending = automaticRecapture;
-  const readyTargets = pending ? readyChildAgentTargets({ enabled: true, targets: pending.targets }, input.readiness) : [];
-  const clearedRoster = Boolean(pending && !readyTargets.length);
+  // A held-only slot stays whatever its provider's readiness, so a provider
+  // signing out never strands its child or blocks the other providers. It
+  // admits no new spawn, so a crew of only held slots counts as empty.
+  const readyTargets = pending ? pending.targets.filter((target) => target.heldOnly
+    || readyChildAgentTargets({ enabled: true, targets: [target] }, input.readiness).length > 0) : [];
+  const clearedRoster = Boolean(pending && !readyTargets.some((target) => !target.heldOnly));
   const recapture = pending && readyTargets.length ? { ...pending, targets: readyTargets } : undefined;
   const frozenExisting = recapture ? {
     ...stored!,

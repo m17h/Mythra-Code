@@ -256,6 +256,51 @@ fn validate_metadata(metadata: &std::fs::Metadata) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the open image is still the file the checked path names, by
+/// real file identity. Unix compares device and inode, with `checked` (read
+/// before the open) and a fresh look at the path, which never opens it (a
+/// pipe swapped in would block an open). Windows compares the volume serial
+/// number and file index of the open handle with a fresh open of the path;
+/// times, size and attributes alone can be shared by distinct files.
+async fn still_same_file(
+    path: &Path,
+    checked: &std::fs::Metadata,
+    file: &tokio::fs::File,
+    opened: &std::fs::Metadata,
+) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let _ = file;
+        let Ok(current) = tokio::fs::metadata(path).await else { return false };
+        let identity = |m: &std::fs::Metadata| (m.is_file(), m.dev(), m.ino());
+        checked.is_file() && identity(checked) == identity(opened) && identity(opened) == identity(&current)
+    }
+    #[cfg(windows)]
+    {
+        let _ = (checked, opened);
+        let Ok(current) = tokio::fs::File::open(path).await else { return false };
+        matches!((windows_file_id(file), windows_file_id(&current)), (Some(a), Some(b)) if a == b)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (path, checked, file, opened);
+        false
+    }
+}
+
+/// Volume serial number and file index of an open file.
+#[cfg(windows)]
+fn windows_file_id(file: &tokio::fs::File) -> Option<(u32, u32, u32)> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return None;
+    }
+    Some((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
+}
+
 /// Reads one image file for a Markdown image. `root` is the thread's project
 /// or worktree folder, used only for relative paths.
 #[tauri::command]
@@ -279,11 +324,19 @@ pub(crate) async fn read_markdown_image(
     let file = tokio::fs::File::open(&path)
         .await
         .map_err(|error| format!("Could not open the image: {error}"))?;
-    let metadata = file
+    let opened = file
         .metadata()
         .await
         .map_err(|error| format!("Could not open the image: {error}"))?;
-    validate_metadata(&metadata)?;
+    validate_metadata(&opened)?;
+    // A folder on the path swapped for a link between the check and the open
+    // would lead the open elsewhere. Read only if the open file is the one
+    // that was checked and the path still resolves to itself, where allowed.
+    const CHANGED: &str = "The image changed while it was being opened";
+    let rechecked = resolve_image_file(&path, confine.as_deref()).await?;
+    if rechecked != path || !still_same_file(&path, &metadata, &file, &opened).await {
+        return Err(CHANGED.into());
+    }
     // The extra byte tells a file at the cap from one that grew past it.
     let mut bytes = Vec::new();
     file.take(MAX_MARKDOWN_IMAGE_BYTES + 1)
