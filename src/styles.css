@@ -351,6 +351,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .thread-card-pr.merged { color: var(--info); border-color: color-mix(in srgb, var(--info) 28%, var(--line)); background: color-mix(in srgb, var(--info) 9%, transparent); }
 .thread-card-pr.closed { color: var(--red); border-color: color-mix(in srgb, var(--red) 26%, var(--line)); background: color-mix(in srgb, var(--red) 7%, transparent); }
 .thread-card-pr.draft { color: var(--muted-2); border-style: dashed; }
+.thread-card-pr.attention { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 30%, var(--line)); background: color-mix(in srgb, var(--orange) 8%, transparent); }
+.thread-card-pr-more { flex: 0 0 auto; opacity: .8; }
 .thread-card-provider { display: grid; flex: 0 0 auto; width: 19px; height: 19px; place-items: center; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-2); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .thread-card-provider.openrouter { color: #c8ff00; background: rgba(200,255,0,.08); }
 .thread-card-provider.lmstudio { border-color: transparent; background: transparent; }

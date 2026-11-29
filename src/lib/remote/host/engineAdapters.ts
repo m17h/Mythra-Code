@@ -28,6 +28,7 @@ import { HostReadError, idArg } from "./scope";
 import { executeThreadBatch, executeThreadRow, type ThreadRowLifecycle } from "./threadRows";
 import { createHostDiscovery } from "./discoveryActions";
 import { resolvePullRequestLink } from "./githubActions";
+import { MAX_THREAD_PULL_REQUESTS, THREAD_PULL_REQUESTS_KEY, changeThreadPullRequestLinks, threadPullRequestLinks, withThreadPullRequestLinks, type ThreadPullRequestChange } from "../../threadPullRequests";
 import { nativeHostTransport } from "./bridge";
 import type { WireParityRow } from "../wire";
 import { getOpenRouterCredits, rpc } from "../../codex";
@@ -126,10 +127,17 @@ export function createHostEngineAdapters(sources: HostContextSources, fallback: 
       if (op === "thread.pullRequest.set") {
         const context = operation.context, id = context.activeThread?.id, workspace = context.activeWorkspace;
         if (!id || !workspace) throw new HostReadError("thread_unavailable", "This conversation is unavailable.");
-        const link = args.reference === null ? null : await resolvePullRequestLink({ ...operation, workspaceId: workspace.id, root: sources.executionPathFor(id, workspace.path) }, String(args.reference), nativeHostTransport);
-        await commitHostState(operation, ["kiwi.threadPullRequests"], (rows) => {
-          const { [id]: _replaced, ...rest } = (rows[0].value && typeof rows[0].value === "object" ? rows[0].value : {}) as Record<string, unknown>;
-          return { "kiwi.threadPullRequests": link ? { ...rest, [id]: link } : rest };
+        // No `change`: a viewer from before linked lists, which only knows the primary link.
+        const mode = args.change === "add" || args.change === "remove" ? args.change : "legacy";
+        const resolve = () => resolvePullRequestLink({ ...operation, workspaceId: workspace.id, root: sources.executionPathFor(id, workspace.path) }, String(args.reference), nativeHostTransport);
+        const change: ThreadPullRequestChange = mode === "remove" ? { mode, reference: String(args.reference) }
+          : mode === "add" ? { mode, link: await resolve() }
+          : { mode, link: args.reference === null ? null : await resolve() };
+        await commitHostState(operation, [THREAD_PULL_REQUESTS_KEY], (rows) => {
+          const current = (rows[0].value && typeof rows[0].value === "object" && !Array.isArray(rows[0].value) ? rows[0].value : {}) as Record<string, unknown>;
+          const next = changeThreadPullRequestLinks(threadPullRequestLinks(current[id]), change);
+          if (next.length > MAX_THREAD_PULL_REQUESTS) throw new HostReadError("unsupported", `A thread can link up to ${MAX_THREAD_PULL_REQUESTS} pull requests. Remove one first.`);
+          return { [THREAD_PULL_REQUESTS_KEY]: withThreadPullRequestLinks(current, id, next) };
         });
         return { state: "accepted", threadId: id };
       }

@@ -4,6 +4,7 @@ import type { WireGitHubAccess, WirePullRequest, WirePullRequestComment, WirePul
 import type { HostTransport } from "./bridge";
 import { parsePullRequestReference, type ThreadPullRequestLink } from "../../pullRequests";
 import { loadStored } from "../../storage";
+import { MAX_THREAD_PULL_REQUESTS, THREAD_PULL_REQUESTS_KEY, threadPullRequestLinks } from "../../threadPullRequests";
 import { nativeRefusal } from "./nativeActions";
 import { HostReadError } from "./scope";
 
@@ -101,11 +102,13 @@ export class HostGitHub {
   private bases = new Map<string, Set<string>>();
   private disposed = false;
   constructor(private readonly generation: number, private readonly transport: HostTransport, private readonly canArchive: () => boolean = () => false) {}
-  /** The link saved with this thread on the host, as identities only. */
-  private savedLink(threadId: string | undefined, repository: string | null): WireGitHubAccess["savedLink"] {
-    const link = threadId ? record(loadStored<Record<string, unknown>>("kiwi.threadPullRequests", {})[threadId]) : {};
-    return typeof link.repository === "string" && link.repository.toLowerCase() === repository?.toLowerCase() && typeof link.number === "number" && Number.isSafeInteger(link.number) && link.number > 0
-      ? { repository: link.repository, number: link.number } : null;
+  /** The links saved with this thread on the host, as identities only, and only this project's repository. */
+  private savedLinks(threadId: string | undefined, repository: string | null): NonNullable<WireGitHubAccess["savedLinks"]> {
+    if (!threadId || !repository) return [];
+    return threadPullRequestLinks(record(loadStored<Record<string, unknown>>(THREAD_PULL_REQUESTS_KEY, {}))[threadId])
+      .filter((link) => link.repository.toLowerCase() === repository.toLowerCase())
+      .slice(0, MAX_THREAD_PULL_REQUESTS)
+      .map((link) => ({ repository: text(link.repository, 256), number: link.number }));
   }
   dispose(): void { this.disposed = true; this.repositories.clear(); this.heads.clear(); this.bases.clear(); }
   private rememberBase(request: HostRequest, target: Target, base: string): void {
@@ -168,7 +171,8 @@ export class HostGitHub {
       let authenticated = false;
       try { authenticated = (await this.transport.invoke<GitHubAccountStatus>("github_status")).authenticated === true; } catch { /* No GitHub CLI there. */ }
       assertCurrent();
-      const access: WireGitHubAccess = { authenticated, repository, isolated: target.isolated, ...this.tracking(target.root), context: null, canArchive: this.canArchive(), savedLink: this.savedLink(target.threadId, repository) };
+      const savedLinks = this.savedLinks(target.threadId, repository);
+      const access: WireGitHubAccess = { authenticated, repository, isolated: target.isolated, ...this.tracking(target.root), context: null, canArchive: this.canArchive(), savedLink: savedLinks[0] ?? null, savedLinks };
       if (!repository || !authenticated) return access;
       try { access.context = wireContext(await this.call(request, target, request.op, { repository })); } catch (reason) { throw nativeRefusal(reason); }
       assertCurrent();

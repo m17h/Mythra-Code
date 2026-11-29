@@ -76,6 +76,17 @@
 .thread-pr-state.closed { color: var(--red); border-color: color-mix(in srgb, var(--red) 28%, var(--line)); background: color-mix(in srgb, var(--red) 8%, transparent); }
 .thread-pr-state.found { color: var(--info); border-style: dashed; border-color: color-mix(in srgb, var(--info) 34%, var(--line)); }
 
+/* ---- Several linked pull requests ----
+   The stack line names the order once; each card then only says which layer
+   it is. Both stay one line in a 265px dock. */
+.thread-pr-stack-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: var(--muted-2); font: 600 var(--fs-micro) var(--font-mono); }
+.thread-pr-stack-line > svg { flex: 0 0 auto; color: var(--muted-2); }
+.thread-pr-stack-line > span { white-space: nowrap; }
+.thread-pr-layer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: var(--muted-2); font-size: var(--fs-micro); }
+.thread-pr-layer > span:first-child { display: inline-flex; align-items: center; gap: 4px; }
+.thread-pr-base-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.thread-pr-base-options .thread-pr-inline-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
 .thread-pr-title { margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text); font-size: var(--fs-body); font-weight: 600; line-height: 1.35; letter-spacing: var(--track-tight); }
 
 .thread-pr-refs { display: flex; align-items: center; gap: 5px; margin: 0; min-width: 0; color: var(--muted-2); font-size: var(--fs-micro); }
@@ -185,6 +196,8 @@
 .thread-pr-blockers.hard { color: color-mix(in srgb, var(--red) 68%, var(--text)); }
 .thread-pr-blockers.hard svg { color: var(--red); }
 .thread-pr-blockers.soft { color: var(--ink-2); }
+.thread-pr-blockers.stack { color: var(--ink-2); }
+.thread-pr-blockers.stack svg { color: var(--orange); }
 .thread-pr-blockers.soft svg { color: var(--orange); }
 
 .thread-pr-plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 2.5%, transparent); }

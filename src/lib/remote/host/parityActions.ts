@@ -16,7 +16,7 @@ const writes: Record<string, readonly string[]> = {
   "queue.retry": ["queueId"], "queue.steer": ["queueId", "target"], "queue.remove": ["queueId"],
   "prompt.schedule": ["text", "deliverAt"], "prompt.scheduleNew": ["text", "deliverAt", "draftHandle"],
   "schedules.edit": ["scheduleId", "text"], "schedules.reschedule": ["scheduleId", "deliverAt"], "schedules.release": ["scheduleId"], "schedules.remove": ["scheduleId"],
-  "thread.compact": [], "thread.rollback": ["confirmed"], "thread.pullRequest.set": ["reference"],
+  "thread.compact": [], "thread.rollback": ["confirmed"], "thread.pullRequest.set": ["reference", "change"],
   "thread.handoff.prepare": ["provider"], "thread.handoff.send": ["handoffId", "text"],
   "parent.continue": ["parentRunId"], "parent.dismiss": ["parentRunId"],
   "thread.archiveMany": ["threadIds"], "thread.deleteMany": ["threadIds", "confirmed"],
@@ -96,6 +96,7 @@ export function validateParityArgs(op: string, args: Record<string, unknown>): v
   if (threadOp && args.threadId === undefined) throw invalid();
   if (op === "thread.rollback" || op === "thread.deleteMany") { if (args.confirmed !== true) throw invalid(); }
   if (op === "thread.pullRequest.set" && args.reference !== null && (typeof args.reference !== "string" || !args.reference.trim() || args.reference.length > 2048)) throw invalid();
+  if (op === "thread.pullRequest.set" && args.change !== undefined && ((args.change !== "add" && args.change !== "remove") || typeof args.reference !== "string")) throw invalid();
   if (op.startsWith("queue.") && op !== "queue.read") idArg(args.queueId);
   if (op === "queue.steer") idArg(args.target);
   if (op === "queue.edit.finish") {

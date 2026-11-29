@@ -111,7 +111,7 @@ The tabs are grouped on the panel's rail: **Changes, Git, Checkpoints, Worktree*
 
 You can work fully locally: start a Git repository, branch, stage, commit, and merge an isolated branch into the shared project, all without a GitHub account.
 
-Connecting **Settings → GitHub** adds cloning, publishing, and pull requests through the official GitHub CLI. A branch does **not** automatically create a PR. Each thread can attach one primary PR, either an existing PR or one you create with your own title, description, and target branch. Its number and state appear on the thread's inbox card.
+Connecting **Settings → GitHub** adds cloning, publishing, and pull requests through the official GitHub CLI. A branch does **not** automatically create a PR. Each thread can link several PRs: existing ones you attach, and ones you create with your own title, description and target branch. Creating another PR from a thread that already has one offers **Stack on #N**, which targets that PR's branch, so a whole stack of stacked PRs can live on one thread. The Git panel lists every linked PR from the base of the stack to the top, each with its own checks, review status and actions. The inbox card shows the primary PR's number, a **+N** count for the rest, and the colour of whichever needs attention most.
 
 - **Push** publishes commits. Uncommitted changes stay local.
 - **Automatically publish branches and commits** is a project setting, off by default. It pushes new branches and commits; it never commits files, pulls, or opens PRs.

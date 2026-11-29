@@ -70,6 +70,7 @@ import { hostQuotaAccountView } from "../../lib/remote/remoteActions";
 import type { UsageDisplayMode } from "../../types";
 import { UsagePopover } from "../UsagePopover";
 import type { PullRequest } from "../../lib/pullRequests";
+import { MAX_THREAD_PULL_REQUESTS, primaryThreadPullRequest } from "../../lib/threadPullRequests";
 import { feedbackSkillInvocationText, formatFeedbackPrompt, isFeedbackAnchorStale, type FeedbackNote } from "../../lib/reviewFeedback";
 import { expectRemoteRun, remoteTerminal, remoteTerminalKey, useRemoteTerminals } from "../../lib/remote/remoteTerminal";
 import { removeRemoteFeedback, removeSentRemoteFeedback, setRemoteFeedbackScope, updateRemoteFeedback, useRemoteFeedback } from "../../lib/remote/remoteFeedback";
@@ -239,9 +240,9 @@ function RemoteMessageExtras({ message }: { message: ChatMessage }) {
     {source?.attachmentNames?.length ? <RemoteAttachments source={source} /> : null}
     {source?.truncated && <p role="note">This message was shortened on the host.</p>}</>;
 }
-/** The header's pull request, read from the thread's saved link on the other machine. */
+/** The header's pull requests, read from the thread's saved links on the other machine. */
 function RemotePullRequestChip({ device, name, target, connected, onOpen }: { device: string; name: string; target: { workspaceId?: string; threadId?: string }; connected: boolean; onOpen: () => void }) {
-  const [state, setState] = useState<{ repository: string | null; pullRequest: PullRequest | null; linked: boolean }>({ repository: null, pullRequest: null, linked: false });
+  const [state, setState] = useState<{ repository: string | null; pullRequest: PullRequest | null; pullRequests: PullRequest[]; linked: boolean }>({ repository: null, pullRequest: null, pullRequests: [], linked: false });
   const { workspaceId, threadId } = target;
   useEffect(() => {
     if (!workspaceId || !connected) return;
@@ -250,15 +251,17 @@ function RemotePullRequestChip({ device, name, target, connected, onOpen }: { de
     void (async () => {
       const access = await pullRequests.access();
       if (!current) return;
-      setState({ repository: access.repository, pullRequest: null, linked: false });
-      const saved = access.savedLink;
-      if (!saved) return;
-      const pullRequest = await pullRequests.view("", saved.repository, saved.number);
-      if (current) setState({ repository: access.repository, pullRequest, linked: true });
+      setState({ repository: access.repository, pullRequest: null, pullRequests: [], linked: false });
+      // A host from before linked lists sends only its one saved link.
+      const saved = (access.savedLinks ?? (access.savedLink ? [access.savedLink] : [])).slice(0, MAX_THREAD_PULL_REQUESTS);
+      if (!saved.length) return;
+      const read = await Promise.allSettled(saved.map((link) => pullRequests.view("", link.repository, link.number)));
+      const linked = read.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      if (current && linked.length) setState({ repository: access.repository, pullRequest: primaryThreadPullRequest(linked), pullRequests: linked, linked: true });
     })().catch(() => undefined);
     return () => { current = false; };
   }, [connected, device, name, threadId, workspaceId]);
-  return state.repository ? <ThreadPullRequestChip repository={state.repository} pullRequest={state.pullRequest} linked={state.linked} onClick={onOpen} /> : null;
+  return state.repository ? <ThreadPullRequestChip repository={state.repository} pullRequest={state.pullRequest} pullRequests={state.pullRequests} linked={state.linked} onClick={onOpen} /> : null;
 }
 
 function RemoteGuideCard({ guide, onAddProject, onOpenChats, onCheckAgain }: { guide: RemoteGuide; onAddProject: () => void; onOpenChats: () => void; onCheckAgain: () => void }) {

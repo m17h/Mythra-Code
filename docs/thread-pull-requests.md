@@ -28,13 +28,17 @@ Temporary network and authentication failures retain durable pending work and re
 
 ## Pull-request flow
 
-A thread can keep one primary GitHub pull request. The attachment is durable thread metadata, not ownership of a branch.
+A thread can link several GitHub pull requests, including every layer of a stack of stacked PRs. Links are durable thread metadata, not ownership of a branch. The first one linked is the thread's primary pull request.
 
-1. Attach an existing PR by full URL or by repository-relative number. Branch discovery is a suggestion until explicitly attached.
+1. Attach an existing PR by full URL or by repository-relative number. Once a thread has one, **Link another pull request** adds more; linking never replaces an existing link. Branch discovery is a suggestion until explicitly attached, and a PR found on the current branch is offered even when other PRs are already linked.
 2. To create a PR, use a topic branch or isolated worktree. Review the source, target, changed files, commit subjects, title and description. Including every uncommitted folder change requires an explicit checkbox; otherwise only committed history is pushed. Draft creation is supported.
-3. The attached card reports open, draft, closed or merged state, checks and review status. Drafts can be marked ready.
-4. **Merge on GitHub** confirms the repository, PR, exact head commit and allowed merge method. GitHub auto-merge is offered only when that repository enables it.
-5. Removing the attachment changes only the thread metadata. It does not close the PR or alter either local or remote branches.
+3. When a thread already has an open linked PR, the create form also offers **Stack on #N** next to the default target branch. It sets the new PR's target to that PR's branch, so GitHub shows only the changes on top of it. If the folder is still on a branch whose PR is already linked, the panel asks for a new branch first (shared folder) or points to the worktree tools (isolated thread).
+4. The panel lists every linked PR with its state, checks, review status and its own actions: open on GitHub, mark ready, merge on GitHub, update local base after a merge, and remove from thread. A PR whose target branch is another linked PR's branch is shown above it, and a stack line names the order from base to top.
+5. **Merge on GitHub** confirms the repository, PR, exact head commit and allowed merge method. GitHub auto-merge is offered only when that repository enables it. Merging a lower layer warns that GitHub may retarget the PRs stacked on it to the next branch down, or close them if their target branch is deleted. Merging an upper layer while the one below is still open warns that it merges into that PR's branch, not the default branch.
+6. **Archive this thread once it is merged** is offered only for the thread's last open linked PR, and **Archive thread** appears once no linked PR is still open and at least one is merged.
+7. Removing a link changes only the thread metadata. It does not close the PR or alter either local or remote branches.
+
+The thread's inbox card and header keep one compact chip. It names the primary PR (or, once that one is merged or closed, the lowest layer still open), adds **+N** for the others, and takes the colour of whichever linked PR most needs attention: failing checks, requested changes or merge conflicts come before an ordinary open PR.
 
 PR creation distinguishes three outcomes: an already-existing PR found before mutation, an existing PR found after this attempt pushed the branch, and a newly created PR. Failures also distinguish local commit, push, PR creation and follow-up confirmation.
 
@@ -54,9 +58,11 @@ A historical `merged` flag is not enough to declare completion. Mythra Code reco
 
 ## Ownership and supported scope
 
-Thread PR links live in durable `kiwi.threadPullRequests` state. Automatic publication state lives in durable `kiwi.gitAutoPublish` state. Async results are scoped to the project or thread that started them and cannot re-enable a disabled publisher or resurrect a removed PR link.
+Thread PR links live in durable `kiwi.threadPullRequests` state. Each thread's entry is versioned: version 2 keeps the primary link's fields at the top level and the other links under `additional`, so builds and remote hosts that only know one link still read the primary. A single-link record from an earlier build is read as a list of one and saved in the new form the next time that thread's links change. Other features can read a thread's links, base of the stack first, through `listThreadPullRequests(threadId)` in `src/lib/threadPullRequests.ts`; it returns the last saved snapshot and never calls GitHub. Automatic publication state lives in durable `kiwi.gitAutoPublish` state. Async results are scoped to the project or thread that started them and cannot re-enable a disabled publisher or resurrect a removed PR link.
 
-The current GitHub workflow supports github.com and one primary PR per thread. New PR creation uses the configured repository rather than creating fork-to-upstream PRs. Existing fork PRs can still be attached by full URL. Review comments are bound to the attached repository and PR number when one is attached.
+The current GitHub workflow supports github.com and up to 12 linked PRs per thread. Stacks are recognised from GitHub's own branch names, so a retargeted PR moves in the stack on the next refresh; reordering links by hand is not supported. New PR creation uses the configured repository rather than creating fork-to-upstream PRs. Existing fork PRs can still be attached by full URL. Review comments are bound to the primary linked PR's repository and number when one is attached.
+
+In remote LAN mode the viewer reads every saved link from the host and adds or removes one link at a time. A host from an earlier build reports only its primary link; with such a host the viewer can still work with several links for the session, but only the primary is saved there. Downgrading to an earlier build keeps the primary link; that build may drop the other links the next time it refreshes the thread.
 
 ## Verification and limits
 

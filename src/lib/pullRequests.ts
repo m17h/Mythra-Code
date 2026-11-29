@@ -91,11 +91,18 @@ export interface PullRequestCreationDraftStore {
   clear: (scope: string) => void;
   forgetThread: (threadId: string) => void;
 }
+/** Names one linked pull request for a per-pull-request action. */
+export type PullRequestTarget = Pick<PullRequest, "repository" | "number">;
 export interface PullRequestPanelProps {
   threadId: string | null;
   context: PullRequestContext | null;
+  /** The primary linked pull request, or the one found on this branch when nothing is linked. */
   pullRequest: PullRequest | null;
   linked: boolean;
+  /** Every pull request linked to this thread, in link order. Defaults to `pullRequest` when linked. */
+  pullRequests?: PullRequest[];
+  /** A pull request found for the current branch that is not linked yet. */
+  candidate?: PullRequest | null;
   isolated: boolean;
   loading: boolean;
   busy: boolean;
@@ -108,14 +115,16 @@ export interface PullRequestPanelProps {
   creationDraftScope?: string;
   onRefresh: () => void;
   onAttach: (reference: string) => Promise<void>;
-  onDetach: () => void;
+  /** Removes one link, or the primary one when no target is named. */
+  onDetach: (target?: PullRequestTarget) => void;
   onCreate: (input: CreatePullRequestInput) => Promise<void>;
-  onMerge: (method: PullRequestMergeMethod, auto: boolean) => Promise<void>;
-  onMergeAndArchive?: (method: PullRequestMergeMethod) => Promise<void>;
+  onMerge: (method: PullRequestMergeMethod, auto: boolean, target?: PullRequestTarget) => Promise<void>;
+  onMergeAndArchive?: (method: PullRequestMergeMethod, target?: PullRequestTarget) => Promise<void>;
   onArchiveMergedThread?: () => Promise<void>;
   archiveBlockedReason?: string | null;
-  onReady?: () => Promise<void>;
-  onUpdateLocal?: () => Promise<void>;
+  onReady?: (target?: PullRequestTarget) => Promise<void>;
+  /** Brings a merged pull request's base branch down to the local folder. */
+  onUpdateLocal?: (pullRequest: PullRequest) => Promise<void>;
   updateLocalBusy?: boolean;
   updateLocalNotice?: string;
   onCreateBranch: (name: string) => Promise<void>;

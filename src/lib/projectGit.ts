@@ -61,10 +61,12 @@ export interface ProjectPullRequestAccess {
   merge: (cwd: string, repository: string, number: number, method: PullRequestMergeMethod, expectedHeadOid: string, auto: boolean) => Promise<PullRequest>;
   ready: (cwd: string, repository: string, number: number, expectedHeadOid: string) => Promise<PullRequest>;
   createBranch: (cwd: string, name: string, expectedHeadOid: string) => Promise<void>;
-  /** Attach to the selected conversation — thread metadata only. */
+  /** Link to the selected conversation, beside any existing links — thread metadata only. */
   attachToThread?: (url: string) => Promise<void>;
-  /** The conversation's attached pull request, if any. */
+  /** The conversation's attached pull request, if any. Read only when `threadLinks` is absent. */
   threadLink?: { repository: string; number: number } | null;
+  /** Every pull request linked to the conversation. */
+  threadLinks?: readonly { repository: string; number: number }[];
   onUpdateLocal?: (repository: string, base: string) => Promise<void>;
   onChanged?: (cwd: string) => void;
 }

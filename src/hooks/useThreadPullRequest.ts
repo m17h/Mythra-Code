@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatGitError } from "../lib/errors";
 import { normalizedProjectPath } from "../lib/paths";
 import { acquirePullRequestMutation, releasePullRequestMutation } from "../lib/pullRequestOperations";
@@ -16,8 +16,22 @@ import {
   type PullRequest,
   type PullRequestContext,
   type PullRequestMergeMethod,
+  type PullRequestTarget,
   type ThreadPullRequestLink,
 } from "../lib/pullRequests";
+import {
+  MAX_THREAD_PULL_REQUESTS,
+  THREAD_PULL_REQUESTS_KEY,
+  linkForPullRequest,
+  migrateThreadPullRequestRecord,
+  normalizeThreadPullRequestRecord,
+  primaryThreadPullRequest,
+  samePullRequestTarget,
+  threadArchiveBlockedReason,
+  threadPullRequestLinks,
+  threadPullRequestSnapshots,
+  withThreadPullRequestLinks,
+} from "../lib/threadPullRequests";
 import { usePersistedStateRef } from "./usePersistedState";
 import { createPullRequestCreationDraftStore } from "../lib/pullRequestCreationDrafts";
 
@@ -131,36 +145,54 @@ interface RefreshSnapshot {
   visible: boolean;
 }
 
-type PullRequestLinks = ReturnType<typeof usePersistedStateRef<Record<string, ThreadPullRequestLink>>>;
+/** Stored per thread as `lib/threadPullRequests` describes; always read through it. */
+type StoredLinks = Record<string, unknown>;
+type PullRequestLinks = ReturnType<typeof usePersistedStateRef<StoredLinks>>;
+const NO_LINKS: ThreadPullRequestLink[] = [];
 
 export function useThreadPullRequest(options: UseThreadPullRequestOptions) {
-  return usePullRequestWorkflow(options, usePersistedStateRef<Record<string, ThreadPullRequestLink>>("kiwi.threadPullRequests", {}));
+  return usePullRequestWorkflow(options, usePersistedStateRef<StoredLinks>(THREAD_PULL_REQUESTS_KEY, {}, {
+    // Single-link records from earlier builds become one-entry lists here.
+    init: (load) => migrateThreadPullRequestRecord(load()),
+  }));
 }
 
 /** For a conversation on another machine: links last for this session and never reach storage. */
-export function useSessionThreadPullRequest(options: UseThreadPullRequestOptions, saved?: { repository: string; number: number } | null) {
-  const [links, setValue] = useState<Record<string, ThreadPullRequestLink>>({});
+export function useSessionThreadPullRequest(options: UseThreadPullRequestOptions, saved?: readonly PullRequestTarget[] | null) {
+  const [links, setValue] = useState<StoredLinks>({});
   const linksRef = useRef(links);
   const setLinks = useCallback<PullRequestLinks[1]>((update) => {
-    const next = typeof update === "function" ? (update as (current: Record<string, ThreadPullRequestLink>) => Record<string, ThreadPullRequestLink>)(linksRef.current) : update;
+    const next = typeof update === "function" ? (update as (current: StoredLinks) => StoredLinks)(linksRef.current) : update;
     linksRef.current = next;
     setValue(next);
   }, []);
-  // Once per thread: removing it here shouldn't bring it straight back.
+  // Once per thread: removing one here shouldn't bring it straight back.
   const seeded = useRef(new Set<string>());
   const { threadId, cwd, backend } = options;
+  const savedKey = saved?.map((target) => `${target.repository}#${target.number}`).join("\n") ?? "";
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
   useEffect(() => {
-    if (!threadId || !saved || !cwd || !backend || seeded.current.has(threadId) || linksRef.current[threadId]) return;
+    const targets = savedRef.current?.slice(0, MAX_THREAD_PULL_REQUESTS) ?? [];
+    if (!threadId || !targets.length || !cwd || !backend || seeded.current.has(threadId) || threadPullRequestLinks(linksRef.current[threadId]).length) return;
     seeded.current.add(threadId);
-    backend.view(cwd, saved.repository, saved.number).then((snapshot) => {
-      if (linksRef.current[threadId]) return;
-      setLinks((current) => ({ ...current, [threadId]: { repository: snapshot.repository, number: snapshot.number, url: snapshot.url, attachedAt: Date.now(), snapshot } }));
-    }, () => { seeded.current.delete(threadId); });
-  }, [backend, cwd, saved, setLinks, threadId]);
+    void Promise.allSettled(targets.map((target) => backend.view(cwd, target.repository, target.number))).then((results) => {
+      const snapshots = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      if (!snapshots.length) { seeded.current.delete(threadId); return; }
+      if (threadPullRequestLinks(linksRef.current[threadId]).length) return;
+      const attachedAt = Date.now();
+      setLinks((current) => withThreadLinks(current, threadId, snapshots.map((snapshot) => linkForPullRequest(snapshot, attachedAt))));
+    });
+  }, [backend, cwd, savedKey, setLinks, threadId]);
   return usePullRequestWorkflow(options, [links, setLinks, linksRef] as PullRequestLinks);
 }
 
-function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, setLinks, linksRef]: PullRequestLinks) {
+function withThreadLinks(current: StoredLinks, threadId: string, links: readonly ThreadPullRequestLink[]): StoredLinks {
+  return withThreadPullRequestLinks(current, threadId, links.slice(0, MAX_THREAD_PULL_REQUESTS));
+}
+const describeTarget = (target: PullRequestTarget) => `#${target.number}`;
+
+function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [storedLinks, setLinks, linksRef]: PullRequestLinks) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const backend = () => optionsRef.current.backend ?? LOCAL_BACKEND;
@@ -186,15 +218,21 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
 
   const threadId = options.threadId;
   const currentScope = threadId ? stateScope(threadId, options.cwd) : "";
-  const link = threadId ? links[threadId] ?? null : null;
-  const linked = Boolean(link);
+  const links = useMemo(() => normalizeThreadPullRequestRecord(storedLinks), [storedLinks]);
+  const threadLinks = threadId ? links[threadId] ?? NO_LINKS : NO_LINKS;
+  const linkedPullRequests = threadPullRequestSnapshots(threadLinks);
+  const linked = threadLinks.length > 0;
+  const linkedKey = threadLinks.map((link) => `${link.repository}#${link.number}`).join("\n");
+  const linksOf = useCallback((id: string) => threadPullRequestLinks(linksRef.current[id]), [linksRef]);
   // A recent checkout may be served from the cache after thread navigation.
   // Both its visible controls and their actions must consume that same scope.
   const contextForScope = useCallback((scope: string) => contextState?.scope === scope
     ? contextState.value : contextCacheRef.current.get(scope) ?? null, [contextState]);
   const scopedContext = threadId ? contextForScope(currentScope) : null;
   const scopedCandidate = threadId && candidateState?.scope === currentScope ? candidateState.value : candidateCacheRef.current.get(currentScope) ?? null;
-  const pullRequest = link?.snapshot ?? scopedCandidate;
+  // A pull request found on this branch is only offered while it is not linked.
+  const candidate = scopedCandidate && !linkedPullRequests.some((entry) => samePullRequestTarget(entry, scopedCandidate)) ? scopedCandidate : null;
+  const pullRequest = primaryThreadPullRequest(linkedPullRequests) ?? candidate;
 
   const bumpReadRevision = useCallback((id: string) => {
     const next = readSequenceRef.current += 1;
@@ -218,85 +256,105 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
     if (current.threadId && stateScope(current.threadId, current.cwd) === scope) setCandidateState({ scope, value });
   }, []);
 
-  const persistLink = useCallback((id: string, pullRequest: PullRequest, expectedMutationRevision?: number) => {
+  /**
+   * `add` links a pull request that is not linked yet; `update` only refreshes
+   * one that still is, so a late read can never bring a removed link back.
+   */
+  const persistLink = useCallback((id: string, pullRequest: PullRequest, expectedMutationRevision?: number, mode: "add" | "update" = "add") => {
     if (expectedMutationRevision !== undefined && (mutationRevisionsRef.current.get(id) ?? 0) !== expectedMutationRevision) return false;
+    if (mode === "update" && !linksOf(id).some((link) => samePullRequestTarget(link, pullRequest))) return false;
     setLinks((current) => {
-      const existing = current[id];
-      if (existing
-        && existing.repository === pullRequest.repository
+      const list = threadPullRequestLinks(current[id]);
+      const index = list.findIndex((link) => samePullRequestTarget(link, pullRequest));
+      if (index < 0) return mode === "add" ? withThreadLinks(current, id, [...list, linkForPullRequest(pullRequest)]) : current;
+      const existing = list[index];
+      if (existing.repository === pullRequest.repository
         && existing.number === pullRequest.number
         && existing.url === pullRequest.url
         && samePullRequest(existing.snapshot, pullRequest)) return current;
-      return {
-        ...current,
-        [id]: {
-        repository: pullRequest.repository,
-        number: pullRequest.number,
-        url: pullRequest.url,
-        attachedAt: existing?.attachedAt ?? Date.now(),
-        snapshot: pullRequest,
-        },
-      };
+      const next = list.slice();
+      next[index] = { ...linkForPullRequest(pullRequest), attachedAt: existing.attachedAt };
+      return withThreadLinks(current, id, next);
     });
     return true;
-  }, [setLinks]);
+  }, [linksOf, setLinks]);
 
   const refreshThread = useCallback(async (snapshot: RefreshSnapshot, force = false) => {
     if (!snapshot.enabled || !snapshot.visible) return;
-    const currentLink = linksRef.current[snapshot.threadId];
+    const currentLinks = linksOf(snapshot.threadId);
     const readRevision = bumpReadRevision(snapshot.threadId);
+    const current = () => readRevisionsRef.current.get(snapshot.threadId) === readRevision;
     const uiScope = stateScope(snapshot.threadId, snapshot.cwd);
     setLoadingState({ scope: uiScope, value: true });
     setErrorState({ scope: uiScope, value: null });
     try {
-      if (currentLink) {
+      let context: PullRequestContext | null = null;
+      // Linked pull requests live on GitHub, so an unreadable folder does not
+      // stop them refreshing. With nothing linked, the folder is the point.
+      const contextRequest = snapshot.cwd
+        ? backend().context(snapshot.cwd).then((value) => {
+          if (!current()) return;
+          context = value;
+          rememberContext(uiScope, value);
+        }, (error) => { if (!currentLinks.length) throw error; })
+        : Promise.resolve();
+      let failure: { target: PullRequestTarget; error: unknown } | null = null;
+      if (currentLinks.length) {
         const paths = [snapshot.cwd, snapshot.projectPath].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index);
         if (!paths.length) return;
-        const contextRequest = snapshot.cwd
-          ? backend().context(snapshot.cwd).then((context) => {
-            if (readRevisionsRef.current.get(snapshot.threadId) === readRevision) rememberContext(uiScope, context);
-          }).catch(() => undefined)
-          : Promise.resolve();
-        let result: PullRequest | null = null;
-        let failure: unknown;
-        for (const path of paths) {
+        const results = await Promise.all(currentLinks.map(async (link) => {
+          let error: unknown;
+          for (const path of paths) {
+            try {
+              return { link, value: await cachedPullRequest(path, link.repository, link.number, force, backend()) };
+            } catch (reason) {
+              error = reason;
+              if (!current()) return { link, value: null };
+            }
+          }
+          return { link, value: null, error };
+        }));
+        if (!current()) return;
+        for (const result of results) {
+          if (result.value) persistLink(snapshot.threadId, result.value, undefined, "update");
+          else if ("error" in result && !failure) failure = { target: result.link, error: result.error };
+        }
+      }
+      await contextRequest;
+      if (!current()) return;
+      const readContext = context as PullRequestContext | null;
+      if (readContext) {
+        const previousCandidate = candidateCacheRef.current.get(uiScope);
+        if (previousCandidate && (previousCandidate.repository.toLowerCase() !== readContext.repository.toLowerCase()
+          || previousCandidate.headRefName !== readContext.branch)) rememberCandidate(uiScope, null);
+        // Look for this branch's pull request only when none of the links is it.
+        const branchLinked = linksOf(snapshot.threadId).some((link) => link.snapshot.headRefName === readContext.branch
+          && link.repository.toLowerCase() === readContext.repository.toLowerCase());
+        if (branchLinked) rememberCandidate(uiScope, null);
+        else {
           try {
-            result = await cachedPullRequest(path, currentLink.repository, currentLink.number, force, backend());
-            break;
+            const found = await backend().find(snapshot.cwd!, readContext.repository, readContext.branch);
+            if (current()) rememberCandidate(uiScope, found);
           } catch (error) {
-            failure = error;
-            if (readRevisionsRef.current.get(snapshot.threadId) !== readRevision) return;
+            if (!currentLinks.length) throw error;
           }
         }
-        if (!result) throw failure;
-        if (readRevisionsRef.current.get(snapshot.threadId) !== readRevision) return;
-        const latest = linksRef.current[snapshot.threadId];
-        if (!latest || latest.repository !== currentLink.repository || latest.number !== currentLink.number) return;
-        persistLink(snapshot.threadId, result);
-        await contextRequest;
-        return;
       }
-      if (!snapshot.cwd) return;
-      const context = await backend().context(snapshot.cwd);
-      if (readRevisionsRef.current.get(snapshot.threadId) !== readRevision) return;
-      rememberContext(uiScope, context);
-      const previousCandidate = candidateCacheRef.current.get(uiScope);
-      if (previousCandidate && (previousCandidate.repository.toLowerCase() !== context.repository.toLowerCase()
-        || previousCandidate.headRefName !== context.branch)) rememberCandidate(uiScope, null);
-      const candidate = await backend().find(snapshot.cwd, context.repository, context.branch);
-      if (readRevisionsRef.current.get(snapshot.threadId) !== readRevision || linksRef.current[snapshot.threadId]) return;
-      rememberCandidate(uiScope, candidate);
+      if (failure) {
+        const { target, error } = failure as { target: PullRequestTarget; error: unknown };
+        throw new Error(currentLinks.length > 1 ? `Pull request ${describeTarget(target)}: ${formatGitError(error)}` : formatGitError(error));
+      }
     } catch (error) {
-      if (optionsRef.current.threadId && stateScope(optionsRef.current.threadId, optionsRef.current.cwd) === uiScope && readRevisionsRef.current.get(snapshot.threadId) === readRevision) {
+      if (optionsRef.current.threadId && stateScope(optionsRef.current.threadId, optionsRef.current.cwd) === uiScope && current()) {
         setErrorState({ scope: uiScope, value: formatGitError(error) });
       }
     } finally {
-      if (optionsRef.current.threadId && stateScope(optionsRef.current.threadId, optionsRef.current.cwd) === uiScope && readRevisionsRef.current.get(snapshot.threadId) === readRevision) {
+      if (optionsRef.current.threadId && stateScope(optionsRef.current.threadId, optionsRef.current.cwd) === uiScope && current()) {
         setLoadingState({ scope: uiScope, value: false });
       }
-      if (readRevisionsRef.current.get(snapshot.threadId) === readRevision) readRevisionsRef.current.delete(snapshot.threadId);
+      if (current()) readRevisionsRef.current.delete(snapshot.threadId);
     }
-  }, [bumpReadRevision, linksRef, persistLink, rememberCandidate, rememberContext]);
+  }, [bumpReadRevision, linksOf, persistLink, rememberCandidate, rememberContext]);
 
   const requestRefresh = useCallback((snapshot: RefreshSnapshot, force = false) => {
     if (!snapshot.enabled || !snapshot.visible) return;
@@ -349,7 +407,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [threadId, linked, link?.repository, link?.number, options.enabled, options.visible, refreshCurrent]);
+  }, [threadId, linked, linkedKey, options.enabled, options.visible, refreshCurrent]);
 
   const beginMutation = useCallback((cwd: string, id: string) => {
     const initial = optionsRef.current.mutationBlockedReason ?? optionsRef.current.checkMutationAllowed(cwd);
@@ -369,7 +427,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
 
   const runMutation = useCallback(async <T,>(id: string, cwd: string, operation: (revision: number) => Promise<T>) => {
     const projectPath = optionsRef.current.projectPath;
-    const originalLink = linksRef.current[id];
+    const originalLinks = linksOf(id);
     let lock: { key: string; revision: number; readRevision: number };
     try {
       lock = beginMutation(cwd, id);
@@ -390,8 +448,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
       // can replace the authoritative write result, even if they finish later.
       bumpReadRevision(id);
       readRevisionsRef.current.delete(id);
-      for (const target of [originalLink, linksRef.current[id]]) {
-        if (!target) continue;
+      for (const target of [...originalLinks, ...linksOf(id)]) {
         invalidatePullRequest(cwd, target.repository, target.number);
         if (projectPath && projectPath !== cwd) invalidatePullRequest(projectPath, target.repository, target.number);
       }
@@ -407,7 +464,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
         ? { scope: activeScope, value: false } : current);
       setLoadingState((current) => current?.scope.startsWith(`${id}\0`) ? { ...current, value: false } : current);
     }
-  }, [beginMutation, bumpReadRevision, linksRef]);
+  }, [beginMutation, bumpReadRevision, linksOf]);
 
   const onAttach = useCallback(async (reference: string) => {
     const snapshot = optionsRef.current;
@@ -423,6 +480,17 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
     const executionCwd = snapshot.cwd ?? snapshot.projectPath;
     const nativeCwd = snapshot.projectPath ?? executionCwd;
     if (!executionCwd || !nativeCwd) throw new Error("This thread has no project path.");
+    const existing = linksOf(snapshot.threadId);
+    if (existing.some((link) => samePullRequestTarget(link, parsed))) {
+      setErrorState({ scope: uiScope, value: null });
+      setNoticeState({ scope: uiScope, value: `Pull request #${parsed.number} is already linked to this thread.` });
+      return;
+    }
+    if (existing.length >= MAX_THREAD_PULL_REQUESTS) {
+      const error = new Error(`A thread can link up to ${MAX_THREAD_PULL_REQUESTS} pull requests. Remove one first.`);
+      setErrorState({ scope: uiScope, value: error.message });
+      throw error;
+    }
     const lockKey = `${cacheKey(nativeCwd, parsed.repository, parsed.number)}\0attach`;
     if (attachLocksRef.current.has(lockKey)) throw new Error("This pull request is already being attached.");
     if (operationCountsRef.current.has(snapshot.threadId)) throw new Error("A pull request action is already running for this thread.");
@@ -435,7 +503,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
     try {
       const pullRequest = await cachedPullRequest(nativeCwd, parsed.repository, parsed.number, true, backend());
       if (persistLink(snapshot.threadId!, pullRequest, revision)) {
-        setNoticeState({ scope: uiScope, value: `Attached pull request #${pullRequest.number}.` });
+        setNoticeState({ scope: uiScope, value: existing.length ? `Linked pull request #${pullRequest.number} as well.` : `Attached pull request #${pullRequest.number}.` });
         snapshot.onChanged?.();
       }
     } catch (error) {
@@ -455,27 +523,29 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
         ? { scope: activeScope, value: false } : current);
       setLoadingState((current) => current?.scope.startsWith(`${snapshot.threadId}\0`) ? { ...current, value: false } : current);
     }
-  }, [bumpReadRevision, contextForScope, persistLink]);
+  }, [bumpReadRevision, contextForScope, linksOf, persistLink]);
 
-  const onDetach = useCallback(() => {
+  const onDetach = useCallback((target?: PullRequestTarget) => {
     const id = optionsRef.current.threadId;
     if (!id) return;
+    const list = linksOf(id);
+    const removed = target ? list.find((link) => samePullRequestTarget(link, target)) : list[0];
+    if (!removed) return;
     bumpReadRevision(id);
     readRevisionsRef.current.delete(id);
     mutationRevisionsRef.current.set(id, mutationSequenceRef.current += 1);
     setLinks((current) => {
-      if (!current[id]) return current;
-      const next = { ...current };
-      delete next[id];
-      return next;
+      const links = threadPullRequestLinks(current[id]);
+      const next = links.filter((link) => !samePullRequestTarget(link, removed));
+      return next.length === links.length ? current : withThreadLinks(current, id, next);
     });
     const uiScope = stateScope(id, optionsRef.current.cwd);
     setLoadingState((current) => current?.scope.startsWith(`${id}\0`) ? { ...current, value: false } : current);
     rememberCandidate(uiScope, null);
-    setNoticeState({ scope: uiScope, value: "Pull request detached." });
+    setNoticeState({ scope: uiScope, value: list.length > 1 ? `Removed pull request #${removed.number} from this thread.` : "Pull request detached." });
     optionsRef.current.onChanged?.();
     if (!operationCountsRef.current.has(id)) mutationRevisionsRef.current.delete(id);
-  }, [bumpReadRevision, rememberCandidate, setLinks]);
+  }, [bumpReadRevision, linksOf, rememberCandidate, setLinks]);
 
   const onCreate = useCallback(async (input: CreatePullRequestInput) => {
     const snapshot = optionsRef.current;
@@ -486,27 +556,32 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
     const id = snapshot.threadId;
     const cwd = snapshot.cwd;
     const capturedRepository = repository;
+    const before = linksOf(id);
+    if (before.length >= MAX_THREAD_PULL_REQUESTS) throw new Error(`A thread can link up to ${MAX_THREAD_PULL_REQUESTS} pull requests. Remove one first.`);
+    const stackedOn = before.find((link) => link.snapshot.state === "OPEN" && link.snapshot.headRefName === input.base
+      && link.repository.toLowerCase() === capturedRepository.toLowerCase());
     await runMutation(id, cwd, async (revision) => {
       const pullRequest = await backend().create(cwd, capturedRepository, { ...input });
       if (!persistLink(id, pullRequest, revision)) return;
       const creationOutcome = "creationOutcome" in pullRequest ? pullRequest.creationOutcome : "created";
+      const stacked = stackedOn && pullRequest.baseRefName === stackedOn.snapshot.headRefName ? `, stacked on #${stackedOn.number}` : "";
       const notice = creationOutcome === "existing"
         ? `Attached existing pull request #${pullRequest.number}. No local changes were committed or pushed. Use Push commits or Commit & push to update it.`
         : creationOutcome === "updated"
-          ? `Pushed the branch and attached existing pull request #${pullRequest.number}.`
-        : `Created and attached pull request #${pullRequest.number}.`;
+          ? `Pushed the branch and attached existing pull request #${pullRequest.number}${stacked}.`
+        : `Created and attached pull request #${pullRequest.number}${stacked}.`;
       setNoticeState({ scope: uiScope, value: notice });
       snapshot.onChanged?.();
       try {
         const refreshed = await cachedPullRequest(cwd, pullRequest.repository, pullRequest.number, true, backend());
-        persistLink(id, refreshed, revision);
+        persistLink(id, refreshed, revision, "update");
       } catch {
         // The create result remains the durable snapshot when the follow-up
         // status read is temporarily unavailable.
       }
     });
     requestRefresh({ threadId: id, cwd, projectPath: snapshot.projectPath, enabled: snapshot.enabled, visible: snapshot.visible }, true);
-  }, [contextForScope, persistLink, requestRefresh, runMutation]);
+  }, [contextForScope, linksOf, persistLink, requestRefresh, runMutation]);
 
   const archiveMerged = useCallback(async (id: string) => {
     const current = optionsRef.current;
@@ -516,11 +591,18 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
     await current.archiveThread(id);
   }, []);
 
-  const merge = useCallback(async (method: PullRequestMergeMethod, auto: boolean, archive: boolean) => {
+  /** The named link, or the primary one. */
+  const targetLink = useCallback((id: string, target?: PullRequestTarget) => {
+    const list = linksOf(id);
+    const chosen = target ?? primaryThreadPullRequest(threadPullRequestSnapshots(list));
+    return chosen ? list.find((link) => samePullRequestTarget(link, chosen)) ?? null : null;
+  }, [linksOf]);
+
+  const merge = useCallback(async (method: PullRequestMergeMethod, auto: boolean, archive: boolean, target?: PullRequestTarget) => {
     const snapshot = optionsRef.current;
     if (!snapshot.threadId) throw new Error("No thread is selected.");
-    const stored = linksRef.current[snapshot.threadId];
-    if (!stored) throw new Error("Attach a pull request before merging.");
+    const stored = targetLink(snapshot.threadId, target);
+    if (!stored) throw new Error(target ? `Pull request #${target.number} is no longer linked to this thread.` : "Attach a pull request before merging.");
     const cwd = snapshot.cwd ?? snapshot.projectPath;
     const nativeCwd = snapshot.projectPath ?? cwd;
     if (!cwd || !nativeCwd) throw new Error("This thread has no project path.");
@@ -531,6 +613,9 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
         if (!snapshot.archiveThread) throw new Error("Thread archiving is unavailable.");
         const block = snapshot.checkArchiveAllowed?.(id);
         if (block) throw new Error(block);
+        // Archiving finishes the thread, so it waits for the last open link.
+        const others = linksOf(id).filter((link) => link.snapshot.state === "OPEN" && !samePullRequestTarget(link, stored));
+        if (others.length) throw new Error(`${others.map(describeTarget).join(", ")} ${others.length === 1 ? "is" : "are"} still open in this thread. Nothing was merged; merge without archiving, or finish the others first.`);
       }
       invalidatePullRequest(nativeCwd, stored.repository, stored.number);
       if (nativeCwd !== cwd) invalidatePullRequest(cwd, stored.repository, stored.number);
@@ -538,7 +623,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
       if (archive && (result.repository !== stored.repository || result.number !== stored.number)) {
         throw new Error("GitHub returned a different pull request. Refresh its status before trying again.");
       }
-      if (!persistLink(id, result, revision)) {
+      if (!persistLink(id, result, revision, "update")) {
         if (archive) throw new Error("The PR attachment changed. The thread was not archived.");
         return;
       }
@@ -549,29 +634,31 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
       snapshot.onChanged?.();
       if (archive) {
         if (result.state !== "MERGED") throw new Error("The merge is not confirmed on GitHub. The thread was not archived.");
+        const block = threadArchiveBlockedReason(threadPullRequestSnapshots(linksOf(id)));
+        if (block) throw new Error(`Pull request #${result.number} merged, but the thread was not archived. ${block}`);
         await archiveMerged(id);
       }
     });
-  }, [archiveMerged, linksRef, persistLink, runMutation]);
+  }, [archiveMerged, linksOf, persistLink, runMutation, targetLink]);
 
-  const onMerge = useCallback((method: PullRequestMergeMethod, auto: boolean) => merge(method, auto, false), [merge]);
-  const onMergeAndArchive = useCallback((method: PullRequestMergeMethod) => merge(method, false, true), [merge]);
+  const onMerge = useCallback((method: PullRequestMergeMethod, auto: boolean, target?: PullRequestTarget) => merge(method, auto, false, target), [merge]);
+  const onMergeAndArchive = useCallback((method: PullRequestMergeMethod, target?: PullRequestTarget) => merge(method, false, true, target), [merge]);
   const onArchiveMergedThread = useCallback(async () => {
     const snapshot = optionsRef.current;
     const id = snapshot.threadId;
     if (!id) throw new Error("No thread is selected.");
-    const stored = linksRef.current[id];
-    if (stored?.snapshot.state !== "MERGED") throw new Error("The attached pull request has not been merged.");
+    const block = threadArchiveBlockedReason(threadPullRequestSnapshots(linksOf(id)));
+    if (block) throw new Error(block);
     const cwd = snapshot.cwd ?? snapshot.projectPath;
     if (!cwd) throw new Error("This thread has no project path.");
     await runMutation(id, cwd, () => archiveMerged(id));
-  }, [archiveMerged, linksRef, runMutation]);
+  }, [archiveMerged, linksOf, runMutation]);
 
-  const onReady = useCallback(async () => {
+  const onReady = useCallback(async (target?: PullRequestTarget) => {
     const snapshot = optionsRef.current;
     if (!snapshot.threadId) throw new Error("No thread is selected.");
-    const stored = linksRef.current[snapshot.threadId];
-    if (!stored) throw new Error("Attach a pull request before marking it ready.");
+    const stored = targetLink(snapshot.threadId, target);
+    if (!stored) throw new Error(target ? `Pull request #${target.number} is no longer linked to this thread.` : "Attach a pull request before marking it ready.");
     const cwd = snapshot.cwd ?? snapshot.projectPath;
     const nativeCwd = snapshot.projectPath ?? cwd;
     if (!cwd || !nativeCwd) throw new Error("This thread has no project path.");
@@ -581,11 +668,11 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
       invalidatePullRequest(nativeCwd, stored.repository, stored.number);
       if (nativeCwd !== cwd) invalidatePullRequest(cwd, stored.repository, stored.number);
       const result = await backend().ready(nativeCwd, stored.repository, stored.number, stored.snapshot.headOid);
-      if (!persistLink(id, result, revision)) return;
+      if (!persistLink(id, result, revision, "update")) return;
       setNoticeState({ scope: uiScope, value: `Pull request #${result.number} is ready for review.` });
       snapshot.onChanged?.();
     });
-  }, [linksRef, persistLink, runMutation]);
+  }, [persistLink, runMutation, targetLink]);
 
   const onCreateBranch = useCallback(async (name: string) => {
     const snapshot = optionsRef.current;
@@ -622,9 +709,13 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [links, se
   }, [bumpReadRevision, creationDraftStore, setLinks]);
 
   return {
+    /** Every thread's linked pull requests, primary first. */
     links,
     context: scopedContext,
     pullRequest,
+    /** The active thread's linked pull requests, in link order. */
+    pullRequests: linkedPullRequests,
+    candidate,
     linked,
     loading: Boolean(threadId && (loadingState?.scope === currentScope
       ? loadingState.value

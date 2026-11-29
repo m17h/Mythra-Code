@@ -19,6 +19,8 @@
 .thread-pr-chip.merged { color: var(--info); border-color: color-mix(in srgb, var(--info) 30%, var(--line)); background: color-mix(in srgb, var(--info) 8%, transparent); }
 .thread-pr-chip.closed { color: var(--red); border-color: color-mix(in srgb, var(--red) 28%, var(--line)); background: color-mix(in srgb, var(--red) 7%, transparent); }
 .thread-pr-chip.draft { color: var(--muted); }
+.thread-pr-chip.attention { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 34%, var(--line)); background: color-mix(in srgb, var(--orange) 8%, transparent); }
+.thread-pr-chip > .thread-pr-chip-more { flex: 0 0 auto; color: inherit; font-weight: 650; opacity: .8; }
 .thread-pr-chip.candidate { border-style: dashed; }
 .thread-pr-chip.empty { color: var(--muted-2); }
 
