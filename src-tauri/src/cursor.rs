@@ -2145,9 +2145,15 @@ pub async fn cursor_turn_start(
 
     let start_result = async {
         start.assert_current()?;
-        initialize_cursor(&process).await?;
+        let initialized = initialize_cursor(&process).await?;
         start.assert_current()?;
-        let mcp_servers = acp_mcp_servers(options.child_agent_bridge.as_ref(), process.wsl)?;
+        let mut mcp_servers = acp_mcp_servers(options.child_agent_bridge.as_ref(), process.wsl)?;
+        // Settings › MCP servers apply to Cursor too, except names Cursor
+        // already loads itself and transports it didn't advertise.
+        crate::shared_mcp::extend_cursor_servers(
+            &app, &mut mcp_servers, &options.permission, &initialized,
+            Path::new(&options.cwd), process.wsl,
+        );
         let runtime_cwd = cursor_runtime_path(&options.cwd, process.wsl)?;
         let setup = if let Some(session_id) = options.resume_session_id.as_deref() {
             process

@@ -1,0 +1,437 @@
+//! MCP servers from Settings › MCP & language servers, shared with every
+//! provider.
+//!
+//! The Settings pane writes `mcp_servers.*` through Codex's app-server into
+//! the app's own Codex configuration (`<app data>/codex-home/config.toml`),
+//! which Codex reads natively. This module is the single place that reads
+//! that same table for Claude and Cursor turns, at spawn time, so parents,
+//! Mythra-managed sub-agents, scheduled and workflow runs all get the same
+//! list. It reads the file directly instead of asking the app-server so a
+//! Claude or Cursor turn never has to start Codex; Codex replaces the file
+//! when it saves, and a file that does not parse is skipped for that turn.
+//!
+//! Translation rules (a Codex entry is forwarded only when it is a plain
+//! definition another CLI can run the same way):
+//! - `enabled = false`: left out everywhere.
+//! - `command` (+ `args`, `env`, `env_vars`): stdio. `env_vars` names are
+//!   resolved from the app's environment now; unset names are left out, as
+//!   Codex does.
+//! - `url` (+ `bearer_token_env_var`, `http_headers`, `env_http_headers`):
+//!   streamable HTTP. A bearer variable that is not set keeps it Codex only.
+//! - `cwd`, `enabled_tools`/`disabled_tools`, or anything malformed: Codex
+//!   only, because Claude and Cursor cannot express it and forwarding would
+//!   run it differently (or expose tools the user turned off).
+//! - The app's own `mythra_agents` bridge name is reserved and never shared.
+//!
+//! Resolved values (environment variables, tokens, headers) only ever go into
+//! a private 0600 file (Claude) or the ACP stdin pipe (Cursor). They are never
+//! put in argv and never logged; log lines name servers only.
+
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use tauri::AppHandle;
+
+const RESERVED_NAMES: &[&str] = &["mythra_agents"];
+const BRIDGE_MARKER: &str = "--openkiwi-agent-bridge";
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum SharedTransport {
+    Stdio {
+        command: String,
+        args: Vec<String>,
+        env: BTreeMap<String, String>,
+    },
+    Http {
+        url: String,
+        headers: BTreeMap<String, String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SharedServer {
+    pub name: String,
+    pub transport: SharedTransport,
+}
+
+/// One `mcp_servers` entry and whether it can be forwarded.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Entry {
+    Shared(SharedServer),
+    CodexOnly { name: String, reason: &'static str },
+    Off { name: String },
+}
+
+fn codex_config_path(app: &AppHandle) -> Result<PathBuf, String> {
+    crate::release_qa::app_data_dir(app)
+        .map(|directory| directory.join("codex-home").join("config.toml"))
+        .map_err(|error| format!("Could not resolve Mythra Code app data: {error}"))
+}
+
+fn string_map(value: Option<&Value>) -> Option<BTreeMap<String, String>> {
+    match value {
+        None => Some(BTreeMap::new()),
+        Some(Value::Object(map)) => map
+            .iter()
+            .map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_owned())))
+            .collect(),
+        Some(_) => None,
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+}
+
+fn non_empty_list(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(_) => true,
+    }
+}
+
+fn translate(name: &str, entry: &Value, env: &dyn Fn(&str) -> Option<String>) -> Entry {
+    let codex_only = |reason| Entry::CodexOnly { name: name.to_owned(), reason };
+    let Some(table) = entry.as_object() else {
+        return codex_only("Its Codex settings could not be read.");
+    };
+    match table.get("enabled") {
+        Some(Value::Bool(false)) => return Entry::Off { name: name.to_owned() },
+        None | Some(Value::Bool(true)) => {}
+        Some(_) => return codex_only("Its Codex settings could not be read."),
+    }
+    if !valid_name(name) {
+        return codex_only("Its name has characters other providers don't accept.");
+    }
+    if table.contains_key("cwd") {
+        return codex_only("It runs from its own folder, which only Codex supports.");
+    }
+    if non_empty_list(table.get("enabled_tools")) || non_empty_list(table.get("disabled_tools")) {
+        return codex_only("It limits which of its tools agents can use, which only Codex supports.");
+    }
+    let command = table.get("command").and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty());
+    let url = table.get("url").and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty());
+    match (command, url) {
+        (Some(command), None) => {
+            let Some(args) = (match table.get("args") {
+                None => Some(Vec::new()),
+                Some(Value::Array(args)) => args.iter().map(|arg| arg.as_str().map(str::to_owned)).collect(),
+                Some(_) => None,
+            }) else {
+                return codex_only("Its Codex settings could not be read.");
+            };
+            if args.iter().any(|arg| arg == BRIDGE_MARKER) {
+                return codex_only("It is a Mythra Code bridge.");
+            }
+            let Some(mut resolved) = string_map(table.get("env")) else {
+                return codex_only("Its Codex settings could not be read.");
+            };
+            match table.get("env_vars") {
+                None => {}
+                Some(Value::Array(names)) => {
+                    for item in names {
+                        let variable = item.as_str().or_else(|| item.get("name").and_then(Value::as_str));
+                        let Some(variable) = variable.filter(|variable| !variable.is_empty()) else {
+                            return codex_only("Its Codex settings could not be read.");
+                        };
+                        if resolved.contains_key(variable) { continue; }
+                        if let Some(value) = env(variable) {
+                            resolved.insert(variable.to_owned(), value);
+                        }
+                    }
+                }
+                Some(_) => return codex_only("Its Codex settings could not be read."),
+            }
+            Entry::Shared(SharedServer {
+                name: name.to_owned(),
+                transport: SharedTransport::Stdio { command: command.to_owned(), args, env: resolved },
+            })
+        }
+        (None, Some(url)) => {
+            if !(url.starts_with("https://") || url.starts_with("http://")) {
+                return codex_only("Its Codex settings could not be read.");
+            }
+            let Some(mut headers) = string_map(table.get("http_headers")) else {
+                return codex_only("Its Codex settings could not be read.");
+            };
+            let Some(env_headers) = string_map(table.get("env_http_headers")) else {
+                return codex_only("Its Codex settings could not be read.");
+            };
+            for (header, variable) in env_headers {
+                if let Some(value) = env(&variable).filter(|value| !value.is_empty()) {
+                    headers.insert(header, value);
+                }
+            }
+            match table.get("bearer_token_env_var") {
+                None => {}
+                Some(Value::String(variable)) => {
+                    let Some(token) = env(variable).filter(|token| !token.is_empty()) else {
+                        return codex_only("Its sign-in token variable isn't set for Mythra Code.");
+                    };
+                    headers.insert("Authorization".into(), format!("Bearer {token}"));
+                }
+                Some(_) => return codex_only("Its Codex settings could not be read."),
+            }
+            Entry::Shared(SharedServer {
+                name: name.to_owned(),
+                transport: SharedTransport::Http { url: url.to_owned(), headers },
+            })
+        }
+        _ => codex_only("It isn't a plain command or URL server."),
+    }
+}
+
+/// Every `mcp_servers` entry in a Codex `config.toml`, in name order.
+pub(crate) fn parse_entries(raw: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<Vec<Entry>, String> {
+    let table: toml::Table = raw.parse().map_err(|_| "The Codex configuration could not be parsed.".to_string())?;
+    let table = serde_json::to_value(table).map_err(|_| "The Codex configuration could not be read.".to_string())?;
+    let Some(servers) = table.get("mcp_servers") else { return Ok(Vec::new()); };
+    let servers = servers.as_object().ok_or_else(|| "The Codex MCP server table is malformed.".to_string())?;
+    let mut names: Vec<&String> = servers.keys().collect();
+    names.sort();
+    Ok(names
+        .into_iter()
+        .filter(|name| !RESERVED_NAMES.contains(&name.as_str()))
+        .map(|name| translate(name, &servers[name], env))
+        .collect())
+}
+
+fn process_env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+fn load_entries(app: &AppHandle) -> Vec<Entry> {
+    let Ok(path) = codex_config_path(app) else { return Vec::new(); };
+    let raw = match std::fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(_) => {
+            eprintln!("mythra.mcp: could not read the Codex configuration; shared MCP servers skipped for this turn");
+            return Vec::new();
+        }
+    };
+    parse_entries(&raw, &process_env).unwrap_or_else(|reason| {
+        eprintln!("mythra.mcp: {reason} Shared MCP servers skipped for this turn.");
+        Vec::new()
+    })
+}
+
+/// The servers a Claude or Cursor turn should receive right now.
+pub(crate) fn shared_servers(app: &AppHandle) -> Vec<SharedServer> {
+    load_entries(app)
+        .into_iter()
+        .filter_map(|entry| match entry {
+            Entry::Shared(server) => Some(server),
+            Entry::CodexOnly { name, reason } => {
+                eprintln!("mythra.mcp: `{name}` stays Codex only: {reason}");
+                None
+            }
+            Entry::Off { .. } => None,
+        })
+        .collect()
+}
+
+/// Claude Code's `--mcp-config` document for these servers.
+pub(crate) fn claude_config(servers: &[SharedServer]) -> Value {
+    let mut entries = Map::new();
+    for server in servers {
+        let value = match &server.transport {
+            SharedTransport::Stdio { command, args, env } => {
+                let mut env = env.clone();
+                // Codex starts MCP servers with a minimal environment. Claude
+                // passes its own, which can hold the app-supplied Anthropic
+                // key, so blank it unless the entry set it on purpose.
+                env.entry("ANTHROPIC_API_KEY".into()).or_default();
+                json!({ "type": "stdio", "command": command, "args": args, "env": env })
+            }
+            SharedTransport::Http { url, headers } => {
+                json!({ "type": "http", "url": url, "headers": headers })
+            }
+        };
+        entries.insert(server.name.clone(), value);
+    }
+    json!({ "mcpServers": entries })
+}
+
+fn private_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let directory = crate::release_qa::app_data_dir(app)
+        .map_err(|error| format!("Could not resolve Mythra Code app data: {error}"))?
+        .join("shared-mcp")
+        .join(std::process::id().to_string());
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Could not create the private MCP directory: {error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
+            .map_err(|error| format!("Could not secure the private MCP directory: {error}"))?;
+    }
+    Ok(directory)
+}
+
+/// Remove this process identity's leftovers, as the sub-agent bridge does.
+pub(crate) fn purge_stale(app: &AppHandle) {
+    if let Ok(directory) = private_root(app) {
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
+
+/// A private config file that is deleted when the turn that owns it ends.
+pub(crate) struct PrivateConfig {
+    path: PathBuf,
+}
+
+impl PrivateConfig {
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for PrivateConfig {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn write_private(path: &Path, contents: &str) -> Result<(), String> {
+    use std::io::Write;
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options
+        .open(path)
+        .map_err(|error| format!("Could not create the private MCP configuration: {error}"))?;
+    file.write_all(contents.as_bytes())
+        .map_err(|error| format!("Could not write the private MCP configuration: {error}"))
+}
+
+/// Writes the shared servers for one Claude turn, or None when there are none.
+pub(crate) fn claude_config_file(app: &AppHandle) -> Result<Option<PrivateConfig>, String> {
+    let servers = shared_servers(app);
+    if servers.is_empty() {
+        return Ok(None);
+    }
+    let path = private_root(app)?.join(format!("{}.json", uuid::Uuid::new_v4()));
+    let config = PrivateConfig { path };
+    // `config` already owns the path, so a partial write is removed on error.
+    write_private(config.path(), &claude_config(&servers).to_string())?;
+    Ok(Some(config))
+}
+
+/// Server names Cursor Agent already loads itself from `~/.cursor/mcp.json`
+/// and the project's `.cursor/mcp.json`.
+pub(crate) fn cursor_configured_names(home: Option<&Path>, cwd: &Path) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let files = home.map(|home| home.join(".cursor").join("mcp.json")).into_iter()
+        .chain(std::iter::once(cwd.join(".cursor").join("mcp.json")));
+    for file in files {
+        let Some(value) = std::fs::read_to_string(&file).ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok()) else { continue; };
+        if let Some(servers) = value.get("mcpServers").and_then(Value::as_object) {
+            names.extend(servers.keys().cloned());
+        }
+    }
+    names
+}
+
+fn name_values(map: &BTreeMap<String, String>) -> Vec<Value> {
+    map.iter().map(|(name, value)| json!({ "name": name, "value": value })).collect()
+}
+
+/// ACP `McpServer` entries for Cursor. `initialized` is Cursor's
+/// `initialize` result; HTTP servers need its `mcpCapabilities.http`.
+/// Under WSL, stdio commands from the Windows configuration would not run, so
+/// only HTTP servers are offered there.
+pub(crate) fn acp_servers(
+    servers: &[SharedServer],
+    already_loaded: &HashSet<String>,
+    initialized: &Value,
+    wsl: bool,
+) -> Vec<Value> {
+    let http = initialized
+        .pointer("/agentCapabilities/mcpCapabilities/http")
+        .and_then(Value::as_bool)
+        == Some(true);
+    let mut result = Vec::new();
+    for server in servers {
+        if already_loaded.contains(&server.name) {
+            eprintln!("mythra.mcp: `{}` is not passed to Cursor because Cursor already loads a server with that name", server.name);
+            continue;
+        }
+        match &server.transport {
+            SharedTransport::Stdio { .. } if wsl => {
+                eprintln!("mythra.mcp: `{}` is not passed to Cursor in WSL because its command runs on Windows", server.name);
+            }
+            SharedTransport::Stdio { command, args, env } => result.push(json!({
+                "name": server.name, "command": command, "args": args, "env": name_values(env),
+            })),
+            SharedTransport::Http { .. } if !http => {
+                eprintln!("mythra.mcp: `{}` is not passed to Cursor because this Cursor Agent does not accept HTTP MCP servers", server.name);
+            }
+            SharedTransport::Http { url, headers } => result.push(json!({
+                "type": "http", "name": server.name, "url": url, "headers": name_values(headers),
+            })),
+        }
+    }
+    result
+}
+
+/// Appends the shared servers to a Cursor session's `mcpServers` list.
+/// Read-only turns never receive them (see `claude_turn_start`).
+pub(crate) fn extend_cursor_servers(
+    app: &AppHandle,
+    mcp_servers: &mut Value,
+    permission: &str,
+    initialized: &Value,
+    cwd: &Path,
+    wsl: bool,
+) {
+    if permission == "read-only" {
+        return;
+    }
+    let servers = shared_servers(app);
+    if servers.is_empty() {
+        return;
+    }
+    let home = crate::release_qa::home_dir(app).ok();
+    let loaded = cursor_configured_names(home.as_deref(), cwd);
+    if let Some(list) = mcp_servers.as_array_mut() {
+        let taken: HashSet<String> = list.iter()
+            .filter_map(|server| server.get("name").and_then(Value::as_str).map(str::to_owned))
+            .chain(loaded)
+            .collect();
+        list.extend(acp_servers(&servers, &taken, initialized, wsl));
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedServerStatus {
+    name: String,
+    /// "all" (Codex, Claude and Cursor), "codex" (Codex only) or "off".
+    scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
+}
+
+/// Which configured servers the Settings pane can show as shared. Names and
+/// reasons only, never commands, URLs or values.
+#[tauri::command]
+pub async fn mcp_shared_servers(app: AppHandle) -> Vec<SharedServerStatus> {
+    load_entries(&app)
+        .into_iter()
+        .map(|entry| match entry {
+            Entry::Shared(server) => SharedServerStatus { name: server.name, scope: "all", reason: None },
+            Entry::CodexOnly { name, reason } => SharedServerStatus { name, scope: "codex", reason: Some(reason) },
+            Entry::Off { name } => SharedServerStatus { name, scope: "off", reason: None },
+        })
+        .collect()
+}
+
