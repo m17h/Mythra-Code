@@ -2122,6 +2122,12 @@ pub(super) async fn state_delete(app: AppHandle, key: String) -> Result<(), Stri
         let mut connection = lock_state_db(&connection)?;
         delete_state_value(&mut connection, &key)?;
         if key=="kiwi.archivedThreads"{crate::remote_local_archive_snapshot(&app,&serde_json::json!([]));}
+        // A deleted conversation's provider events have nothing left to replay into.
+        if let Some((_, thread_id)) = local_transcript_identity_from_key(&key) {
+            if let Some(journal) = app.try_state::<crate::provider_journal::ProviderJournal>() {
+                journal.forget(thread_id);
+            }
+        }
         Ok(())
     })
     .await
