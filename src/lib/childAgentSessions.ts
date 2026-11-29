@@ -10,6 +10,7 @@ import {
   automaticChildAgentSettings,
   crewConcurrency,
   crewSlotsForCapture,
+  conversationCrewOwner,
   sanitizeSubagentCrewMode,
   childAgentPolicyFor,
   childAgentSessionOptions,
@@ -322,7 +323,10 @@ export interface ChildAgentBridgeInput {
   links: Record<string, ChildAgentLink>;
   /** Includes provider-native ownership, which is stored separately from bridge links. */
   isChildThread?: boolean;
-  settings: Pick<AppSettings, "childAgents" | "subagentsEnabled" | "subagentMax" | "subagentEngine" | "managedSubagentV2" | "subagentCrewMode">;
+  settings: Pick<AppSettings, "childAgents" | "subagentsEnabled" | "subagentMax" | "subagentEngine" | "managedSubagentV2" | "subagentCrewMode">
+    // The conversation's crew choice, resolved with `childAgents`: in "My
+    // crews" mode it names the crew whose members capture owns.
+    & Partial<Pick<AppSettings, "childAgentPresets" | "defaultCrewId" | "subagentCrewId" | "subagentCrewEdit">>;
   permission: PermissionMode;
   /** Current provider guides tool routing without changing authority. */
   provider?: Provider;
@@ -692,12 +696,15 @@ async function ensureChildAgentBridgeOnce(
   // is renamed for this capture, so that child keeps its own slot. The alias
   // records its member, and the frozen crew's alias for that member is reused
   // while it fits, so the name stays put once the member's own children hold
-  // it, even after the member is renamed.
+  // it, even after the member is renamed. Slots record the crew they were
+  // captured from, so a member of another crew with the same ID never takes
+  // a slot this crew's unfinished child holds.
   // Only ready members are captured, like a first capture keeps only them.
   const userCrew = sanitizeSubagentCrewMode(input.settings.subagentCrewMode) === "crews";
   const userCrewSlots = userCrew
     ? crewSlotsForCapture(input.settings.childAgents.targets, input.readiness, heldChildAgentSlotHolders(input.links, crewRoot),
-      stored?.targets ?? [])
+      stored?.targets ?? [], conversationCrewOwner(input.settings.childAgentPresets ?? [], input.settings.defaultCrewId,
+        input.settings.subagentCrewId, input.settings.subagentCrewEdit))
     : [];
   const automaticCrew = userCrew
     ? { enabled: userCrewSlots.length > 0, targets: userCrewSlots }

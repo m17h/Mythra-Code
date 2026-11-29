@@ -1068,8 +1068,15 @@ export function useChildAgents(context: ChildAgentContext): {
    * voids the allowance (see `apiBillingAllowed`).
    */
   const apiBillingAllowedRef = useRef(new Map<string, number>());
-  /** One approval card per thread and provider, shared by concurrent requests. */
-  const apiBillingPendingRef = useRef(new Map<string, Promise<{ outcome: "approved" | "declined" | "expired"; generation: number }>>());
+  /**
+   * One approval card per thread and provider, shared by concurrent requests.
+   * `waiters` are the requests awaiting it; the card closes once none of them
+   * belongs to the session's current bridge registration.
+   */
+  const apiBillingPendingRef = useRef(new Map<string, {
+    settled: Promise<{ outcome: "approved" | "declined" | "expired"; generation: number }>;
+    waiters: Set<ChildAgentRequest>;
+  }>());
   const [managedSubagentV2LockRevision, setManagedSubagentV2LockRevision] = useState(0);
   const notifyModeLockChanged = useCallback(() => setManagedSubagentV2LockRevision((revision) => revision + 1), []);
   /** Roots already reported finished, so a slot is released exactly once. */
@@ -1871,7 +1878,17 @@ export function useChildAgents(context: ChildAgentContext): {
     if (!pending) {
       const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
       const generation = before.generation;
-      pending = requestAppToolApproval({
+      const waiters = new Set<ChildAgentRequest>([request]);
+      // A rotated registration retires its requests: once every waiter's
+      // registration was replaced, nobody can act on the answer.
+      const retired = () => {
+        for (const waiter of waiters) {
+          const current = childAgentRegistrationForSession(waiter.sessionId);
+          if (current === undefined || current === waiter.registrationId) return false;
+        }
+        return true;
+      };
+      const settled = requestAppToolApproval({
         id: `api-billing-${crypto.randomUUID()}`,
         threadId: rootThreadId,
         title: `Allow ${name} sub-agents billed to your API key?`,
@@ -1884,16 +1901,26 @@ export function useChildAgents(context: ChildAgentContext): {
         acceptLabel: "Allow in this thread",
         declineLabel: "Don't allow",
         remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
-        stale: () => (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration,
+        stale: () => (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration || retired(),
       }, API_BILLING_APPROVAL_TIMEOUT_MS).then((outcome) => ({ outcome, generation }));
+      // The shared card only reports the answer. It never stores a grant:
+      // each waiting request does, after verifying it is still active.
+      pending = { settled, waiters };
       apiBillingPendingRef.current.set(key, pending);
-      const settled = pending;
+      const entry = pending;
       void settled.then(() => {
-        if (apiBillingPendingRef.current.get(key) === settled) apiBillingPendingRef.current.delete(key);
+        if (apiBillingPendingRef.current.get(key) === entry) apiBillingPendingRef.current.delete(key);
       });
     }
-    const { outcome, generation } = await pending;
+    pending.waiters.add(request);
+    const { outcome, generation } = await pending.settled;
     const again = action === "continue" ? "Send the message again with send_agent_message" : "Spawn again";
+    // Only a request still active when the answer is processed may store the
+    // grant. One whose registration rotated while the card was open is
+    // refused here and stores nothing, so a later request is asked again.
+    if (outcome === "approved" && !await isChildAgentRequestActive(request)) {
+      throw new Error("This sub-agent request belongs to a retired bridge registration. Nothing was started or sent, and the approval was not saved.");
+    }
     // Re-read natively: a change that committed while the card was open (even
     // a credential store write whose Settings request already gave up) makes
     // the answer stale. A change still in progress refuses here too.
@@ -1906,13 +1933,13 @@ export function useChildAgents(context: ChildAgentContext): {
       throw new Error(`${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
     }
     if (outcome === "approved") {
+      // Verified active above, with the generation the card was shown for.
       apiBillingAllowedRef.current.set(key, generation);
     } else if (outcome === "declined") {
       throw new Error(`The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`);
     } else {
       throw new Error(`The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
     }
-    if (!await isChildAgentRequestActive(request)) throw new Error("This sub-agent request belongs to a retired bridge registration. Nothing was started.");
   }, []);
 
 
@@ -3804,6 +3831,9 @@ export function useChildAgents(context: ChildAgentContext): {
     // queued; a running child only receives guidance inside its current turn.
     if (!isChildActive(taskStatusOf(childId)) && recovery !== "running") {
       await requireApiBillingApproval(link.rootThreadId, link.provider, request, "continue");
+      // The card can stay open for minutes: revalidate this exact relay
+      // request before anything is queued for the child.
+      if (!await isChildAgentRequestActive(request)) throw new Error("This message belongs to a retired bridge registration. Nothing was sent.");
       if (!lifecycleRef.current.mounted || lifecycleRef.current.generation !== rendererGeneration) throw new Error("The renderer detached while this message was preparing.");
     }
     const current = linksIncludingPending(contextRef.current.links)[childId];

@@ -642,12 +642,16 @@ export function heldChildAgentSlots(
   const held = heldChildAgentSlotIds(links, rootThreadId);
   return previous
     .filter((target) => target.enabled && held.has(target.id) && !ids.has(target.id))
-    .map((target) => ({
+    .map(({ crewMemberId, crewOwner, ...target }) => ({
       ...target,
       reasoningMode: "agent" as const,
       reasoningMaxEffort: "max" as const,
       ...(isOpenModelSlot(target) ? { models: [] } : {}),
       heldOnly: true as const,
+      // After `heldOnly`, in the order storage rebuilds them, so a reload
+      // compares equal and never rotates the bridge.
+      ...(crewMemberId !== undefined ? { crewMemberId } : {}),
+      ...(crewOwner !== undefined ? { crewOwner } : {}),
     }));
 }
 
@@ -719,6 +723,7 @@ export function sanitizeChildAgentSettings(stored: unknown): ChildAgentSettings 
       ...(typeof entry.crewMemberId === "string" && isValidChildAgentId(entry.crewMemberId)
         && normalizeChildAgentId(entry.crewMemberId) === entry.crewMemberId && entry.crewMemberId !== id
         ? { crewMemberId: entry.crewMemberId } : {}),
+      ...(isCrewOwner(entry.crewOwner) ? { crewOwner: entry.crewOwner } : {}),
     });
   }
   // The roster is the provider allow-list. A legacy cross-provider switch
@@ -1196,8 +1201,32 @@ export function sanitizeSubagentCrewMode(value: unknown): SubagentCrewMode {
  * slots) never belong to a saved crew.
  */
 export function crewMember(target: ChildAgentTarget): ChildAgentTarget {
-  const { models: _models, perToken: _perToken, heldOnly: _heldOnly, crewMemberId: _crewMemberId, ...member } = target;
+  const { models: _models, perToken: _perToken, heldOnly: _heldOnly, crewMemberId: _crewMemberId, crewOwner: _crewOwner, ...member } = target;
   return member;
+}
+
+/** A stored {@link ChildAgentTarget.crewOwner}: `crew:<id>` or `edit:`. */
+function isCrewOwner(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 128 && /^(?:crew:[a-z0-9][a-z0-9_-]*|edit:)$/.test(value);
+}
+
+/**
+ * The identity of the crew a conversation's next turn captures, for
+ * {@link crewSlotsForCapture}, resolved like {@link conversationCrew}. A
+ * conversation's own edit is a change to its crew, so it shares that crew's
+ * identity (an orphaned edit keeps its deleted crew's ID): editing a member
+ * never moves it off the slot its children hold. An edit with no crew behind
+ * it is `edit:`. Stable from prompt to prompt while the choice stands.
+ */
+export function conversationCrewOwner(
+  presets: readonly ChildAgentPreset[],
+  defaultCrewId: string | undefined,
+  crewId: string | undefined,
+  edit: SubagentCrewEdit | undefined,
+): string {
+  const id = edit ? crewId : crewForConversation(presets, defaultCrewId, crewId)?.id;
+  const owner = id ? `crew:${id}` : "edit:";
+  return isCrewOwner(owner) ? owner : "edit:";
 }
 
 /** At most one sub-agent per member runs at a time, so the limit never exceeds them. */
@@ -1269,12 +1298,21 @@ export function conversationCrew(
  * fits. A member never takes an ID another member owns or one an unfinished
  * child holds that is not its own (an automatic slot's, another crew's), so
  * that slot stays held-only for its child.
+ *
+ * `crew` is the captured crew's identity ({@link conversationCrewOwner}),
+ * recorded on every slot (`crewOwner`). Member IDs are unique only within a
+ * crew, so an earlier slot captured from another crew belongs to none of
+ * this crew's members: while an unfinished child holds it, a same-ID member
+ * is published under an alias, never handed that child's slot. A slot with
+ * no recorded crew counts as this crew's, as before. Omitted, nothing is
+ * recorded or scoped.
  */
 export function crewSlotsForCapture(
   targets: ChildAgentTarget[],
   readiness: ChildAgentReadiness,
   held: ReadonlyMap<string, ReadonlyArray<{ provider: Provider; model: string }>> = new Map(),
   previous: readonly ChildAgentTarget[] = [],
+  crew?: string,
 ): ChildAgentTarget[] {
   const slots = targets.filter((target) => target.enabled && !childAgentTargetIssue(target, readiness)).map((target) => {
     const member = crewMember(target);
@@ -1284,10 +1322,13 @@ export function crewSlotsForCapture(
   // Who owns each earlier slot ID: the member an alias records, or for a
   // fixed slot published under its own ID, that ID. An automatic slot has no
   // member.
+  // A slot another crew captured has no member here.
+  const sameCrew = (entry: ChildAgentTarget) =>
+    crew === undefined || entry.crewOwner === undefined || entry.crewOwner === crew;
   const owners = new Map<string, string | undefined>();
   for (const entry of previous) {
     if (!entry.enabled || owners.has(entry.id)) continue;
-    owners.set(entry.id, entry.crewMemberId ?? (isOpenModelSlot(entry) ? undefined : entry.id));
+    owners.set(entry.id, isOpenModelSlot(entry) || !sameCrew(entry) ? undefined : entry.crewMemberId ?? entry.id);
   }
   // An ID belongs to another member when one it records is still in the
   // crew, or when an unfinished child holds it on a slot this member never
@@ -1303,7 +1344,8 @@ export function crewSlotsForCapture(
     (held.get(id) ?? []).every((holder) => childAgentSlotAccepts(slot, holder));
   // Earlier aliases of each member, the one it was last live under first.
   const aliases = slots.map((slot) => previous
-    .filter((entry) => entry.enabled && !isOpenModelSlot(entry) && entry.crewMemberId === slot.id && entry.id !== slot.id)
+    .filter((entry) => entry.enabled && !isOpenModelSlot(entry) && sameCrew(entry)
+      && entry.crewMemberId === slot.id && entry.id !== slot.id)
     .sort((left, right) => Number(left.heldOnly === true) - Number(right.heldOnly === true)));
   const ids: Array<string | undefined> = slots.map(() => undefined);
   const assigned = new Set<string>();
@@ -1337,7 +1379,8 @@ export function crewSlotsForCapture(
       id = `${base}-${suffix}`;
       taken.add(id);
     }
-    return id === slot.id ? slot : { ...slot, id, crewMemberId: slot.id };
+    const owned = crew === undefined ? {} : { crewOwner: crew };
+    return id === slot.id ? { ...slot, ...owned } : { ...slot, id, crewMemberId: slot.id, ...owned };
   });
 }
 

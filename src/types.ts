@@ -420,6 +420,14 @@ export interface ChildAgentTarget {
    * to the bridge and never part of a saved crew.
    */
   crewMemberId?: string;
+  /**
+   * On a captured crew slot: the crew it was captured from (`crew:<id>`, or
+   * `edit:` for a conversation-only crew with no saved crew behind it).
+   * Member IDs are unique only within a crew, so a slot an unfinished child
+   * of one crew holds is never handed to a same-ID member of another.
+   * Renderer bookkeeping only, like `crewMemberId`.
+   */
+  crewOwner?: string;
 }
 
 export interface ChildAgentSettings {

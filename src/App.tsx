@@ -6697,6 +6697,13 @@ export default function App() {
     if (sanitizeSubagentCrewMode(settings.subagentCrewMode) !== "crews") return { mode: "automatic" };
     const resolved = settingsForThreadSubagents(settings, rootThreadId, threadSubagentSettingsRef.current);
     const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, resolved.subagentCrewId, resolved.subagentCrewEdit);
+    // An unsaved edit whose own crew no longer exists (deleted, or never
+    // stored) only falls back to another crew for display. It gets its own
+    // identity, so picking that fallback crew before answering mismatches and
+    // the card cannot change the newly selected crew's limit.
+    if (resolved.subagentCrewEdit && (!resolved.subagentCrewId || crew.crew?.id !== resolved.subagentCrewId)) {
+      return { mode: "crews", crewId: `orphan:${resolved.subagentCrewId ?? ""}` };
+    }
     return { mode: "crews", crewId: crew.crew?.id ?? null };
   }, [settings, threadSubagentSettingsRef]);
 
