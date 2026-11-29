@@ -520,6 +520,19 @@ Build:
   values**. `useClaudeEvents` still returns the recovered-event router that
   `useThreadHealth` uses.
 
+As built: every provider getter is optional and an intake subscribes only to
+the providers it was given. Each hook builds its own single-provider intake, so
+the three subscriptions keep attaching and detaching with their own hook, as
+before. `start()` after `dispose()` subscribes again, which covers StrictMode
+remounts. `EngineHost.listen` hands handlers the payload only. The routers
+still call `invoke` themselves, so `host.invoke` has no caller yet. The hooks do
+not expose `appliedJournalPosition`, so 2C also needs `useClaudeEvents` and
+`useCursorEvents` (or the `App.tsx` owner of its wave) to hand the intakes to
+`useThreadHealth`. `countProviderEvents` still comes from
+`performanceOverlay.ts`, which imports React for its overlay hook, so the
+intake has no direct React import but React is in its module graph until that
+counter moves out.
+
 Acceptance:
 
 - `App.tsx` and `useThreadHealth` compile unchanged.
