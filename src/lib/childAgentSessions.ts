@@ -293,6 +293,20 @@ export function projectTerminalScopeForSession(sessionId: string): string | unde
   return terminalScopes.get(sessionId);
 }
 
+/**
+ * True when this session's current root registration offers the project
+ * control tools (the "Let models run your project and checks" setting and
+ * its scope rules). Anything else that starts a project command checks this.
+ */
+export function projectControlToolsForSession(sessionId: string): boolean {
+  if (!terminalScopes.has(sessionId)) return false;
+  try {
+    return (JSON.parse(launchContexts.get(sessionId) ?? "{}") as { appTools?: unknown }).appTools === true;
+  } catch {
+    return false;
+  }
+}
+
 export interface ChildAgentBridgeInput {
   /** The thread this turn belongs to; absent for a brand-new conversation. */
   threadId?: string;

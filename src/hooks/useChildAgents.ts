@@ -34,7 +34,7 @@ import {
   type ChildAgentLink,
   type ChildAgentPolicy,
 } from "../lib/childAgents";
-import { childAgentPolicyForSession, childAgentRegistrationForSession, childThreadForBridgeSession, projectTerminalScopeForSession, revokeRootChildAgentRegistration } from "../lib/childAgentSessions";
+import { childAgentPolicyForSession, childAgentRegistrationForSession, childThreadForBridgeSession, projectControlToolsForSession, projectTerminalScopeForSession, revokeRootChildAgentRegistration } from "../lib/childAgentSessions";
 import { getCommitMessageContext, queueCommitMessageSuggestion } from "../lib/commitMessages";
 import { handleThemeToolRequest, isThemeTool } from "../lib/customThemes/toolHandlers";
 import { handleAppToolRequest } from "../lib/appTools/toolHandlers";
@@ -3981,6 +3981,8 @@ export function useChildAgents(context: ChildAgentContext): {
     const setupCommand = typeof request.arguments.setupCommand === "string" ? request.arguments.setupCommand.trim() : "";
     const label = typeof request.arguments.label === "string" ? request.arguments.label : "";
     const wantsRun = request.arguments.run === true;
+    // The model turn that asked; its approval card retires when it ends.
+    const turnId = useTaskStore.getState().tasks[rootThreadId]?.activeTurnId;
     const existing = ctx.projectRunCommandForThread(rootThreadId);
     const activity = (title: string, detail: string, kind: "agent" | "warning" = "agent") => useTaskStore.getState().upsertActivity(rootThreadId, {
       id: `run-command-${request.requestId}`,
@@ -4019,6 +4021,21 @@ export function useChildAgents(context: ChildAgentContext): {
       return { saved: true, command: run.command, setupCommand: run.setupCommand ?? null, label: run.label ?? null, note: "Saved for this project. Nothing was executed; the user runs it by clicking the Run button in the top bar." };
     }
 
+    // Starting follows the same gate as start_project_run: the setting and
+    // the root-conversation scope its registration captured. Saving above
+    // stays allowed either way.
+    const notStarted = (reason: string) => {
+      activity("Run command not started", reason, "warning");
+      return { saved, command: run.command, setupCommand: run.setupCommand ?? null, label: run.label ?? null, started: false, reason };
+    };
+    const lead = saved ? "Saved, but nothing was started" : "Nothing was started";
+    if (!projectControlToolsForSession(request.sessionId) || ctx.links[rootThreadId] || ctx.nativeLinks?.[rootThreadId]) {
+      return notStarted(`${lead}: models can start the Run command only when "Let models run your project and checks" is on, in a root project conversation. The user can click Run in the top bar.`);
+    }
+    if (hasRemoteWork(rootThreadId)) {
+      return notStarted(`${lead}: this conversation was last driven from another device. The user can click Run in the top bar.`);
+    }
+
     // In Ask to act, starting needs the same approval card as start_project_run,
     // so saving with `run: true` is not a way around it.
     if (policy.permission === "ask") {
@@ -4028,7 +4045,8 @@ export function useChildAgents(context: ChildAgentContext): {
         title: "Start the Run command?",
         reason: "The model wants to start this project's saved Run command.",
         command: run.setupCommand ? `${run.setupCommand} && ${run.command}` : run.command,
-        stale: () => childAgentPolicyForSession(contextRef.current.policies, request.sessionId)?.rootThreadId !== rootThreadId,
+        stale: () => childAgentPolicyForSession(contextRef.current.policies, request.sessionId)?.rootThreadId !== rootThreadId
+          || useTaskStore.getState().tasks[rootThreadId]?.activeTurnId !== turnId,
       });
       if (approval !== "approved") {
         const reason = approval === "declined" ? "The user chose not to start it. Nothing was started." : "The user did not answer the approval in time. Nothing was started.";
