@@ -1,7 +1,7 @@
 import { DEFAULT_CHILD_AGENT_SETTINGS, DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL } from "./appConfig";
 import { canOwnThread } from "./nativeAgentLinks";
 import type { TaskStatus } from "./taskStore";
-import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentModelGuidance } from "../types";
+import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentCrewEdit, SubagentCrewMode, SubagentModelGuidance } from "../types";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
 import { autoCompactTokensError, storedAutoCompactTokens } from "./threadSubagentSettings";
 
@@ -483,6 +483,16 @@ export function childAgentProviderPerToken(provider: Provider, readiness: ChildA
 }
 
 /**
+ * Whether this provider currently bills an API key the user added (OpenAI or
+ * Anthropic) instead of their subscription. Sub-agents on such a provider
+ * start only after the user allows it in that thread.
+ */
+export function apiKeyBilledProvider(provider: Provider, readiness: ChildAgentReadiness): boolean {
+  return provider === "openai" && readiness.openAiApiKey === true
+    || provider === "claude" && readiness.claudeApiKey === true;
+}
+
+/**
  * Why an OpenRouter model may not run now, or null. Checked against the
  * user's current list at every dispatch, not the list a crew captured, so a
  * model removed in Settings stops costing money straight away.
@@ -501,13 +511,14 @@ export function openRouterModelAllowedIssue(
  * enough worker slots to use the whole parallel budget. The parent chooses
  * the provider and model of each spawn, so nothing here is configured.
  * `reserved` maps slot IDs unfinished children still hold to their provider;
- * a generated ID never reuses one held on a different provider.
+ * a generated ID never reuses one held on a different provider, nor one
+ * mapped to null (a held fixed slot, see {@link reservedAutomaticSlotIds}).
  */
 export function automaticChildAgentSettings(
   readiness: ChildAgentReadiness,
   maxConcurrent: unknown,
   hints: Partial<Record<Provider, SubagentModelHint>> = {},
-  reserved: ReadonlyMap<string, Provider> = new Map(),
+  reserved: ReadonlyMap<string, Provider | null> = new Map(),
 ): ChildAgentSettings {
   // OpenRouter bills per token, so it joins only with models the user chose.
   const ready = CHILD_AGENT_PROVIDERS.filter((provider) => provider !== "openrouter"
@@ -563,11 +574,51 @@ export function heldChildAgentSlotIds(
   links: Record<string, ChildAgentLink>,
   rootThreadId: string,
 ): Map<string, Provider> {
-  if (!rootThreadId) return new Map();
-  return new Map(Object.values(links)
+  return new Map(unfinishedChildLinks(links, rootThreadId).map((link) => [link.targetId, link.provider]));
+}
+
+/**
+ * The slot IDs an automatic capture must not generate, for
+ * {@link automaticChildAgentSettings}: every ID an unfinished child holds,
+ * with that child's provider. A held fixed slot (a crew member's, from the
+ * thread's frozen crew `previous`) maps to null, so no automatic slot takes
+ * its ID even on the same provider: the fixed slot is kept held-only with its
+ * exact model, and its child's follow-ups never fall under the automatic
+ * crew's OpenRouter allow-list.
+ */
+export function reservedAutomaticSlotIds(
+  previous: readonly ChildAgentTarget[],
+  links: Record<string, ChildAgentLink>,
+  rootThreadId: string,
+): Map<string, Provider | null> {
+  const reserved: Map<string, Provider | null> = heldChildAgentSlotIds(links, rootThreadId);
+  for (const target of previous) {
+    if (target.enabled && reserved.has(target.id) && !isOpenModelSlot(target)) reserved.set(target.id, null);
+  }
+  return reserved;
+}
+
+function unfinishedChildLinks(links: Record<string, ChildAgentLink>, rootThreadId: string): ChildAgentLink[] {
+  if (!rootThreadId) return [];
+  return Object.values(links)
     .filter((link) => link.rootThreadId === rootThreadId && link.childThreadId !== rootThreadId && !link.acceptedAt
-      && (link.signoff === "required" || !link.terminalStatus || link.activationPending === true))
-    .map((link) => [link.targetId, link.provider]));
+      && (link.signoff === "required" || !link.terminalStatus || link.activationPending === true));
+}
+
+/**
+ * The same unfinished children as {@link heldChildAgentSlotIds}, keyed by
+ * slot ID with each holder's provider and model, so a crew capture can tell
+ * whether a member reusing that ID would still accept its child.
+ */
+export function heldChildAgentSlotHolders(
+  links: Record<string, ChildAgentLink>,
+  rootThreadId: string,
+): Map<string, Array<{ provider: Provider; model: string }>> {
+  const holders = new Map<string, Array<{ provider: Provider; model: string }>>();
+  for (const link of unfinishedChildLinks(links, rootThreadId)) {
+    holders.set(link.targetId, [...holders.get(link.targetId) ?? [], { provider: link.provider, model: link.model }]);
+  }
+  return holders;
 }
 
 /**
@@ -575,9 +626,11 @@ export function heldChildAgentSlotIds(
  * child keeps its own slot for follow-ups, so a recapture must not drop it
  * while that child is working, awaiting review or awaiting sign-off. The slot
  * is kept even when its provider has signed out, so other providers keep
- * working; it becomes automatic, so the child may continue on its own model,
- * and it is held-only, so it never admits a new spawn. Slots already in
- * `crew` are skipped.
+ * working, and it is held-only, so it never admits a new spawn. An automatic
+ * slot drops its suggested models; a fixed slot (a crew member) keeps its
+ * exact model, so it still accepts only the child started on it and the
+ * automatic crew's OpenRouter allow-list never applies to that child. Slots
+ * already in `crew` are skipped.
  */
 export function heldChildAgentSlots(
   crew: ChildAgentTarget[],
@@ -589,7 +642,17 @@ export function heldChildAgentSlots(
   const held = heldChildAgentSlotIds(links, rootThreadId);
   return previous
     .filter((target) => target.enabled && held.has(target.id) && !ids.has(target.id))
-    .map((target) => ({ ...target, reasoningMode: "agent" as const, reasoningMaxEffort: "max" as const, models: [], heldOnly: true as const }));
+    .map(({ crewMemberId, crewOwner, ...target }) => ({
+      ...target,
+      reasoningMode: "agent" as const,
+      reasoningMaxEffort: "max" as const,
+      ...(isOpenModelSlot(target) ? { models: [] } : {}),
+      heldOnly: true as const,
+      // After `heldOnly`, in the order storage rebuilds them, so a reload
+      // compares equal and never rotates the bridge.
+      ...(crewMemberId !== undefined ? { crewMemberId } : {}),
+      ...(crewOwner !== undefined ? { crewOwner } : {}),
+    }));
 }
 
 /**
@@ -657,6 +720,10 @@ export function sanitizeChildAgentSettings(stored: unknown): ChildAgentSettings 
       ...(Array.isArray(entry.models) ? { models: sanitizeModelHints(entry.models) } : {}),
       ...(entry.perToken === true ? { perToken: true as const } : {}),
       ...(entry.heldOnly === true ? { heldOnly: true as const } : {}),
+      ...(typeof entry.crewMemberId === "string" && isValidChildAgentId(entry.crewMemberId)
+        && normalizeChildAgentId(entry.crewMemberId) === entry.crewMemberId && entry.crewMemberId !== id
+        ? { crewMemberId: entry.crewMemberId } : {}),
+      ...(isCrewOwner(entry.crewOwner) ? { crewOwner: entry.crewOwner } : {}),
     });
   }
   // The roster is the provider allow-list. A legacy cross-provider switch
@@ -1121,6 +1188,205 @@ export function childAgentLinksAfterThreadDeletion(
   const next = { ...links };
   delete next[deletedThreadId];
   return next;
+}
+
+/** Unknown or missing values keep the automatic crew. */
+export function sanitizeSubagentCrewMode(value: unknown): SubagentCrewMode {
+  return value === "crews" ? "crews" : "automatic";
+}
+
+/**
+ * A crew member as saved: a fixed provider and model the user chose. Fields
+ * that only describe a captured worker slot (suggested models, billing, held
+ * slots) never belong to a saved crew.
+ */
+export function crewMember(target: ChildAgentTarget): ChildAgentTarget {
+  const { models: _models, perToken: _perToken, heldOnly: _heldOnly, crewMemberId: _crewMemberId, crewOwner: _crewOwner, ...member } = target;
+  return member;
+}
+
+/** A stored {@link ChildAgentTarget.crewOwner}: `crew:<id>` or `edit:`. */
+function isCrewOwner(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 128 && /^(?:crew:[a-z0-9][a-z0-9_-]*|edit:)$/.test(value);
+}
+
+/**
+ * The identity of the crew a conversation's next turn captures, for
+ * {@link crewSlotsForCapture}, resolved like {@link conversationCrew}. A
+ * conversation's own edit is a change to its crew, so it shares that crew's
+ * identity (an orphaned edit keeps its deleted crew's ID): editing a member
+ * never moves it off the slot its children hold. An edit with no crew behind
+ * it is `edit:`. Stable from prompt to prompt while the choice stands.
+ */
+export function conversationCrewOwner(
+  presets: readonly ChildAgentPreset[],
+  defaultCrewId: string | undefined,
+  crewId: string | undefined,
+  edit: SubagentCrewEdit | undefined,
+): string {
+  const id = edit ? crewId : crewForConversation(presets, defaultCrewId, crewId)?.id;
+  const owner = id ? `crew:${id}` : "edit:";
+  return isCrewOwner(owner) ? owner : "edit:";
+}
+
+/** At most one sub-agent per member runs at a time, so the limit never exceeds them. */
+export function crewConcurrency(requested: unknown, targets: ChildAgentTarget[]): number {
+  const members = targets.filter((target) => target.enabled).length;
+  return Math.max(1, Math.min(safeSubagentConcurrency(requested), Math.max(1, members)));
+}
+
+/** A conversation-only change to a crew, rebuilt from storage. */
+export function sanitizeSubagentCrewEdit(stored: unknown): SubagentCrewEdit | undefined {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return undefined;
+  const value = stored as Record<string, unknown>;
+  const targets = sanitizeChildAgentSettings({ enabled: true, targets: value.targets }).targets.map(crewMember);
+  return { maxConcurrent: crewConcurrency(value.maxConcurrent, targets), targets };
+}
+
+/**
+ * The saved crew a conversation uses: its own choice when that crew still
+ * exists, otherwise the default crew, otherwise the first saved crew.
+ */
+export function crewForConversation(
+  presets: readonly ChildAgentPreset[],
+  defaultCrewId: string | undefined,
+  crewId: string | undefined,
+): ChildAgentPreset | undefined {
+  return presets.find((preset) => preset.id === crewId)
+    ?? presets.find((preset) => preset.id === defaultCrewId)
+    ?? presets[0];
+}
+
+/**
+ * The members and limit a conversation's next turn captures in "My crews"
+ * mode: its own edit when it has one, otherwise its saved crew. With no crew
+ * at all, nothing can be spawned.
+ */
+export function conversationCrew(
+  presets: readonly ChildAgentPreset[],
+  defaultCrewId: string | undefined,
+  crewId: string | undefined,
+  edit: SubagentCrewEdit | undefined,
+): { crew: ChildAgentPreset | undefined; maxConcurrent: number; targets: ChildAgentTarget[]; edited: boolean } {
+  const crew = crewForConversation(presets, defaultCrewId, crewId);
+  if (edit) return { crew, maxConcurrent: crewConcurrency(edit.maxConcurrent, edit.targets), targets: edit.targets, edited: true };
+  const targets = crew?.policy.childAgents.targets.map(crewMember) ?? [];
+  return { crew, maxConcurrent: crewConcurrency(crew?.policy.maxConcurrent ?? 1, targets), targets, edited: false };
+}
+
+/**
+ * The worker slots a crew captures: its switched-on members that are ready
+ * now (a signed-out member is left out, as a first capture leaves it out, so
+ * the comparison with the frozen crew stays stable from prompt to prompt),
+ * each marked when it bills per token so the spawn path can ask the user first.
+ *
+ * `held` maps slot IDs unfinished children of the thread still hold to those
+ * children. Crew member IDs (`claude`, `claude-2`) can match a held slot from
+ * another crew or from the automatic crew. A member that would not accept the
+ * child holding its ID (another provider or model) is published under an
+ * alias for this capture, so the held slot keeps its own ID and its child
+ * keeps working.
+ *
+ * `previous` is the thread's frozen crew. A slot published under an alias
+ * records its member's ID (`crewMemberId`), so ownership survives renaming
+ * the member or adding another member whose own ID is that alias. An alias a
+ * member owns is reused whenever every child holding it would still be
+ * accepted, so a child started on the alias never pushes its member onto yet
+ * another alias, the bridge does not rotate from prompt to prompt, and one
+ * member never becomes two slots. The alias a member was last published
+ * under wins over its own ID; a new alias is made only when no earlier one
+ * fits. A member never takes an ID another member owns or one an unfinished
+ * child holds that is not its own (an automatic slot's, another crew's), so
+ * that slot stays held-only for its child.
+ *
+ * `crew` is the captured crew's identity ({@link conversationCrewOwner}),
+ * recorded on every slot (`crewOwner`). Member IDs are unique only within a
+ * crew, so an earlier slot captured from another crew belongs to none of
+ * this crew's members: while an unfinished child holds it, a same-ID member
+ * is published under an alias, never handed that child's slot. A slot with
+ * no recorded crew counts as this crew's, as before. Omitted, nothing is
+ * recorded or scoped.
+ */
+export function crewSlotsForCapture(
+  targets: ChildAgentTarget[],
+  readiness: ChildAgentReadiness,
+  held: ReadonlyMap<string, ReadonlyArray<{ provider: Provider; model: string }>> = new Map(),
+  previous: readonly ChildAgentTarget[] = [],
+  crew?: string,
+): ChildAgentTarget[] {
+  const slots = targets.filter((target) => target.enabled && !childAgentTargetIssue(target, readiness)).map((target) => {
+    const member = crewMember(target);
+    return childAgentProviderPerToken(target.provider, readiness) ? { ...member, perToken: true as const } : member;
+  });
+  const ownIds = new Set(slots.map((slot) => slot.id));
+  // Who owns each earlier slot ID: the member an alias records, or for a
+  // fixed slot published under its own ID, that ID. An automatic slot has no
+  // member.
+  // A slot another crew captured has no member here.
+  const sameCrew = (entry: ChildAgentTarget) =>
+    crew === undefined || entry.crewOwner === undefined || entry.crewOwner === crew;
+  const owners = new Map<string, string | undefined>();
+  for (const entry of previous) {
+    if (!entry.enabled || owners.has(entry.id)) continue;
+    owners.set(entry.id, isOpenModelSlot(entry) || !sameCrew(entry) ? undefined : entry.crewMemberId ?? entry.id);
+  }
+  // An ID belongs to another member when one it records is still in the
+  // crew, or when an unfinished child holds it on a slot this member never
+  // owned.
+  const foreign = (slot: ChildAgentTarget, id: string) => {
+    const owner = owners.get(id);
+    if (owner === slot.id) return false;
+    return held.has(id) || owner !== undefined && ownIds.has(owner);
+  };
+  // Normalized like any stored ID, so a reload reads back the same slot.
+  const baseOf = (slot: ChildAgentTarget) => normalizeChildAgentId(slot.id.slice(0, 34)) || "agent";
+  const fits = (slot: ChildAgentTarget, id: string) =>
+    (held.get(id) ?? []).every((holder) => childAgentSlotAccepts(slot, holder));
+  // Earlier aliases of each member, the one it was last live under first.
+  const aliases = slots.map((slot) => previous
+    .filter((entry) => entry.enabled && !isOpenModelSlot(entry) && sameCrew(entry)
+      && entry.crewMemberId === slot.id && entry.id !== slot.id)
+    .sort((left, right) => Number(left.heldOnly === true) - Number(right.heldOnly === true)));
+  const ids: Array<string | undefined> = slots.map(() => undefined);
+  const assigned = new Set<string>();
+  const choose = (index: number, candidates: string[]) => {
+    if (ids[index] !== undefined) return;
+    const id = candidates.find((candidate) => !assigned.has(candidate) && !foreign(slots[index], candidate)
+      && fits(slots[index], candidate));
+    if (id === undefined) return;
+    ids[index] = id;
+    assigned.add(id);
+  };
+  // The alias a member was live under last time, then a held-only alias one
+  // of its own children still holds (so a member switched away and back
+  // stays one slot), then its own ID, then any alias it had before. Each
+  // pass covers every member first, so member order never decides which of
+  // them keeps an earlier alias.
+  slots.forEach((_, index) => choose(index, aliases[index].filter((entry) => !entry.heldOnly).map((entry) => entry.id)));
+  slots.forEach((_, index) => choose(index, aliases[index].filter((entry) => held.has(entry.id)).map((entry) => entry.id)));
+  slots.forEach((slot, index) => choose(index, [slot.id]));
+  slots.forEach((_, index) => choose(index, aliases[index].map((entry) => entry.id)));
+  // A new alias avoids every member's own ID, every held ID and every ID an
+  // earlier capture gave a member still in the crew.
+  const taken = new Set([...ownIds, ...held.keys(), ...assigned,
+    ...[...owners].filter(([, owner]) => owner !== undefined && ownIds.has(owner)).map(([id]) => id)]);
+  return slots.map((slot, index) => {
+    let id = ids[index];
+    if (id === undefined) {
+      const base = baseOf(slot);
+      let suffix = 2;
+      while (taken.has(`${base}-${suffix}`)) suffix += 1;
+      id = `${base}-${suffix}`;
+      taken.add(id);
+    }
+    const owned = crew === undefined ? {} : { crewOwner: crew };
+    return id === slot.id ? { ...slot, ...owned } : { ...slot, id, crewMemberId: slot.id, ...owned };
+  });
+}
+
+/** Whether two member lists describe the same crew, ignoring nothing. */
+export function sameCrewMembers(left: ChildAgentTarget[], right: ChildAgentTarget[]): boolean {
+  return JSON.stringify(left.map(crewMember)) === JSON.stringify(right.map(crewMember));
 }
 
 /** One-line summary of the automatic crew, e.g. "3 providers ready". */

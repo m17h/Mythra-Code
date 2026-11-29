@@ -5,6 +5,7 @@ import type { AppSettings, NativeSubagentOptions, PermissionMode, Provider, Suba
 import { nativeSubagentOptionsError, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, storedAutoCompactTokens } from "./threadSubagentSettings";
 import { loadStored, removeStoredValue, storeValue } from "./storage";
 import { normalizedProjectPath } from "./paths";
+import { conversationCrew, sanitizeSubagentCrewMode } from "./childAgents";
 import { sanitizeStoredQueuedTurns, type QueuedTurn, type QueuedTurnStatus } from "./taskStore";
 
 /**
@@ -84,6 +85,18 @@ export function applyNewThreadSnapshot(settings: AppSettings, snapshot: NewThrea
     nativeSubagentMax: sanitizeNativeSubagentMax(snapshot.nativeSubagentMax),
     nativeSubagentOptions: sanitizeNativeSubagentOptions(snapshot.nativeSubagentOptions),
     autoCompactTokens: storedAutoCompactTokens(snapshot.autoCompactTokens),
+    // A scheduled start makes no crew choice, like any deferred start: in
+    // "My crews" mode it captures the default crew, never the crew of the
+    // thread that happens to be on screen when it is delivered.
+    ...(sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews" ? (() => {
+      const crew = conversationCrew(settings.childAgentPresets ?? [], settings.defaultCrewId, undefined, undefined);
+      return {
+        subagentMax: crew.maxConcurrent,
+        childAgents: { enabled: crew.targets.length > 0, targets: crew.targets },
+        subagentCrewId: undefined,
+        subagentCrewEdit: undefined,
+      };
+    })() : {}),
   };
 }
 

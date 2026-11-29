@@ -55,6 +55,8 @@ import {
   sanitizeSubagentOpenRouterModels,
   MAX_SUBAGENT_MODEL_GUIDANCE,
   MAX_SUBAGENT_MODEL_HINTS,
+  MAX_CHILD_AGENT_PRESETS,
+  sanitizeSubagentCrewMode,
   type ChildAgentReadiness,
 } from "../lib/childAgents";
 import type { LocalSkill } from "../lib/skills";
@@ -63,6 +65,7 @@ import type { WorkflowDefinition, WorkflowRunRecord } from "../lib/workflows";
 import { SubagentPolicyEditor } from "./SubagentPolicyEditor";
 import { SubagentModelGuidanceEditor, subagentModelGuidanceDraftChanged, type SubagentModelGuidanceDraft } from "./SubagentModelGuidanceEditor";
 import { SubagentOpenRouterModels } from "./SubagentOpenRouterModels";
+import { CrewModeChoice, CrewSettingsEditor } from "./SubAgentCrews";
 import { CustomAgentsSettings, EMPTY_HARNESS_DRAFTS, McpServerSettings, QuickActionsSettings, type HarnessDrafts } from "./HarnessSettings";
 import { EmptyState, rovingChoiceKeyDown, SettingInfo, SettingsJumpList, Switch } from "./SettingsBits";
 import { WorkflowManager } from "./WorkflowManager";
@@ -248,6 +251,7 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "prompts.what-the-agent-receives", pane: "prompts", label: "What the agent receives", keywords: "project files claude.local.md imports memory layers" },
   { id: "memory.learned-preferences", pane: "memory", label: "Learned preferences", keywords: "learning history scope provider model" },
   { id: "agents.default-sub-agent-setup", pane: "agents", label: "Default sub-agent setup", keywords: "defaults concurrency parallel delegate" },
+  { id: "agents.crews", pane: "agents", label: "Sub-agent crews", keywords: "crew crews preset presets manual roster team members automatic choose pick" },
   { id: "agents.openrouter-models", pane: "agents", label: "OpenRouter models for sub-agents", keywords: "openrouter sub-agent subagent model allow list pay per token billing cost" },
   { id: "agents.when-to-use-each-model", pane: "agents", label: "When to use each model", keywords: "model guidance notes parent preferences" },
   { id: "agents.automatic-follow-ups", pane: "agents", label: "Automatic follow-ups", keywords: "follow-up follow up followup limit unlimited continue resume review parent turns budget" },
@@ -421,6 +425,7 @@ function modelOptionsForProvider(provider: Provider, selectedModel: string, cata
 /** The Sub-agents pane's sections, in page order, for its jump list. */
 const SUBAGENT_SECTIONS = [
   { id: "subagents-defaults", label: "Defaults" },
+  { id: "subagents-crews", label: "Crews" },
   { id: "subagents-openrouter", label: "OpenRouter models" },
   { id: "subagents-guidance", label: "Model guidance" },
   { id: "subagents-behavior", label: "Behavior" },
@@ -2557,7 +2562,7 @@ export function SettingsModal({
                 <div className="set-row">
                   <div className="set-copy">
                     <strong>Default sub-agent setup</strong>
-                    <small>How many sub-agents may run at once when you turn them on in a thread&rsquo;s composer. <SettingInfo label="How sub-agents are chosen">There is no crew to set up. Ask for the sub-agents you want in your message, such as &ldquo;use two Opus agents&rdquo;, or let the agent decide. Every signed-in provider is available. Every new thread starts with sub-agents off; existing thread opt-ins are kept.</SettingInfo></small>
+                    <small>How many sub-agents may run at once when you turn them on in a thread&rsquo;s composer. <SettingInfo label="How sub-agents are chosen">In Automatic mode, ask for the sub-agents you want in your message, such as &ldquo;use two Opus agents&rdquo;, or let the agent decide from every signed-in provider. In My crews mode, the agent uses only the crew you pick. Every new thread starts with sub-agents off; existing thread opt-ins are kept.</SettingInfo></small>
                   </div>
                   <div className="set-control">
                     <button type="button" className="secondary-button" aria-expanded={agentDefaultsOpen} onClick={() => setAgentDefaultsOpen((open) => !open)}>{agentDefaultsOpen ? "Done editing" : "Edit defaults"}</button>
@@ -2580,6 +2585,34 @@ export function SettingsModal({
             </div>
 
             {policyNotice && <p className="subagent-applied-note" role="status"><Check size={13} aria-hidden="true" /> {policyNotice}</p>}
+
+            <div className="set-group" id="subagents-crews" data-settings-row="agents.crews">
+              <div className="set-group-head">
+                <h4 tabIndex={-1}>Crews</h4>
+                <span className="set-group-note">{local.childAgentPresets.length} of {MAX_CHILD_AGENT_PRESETS}</span>
+              </div>
+              <div className="set-card">
+                <div className="set-row">
+                  <div className="set-copy">
+                    <strong>How sub-agents are chosen</strong>
+                    <small>Let the agent pick, or build crews and pick one per thread in the composer. <SettingInfo label="About crews">A crew is a named set of members, each a provider and model you choose. In My crews mode the agent can only use the members of the crew you picked for the thread, and you can change members for one thread without changing the saved crew. A member billed to your API key still asks before it starts in each thread.</SettingInfo></small>
+                  </div>
+                </div>
+                <div className="set-body">
+                  <CrewModeChoice mode={sanitizeSubagentCrewMode(local.subagentCrewMode)} onChange={(subagentCrewMode) => setLocal((current) => ({ ...current, subagentCrewMode }))} />
+                  {sanitizeSubagentCrewMode(local.subagentCrewMode) === "automatic" && <p className="subagent-applied-note">Crews you build here are used once you switch to My crews.</p>}
+                  <CrewSettingsEditor
+                    crews={local.childAgentPresets}
+                    defaultCrewId={local.defaultCrewId}
+                    readiness={childAgentReadiness}
+                    modelCatalogs={subAgentModelCatalogs}
+                    modelFavorites={modelFavorites}
+                    onToggleModelFavorite={onToggleModelFavorite}
+                    onChange={(childAgentPresets, defaultCrewId) => setLocal((current) => ({ ...current, childAgentPresets, defaultCrewId }))}
+                  />
+                </div>
+              </div>
+            </div>
 
             <div className="set-group" id="subagents-openrouter">
               <div className="set-group-head">

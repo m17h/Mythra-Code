@@ -86,6 +86,7 @@ import { configureTrayStatus, updateTrayStatus, useTrayStatusEnabled } from "./l
 import { chatFontCss, useCustomFontFaces, useCustomFonts } from "./lib/customFonts";
 import { forgetTurnContext } from "./lib/turnContextReceipts";
 import { SubAgentCommandCenter, type SubAgentPolicyMode } from "./components/SubAgentCommandCenter";
+import { makeCrew, nextCrewName, starterCrewMembers } from "./components/SubAgentCrews";
 import { subagentModelHints, type ChildAgentModelCatalogs } from "./components/subAgentModelOptions";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AuthRequiredModal, RuntimeSetupModal } from "./components/RuntimeModals";
@@ -119,7 +120,7 @@ import {
   mergePullRequest,
 } from "./lib/pullRequests";
 import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
-import type { Account, Activity, AppSettings, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
+import type { Account, Activity, AppSettings, ChildAgentTarget, SubagentCrewEdit, SubagentCrewMode, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
 import type { OnboardingSettingsDraft } from "./lib/onboardingSettings";
 import type { ProjectRunCommand } from "./types";
 import { PendingTurnStarts, pendingTurnStartRevision } from "./lib/pendingTurnStarts";
@@ -249,6 +250,11 @@ import {
   providerSignInIssue,
   projectSubagentSettingsFromApp,
   sanitizeChildAgentPresets,
+  sanitizeSubagentCrewMode,
+  conversationCrew,
+  crewConcurrency,
+  crewMember,
+  MAX_CHILD_AGENT_PRESETS,
   sanitizeChildAgentLinks,
   sanitizeSubagentModelGuidance,
   sanitizeChildAgentPolicies,
@@ -267,7 +273,7 @@ import { boundedNativeText, canOwnNativeThread, ownershipRootIds, nativeAgentLin
 import { autoArchiveSubagentCandidates, nativeArchiveActivity } from "./lib/subAgentArchive";
 import { nativeRuntimeRestartBlocker } from "./lib/runtimeRestartActivity";
 import { collectSubAgentWorkers, createClaudeCommandWorkerReconciler, isActiveAgentRecord, isSubAgentWorkerActive, workerStatusFromAgentRecord, workerStatusFromLifecycle, type SubAgentWorker } from "./lib/subAgentActivity";
-import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCursorSessionId, useChildAgents, type ProjectRunOutcome } from "./hooks/useChildAgents";
+import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCursorSessionId, sameSubagentProposalScope, useChildAgents, type ProjectRunOutcome, type SubagentProposalScope } from "./hooks/useChildAgents";
 import { reorderProjects, sortProjectsByPin, toggleProjectPinned, type ProjectDropPosition } from "./lib/projectOrdering";
 import { containTab, hasModalLayer, reachableFocusables } from "./hooks/useModalFocus";
 import { useTopbarFit } from "./hooks/useTopbarFit";
@@ -611,7 +617,7 @@ const initialOnboardingOpen = initialOnboardingVersion < ONBOARDING_VERSION && !
 const rawStoredSettings = loadStored<Partial<AppSettings>>("kiwi.settings", {});
 const storedSettings = { ...rawStoredSettings, defaultModelExplicit: rawStoredSettings.defaultModelExplicit === true, warnOnMaxReasoning: rawStoredSettings.warnOnMaxReasoning !== false, managedSubagentV2: rawStoredSettings.managedSubagentV2 === true, automaticGitInitialization: rawStoredSettings.automaticGitInitialization === true, transcription: sanitizeTranscriptionSettings(rawStoredSettings.transcription) };
 const initialChildAgents = sanitizeChildAgentSettings(storedSettings.childAgents);
-const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, autoLoadWebImages: storedSettings.autoLoadWebImages !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
+const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentCrewMode: sanitizeSubagentCrewMode(storedSettings.subagentCrewMode), defaultCrewId: typeof storedSettings.defaultCrewId === "string" ? storedSettings.defaultCrewId : undefined, subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, autoLoadWebImages: storedSettings.autoLoadWebImages !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
 // Before the first render, so an image never loads ahead of the setting.
 setAutoLoadWebImages(initialSettings.autoLoadWebImages !== false);
 // Safe mode: a custom theme the last launch never finished drawing with
@@ -1678,8 +1684,15 @@ export default function App() {
   const childAgentSummary = useMemo(() => {
     if (!effectiveSettings.subagentsEnabled) return "Sub-agents off";
     if (effectiveSettings.subagentEngine === "native") return nativeUnavailableReason ?? `Native sub-agents · requested limit ${sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax)}`;
+    if (sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews") {
+      const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, effectiveSettings.subagentCrewId, effectiveSettings.subagentCrewEdit);
+      const members = crew.targets.length;
+      const orphaned = crew.edited && Boolean(effectiveSettings.subagentCrewId) && !settings.childAgentPresets.some((preset) => preset.id === effectiveSettings.subagentCrewId);
+      if (orphaned) return `Unsaved crew · ${members} member${members === 1 ? "" : "s"}`;
+      return crew.crew ? `${crew.crew.name}${crew.edited ? " (changed for this thread)" : ""} · ${members} member${members === 1 ? "" : "s"}` : "No crew saved";
+    }
     return describeAutomaticCrew(childAgentReadiness, currentSubagentModelHints);
-  }, [childAgentReadiness, currentSubagentModelHints, effectiveSettings.nativeSubagentMax, effectiveSettings.subagentEngine, effectiveSettings.subagentsEnabled, nativeUnavailableReason]);
+  }, [childAgentReadiness, currentSubagentModelHints, effectiveSettings.nativeSubagentMax, effectiveSettings.subagentCrewEdit, effectiveSettings.subagentCrewId, effectiveSettings.subagentEngine, effectiveSettings.subagentsEnabled, nativeUnavailableReason, settings.childAgentPresets, settings.defaultCrewId, settings.subagentCrewMode]);
 
   const nativeModelCatalogs = useMemo<ChildAgentModelCatalogs>(() => ({
     // Keep alias identity: a Default row can resolve to a selectable named model.
@@ -2567,6 +2580,10 @@ export default function App() {
       persistThreadSubagentChoice({ enabled: next.enabled });
       // Native authority does not write through to the retained Mythra crew.
       if (effectiveSettings.subagentEngine === "native") return;
+      // In "My crews" mode the policy carries the conversation's crew, not the
+      // automatic defaults: writing it back would overwrite the app or project
+      // limit and roster with the crew's. Crew edits have their own handlers.
+      if (sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews") return;
       // Preserve reusable roster/limit editing; the enable switch alone is
       // local authority. An enabled stored default is legacy state only.
       if (next.maxConcurrent === projectSettings.subagentMax && JSON.stringify(next.childAgents) === JSON.stringify(projectSettings.childAgents)) return;
@@ -2578,7 +2595,7 @@ export default function App() {
           : project));
       }
     },
-    [activeProject, canEditThreadSubagents, effectiveSettings.subagentEngine, persistSettings, persistThreadSubagentChoice, projectSettings, setProjects, settings.subagentsEnabled],
+    [activeProject, canEditThreadSubagents, effectiveSettings.subagentEngine, persistSettings, persistThreadSubagentChoice, projectSettings, setProjects, settings.subagentCrewMode, settings.subagentsEnabled],
   );
 
   /** Replace or clear one project's Run button command. */
@@ -2679,6 +2696,64 @@ export default function App() {
       setStatus((current) => (current === message ? "Ready" : current));
     }, 3000);
   }, [showToast]);
+
+  // "My crews": the conversation's crew and its own changes. Picking a crew
+  // or changing members applies from the next message, like the switch.
+  const subagentCrewMode = sanitizeSubagentCrewMode(settings.subagentCrewMode);
+  const activeConversationCrew = useMemo(() => {
+    const resolved = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, effectiveSettings.subagentCrewId, effectiveSettings.subagentCrewEdit);
+    // A thread's own change to a crew that was since deleted still decides
+    // what it spawns. Show it as an unsaved crew, never as a change to the
+    // default crew it would otherwise fall back to.
+    const orphaned = Boolean(effectiveSettings.subagentCrewEdit && effectiveSettings.subagentCrewId
+      && !settings.childAgentPresets.some((preset) => preset.id === effectiveSettings.subagentCrewId));
+    return orphaned ? { ...resolved, crew: undefined, orphaned } : { ...resolved, orphaned };
+  }, [effectiveSettings.subagentCrewEdit, effectiveSettings.subagentCrewId, settings.childAgentPresets, settings.defaultCrewId]);
+  const persistSubagentCrewMode = useCallback((mode: SubagentCrewMode) => {
+    if (!canEditThreadSubagents()) return;
+    persistSettings((current) => ({ ...current, subagentCrewMode: mode }));
+    setTransientStatus(mode === "crews" ? "Sub-agents use your crews · applies next message" : "Sub-agents are automatic · applies next message");
+  }, [canEditThreadSubagents, persistSettings, setTransientStatus]);
+  const selectConversationCrew = useCallback((crewId: string) => {
+    if (!canEditThreadSubagents()) return;
+    persistThreadSubagentChoice({ crewId, crewEdit: undefined });
+    setTransientStatus("Crew changed for this thread · applies next message");
+  }, [canEditThreadSubagents, persistThreadSubagentChoice, setTransientStatus]);
+  const editConversationCrew = useCallback((edit: SubagentCrewEdit | null) => {
+    if (!canEditThreadSubagents()) return;
+    // Keep a deleted crew's ID while its unsaved change lives on; resetting
+    // that change drops the ID too, so the thread falls back to the default.
+    const crewId = activeConversationCrew.orphaned ? (edit ? effectiveSettings.subagentCrewId : undefined) : activeConversationCrew.crew?.id;
+    persistThreadSubagentChoice({ crewId, crewEdit: edit ?? undefined });
+  }, [activeConversationCrew.crew?.id, activeConversationCrew.orphaned, canEditThreadSubagents, effectiveSettings.subagentCrewId, persistThreadSubagentChoice]);
+  const saveConversationCrewTo = useCallback((crewId: string, edit: SubagentCrewEdit) => {
+    if (!canEditThreadSubagents()) return;
+    persistSettings((current) => ({
+      ...current,
+      childAgentPresets: sanitizeChildAgentPresets(current.childAgentPresets.map((preset) => preset.id === crewId
+        ? { ...preset, policy: { ...preset.policy, maxConcurrent: crewConcurrency(edit.maxConcurrent, edit.targets), childAgents: { enabled: edit.targets.length > 0, targets: edit.targets.map(crewMember) } } }
+        : preset)),
+    }));
+    persistThreadSubagentChoice({ crewId, crewEdit: undefined });
+    setTransientStatus("Crew saved · threads using it pick this up on their next message");
+  }, [canEditThreadSubagents, persistSettings, persistThreadSubagentChoice, setTransientStatus]);
+  /** True once the crew is saved; false leaves the caller's form as it was. */
+  const addConversationCrew = useCallback((name: string, members: ChildAgentTarget[], maxConcurrent: number): boolean => {
+    if (!canEditThreadSubagents()) return false;
+    if (settings.childAgentPresets.length >= MAX_CHILD_AGENT_PRESETS) {
+      showToast(`You can save up to ${MAX_CHILD_AGENT_PRESETS} crews. Delete one in Settings first.`, "info");
+      return false;
+    }
+    const crew = makeCrew(name, members, maxConcurrent, settings.childAgentPresets);
+    persistSettings((current) => ({
+      ...current,
+      childAgentPresets: sanitizeChildAgentPresets([...current.childAgentPresets, crew]),
+      defaultCrewId: current.childAgentPresets.length ? current.defaultCrewId : crew.id,
+    }));
+    persistThreadSubagentChoice({ crewId: crew.id, crewEdit: undefined });
+    setTransientStatus(`Saved “${crew.name}” · applies next message`);
+    return true;
+  }, [canEditThreadSubagents, persistSettings, persistThreadSubagentChoice, setTransientStatus, settings.childAgentPresets, showToast]);
 
   /**
    * Stage destination/model/reasoning/limit edits for this conversation only.
@@ -6267,6 +6342,9 @@ export default function App() {
       nativeMaxConcurrent: sanitizeNativeSubagentMax(options?.nativeSubagentMax ?? effectiveSettings.nativeSubagentMax),
       nativeOptions: sanitizeNativeSubagentOptions(options ? options.nativeSubagentOptions : effectiveSettings.nativeSubagentOptions),
       autoCompactTokens: options ? options.autoCompactTokens : effectiveSettings.autoCompactTokens,
+      // The draft's crew choice; a scheduled start uses the default crew.
+      ...(!options?.deferred && effectiveSettings.subagentCrewId ? { crewId: effectiveSettings.subagentCrewId } : {}),
+      ...(!options?.deferred && effectiveSettings.subagentCrewEdit ? { crewEdit: effectiveSettings.subagentCrewEdit } : {}),
     } }));
     // A scheduled first prompt never consumes the visible draft's handoff.
     if (options?.deferred || !pendingHandoffForWorkspace) return;
@@ -6614,19 +6692,67 @@ export default function App() {
   // Turns the delegation requests a root agent makes into real per-provider
   // child turns. Children inherit the parent's execution folder and permission
   // mode; they never receive its conversation or attachments.
-  const applyProposedProjectSubagents = useCallback(async (rootThreadId: string, next: ProjectSubagentSettings) => {
+  /** What an approved propose_agent_settings card would change for this thread now. */
+  const subagentProposalScopeForThread = useCallback((rootThreadId: string): SubagentProposalScope => {
+    if (sanitizeSubagentCrewMode(settings.subagentCrewMode) !== "crews") return { mode: "automatic" };
+    const resolved = settingsForThreadSubagents(settings, rootThreadId, threadSubagentSettingsRef.current);
+    const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, resolved.subagentCrewId, resolved.subagentCrewEdit);
+    // An unsaved edit whose own crew no longer exists (deleted, or never
+    // stored) only falls back to another crew for display. It gets its own
+    // identity, so picking that fallback crew before answering mismatches and
+    // the card cannot change the newly selected crew's limit.
+    if (resolved.subagentCrewEdit && (!resolved.subagentCrewId || crew.crew?.id !== resolved.subagentCrewId)) {
+      return { mode: "crews", crewId: `orphan:${resolved.subagentCrewId ?? ""}` };
+    }
+    return { mode: "crews", crewId: crew.crew?.id ?? null };
+  }, [settings, threadSubagentSettingsRef]);
+
+  const applyProposedProjectSubagents = useCallback(async (rootThreadId: string, next: ProjectSubagentSettings, scope: SubagentProposalScope) => {
     const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
     const project = projects.find((entry) => projectPath
       && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
     if (!project) throw new Error("Project sub-agent settings only exist for saved projects, and this conversation is not in one.");
     assertChildAgentProposalAvailable(childAgentPolicies, childAgentLinks, rootThreadId);
-    persistThreadSubagentSettings((current) => ({ ...current, [rootThreadId]: {
-      ...(current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS), enabled: next.enabled,
-    } }));
-    setProjects((current) => current.map((entry) => entry.id === project.id
-      ? { ...entry, overrides: { ...entry.overrides, subagents: { ...next, enabled: entry.overrides?.subagents?.enabled ?? settings.subagentsEnabled } } }
-      : entry));
-    setTransientStatus("Sub-agent settings updated for this thread");
+    // The card named a scope (project limit, or this thread's crew). A mode or
+    // crew switch since then must not redirect the change somewhere else.
+    if (!sameSubagentProposalScope(scope, subagentProposalScopeForThread(rootThreadId))) {
+      throw new Error("The sub-agent mode or this thread's crew changed after the request was shown, so nothing was changed. Ask the agent to propose it again.");
+    }
+    let clampedTo: number | undefined;
+    if (scope.mode === "crews") {
+      // In "My crews" the thread's crew sets the limit, so an approved limit
+      // becomes this thread's own crew change. The crew's members never leak
+      // into the project's automatic defaults.
+      const resolved = settingsForThreadSubagents(settings, rootThreadId, threadSubagentSettingsRef.current);
+      const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, resolved.subagentCrewId, resolved.subagentCrewEdit);
+      // `next.maxConcurrent` is the limit the card showed (already capped by
+      // the crew then). Apply exactly that, or less if the crew has since
+      // lost members; never more, even if members were added.
+      const maxConcurrent = crewConcurrency(next.maxConcurrent, crew.targets);
+      const limitChanged = maxConcurrent !== crew.maxConcurrent;
+      // A new edit belongs to the crew it was validated against (which may be
+      // a fallback for a deleted crew). Only an existing orphaned edit keeps
+      // its own, possibly deleted, crew ID.
+      const editCrewId = resolved.subagentCrewEdit ? resolved.subagentCrewId ?? crew.crew?.id : crew.crew?.id;
+      persistThreadSubagentSettings((current) => {
+        const base = current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS;
+        return { ...current, [rootThreadId]: {
+          ...base,
+          enabled: next.enabled,
+          ...(limitChanged ? { crewId: editCrewId, crewEdit: { targets: crew.targets, maxConcurrent } } : {}),
+        } };
+      });
+      setTransientStatus(limitChanged ? `Sub-agents: ${maxConcurrent} at once for this thread's crew` : "Sub-agent settings updated for this thread");
+      clampedTo = maxConcurrent < next.maxConcurrent ? maxConcurrent : undefined;
+    } else {
+      persistThreadSubagentSettings((current) => ({ ...current, [rootThreadId]: {
+        ...(current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS), enabled: next.enabled,
+      } }));
+      setProjects((current) => current.map((entry) => entry.id === project.id
+        ? { ...entry, overrides: { ...entry.overrides, subagents: { ...next, enabled: entry.overrides?.subagents?.enabled ?? settings.subagentsEnabled } } }
+        : entry));
+      setTransientStatus("Sub-agent settings updated for this thread");
+    }
     // This approval is explicit user authority to refresh the otherwise-frozen
     // roster. The bridge the running turn is holding stays valid — only the
     // cached launch is dropped, so the next prompt rebuilds it with the
@@ -6634,10 +6760,12 @@ export default function App() {
     // A thread that never captured a policy has nothing frozen to refresh; it
     // simply captures the approved roster on its next turn.
     const existing = childAgentPolicyForThread(childAgentPolicies, rootThreadId);
-    if (!existing) return;
-    // The next prompt captures the approved limit with the automatic crew.
-    invalidateChildAgentLaunch(existing.sessionId);
-  }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings.subagentsEnabled, setTransientStatus]);
+    if (existing) {
+      // The next prompt captures the approved limit with the automatic crew.
+      invalidateChildAgentLaunch(existing.sessionId);
+    }
+    return { clampedTo };
+  }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings, setTransientStatus, subagentProposalScopeForThread, threadSubagentSettingsRef]);
 
   const projectSubagentSettingsForThread = useCallback((rootThreadId: string): ProjectSubagentSettings => {
     const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
@@ -6782,6 +6910,7 @@ export default function App() {
     getParentFollowUpLimit,
     openRouterModels,
     subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(settings.subagentOpenRouterModels),
+    subagentCrewMode: sanitizeSubagentCrewMode(settings.subagentCrewMode),
     lmStudioModels,
     lmStudioBaseUrl: settings.lmStudioBaseUrl,
     readiness: childAgentReadiness,
@@ -6840,6 +6969,7 @@ export default function App() {
     scheduleCursorThreadSave,
     projectSubagentSettingsForThread,
     applyProjectSubagentSettings: applyProposedProjectSubagents,
+    subagentProposalScopeForThread,
     applyProjectRunCommand,
     applyProjectCheckCommand,
     projectCheckCommandForThread: (rootThreadId) => projectForThread(rootThreadId)?.overrides?.check,
@@ -11031,6 +11161,27 @@ export default function App() {
                       onOpenWorker={openSubAgentWorker}
                       onStopWorker={stopSubAgentWorker}
                       onAcceptWorker={acceptSubAgentWorker}
+                      crewMode={subagentCrewMode}
+                      onCrewModeChange={persistSubagentCrewMode}
+                      modelFavorites={modelFavorites}
+                      onToggleModelFavorite={toggleModelFavorite}
+                      crewPicker={{
+                        crews: settings.childAgentPresets,
+                        selectedCrew: activeConversationCrew.crew,
+                        members: activeConversationCrew.targets,
+                        maxConcurrent: activeConversationCrew.maxConcurrent,
+                        edited: activeConversationCrew.edited,
+                        onSelectCrew: selectConversationCrew,
+                        onEdit: editConversationCrew,
+                        onSaveToCrew: saveConversationCrewTo,
+                        orphaned: activeConversationCrew.orphaned,
+                        onSaveAsCrew: (name, edit) => addConversationCrew(name, edit.targets, edit.maxConcurrent),
+                        onCreateCrew: () => {
+                          const members = starterCrewMembers(childAgentReadiness, subAgentModelCatalogs);
+                          addConversationCrew(nextCrewName(settings.childAgentPresets), members, Math.max(1, members.length));
+                        },
+                        onManageCrews: () => openSettings("agents", { row: "agents.crews" }),
+                      }}
                     />
                     <AttachButton count={attachments.length} onClick={() => void addAttachment()} />
                   </>

@@ -126,6 +126,33 @@ export function getProviderAuthStatus(): Promise<ProviderAuthStatus> {
   return invoke<ProviderAuthStatus>("provider_auth_status");
 }
 
+export interface ProviderBillingChoices {
+  /** Null when the saved choice could not be read; it is never guessed. */
+  openaiBilling: ClaudeBilling | null;
+  claudeBilling: ClaudeBilling | null;
+  /**
+   * Native per-provider billing generations: each advances at the commit of
+   * a billing-choice change or an API key save/replace/removal for that
+   * provider (including a credential store write that lands after the
+   * renderer stopped waiting), and they start over at each launch. Read in
+   * the same native critical section as the choices.
+   */
+  openaiGeneration: number;
+  claudeGeneration: number;
+  /** A billing or key change holds that provider's native admission now. */
+  openaiChanging: boolean;
+  claudeChanging: boolean;
+}
+
+/**
+ * The saved billing choices that native launches read, with their billing
+ * generations, without touching the OS credential store. Cheap enough to
+ * call before each billed start.
+ */
+export function getProviderBillingChoices(): Promise<ProviderBillingChoices> {
+  return invoke<ProviderBillingChoices>("provider_billing_choices");
+}
+
 export async function saveProviderApiKey(provider: ApiKeyProvider, apiKey: string): Promise<void> {
   await changeProviderAuth(provider, () => invoke<void>("provider_api_key_save", { provider, apiKey }));
 }

@@ -1,0 +1,311 @@
+/* Crews for Mythra Code sub-agents: composer picker and Settings editor. */
+
+.crew-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel-3);
+  min-width: 0;
+}
+.crew-mode:disabled { opacity: .6; }
+.crew-mode-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: calc(var(--r-md) - 2px);
+  color: var(--muted-2);
+  cursor: pointer;
+  transition: background var(--t-fast, 120ms), color var(--t-fast, 120ms);
+}
+.crew-mode-option input { position: absolute; opacity: 0; pointer-events: none; }
+.crew-mode-option:has(input:focus-visible) { box-shadow: var(--ring, 0 0 0 2px var(--accent)); }
+.crew-mode-option.selected { color: var(--text); background: var(--bg, var(--field)); box-shadow: 0 0 0 1px var(--line-strong); }
+.crew-mode-option:hover:not(.selected) { color: var(--muted); }
+.crew-mode-copy { display: grid; gap: 1px; min-width: 0; }
+.crew-mode-copy strong { font-size: 12px; font-weight: 600; }
+.crew-mode-copy small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta, 11px); text-overflow: ellipsis; white-space: nowrap; }
+.crew-mode.compact .crew-mode-option { padding: 5px 8px; }
+
+/* Composer picker */
+.crew-picker { display: grid; gap: 8px; padding-top: 8px; }
+.crew-picker.empty {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md);
+}
+.crew-picker-empty-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); background: var(--panel-3); }
+.crew-picker-empty-copy { display: grid; gap: 2px; min-width: 0; }
+.crew-picker-empty-copy strong { color: var(--text); font-size: 12px; }
+.crew-picker-empty-copy small { color: var(--muted-2); font-size: var(--fs-meta, 11px); }
+.crew-chips-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.crew-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.crew-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  max-width: 100%;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip, 999px);
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--t-fast, 120ms), border-color var(--t-fast, 120ms), color var(--t-fast, 120ms);
+}
+.crew-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crew-chip small { color: var(--muted-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.crew-chip:hover:not(:disabled):not(.selected) { color: var(--text); border-color: var(--line-strong); background: var(--lm-hover, var(--panel-3)); }
+.crew-chip.selected { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
+.crew-chip.selected svg { color: var(--accent); }
+.crew-chip.unsaved { border-style: dashed; }
+.crew-chip.add { width: 26px; padding: 0; justify-content: center; border-style: dashed; }
+.crew-chip:disabled { cursor: default; opacity: .6; }
+.crew-chip:focus-visible, .crew-link:focus-visible, .crew-add-button:focus-visible { outline: none; box-shadow: var(--ring, 0 0 0 2px var(--accent)); }
+
+.crew-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--r-xs, 4px);
+  color: var(--muted);
+  background: transparent;
+  font-size: var(--fs-meta, 11px);
+  cursor: pointer;
+}
+.crew-link:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
+.crew-link:disabled { opacity: .5; cursor: default; }
+
+/* Member rows */
+.crew-members { display: grid; gap: 6px; }
+.crew-member-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.crew-member {
+  display: grid;
+  grid-template-columns: 24px minmax(80px, 1fr) minmax(110px, 1.25fr) minmax(110px, 1.1fr) 22px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid var(--line-quiet, var(--line));
+  border-radius: var(--r-sm, 6px);
+  background: var(--panel-3);
+}
+.crew-member.unavailable { border-color: color-mix(in srgb, var(--orange) 45%, var(--line)); }
+.crew-member-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--text);
+  background: var(--field, var(--bg));
+}
+.crew-member-mark.claude { color: var(--brand-on-claude, #fff); background: var(--brand-claude, #d97757); }
+.crew-member-name { display: grid; gap: 2px; min-width: 0; }
+.crew-member-name strong { overflow: hidden; color: var(--text); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.crew-member-name input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs, 4px);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.crew-member-name input:hover { border-color: var(--line); }
+.crew-member-name input:focus { outline: none; border-color: var(--accent); background: var(--field, var(--bg)); }
+.crew-member-flags { display: flex; flex-wrap: wrap; gap: 3px; }
+.crew-flag { display: inline-flex; align-items: center; gap: 3px; color: var(--muted-2); font-size: 10.5px; white-space: nowrap; }
+.crew-flag.warn { color: var(--orange); }
+.crew-flag.cost { color: var(--orange); }
+.crew-member-model, .crew-member-reasoning { min-width: 0; }
+/* A locked member's model or reasoning: the trigger's shape, without a menu. */
+.crew-readonly {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 31px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+  cursor: default;
+}
+.crew-readonly > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crew-member-remove { justify-self: end; }
+.crew-empty { margin: 0; color: var(--muted-2); font-size: var(--fs-meta, 11px); }
+
+.crew-add { position: relative; justify-self: start; }
+.crew-add-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm, 6px);
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+.crew-add-button:hover { color: var(--text); border-style: solid; }
+/* Opens downward: the composer popover and the Settings pane both scroll,
+   and a menu above the button would be cut off at the top of the scroll
+   area (overflow above a scroll container's start can't be scrolled to).
+   Below it, the menu extends the scroll area and is scrolled into view. */
+.crew-add-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 240px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--panel, var(--bg));
+  box-shadow: 0 10px 28px rgb(0 0 0 / .22);
+  list-style: none;
+}
+.crew-add-menu button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-sm, 6px);
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.crew-add-menu button:hover, .crew-add-menu button:focus-visible, .crew-add-menu button:focus { outline: none; background: var(--lm-hover, var(--panel-3)); }
+.crew-add-menu button.unavailable { color: var(--muted-2); }
+.crew-add-menu span { display: grid; gap: 1px; min-width: 0; }
+.crew-add-menu strong { font-size: 12px; font-weight: 600; }
+.crew-add-menu small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta, 11px); text-overflow: ellipsis; white-space: nowrap; }
+
+.crew-limit { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.crew-limit > span { display: grid; gap: 1px; min-width: 0; }
+.crew-limit strong { color: var(--text); font-size: 12px; font-weight: 600; }
+.crew-limit small { color: var(--muted-2); font-size: var(--fs-meta, 11px); }
+
+.crew-edited {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.crew-edited p { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; font-size: 12px; }
+.crew-edited p strong { color: var(--text); }
+.crew-edited p span { color: var(--muted); }
+.crew-edited-actions, .crew-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crew-name-form input {
+  flex: 1 1 140px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm, 6px);
+  color: var(--text);
+  background: var(--field, var(--bg));
+  font: inherit;
+  font-size: 12px;
+}
+.crew-name-form input:focus { outline: none; border-color: var(--accent); }
+
+/* Settings editor */
+.crew-settings { display: grid; gap: 10px; }
+.crew-cards { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.crew-card { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-3); }
+.crew-card.open { border-color: var(--line-strong); }
+.crew-card-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; }
+.crew-card-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--r-sm, 6px);
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.crew-card-toggle:hover { background: var(--lm-hover, transparent); }
+.crew-card-toggle:focus-visible { outline: none; box-shadow: var(--ring, 0 0 0 2px var(--accent)); }
+.crew-card-chevron { flex: none; color: var(--muted); transform: rotate(-90deg); transition: transform var(--t-fast, 120ms); }
+.crew-card.open .crew-card-chevron { transform: none; }
+.crew-card-avatars { display: flex; flex: none; }
+.crew-card-avatars .crew-member-mark { width: 20px; height: 20px; border-radius: 6px; box-shadow: 0 0 0 2px var(--panel-3); }
+.crew-card-avatars .crew-member-mark + .crew-member-mark { margin-left: -5px; }
+.crew-card-copy { display: grid; gap: 1px; min-width: 0; }
+.crew-card-copy strong { font-size: 13px; font-weight: 600; }
+.crew-card-copy small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta, 11px); text-overflow: ellipsis; white-space: nowrap; }
+.crew-default-badge { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--accent); font-size: var(--fs-meta, 11px); font-weight: 600; }
+.crew-card-body { display: grid; gap: 10px; padding: 4px 12px 12px; }
+.crew-card-name { display: grid; gap: 4px; max-width: 320px; }
+.crew-card-name span { color: var(--muted); font-size: var(--fs-meta, 11px); }
+.crew-card-name input {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm, 6px);
+  color: var(--text);
+  background: var(--field, var(--bg));
+  font: inherit;
+  font-size: 13px;
+}
+.crew-card-name input:focus { outline: none; border-color: var(--accent); }
+.crew-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.crew-card-actions .danger { color: var(--red); }
+.crew-new { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.crew-new small { color: var(--muted-2); font-size: var(--fs-meta, 11px); }
+
+/* The composer popover is narrow: name above, model and reasoning below. */
+.subagent-panel .crew-member {
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 22px;
+  grid-template-areas: "mark name name remove" "mark model reasoning remove";
+  align-items: start;
+  row-gap: 4px;
+}
+.subagent-panel .crew-member-mark { grid-area: mark; }
+.subagent-panel .crew-member-name { grid-area: name; flex-direction: row; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.subagent-panel .crew-member-model { grid-area: model; }
+.subagent-panel .crew-member-reasoning { grid-area: reasoning; }
+.subagent-panel .crew-member-remove { grid-area: remove; }
+
+@media (max-width: 560px) {
+  .crew-member { grid-template-columns: 24px minmax(0, 1fr) 22px; }
+  .crew-member-model, .crew-member-reasoning { grid-column: 2 / 3; }
+  .crew-mode { grid-template-columns: 1fr; }
+}
+
+.subagent-panel .sa-crew-choice { display: grid; padding-top: 2px; }
+.subagent-panel .sa-crew-choice .crew-mode { margin: 6px 0 0; }
+.subagent-panel .sa-crew-choice.muted .crew-picker { opacity: .55; }

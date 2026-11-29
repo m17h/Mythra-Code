@@ -537,6 +537,12 @@ export interface ChildFollowUpContext {
   assertCanStart: () => void;
   /** The caller discards this checkpoint when the follow-up fails to start. */
   beginCheckpoint?: (childThreadId: string) => Promise<void>;
+  /**
+   * Last await before the provider request, after instructions, bridge and
+   * checkpoint: take short-lived provider leases here (the caller releases
+   * them when this call settles). `assertCanStart` runs right after it.
+   */
+  beforeDispatch?: () => Promise<void>;
   /** Runs synchronously right before the provider request is sent. */
   onDispatch?: (startRequestId?: string) => void;
 }
@@ -662,6 +668,8 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     }
     await context.beginCheckpoint?.(threadId);
     assertCanStart();
+    await context.beforeDispatch?.();
+    assertCanStart();
     const systemPrompt = withChildMessaging(withMythraCodeCompletionInstructions(projectSystemPrompt), messaging);
     if (provider === "claude") {
       const startRequestId = crypto.randomUUID();
@@ -746,6 +754,8 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     assertCanStart();
   }
   await context.beginCheckpoint?.(threadId);
+  assertCanStart();
+  await context.beforeDispatch?.();
   assertCanStart();
   const params = turnStartParams(
     run,

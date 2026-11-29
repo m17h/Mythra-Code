@@ -26,6 +26,9 @@ import {
   childAgentSlotActivationId,
   childAgentTargetIssue,
   openRouterModelAllowedIssue,
+  apiKeyBilledProvider,
+  crewConcurrency,
+  providerDisplayName,
   childLifecycle,
   childLifecycleForLink,
   childReviewPhase,
@@ -40,6 +43,7 @@ import { getCommitMessageContext, queueCommitMessageSuggestion } from "../lib/co
 import { handleThemeToolRequest, isThemeTool } from "../lib/customThemes/toolHandlers";
 import { handleAppToolRequest } from "../lib/appTools/toolHandlers";
 import { requestAppToolApproval } from "../lib/appTools/approval";
+import { beginProviderPreparation, getProviderBillingChoices, providerAuthChanging } from "../lib/providerAuth";
 import { isAppTool } from "../lib/appTools/tools";
 import { ChildAgentStartUncertainError, continueChildAgentTurn, definitelyNotDispatched, startChildAgentTurn } from "../lib/childRun";
 import {
@@ -143,6 +147,24 @@ const PARENT_CANCEL_GUIDANCE_REASON = "The parent cancelled this sub-agent.";
 /** Renderer-side slot held by a same-child follow-up while it starts. */
 const FOLLOW_UP_RESERVATION = "pending-followup-";
 
+/**
+ * Where an approved propose_agent_settings change lands: the project override
+ * (Automatic) or one crew's limit for this thread (My crews). Captured when
+ * the card is shown; approval refuses if it no longer matches.
+ */
+export interface SubagentProposalScope {
+  mode: "automatic" | "crews";
+  /** In My crews, the thread's crew when the card was shown (null: none). */
+  crewId?: string | null;
+}
+
+export function sameSubagentProposalScope(a: unknown, b: SubagentProposalScope): boolean {
+  if (!a || typeof a !== "object") return false;
+  const captured = a as Partial<SubagentProposalScope>;
+  if (captured.mode !== b.mode) return false;
+  return b.mode !== "crews" || (captured.crewId ?? null) === (b.crewId ?? null);
+}
+
 export interface ChildAgentContext {
   /** Bridge sessions keyed by session id, frozen when each root thread started. */
   policies: Record<string, ChildAgentPolicy>;
@@ -154,6 +176,8 @@ export interface ChildAgentContext {
   openRouterModels: OpenRouterModel[];
   /** The user's current OpenRouter models for sub-agents; checked at every dispatch. */
   subagentOpenRouterModels?: string[];
+  /** "crews": the parallel limit belongs to the thread's crew, not the project. */
+  subagentCrewMode?: "automatic" | "crews";
   lmStudioModels?: LMStudioModel[];
   lmStudioBaseUrl?: string;
   readiness: ChildAgentReadiness;
@@ -178,7 +202,15 @@ export interface ChildAgentContext {
   scheduleClaudeThreadSave: (threadId: string) => void;
   scheduleCursorThreadSave: (threadId: string) => void;
   projectSubagentSettingsForThread: (rootThreadId: string) => ProjectSubagentSettings;
-  applyProjectSubagentSettings: (rootThreadId: string, settings: ProjectSubagentSettings) => void | Promise<void>;
+  /**
+   * Refuses (throws) when `scope` no longer matches the thread's current one.
+   * In My crews mode it never applies a limit above `settings.maxConcurrent`
+   * (what the card showed); a crew that now has fewer members is clamped
+   * down, reported as `clampedTo`.
+   */
+  applyProjectSubagentSettings: (rootThreadId: string, settings: ProjectSubagentSettings, scope: SubagentProposalScope) => void | { clampedTo?: number } | Promise<void | { clampedTo?: number }>;
+  /** The scope an approved settings proposal would change right now. */
+  subagentProposalScopeForThread: (rootThreadId: string) => SubagentProposalScope;
   /** Save (or clear, with null) the project's top-bar Run button command. */
   applyProjectRunCommand: (rootThreadId: string, run: ProjectRunCommand | null) => void | Promise<void>;
   projectRunCommandForThread: (rootThreadId: string) => ProjectRunCommand | undefined;
@@ -903,6 +935,117 @@ function settleChildInParent(
   }
 }
 
+/** Leaves the rest of the spawn relay (300 s) for the start itself. */
+const API_BILLING_APPROVAL_TIMEOUT_MS = 180_000;
+
+function apiBillingKey(rootThreadId: string, provider: Provider): string {
+  return `${rootThreadId}\u0000${provider}`;
+}
+
+function apiBillingAuthProvider(provider: Provider): "openai" | "anthropic" | null {
+  return provider === "openai" ? "openai" : provider === "claude" ? "anthropic" : null;
+}
+
+function apiBillingKeyName(provider: Provider): string {
+  return provider === "claude" ? "Anthropic API key" : "OpenAI API key";
+}
+
+/**
+ * The native billing generation each provider had at its latest read. Only
+ * for synchronous pre-checks; every dispatch compares against a fresh read.
+ */
+const lastNativeBillingGenerations = new Map<Provider, number>();
+
+/** One open (or just answered) API-billing approval card and its waiters. */
+interface ApiBillingPending {
+  settled: Promise<{ outcome: "approved" | "declined" | "expired"; generation: number }>;
+  /** The card's approval id, so a stale card can be closed. */
+  approvalId: string;
+  /** The native billing generation the card was shown for. */
+  generation: number;
+  /** A later request read a newer generation: the card is closed and refused. */
+  superseded: boolean;
+  /**
+   * The user's Decline or unanswered expiry, shared with requests that arrive
+   * while the waiters finish (a card closed as stale shares nothing).
+   */
+  refusal?: "declined" | "expired";
+  waiters: Set<ChildAgentRequest>;
+  /** The root's stop generation when the card was shown. */
+  stopGeneration: number;
+  /** The card has an answer; no new request may join it. */
+  answered: boolean;
+  /** Waiters that have not finished their grant attempt. */
+  admitting: number;
+  /** Resolves once the card is answered and every waiter finished its attempt. */
+  admitted: Promise<void>;
+  finishAdmission: () => void;
+}
+
+/**
+ * An allowance counts only under the native billing generation it was given
+ * in (see provider_auth.rs `BILLING_GENERATIONS`): a committed billing or API
+ * key change for the provider advances it, so a change always needs a new
+ * answer, while a brief dip in the renderer's account status (a reconnect)
+ * does not throw the answer away. Pass the generation from a fresh native
+ * read at the dispatch boundary; the default is only the last one seen.
+ */
+function apiBillingAllowed(allowed: ReadonlyMap<string, number>, rootThreadId: string, provider: Provider,
+  generation = lastNativeBillingGenerations.get(provider)): boolean {
+  const given = allowed.get(apiBillingKey(rootThreadId, provider));
+  return given !== undefined && given === generation;
+}
+
+/**
+ * Whether the provider bills the user's API key, with the native billing
+ * generation read in the same critical section as the saved choice. The
+ * renderer's account status lags a switch in Settings, while native launches
+ * read the saved choice, so either source saying API key counts. A billing or
+ * key change in progress (here or natively) refuses; an unreadable saved
+ * choice falls back to the renderer's status (native launches refuse an
+ * unreadable choice themselves).
+ */
+async function providerBillsApiKey(provider: Provider, readiness: () => ChildAgentReadiness): Promise<{ billsApiKey: boolean; generation: number }> {
+  const auth = apiBillingAuthProvider(provider);
+  if (!auth) return { billsApiKey: false, generation: 0 };
+  const name = providerDisplayName(provider);
+  const changing = () => new Error(`${name} billing or credentials are changing in Settings, so nothing was started. Try again once that change finishes.`);
+  if (providerAuthChanging(auth)) throw changing();
+  let choices;
+  try {
+    choices = await getProviderBillingChoices();
+  } catch {
+    throw new Error(`Mythra Code couldn't read how ${name} is billed, so nothing was started. Try again in a moment.`);
+  }
+  const openai = provider === "openai";
+  const generation = openai ? choices.openaiGeneration : choices.claudeGeneration;
+  if (typeof generation !== "number") throw new Error(`Mythra Code couldn't read how ${name} is billed, so nothing was started. Try again in a moment.`);
+  lastNativeBillingGenerations.set(provider, generation);
+  if (providerAuthChanging(auth) || (openai ? choices.openaiChanging : choices.claudeChanging)) throw changing();
+  return {
+    billsApiKey: (openai ? choices.openaiBilling : choices.claudeBilling) === "apiKey" || apiKeyBilledProvider(provider, readiness()),
+    generation,
+  };
+}
+
+/**
+ * Keeps billing and key changes out until the provider accepts the start,
+ * so the choice checked just before dispatch is the one the start bills.
+ * Throws while a change is already in progress. Release is idempotent.
+ */
+function beginApiBillingLease(provider: Provider): () => void {
+  const auth = apiBillingAuthProvider(provider);
+  if (!auth) return () => undefined;
+  let finish: (() => void) | undefined = beginProviderPreparation(auth);
+  return () => { finish?.(); finish = undefined; };
+}
+
+/** For sub-agent turns that cannot wait for the user's answer. */
+function apiBillingNotAllowedReason(provider: Provider, action: "started" | "continued"): string {
+  const name = providerDisplayName(provider);
+  return `${name} is set to bill the user's ${apiBillingKeyName(provider)}, and the user has not allowed API-billed ${name} sub-agents in this thread (an allowance lasts until Mythra Code restarts or the billing choice or API key changes in Settings), so this sub-agent was not ${action}. Send it the message again with send_agent_message (or spawn again) to show the user the approval card, or ask the user how to continue.`;
+}
+
 export function useChildAgents(context: ChildAgentContext): {
   /** A sign-off from another device, under the same rules as one made here. */
   beginRemoteAcceptance: (rootThreadId: string, worker: { id: string; title: string; reviewToken?: string }) => {
@@ -943,6 +1086,21 @@ export function useChildAgents(context: ChildAgentContext): {
 } {
   const contextRef = useRef(context);
   contextRef.current = context;
+  /**
+   * Threads where the user allowed sub-agents on a provider that bills their
+   * API key, as `rootThreadId␀provider` → the provider's native billing
+   * generation when the card was shown. Kept for this app session only; a
+   * committed billing or key change advances the native generation, which
+   * voids the allowance (see `apiBillingAllowed`).
+   */
+  const apiBillingAllowedRef = useRef(new Map<string, number>());
+  /**
+   * One approval card per thread and provider, shared by concurrent requests.
+   * `waiters` are the requests awaiting it; the card closes once none of them
+   * belongs to the session's current bridge registration. The entry stays
+   * after the answer until every waiter finished its grant attempt.
+   */
+  const apiBillingPendingRef = useRef(new Map<string, ApiBillingPending>());
   const [managedSubagentV2LockRevision, setManagedSubagentV2LockRevision] = useState(0);
   const notifyModeLockChanged = useCallback(() => setManagedSubagentV2LockRevision((revision) => revision + 1), []);
   /** Roots already reported finished, so a slot is released exactly once. */
@@ -1724,6 +1882,153 @@ export function useChildAgents(context: ChildAgentContext): {
       && lifecycleRef.current.mounted && parentResumeTracked(current.rootThreadId, current.reviewRunId, contextRef.current.getParentFollowUpLimit()), focused);
   }, [linksIncludingPending, parentObligationFor]);
 
+  /**
+   * Ask once per thread and provider before a sub-agent turn bills the user's
+   * API key. Resolves when allowed; otherwise throws the message the parent
+   * gets, and nothing is started or sent. Used wherever the parent's tool call
+   * can wait for the answer (spawn, send_agent_message).
+   */
+  const requireApiBillingApproval = useCallback(async (rootThreadId: string, provider: Provider, request: ChildAgentRequest, action: "start" | "continue" = "start"): Promise<void> => {
+    const readiness = () => contextRef.current.readiness;
+    const key = apiBillingKey(rootThreadId, provider);
+    const name = providerDisplayName(provider);
+    const keyName = apiBillingKeyName(provider);
+    const again = action === "continue" ? "Send the message again with send_agent_message" : "Spawn again";
+    // Stop (and archive or delete) advances this synchronously, before it
+    // revokes the bridge registration natively.
+    const requestStopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
+    // The renderer caches a rotated registration before the old one stops
+    // answering, so this is the synchronous retirement signal.
+    const registrationRetired = (waiter: ChildAgentRequest) => {
+      const current = childAgentRegistrationForSession(waiter.sessionId);
+      return current !== undefined && current !== waiter.registrationId;
+    };
+    const refusalError = (outcome: "declined" | "expired") => new Error(outcome === "declined"
+      ? `The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`
+      : `The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
+    for (;;) {
+      // The native generation is read before any card is shown; the answer
+      // counts only while it still holds.
+      const before = await providerBillsApiKey(provider, readiness);
+      if (!before.billsApiKey) return;
+      if (apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, provider, before.generation)) return;
+      let pending = apiBillingPendingRef.current.get(key);
+      if (pending && !pending.answered && pending.generation !== before.generation) {
+        // Generations only advance: an older read is re-read.
+        if (before.generation < pending.generation) continue;
+        // The open card asks about an older billing choice. Close it (its
+        // waiters are refused by their generation check) and ask anew.
+        pending.superseded = true;
+        apiBillingPendingRef.current.delete(key);
+        useTaskStore.getState().resolveApproval(rootThreadId, pending.approvalId);
+        pending = undefined;
+      }
+      if (pending?.answered) {
+        // The user just declined this card, or left it unanswered, for the
+        // same billing choice: a request that arrived meanwhile gets the same
+        // answer instead of a second card.
+        if (pending.refusal && pending.generation === before.generation) throw refusalError(pending.refusal);
+        // Otherwise its waiters are still saving or refusing the grant. Wait
+        // for that, then read the allowance again: a saved Allow passes.
+        await pending.admitted;
+        continue;
+      }
+      if (!pending) {
+        const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
+        const generation = before.generation;
+        const approvalId = `api-billing-${crypto.randomUUID()}`;
+        const waiters = new Set<ChildAgentRequest>([request]);
+        // A rotated registration retires its requests: once every waiter's
+        // registration was replaced, nobody can act on the answer.
+        const retired = () => [...waiters].every(registrationRetired);
+        const stale = () => entry.superseded
+          || (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration || retired();
+        const settled = requestAppToolApproval({
+          id: approvalId,
+          threadId: rootThreadId,
+          title: `Allow ${name} sub-agents billed to your API key?`,
+          reason: `The agent wants to ${action === "continue" ? "continue" : "start"} a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
+          command: [
+            `Provider: ${name}`,
+            `Billing: your ${keyName}, per token`,
+            "Allowing applies to this thread only, until Mythra Code restarts or you change this provider's billing or API key in Settings.",
+          ].join("\n"),
+          acceptLabel: "Allow in this thread",
+          declineLabel: "Don't allow",
+          remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
+          stale,
+        }, API_BILLING_APPROVAL_TIMEOUT_MS).then((outcome) => ({ outcome, generation }));
+        // The shared card only reports the answer. It never stores a grant:
+        // each waiting request does, after verifying it is still active. The
+        // entry stays until every waiter has finished that attempt, so a
+        // request arriving in between waits for the result instead of opening
+        // a second card. Each waiter finishes in `finally`, so the entry is
+        // removed even when every waiter was retired.
+        let resolveAdmitted!: () => void;
+        const admitted = new Promise<void>((resolve) => { resolveAdmitted = resolve; });
+        const entry: ApiBillingPending = {
+          settled, approvalId, generation, superseded: false, waiters, stopGeneration, answered: false, admitting: 0, admitted,
+          finishAdmission: () => {
+            entry.admitting -= 1;
+            if (!entry.answered || entry.admitting > 0) return;
+            if (apiBillingPendingRef.current.get(key) === entry) apiBillingPendingRef.current.delete(key);
+            resolveAdmitted();
+          },
+        };
+        // Registered before any waiter's continuation, so it runs first.
+        const markAnswered = () => { entry.answered = true; };
+        void settled.then(({ outcome }) => {
+          markAnswered();
+          // A card closed by Stop, retirement or a newer billing choice is no
+          // answer from the user, so it is not shared.
+          if (outcome === "declined" || (outcome === "expired" && !stale())) entry.refusal = outcome;
+        }, markAnswered);
+        pending = entry;
+        apiBillingPendingRef.current.set(key, entry);
+      }
+      const entry = pending;
+      entry.waiters.add(request);
+      entry.admitting += 1;
+      try {
+        const { outcome, generation } = await entry.settled;
+        // Only a request still active when the answer is processed may store
+        // the grant. One whose registration rotated while the card was open is
+        // refused here and stores nothing, so a later request is asked again.
+        if (outcome === "approved" && !await isChildAgentRequestActive(request)) {
+          throw new Error("This sub-agent request belongs to a retired bridge registration. Nothing was started or sent, and the approval was not saved.");
+        }
+        // Re-read natively: a change that committed while the card was open
+        // (even a credential store write whose Settings request already gave
+        // up) makes the answer stale. A change still in progress refuses too.
+        const after = await providerBillsApiKey(provider, readiness);
+        // No await from here to the save: Stop or a registration rotation
+        // during the reads above is seen now, so a grant is never saved for a
+        // request that was retired after it was checked active.
+        if (after.generation !== generation) {
+          // Billing or credentials changed while the card was open. Whatever
+          // the answer was, it was about the old choice: this request never
+          // runs. A fresh request reads the new choice (subscription passes
+          // straight through; an API key shows a new card).
+          throw new Error(`${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
+        }
+        if (outcome === "approved") {
+          const currentStopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
+          if (currentStopGeneration !== requestStopGeneration || currentStopGeneration !== entry.stopGeneration
+            || registrationRetired(request) || apiBillingPendingRef.current.get(key) !== entry) {
+            throw new Error("This sub-agent request was stopped or its bridge registration was retired while the approval was being processed. Nothing was started or sent, and the approval was not saved.");
+          }
+          // Active, unstopped, and under the generation the card was shown for.
+          apiBillingAllowedRef.current.set(key, generation);
+          return;
+        }
+        throw refusalError(outcome);
+      } finally {
+        entry.finishAdmission();
+      }
+    }
+  }, []);
+
+
   const spawnChild = useCallback(async (request: ChildAgentRequest): Promise<Record<string, unknown>> => {
     const ctx = contextRef.current;
     const currentLinks = linksIncludingPending(ctx.links);
@@ -1757,8 +2062,16 @@ export function useChildAgents(context: ChildAgentContext): {
       if (modelIssue) throw new Error(`${modelIssue} Nothing was started.`);
     }
     // The crew's list was captured at turn start; the user's current one rules.
-    const allowedIssue = openRouterModelAllowedIssue(target.provider, childAgentModel(target), ctx.subagentOpenRouterModels);
+    // A member of a crew the user built runs the model they put in it.
+    const allowedIssue = isOpenModelSlot(slotTarget)
+      ? openRouterModelAllowedIssue(target.provider, childAgentModel(target), ctx.subagentOpenRouterModels)
+      : null;
     if (allowedIssue) throw new Error(`${allowedIssue} Nothing was started.`);
+    // A provider on the user's API key is blocked until the user allows it in
+    // this thread. The card is the app's own; the model cannot answer it.
+    await requireApiBillingApproval(rootThreadId, target.provider, request);
+    // The card can stay open for minutes; slot and limit checks read live state.
+    const liveLinks = linksIncludingPending(contextRef.current.links);
     const compactionError = childAgentAutoCompactIssue(target);
     if (compactionError) throw new Error(compactionError);
     const prompt = String(request.arguments.prompt ?? "").trim();
@@ -1784,21 +2097,21 @@ export function useChildAgents(context: ChildAgentContext): {
     const reviewAssignment = parentReviewField(rootThreadId);
     const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
     const rendererGeneration = lifecycleRef.current.generation;
-    const incompatible = incompatibleHeldSlotFor(policy, currentLinks);
+    const incompatible = incompatibleHeldSlotFor(policy, liveLinks);
     if (incompatible) {
       throw new Error(`New sub-agent work must wait because ${incompatible}. Collect or stop that work before using the current crew. Nothing was started.`);
     }
     // Each destination is one worker slot. The backend already reserved this
     // slot for parent work it can see; a user-typed turn on the slot's child
     // is visible only here and must not let a second child onto it.
-    const slotHolder = slotHolderFor(policy.sessionId, target.id, currentLinks);
+    const slotHolder = slotHolderFor(policy.sessionId, target.id, liveLinks);
     if (slotHolder) {
       throw new Error(isOpenModelSlot(slotTarget)
         ? `A ${slotTarget.label || target.provider} sub-agent slot is busy with ${slotHolder}. Retry the spawn to use another free slot, or wait for that child to finish. Nothing was started.`
         : `Worker slot \`${target.id}\` is busy with ${slotHolder}; each destination runs at most one sub-agent at a time. Use a free slot or wait for that child to finish. Nothing was started.`,
       );
     }
-    const active = reservedChildCount(policy.sessionId, rootThreadId, currentLinks);
+    const active = reservedChildCount(policy.sessionId, rootThreadId, liveLinks);
     if (active >= policy.maxConcurrent) {
       throw new Error(
         `This thread already has ${active} sub-agent${active === 1 ? "" : "s"} running, which is its configured maximum.`,
@@ -1852,6 +2165,11 @@ export function useChildAgents(context: ChildAgentContext): {
     let publishedRunGeneration: number | undefined;
     let publishedLink: ChildAgentLink | undefined;
     const initialMessageId = `local-${crypto.randomUUID()}`;
+    // Taken just before dispatch, released once the provider answers.
+    let finishBillingLease: (() => void) | undefined;
+    let savedApiKeyBilling = false;
+    /** The native billing generation read at the dispatch boundary. */
+    let dispatchBillingGeneration: number | undefined;
     const canDiscardUnusedChild = (childId: string) => {
       const current = linksIncludingPending(contextRef.current.links)[childId];
       const task = useTaskStore.getState().tasks[childId];
@@ -1897,12 +2215,29 @@ export function useChildAgents(context: ChildAgentContext): {
           || contextRef.current.threadUnavailable?.(rootThreadId) === true
           || contextRef.current.threadBusy?.(rootThreadId) === true
           // A model removed in Settings while the start was preparing.
-          || Boolean(openRouterModelAllowedIssue(target.provider, childAgentModel(target), contextRef.current.subagentOpenRouterModels))
+          || isOpenModelSlot(slotTarget) && Boolean(openRouterModelAllowedIssue(target.provider, childAgentModel(target), contextRef.current.subagentOpenRouterModels))
+          // Billing switched to an API key while the start was preparing.
+          || (savedApiKeyBilling || apiKeyBilledProvider(target.provider, contextRef.current.readiness))
+            && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, target.provider,
+              dispatchBillingGeneration ?? lastNativeBillingGenerations.get(target.provider))
           || executionTargetChanged(),
         validateDispatch: async () => {
           if (!await isChildAgentRequestActive(request)) throw new Error("This sub-agent request belongs to a retired bridge registration.");
         },
+        // The dispatch boundary: Git setup and the checkpoint are done, and
+        // the provider start follows. From here until the provider answers,
+        // Settings cannot change this provider's billing, so the saved choice
+        // read now is what the start bills. Slow setup above never holds it.
         claimDispatch: async (childThreadId) => {
+          finishBillingLease ??= beginApiBillingLease(target.provider);
+          const billing = await providerBillsApiKey(target.provider, () => contextRef.current.readiness);
+          savedApiKeyBilling = billing.billsApiKey;
+          dispatchBillingGeneration = billing.generation;
+          // Authoritative: the allowance must carry the generation native
+          // reports right now, under the lease.
+          if (savedApiKeyBilling && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, target.provider, billing.generation)) {
+            throw new Error(apiBillingNotAllowedReason(target.provider, "started"));
+          }
           await claimChildAgentSpawn(request, childThreadId);
         },
         prepareNewThreadGit: projectId ? (childThreadId) => hasRemoteWork(rootThreadId) ? Promise.resolve(false) : ctx.prepareNewThreadGit?.(childThreadId, projectId, logicalPath) ?? Promise.resolve(false) : undefined,
@@ -1950,7 +2285,7 @@ export function useChildAgents(context: ChildAgentContext): {
           if (target.provider === "claude") ctx.scheduleClaudeThreadSave(childThreadId);
           if (target.provider === "cursor") ctx.scheduleCursorThreadSave(childThreadId);
         },
-      });
+      }).finally(() => finishBillingLease?.());
     } catch (reason) {
       if (reason instanceof ChildAgentStartUncertainError) {
         // The provider request may have reached a real child. Retain its
@@ -2176,7 +2511,7 @@ export function useChildAgents(context: ChildAgentContext): {
       ...(cutoffNote ? { note: cutoffNote } : {}),
       ...parentFollowUpFor(linksIncludingPending(contextRef.current.links)[childThreadId] ?? link),
     };
-  }, [incompatibleHeldSlotFor, linksIncludingPending, managedCutoffGuard, notifyModeLockChanged, parentFollowUpFor, releaseSlot, reservedChildCount, rootRunStopped, settleManagedCutoff, slotHolderFor, updateLink]);
+  }, [incompatibleHeldSlotFor, linksIncludingPending, managedCutoffGuard, notifyModeLockChanged, parentFollowUpFor, releaseSlot, requireApiBillingApproval, reservedChildCount, rootRunStopped, settleManagedCutoff, slotHolderFor, updateLink]);
 
   /**
    * Whether Stop must ask the provider for a cutoff. An unconfirmed activation
@@ -2881,9 +3216,15 @@ export function useChildAgents(context: ChildAgentContext): {
         : `This sub-agent's worker slot \`${link.targetId}\` is no longer in this thread's approved crew, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.`);
       return;
     }
-    const allowedIssue = openRouterModelAllowedIssue(link.provider, link.model, ctx.subagentOpenRouterModels);
+    const allowedIssue = isOpenModelSlot(slot) ? openRouterModelAllowedIssue(link.provider, link.model, ctx.subagentOpenRouterModels) : null;
     if (allowedIssue) {
       cancelQueuedForChild(childThreadId, `${allowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`);
+      return;
+    }
+    // An automatic follow-up cannot wait for the user's answer. Only
+    // send_agent_message shows the card; the saved choice is re-read below.
+    if (apiKeyBilledProvider(link.provider, ctx.readiness) && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, link.provider)) {
+      cancelQueuedForChild(childThreadId, apiBillingNotAllowedReason(link.provider, "continued"));
       return;
     }
     const slotIssue = childAgentTargetIssue(slot, ctx.readiness);
@@ -2961,6 +3302,11 @@ export function useChildAgents(context: ChildAgentContext): {
     let sentMessageId: string | undefined;
     let dispatchRunGeneration: number | undefined;
     let dispatchRevision: number | undefined;
+    // Taken just before the provider half, released once the provider answers.
+    let finishBillingLease: (() => void) | undefined;
+    let savedApiKeyBilling = false;
+    /** The native billing generation read at the dispatch boundary. */
+    let dispatchBillingGeneration: number | undefined;
     const stopped = () => (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration
       || (childStopGenerationRef.current.get(childThreadId) ?? 0) !== childGeneration;
     const assertCanStart = () => {
@@ -2989,10 +3335,17 @@ export function useChildAgents(context: ChildAgentContext): {
       if (!liveSlot || !childAgentSlotAccepts(liveSlot, link)) {
         throw new FollowUpRefused("This sub-agent's approved worker slot was removed or changed while the follow-up was preparing. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.", "cancel");
       }
-      const liveAllowedIssue = openRouterModelAllowedIssue(link.provider, link.model, live.subagentOpenRouterModels);
+      const liveAllowedIssue = isOpenModelSlot(liveSlot) ? openRouterModelAllowedIssue(link.provider, link.model, live.subagentOpenRouterModels) : null;
       if (liveAllowedIssue) throw new FollowUpRefused(`${liveAllowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`, "cancel");
       const liveIssue = childAgentTargetIssue(liveSlot, live.readiness);
       if (liveIssue) throw new FollowUpRefused(`This sub-agent continues once its provider is ready again. ${liveIssue}`, "keep");
+      // Billing switched to an API key (or the allowance lapsed) while the
+      // follow-up was preparing.
+      if (!dispatched && (savedApiKeyBilling || apiKeyBilledProvider(link.provider, live.readiness))
+        && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, link.provider,
+          dispatchBillingGeneration ?? lastNativeBillingGenerations.get(link.provider))) {
+        throw new FollowUpRefused(apiBillingNotAllowedReason(link.provider, "continued"), "cancel");
+      }
       if (!dispatched) {
         const liveLinks = linksIncludingPending(live.links);
         const incompatible = incompatibleHeldSlotFor(livePolicy, liveLinks);
@@ -3130,6 +3483,21 @@ export function useChildAgents(context: ChildAgentContext): {
           checkpointId = await checkpointUnlessRemote([rootThreadId, threadId], projectId ? rootThreadId : null,
             () => ctx.beginRunCheckpoint(threadId, executionPath, prompt, link.provider, link.model));
         },
+        // The dispatch boundary, after instructions, bridge and checkpoint.
+        // From here until the provider answers, Settings cannot change this
+        // provider's billing, so the saved choice read now is what it bills.
+        beforeDispatch: async () => {
+          try {
+            finishBillingLease ??= beginApiBillingLease(link.provider);
+            const billing = await providerBillsApiKey(link.provider, () => contextRef.current.readiness);
+            savedApiKeyBilling = billing.billsApiKey;
+            // `assertCanStart`, which runs right after, compares the
+            // allowance with this fresh native generation.
+            dispatchBillingGeneration = billing.generation;
+          } catch (reason) {
+            throw new FollowUpRefused(`${friendlyError(reason)} This sub-agent was not continued; send the message again.`, "cancel");
+          }
+        },
         onDispatch: (startRequestId) => {
           assertCanStart();
           dispatched = true;
@@ -3153,7 +3521,7 @@ export function useChildAgents(context: ChildAgentContext): {
           sentMessageId = `local-${crypto.randomUUID()}`;
           useTaskStore.getState().appendUserMessage(childThreadId, { id: sentMessageId, role: "user", text: prompt });
         },
-      });
+      }).finally(() => finishBillingLease?.());
       accepted = true;
       clearAdmissionRetry(childThreadId);
       if (!lifecycleRef.current.mounted || lifecycleRef.current.generation !== rendererGeneration) {
@@ -3368,6 +3736,7 @@ export function useChildAgents(context: ChildAgentContext): {
       transitionChildMessage(childThreadId, ids, ["delivering"], neverSent && stopped() ? "cancelled" : "failed", { reason: detail, uncertain: !neverSent });
       recordParentActivity(rootThreadId, `child-followup-failed-${childThreadId}-${ids[0]}`, `Could not continue ${link.title}`, detail, childThreadId, "resume", "warning");
     } finally {
+      finishBillingLease?.();
       if (followUpPreparationsRef.current.get(childThreadId) === preparation) followUpPreparationsRef.current.delete(childThreadId);
       followUpsInFlightRef.current.delete(childThreadId);
       pending.delete(reservation);
@@ -3543,6 +3912,16 @@ export function useChildAgents(context: ChildAgentContext): {
     if (!await isChildAgentRequestActive(request)) throw new Error("This message belongs to a retired bridge registration.");
     if (!lifecycleRef.current.mounted || lifecycleRef.current.generation !== rendererGeneration) throw new Error("The renderer detached while this message was preparing.");
     if (recovery === "unknown") throw new Error("Mythra Code cannot confirm whether this sub-agent is still running. Collect it again before messaging it.");
+    // A message to an idle child starts a new turn on its provider. On an
+    // API key that waits for the user's answer here, before anything is
+    // queued; a running child only receives guidance inside its current turn.
+    if (!isChildActive(taskStatusOf(childId)) && recovery !== "running") {
+      await requireApiBillingApproval(link.rootThreadId, link.provider, request, "continue");
+      // The card can stay open for minutes: revalidate this exact relay
+      // request before anything is queued for the child.
+      if (!await isChildAgentRequestActive(request)) throw new Error("This message belongs to a retired bridge registration. Nothing was sent.");
+      if (!lifecycleRef.current.mounted || lifecycleRef.current.generation !== rendererGeneration) throw new Error("The renderer detached while this message was preparing.");
+    }
     const current = linksIncludingPending(contextRef.current.links)[childId];
     if (!current || current.rootThreadId !== link.rootThreadId || current.sessionId !== link.sessionId) {
       throw new Error("This sub-agent's ownership changed while the message was preparing.");
@@ -3583,7 +3962,7 @@ export function useChildAgents(context: ChildAgentContext): {
     }
     await startFollowUp(childId);
     return describeDelivery(childId, message.id, false);
-  }, [assertParentCollaboration, describeDelivery, linksIncludingPending, recordParentActivity, recoverCurrentChild, rootRunStopped, startFollowUp, steerPendingGuidance, updateLink]);
+  }, [assertParentCollaboration, describeDelivery, linksIncludingPending, recordParentActivity, recoverCurrentChild, requireApiBillingApproval, rootRunStopped, startFollowUp, steerPendingGuidance, updateLink]);
 
   /** Explicit sign-off by the parent model or by the user. */
   const acceptChild = useCallback(async (rootThreadId: string, childId: string, by: "parent" | "user", note?: string, expectedReviewToken?: string, request?: ChildAgentRequest): Promise<Record<string, unknown>> => {
@@ -3926,6 +4305,14 @@ export function useChildAgents(context: ChildAgentContext): {
     }
 
     const approvalId = `openkiwi-subagents-${request.requestId}`;
+    // What the card says it changes is what approval may change: switching
+    // mode or crew before answering refuses instead of retargeting it.
+    const scope = ctx.subagentProposalScopeForThread(policy.rootThreadId);
+    const crewsMode = scope.mode === "crews";
+    // In My crews the limit is capped by the crew's members. The card's
+    // settings carry exactly the limit it shows, so adding members before
+    // answering can never raise what approval applies.
+    const shown = crewsMode ? { ...next, maxConcurrent: crewConcurrency(next.maxConcurrent, current.childAgents.targets) } : next;
     // The reason is the one free-text field a model controls in this dialog.
     // Collapsing its whitespace keeps it a single explanatory line, so it
     // cannot be laid out to imitate the settings block below it.
@@ -3936,17 +4323,20 @@ export function useChildAgents(context: ChildAgentContext): {
       threadId: policy.rootThreadId,
       receivedAt: Date.now(),
       params: {
-        title: "Update this project's sub-agents?",
+        title: crewsMode ? "Update this thread's sub-agents?" : "Update this project's sub-agents?",
         reason: reason || "The agent requested a project sub-agent change.",
         // Everything below the reason is written by Mythra Code from the
         // sanitized settings, so the model cannot dress up what it is asking
         // for — including how long the change lasts.
         command: [
-          "Scope: limit saved for this project; spawning switch applies only to this thread, from your next message onward",
-          `Sub-agents in this thread: ${next.enabled ? "on" : "off"}`,
-          `Parallel limit: ${next.maxConcurrent}`,
+          crewsMode
+            ? "Scope: limit applies to this thread's crew (at most one per member); spawning switch applies only to this thread, from your next message onward"
+            : "Scope: limit saved for this project; spawning switch applies only to this thread, from your next message onward",
+          `Sub-agents in this thread: ${shown.enabled ? "on" : "off"}`,
+          `Parallel limit: ${shown.maxConcurrent}`,
         ].join("\n"),
-        settings: next,
+        settings: shown,
+        scope: { ...scope },
       },
     });
     return {
@@ -3978,10 +4368,25 @@ export function useChildAgents(context: ChildAgentContext): {
     }
     const next = sanitizeProjectSubagentSettings(approval.params.settings);
     if (!next) throw new Error("This sub-agent settings proposal is no longer valid.");
-    await contextRef.current.applyProjectSubagentSettings(approval.threadId, next);
+    const scope = contextRef.current.subagentProposalScopeForThread(approval.threadId);
+    if (!sameSubagentProposalScope(approval.params.scope, scope)) {
+      useTaskStore.getState().upsertActivity(approval.threadId, {
+        id: `subagent-settings-${approval.id}`,
+        kind: "warning",
+        title: "Sub-agent change not applied",
+        detail: "The sub-agent mode or this thread's crew changed after the request was shown, so it would no longer change what it described. Nothing was changed; ask the agent to propose it again.",
+        status: "completed",
+      });
+      return;
+    }
+    const applied = await contextRef.current.applyProjectSubagentSettings(approval.threadId, next, scope);
+    const clampedTo = applied && typeof applied.clampedTo === "number" ? applied.clampedTo : undefined;
     note(
       "Sub-agent settings updated",
-      "The current turn keeps the settings it started with. Your next message runs with the approved settings.",
+      (clampedTo !== undefined
+        ? `This thread's crew now has fewer members than when the request was shown, so the parallel limit was lowered to ${clampedTo} instead of ${next.maxConcurrent}. `
+        : "")
+      + "The current turn keeps the settings it started with. Your next message runs with the approved settings.",
     );
   }, []);
 

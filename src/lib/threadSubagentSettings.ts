@@ -1,6 +1,6 @@
 import type { AppSettings, NativeSubagentOptions, Provider, SubagentEngine, ThreadSubagentSettings } from "../types";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
-import type { ChildAgentReadiness } from "./childAgents";
+import { conversationCrew, normalizeChildAgentId, sanitizeSubagentCrewEdit, sanitizeSubagentCrewMode, type ChildAgentReadiness } from "./childAgents";
 import type { CodexRuntimeStatus } from "./codex";
 import { claudeNativeCompactionConflict, type ClaudeRuntimeStatus } from "./claude";
 
@@ -92,15 +92,23 @@ export function sanitizeNativeSubagentMax(value: unknown): number {
     : DEFAULT_NATIVE_SUBAGENT_MAX;
 }
 
-export function threadSubagentSettingsFromApp(settings: Pick<AppSettings, "subagentsEnabled" | "subagentEngine" | "nativeSubagentMax" | "nativeSubagentOptions" | "autoCompactTokens">): ThreadSubagentSettings {
+export function threadSubagentSettingsFromApp(settings: Pick<AppSettings, "subagentsEnabled" | "subagentEngine" | "nativeSubagentMax" | "nativeSubagentOptions" | "autoCompactTokens" | "subagentCrewId" | "subagentCrewEdit">): ThreadSubagentSettings {
   const nativeOptions = sanitizeNativeSubagentOptions(settings.nativeSubagentOptions);
   return {
+    ...crewChoiceFields(settings.subagentCrewId, settings.subagentCrewEdit),
     enabled: settings.subagentsEnabled && (settings.subagentEngine !== "native" || nativeSubagentOptionsAreValid(settings.nativeSubagentOptions)),
     engine: sanitizeSubagentEngine(settings.subagentEngine),
     nativeMaxConcurrent: sanitizeNativeSubagentMax(settings.nativeSubagentMax),
     ...(nativeOptions ? { nativeOptions } : {}),
     ...(settings.autoCompactTokens !== undefined ? { autoCompactTokens: storedAutoCompactTokens(settings.autoCompactTokens) } : {}),
   };
+}
+
+/** A conversation's crew choice, kept only when well formed. */
+function crewChoiceFields(crewId: unknown, crewEdit: unknown): Pick<ThreadSubagentSettings, "crewId" | "crewEdit"> {
+  const id = typeof crewId === "string" ? normalizeChildAgentId(crewId) : "";
+  const edit = sanitizeSubagentCrewEdit(crewEdit);
+  return { ...(id ? { crewId: id } : {}), ...(edit ? { crewEdit: edit } : {}) };
 }
 
 function normalizeThreadSetting(value: unknown): ThreadSubagentSettings | null {
@@ -112,6 +120,7 @@ function normalizeThreadSetting(value: unknown): ThreadSubagentSettings | null {
   const validEngine = stored.engine === undefined || stored.engine === "mythra" || stored.engine === "native";
   const nativeOptions = sanitizeNativeSubagentOptions(stored.nativeOptions);
   return {
+    ...crewChoiceFields(stored.crewId, stored.crewEdit),
     enabled: validEngine && stored.enabled && (stored.engine !== "native" || nativeSubagentOptionsAreValid(stored.nativeOptions)),
     engine: sanitizeSubagentEngine(stored.engine),
     nativeMaxConcurrent: sanitizeNativeSubagentMax(stored.nativeMaxConcurrent),
@@ -151,6 +160,17 @@ export function settingsForThreadSubagents(
     nativeSubagentMax: sanitizeNativeSubagentMax(resolved.nativeMaxConcurrent),
     nativeSubagentOptions: sanitizeNativeSubagentOptions(resolved.nativeOptions),
     autoCompactTokens: storedAutoCompactTokens(resolved.autoCompactTokens),
+    subagentCrewId: resolved.crewId,
+    subagentCrewEdit: resolved.crewEdit,
+    // In "My crews" mode the conversation's crew is the roster its next turn
+    // captures, in place of any project or app default.
+    ...(sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews" ? (() => {
+      const crew = conversationCrew(settings.childAgentPresets ?? [], settings.defaultCrewId, resolved.crewId, resolved.crewEdit);
+      return {
+        subagentMax: crew.maxConcurrent,
+        childAgents: { enabled: crew.targets.length > 0, targets: crew.targets },
+      };
+    })() : {}),
   };
 }
 

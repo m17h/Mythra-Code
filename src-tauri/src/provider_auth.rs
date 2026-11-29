@@ -22,7 +22,7 @@
 //! billing when its credential is missing.
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -47,6 +47,22 @@ const EMPTY_KEY_SLOT: KeySlot = KeySlot {
     read_serial: 0,
 };
 static KEY_SLOTS: [StdMutex<KeySlot>; 2] = [StdMutex::new(EMPTY_KEY_SLOT), StdMutex::new(EMPTY_KEY_SLOT)];
+/// Per provider, the committed changes to its billing choice or saved API
+/// key since launch. Advanced only at the commit point, while the change
+/// still holds that provider's exclusive admission, including a credential
+/// store write that lands after its caller stopped waiting. The app's
+/// API-billing allowances for sub-agents are valid only under the generation
+/// they were given in. Sign-ins and sign-outs do not choose which API key is
+/// billed and leave it alone.
+static BILLING_GENERATIONS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+
+fn note_billing_changed(provider: ApiKeyProvider) {
+    BILLING_GENERATIONS[provider.index()].fetch_add(1, Ordering::AcqRel);
+}
+
+fn billing_generation(provider: ApiKeyProvider) -> u64 {
+    BILLING_GENERATIONS[provider.index()].load(Ordering::Acquire)
+}
 
 const BILLING_UNREADABLE: &str = "Mythra Code could not read the billing choices on this device. Choose Subscription or API key again in Settings › Models & accounts.";
 const CLAUDE_BUSY: &str = "Finish or stop active Claude work before changing how Claude is billed.";
@@ -278,6 +294,7 @@ async fn write_key(
             // Published while the write guard is still held, so writes are
             // published in order, including one whose caller stopped waiting.
             key_slot(provider).known = Some(value);
+            note_billing_changed(provider);
             if provider == ApiKeyProvider::Anthropic {
                 crate::invalidate_claude_auth(&app);
             }
@@ -348,6 +365,7 @@ async fn write_billing(app: &AppHandle, state: &ProviderAuthState, provider: Api
     tokio::fs::write(&temporary, bytes).await.map_err(failed)?;
     tokio::fs::rename(&temporary, &path).await.map_err(failed)?;
     *state.billing.lock().unwrap_or_else(PoisonError::into_inner) = Some(choices);
+    note_billing_changed(provider);
     Ok(())
 }
 
@@ -477,6 +495,51 @@ pub(crate) async fn provider_auth_status(app: AppHandle) -> ProviderAuthStatus {
     }
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProviderBillingChoices {
+    openai_billing: Option<ClaudeBilling>,
+    claude_billing: Option<ClaudeBilling>,
+    openai_generation: u64,
+    claude_generation: u64,
+    /// A billing or key change holds this provider's admission right now
+    /// (possibly a credential store write its caller stopped waiting for).
+    openai_changing: bool,
+    claude_changing: bool,
+}
+
+/// One provider's choice and billing generation, read under a shared
+/// admission guard so no change can commit between the two reads. `None`
+/// when a change holds admission.
+fn billing_snapshot(app: &AppHandle, provider: ApiKeyProvider) -> Option<(Option<ClaudeBilling>, u64)> {
+    let admission = app.state::<ProviderAuthState>().admission[provider.index()].clone();
+    let _shared = admission.try_read().ok()?;
+    let choice = match provider {
+        ApiKeyProvider::Openai => openai_billing(app).ok(),
+        ApiKeyProvider::Anthropic => claude_billing(app).ok(),
+    };
+    Some((choice, billing_generation(provider)))
+}
+
+/// The saved billing choices, from memory or the billing file, with each
+/// provider's billing generation. Unlike `provider_auth_status` it never
+/// reads the OS credential store, so the app can check it before every
+/// sub-agent start. Null means unreadable; `changing` means a change is
+/// being made and nothing should be admitted on that provider yet.
+#[tauri::command]
+pub(crate) async fn provider_billing_choices(app: AppHandle) -> ProviderBillingChoices {
+    let openai = billing_snapshot(&app, ApiKeyProvider::Openai);
+    let claude = billing_snapshot(&app, ApiKeyProvider::Anthropic);
+    ProviderBillingChoices {
+        openai_billing: openai.and_then(|(choice, _)| choice),
+        claude_billing: claude.and_then(|(choice, _)| choice),
+        openai_generation: openai.map_or_else(|| billing_generation(ApiKeyProvider::Openai), |(_, generation)| generation),
+        claude_generation: claude.map_or_else(|| billing_generation(ApiKeyProvider::Anthropic), |(_, generation)| generation),
+        openai_changing: openai.is_none(),
+        claude_changing: claude.is_none(),
+    }
+}
+
 /// Saves a key. The OpenAI key only reaches Codex through
 /// `openai_api_key_use`; the Anthropic key bills the next Claude turn when
 /// API-key billing is selected.
@@ -567,9 +630,13 @@ pub(crate) async fn claude_billing_set(
 ) -> Result<(), String> {
     crate::release_qa::require_providers()?;
     let _change = begin_change(&app, ApiKeyProvider::Anthropic).await?;
+    // Re-choosing the current billing changes nothing, so the billing
+    // generation (and every sub-agent allowance) stays.
     if claude_billing(&app).ok() == Some(billing) {
         return Ok(());
     }
+    // A refusal here or a failed write changes nothing: `write_billing`
+    // advances the billing generation only once the new choice is published.
     claude_idle(&claude).await?;
     // Publish the choice before advancing the generation, so any start that
     // reads the old choice also holds the generation this change retires.
@@ -589,6 +656,7 @@ pub(crate) async fn openai_billing_set(
 ) -> Result<(), String> {
     crate::release_qa::require_providers()?;
     let _change = begin_change(&app, ApiKeyProvider::Openai).await?;
+    // Already selected: nothing changed (see `claude_billing_set`).
     if openai_billing(&app).ok() == Some(billing) { return Ok(()); }
     let _restart = runtime.lifecycle.begin_auth_switch()?;
     // Retire a running process so starts prepared under the old billing and

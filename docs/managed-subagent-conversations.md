@@ -5,16 +5,22 @@ Claude Code and Codex agents continue to use their own collaboration tools.
 
 ## Choosing sub-agents
 
-There is no crew to configure. While sub-agents are on, Mythra Code offers the
-parent every provider whose account and runtime are ready. `spawn_mythra_agent`
-takes a `provider` and an optional `model`. The `provider` parameter lists each
-provider's default model, up to twelve suggested model IDs (the user's
-favorites first) and how many children it can run at once. Any other
-well-formed model ID is accepted too, and the provider itself decides whether it
-exists. OpenRouter is the exception, because it bills per token: it is offered
-only with the models the user picks in Settings → Sub-agents, only those exact
-IDs are accepted, and the parent uses it only when the user asks for OpenRouter
-or one of those models. With no models picked, OpenRouter isn't offered.
+**Settings → Sub-agents → Crews** (and the composer's Sub-agents button) chooses
+between two modes. Both use the same delegation instructions; the spawn tool's
+shape tells the parent which mode it is in.
+
+### Automatic (default)
+
+While sub-agents are on, Mythra Code offers the parent every provider whose
+account and runtime are ready. `spawn_mythra_agent` takes a `provider` and an
+optional `model`. The `provider` parameter lists each provider's default model,
+up to twelve suggested model IDs (the user's favorites first) and how many
+children it can run at once. Any other well-formed model ID is accepted too, and
+the provider itself decides whether it exists. OpenRouter is the exception,
+because it bills per token: it is offered only with the models the user picks in
+Settings → Sub-agents, only those exact IDs are accepted, and the parent uses it
+only when the user asks for OpenRouter or one of those models. With no models
+picked, OpenRouter isn't offered.
 
 When the user names sub-agents in a message (a provider, a model or how many),
 the parent spawns exactly those. If one isn't available, it says so rather than
@@ -26,25 +32,70 @@ never shrinks when another provider signs in. The bridge assigns a free slot
 itself. A child keeps its slot and provider for follow-ups but not a fixed
 model, and follow-ups wait while its provider is signed out.
 
-A prompt the user sends moves a thread onto the current providers and parallel
-limit, including a thread that captured a hand-built crew before this change.
-Slots that unfinished children still own (working, awaiting review or awaiting
-sign-off) are carried over, so those children keep their follow-ups. When no
-provider is ready, spawning is revoked for that turn, as with the off switch.
-An automatic parent continuation never recaptures; it keeps the crew its run
-started with. Older staged crew edits are dropped.
+### My crews
 
-`propose_agent_settings` now only switches sub-agents on or off and changes the
-parallel limit. A `targets` list from an older client is ignored.
+A crew is a named set of members, each a fixed provider and model with its own
+reasoning rule ("Same as parent", "Up to High", "Always High"), plus how many
+may run at once (never more than its members). Crews are saved in Settings
+(stored as `childAgentPresets`, so presets from 1.33 and earlier appear as
+crews), up to twelve. One crew is the default for new threads.
+
+In the composer, a thread switches crew with one click. Changing members or the
+limit there applies to that thread only (`crewEdit` in the thread's sub-agent
+settings) until the user saves it to the crew, saves it as a new crew, or resets
+it. The spawn tool then takes a `target`: only the crew's members are listed,
+each one worker slot, and a member the user named is matched by name or model.
+Editing a saved crew reaches every thread using it at that thread's next
+message. New crews get an opaque ID (`crew-` and ten random characters), so a
+deleted crew's threads never rebind to a new crew with the same name. If a
+thread changed a crew that is later deleted, the change stays as that thread's
+unsaved crew: it can be saved as a new crew or reset to the default crew, and
+it is never offered for saving into another crew.
+
+### Both modes
+
+A prompt the user sends moves a thread onto its current crew and parallel limit:
+the automatic crew, or the thread's crew and edits. Slots that unfinished
+children still own (working, awaiting review or awaiting sign-off) are carried
+over as held-only slots, so those children keep their follow-ups; a held-only
+slot is never offered for a new spawn. When nothing is ready, spawning is
+revoked for that turn, as with the off switch. An automatic parent continuation
+never recaptures; it keeps the crew its run started with.
+
+**API-key billing is blocked until the user allows it.** When OpenAI or Claude
+is set to bill an API key in Settings, a Mythra-managed sub-agent on that
+provider doesn't start. (Provider-native sub-agents are started and billed by
+the provider's own runtime and aren't covered.) Mythra Code shows an approval card in the thread instead ("Allow Claude
+sub-agents billed to your API key?"). Allow lifts the block for that thread
+only, until the app restarts or that provider's billing changes; concurrent
+spawns share one card. Don't allow (or no answer within three minutes) starts
+nothing, and the parent is told not to retry that provider and to ask the user
+how to continue. This applies in both modes and is enforced by the app, not by
+the model. On top of it, in Automatic mode the parent is told to use an
+API-key-billed provider only when the user names it or one of its models; in My
+crews, the user's choice of crew counts as naming its members. Requests that
+arrive while a declined or unanswered card is finishing get the same answer
+rather than a second card. Billing itself is only ever changed by the user in Settings, and only
+while no work on that provider is running. OpenRouter's allow-list and
+explicit-request rule (above) applies to Automatic mode; in My crews an
+OpenRouter member runs the model the user put in the crew, with no separate
+request needed.
+
+`propose_agent_settings` only switches sub-agents on or off and changes the
+parallel limit. In Automatic mode an approved limit is saved for the project;
+in My crews it becomes that thread's own crew change (capped at one per
+member), so the project's automatic defaults never receive crew members. Crews
+and members are changed only by the user.
 
 The composer's Sub-agents button lists the children working on the current turn
 and those that started or finished during it. Earlier children whose results
 still await review or a reply aren't listed there, but they still count toward
 its pending badge, and a note points to Tools → Sub-agents. The button keeps the
-on/off switch and the choice between Mythra Code and the provider's native
-sub-agents. The parallel limit lives in Settings → Sub-agents. Crew presets and
-the Replace action are gone, including on Remote LAN viewers, where a host
-refuses a replace request without stopping anything.
+on/off switch, the choice between Mythra Code and the provider's native
+sub-agents, the mode choice and, in My crews mode, the crew picker. Remote LAN
+viewers don't show the crew picker yet; turns a viewer sends use the thread's
+crew on the host. The Replace action is gone, including on Remote LAN viewers,
+where a host refuses a replace request without stopping anything.
 
 ## V2 preview setting
 
