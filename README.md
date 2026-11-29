@@ -51,11 +51,11 @@ Agents can ask you structured questions. Claude pauses for the answer; Codex can
 
 For precise feedback, select text in a reply or in **Changes → Diff** and add a feedback note. Send notes alone or with a prompt.
 
-### Instruction files and prompt presets
+### Instruction files
 
-**Settings → Instructions** has one editor with **Every provider**, **OpenAI** and **Claude** tabs, saved profiles, and a **What the agent receives** preview. Learned preferences live in **Settings → Memory**.
+Every turn reads your instruction files fresh from disk. Claude gets your global `CLAUDE.md` and the project's `CLAUDE.md` and `CLAUDE.local.md`. OpenAI, OpenRouter and LM Studio get your global `AGENTS.md` and the project's `AGENTS.md`. Cursor gets the global `AGENTS.md` and reads project files itself.
 
-Under **Project files**, turn on **AGENTS.md** and **CLAUDE.md** reading separately; both are off by default. Your global Codex CLI and Claude Code instruction files appear as presets you can preview, use, copy or edit in place. Mythra Code always adds its own tool guidance, so empty instructions don't mean an instruction-free request. See [Instructions](docs/instructions.md) for file discovery rules and the in-place editor.
+**Settings → Instructions** edits the global files, the same ones Claude Code and Codex CLI use. Edit a project's files from the top bar's **…** menu → **Project instructions**. Instructions saved in earlier versions of the app are no longer sent; Settings shows them so you can add them to a file. Learned preferences live in **Settings → Memory**, and Mythra Code adds its own tool guidance. See [Instructions](docs/instructions.md) for the details.
 
 **Escape stops the active run** is off by default. Turn it on in **Settings → General**. Escape always closes menus and dialogs.
 
@@ -67,7 +67,7 @@ Under **Project files**, turn on **AGENTS.md** and **CLAUDE.md** reading separat
 | **Ask to act** | Coding with the runtime's workspace protections and approval requests for actions that need permission. |
 | **Full access** | Trusted work where the agent may edit files and run commands without those approval prompts. |
 
-Each provider's runtime enforces these modes in its own way; they are not one shared sandbox. Read only can't guarantee that third-party tools have no side effects. Review the tools and MCP servers you enable in **Settings → MCP & language servers**, and use Full access only where you mean it.
+Each provider's runtime enforces these modes in its own way; they are not one shared sandbox. Read only can't guarantee that third-party tools have no side effects. Review the tools and MCP servers you enable in **Settings → MCP & language servers**, and use Full access only where you mean it. Claude threads use only the MCP servers listed there, not servers added with `claude mcp add`.
 
 ### Sub-agents
 
@@ -192,7 +192,7 @@ Workflows are Mythra Code recipes. They don't import Claude Code or Cursor hooks
 
 Automatic titles send the start of your first message to the title model you pick, even when the thread uses another provider. A title you write yourself always wins.
 
-**Settings → Instructions** holds your global and provider instructions; see [Instructions](docs/instructions.md). To keep a local copy of what the agent was told on its last turn, turn on **Settings → Advanced → Record last-turn instructions** (off by default) and open it in **Tools → Usage → Request details**. Records can contain private text and stay on this device until you delete them; see [instruction records](docs/instructions.md#instruction-records).
+**Settings → Instructions** edits your global instruction files; see [Instructions](docs/instructions.md). To keep a local copy of what the agent was told on its last turn, turn on **Settings → Advanced → Record last-turn instructions** (off by default) and open it in **Tools → Usage → Request details**. Records can contain private text and stay on this device until you delete them; see [instruction records](docs/instructions.md#instruction-records).
 
 ## Usage and privacy
 
