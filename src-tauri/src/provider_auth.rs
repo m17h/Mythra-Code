@@ -582,18 +582,22 @@ pub(crate) async fn claude_billing_set(
     state: State<'_, ProviderAuthState>,
     claude: State<'_, ClaudeState>,
     billing: ClaudeBilling,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     crate::release_qa::require_providers()?;
     let _change = begin_change(&app, ApiKeyProvider::Anthropic).await?;
+    // `false`: the choice was already selected, so nothing changed and the
+    // renderer keeps its sub-agent allowances.
     if claude_billing(&app).ok() == Some(billing) {
-        return Ok(());
+        return Ok(false);
     }
+    // A refusal here or a failed write changes nothing: the generation
+    // advances only after the new choice is published.
     claude_idle(&claude).await?;
     // Publish the choice before advancing the generation, so any start that
     // reads the old choice also holds the generation this change retires.
     write_billing(&app, &state, ApiKeyProvider::Anthropic, billing).await?;
     crate::invalidate_claude_auth(&app);
-    Ok(())
+    Ok(true)
 }
 
 /// The selection is independent of whichever Codex credential exists. A
@@ -604,10 +608,11 @@ pub(crate) async fn openai_billing_set(
     state: State<'_, ProviderAuthState>,
     runtime: State<'_, RuntimeState>,
     billing: ClaudeBilling,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     crate::release_qa::require_providers()?;
     let _change = begin_change(&app, ApiKeyProvider::Openai).await?;
-    if openai_billing(&app).ok() == Some(billing) { return Ok(()); }
+    // `false`: already selected, nothing changed (see `claude_billing_set`).
+    if openai_billing(&app).ok() == Some(billing) { return Ok(false); }
     let _restart = runtime.lifecycle.begin_auth_switch()?;
     // Retire a running process so starts prepared under the old billing and
     // its pending browser login callbacks cannot outlive the change. With none
@@ -618,5 +623,6 @@ pub(crate) async fn openai_billing_set(
     }
     // The next request starts Codex on demand; a start problem then is
     // reported there rather than failing a choice that was already saved.
-    write_billing(&app, &state, ApiKeyProvider::Openai, billing).await
+    write_billing(&app, &state, ApiKeyProvider::Openai, billing).await?;
+    Ok(true)
 }

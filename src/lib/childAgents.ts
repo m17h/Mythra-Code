@@ -604,9 +604,11 @@ export function heldChildAgentSlotHolders(
  * child keeps its own slot for follow-ups, so a recapture must not drop it
  * while that child is working, awaiting review or awaiting sign-off. The slot
  * is kept even when its provider has signed out, so other providers keep
- * working; it becomes automatic, so the child may continue on its own model,
- * and it is held-only, so it never admits a new spawn. Slots already in
- * `crew` are skipped.
+ * working, and it is held-only, so it never admits a new spawn. An automatic
+ * slot drops its suggested models; a fixed slot (a crew member) keeps its
+ * exact model, so it still accepts only the child started on it and the
+ * automatic crew's OpenRouter allow-list never applies to that child. Slots
+ * already in `crew` are skipped.
  */
 export function heldChildAgentSlots(
   crew: ChildAgentTarget[],
@@ -618,7 +620,13 @@ export function heldChildAgentSlots(
   const held = heldChildAgentSlotIds(links, rootThreadId);
   return previous
     .filter((target) => target.enabled && held.has(target.id) && !ids.has(target.id))
-    .map((target) => ({ ...target, reasoningMode: "agent" as const, reasoningMaxEffort: "max" as const, models: [], heldOnly: true as const }));
+    .map((target) => ({
+      ...target,
+      reasoningMode: "agent" as const,
+      reasoningMaxEffort: "max" as const,
+      ...(isOpenModelSlot(target) ? { models: [] } : {}),
+      heldOnly: true as const,
+    }));
 }
 
 /**
@@ -1221,31 +1229,71 @@ export function conversationCrew(
  * `held` maps slot IDs unfinished children of the thread still hold to those
  * children. Crew member IDs (`claude`, `claude-2`) can match a held slot from
  * another crew or from the automatic crew. A member that would not accept the
- * child holding its ID (another provider or model) gets a fresh ID for this
- * capture, so the held slot keeps its own ID and its child keeps working. The
- * fresh ID depends only on the crew and the held IDs, so later prompts with
- * the same children derive the same one.
+ * child holding its ID (another provider or model) is published under an
+ * alias for this capture, so the held slot keeps its own ID and its child
+ * keeps working.
+ *
+ * `previous` is the thread's frozen crew. An alias it already gave a member
+ * (same provider, model and label, ID derived from the member's own) is
+ * reused whenever every child holding it would still be accepted, so a child
+ * started on the alias never pushes its member onto yet another alias, the
+ * bridge does not rotate from prompt to prompt, and one member never becomes
+ * two slots. The alias a member was last published under wins over its own
+ * ID; a new alias is made only when no earlier one fits.
  */
 export function crewSlotsForCapture(
   targets: ChildAgentTarget[],
   readiness: ChildAgentReadiness,
   held: ReadonlyMap<string, ReadonlyArray<{ provider: Provider; model: string }>> = new Map(),
+  previous: readonly ChildAgentTarget[] = [],
 ): ChildAgentTarget[] {
   const slots = targets.filter((target) => target.enabled && !childAgentTargetIssue(target, readiness)).map((target) => {
     const member = crewMember(target);
     return childAgentProviderPerToken(target.provider, readiness) ? { ...member, perToken: true as const } : member;
   });
-  const taken = new Set([...slots.map((slot) => slot.id), ...held.keys()]);
-  return slots.map((slot) => {
-    const holders = held.get(slot.id);
-    if (!holders || holders.every((holder) => childAgentSlotAccepts(slot, holder))) return slot;
-    // Normalized like any stored ID, so a reload reads back the same slot.
-    const base = normalizeChildAgentId(slot.id.slice(0, 34)) || "agent";
-    let suffix = 2;
-    while (taken.has(`${base}-${suffix}`)) suffix += 1;
-    const id = `${base}-${suffix}`;
-    taken.add(id);
-    return { ...slot, id };
+  const ownIds = new Set(slots.map((slot) => slot.id));
+  // Normalized like any stored ID, so a reload reads back the same slot.
+  const baseOf = (slot: ChildAgentTarget) => normalizeChildAgentId(slot.id.slice(0, 34)) || "agent";
+  const fits = (slot: ChildAgentTarget, id: string) =>
+    (held.get(id) ?? []).every((holder) => childAgentSlotAccepts(slot, holder));
+  // Earlier aliases of each member, the one it was last live under first.
+  const aliases = slots.map((slot) => {
+    const prefix = `${baseOf(slot)}-`;
+    return previous
+      .filter((entry) => entry.enabled && !isOpenModelSlot(entry) && !ownIds.has(entry.id)
+        && entry.id.startsWith(prefix) && /^\d+$/.test(entry.id.slice(prefix.length))
+        && entry.provider === slot.provider && entry.model === slot.model && entry.label === slot.label)
+      .sort((left, right) => Number(left.heldOnly === true) - Number(right.heldOnly === true));
+  });
+  const ids: Array<string | undefined> = slots.map(() => undefined);
+  const assigned = new Set<string>();
+  const choose = (index: number, candidates: string[]) => {
+    if (ids[index] !== undefined) return;
+    const id = candidates.find((candidate) => !assigned.has(candidate) && fits(slots[index], candidate));
+    if (id === undefined) return;
+    ids[index] = id;
+    assigned.add(id);
+  };
+  // The alias a member was live under last time, then a held-only alias one
+  // of its own children still holds (so a member switched away and back
+  // stays one slot), then its own ID, then any alias it had before. Each
+  // pass covers every member first, so member order never decides which of
+  // them keeps an earlier alias.
+  slots.forEach((_, index) => choose(index, aliases[index].filter((entry) => !entry.heldOnly).map((entry) => entry.id)));
+  slots.forEach((_, index) => choose(index, aliases[index].filter((entry) => held.has(entry.id)).map((entry) => entry.id)));
+  slots.forEach((slot, index) => choose(index, [slot.id]));
+  slots.forEach((_, index) => choose(index, aliases[index].map((entry) => entry.id)));
+  const taken = new Set([...ownIds, ...held.keys(), ...assigned]);
+  return slots.map((slot, index) => {
+    let id = ids[index];
+    if (id === undefined) {
+      const base = baseOf(slot);
+      let suffix = 2;
+      while (taken.has(`${base}-${suffix}`)) suffix += 1;
+      id = `${base}-${suffix}`;
+      taken.add(id);
+    }
+    return id === slot.id ? slot : { ...slot, id };
   });
 }
 

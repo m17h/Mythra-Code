@@ -213,9 +213,13 @@ fn slot_matches(target: &ChildAgentTarget, slot: &ChildSlot) -> bool {
 }
 
 /// A crew built automatically from the signed-in providers, where the parent
-/// names a provider and model instead of a configured destination.
+/// names a provider and model instead of a configured destination. Held-only
+/// slots are never offered, so they do not decide the crew's shape: a crew
+/// member kept (with its fixed model) only for its unfinished child must not
+/// turn an automatic crew's spawn tool into the fixed `target` schema.
 fn open_crew(targets: &[ChildAgentTarget]) -> bool {
-    !targets.is_empty() && targets.iter().all(ChildAgentTarget::open_model)
+    let mut offered = targets.iter().filter(|target| !target.held_only).peekable();
+    offered.peek().is_some() && offered.all(ChildAgentTarget::open_model)
 }
 
 /// Providers billed per token, where an automatic slot runs only the models
@@ -2534,10 +2538,14 @@ pub(super) fn validate_tool_call(
             if target.is_empty() {
                 return Err("`target` is required: name one of the approved destinations.".into());
             }
-            let selected_target = session_targets.iter().find(|entry| entry.id == target);
+            // A held-only slot exists for its unfinished child alone.
+            let selected_target = session_targets
+                .iter()
+                .find(|entry| entry.id == target && !entry.held_only);
             if selected_target.is_none() {
                 let allowed = session_targets
                     .iter()
+                    .filter(|entry| !entry.held_only)
                     .map(|entry| entry.id.as_str())
                     .collect::<Vec<_>>()
                     .join(", ");

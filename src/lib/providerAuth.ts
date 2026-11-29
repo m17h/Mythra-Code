@@ -57,8 +57,15 @@ export function beginProviderPreparation(provider: AuthPreparationProvider): () 
   return () => { preparations[provider].delete(token); };
 }
 
-/** Check immediately before a mutation, after any confirmation dialog. */
-export function beginProviderAuthChange(provider: AuthPreparationProvider): () => void {
+/**
+ * Check immediately before a mutation, after any confirmation dialog. While
+ * the change is open, new preparations are refused; the returned finish
+ * reopens them. Pass `committed: true` only when billing or credentials may
+ * actually have changed: that alone advances the generation and retires
+ * allowances and approval cards. A refused or failed-before-writing attempt
+ * passes false, so it revokes nothing. Finish is idempotent.
+ */
+export function beginProviderAuthChange(provider: AuthPreparationProvider): (committed: boolean) => void {
   if (preparations[provider].size) {
     throw new Error(`Wait for ${providerName(provider)} prompts to finish preparing before changing billing or credentials.`);
   }
@@ -68,20 +75,50 @@ export function beginProviderAuthChange(provider: AuthPreparationProvider): () =
   const token = Symbol(provider);
   authChanges.set(provider, token);
   const modelProvider = provider === "anthropic" ? "claude" : provider;
-  noteProviderAuthChanged(modelProvider);
-  return () => {
+  return (committed) => {
     if (authChanges.get(provider) !== token) return;
-    noteProviderAuthChanged(modelProvider);
+    // Advance before reopening, so no preparation admitted after the change
+    // can hold the generation it retired.
+    if (committed) noteProviderAuthChanged(modelProvider);
     authChanges.delete(provider);
   };
 }
 
-export async function changeProviderAuth<T>(provider: AuthPreparationProvider, change: () => Promise<T>): Promise<T> {
+/**
+ * Native failures that do not prove the credential store was left unchanged:
+ * a keyring write that timed out can still land later. These are fixed
+ * native messages (see provider_auth.rs `write_key`).
+ */
+function changeMayHaveLanded(reason: unknown): boolean {
+  const text = safeErrorText(reason);
+  return text.includes("OS credential store did not respond") || text.includes("The credential task failed");
+}
+
+/**
+ * Run one billing/credential mutation under the change lock. Success counts
+ * as a change unless `committed` says the native side made none (for example
+ * choosing the billing already selected). A failure counts only when the
+ * mutation reported a partial commit through `markCommitted`, or the native
+ * error leaves the outcome unknown; a refusal (busy provider, invalid key)
+ * changes nothing and keeps existing allowances.
+ */
+export async function changeProviderAuth<T>(
+  provider: AuthPreparationProvider,
+  change: (markCommitted: () => void) => Promise<T>,
+  committed: (result: T) => boolean = () => true,
+): Promise<T> {
   const finish = beginProviderAuthChange(provider);
+  let partial = false;
+  let landed = false;
   try {
-    return await change();
+    const result = await change(() => { partial = true; });
+    landed = committed(result);
+    return result;
+  } catch (reason) {
+    landed = partial || changeMayHaveLanded(reason);
+    throw reason;
   } finally {
-    finish();
+    finish(landed || partial);
   }
 }
 
@@ -156,8 +193,10 @@ export async function activateOpenAiApiKey(): Promise<void> {
 
 /** Keep pending prompts out of the gap between these two native operations. */
 export async function saveAndConnectOpenAiApiKey(apiKey: string): Promise<void> {
-  await changeProviderAuth("openai", async () => {
+  await changeProviderAuth("openai", async (markCommitted) => {
     await invoke<void>("provider_api_key_save", { provider: "openai", apiKey });
+    // The saved key changed even if connecting it fails below.
+    markCommitted();
     try {
       await invoke<void>("openai_api_key_use");
     } catch (reason) {
@@ -167,10 +206,11 @@ export async function saveAndConnectOpenAiApiKey(apiKey: string): Promise<void> 
   });
 }
 
+/** Native returns whether the saved choice changed; re-choosing the current one is not a change. */
 export async function setClaudeBilling(billing: ClaudeBilling): Promise<void> {
-  await changeProviderAuth("anthropic", () => invoke<void>("claude_billing_set", { billing }));
+  await changeProviderAuth("anthropic", () => invoke<boolean>("claude_billing_set", { billing }), (changed) => changed !== false);
 }
 
 export async function setOpenAiBilling(billing: ClaudeBilling): Promise<void> {
-  await changeProviderAuth("openai", () => invoke<void>("openai_billing_set", { billing }));
+  await changeProviderAuth("openai", () => invoke<boolean>("openai_billing_set", { billing }), (changed) => changed !== false);
 }

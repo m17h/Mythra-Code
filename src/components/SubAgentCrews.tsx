@@ -585,10 +585,11 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
               </button>
             </div>
           ) : (
-            // Escape here cancels naming only; the popover stays open.
-            <form className="crew-name-form" data-sa-escape-owner="" onSubmit={saveAsNew}>
-              <input ref={nameRef} aria-label="New crew name" maxLength={60} value={naming} onChange={(event) => setNaming(event.target.value)}
-                onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelNaming(); } }} />
+            // Escape anywhere in the form (input, Save or Cancel) cancels naming
+            // only; the popover stays open.
+            <form className="crew-name-form" data-sa-escape-owner="" onSubmit={saveAsNew}
+              onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelNaming(); } }}>
+              <input ref={nameRef} aria-label="New crew name" maxLength={60} value={naming} disabled={!editable} onChange={(event) => setNaming(event.target.value)} />
               <button type="submit" className="primary-button" disabled={!naming.trim() || !editable}>Save</button>
               <button type="button" className="crew-link" onClick={cancelNaming}>Cancel</button>
             </form>

@@ -146,6 +146,24 @@ const PARENT_CANCEL_GUIDANCE_REASON = "The parent cancelled this sub-agent.";
 /** Renderer-side slot held by a same-child follow-up while it starts. */
 const FOLLOW_UP_RESERVATION = "pending-followup-";
 
+/**
+ * Where an approved propose_agent_settings change lands: the project override
+ * (Automatic) or one crew's limit for this thread (My crews). Captured when
+ * the card is shown; approval refuses if it no longer matches.
+ */
+export interface SubagentProposalScope {
+  mode: "automatic" | "crews";
+  /** In My crews, the thread's crew when the card was shown (null: none). */
+  crewId?: string | null;
+}
+
+export function sameSubagentProposalScope(a: unknown, b: SubagentProposalScope): boolean {
+  if (!a || typeof a !== "object") return false;
+  const captured = a as Partial<SubagentProposalScope>;
+  if (captured.mode !== b.mode) return false;
+  return b.mode !== "crews" || (captured.crewId ?? null) === (b.crewId ?? null);
+}
+
 export interface ChildAgentContext {
   /** Bridge sessions keyed by session id, frozen when each root thread started. */
   policies: Record<string, ChildAgentPolicy>;
@@ -183,7 +201,10 @@ export interface ChildAgentContext {
   scheduleClaudeThreadSave: (threadId: string) => void;
   scheduleCursorThreadSave: (threadId: string) => void;
   projectSubagentSettingsForThread: (rootThreadId: string) => ProjectSubagentSettings;
-  applyProjectSubagentSettings: (rootThreadId: string, settings: ProjectSubagentSettings) => void | Promise<void>;
+  /** Refuses (throws) when `scope` no longer matches the thread's current one. */
+  applyProjectSubagentSettings: (rootThreadId: string, settings: ProjectSubagentSettings, scope: SubagentProposalScope) => void | Promise<void>;
+  /** The scope an approved settings proposal would change right now. */
+  subagentProposalScopeForThread: (rootThreadId: string) => SubagentProposalScope;
   /** Save (or clear, with null) the project's top-bar Run button command. */
   applyProjectRunCommand: (rootThreadId: string, run: ProjectRunCommand | null) => void | Promise<void>;
   projectRunCommandForThread: (rootThreadId: string) => ProjectRunCommand | undefined;
@@ -1850,13 +1871,15 @@ export function useChildAgents(context: ChildAgentContext): {
       });
     }
     const { outcome, authGeneration } = await pending;
+    const again = action === "continue" ? "Send the message again with send_agent_message" : "Spawn again";
     if (providerAuthGeneration(provider) !== authGeneration) {
-      // Billing or credentials changed while the card was open. The answer
-      // was about the old choice, so it neither allows nor refuses this one.
-      if (await providerBillsApiKey(provider, readiness)) {
-        throw new Error(`${name} billing changed in Settings while the approval card was open, so nothing was started. ${action === "continue" ? "Send the message again" : "Spawn again"} to show the user a new card, or ask the user how to continue.`);
-      }
-    } else if (outcome === "approved") {
+      // Billing or credentials changed while the card was open. Whatever the
+      // answer was, it was about the old choice: this request never runs. A
+      // fresh request reads the new choice (subscription passes straight
+      // through; an API key shows a new card).
+      throw new Error(`${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
+    }
+    if (outcome === "approved") {
       apiBillingAllowedRef.current.set(key, authGeneration);
     } else if (outcome === "declined") {
       throw new Error(`The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`);
@@ -2058,15 +2081,17 @@ export function useChildAgents(context: ChildAgentContext): {
           || executionTargetChanged(),
         validateDispatch: async () => {
           if (!await isChildAgentRequestActive(request)) throw new Error("This sub-agent request belongs to a retired bridge registration.");
-          // From here until the provider answers, Settings cannot change this
-          // provider's billing, so the saved choice read now is what it bills.
+        },
+        // The dispatch boundary: Git setup and the checkpoint are done, and
+        // the provider start follows. From here until the provider answers,
+        // Settings cannot change this provider's billing, so the saved choice
+        // read now is what the start bills. Slow setup above never holds it.
+        claimDispatch: async (childThreadId) => {
           finishBillingLease ??= beginApiBillingLease(target.provider);
           savedApiKeyBilling = await providerBillsApiKey(target.provider, () => contextRef.current.readiness);
           if (savedApiKeyBilling && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, target.provider)) {
             throw new Error(apiBillingNotAllowedReason(target.provider, "started"));
           }
-        },
-        claimDispatch: async (childThreadId) => {
           await claimChildAgentSpawn(request, childThreadId);
         },
         prepareNewThreadGit: projectId ? (childThreadId) => hasRemoteWork(rootThreadId) ? Promise.resolve(false) : ctx.prepareNewThreadGit?.(childThreadId, projectId, logicalPath) ?? Promise.resolve(false) : undefined,
@@ -3286,15 +3311,6 @@ export function useChildAgents(context: ChildAgentContext): {
         const sessionId = managedChildCursorSessionId(link);
         if (sessionId) ctx.cursorSessionIdsRef.current[childThreadId] = sessionId;
       }
-      // From here until the provider answers, Settings cannot change this
-      // provider's billing, so the saved choice read now is what it bills.
-      try {
-        finishBillingLease = beginApiBillingLease(link.provider);
-        savedApiKeyBilling = await providerBillsApiKey(link.provider, () => contextRef.current.readiness);
-      } catch (reason) {
-        throw new FollowUpRefused(`${friendlyError(reason)} This sub-agent was not continued; send the message again.`, "cancel");
-      }
-      assertCanStart();
       const reserved = linksIncludingPending(contextRef.current.links)[childThreadId] ?? { ...link, activationId: token };
       const result = await continueChildAgentTurn(prompt, {
         link: reserved,
@@ -3317,6 +3333,17 @@ export function useChildAgents(context: ChildAgentContext): {
         beginCheckpoint: async (threadId) => {
           checkpointId = await checkpointUnlessRemote([rootThreadId, threadId], projectId ? rootThreadId : null,
             () => ctx.beginRunCheckpoint(threadId, executionPath, prompt, link.provider, link.model));
+        },
+        // The dispatch boundary, after instructions, bridge and checkpoint.
+        // From here until the provider answers, Settings cannot change this
+        // provider's billing, so the saved choice read now is what it bills.
+        beforeDispatch: async () => {
+          try {
+            finishBillingLease ??= beginApiBillingLease(link.provider);
+            savedApiKeyBilling = await providerBillsApiKey(link.provider, () => contextRef.current.readiness);
+          } catch (reason) {
+            throw new FollowUpRefused(`${friendlyError(reason)} This sub-agent was not continued; send the message again.`, "cancel");
+          }
         },
         onDispatch: (startRequestId) => {
           assertCanStart();
@@ -4122,7 +4149,10 @@ export function useChildAgents(context: ChildAgentContext): {
     }
 
     const approvalId = `openkiwi-subagents-${request.requestId}`;
-    const crewsMode = contextRef.current.subagentCrewMode === "crews";
+    // What the card says it changes is what approval may change: switching
+    // mode or crew before answering refuses instead of retargeting it.
+    const scope = ctx.subagentProposalScopeForThread(policy.rootThreadId);
+    const crewsMode = scope.mode === "crews";
     // The reason is the one free-text field a model controls in this dialog.
     // Collapsing its whitespace keeps it a single explanatory line, so it
     // cannot be laid out to imitate the settings block below it.
@@ -4146,6 +4176,7 @@ export function useChildAgents(context: ChildAgentContext): {
           `Parallel limit: ${crewsMode ? Math.min(next.maxConcurrent, Math.max(1, current.childAgents.targets.filter((target) => target.enabled).length)) : next.maxConcurrent}`,
         ].join("\n"),
         settings: next,
+        scope: { ...scope },
       },
     });
     return {
@@ -4177,7 +4208,18 @@ export function useChildAgents(context: ChildAgentContext): {
     }
     const next = sanitizeProjectSubagentSettings(approval.params.settings);
     if (!next) throw new Error("This sub-agent settings proposal is no longer valid.");
-    await contextRef.current.applyProjectSubagentSettings(approval.threadId, next);
+    const scope = contextRef.current.subagentProposalScopeForThread(approval.threadId);
+    if (!sameSubagentProposalScope(approval.params.scope, scope)) {
+      useTaskStore.getState().upsertActivity(approval.threadId, {
+        id: `subagent-settings-${approval.id}`,
+        kind: "warning",
+        title: "Sub-agent change not applied",
+        detail: "The sub-agent mode or this thread's crew changed after the request was shown, so it would no longer change what it described. Nothing was changed; ask the agent to propose it again.",
+        status: "completed",
+      });
+      return;
+    }
+    await contextRef.current.applyProjectSubagentSettings(approval.threadId, next, scope);
     note(
       "Sub-agent settings updated",
       "The current turn keeps the settings it started with. Your next message runs with the approved settings.",

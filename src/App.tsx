@@ -273,7 +273,7 @@ import { boundedNativeText, canOwnNativeThread, ownershipRootIds, nativeAgentLin
 import { autoArchiveSubagentCandidates, nativeArchiveActivity } from "./lib/subAgentArchive";
 import { nativeRuntimeRestartBlocker } from "./lib/runtimeRestartActivity";
 import { collectSubAgentWorkers, createClaudeCommandWorkerReconciler, isActiveAgentRecord, isSubAgentWorkerActive, workerStatusFromAgentRecord, workerStatusFromLifecycle, type SubAgentWorker } from "./lib/subAgentActivity";
-import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCursorSessionId, useChildAgents, type ProjectRunOutcome } from "./hooks/useChildAgents";
+import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCursorSessionId, sameSubagentProposalScope, useChildAgents, type ProjectRunOutcome, type SubagentProposalScope } from "./hooks/useChildAgents";
 import { reorderProjects, sortProjectsByPin, toggleProjectPinned, type ProjectDropPosition } from "./lib/projectOrdering";
 import { containTab, hasModalLayer, reachableFocusables } from "./hooks/useModalFocus";
 import { useTopbarFit } from "./hooks/useTopbarFit";
@@ -3412,7 +3412,8 @@ export default function App() {
       failed = true;
       throw reason;
     } finally {
-      finishAuthChange();
+      // A failed logout proves nothing about the session, so count it too.
+      finishAuthChange(true);
       openAiLogoutPendingRef.current = false;
       // A failed logout proves nothing about the session; read it again
       // rather than leave a cancelled check spinning or guess an outcome.
@@ -6692,13 +6693,26 @@ export default function App() {
   // Turns the delegation requests a root agent makes into real per-provider
   // child turns. Children inherit the parent's execution folder and permission
   // mode; they never receive its conversation or attachments.
-  const applyProposedProjectSubagents = useCallback(async (rootThreadId: string, next: ProjectSubagentSettings) => {
+  /** What an approved propose_agent_settings card would change for this thread now. */
+  const subagentProposalScopeForThread = useCallback((rootThreadId: string): SubagentProposalScope => {
+    if (sanitizeSubagentCrewMode(settings.subagentCrewMode) !== "crews") return { mode: "automatic" };
+    const resolved = settingsForThreadSubagents(settings, rootThreadId, threadSubagentSettingsRef.current);
+    const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, resolved.subagentCrewId, resolved.subagentCrewEdit);
+    return { mode: "crews", crewId: crew.crew?.id ?? null };
+  }, [settings, threadSubagentSettingsRef]);
+
+  const applyProposedProjectSubagents = useCallback(async (rootThreadId: string, next: ProjectSubagentSettings, scope: SubagentProposalScope) => {
     const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
     const project = projects.find((entry) => projectPath
       && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
     if (!project) throw new Error("Project sub-agent settings only exist for saved projects, and this conversation is not in one.");
     assertChildAgentProposalAvailable(childAgentPolicies, childAgentLinks, rootThreadId);
-    if (sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews") {
+    // The card named a scope (project limit, or this thread's crew). A mode or
+    // crew switch since then must not redirect the change somewhere else.
+    if (!sameSubagentProposalScope(scope, subagentProposalScopeForThread(rootThreadId))) {
+      throw new Error("The sub-agent mode or this thread's crew changed after the request was shown, so nothing was changed. Ask the agent to propose it again.");
+    }
+    if (scope.mode === "crews") {
       // In "My crews" the thread's crew sets the limit, so an approved limit
       // becomes this thread's own crew change. The crew's members never leak
       // into the project's automatic defaults.
@@ -6734,7 +6748,7 @@ export default function App() {
     if (!existing) return;
     // The next prompt captures the approved limit with the automatic crew.
     invalidateChildAgentLaunch(existing.sessionId);
-  }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings, setTransientStatus, threadSubagentSettingsRef]);
+  }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings, setTransientStatus, subagentProposalScopeForThread, threadSubagentSettingsRef]);
 
   const projectSubagentSettingsForThread = useCallback((rootThreadId: string): ProjectSubagentSettings => {
     const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
@@ -6938,6 +6952,7 @@ export default function App() {
     scheduleCursorThreadSave,
     projectSubagentSettingsForThread,
     applyProjectSubagentSettings: applyProposedProjectSubagents,
+    subagentProposalScopeForThread,
     applyProjectRunCommand,
     applyProjectCheckCommand,
     projectCheckCommandForThread: (rootThreadId) => projectForThread(rootThreadId)?.overrides?.check,
@@ -7225,7 +7240,7 @@ export default function App() {
       setRuntimeSetupOpen(true);
       return;
     }
-    let finishAuthChange: () => void;
+    let finishAuthChange: (committed: boolean) => void;
     try {
       finishAuthChange = beginProviderAuthChange("openai");
     } catch (reason) {
@@ -7254,7 +7269,9 @@ export default function App() {
       // Show the session that still exists, unless a newer attempt owns the card.
       if (openAiSignOutIntentRef.current === intent) void recheckOpenAiAccount();
     } finally {
-      finishAuthChange();
+      // Starting the browser flow changes nothing; its completion notice
+      // advances the generation when the sign-in actually lands.
+      finishAuthChange(false);
       setLoginStarting(false);
     }
   };
@@ -7283,7 +7300,8 @@ export default function App() {
       setError("Install Claude Code first, then return here to sign in.");
       return;
     }
-    let finishAuthChange: () => void;
+    let finishAuthChange: (committed: boolean) => void;
+    let loginMayHaveChanged = false;
     try {
       finishAuthChange = beginProviderAuthChange("anthropic");
     } catch (reason) {
@@ -7311,10 +7329,15 @@ export default function App() {
     } catch (reason) {
       setStatus("Setup required");
       // Cancelling is the user's own choice, not a failure to report.
-      if (String(reason) !== CLAUDE_LOGIN_CANCELLED) setError(friendlyError(reason));
+      if (String(reason) !== CLAUDE_LOGIN_CANCELLED) {
+        setError(friendlyError(reason));
+        // A failed sign-in may have left new credentials behind. A
+        // successful one was already counted by startClaudeLogin.
+        loginMayHaveChanged = true;
+      }
       recheck();
     } finally {
-      finishAuthChange();
+      finishAuthChange(loginMayHaveChanged);
       setClaudeLoginStarting(false);
     }
   };

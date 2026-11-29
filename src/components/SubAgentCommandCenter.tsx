@@ -799,7 +799,8 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
       // A nested Mythra Code select gets the first Escape so it can close without
       // dismissing the entire command center around it.
       if (panelRef.current?.querySelector("[data-app-select-open='true'], [data-sa-nested-open='true']")) return;
-      // So does inline UI that owns Escape while focused (naming a new crew).
+      // So does inline UI that owns Escape while focus is anywhere inside it
+      // (the whole "Save as new crew" form, not just its name field).
       if (event.target instanceof Element && event.target.closest("[data-sa-escape-owner]") && panelRef.current?.contains(event.target)) return;
       event.stopPropagation();
       dismiss();

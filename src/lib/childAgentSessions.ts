@@ -688,11 +688,14 @@ async function ensureChildAgentBridgeOnce(
   // Otherwise every ready provider is offered and the parent picks per spawn.
   // Generated slot IDs avoid ones unfinished children hold on other providers;
   // a crew member whose ID an unfinished child holds on another provider or
-  // model is renamed for this capture, so that child keeps its own slot.
+  // model is renamed for this capture, so that child keeps its own slot. The
+  // frozen crew's earlier alias for that member is reused while it fits, so
+  // the name stays put once the member's own children hold it.
   // Only ready members are captured, like a first capture keeps only them.
   const userCrew = sanitizeSubagentCrewMode(input.settings.subagentCrewMode) === "crews";
   const userCrewSlots = userCrew
-    ? crewSlotsForCapture(input.settings.childAgents.targets, input.readiness, heldChildAgentSlotHolders(input.links, crewRoot))
+    ? crewSlotsForCapture(input.settings.childAgents.targets, input.readiness, heldChildAgentSlotHolders(input.links, crewRoot),
+      stored?.targets ?? [])
     : [];
   const automaticCrew = userCrew
     ? { enabled: userCrewSlots.length > 0, targets: userCrewSlots }
