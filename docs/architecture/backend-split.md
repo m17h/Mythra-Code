@@ -442,6 +442,28 @@ Acceptance:
   against a live Claude and a live Codex turn shows no mismatch.
 - A quiet thread produces no frames. Frame size is bounded.
 
+As built (where the code differs from the plan above):
+
+- Tests: `replica.test.mjs` runs directly with `node --test`.
+  `threadStream.test.mjs` uses the real task store, so it is bundled first, as
+  the remote host tests are (`npx vite build --ssr <file> --outDir <dir>`
+  inside the repo, then `node --test <dir>/threadStream.test.js`).
+- The task store does not know a thread's provider or who started a turn.
+  `turn.started` takes the provider from the registry source and is skipped
+  when no provider is known. `origin` is `"workflow"` for workflow-owned
+  threads and `"system"` otherwise, until turn starts go through the engine.
+- The store merges a reasoning item's summary and content into one `detail`,
+  so `appendReasoningText` always reports `source: "content"`. Other activity
+  text that grows, such as command output, is sent as a full-row upsert.
+- `expiredApprovals` have no `EngineApproval` shape and are not streamed.
+- A subscribe snapshot uses no `seq` of its own. It is the state after the
+  stream's current `seq`, which is 0 for a new stream. A stream ends as soon
+  as its last subscriber leaves, with no grace period. Resuming after that
+  gets a new epoch and a snapshot.
+- When rows are inserted mid-list or reordered (prepended history, a
+  reconciled user echo), the frame is a `reset`. Removals, in-place changes
+  and rows added at the end become row ops.
+
 #### Slice 1B: thread registry store
 
 Owns (all new):
