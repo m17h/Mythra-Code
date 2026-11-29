@@ -696,6 +696,38 @@ export function StudioDockFrame({ children, ...props }: {
     });
     return () => cancelAnimationFrame(frame);
   }, [wideShown, props.open]);
+  // Opening and closing slide the dock's width. While it slides, the panel
+  // keeps the width it settles at (dock.css, [data-sliding] and .closed), so the content
+  // is laid out once instead of every frame: the terminal sends one PTY
+  // resize rather than one per intermediate grid, and the Changes summary
+  // doesn't flip between its narrow and wide layouts. The tab rail and panel
+  // body slide in as one sheet; the body's own fade is kept for tab switches
+  // made while the dock is open (a reopen mounts the body fresh, and fading
+  // it in separately from the rail looked like a second animation).
+  const [motion, setMotion] = useState({ open: props.open, tab: props.tab, sliding: false, tabSwitched: false });
+  if (motion.open !== props.open || motion.tab !== props.tab) {
+    setMotion({
+      open: props.open,
+      tab: props.tab,
+      sliding: motion.open !== props.open || motion.sliding,
+      tabSwitched: props.open && (motion.tabSwitched || (motion.open && motion.tab !== props.tab)),
+    });
+  }
+  const sliding = motion.sliding;
+  useEffect(() => {
+    if (!sliding) return;
+    const root = ownRootRef.current;
+    const settle = () => setMotion((current) => (current.sliding ? { ...current, sliding: false } : current));
+    const onEnd = (event: TransitionEvent) => { if (event.target === root && event.propertyName === "width") settle(); };
+    root?.addEventListener("transitionend", onEnd);
+    // Reduced motion, the overlay sheet (which slides by transform) and
+    // themes without the width transition never send a width transitionend.
+    const timer = window.setTimeout(settle, STUDIO_DOCK_EXIT_MS);
+    return () => { root?.removeEventListener("transitionend", onEnd); window.clearTimeout(timer); };
+  }, [sliding, props.open]);
+  // `inert` already keeps a closed or covered dock out of reach; the explicit
+  // tab stops below also hold where inert isn't supported (older WebKit).
+  const reachable = props.open && !props.covered;
   const idPrefix = useId();
   const tabId = (tab: StudioTab) => `${idPrefix}-tab-${tab}`;
   const panelId = `${idPrefix}-panel`;
@@ -716,12 +748,12 @@ export function StudioDockFrame({ children, ...props }: {
   };
 
   return (<>
-    <aside ref={setRoot} className={`studio-dock ${props.open ? "open" : "closed"}${wideShown ? " review-wide" : ""}`} style={reviewEdgeStyle} aria-label="Tools" aria-hidden={!props.open || props.covered || undefined} inert={!props.open || props.covered ? true : undefined}>
+    <aside ref={setRoot} className={`studio-dock ${props.open ? "open" : "closed"}${wideShown ? " review-wide" : ""}`} style={reviewEdgeStyle} data-sliding={sliding || undefined} aria-label="Tools" aria-hidden={!reachable || undefined} inert={!reachable ? true : undefined}>
       {props.onResizeStart && (
         <div
           className="pane-resize dock-resize"
           onPointerDown={props.onResizeStart}
-          onKeyDown={props.onResizeKeyDown}
+          onKeyDown={reachable ? props.onResizeKeyDown : undefined}
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize Tools"
@@ -729,7 +761,7 @@ export function StudioDockFrame({ children, ...props }: {
           aria-valuemin={PANE_BOUNDS.dock.min}
           aria-valuemax={props.resizeMax ?? PANE_BOUNDS.dock.max}
           aria-valuenow={props.resizeValue === undefined ? undefined : Math.round(props.resizeValue)}
-          tabIndex={0}
+          tabIndex={reachable ? 0 : -1}
         />
       )}
       <div
@@ -766,7 +798,7 @@ export function StudioDockFrame({ children, ...props }: {
             aria-label={label}
             aria-selected={props.tab === id}
             aria-controls={panelId}
-            tabIndex={props.tab === id ? 0 : -1}
+            tabIndex={reachable && props.tab === id ? 0 : -1}
           >
             <Icon size={16} /><span>{label}</span>
           </button>,
@@ -775,7 +807,7 @@ export function StudioDockFrame({ children, ...props }: {
       </div>
       {/* The terminal sizes to the dock instead of the window, so its panel
           lays out as a column the terminal can flex into. */}
-      <div className={`studio-panel${props.tab === "terminal" ? " fill" : props.tab === "changes" && props.fillChanges ? " fill changes-fill" : ""}`} role="tabpanel" id={panelId} aria-labelledby={tabId(props.tab)} tabIndex={0}>
+      <div className={`studio-panel${props.tab === "terminal" ? " fill" : props.tab === "changes" && props.fillChanges ? " fill changes-fill" : ""}${motion.tabSwitched ? " tab-motion" : ""}`} role="tabpanel" id={panelId} aria-labelledby={tabId(props.tab)} tabIndex={reachable ? 0 : -1}>
         {children}
       </div>
     </aside>

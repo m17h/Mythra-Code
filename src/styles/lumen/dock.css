@@ -996,8 +996,10 @@
   .app-shell[data-theme][data-color-scheme] .studio-tabs button { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
 
   /* A tab switch mounts fresh panel content; it fades in together (no
-     stagger). The sticky header stays put. */
-  .app-shell[data-theme][data-color-scheme] .studio-panel > :not(.studio-header) { animation: lm-rise-sm var(--lm-d-2) var(--lm-ease-out) backwards; }
+     stagger). The sticky header stays put. Only switches made while the dock
+     is open (StudioDockFrame): on a reopen the body slides in with the rail
+     instead of running a second animation of its own. */
+  .app-shell[data-theme][data-color-scheme] .studio-panel.tab-motion > :not(.studio-header) { animation: lm-rise-sm var(--lm-d-2) var(--lm-ease-out) backwards; }
   .app-shell[data-theme][data-color-scheme] .studio-list-row,
   .app-shell[data-theme][data-color-scheme] .checkpoint-card,
   .app-shell[data-theme][data-color-scheme] .git-change-row,
@@ -1005,6 +1007,21 @@
   .app-shell[data-theme][data-color-scheme] .git-pr-row { transition: background-color var(--lm-d-1) ease, color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .git-commit-button,
   .app-shell[data-theme][data-color-scheme] .github-create-button { transition: filter var(--lm-d-1) ease, opacity var(--lm-d-2) ease; }
+}
+/* While the docked panel slides open (StudioDockFrame sets data-sliding)
+   and while it is closed or closing, the panel column keeps the width it has
+   when fully open and the dock clips it. The tools slide in and out as one
+   sheet instead of re-laying out every frame, and a terminal left mounted
+   isn't squeezed to a couple of columns (one PTY resize each) on the way to
+   0px. 81px is the 80px rail plus the dock's hairline; at full width the 1fr
+   share is at least this, so nothing moves when the slide ends. A drag writes
+   the same --dock-width the dock is drawn at, so it stays live. Not for the
+   overlay sheet (it slides by transform at a fixed width) or wide review (its
+   width isn't --dock-width). No motion of its own, so reduced motion keeps it. */
+@media (min-width: 901px) {
+  .app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .studio-dock:is([data-sliding], .closed):not(.review-wide) {
+    grid-template-columns: minmax(calc(var(--dock-width, 430px) - 81px), 1fr) 80px;
+  }
 }
 
 /* ---- Thread usage panel (ThreadUsagePanel.css, added in 1.30.12) ----
