@@ -1,5 +1,5 @@
 import { Boxes, FileDiff, FolderTree, Gauge, GitBranch, GitFork, History, Play, TerminalSquare, UsersRound } from "lucide-react";
-import type { StudioTab } from "../lib/studioTabs";
+import type { StudioDestination, StudioTab } from "../lib/studioTabs";
 
 /**
  * One name and one icon per Tools tab: the rail label is also the panel
@@ -10,8 +10,6 @@ import type { StudioTab } from "../lib/studioTabs";
 export const STUDIO_TAB_META: Record<StudioTab, { label: string; icon: typeof FileDiff }> = {
   changes: { label: "Changes", icon: FileDiff },
   git: { label: "Git", icon: GitBranch },
-  checkpoints: { label: "Checkpoints", icon: History },
-  worktrees: { label: "Worktree", icon: GitFork },
   files: { label: "Files", icon: FolderTree },
   terminal: { label: "Terminal", icon: TerminalSquare },
   actions: { label: "Actions", icon: Play },
@@ -20,3 +18,17 @@ export const STUDIO_TAB_META: Record<StudioTab, { label: string; icon: typeof Fi
   usage: { label: "Usage", icon: Gauge },
   skills: { label: "Skills & MCP", icon: Boxes },
 };
+
+/**
+ * Former tabs that are now sections of one. The palette and the shortcuts
+ * sheet still list them by name, with the tab they open in.
+ */
+export const STUDIO_SECTION_META: Record<Exclude<StudioDestination, StudioTab>, { label: string; icon: typeof FileDiff; tab: StudioTab }> = {
+  checkpoints: { label: "Checkpoints", icon: History, tab: "changes" },
+  worktrees: { label: "Worktree", icon: GitFork, tab: "git" },
+};
+
+/** Name and icon for any destination: a tab's own, or a section's. */
+export function studioDestinationMeta(id: StudioDestination): { label: string; icon: typeof FileDiff } {
+  return id === "checkpoints" || id === "worktrees" ? STUDIO_SECTION_META[id] : STUDIO_TAB_META[id];
+}

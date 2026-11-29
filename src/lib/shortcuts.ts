@@ -54,7 +54,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
   { id: "stop", keys: ["Mod", "."], label: "Stop the running task", group: "Composer", note: "Works while typing" },
   { id: "modelPicker", keys: ["Mod", "Shift", "M"], label: "Choose model", group: "Composer" },
   { id: "toggleWorkspace", keys: ["Mod", "B"], label: "Show or hide Tools", group: "Tools", alias: ["Mod", "Alt", "B"] },
-  { id: "workspaceTab", keys: ["Mod", "Alt", "1…0"], label: "Open a Tools tab", group: "Tools", note: "With a project open, in rail order:" },
+  { id: "workspaceTab", keys: ["Mod", "Alt", "1…0"], label: "Open a Tools tab", group: "Tools", note: "With a project open:" },
 ];
 
 const MAC_SYMBOLS: Record<string, string> = { Mod: "⌘", Alt: "⌥", Shift: "⇧", Ctrl: "⌃", Enter: "↩", Escape: "Esc" };
@@ -140,7 +140,7 @@ export function withShortcut(label: string, id: ShortcutId, platform?: string): 
  * Events other packages can listen to. The keyboard layer only announces the
  * request; the control that owns the picker decides how to open it.
  */
-/** ⌥⌘1 … ⌥⌘0 for the n-th Tools tab (1-based, 10 = 0). */
+/** ⌥⌘1 … ⌥⌘0 for the n-th Tools destination (1-based, 10 = 0; see STUDIO_SHORTCUT_DESTINATIONS). */
 export function workspaceTabShortcut(position: number, platform?: string): string {
   if (position < 1 || position > 10) return "";
   return formatKeys(["Mod", "Alt", position === 10 ? "0" : String(position)], platform);

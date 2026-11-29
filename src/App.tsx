@@ -99,7 +99,8 @@ import type { RemoteWorkflowEngine } from "./lib/remote/host/workflowExecution";
 import type { WireExecutionSettings } from "./lib/remote/wire";
 import { hostProviderCatalog, hostWorkspaceGit, refreshHostWorkspaceGit, selectedHostWorkspaceGit, synthesizedArchivedThread } from "./lib/remote/hostSources";
 import { createHostParity } from "./lib/remote/hostParity";
-import { migrateStudioTab, studioTabForGitRoute, type StudioTab } from "./lib/studioTabs";
+import { migrateStudioTab, resolveStudioDestination, studioTabForGitRoute, type StudioDestination, type StudioTab } from "./lib/studioTabs";
+import { rememberCheckpointsView, requestStudioSection } from "./lib/studioSections";
 import type { GitRoute, ProjectGitInspection, ProjectPullRequestAccess } from "./lib/projectGit";
 import type { GitPanelAction, GitRepositoryState } from "./components/GitPanel";
 import { ThreadPullRequestChip } from "./components/ThreadPullRequestChip";
@@ -179,7 +180,7 @@ import { EmptyState } from "./components/EmptyState";
 import { FOCUS_APPROVAL_EVENT, OPEN_MODEL_PICKER_EVENT, formatShortcut, withShortcut } from "./lib/shortcuts";
 import { visibleModelTrigger } from "./hooks/useMenuKeyboard";
 import { missingProviderRuntime } from "./lib/statusLabels";
-import { STUDIO_TAB_IDS } from "./lib/studioTabs";
+import { STUDIO_SHORTCUT_DESTINATIONS } from "./lib/studioTabs";
 import { ThreadLanding, WelcomeLanding } from "./components/ThreadLanding";
 import type { PaletteCommand } from "./components/CommandPalette";
 import { useThreadHealth } from "./hooks/useThreadHealth";
@@ -1179,8 +1180,13 @@ export default function App() {
   const [reviewWide, setReviewWide] = useState(false);
   useEffect(() => { if (!studioOpen) setReviewWide(false); }, [studioOpen]);
   const [studioTab, setStudioTab] = usePersistedState<StudioTab>("kiwi.studioTab", "changes", {
-    // Older saved ids ("review", "tools", "context") land on the tab that now holds them.
-    init: (load) => migrateStudioTab(load()) ?? "changes",
+    // Older saved ids ("review", "tools", "context") land on the tab that now
+    // holds them; "checkpoints" opens Changes on its Checkpoints view.
+    init: (load) => {
+      const saved: unknown = load();
+      if (saved === "checkpoints") rememberCheckpointsView();
+      return migrateStudioTab(saved) ?? "changes";
+    },
   });
   // Shortcuts and the command palette name a Git view and a control to focus.
   // They never run the Git action themselves.
@@ -5497,7 +5503,7 @@ export default function App() {
         && record.status !== "removed",
     ).length;
     if (isolatedCount > 0) {
-      setError(`Remove the ${isolatedCount} isolated worktree${isolatedCount === 1 ? "" : "s"} in this project from the Worktree tab in Tools before removing the project from Mythra Code.`);
+      setError(`Remove the ${isolatedCount} isolated worktree${isolatedCount === 1 ? "" : "s"} in this project in Tools → Git → Worktree before removing the project from Mythra Code.`);
       return;
     }
     const confirmed = await confirmDialog(`Remove “${project.name}” from Mythra Code?\n\nIts folder and every file inside it will remain untouched on your computer.`);
@@ -7719,7 +7725,7 @@ export default function App() {
     const thread = threads.find((entry) => entry.id === threadId) ?? knownThreadsRef.current?.[threadId];
     const isolation = threadWorktreesRef.current[threadId];
     if (isolation && isolation.status !== "removed") {
-      return refuse(`Remove “${isolation.branch}” from the Worktree tab in Tools before permanently deleting this thread.`);
+      return refuse(`Remove “${isolation.branch}” in Tools → Git → Worktree before permanently deleting this thread.`);
     }
     const initialBlock = threadRemovalBlockedReason(threadId, "delete");
     if (initialBlock) return refuse(initialBlock);
@@ -7846,8 +7852,15 @@ export default function App() {
     setPinnedThreadIds(next);
   };
 
-  const openStudio = (tab: StudioTab) => {
+  /** The tab for a destination, after asking the dock for its section (Checkpoints, Worktree). */
+  const studioDestinationTab = (target: StudioDestination): StudioTab => {
+    const destination = resolveStudioDestination(target) ?? { tab: "changes" as const };
+    if (destination.section) requestStudioSection(destination.section);
+    return destination.tab;
+  };
+  const openStudio = (target: StudioDestination) => {
     if (localInputBlocked()) return;
+    const tab = studioDestinationTab(target);
     setStudioTab(tab);
     setStudioOpen(true);
     if (tab === "git") void refreshGitHubAccount();
@@ -8596,7 +8609,7 @@ export default function App() {
   const gitWorkspace = useGitWorkspace({
     cwd: activeProject && !activeWorkspace?.isChat ? activeExecutionPath || activeProject.path : null,
     projectPath: activeProject?.path ?? null,
-    enabled: Boolean(activeProject && !activeWorkspace?.isChat && studioOpen && ["git", "changes", "worktrees"].includes(studioTab)),
+    enabled: Boolean(activeProject && !activeWorkspace?.isChat && studioOpen && ["git", "changes"].includes(studioTab)),
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     blocked: (paths) => {
       if (effectiveSettings.permission === "read-only") return "Switch this thread to Ask to act or Full access before changing Git.";
@@ -9494,9 +9507,9 @@ export default function App() {
     else openSettings("models", { account: activeProvider });
   };
   const openWorkspaceTab = (position: number) => {
-    const tab = STUDIO_TAB_IDS[position - 1];
+    const tab = STUDIO_SHORTCUT_DESTINATIONS[position - 1];
     if (!tab) return;
-    if (remoteActive) { setStudioTab(tab); setRemoteStudioOpen(true); } else openStudio(tab);
+    if (remoteActive) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab);
   };
   useAppShortcuts({
     escapeStopsRun: settings.escapeStopsRun,
@@ -11706,7 +11719,7 @@ export default function App() {
         onNewThread={() => { if (isRemoteMachineActive()) machineActions()?.newThread(); else newThread(); }}
         onSettings={(section) => openSettings(section)}
         commands={paletteCommands}
-        onTool={(tab) => { if (isRemoteMachineActive()) { setStudioTab(tab); setRemoteStudioOpen(true); } else openStudio(tab); }}
+        onTool={(tab) => { if (isRemoteMachineActive()) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab); }}
         onGitRoute={openGitRoute}
       />
       </Suspense></ErrorBoundary>}

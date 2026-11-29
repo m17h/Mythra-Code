@@ -50,7 +50,7 @@ import { FileBrowser, type FileBrowserSource } from "./FileBrowser";
 import { DiffFileSections, DiffText, setDiffWrap, useDiffWrap } from "./DiffView";
 import { splitChangePath } from "../lib/gitChanges";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
-import { GitPanel, type GitPanelAction, type GitPanelDraft, type GitRepositoryState } from "./GitPanel";
+import { GitPanel, type ChangesMode, type GitPanelAction, type GitPanelDraft, type GitRepositoryState } from "./GitPanel";
 import { FriendlyGitError } from "./GitChangesView";
 
 /** ChecksControl listens for this to open its command editor (kept literal: that module loads separately). */
@@ -69,7 +69,8 @@ import type { WorkflowDefinition, WorkflowRunRecord } from "../lib/workflows";
 import { ThreadUsagePanel, threadUsageCanCompact } from "./ThreadUsagePanel";
 import { parseDiffSections, type ReviewDiff } from "../lib/gitDiff";
 import { relativeAge } from "../lib/gitChanges";
-import { STUDIO_TAB_GROUPS, type StudioTab } from "../lib/studioTabs";
+import { resolveStudioDestination, STUDIO_TAB_GROUPS, type StudioDestination, type StudioTab } from "../lib/studioTabs";
+import { CHANGES_MODE_KEY, requestStudioSection, useStudioSectionRequests, type StudioSectionRequest } from "../lib/studioSections";
 import { STUDIO_TAB_META } from "./studioTabMeta";
 import { Switch } from "./Switch";
 import { mcpServerConnected, mcpStatusLabel, worktreeStatusLabel } from "../lib/statusLabels";
@@ -154,10 +155,12 @@ const netListCount = (fileCount: number, newFiles: string[], sections: Array<{ p
 /** Wide review must add at least this much width to be offered (Sol R5 B02). */
 const WIDE_REVIEW_MIN_GAIN = 120;
 
-/** Whether Changes shows the grouped file list or every file's full diff. */
-const CHANGES_MODE_KEY = "kiwi.changesMode";
-function readChangesMode(): "list" | "diff" {
-  try { return window.localStorage.getItem(CHANGES_MODE_KEY) === "diff" ? "diff" : "list"; } catch { return "list"; }
+/** Whether Changes shows the grouped file list, every file's full diff, or the checkpoints. */
+function readChangesMode(): ChangesMode {
+  try {
+    const saved = window.localStorage.getItem(CHANGES_MODE_KEY);
+    return saved === "diff" || saved === "checkpoints" ? saved : "list";
+  } catch { return "list"; }
 }
 
 const COMMAND_READ_ONLY_REASON ="Read only: commands run without permission to write in this project. Switch the thread to Ask to act or Full access first.";
@@ -233,16 +236,19 @@ export function AgentsPanel(props: AgentsPanelProps) {
         </>;
 }
 
-export type CheckpointsPanelProps = Pick<StudioDockProps, "activeThread" | "checkpoints" | "checkpointHead" | "checkpointBusyId" | "checkpointPreview" | "onClose"
+export type CheckpointsViewProps = Pick<StudioDockProps, "activeThread" | "checkpoints" | "checkpointHead" | "checkpointBusyId" | "checkpointPreview"
   | "onCheckpoint" | "onFork" | "onCheckpointRestore" | "onCheckpointAccept" | "onCheckpointPreview" | "onCheckpointDelete" | "onRollback"> & {
   /** Offer "Fork conversation" on saved (non-legacy) checkpoints too. Off for local, where it is only for conversation-only ones. */
   forkSavedCheckpoints?: boolean;
-  /** Context the rail cannot show, such as the machine a remote panel reads. */
-  subtitle?: string;
   /** The list covers every thread in the project; name it so a new thread isn't surprised. */
   projectName?: string;
 };
-export function CheckpointsPanel(props: CheckpointsPanelProps) {
+/**
+ * Changes → Checkpoints: the saved project states each model run leaves,
+ * beside the Files and Diff views of the same work. The Changes header and
+ * its view switch sit above it, so it has no header of its own.
+ */
+export function CheckpointsView(props: CheckpointsViewProps) {
   const checkpointById = useMemo(
     () => new Map(props.checkpoints.map((checkpoint) => [checkpoint.id, checkpoint])),
     [props.checkpoints],
@@ -266,7 +272,6 @@ export function CheckpointsPanel(props: CheckpointsPanelProps) {
   const excerpts = useMemo(() => new Map(excerptKey.split("\u0001").map((excerpt, index) => [props.checkpoints[index]?.id, excerpt])), [excerptKey, props.checkpoints]);
   const visible = showUnchanged ? props.checkpoints : props.checkpoints.filter((checkpoint) => !unchanged(checkpoint));
   return <>
-          <PanelHeader tab="checkpoints" subtitle={props.subtitle} onClose={props.onClose} />
           <DockToolbar>
             <button onClick={props.onCheckpoint} disabled={!props.activeThread || Boolean(props.checkpointBusyId)} title={props.activeThread ? "Save the project's files as they are now" : "Open a thread to save a checkpoint"}>
               <Plus size={13} aria-hidden="true" /> {props.checkpointBusyId === "manual" ? "Saving…" : "Save checkpoint"}
@@ -413,23 +418,45 @@ export function CheckpointsPanel(props: CheckpointsPanelProps) {
         </>;
 }
 
-export type WorktreesPanelProps = {
+export type WorktreeSectionProps = {
   revealLabel?: string;
-  /** Context the rail cannot show, such as the machine a remote panel reads. */
-  subtitle?: string;
-  /** The project has no Git repository, so worktrees are not possible yet. */
-  repositoryAbsent?: boolean;
-  onInitializeGit?: () => void;
   /** Starts a new thread with Isolated worktree already chosen. */
   onNewIsolatedThread?: () => void;
-} & Pick<StudioDockProps, "worktree" | "worktreeStatus" | "worktreeBusy" | "gitActionsReadOnly" | "onClose" | "onWorktreeReview" | "onWorktreeApply"
+  /** Scroll to this section and focus it, once per nonce (0 for none). */
+  focusRequest?: number;
+  onFocusHandled?: () => void;
+} & Pick<StudioDockProps, "worktree" | "worktreeStatus" | "worktreeBusy" | "gitActionsReadOnly" | "onWorktreeReview" | "onWorktreeApply"
   | "onWorktreeMerge" | "onWorktreeReveal" | "onWorktreeRefresh" | "onWorktreeRemove" | "onWorktreeRecreate" | "onWorktreeContinueShared" | "onWorktreeReturnShared">;
-export function WorktreesPanel(props: WorktreesPanelProps) {
-  return <>
-          <PanelHeader tab="worktrees" subtitle={props.subtitle} onClose={props.onClose} />
-          {props.repositoryAbsent && !props.worktree ? (
-            <Empty icon={GitFork} title="Not a Git repository" text="Worktrees need Git. Initialize it to give a thread its own isolated branch." action={props.onInitializeGit ? { label: "Initialize Git", icon: GitBranch, onClick: props.onInitializeGit } : undefined} />
-          ) : props.worktree ? (
+/**
+ * Git → Worktree: the thread's isolated branch and what can be done with it,
+ * under the checkout it describes. A thread in the shared folder (most of
+ * them) gets one quiet line instead, so Git stays short. A project without
+ * Git shows Git's own Initialize state, which covers worktrees too.
+ */
+export function WorktreeSection(props: WorktreeSectionProps) {
+  const headingId = useId();
+  const ref = useRef<HTMLElement>(null);
+  const focusRequest = props.focusRequest ?? 0;
+  const onFocusHandled = props.onFocusHandled;
+  useEffect(() => {
+    if (!focusRequest) return;
+    const frame = requestAnimationFrame(() => {
+      ref.current?.scrollIntoView?.({ block: "nearest" });
+      ref.current?.focus({ preventScroll: true });
+      onFocusHandled?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest, onFocusHandled]);
+  if (!props.worktree) {
+    return <section className="worktree-section shared" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
+      <DockNote icon={GitFork} info="An isolated worktree gives a thread its own branch and folder, so the shared project stays untouched until you copy or merge its changes. It is chosen when a new thread starts.">
+        <strong id={headingId}>No worktree.</strong> This thread edits the shared project folder.
+        {props.onNewIsolatedThread && <>{" "}<button type="button" className="dock-note-link" onClick={props.onNewIsolatedThread}>New isolated thread</button></>}
+      </DockNote>
+    </section>;
+  }
+  return <section className="worktree-section" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
+          <SectionHeading id={headingId}>Worktree</SectionHeading>
             <div className="worktree-card">
               <div className="worktree-card-head">
                 <span><GitBranch size={14} /></span>
@@ -489,15 +516,7 @@ export function WorktreesPanel(props: WorktreesPanelProps) {
                 </>
               )}
             </div>
-          ) : (
-            <Empty
-              icon={GitFork}
-              title="No worktree for this thread"
-              text="This thread works in the shared project folder. An isolated branch is chosen when a new thread starts."
-              action={props.onNewIsolatedThread ? { label: "New isolated thread", icon: GitBranch, onClick: props.onNewIsolatedThread } : undefined}
-            />
-          )}
-        </>;
+        </section>;
 }
 
 /**
@@ -800,7 +819,12 @@ export function StudioDock(props: {
   /** The diff for the selected Changes scope (Uncommitted unless the person chose otherwise). */
   reviewDiff: ReviewDiff;
   /** A caller-supplied starting view that takes precedence over saved preferences. */
-  initialChangesMode?: "list" | "diff";
+  initialChangesMode?: ChangesMode;
+  /**
+   * Show a section inside a tab (Checkpoints in Changes, the worktree in
+   * Git). Defaults to the app-wide request store; a preview passes its own.
+   */
+  sectionRequest?: StudioSectionRequest | null;
   /** Which comparison `reviewDiff` is. Uncommitted is the default and what commits act on. */
   changesScope?: ChangesScope;
   /** The push comparison can be computed for this thread. */
@@ -821,7 +845,7 @@ export function StudioDock(props: {
   onReviewWideChange?: (wide: boolean) => void;
   /** This thread's automatic compaction, shown beside Compact context. */
   threadCompaction?: ThreadCompactionSetting;
-  /** Starts a new thread with Isolated worktree chosen (Worktree empty state). */
+  /** Starts a new thread with Isolated worktree chosen (Git → Worktree, shared folder). */
   onNewIsolatedThread?: () => void;
   /** Set when AI review cannot run for this thread's provider. */
   reviewDisabledReason?: string;
@@ -964,8 +988,8 @@ export function StudioDock(props: {
   // The Git tab's own view (history or pull requests) survives tab switches,
   // as does the Changes tab's list or full diff.
   const [gitView, setGitView] = useState<GitView>("history");
-  const [changesMode, setChangesModeState] = useState(() => props.initialChangesMode ?? readChangesMode());
-  const setChangesMode = (mode: "list" | "diff") => {
+  const [changesMode, setChangesModeState] = useState<ChangesMode>(() => props.initialChangesMode ?? readChangesMode());
+  const setChangesMode = (mode: ChangesMode) => {
     setChangesModeState(mode);
     try { window.localStorage.setItem(CHANGES_MODE_KEY, mode); } catch { /* private mode: keep it for this session */ }
   };
@@ -1021,6 +1045,14 @@ export function StudioDock(props: {
     window.addEventListener("mythra:open-changes", onOpenChanges);
     return () => window.removeEventListener("mythra:open-changes", onOpenChanges);
   }, [diffScope]);
+  // Deep links to a former tab (palette, ⌥⌘3/⌥⌘4, an older saved tab, the
+  // pull request panel) arrive as section requests once the tab is chosen.
+  const [worktreeFocus, setWorktreeFocus] = useState(0);
+  const clearWorktreeFocus = useCallback(() => setWorktreeFocus(0), []);
+  useStudioSectionRequests((section, nonce) => {
+    if (section === "checkpoints") setChangesModeState("checkpoints");
+    else setWorktreeFocus(nonce);
+  }, props.sectionRequest);
   const handledGitRoute = useRef(0);
   useEffect(() => {
     const route = props.gitRoute;
@@ -1030,8 +1062,11 @@ export function StudioDock(props: {
     if (route.view !== "changes") setGitView(route.view);
     // The push comparison replaces the commit editor. Open the uncommitted
     // file list for a Commit shortcut without changing the saved Diff preference.
-    if (route.focus === "commit" && props.changesScope === "pushed") setChangesModeState("list");
+    if (route.focus === "commit" && (props.changesScope === "pushed" || changesMode === "checkpoints")) setChangesModeState("list");
     setPendingGitFocus({ route, scope: props.projectPath ?? "" });
+    // The commit box is not shown beside Checkpoints either. Only a new
+    // route (its nonce) runs this, so the mode it reads is the current one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.gitRoute, props.projectPath, props.changesScope]);
   useEffect(() => {
     setPendingGitFocus((current) => current && current.scope !== (props.projectPath ?? "") ? null : current);
@@ -1315,7 +1350,7 @@ export function StudioDock(props: {
               <button type="button" onClick={() => props.onChangesScope?.("pushed")}><GitBranch size={12} aria-hidden="true" /> Compare since last push</button>
             )}
             <button type="button" onClick={() => { setGitView("history"); props.onTab("git"); }}><History size={12} aria-hidden="true" /> Git history</button>
-            <button type="button" onClick={() => props.onTab("checkpoints")}><Clock3 size={12} aria-hidden="true" /> Checkpoints</button>
+            <button type="button" onClick={() => setChangesMode("checkpoints")}><Clock3 size={12} aria-hidden="true" /> Checkpoints</button>
             <button type="button" onClick={() => props.onTab("files")}><FolderTree size={12} aria-hidden="true" /> Files</button>
           </div>
         </div>
@@ -1428,6 +1463,13 @@ export function StudioDock(props: {
       <button type="button" className="github-secondary-button" onClick={props.onOpenFeedbackDraft} title="Return Tools to its usual width and move to the message. Nothing is sent until you press Send.">Open draft</button>
     </div>
   ) : null;
+  // A link to a section (Checkpoints, Worktree) picks the section, then its tab.
+  const openDestination = (target: StudioDestination) => {
+    const destination = resolveStudioDestination(target);
+    if (!destination) return;
+    if (destination.section) requestStudioSection(destination.section);
+    props.onTab(destination.tab);
+  };
   const gitPanel = (surface: "changes" | "repository") => (
     <GitPanel
       key={props.projectPath ?? ""}
@@ -1444,6 +1486,18 @@ export function StudioDock(props: {
         ? { active: stagedView && changesMode === "diff", onChange: (on) => { setStagedViewOn(on); if (on) setChangesMode("diff"); } }
         : undefined}
       diffUnavailable={surface === "changes" ? viewError : undefined}
+      renderCheckpoints={surface === "changes" ? () => <CheckpointsView {...props} /> : undefined}
+      // Without Git the panel's Initialize state already explains worktrees;
+      // a worktree the thread still has stays reachable for clean-up.
+      worktreeSection={surface === "repository" && (props.worktree || (props.activeThread && props.gitRepositoryState !== "absent")) ? (
+        <WorktreeSection
+          {...props}
+          // Reviewing a worktree means its files, not the Checkpoints view.
+          onWorktreeReview={() => { if (changesMode === "checkpoints") setChangesMode("list"); props.onWorktreeReview(); }}
+          focusRequest={props.tab === "git" ? worktreeFocus : 0}
+          onFocusHandled={clearWorktreeFocus}
+        />
+      ) : undefined}
       footerNote={surface === "changes" ? reviewDraftBar : undefined}
       changesMode={changesMode}
       onChangesModeChange={setChangesMode}
@@ -1491,7 +1545,7 @@ export function StudioDock(props: {
       onViewChange={(next) => { setGitView(next); setPendingGitFocus(null); }}
       focusRequest={props.open && pendingGitFocus?.scope === gitDraftScope ? pendingGitFocus.route : null}
       onFocusHandled={(nonce) => setPendingGitFocus((current) => current?.route.nonce === nonce ? null : current)}
-      onOpenTool={props.onTab}
+      onOpenTool={openDestination}
     />
   );
 
@@ -1519,10 +1573,6 @@ export function StudioDock(props: {
           <PanelHeader tab="git" onClose={props.onClose} />
           {gitPanel("repository")}
         </>}
-
-        {props.tab === "checkpoints" && <CheckpointsPanel {...props} />}
-
-        {props.tab === "worktrees" && <WorktreesPanel {...props} repositoryAbsent={props.gitRepositoryState === "absent"} />}
 
         {props.tab === "files" && <>
           <PanelHeader tab="files" onClose={props.onClose} />

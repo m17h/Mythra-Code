@@ -207,8 +207,9 @@ an amber "Unavailable" status until Retry works or another thread opens. Status 
 ## Naming
 
 - **Tools** (owner decision, 2026-11-18) is the right-hand panel (⌘B) with
-  Changes, Git, Checkpoints, Worktree, Files, Terminal, Actions, Sub-agents,
-  Usage, and Skills & MCP. Never call it "Workspace": in the sidebar a
+  Changes, Git, Files, Terminal, Actions, Sub-agents, Usage, and Skills &
+  MCP. Checkpoints is a view of Changes and Worktree a section of Git
+  (2026-11-28: fewer tabs, related surfaces together). Never call it "Workspace": in the sidebar a
   workspace is a project or Chats. Labels and paths say "Tools"
   ("Show Tools", "Tools → Actions"); running prose may say "the Tools
   panel". Settings groups Projects, Workflows and Scheduled tasks under

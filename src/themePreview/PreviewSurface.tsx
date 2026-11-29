@@ -46,7 +46,7 @@ import { providerDisplayName } from "../lib/childAgents";
 import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_SETTINGS, sanitizeChatFont, sanitizeEffortSlider } from "../lib/appConfig";
 import type { PreviewJob } from "../lib/customThemes/previewJob";
 import { PREVIEW_SCENES } from "../lib/customThemes/previewScenes";
-import type { StudioTab } from "../lib/studioTabs";
+import { resolveStudioDestination, type StudioDestination } from "../lib/studioTabs";
 import type { ThemeSpec } from "../lib/customThemes/spec";
 import type { Provider } from "../types";
 import {
@@ -80,24 +80,28 @@ function ModelControls({ provider, providerControl }: { provider: Provider; prov
 function SampleTools({ open, covered, tab, dockRef, provider }: {
   open: boolean;
   covered: boolean;
-  tab: StudioTab;
+  tab: StudioDestination;
   dockRef: (node: HTMLElement | null) => void;
   provider: Provider;
 }) {
   const worktree = tab === "worktrees" ? SAMPLE_WORKTREE : undefined;
+  // Checkpoints is a view of Changes and the worktree a section of Git.
+  const shown = resolveStudioDestination(tab)?.tab ?? "changes";
   return <StudioDock
     open={open}
     covered={covered}
     rootRef={dockRef}
     onResizeStart={noop}
-    tab={tab}
+    tab={shown}
+    // The scene decides the view; the app's own section requests don't reach it.
+    sectionRequest={null}
     projectName={SAMPLE_PROJECT.name}
     projectPath={worktree?.path ?? SAMPLE_PROJECT.path}
     fileSource={SAMPLE_FILE_SOURCE}
     activeThread
     activeThreadId={SAMPLE_THREADS[0]!.id}
     reviewDiff={SAMPLE_REVIEW_DIFF}
-    initialChangesMode="diff"
+    initialChangesMode={tab === "checkpoints" ? "checkpoints" : "diff"}
     changesScope="working"
     checksControl={<ChecksControl command={SAMPLE_CHECK_COMMAND} running={false} result={null} onRun={noop} onStop={noop} onSave={noop} onAddFeedback={noop} />}
     agents={[]}

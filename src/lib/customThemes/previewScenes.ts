@@ -13,7 +13,7 @@
 //
 // Pure data: no DOM, no imports beyond types.
 
-import type { StudioTab } from "../studioTabs";
+import type { StudioDestination } from "../studioTabs";
 
 export const PREVIEW_SCENE_IDS = [
   "conversation",
@@ -101,8 +101,8 @@ export interface PreviewScene {
   chrome: PreviewChrome;
   /** The main panel: the sample conversation or a landing. */
   stage: "conversation" | "new-thread" | "new-chat" | "welcome";
-  /** The Tools panel's open tab, when it is open. */
-  tools?: StudioTab;
+  /** The Tools panel's open tab (or a section inside one), when it is open. */
+  tools?: StudioDestination;
   overlay?: "settings-appearance" | "command-palette";
   /** Controls present in this scene, the first one is the default for an interaction. */
   controls: readonly ControlTargetId[];
@@ -145,7 +145,7 @@ export const PREVIEW_SCENES: Record<PreviewSceneId, PreviewScene> = {
   },
   "tools-worktrees": {
     id: "tools-worktrees", chrome: "project", stage: "conversation", tools: "worktrees", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Worktree, showing the sample thread's isolated branch, status and actions",
+    shows: "the conversation scene with Tools open on Git, whose Worktree section shows the sample thread's isolated branch, status and actions",
   },
   "tools-git": {
     id: "tools-git", chrome: "project", stage: "conversation", tools: "git", controls: ["tools-tab", ...PROJECT_CONTROLS],
@@ -153,7 +153,7 @@ export const PREVIEW_SCENES: Record<PreviewSceneId, PreviewScene> = {
   },
   "tools-checkpoints": {
     id: "tools-checkpoints", chrome: "project", stage: "conversation", tools: "checkpoints", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Checkpoints (no saved checkpoints)",
+    shows: "the conversation scene with Tools open on Changes, showing its Checkpoints view (no saved checkpoints)",
   },
   "tools-actions": {
     id: "tools-actions", chrome: "project", stage: "conversation", tools: "actions", controls: ["tools-tab", ...PROJECT_CONTROLS],

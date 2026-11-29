@@ -606,7 +606,7 @@ export function useCheckpoints(context: CheckpointsContext) {
       setTransientStatus(target === "before" ? "Restored before run" : "Completed state restored");
     } catch (reason) {
       if (safetyId) persistCheckpointHead(checkpoint.workspacePath, { checkpointId: safetyId, position: "after" });
-      setError(`Checkpoint restore stopped: ${friendlyError(reason)}${safetyId ? " Your pre-restore safety copy is available in Checkpoints." : ""}`);
+      setError(`Checkpoint restore stopped: ${friendlyError(reason)}${safetyId ? " Your pre-restore safety copy is available in Changes → Checkpoints." : ""}`);
     } finally {
       setCheckpointBusyId(null);
     }

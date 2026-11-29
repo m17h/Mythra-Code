@@ -3,11 +3,12 @@ import { Search, X } from "lucide-react";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { formatKeys, shortcutSearchText, SHORTCUTS, splitIntoColumns, type ShortcutDefinition } from "../lib/shortcuts";
 import { matchesSearch, searchWords } from "../lib/searchMatch";
-import { STUDIO_TAB_IDS, type StudioTab } from "../lib/studioTabs";
+import { STUDIO_SHORTCUT_DESTINATIONS, type StudioDestination } from "../lib/studioTabs";
 
-/** Rail names, kept here so the sheet does not load the Tools panel bundle. */
-const TAB_NAMES: Record<StudioTab, string> = {
-  changes: "Changes", git: "Git", checkpoints: "Checkpoints", worktrees: "Worktree", files: "Files",
+/** Rail names, kept here so the sheet does not load the Tools panel bundle.
+ * 3 and 4 open a section inside Changes and Git, so their names say where. */
+const TAB_NAMES: Record<StudioDestination, string> = {
+  changes: "Changes", git: "Git", checkpoints: "Checkpoints (in Changes)", worktrees: "Worktree (in Git)", files: "Files",
   terminal: "Terminal", actions: "Actions", agents: "Sub-agents", usage: "Usage", skills: "Skills & MCP",
 };
 
@@ -63,7 +64,7 @@ export function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () =
               <span>{row.label}</span>
               {row.note && <small>{row.note}</small>}
               {"id" in row && row.id === "workspaceTab" && <small className="shortcuts-legend">
-                {STUDIO_TAB_IDS.map((tab, index) => <span key={tab}><b>{index === 9 ? 0 : index + 1}</b> {TAB_NAMES[tab]}</span>)}
+                {STUDIO_SHORTCUT_DESTINATIONS.map((tab, index) => <span key={tab}><b>{index === 9 ? 0 : index + 1}</b> {TAB_NAMES[tab]}</span>)}
               </small>}
             </dt>
             <dd>
