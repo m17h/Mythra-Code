@@ -1,4 +1,4 @@
-import { parsePullRequestReference, type PullRequest, type PullRequestTarget, type ThreadPullRequestLink } from "./pullRequests";
+import { parsePullRequestReference, type CreatePullRequestInput, type CreatePullRequestResult, type PullRequest, type PullRequestContext, type PullRequestTarget, type ThreadPullRequestLink } from "./pullRequests";
 import { loadStored } from "./storage";
 
 /**
@@ -390,4 +390,37 @@ export function listThreadPullRequests(threadId: string, source: unknown = loadS
     attachedAt: links.find((link) => link.snapshot === pullRequest)?.attachedAt ?? 0,
     updatedAt: pullRequest.updatedAt,
   }));
+}
+
+/* ------------------------------------------------------------------ *
+ * Thread-addressed access for features that act on a thread that may
+ * not be the one on screen (the project control tools)
+ * ------------------------------------------------------------------ */
+
+/** One thread and its folders. The caller supplies them from its own state. */
+export interface ThreadPullRequestScope {
+  threadId: string;
+  /** The thread's execution folder: its worktree when isolated. */
+  cwd: string;
+  projectPath: string;
+  /** Used instead of the on-screen thread's checks before a Git or GitHub write. */
+  checkMutationAllowed: (cwd: string) => string | null;
+}
+
+/**
+ * The thread pull request panel's own paths, addressed by thread instead of
+ * by the thread on screen: the same refresh, link and create (with its
+ * branch and HEAD checks and its push), and the same stored links.
+ */
+export interface ThreadPullRequestAccess {
+  /** The stored record, as `listThreadPullRequests` reads it. */
+  stored: () => Record<string, unknown>;
+  /** Fresh repository, branch and HEAD for the scope's folder. */
+  context: (scope: ThreadPullRequestScope) => Promise<PullRequestContext>;
+  /** The panel's forced refresh. Resolves with its error, or null. */
+  refresh: (scope: ThreadPullRequestScope) => Promise<string | null>;
+  /** Save a fresh snapshot of a pull request that is still linked. */
+  remember: (threadId: string, pullRequest: PullRequest) => boolean;
+  attach: (scope: ThreadPullRequestScope, target: PullRequestTarget) => Promise<{ pullRequest: PullRequest; alreadyLinked: boolean }>;
+  create: (scope: ThreadPullRequestScope, repository: string, input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
 }

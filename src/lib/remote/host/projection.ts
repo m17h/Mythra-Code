@@ -92,7 +92,7 @@ function approvalSummary(approval: PendingApproval): Pick<WireApproval, "kind" |
     case "applyPatchApproval": case "item/fileChange/requestApproval": return { kind: "file", summary: "File changes need approval on the other device." };
     case "item/permissions/requestApproval": case "cursor/request_permission": return { kind: "permissions", summary: "The agent is waiting for permission on the other device." };
     case "openkiwi/subagents/change": return { kind: "settings", summary: "A settings change needs approval on the other device." };
-    case "openkiwi/app-tools/start": return { kind: "command", summary: "Starting a project command needs approval on the other device." };
+    case "openkiwi/app-tools/start": return { kind: "command", summary: typeof approval.params.remoteSummary === "string" ? approval.params.remoteSummary : "Starting a project command needs approval on the other device." };
     default: return { kind: "other", summary: "Continue on the other device to answer this request." };
   }
 }

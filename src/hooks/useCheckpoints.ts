@@ -394,12 +394,17 @@ export function useCheckpoints(context: CheckpointsContext) {
     }
   }, [checkpointsRef, finalizeRunCheckpoint, persistCheckpoints, runCheckpointProjectOperation, settleRemoteCheckpoint]);
 
-  const projectHasActiveTask = useCallback((workspacePath: string): boolean => {
+  /**
+   * `exceptThreadId` leaves out the caller's own running turn (a model tool
+   * call). Kept separate so the one-argument form stays safe as a callback.
+   */
+  const projectHasOtherActiveTask = useCallback((workspacePath: string, exceptThreadId: string | null): boolean => {
     const { threadProjectBindingsRef } = contextRef.current;
     const target = normalizedProjectPath(workspacePath);
     if (checkpointProjectQueuesRef.current.has(target)) return true;
     const state = useTaskStore.getState();
     return Object.entries(state.statuses).some(([threadId, taskStatus]) => {
+      if (threadId === exceptThreadId) return false;
       if (taskStatus !== "starting" && taskStatus !== "running" && !state.workflowOwners[threadId]) return false;
       const binding = threadProjectBindingsRef.current?.[threadId];
       const executionPath = state.tasks[threadId]?.workspacePath;
@@ -409,6 +414,7 @@ export function useCheckpoints(context: CheckpointsContext) {
       );
     });
   }, []);
+  const projectHasActiveTask = useCallback((workspacePath: string): boolean => projectHasOtherActiveTask(workspacePath, null), [projectHasOtherActiveTask]);
 
   const captureCurrentStateCheckpoint = useCallback(async ({
     threadId,
@@ -722,6 +728,7 @@ export function useCheckpoints(context: CheckpointsContext) {
     discardRunCheckpoint,
     settleRemoteCheckpoint,
     projectHasActiveTask,
+    projectHasOtherActiveTask,
     captureCurrentStateCheckpoint,
     createCheckpoint,
     restoreCheckpoint,

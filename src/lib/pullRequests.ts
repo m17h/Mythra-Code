@@ -152,4 +152,10 @@ export const findPullRequest = (cwd: string, repository: string, branch: string)
 export const createPullRequest = (cwd: string, repository: string, input: CreatePullRequestInput) => invoke<CreatePullRequestResult>("github_pr_create", { cwd, repository, ...input });
 export const mergePullRequest = (cwd: string, repository: string, number: number, method: PullRequestMergeMethod, expectedHeadOid: string, auto: boolean) => invoke<PullRequest>("github_pr_merge", { cwd, repository, number, method, expectedHeadOid, auto });
 export const createPullRequestBranch = (cwd: string, name: string, expectedHeadOid: string) => invoke<void>("github_pr_branch", { cwd, name, expectedHeadOid });
+/** A bounded tail of one failing GitHub Actions job's failed steps. */
+export interface PullRequestCheckLog { name: string; url: string; log: string; truncated: boolean; error: string | null }
+export interface PullRequestChecks { pullRequest: PullRequest; logs: PullRequestCheckLog[]; logsSkipped: string[] }
+/** Fresh checks for one pull request, with failure logs for up to three failing Actions jobs. */
+export const getPullRequestChecks = (cwd: string, repository: string, number: number, includeLogs: boolean, maxCharacters?: number) =>
+  invoke<PullRequestChecks>("github_pr_checks", { cwd, repository, number, includeLogs, maxCharacters });
 export const markPullRequestReady = (cwd: string, repository: string, number: number, expectedHeadOid: string) => invoke<PullRequest>("github_pr_ready", { cwd, repository, number, expectedHeadOid });

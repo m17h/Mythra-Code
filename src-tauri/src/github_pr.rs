@@ -1752,6 +1752,240 @@ pub(super) async fn github_pr_ready(
     view_with(&gh, &repository, number).await
 }
 
+/// Check states that mean a check failed, as the thread's pull request panel counts them.
+const FAILING_CHECK_STATES: [&str; 6] = [
+    "FAILURE",
+    "ERROR",
+    "TIMED_OUT",
+    "CANCELLED",
+    "ACTION_REQUIRED",
+    "STARTUP_FAILURE",
+];
+/// Logs are fetched for at most this many failing checks per call.
+const MAX_CHECK_LOGS: usize = 3;
+const DEFAULT_CHECK_LOG_CHARACTERS: usize = 4_000;
+const MAX_CHECK_LOG_CHARACTERS: usize = 12_000;
+const CHECK_LOG_TIMEOUT: Duration = Duration::from_secs(20);
+/// Raw bytes read from one log before the reader stops and keeps the tail.
+const MAX_CHECK_LOG_READ: usize = 32 * 1024 * 1024;
+const MAX_CHECK_LOG_ERROR: usize = 600;
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct GitHubPrCheckLog {
+    name: String,
+    url: String,
+    log: String,
+    truncated: bool,
+    error: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct GitHubPrChecks {
+    pull_request: GitHubPullRequest,
+    logs: Vec<GitHubPrCheckLog>,
+    /// Failing checks whose log was not read: not a GitHub Actions job of
+    /// this repository, or past the per-call limit.
+    logs_skipped: Vec<String>,
+}
+
+/// The GitHub Actions job behind a check's details URL, only when that URL
+/// is this repository's own `/actions/runs/<run>/job/<job>` page.
+fn actions_job_id(repository: &str, url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://github.com/")?;
+    let rest = rest.split(['?', '#']).next()?;
+    let parts: Vec<&str> = rest.split('/').collect();
+    let [owner, name, "actions", "runs", run, "job", job] = parts.as_slice() else {
+        return None;
+    };
+    let digits = |value: &str| !value.is_empty() && value.len() <= 20 && value.bytes().all(|b| b.is_ascii_digit());
+    if !format!("{owner}/{name}").eq_ignore_ascii_case(repository) || !digits(run) || !digits(job) {
+        return None;
+    }
+    Some((*job).to_string())
+}
+
+fn strip_terminal_escapes(text: &str) -> String {
+    let mut cleaned = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            cleaned.push(c);
+            continue;
+        }
+        if chars.peek() == Some(&'[') {
+            chars.next();
+            // CSI: parameters, then one final byte in @..~.
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+        }
+    }
+    cleaned
+}
+
+/// `gh run view --log-failed` prints `job<TAB>step<TAB>timestamp line`. Keep
+/// the line, name each step once, and drop the timestamps.
+fn compact_failed_log(raw: &str, dropped_head: bool) -> String {
+    let mut lines = raw.lines();
+    if dropped_head {
+        // The first line was cut by the tail window.
+        lines.next();
+    }
+    let mut out = String::new();
+    let mut step = String::new();
+    for line in lines {
+        let mut fields = line.splitn(3, '\t');
+        let (Some(_job), Some(name), Some(text)) = (fields.next(), fields.next(), fields.next()) else {
+            out.push_str(&strip_terminal_escapes(line));
+            out.push('\n');
+            continue;
+        };
+        if name != step {
+            step = name.to_string();
+            out.push_str("## ");
+            out.push_str(name);
+            out.push('\n');
+        }
+        let text = match text.split_once(' ') {
+            Some((stamp, rest)) if stamp.len() >= 20 && stamp.ends_with('Z') && stamp.as_bytes()[4] == b'-' => rest,
+            _ => text,
+        };
+        out.push_str(&strip_terminal_escapes(text));
+        out.push('\n');
+    }
+    out
+}
+
+fn tail_characters(text: &str, max: usize) -> (String, bool) {
+    let count = text.chars().count();
+    if count <= max {
+        return (text.to_string(), false);
+    }
+    (text.chars().skip(count - max).collect(), true)
+}
+
+/// One failing job's log through the GitHub CLI's own failed-step filter.
+/// Reads to the end within a deadline, keeping only a bounded tail in memory.
+async fn failed_job_log(gh: &Path, repository: &str, job: &str, max_characters: usize) -> Result<(String, bool), String> {
+    use tokio::io::AsyncReadExt;
+    if crate::remote::github::context().is_some() {
+        return Err("Check logs can only be read on the computer that runs the project.".into());
+    }
+    let keep = max_characters.saturating_mul(4).max(16 * 1024);
+    let mut command = github_command(gh);
+    command
+        .args(["run", "view", "--repo", repository, "--job", job, "--log-failed"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Could not run the GitHub CLI: {error}"))?;
+    let mut stdout = child.stdout.take().ok_or("Could not read the GitHub CLI output.")?;
+    let mut stderr = child.stderr.take().ok_or("Could not read the GitHub CLI output.")?;
+    let read = async {
+        // Each pipe is moved in and dropped when its reader stops, so a log
+        // cut at the read limit cannot leave the CLI blocked on a full pipe.
+        let read_out = async move {
+            let mut kept: Vec<u8> = Vec::new();
+            let mut total = 0usize;
+            let mut chunk = [0u8; 16 * 1024];
+            loop {
+                let count = stdout.read(&mut chunk).await.map_err(|error| error.to_string())?;
+                if count == 0 {
+                    break;
+                }
+                total += count;
+                kept.extend_from_slice(&chunk[..count]);
+                if kept.len() > keep * 2 {
+                    kept.drain(..kept.len() - keep);
+                }
+                if total >= MAX_CHECK_LOG_READ {
+                    break;
+                }
+            }
+            if kept.len() > keep {
+                kept.drain(..kept.len() - keep);
+            }
+            Ok::<_, String>((kept, total > keep))
+        };
+        let read_err = async move {
+            let mut buffer = Vec::new();
+            let _ = (&mut stderr).take(4_096).read_to_end(&mut buffer).await;
+            buffer
+        };
+        let (out, err) = tokio::join!(read_out, read_err);
+        let status = child.wait().await.map_err(|error| error.to_string())?;
+        Ok::<_, String>((out?, err, status))
+    };
+    let ((bytes, dropped), err, status) = tokio::time::timeout(CHECK_LOG_TIMEOUT, read)
+        .await
+        .map_err(|_| "Reading the check log timed out.".to_string())??;
+    if !status.success() {
+        let detail = strip_terminal_escapes(String::from_utf8_lossy(&err).trim());
+        return Err(if detail.is_empty() {
+            "GitHub did not return a log for this check.".into()
+        } else {
+            tail_characters(&detail, MAX_CHECK_LOG_ERROR).0
+        });
+    }
+    let compact = compact_failed_log(&String::from_utf8_lossy(&bytes), dropped);
+    let (log, cut) = tail_characters(compact.trim_end(), max_characters);
+    Ok((log, dropped || cut))
+}
+
+/// One linked pull request's checks, fresh from GitHub, with a bounded tail
+/// of the failure log for up to three failing GitHub Actions jobs. Only jobs
+/// named by this pull request's own check URLs are read.
+#[tauri::command]
+pub(super) async fn github_pr_checks(
+    app: AppHandle,
+    cwd: String,
+    repository: String,
+    number: u64,
+    include_logs: bool,
+    max_characters: Option<usize>,
+) -> Result<GitHubPrChecks, String> {
+    blocking_local(move || selected_repository(&cwd).map(|_| ())).await?;
+    let max_characters = max_characters
+        .unwrap_or(DEFAULT_CHECK_LOG_CHARACTERS)
+        .clamp(200, MAX_CHECK_LOG_CHARACTERS);
+    let gh = resolve_github_binary(&app).await?;
+    let pull_request = view_with(&gh, &repository, number).await?;
+    let failing: Vec<&GitHubPrCheck> = pull_request
+        .checks
+        .iter()
+        .filter(|check| FAILING_CHECK_STATES.contains(&check.state.as_str()))
+        .collect();
+    let mut wanted = Vec::new();
+    let mut logs_skipped = Vec::new();
+    for check in failing {
+        match actions_job_id(&repository, &check.url) {
+            Some(job) if include_logs && wanted.len() < MAX_CHECK_LOGS => wanted.push((check.clone(), job)),
+            _ => logs_skipped.push(check.name.clone()),
+        }
+    }
+    let reads = wanted.iter().map(|(check, job)| {
+        let gh = gh.clone();
+        let repository = repository.clone();
+        async move {
+            let result = failed_job_log(&gh, &repository, job, max_characters).await;
+            let (log, truncated, error) = match result {
+                Ok((log, truncated)) => (log, truncated, None),
+                Err(error) => (String::new(), false, Some(error)),
+            };
+            GitHubPrCheckLog { name: check.name.clone(), url: check.url.clone(), log, truncated, error }
+        }
+    });
+    let logs = futures_util::future::join_all(reads).await;
+    Ok(GitHubPrChecks { pull_request, logs, logs_skipped })
+}
+
 /// Remote-only typed comments page. Fixed endpoint + bounded single page;
 /// review comments are a separate type, not an arbitrary GitHub API proxy.
 pub(crate) async fn remote_comments(app:AppHandle,repository:String,number:u64)->Result<Value,String>{

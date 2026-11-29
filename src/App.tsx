@@ -4308,6 +4308,7 @@ export default function App() {
     discardRunCheckpoint,
     settleRemoteCheckpoint,
     projectHasActiveTask,
+    projectHasOtherActiveTask,
     captureCurrentStateCheckpoint,
     createCheckpoint,
     restoreCheckpoint,
@@ -6797,6 +6798,13 @@ export default function App() {
     checks,
     canRunChecks: (rootThreadId, cwd) => Boolean(runtimeStatus?.available) && !isPullRequestMutationRunning(cwd)
       && !archivingThreadIdsRef.current.has(rootThreadId),
+    // The thread pull request panel's paths and its Git-write gates; the
+    // calling thread's own turn is not another agent in the folder.
+    pullRequests: () => threadPullRequest.access,
+    pullRequestBlocked: (rootThreadId, cwd) => worktreeBusy || gitCommitBusy || gitOperationBusy || githubRepositoryBusy || checkpointBusyId
+      ? "Wait for the current operation in this project to finish."
+      : archivingThreadIdsRef.current.has(rootThreadId) ? "This thread is being archived."
+        : projectHasOtherActiveTask(cwd, rootThreadId) ? "Wait for other agents working in this folder to finish before changing Git." : null,
   });
 
   /**

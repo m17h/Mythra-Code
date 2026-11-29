@@ -105,8 +105,8 @@ use github::{
     github_repo_status, github_status,
 };
 use github_pr::{
-    github_pr_branch, github_pr_context, github_pr_create, github_pr_find, github_pr_list,
-    github_pr_merge, github_pr_ready, github_pr_view,
+    github_pr_branch, github_pr_checks, github_pr_context, github_pr_create, github_pr_find,
+    github_pr_list, github_pr_merge, github_pr_ready, github_pr_view,
 };
 use official_skills::{local_skills_catalog, local_skills_install_official};
 use persistence::{
@@ -10737,6 +10737,7 @@ pub fn run() {
                     github_pr_merge,
                     github_pr_branch,
                     github_pr_ready,
+                    github_pr_checks,
                     claude_turn_start,
                     claude_turn_steer,
                     claude_turn_deliver_steer_now,

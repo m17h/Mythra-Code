@@ -1,5 +1,6 @@
-// Ask-mode approval for a model that wants to start the project's Run
-// command or Checks. It is an app-owned approval card in the thread, the
+// Approval for a model that wants to start the project's Run command or
+// Checks (Ask to act), or to create a pull request (Ask to act and Full
+// access, because it publishes to GitHub). It is an app-owned approval card in the thread, the
 // same machinery as a sub-agent settings proposal (method `openkiwi/...`),
 // so it is answered only on this computer: remote viewers see it as
 // host-only and cannot approve it.
@@ -28,6 +29,11 @@ export function requestAppToolApproval(input: {
   title: string;
   reason: string;
   command: string;
+  /** Button labels; the card defaults to Start / Don't start. */
+  acceptLabel?: string;
+  declineLabel?: string;
+  /** What a viewer on another device is told (host-only card). */
+  remoteSummary?: string;
   /** True once the model turn that asked has ended or moved on. */
   stale?: () => boolean;
 }, timeoutMs = APP_TOOL_APPROVAL_TIMEOUT_MS): Promise<AppToolApprovalOutcome> {
@@ -49,7 +55,14 @@ export function requestAppToolApproval(input: {
       method: APP_TOOL_APPROVAL_METHOD,
       threadId: input.threadId,
       receivedAt: Date.now(),
-      params: { title: input.title, reason: input.reason, command: input.command },
+      params: {
+        title: input.title,
+        reason: input.reason,
+        command: input.command,
+        ...(input.acceptLabel ? { acceptLabel: input.acceptLabel } : {}),
+        ...(input.declineLabel ? { declineLabel: input.declineLabel } : {}),
+        ...(input.remoteSummary ? { remoteSummary: input.remoteSummary } : {}),
+      },
     });
     // A stopped turn or cleared queue removes the card without an answer;
     // a card left over from a finished turn must not start anything later.
