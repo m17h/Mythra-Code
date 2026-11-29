@@ -1345,7 +1345,10 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   ].filter(Boolean).join(" ");
                   return (
                     <li key={worker.id} className={`sa-worker ${worker.status} ${rowState}`}>
-                      <span className="sa-worker-orb" aria-hidden="true" />
+                      {/* Finished work gets a green check; an open question keeps its orange dot. */}
+                      {worker.status === "completed" && !openQuestions
+                        ? <span className="sa-worker-orb sa-worker-done" aria-hidden="true"><Check size={9} strokeWidth={3.25} /></span>
+                        : <span className="sa-worker-orb" aria-hidden="true" />}
                       <span className="sa-worker-copy">
                         <strong title={headline.length > 240 ? `${headline.slice(0, 240)}…` : headline}>{headline}</strong>
                         <small title={identity}>{subAgentWorkerLabel(worker)} · {identity}</small>
