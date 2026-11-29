@@ -220,7 +220,7 @@ import { EMPTY_REVIEW_DIFF, parseDiffSections, type ReviewDiff } from "./lib/git
 import { EMPTY_WORKING_REVIEW_DIFF, readChangesScope, writeChangesScope, type ChangesScope } from "./lib/changesScope";
 import { getProjectGitChanges, getProjectGitDiff, getProjectGitFileDiff, getProjectGitHistory } from "./lib/gitInspection";
 import { shellCommand } from "./lib/shellCommand";
-import { clearLegacyProjectPrompt, flushPendingInstructionFileEdits, localProjectInstructionFileIO, type InstructionFileDescriptor, type LegacyProjectPromptTarget } from "./lib/instructionFiles";
+import { clearLegacyProjectPrompt, flushPendingInstructionFileEdits, localProjectInstructionFileIO, worktreeProjectInstructionFileIO, type InstructionFileDescriptor, type LegacyProjectPromptTarget } from "./lib/instructionFiles";
 import { instructionFilesAuditLabel } from "./lib/instructionFileContext";
 import { SkillDependencyError } from "./lib/skillDependencies";
 import { skillMentionRanges } from "./lib/skillMentions";
@@ -2638,9 +2638,17 @@ export default function App() {
       ? { ...project, overrides: clearLegacyProjectPrompt(project.overrides, target) } : project));
   }, [activeProject, setProjects]);
   const activeProjectRoot = activeProject?.path;
-  const activeProjectInstructionIO = useMemo(() => activeProjectRoot
-    ? localProjectInstructionFileIO(activeProjectRoot, isTauri() ? (file) => { void revealItemInDir(file.path).catch(() => {}); } : undefined)
-    : null, [activeProjectRoot]);
+  // A thread in its own worktree reads that worktree's files, so the editor
+  // shows the same ones its turns read.
+  const instructionFolder = activeProjectRoot ? executionPathForThread(activeThreadId, activeProjectRoot, threadWorktrees) : undefined;
+  const instructionWorktree = instructionFolder !== activeProjectRoot ? instructionFolder : undefined;
+  const activeProjectInstructionIO = useMemo(() => {
+    if (!activeProjectRoot) return null;
+    const reveal = isTauri() ? (file: InstructionFileDescriptor) => { void revealItemInDir(file.path).catch(() => {}); } : undefined;
+    return instructionWorktree
+      ? worktreeProjectInstructionFileIO(activeProjectRoot, instructionWorktree, reveal)
+      : localProjectInstructionFileIO(activeProjectRoot, reveal);
+  }, [activeProjectRoot, instructionWorktree]);
 
   const reviewWideShown = reviewWide && studioOpen && studioTab === "changes" && !shownRemote && Boolean(activeProject);
   const reviewWideShownRef = useRef(reviewWideShown);
@@ -10750,6 +10758,7 @@ export default function App() {
                     key={activeProject.id}
                     projectName={activeProject.name}
                     io={activeProjectInstructionIO}
+                    inWorktree={Boolean(instructionWorktree)}
                     legacy={activeProject.overrides}
                     onDeleteLegacy={clearActiveProjectLegacyPrompt}
                     onOpenGlobalInstructions={() => openSettings("prompts")}

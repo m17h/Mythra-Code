@@ -68,7 +68,9 @@ function shownPath(path: string): string {
  * Callers pass the skill-resolved (normally empty) app layer as `prompt`, so
  * the files lead the prompt, ahead of learned preferences and Mythra Code's
  * own guidance. `projectPath` is the turn's execution folder (project root or
- * the thread's worktree), or null for a chat.
+ * the thread's worktree), or null for a chat. In a thread worktree the
+ * native reader takes a missing CLAUDE.local.md or AGENTS.override.md from
+ * the project folder, since those are usually gitignored.
  *
  * A file that is too large or isn't text is left out instead of blocking
  * every turn; `onSkipped` gets a short note for each file left out, which

@@ -856,6 +856,30 @@ impl TurnFiles {
     }
 }
 
+/// The project folder a Mythra Code thread worktree (app data `worktrees/`)
+/// was made from, found through the worktree's `.git` file. A worktree holds
+/// only tracked files, so a gitignored CLAUDE.local.md or AGENTS.override.md
+/// stays in the project folder, and turns in the worktree read it there.
+fn worktree_project_root(app: &AppHandle, root: &Path) -> Option<PathBuf> {
+    let worktrees = fs::canonicalize(crate::release_qa::app_data_dir(app).ok()?.join("worktrees")).ok()?;
+    if !root.starts_with(&worktrees) {
+        return None;
+    }
+    let small = |path: &Path| {
+        let metadata = fs::symlink_metadata(path).ok()?;
+        (metadata.is_file() && metadata.len() <= 4096).then(|| fs::read_to_string(path).ok()).flatten()
+    };
+    let git_dir = PathBuf::from(small(&root.join(".git"))?.trim().strip_prefix("gitdir:")?.trim());
+    let git_dir = root.join(git_dir);
+    let common = fs::canonicalize(git_dir.join(small(&git_dir.join("commondir"))?.trim())).ok()?;
+    if common.file_name()? != ".git" {
+        return None;
+    }
+    canonical_project_root(common.parent()?.to_str()?)
+        .ok()
+        .filter(|project| project != root && !project.starts_with(&worktrees))
+}
+
 fn read_for_turn_sync(
     app: &AppHandle,
     family: &str,
@@ -891,16 +915,30 @@ fn read_for_turn_sync(
     };
     match canonical_project_root(project_path) {
         Ok(root) if provider == "codex" => {
-            turn.add_main(read_codex(&root, Scope::Project, Some(&root)), Scope::Project, Some(&root), false);
+            let mut main = read_codex(&root, Scope::Project, Some(&root));
+            let mut confine = root.clone();
+            if main.name != "AGENTS.override.md" {
+                if let Some(project) = worktree_project_root(app, &root) {
+                    let shared = read_descriptor("codex", &project.join("AGENTS.override.md"), Scope::Project, Some(&project));
+                    if !matches!(shared.status, InstructionFileStatus::Missing | InstructionFileStatus::Empty) {
+                        main = shared;
+                        confine = project;
+                    }
+                }
+            }
+            turn.add_main(main, Scope::Project, Some(&confine), false);
         }
         Ok(root) => {
             turn.add_main(read_claude_project(&root), Scope::Project, Some(&root), true);
-            turn.add_main(
-                read_descriptor("claude", &root.join("CLAUDE.local.md"), Scope::Project, Some(&root)),
-                Scope::Project,
-                Some(&root),
-                true,
-            );
+            let mut local = read_descriptor("claude", &root.join("CLAUDE.local.md"), Scope::Project, Some(&root));
+            let mut confine = root.clone();
+            if local.status == InstructionFileStatus::Missing {
+                if let Some(project) = worktree_project_root(app, &root) {
+                    local = read_descriptor("claude", &project.join("CLAUDE.local.md"), Scope::Project, Some(&project));
+                    confine = project;
+                }
+            }
+            turn.add_main(local, Scope::Project, Some(&confine), true);
         }
         Err(error) => {
             turn.files.extend(failed_project_files(
