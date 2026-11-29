@@ -40,9 +40,23 @@ function inlineCode(text: string): string {
   return /^`|`$/.test(text) ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
 }
 
-/** A cell's content back as GFM inline Markdown, with pipes escaped. */
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Literal text as Markdown that reads back as the same text: characters that
+ * would start formatting, links, code, HTML or entities are escaped, and
+ * pipes so the cell stays one cell. An underscore inside a word can't start
+ * emphasis and stays as is, so `snake_case` copies cleanly.
+ */
+function escapeMarkdown(text: string): string {
+  return text.replace(/[\\`*_~[\]|]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, (char: string, index: number) =>
+    char === "_" && WORD_CHAR.test(text[index - 1] ?? "") && WORD_CHAR.test(text[index + 1] ?? "") ? char : `\\${char}`,
+  ).replace(/\n/g, " ");
+}
+
+/** A cell's content back as GFM inline Markdown. */
 function markdownText(node: ElementContent): string {
-  if (node.type === "text") return node.value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
+  if (node.type === "text") return escapeMarkdown(node.value);
   if (!isElement(node)) return "";
   const inner = () => node.children.map(markdownText).join("");
   switch (node.tagName) {
@@ -53,10 +67,11 @@ function markdownText(node: ElementContent): string {
     case "br": return "<br>";
     case "a": {
       const href = typeof node.properties.href === "string" ? node.properties.href : "";
-      const text = inner();
-      return href && href !== text ? `[${text}](${href})` : text;
+      // A bare URL was an autolink and reads back as one unescaped.
+      if (href && href === plainText(node)) return href.replace(/\|/g, "\\|");
+      return href ? `[${inner()}](${href.replace(/\|/g, "\\|")})` : inner();
     }
-    case "img": return `![${String(node.properties.alt ?? "")}](${String(node.properties.src ?? "")})`;
+    case "img": return `![${escapeMarkdown(String(node.properties.alt ?? ""))}](${String(node.properties.src ?? "").replace(/\|/g, "\\|")})`;
     case "input": return node.properties.checked ? "[x] " : "[ ] ";
     default: return inner();
   }
