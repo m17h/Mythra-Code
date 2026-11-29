@@ -192,6 +192,8 @@ import { restoreCursorTurnOwner } from "./lib/cursorTurnOwnership";
 import { recoverCursorAssistantSegments } from "./lib/cursorEvents";
 import { useScheduler } from "./hooks/useScheduler";
 import { useProjectChecks } from "./hooks/useProjectChecks";
+import { useAppToolsHost } from "./hooks/useAppToolsHost";
+import { APP_TOOL_APPROVAL_METHOD, respondToAppToolApproval } from "./lib/appTools/approval";
 import { useCheckCommandDiscovery } from "./hooks/useCheckCommandDiscovery";
 import { sanitizeProjectCheckCommand, sanitizeProjectCheckOverrides, type ProjectCheckResult, type ProjectCheckCommand } from "./lib/projectChecks";
 import { useReviewFeedback } from "./hooks/useReviewFeedback";
@@ -611,7 +613,7 @@ const initialOnboardingOpen = initialOnboardingVersion < ONBOARDING_VERSION && !
 const rawStoredSettings = loadStored<Partial<AppSettings>>("kiwi.settings", {});
 const storedSettings = { ...rawStoredSettings, defaultModelExplicit: rawStoredSettings.defaultModelExplicit === true, warnOnMaxReasoning: rawStoredSettings.warnOnMaxReasoning !== false, managedSubagentV2: rawStoredSettings.managedSubagentV2 === true, automaticGitInitialization: rawStoredSettings.automaticGitInitialization === true, transcription: sanitizeTranscriptionSettings(rawStoredSettings.transcription) };
 const initialChildAgents = sanitizeChildAgentSettings(storedSettings.childAgents);
-const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, projectInstructionsEnabled: storedSettings.projectInstructionsEnabled === true, projectClaudeInstructionsEnabled: storedSettings.projectClaudeInstructionsEnabled === true, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
+const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, projectInstructionsEnabled: storedSettings.projectInstructionsEnabled === true, projectClaudeInstructionsEnabled: storedSettings.projectClaudeInstructionsEnabled === true, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
 // Safe mode: a custom theme the last launch never finished drawing with
 // starts switched off. Then the theme this launch is about to draw is armed
 // before the first render, so a crash while drawing it is caught next time.
@@ -5901,6 +5903,9 @@ export default function App() {
       const childBridgePromise = activeProject || childAgentLinksRef.current[thread.id] || themeToolsEnabled ? ensureChildAgentBridge({
         provider: threadProviderSettings.provider,
         themeToolsEnabled,
+        // Same scope rules as theme tools; the bridge adds a project requirement.
+        appToolsEnabled: settingsRef.current.projectControlTools !== false
+          && !threadIsChild && !useTaskStore.getState().workflowOwners[thread.id],
         ...(activeProject ? { projectPath: executionPath } : {}),
         threadId: thread.id,
         policies: childAgentPolicies,
@@ -6779,6 +6784,20 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeThreadId, executionPathFor, projectForThread, runtimeStatus?.available]);
 
+  // Project control tools (src/lib/appTools) reuse the Run button's launch
+  // path above and the Changes panel's checks runner.
+  useAppToolsHost({
+    projectForThread,
+    executionPathFor: (rootThreadId, logicalPath) => executionPathFor(rootThreadId, logicalPath),
+    worktreeFor: (rootThreadId) => threadWorktreesRef.current[rootThreadId],
+    worktreesBusy: () => worktreeBusy,
+    runProject: runProjectCommandForThread,
+    terminal,
+    checks,
+    canRunChecks: (rootThreadId, cwd) => Boolean(runtimeStatus?.available) && !isPullRequestMutationRunning(cwd)
+      && !archivingThreadIdsRef.current.has(rootThreadId),
+  });
+
   /**
    * Compare a run's captured identity against this root's own current state,
    * never the visible thread's, using a fresh provider read rather than a
@@ -7362,6 +7381,8 @@ export default function App() {
     try {
       if (approval.method === "openkiwi/subagents/change") {
         await respondToSettingsProposal(approval, result);
+      } else if (approval.method === APP_TOOL_APPROVAL_METHOD) {
+        respondToAppToolApproval(approval, result);
       } else if (approval.method === "claude/can_use_tool") {
         await respondToClaudePermission(approval.threadId, String(approval.id), result);
       } else if (approval.method === "cursor/request_permission" || approval.method === "cursor/ask_question") {
@@ -11455,6 +11476,7 @@ export default function App() {
             managedSubagentV2: next.managedSubagentV2 === true,
             customThemeTools: current.customThemeTools,
             customThemeScreenshots: current.customThemeScreenshots,
+            projectControlTools: current.projectControlTools,
           }));
           if (repairedLayerChanged && skillPromptRepair?.message === error) {
             setError(null);

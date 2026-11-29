@@ -8,6 +8,7 @@ import { approvalChoices, approvalFacts, riskSummary, type ApprovalChoice, type 
 import { isTopModalLayer, useModalFocus } from "../hooks/useModalFocus";
 import { friendlyError } from "../lib/errors";
 import type { PendingApproval } from "../types";
+import { APP_TOOL_APPROVAL_METHOD } from "../lib/appTools/tools";
 
 export const APPROVAL_GRACE_MS = 250;
 
@@ -167,6 +168,13 @@ function ApprovalButtons({ plan, onChoose, disabled = false, riskId }: { plan: A
 export const FOCUS_APPROVAL_EVENT = "mythra:focus-approval";
 
 export function approvalSummary(approval: PendingApproval): { title: string; reason: string; command: string } {
+  if (approval.method === APP_TOOL_APPROVAL_METHOD) {
+    return {
+      title: String(approval.params.title ?? "Start this project command?"),
+      reason: String(approval.params.reason ?? "A model in this conversation wants to start a saved project command."),
+      command: String(approval.params.command ?? ""),
+    };
+  }
   if (approval.method === "openkiwi/subagents/change") {
     return {
       title: String(approval.params.title ?? "Update this project's sub-agents?"),

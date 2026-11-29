@@ -63,6 +63,7 @@ import { clearProviderStopIntent, markProviderStopIntent } from "../lib/provider
 import { sealStoppedTurn } from "../lib/stopTurnHistory";
 import { isClaudeThread, isCursorThread, modelForProvider } from "../lib/threadProvider";
 import { mythraCodeDeveloperInstructions, withMythraCodeCompletionInstructions } from "../lib/completionPrompt";
+import { appToolsPromptState } from "../lib/appTools/tools";
 import { bindSessionToThread, revokeThemeToolsForThread, setPendingThemeDesigner, setThemeDesignerForThread, themeDesignerPurpose, type ThemeDesignerPurpose } from "../lib/customThemes/store";
 import { RUN_COMMAND_TOOL } from "../lib/projectRun";
 import { CHECK_COMMAND_TOOL } from "../lib/projectChecks";
@@ -263,6 +264,7 @@ function withLiveDeliveryReadiness(captured: TurnRunnerContext, live: TurnRunner
       managedSubagentV2: live.effectiveSettings.managedSubagentV2 === true,
       automaticGitInitialization: live.effectiveSettings.automaticGitInitialization === true,
       customThemeTools: live.effectiveSettings.customThemeTools !== false,
+      projectControlTools: live.effectiveSettings.projectControlTools !== false,
     },
     // A queued turn is not admitted yet. Current ownership decides whether
     // an existing V2 crew still needs its review tools after the default flips.
@@ -1467,6 +1469,13 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
           && !nativeDelegation
           && !(activeThread && childThread)
           && !(activeThread && useTaskStore.getState().workflowOwners[activeThread.id]),
+        // Project control tools: interactive local root project turns only.
+        // Must match the attach in App.tsx, or navigation rotates the bridge.
+        appToolsEnabled: effectiveSettings.projectControlTools !== false
+          && !ctx.scheduledDelivery
+          && !ctx.remoteDelivery
+          && !(activeThread && childThread)
+          && !(activeThread && useTaskStore.getState().workflowOwners[activeThread.id]),
         // Thread selection may attach a bridge, but only sending a prompt is
         // allowed to consume a staged thread-local crew edit.
         promoteStagedEdits: true,
@@ -1490,6 +1499,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       const runButton = {
         toolAvailable: Boolean(childBridge?.launch.toolNames.includes(RUN_COMMAND_TOOL)),
         commitMessageToolAvailable: Boolean(childBridge?.launch.toolNames.includes("set_commit_message")),
+        appTools: appToolsPromptState(childBridge?.launch.toolNames),
         run: activeProject?.overrides?.run ?? null,
       };
       const checkButton = {

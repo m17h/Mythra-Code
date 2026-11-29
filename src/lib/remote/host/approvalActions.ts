@@ -5,6 +5,7 @@ import { respondToCursorPermission } from "../../cursor";
 import { friendlyError } from "../../errors";
 import { useTaskStore } from "../../taskStore";
 import { HostReadError } from "./scope";
+import { APP_TOOL_APPROVAL_METHOD, respondToAppToolApproval } from "../../appTools/approval";
 
 export function isQuestion(approval: PendingApproval): boolean {
   return approval.method === "item/tool/requestUserInput" || approval.method === "cursor/ask_question"
@@ -59,6 +60,7 @@ export async function respondToHostApproval(approval: PendingApproval, result: J
 }): Promise<void> {
   try {
     if (approval.method === "openkiwi/subagents/change") await sources.respondToSettingsProposal(approval, result);
+    else if (approval.method === APP_TOOL_APPROVAL_METHOD) respondToAppToolApproval(approval, result);
     else if (approval.method === "claude/can_use_tool") await respondToClaudePermission(approval.threadId, String(approval.id), result);
     else if (approval.method === "cursor/request_permission" || approval.method === "cursor/ask_question") await respondToCursorPermission(approval.threadId, approval.id, result);
     else await respond(approval.id, result, approval.method === "item/tool/requestUserInput" ? {

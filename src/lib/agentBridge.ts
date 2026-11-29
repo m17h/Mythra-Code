@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ChildAgentPolicy } from "./childAgents";
 import { childAgentSessionOptions } from "./childAgents";
 import type { PermissionMode, Provider, SubagentModelGuidance } from "../types";
+import type { AppTool } from "./appTools/tools";
 
 /**
  * Front-end half of the cross-provider sub-agent bridge. The backend owns the
@@ -13,7 +14,7 @@ import type { PermissionMode, Provider, SubagentModelGuidance } from "../types";
 /** App-appearance tools; see src/lib/customThemes/toolHandlers.ts. */
 export type ThemeBridgeTool = "get_theme_design_kit" | "list_custom_themes" | "get_custom_theme" | "create_custom_theme" | "update_custom_theme" | "undo_custom_theme" | "apply_custom_theme" | "capture_app_screenshot";
 
-export type ChildAgentTool = "spawn_mythra_agent" | "agent_status" | "collect_agent" | "cancel_agent" | "send_agent_message" | "accept_agent" | "message_parent" | "read_parent_messages" | "propose_agent_settings" | "set_project_run_command" | "set_project_check_command" | "read_project_terminal" | "get_commit_message_context" | "set_commit_message" | "language_tools_status" | "install_language_tool" | "language_tool_query" | ThemeBridgeTool;
+export type ChildAgentTool = "spawn_mythra_agent" | "agent_status" | "collect_agent" | "cancel_agent" | "send_agent_message" | "accept_agent" | "message_parent" | "read_parent_messages" | "propose_agent_settings" | "set_project_run_command" | "set_project_check_command" | "read_project_terminal" | "get_commit_message_context" | "set_commit_message" | "language_tools_status" | "install_language_tool" | "language_tool_query" | ThemeBridgeTool | AppTool;
 
 export interface ProjectBridgeContext {
   projectPath?: string;
@@ -30,6 +31,13 @@ export interface ProjectBridgeContext {
    * backend refuses it for child threads.
    */
   themeTools?: boolean;
+  /**
+   * Project control tools (Run, Checks, worktree, Git status) for a root
+   * project conversation: the user's "Let models run your project and
+   * checks" switch. The backend refuses it for child threads and native
+   * delegation, and grants nothing without a project.
+   */
+  appTools?: boolean;
 }
 
 /** How a provider runtime should register the bridge as an MCP server. */

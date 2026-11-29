@@ -1,6 +1,8 @@
 import { runButtonInstructions } from "./projectRun";
 import { checkButtonInstructions } from "./projectChecks";
 import type { ProjectCheckCommand, ProjectRunCommand } from "../types";
+import { appToolsInstructions } from "./appTools/prompt";
+import type { AppToolsPromptState } from "./appTools/tools";
 
 /**
  * The one `@` rule that still applies when no skill envelope is present. The
@@ -90,6 +92,8 @@ export interface RunButtonPromptContext {
   toolAvailable: boolean;
   run: ProjectRunCommand | null | undefined;
   commitMessageToolAvailable?: boolean;
+  /** Project control tools registered on this turn's bridge (src/lib/appTools). */
+  appTools?: AppToolsPromptState;
 }
 
 /** The proactive part only; get_commit_message_context and set_commit_message describe the rest. */
@@ -151,6 +155,8 @@ export function mythraCodeDeveloperInstructions(delegationEnabled = false, setti
     if (parentResume) sections.push(MYTHRA_CODE_PARENT_RESUME_INSTRUCTIONS);
   } else if (settingsProposalsEnabled) sections.push(MYTHRA_CODE_SUBAGENT_SETTINGS_INSTRUCTIONS);
   if (runButton?.toolAvailable) sections.push(runButtonInstructions(runButton.run));
+  const appTools = appToolsInstructions(runButton?.appTools);
+  if (appTools) sections.push(appTools);
   if (runButton?.commitMessageToolAvailable) sections.push(MYTHRA_CODE_COMMIT_MESSAGE_INSTRUCTIONS);
   if (checkButton?.toolAvailable) sections.push(checkButtonInstructions(checkButton.check));
   sections.push(...themeInstructionSections(themes, nativeDelegation));

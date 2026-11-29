@@ -311,6 +311,14 @@ export interface ChildAgentBridgeInput {
    * to undo). Ignored for child threads. Omitted means false.
    */
   themeToolsEnabled?: boolean;
+  /**
+   * Offer the project control tools (Run, Checks, worktree, Git status) to a
+   * root project conversation. Callers pass
+   * `settings.projectControlTools !== false` for interactive local root turns
+   * and false elsewhere. Ignored without a project, for child threads and
+   * with native delegation. Omitted means false.
+   */
+  appToolsEnabled?: boolean;
 }
 
 export interface ChildAgentBridgeResult {
@@ -352,6 +360,10 @@ async function ensureChildAgentBridgeOnce(
   const childConversations = Boolean(input.threadId && input.links[input.threadId]?.signoff === "required");
   // App-appearance scope: never for children, independent of project/crew.
   const themeTools = input.themeToolsEnabled === true && !childThread;
+  // Project control scope: root project conversations only. Native workers
+  // inherit the root registration, so it is never offered alongside them.
+  const appTools = input.appToolsEnabled === true && !childThread && Boolean(input.projectPath)
+    && !(!managedChild && input.settings.subagentEngine === "native");
   const projectContext: ProjectBridgeContext = {
     ...(input.projectPath ? { projectPath: input.projectPath } : {}),
     permission: input.permission,
@@ -364,6 +376,7 @@ async function ensureChildAgentBridgeOnce(
     ...(!managedChild && input.settings.subagentEngine === "native" ? { nativeDelegation: true } : {}),
     // Part of the context identity, so toggling the switch rotates the bridge.
     ...(themeTools ? { themeTools: true } : {}),
+    ...(appTools ? { appTools: true } : {}),
   };
   // Only a real prompt re-reads the saved notes. The roster stays frozen;
   // just the advice shown for it follows the user's current preferences.
@@ -427,7 +440,8 @@ async function ensureChildAgentBridgeOnce(
     const launch = launches.get(sessionId);
     // A descriptor whose theme tools disagree with the current switch is
     // never reused; the context identity above normally catches this first.
-    if (launch && launch.toolNames.includes("create_custom_theme") !== themeTools) {
+    if (launch && (launch.toolNames.includes("create_custom_theme") !== themeTools
+      || launch.toolNames.includes("read_project_run") !== appTools)) {
       launches.delete(sessionId);
       launchContexts.delete(sessionId);
       return undefined;

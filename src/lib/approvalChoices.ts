@@ -1,5 +1,6 @@
 import type { JsonObject } from "./codex";
 import type { PendingApproval } from "../types";
+import { APP_TOOL_APPROVAL_METHOD } from "./appTools/tools";
 
 /**
  * Approval answers, built only from what each provider's request offers and
@@ -473,6 +474,12 @@ export function approvalChoices(approval: PendingApproval): ApprovalPlan {
     return { choices: [
       { id: "decline", kind: "deny", label: "Keep current settings", response: { decision: "decline" } },
       { id: "accept", kind: "once", label: "Apply to project", response: { decision: "accept" } },
+    ] };
+  }
+  if (method === APP_TOOL_APPROVAL_METHOD) {
+    return { choices: [
+      { id: "decline", kind: "deny", label: "Don't start", response: { decision: "decline" } },
+      { id: "accept", kind: "once", label: "Start", response: { decision: "accept" } },
     ] };
   }
   if (method === "item/commandExecution/requestApproval") return codexChoices(approval, false, false);

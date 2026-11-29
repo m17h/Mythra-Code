@@ -66,9 +66,9 @@ export function CustomThemesSettings({
   /** The theme chosen in Settings (the draft). */
   selectedTheme: ThemeId;
   onSelectTheme: (theme: ThemeId) => void;
-  settings: Pick<AppSettings, "themeMotion" | "themePauseInBackground" | "customThemeTools" | "customThemeScreenshots">;
+  settings: Pick<AppSettings, "themeMotion" | "themePauseInBackground" | "customThemeTools" | "customThemeScreenshots" | "projectControlTools">;
   onSettingsChange: (patch: Partial<Pick<AppSettings, "themeMotion" | "themePauseInBackground">>) => void;
-  onAccessChange: (key: "customThemeTools" | "customThemeScreenshots", enabled: boolean) => void;
+  onAccessChange: (key: "customThemeTools" | "customThemeScreenshots" | "projectControlTools", enabled: boolean) => void;
   /** Settings is open on Appearance: previews may animate. */
   active: boolean;
   designer: ThemeDesignerOptions;
@@ -259,6 +259,23 @@ export function CustomThemesSettings({
               checked={settings.customThemeTools !== false}
               labelledBy="ct-tools-label"
               onChange={(next) => onAccessChange("customThemeTools", next)}
+            />
+          </div>
+        </div>
+        <div className="set-row" data-settings-row="appearance-project-tools">
+          <div className="set-copy">
+            <strong id="ct-project-tools-label">Let models run your project and checks</strong>
+            <small>In project conversations, models can start and stop the Run button, run Checks, and read worktree and Git status. In Ask to act you approve each start.</small>
+          </div>
+          <div className="set-control">
+            <SettingInfo label="About project controls">
+              <p>Models use the Run and Checks commands saved for the project, in the thread's own folder or worktree. Full access starts them without asking. Read only conversations can only read status and output.</p>
+              <p>Project controls are unavailable to sub-agents, workflows, scheduled prompts, conversations driven from another device and conversations with provider-native sub-agents enabled.</p>
+            </SettingInfo>
+            <Switch
+              checked={settings.projectControlTools !== false}
+              labelledBy="ct-project-tools-label"
+              onChange={(next) => onAccessChange("projectControlTools", next)}
             />
           </div>
         </div>

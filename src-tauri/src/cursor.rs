@@ -23,7 +23,8 @@ use tokio::{
 };
 
 use crate::agents::{
-    child_agent_bridge_launch_registered, child_agent_bridge_theme_permission_allowed,
+    child_agent_bridge_app_permission_allowed, child_agent_bridge_launch_registered,
+    child_agent_bridge_theme_permission_allowed,
     ChildAgentState,
 };
 use crate::process_launch::background_command;
@@ -1477,10 +1478,11 @@ fn allow_once_permission_result(params: &Value) -> Option<Value> {
 async fn theme_tool_permission_result(process: &CursorProcess, params: &Value) -> Option<Value> {
     let bridge = process.theme_bridge.lock().await.clone();
     let (app, args) = bridge?;
-    child_agent_bridge_theme_permission_allowed(&app.state::<ChildAgentState>(), &args, params)
-        .await
-        .then(|| allow_once_permission_result(params))
-        .flatten()
+    let state = app.state::<ChildAgentState>();
+    // Project control tools are gated by the app's own approval card instead.
+    let allowed = child_agent_bridge_theme_permission_allowed(&state, &args, params).await
+        || child_agent_bridge_app_permission_allowed(&state, &args, params).await;
+    allowed.then(|| allow_once_permission_result(params)).flatten()
 }
 
 fn automatic_permission_result(
