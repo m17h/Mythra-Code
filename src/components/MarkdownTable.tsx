@@ -67,8 +67,9 @@ function markdownText(node: ElementContent): string {
     case "br": return "<br>";
     case "a": {
       const href = typeof node.properties.href === "string" ? node.properties.href : "";
-      // A bare URL was an autolink and reads back as one unescaped.
-      if (href && href === plainText(node)) return href.replace(/\|/g, "\\|");
+      // A true autolink (only its own address as plain text) reads back as one unescaped.
+      const only = node.children.length === 1 ? node.children[0] : undefined;
+      if (href && only?.type === "text" && only.value === href) return href.replace(/\|/g, "\\|");
       return href ? `[${inner()}](${href.replace(/\|/g, "\\|")})` : inner();
     }
     case "img": return `![${escapeMarkdown(String(node.properties.alt ?? ""))}](${String(node.properties.src ?? "").replace(/\|/g, "\\|")})`;

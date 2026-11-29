@@ -768,7 +768,7 @@ function MarkdownPre({ children, node }: { children?: ReactNode; node?: Element 
 }
 
 const MARKDOWN_COMPONENTS = { pre: MarkdownPre, a: MarkdownLink, code: MarkdownCode, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd, img: TimelineMarkdownImage };
-const REASONING_MARKDOWN_COMPONENTS = { a: MarkdownLink, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd };
+const REASONING_MARKDOWN_COMPONENTS = { a: MarkdownLink, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd, img: TimelineMarkdownImage };
 const DEFAULT_MARKDOWN_PLUGINS = [remarkGfm];
 // Model-authored soft newlines are intentional line breaks (for example, poetry).
 const ASSISTANT_MARKDOWN_PLUGINS = [remarkGfm, remarkBreaks];
@@ -1331,7 +1331,7 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure({
             <div className="reasoning-text rich-markdown">
               {inProgress
                 ? <div className="plain-stream">{detail || "Waiting for the model’s thoughts…"}</div>
-                : <Markdown remarkPlugins={[remarkGfm]} components={REASONING_MARKDOWN_COMPONENTS}>{detail || "Waiting for the model’s thoughts…"}</Markdown>}
+                : <Markdown remarkPlugins={[remarkGfm]} components={REASONING_MARKDOWN_COMPONENTS} urlTransform={markdownUrlTransform}>{detail || "Waiting for the model’s thoughts…"}</Markdown>}
             </div>
           )}
         </div>
