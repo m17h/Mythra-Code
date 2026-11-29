@@ -4097,7 +4097,15 @@ export default function App() {
     async (workspace: Project | null) => {
       await refreshLocalSkills();
       if (!runtimeStatus?.available) return;
-      const tasks: Array<Promise<unknown>> = [rpc<{ data: Array<{ name: string; tools?: Record<string, unknown>; authStatus?: string }> }>("mcpServerStatus/list", { detail: "full" }).then((result) => setMcpServers((result.data ?? []).map((server) => ({ name: server.name, status: server.authStatus || "ready", tools: Object.keys(server.tools ?? {}).length }))))];
+      const tasks: Array<Promise<unknown>> = [rpc<{ data: Array<{ name: string; tools?: Record<string, unknown>; authStatus?: string }> }>("mcpServerStatus/list", { detail: "full" }).then(async (result) => {
+        const servers = result.data ?? [];
+        // Servers that sign in through Codex stay Codex only: Claude and
+        // Cursor can't reuse that sign-in. Noted before the list updates so
+        // Settings reads the new sharing state.
+        const codexSignIn = servers.filter((server) => ["oAuth", "notLoggedIn", "needsAuth"].includes(server.authStatus ?? "")).map((server) => server.name);
+        await invoke("mcp_note_codex_sign_in", { names: codexSignIn }).catch(() => undefined);
+        setMcpServers(servers.map((server) => ({ name: server.name, status: server.authStatus || "ready", tools: Object.keys(server.tools ?? {}).length })));
+      })];
       if (workspace) tasks.push(rpc("skills/list", { cwds: [workspace.path], forceReload: true }));
       await Promise.allSettled(tasks);
     },

@@ -1,61 +1,55 @@
 # Instructions, project files and instruction records
 
-**Settings → Instructions** holds what every agent is told before your message.
-This page covers the rules behind it.
+Your `CLAUDE.md` and `AGENTS.md` files are what every agent is told before your
+message. Mythra Code keeps no instruction text of its own; this page covers
+which files each provider gets and how to edit them.
 
-## Your instructions
+## Which files each turn gets
 
-The editor has **Every provider**, **OpenAI** and **Claude** tabs. A dot marks a
-tab that has text. Every-provider text goes first; a provider tab adds to it in
-that provider's threads. A profile menu switches between saved sets, and
-**What the agent receives** previews the combined text.
+Every turn reads the files fresh from disk, from the thread's project folder or
+its isolated worktree. Chats outside a project get only the global file.
 
-Your instructions start empty, but a request is never instruction-free. Mythra
-Code adds its own guidance for tools, delegation, finishing work and project
-commands, and provider policies and runtime tool instructions still apply.
-Learned preferences live in **Settings → Memory**.
+| Provider | Global file | Project files |
+| --- | --- | --- |
+| Claude | `~/.claude/CLAUDE.md` | `CLAUDE.md` (or `.claude/CLAUDE.md`), then `CLAUDE.local.md` |
+| OpenAI, OpenRouter, LM Studio | `~/.codex/AGENTS.md` | `AGENTS.md` |
+| Cursor | `~/.codex/AGENTS.md` | Cursor reads them itself |
 
-## Project files
+- `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are honored for the global files.
+- A non-empty `AGENTS.override.md` takes the place of `AGENTS.md`.
+- `@path` imports in CLAUDE.md files are followed: inside your home folder for
+  the global file, inside the project for project files.
+- Each file can be up to 128 KB, and a turn's files together up to 256 KB. A
+  file that can't be read stops the turn with a message saying which one.
+- Nested folders and parent folders are not searched.
 
-**Read AGENTS.md from projects** and **Read CLAUDE.md from projects** are
-separate switches, both off by default. When on:
+A request is never instruction-free. Mythra Code adds its own guidance for
+tools, delegation, finishing work and project commands, and provider policies
+and runtime tool instructions still apply. Learned preferences live in
+**Settings → Memory**.
 
-- Files are read fresh for each future turn, for every provider, from the
-  thread's project folder or its isolated worktree.
-- A non-empty `AGENTS.override.md` takes precedence over `AGENTS.md`.
-- `CLAUDE.md` falls back to `.claude/CLAUDE.md`.
-- The combined limit is 32 KB.
-- Nested folders, parent folders and file imports are not read.
+## Editing the files
 
-## Global instruction files
+**Settings → Instructions** edits the global files, with **Claude** and
+**Codex** tabs. These are the same files Claude Code and Codex CLI use, so
+edits apply in both places. A missing file can be created there. Edit a
+project's files from the top bar's **…** menu → **Project instructions**.
+**What the agent receives** shows the layers a turn gets.
 
-Mythra Code finds your global Codex CLI and Claude Code instruction files and
-shows them as presets in the matching provider tab. `CODEX_HOME` and
-`CLAUDE_CONFIG_DIR` are honored.
-
-- Preview a file before you use it. It can contain personal details or
-  credentials, so **Use for Codex CLI** / **Use for Claude Code** asks you to
-  confirm.
-- Using a preset replaces only that provider's layer once you save Settings.
-  Other layers stay as they are.
-- **Save copy** keeps a local snapshot.
-- Finding files and **Refresh** never turn a file on or overwrite your active
-  instructions or saved copies.
-- A preset you already used, and saved copies, are snapshots. Use the preset
-  again to pick up changes made to the file.
-
-### Editing the original file
-
-**Edit original file** opens an editor beside the preset that saves straight
-back to that file and shows saving, saved and error states.
-
-- These edits are separate from Settings Save and Cancel. Cancel does not undo
-  them.
+- Edits save straight to the file and are separate from Settings Save and
+  Cancel. Cancel does not undo them.
 - If the file changes on disk, or its path is unsafe to write, saving stops and
   your draft is kept.
 - Avoid editing the same file in another program at the same time. Outside
   writes can't be locked out on every platform.
 - Closing the window normally saves pending edits.
+
+## Instructions from earlier versions
+
+Earlier versions kept app, provider, profile and project prompts inside the
+app. They are no longer sent. Settings → Instructions (and, for project
+prompts, the project's instructions) shows them so you can add them to
+`CLAUDE.md` or `AGENTS.md`, copy them, or delete them.
 
 ## Instruction records
 
