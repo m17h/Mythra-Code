@@ -18,10 +18,11 @@
 //! Connection hints. `<link rel=preconnect>` (and dns-prefetch, prefetch,
 //! preload, prerender, modulepreload) can open a connection to a host
 //! without the fetch that CSP checks, which would reveal the person's
-//! address when a thread opens. Every `<link>` tag in a view's markup is
-//! renamed to an inert element, by tag name alone, so no attribute parsing
-//! can disagree with the browser's (a view has no other use for `<link>`:
-//! external stylesheets and icons cannot load). Links a view's script adds
+//! address when a thread opens. Every `<link>` tag in a view's markup gets
+//! `rel=mythra-inert` as its first attribute; the HTML tokenizer keeps the
+//! first of duplicate attributes, so the author's own `rel` is dropped and
+//! the element stays a void, inert `<link>` (a view has no other use for
+//! one: external stylesheets and icons cannot load). Links a view's script adds
 //! later are handled by the bootstrap, which refuses hint values for `rel`
 //! and removes hint links it sees added. That part is best effort against a
 //! hostile script: an engine may act on a link as it is inserted, before
@@ -289,22 +290,145 @@ fn document_id(html: &str) -> String {
     id
 }
 
-/// The view's markup with every `<link` start tag renamed to an inert
-/// `<mythra-inert-link`. Matches exactly what the HTML tokenizer reads as
-/// that tag name: `<`, `link` in any ASCII case, then whitespace, `/`, `>`
-/// or the end. Text that only looks like a tag (in a script or comment) is
-/// renamed too, which is harmless.
-fn without_link_tags(html: &str) -> String {
+/// Inserted right after `<link` (see the module notes). It holds no quotes
+/// or angle brackets, so where it lands in text the scanner did not rule out
+/// it changes only that text.
+const INERT_REL: &str = " rel=mythra-inert ";
+
+fn is_html_space(byte: u8) -> bool {
+    // CR counts: the parser turns it into LF before tokenizing.
+    matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
+}
+
+/// The name of the tag whose name starts at `start` (just past `<` or `</`)
+/// and where the tag ends, following the HTML tokenizer's attribute states:
+/// a quote opens a value only right after `=`, and a `>` inside it does not
+/// end the tag.
+fn scan_tag(bytes: &[u8], start: usize) -> (&[u8], usize) {
+    enum State { BeforeName, Name, AfterName, BeforeValue, Quoted(u8), Unquoted }
+    let mut at = start;
+    while at < bytes.len() && !is_html_space(bytes[at]) && bytes[at] != b'/' && bytes[at] != b'>' {
+        at += 1;
+    }
+    let name = &bytes[start..at];
+    let mut state = State::BeforeName;
+    while let Some(&byte) = bytes.get(at) {
+        at += 1;
+        state = match state {
+            _ if byte == b'>' && !matches!(state, State::Quoted(_)) => return (name, at),
+            State::BeforeName if is_html_space(byte) || byte == b'/' => State::BeforeName,
+            State::BeforeName => State::Name,
+            State::Name if is_html_space(byte) => State::AfterName,
+            State::Name if byte == b'/' => State::BeforeName,
+            State::Name | State::AfterName if byte == b'=' => State::BeforeValue,
+            State::Name => State::Name,
+            State::AfterName if is_html_space(byte) => State::AfterName,
+            State::AfterName if byte == b'/' => State::BeforeName,
+            State::AfterName => State::Name,
+            State::BeforeValue if is_html_space(byte) => State::BeforeValue,
+            State::BeforeValue if byte == b'"' || byte == b'\'' => State::Quoted(byte),
+            State::BeforeValue => State::Unquoted,
+            // After a closing quote, anything starts the next attribute.
+            State::Quoted(quote) if byte == quote => State::BeforeName,
+            State::Quoted(quote) => State::Quoted(quote),
+            State::Unquoted if is_html_space(byte) => State::BeforeName,
+            State::Unquoted => State::Unquoted,
+        };
+    }
+    (name, bytes.len())
+}
+
+fn find(bytes: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
+    bytes.get(from..)?.windows(needle.len()).position(|window| window == needle).map(|at| from + at)
+}
+
+/// Where a comment whose text starts at `from` (just past `<!--`) ends.
+fn comment_end(bytes: &[u8], from: usize) -> usize {
+    let rest = &bytes[from.min(bytes.len())..];
+    if rest.starts_with(b">") {
+        return from + 1;
+    }
+    if rest.starts_with(b"->") {
+        return from + 2;
+    }
+    let close = find(bytes, from, b"-->").map(|at| at + 3);
+    let bang = find(bytes, from, b"--!>").map(|at| at + 4);
+    close.into_iter().chain(bang).min().unwrap_or(bytes.len())
+}
+
+/// Where the raw text of `name` (script, style, textarea…) that starts at
+/// `from` ends: at its `</name` end tag, which the main scan then reads.
+fn raw_text_end(bytes: &[u8], from: usize, name: &[u8]) -> usize {
+    let mut at = from;
+    while let Some(open) = find(bytes, at, b"</") {
+        let end = open + 2 + name.len();
+        let named = bytes.get(open + 2..end).is_some_and(|candidate| candidate.eq_ignore_ascii_case(name));
+        if named && bytes.get(end).is_none_or(|&byte| is_html_space(byte) || byte == b'/' || byte == b'>') {
+            return open;
+        }
+        at = open + 2;
+    }
+    bytes.len()
+}
+
+/// The view's markup with [`INERT_REL`] after the name of every `<link` start
+/// tag. A small subset of the HTML tokenizer: it reads tags and their
+/// attributes, comments, bogus comments and doctypes, and leaves alone
+/// `<link` that is only text in a comment, an attribute value, or a script,
+/// style, textarea, title or other raw-text element. Every place it skips
+/// must be one the browser also treats as text, or a real `<link>` could slip
+/// through, so after `<svg>`, `<math>`, `<select>` or `<frameset>` (where
+/// those elements parse differently) it stops skipping and marks every
+/// `<link` that follows, as text or not.
+fn inert_links(html: &str) -> String {
     let bytes = html.as_bytes();
-    let mut out = String::with_capacity(html.len());
+    let mut out = String::with_capacity(html.len() + 64);
     let mut copied = 0;
-    for (at, _) in html.match_indices('<') {
-        let named = bytes.get(at + 1..at + 5).is_some_and(|name| name.eq_ignore_ascii_case(b"link"));
-        let ended = matches!(bytes.get(at + 5), None | Some(b'\t' | b'\n' | b'\x0c' | b'\r' | b' ' | b'/' | b'>'));
-        if named && ended {
-            out.push_str(&html[copied..=at]);
-            out.push_str("mythra-inert-");
-            copied = at + 1;
+    let mut at = 0;
+    let mut exact = true;
+    let mark = |out: &mut String, copied: &mut usize, lt: usize| {
+        out.push_str(&html[*copied..lt + 5]);
+        out.push_str(INERT_REL);
+        *copied = lt + 5;
+    };
+    while let Some(lt) = find(bytes, at, b"<") {
+        let next = bytes.get(lt + 1).copied();
+        at = lt + 1;
+        if !exact {
+            let named = bytes.get(lt + 1..lt + 5).is_some_and(|name| name.eq_ignore_ascii_case(b"link"));
+            if named && bytes.get(lt + 5).is_none_or(|&byte| is_html_space(byte) || byte == b'/' || byte == b'>') {
+                mark(&mut out, &mut copied, lt);
+            }
+            continue;
+        }
+        match next {
+            Some(b'!') if bytes[lt..].starts_with(b"<!--") => at = comment_end(bytes, lt + 4),
+            // Doctypes, `<![CDATA[` outside SVG and other bogus comments end at the first `>`.
+            Some(b'!' | b'?') => at = find(bytes, lt, b">").map_or(bytes.len(), |end| end + 1),
+            Some(b'/') => match bytes.get(lt + 2) {
+                Some(byte) if byte.is_ascii_alphabetic() => at = scan_tag(bytes, lt + 2).1,
+                Some(b'>') => at = lt + 3,
+                Some(_) => at = find(bytes, lt, b">").map_or(bytes.len(), |end| end + 1),
+                None => at = bytes.len(),
+            },
+            Some(byte) if byte.is_ascii_alphabetic() => {
+                let (name, end) = scan_tag(bytes, lt + 1);
+                let name = name.to_ascii_lowercase();
+                if name == b"link" {
+                    mark(&mut out, &mut copied, lt);
+                }
+                at = end;
+                match name.as_slice() {
+                    b"svg" | b"math" | b"select" | b"frameset" => exact = false,
+                    // Raw text and RCDATA; scripting is on, so noscript too.
+                    b"script" | b"style" | b"textarea" | b"title" | b"xmp" | b"noscript" | b"iframe" | b"noembed" | b"noframes" => {
+                        at = raw_text_end(bytes, end, &name);
+                    }
+                    b"plaintext" => at = bytes.len(),
+                    _ => {}
+                }
+            }
+            _ => {}
         }
     }
     out.push_str(&html[copied..]);
@@ -316,7 +440,7 @@ fn without_link_tags(html: &str) -> String {
 /// mode). Fragments are fine; the parser puts the bootstrap in an implied
 /// head and the fragment in an implied body.
 fn compose(html: &str) -> String {
-    let html = without_link_tags(html);
+    let html = inert_links(html);
     let leading = html.len() - html.trim_start().len();
     let rest = &html[leading..];
     let has_doctype = rest.get(..9).is_some_and(|start| start.eq_ignore_ascii_case("<!doctype"));
