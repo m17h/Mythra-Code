@@ -291,7 +291,7 @@ export function useScheduler(deps: SchedulerDeps): void {
           assertCurrent();
           if (reuseThread && scheduled.lastThreadId) assertIdle(scheduled.lastThreadId, true);
         },
-        providerKeepsInstructionSnapshots(run.provider),
+        run.provider,
       );
       assertCurrent();
       const providerPrompt = resolved.prompt;
@@ -315,7 +315,7 @@ export function useScheduler(deps: SchedulerDeps): void {
         if (priorExecutionPath !== executionPath) {
           projectSystemPrompt = await appendProjectInstructionContext(
             systemPrompt, scheduled.projectId === null ? null : executionPath, run, assertCurrent,
-            providerKeepsInstructionSnapshots(run.provider),
+            run.provider,
           );
           assertCurrent();
         }

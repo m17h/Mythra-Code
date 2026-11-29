@@ -345,14 +345,14 @@ export function PromptsSettings({
     {active && <section className="set-group">
       <div className="set-group-head"><h4>Project files</h4>
         <InfoPopover label="How project instruction files are read" triggerClassName="prompts-info" trigger={<Info size={14} aria-hidden="true" />}>
-          <p className="prompts-info-text">Both are off by default. Files are read fresh from the project root (or the thread&rsquo;s isolated worktree) for every provider. A non-empty AGENTS.override.md takes precedence over AGENTS.md. CLAUDE.md falls back to .claude/CLAUDE.md. The combined limit is 32&nbsp;KB. Nested folders and file imports are not read.</p>
+          <p className="prompts-info-text">Both are off by default. Files are read fresh from the project root (or the thread&rsquo;s isolated worktree) for every provider except Cursor, which reads AGENTS.md, CLAUDE.md, CLAUDE.local.md and .cursor/rules itself, from the project and its parent folders, whether these are on or off. A non-empty AGENTS.override.md takes precedence over AGENTS.md. CLAUDE.md falls back to .claude/CLAUDE.md. The combined limit is 32&nbsp;KB. Nested folders and file imports are not read.</p>
         </InfoPopover>
       </div>
       <div className="set-card">
         <div className="set-row">
           <div className="set-copy">
             <strong>Read AGENTS.md from projects</strong>
-            <small>Adds each project&rsquo;s AGENTS.md to every provider&rsquo;s instructions. Applies to future turns.</small>
+            <small>Adds each project&rsquo;s AGENTS.md to every provider&rsquo;s instructions except Cursor, which reads it itself. Applies to future turns.</small>
           </div>
           <div className="set-control">
             <Switch checked={settings.projectInstructionsEnabled} label="Read AGENTS.md from projects" onChange={() => onSettings((current) => ({ ...current, projectInstructionsEnabled: !current.projectInstructionsEnabled }))} />

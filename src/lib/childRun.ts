@@ -248,7 +248,7 @@ export async function startChildAgentTurn(
   assertCanStart();
   const projectSystemPrompt = await appendProjectInstructionContext(
     learnedSystemPrompt, context.projectId ? context.executionPath : null, context, assertCanStart,
-    providerKeepsInstructionSnapshots(target.provider),
+    target.provider,
   );
   assertCanStart();
   const run = { ...childSettings, systemPrompt: projectSystemPrompt };
@@ -608,7 +608,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
   assertCanStart();
   const projectSystemPrompt = await appendProjectInstructionContext(
     learned, context.projectId ? context.executionPath : null, run, assertCanStart,
-    providerKeepsInstructionSnapshots(provider),
+    provider,
   );
   assertCanStart();
   const bridge = await ensureChildAgentBridge({
