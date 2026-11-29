@@ -105,9 +105,17 @@ export const CHILD_PARENT_MESSAGING_INSTRUCTIONS = [
   "You cannot start sub-agents of your own.",
 ].join(" ");
 
+/**
+ * Appended instead for a child without parent messaging (V1, one-shot): its
+ * final message is the parent's only result and nobody reads its turn live.
+ */
+export const CHILD_ONE_SHOT_INSTRUCTIONS =
+  "You are a sub-agent started by another agent through Mythra Code. Your final message is returned to that agent, not shown to the user; make it a complete, self-contained report.";
+
+/** Exactly one child framing: the V2 mailbox rules when message_parent is available, otherwise the one-shot line. */
 function withChildMessaging(systemPrompt: string, enabled: boolean): string {
-  if (!enabled) return systemPrompt;
-  return systemPrompt.trim() ? `${systemPrompt}\n\n${CHILD_PARENT_MESSAGING_INSTRUCTIONS}` : CHILD_PARENT_MESSAGING_INSTRUCTIONS;
+  const framing = enabled ? CHILD_PARENT_MESSAGING_INSTRUCTIONS : CHILD_ONE_SHOT_INSTRUCTIONS;
+  return systemPrompt.trim() ? `${systemPrompt}\n\n${framing}` : framing;
 }
 
 /** Capability record matching what useTurnRunner computes for a child turn. */

@@ -2115,12 +2115,20 @@ fn resolve_skill_prompts_report_at(
     // and project replace/append happen before this call, generated provider
     // instructions afterwards. System references retain the system channel.
     let system_names = skill_mention_names(system_prompt);
-    let user_names = skill_mention_names(mention_source.unwrap_or(message));
     let has_system_mentions = !system_names.is_empty();
-    let has_user_mentions = !user_names.is_empty();
     // UI provenance stays out of the provider envelope: the dependency report
     // is returned beside the prompts, and the renderer stores it with the exact
     // skill references and folder as message metadata.
+    // The user message is wrapped only when it invokes an enabled skill. That
+    // includes a skill already resolved in the system envelope ("paired"): the
+    // empty user envelope still marks its @mention as resolved. System-only
+    // roots and unresolved @words leave it unwrapped; the always-on @ rule
+    // covers those, and an empty envelope would repeat in history every turn.
+    let has_user_roots = analysis
+        .report
+        .roots
+        .iter()
+        .any(|root| root.channel == "user");
     let system_contexts = dependency_contexts(&analysis, true);
     let user_contexts = dependency_contexts(&analysis, false);
     let system_prompt = if !has_system_mentions && !system_prompt.contains(SKILL_ENVELOPE_TAG) {
@@ -2128,10 +2136,7 @@ fn resolve_skill_prompts_report_at(
     } else {
         build_system_skill_prompt(system_contexts, system_prompt)
     };
-    let prompt = if !has_user_mentions
-        && analysis.report.roots.is_empty()
-        && !message.contains(SKILL_ENVELOPE_TAG)
-    {
+    let prompt = if !has_user_roots && !message.contains(SKILL_ENVELOPE_TAG) {
         message.to_string()
     } else {
         build_user_skill_prompt(user_contexts, message, true)
