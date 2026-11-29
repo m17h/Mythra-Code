@@ -74,7 +74,8 @@ async function hostFile(root: string, relative: string): Promise<string> {
 }
 
 /** One file by its exact project-relative path, even when discovery would now
- * choose another (an emptied AGENTS.override.md beside AGENTS.md). */
+ * choose another (an emptied AGENTS.override.md beside AGENTS.md). A file
+ * deleted meanwhile comes back with status "missing", so the editor offers Create. */
 export async function readRemoteInstructionFile(args: Readonly<Record<string, unknown>>, context: TurnRunnerContext): Promise<WireParityRow[]> {
   const root = projectRoot(context);
   const provider = String(args.provider) as WireInstructionFamily;

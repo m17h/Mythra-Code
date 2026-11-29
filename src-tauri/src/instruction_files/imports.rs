@@ -66,6 +66,9 @@ fn scan(bytes: &[u8], tokens: &mut Vec<ImportToken>) {
     let mut index = 0;
     while index < bytes.len() {
         match bytes[index] {
+            // A backslash-escaped backtick is literal and opens no code span.
+            // Inside a span backslashes are literal, so closing runs aren't checked.
+            b'`' if escaped(bytes, index) => index += 1,
             b'`' => {
                 let run = bytes[index..].iter().take_while(|byte| **byte == b'`').count();
                 index += run;
@@ -94,6 +97,11 @@ fn scan(bytes: &[u8], tokens: &mut Vec<ImportToken>) {
             _ => index += 1,
         }
     }
+}
+
+/// Preceded by an odd number of backslashes.
+fn escaped(bytes: &[u8], index: usize) -> bool {
+    bytes[..index].iter().rev().take_while(|byte| **byte == b'\\').count() % 2 == 1
 }
 
 fn closing_backticks(rest: &[u8], length: usize) -> Option<usize> {

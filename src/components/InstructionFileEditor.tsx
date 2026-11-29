@@ -435,10 +435,12 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
       if (fresh.path !== file.path || fresh.provider !== file.provider) throw new Error("Source unavailable");
       if (!instructionFileIsEditable(fresh)) {
         if (fresh.status !== "missing" || !callbacks.current.io.create) throw new Error("Source unavailable");
-        // Gone from disk: back to the Create offer.
+        // Gone from disk: back to the Create offer, which the owner shows once
+        // it holds this missing descriptor (its discovery may still say ready).
         rememberSupersededRevision(controller, state.base?.revision ?? null);
         state.base = null;
         state.draft = "";
+        callbacks.current.onSaved?.(fresh);
       } else {
         if (state.base?.revision !== fresh.revision) rememberSupersededRevision(controller, state.base?.revision ?? null);
         state.base = fresh;

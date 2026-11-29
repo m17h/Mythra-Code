@@ -734,6 +734,8 @@ impl TurnFiles {
         // A file already loaded for this turn (for example one imported by the
         // global file) is not sent twice.
         if self.seen.insert(identity_key(Path::new(&item.path))) {
+            let mut item = item;
+            self.charge(&mut item);
             self.push(item, scope, confine, 0, follow);
         }
     }
@@ -755,15 +757,15 @@ impl TurnFiles {
         ));
     }
 
+    /// `item` has already been charged against the turn's byte budget.
     fn push(
         &mut self,
-        mut item: InstructionFileDescriptor,
+        item: InstructionFileDescriptor,
         scope: Scope,
         confine: Option<&Path>,
         depth: usize,
         follow: bool,
     ) {
-        self.charge(&mut item);
         let tokens = match &item.content {
             Some(content) if follow && depth < MAX_IMPORT_DEPTH => imports::import_tokens(content),
             _ => Vec::new(),
@@ -804,9 +806,11 @@ impl TurnFiles {
                 }.to_owned());
             }
             child.imported_by = Some(importer.to_string_lossy().into_owned());
-            // Only a file that was read counts as included: a rejected import
-            // (a global one pointing into a project outside home, say) must
-            // not stop that file from loading in its own scope later.
+            self.charge(&mut child);
+            // Only a file that was read and fit the budget counts as included:
+            // a rejected or over-budget import (a global one pointing into a
+            // project outside home, say) must not stop that file from loading,
+            // or reporting its own error, in its own scope later.
             if child.content.is_some() {
                 self.seen.insert(key);
             }
@@ -1028,9 +1032,20 @@ fn read_editable_sync(
     if check_path(path).is_err() || !location.allowed(provider, path) {
         return Err(format!("Only a known {noun} instruction file can be reloaded. Reload the instruction files and try again."));
     }
-    let snapshot = read_snapshot(path, location.root()).map_err(|error| {
-        format!("The {noun} instruction file could not be reloaded safely. {}", error.message)
-    })?;
+    let snapshot = match read_snapshot(path, location.root()) {
+        Ok(snapshot) => snapshot,
+        // Deleted meanwhile: report it as discovery does, so the editor can
+        // offer Create instead of a failed reload.
+        Err(error) if error.status == InstructionFileStatus::Missing => {
+            if location.is_override(provider, path) {
+                *pinned = None;
+            }
+            return Ok(fail(location.describe(provider, path), error));
+        }
+        Err(error) => {
+            return Err(format!("The {noun} instruction file could not be reloaded safely. {}", error.message));
+        }
+    };
     ensure_owned(&snapshot.metadata).map_err(|error| error.message(location.scope))?;
     if location.is_override(provider, path) {
         *pinned = snapshot
