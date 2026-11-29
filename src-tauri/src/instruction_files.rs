@@ -774,11 +774,16 @@ impl TurnFiles {
             if self.imports >= MAX_IMPORTS {
                 return;
             }
-            let Some(target) = imports::resolve_import(&token, &importer, self.home.as_deref()) else {
+            let Some(target) = imports::resolve_import(&token.path, &importer, self.home.as_deref()) else {
                 continue;
             };
+            // A bare `@name` that names no file is a mention, not a failed import.
+            if token.needs_file && !fs::metadata(&target).is_ok_and(|metadata| metadata.is_file()) {
+                continue;
+            }
             // Skips cycles and files already included anywhere in this turn.
-            if !self.seen.insert(identity_key(&target)) {
+            let key = identity_key(&target);
+            if self.seen.contains(&key) {
                 continue;
             }
             self.imports += 1;
@@ -799,6 +804,12 @@ impl TurnFiles {
                 }.to_owned());
             }
             child.imported_by = Some(importer.to_string_lossy().into_owned());
+            // Only a file that was read counts as included: a rejected import
+            // (a global one pointing into a project outside home, say) must
+            // not stop that file from loading in its own scope later.
+            if child.content.is_some() {
+                self.seen.insert(key);
+            }
             self.push(child, scope, confine, depth + 1, true);
         }
     }

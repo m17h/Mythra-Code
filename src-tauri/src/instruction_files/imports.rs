@@ -2,12 +2,23 @@
 //! confinement and limits stay with the caller.
 use std::path::{Component, Path, PathBuf};
 
+/// One `@path` mention.
+pub(super) struct ImportToken {
+    pub(super) path: String,
+    /// A bare name such as `@README` or `@package.json`: an import only when it
+    /// names an existing regular file, so a handle like `@someone` is just text.
+    pub(super) needs_file: bool,
+}
+
 /// Import paths in document order. Tokens inside fenced code blocks and inline
-/// code spans are ignored, and `@` must start the line or follow whitespace so
-/// addresses such as `name@example.com` are never treated as imports.
-pub(super) fn import_tokens(content: &str) -> Vec<String> {
+/// code spans (which may continue over several lines of a paragraph) are
+/// ignored, and `@` must start a line or follow whitespace so addresses such
+/// as `name@example.com` are never treated as imports.
+pub(super) fn import_tokens(content: &str) -> Vec<ImportToken> {
     let mut tokens = Vec::new();
     let mut fence: Option<(u8, usize)> = None;
+    // The current paragraph: a code span can't cross a blank line or a fence.
+    let mut paragraph = String::new();
     for line in content.lines() {
         let trimmed = line.trim_start_matches(' ');
         if line.len() - trimmed.len() <= 3 {
@@ -18,6 +29,8 @@ pub(super) fn import_tokens(content: &str) -> Vec<String> {
                     match fence {
                         // A backtick fence's info string cannot contain backticks.
                         None if marker == b'~' || !rest.contains('`') => {
+                            scan(paragraph.as_bytes(), &mut tokens);
+                            paragraph.clear();
                             fence = Some((marker, run));
                             continue;
                         }
@@ -32,14 +45,24 @@ pub(super) fn import_tokens(content: &str) -> Vec<String> {
                 }
             }
         }
-        if fence.is_none() {
-            scan_line(line.as_bytes(), &mut tokens);
+        if fence.is_some() {
+            continue;
         }
+        if line.trim().is_empty() {
+            scan(paragraph.as_bytes(), &mut tokens);
+            paragraph.clear();
+        } else {
+            paragraph.push_str(line);
+            paragraph.push('\n');
+        }
+    }
+    if fence.is_none() {
+        scan(paragraph.as_bytes(), &mut tokens);
     }
     tokens
 }
 
-fn scan_line(bytes: &[u8], tokens: &mut Vec<String>) {
+fn scan(bytes: &[u8], tokens: &mut Vec<ImportToken>) {
     let mut index = 0;
     while index < bytes.len() {
         match bytes[index] {
@@ -89,7 +112,7 @@ fn closing_backticks(rest: &[u8], length: usize) -> Option<usize> {
     None
 }
 
-fn import_path(raw: String) -> Option<String> {
+fn import_path(raw: String) -> Option<ImportToken> {
     // Prose punctuation after a mention is not part of the path.
     let token = raw.trim_end_matches(|character| {
         matches!(character, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '"' | '\'')
@@ -102,9 +125,11 @@ fn import_path(raw: String) -> Option<String> {
         .chars()
         .next()
         .is_some_and(|first| first.is_alphanumeric() || matches!(first, '_' | '-' | '.'))
-        && !token.contains("://")
-        && (token.contains('/') || token.ends_with(".md"));
-    (explicit || plain).then(|| token.to_owned())
+        && !token.contains("://");
+    (explicit || plain).then(|| ImportToken {
+        path: token.to_owned(),
+        needs_file: !explicit && !token.contains('/') && !token.ends_with(".md"),
+    })
 }
 
 /// Absolute, lexically normalized target of an import token. Symlinks are
