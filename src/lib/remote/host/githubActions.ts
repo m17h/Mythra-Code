@@ -110,6 +110,17 @@ export class HostGitHub {
       .slice(0, MAX_THREAD_PULL_REQUESTS)
       .map((link) => ({ repository: text(link.repository, 256), number: link.number }));
   }
+  /** Links saved with this thread in another repository (an earlier remote)
+   * that were not merged or closed when last read. The viewer cannot read them
+   * through this project, so archiving trusts the host's saved state for them. */
+  private openElsewhere(threadId: string | undefined, repository: string | null): NonNullable<WireGitHubAccess["openElsewhere"]> {
+    if (!threadId) return [];
+    return threadPullRequestLinks(record(loadStored<Record<string, unknown>>(THREAD_PULL_REQUESTS_KEY, {}))[threadId])
+      .filter((link) => (!repository || link.repository.toLowerCase() !== repository.toLowerCase())
+        && link.snapshot.state !== "MERGED" && link.snapshot.state !== "CLOSED")
+      .slice(0, MAX_THREAD_PULL_REQUESTS)
+      .map((link) => ({ repository: text(link.repository, 256), number: link.number }));
+  }
   dispose(): void { this.disposed = true; this.repositories.clear(); this.heads.clear(); this.bases.clear(); }
   private rememberBase(request: HostRequest, target: Target, base: string): void {
     if (!base) return;
@@ -172,7 +183,7 @@ export class HostGitHub {
       try { authenticated = (await this.transport.invoke<GitHubAccountStatus>("github_status")).authenticated === true; } catch { /* No GitHub CLI there. */ }
       assertCurrent();
       const savedLinks = this.savedLinks(target.threadId, repository);
-      const access: WireGitHubAccess = { authenticated, repository, isolated: target.isolated, ...this.tracking(target.root), context: null, canArchive: this.canArchive(), savedLink: savedLinks[0] ?? null, savedLinks };
+      const access: WireGitHubAccess = { authenticated, repository, isolated: target.isolated, ...this.tracking(target.root), context: null, canArchive: this.canArchive(), savedLink: savedLinks[0] ?? null, savedLinks, openElsewhere: this.openElsewhere(target.threadId, repository) };
       if (!repository || !authenticated) return access;
       try { access.context = wireContext(await this.call(request, target, request.op, { repository })); } catch (reason) { throw nativeRefusal(reason); }
       assertCurrent();

@@ -101,6 +101,9 @@ export interface WireGitHubAccess {
    *  predate linked lists leave it out; its presence also says the host
    *  accepts `change` on `thread.pullRequest.set`. */
   savedLinks?: { repository: string; number: number }[];
+  /** Linked pull requests in another repository (an earlier remote) that the
+   *  host last saw open. Archiving waits for them too. Older hosts leave it out. */
+  openElsewhere?: { repository: string; number: number }[];
 }
 export interface WireCiStatus { checks: WirePullRequest["checks"]; headOid: string; mergeStateStatus: string }
 
