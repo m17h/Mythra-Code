@@ -32,6 +32,13 @@ export interface TimelineEnvironment {
   /** Wraps a work-history step's shown output. Without it, the output is shown as is. */
   ActivityDetail?: ComponentType<{ activity: Activity; children: ReactNode }>;
   Image?: ComponentType<{ path: string; name: string }>;
+  /** Reads an image file that a message's Markdown points at (absolute, `~/`
+   * or relative to `root`, the thread's folder). Without it, such images are
+   * named with their path but not shown: the file is on another computer. */
+  readImageFile?: (path: string, root: string) => Promise<Blob>;
+  /** Registers a finished ```html-render document and returns the URL its
+   * sandboxed frame loads. Without it, such blocks show their source. */
+  htmlViews?: { register: (html: string) => Promise<string> };
   openExternalUrl?: (url: string) => Promise<unknown>;
   /** False keeps a link as readable text, for addresses that mean another machine. */
   canOpenLink?: (url: string) => boolean;

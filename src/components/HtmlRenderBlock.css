@@ -1,0 +1,133 @@
+/* Live views from ```html-render blocks (HtmlRenderBlock.tsx). */
+.html-render {
+  margin: var(--s-3) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: transparent;
+}
+
+.html-render-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--field);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1;
+}
+.html-render-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.html-render-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.html-render-actions button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--t-fast, .12s) ease, background-color var(--t-fast, .12s) ease;
+}
+.html-render-actions button:hover,
+.html-render-actions button[aria-pressed="true"] { color: var(--text); background: var(--lm-press, var(--panel-2)); }
+.html-render-actions button:focus-visible { outline: 2px solid var(--accent-line, var(--accent)); outline-offset: -1px; }
+
+/* A link the view asked to open waits here, outside the frame, for a click. */
+.html-render-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 4px 3px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.html-render-dialog .html-render-link { flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+.html-render-link-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.html-render-link-url { font-family: var(--font-mono); }
+.html-render-link-url > strong { color: var(--text); font-weight: 600; }
+.html-render-link button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.html-render-link .html-render-link-open { color: var(--text); background: var(--field); }
+.html-render-link .html-render-link-dismiss { width: 24px; padding: 0; }
+.html-render-link button:hover { color: var(--text); background: var(--lm-press, var(--panel-2)); }
+.html-render-link button:focus-visible { outline: 2px solid var(--accent-line, var(--accent)); outline-offset: -1px; }
+
+.html-render-body { position: relative; }
+.html-render-frame { display: block; width: 100%; border: 0; background: transparent; }
+
+.html-render-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+}
+
+.html-render-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+/* The source is the app's normal code block, seated inside the frame. */
+.html-render-body > .code-block { margin: 0; }
+.html-render-body > .code-block pre { border: 0; border-radius: 0; max-height: 520px; }
+
+.html-render-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(1440px, calc((100vw - 32px) / var(--ui-scale, 1)));
+  height: calc((100vh - 32px) / var(--ui-scale, 1));
+  height: calc((100dvh - 32px) / var(--ui-scale, 1));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--menu-surface, var(--panel, #181a1c));
+  box-shadow: var(--lm-pop-shadow, none);
+  color: var(--text);
+  line-height: 1.4;
+}
+.html-render-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.html-render-dialog::backdrop { background: var(--scrim-media, rgba(0, 0, 0, .55)); }
+.html-render-dialog-header { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+.html-render-dialog-header > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 600; }
+.html-render-dialog-header > button { display: grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-control, 6px); background: transparent; color: var(--muted); cursor: pointer; }
+.html-render-dialog-header > button:hover { color: var(--text); background: var(--lm-press, var(--field)); }
+.html-render-dialog-frame { display: block; flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); background: transparent; }
+
+@media (forced-colors: active) {
+  .html-render, .html-render-dialog { outline: 1px solid CanvasText; }
+}
+
+@media (max-width: 600px) {
+  .html-render-dialog { width: calc((100vw - 16px) / var(--ui-scale, 1)); height: calc((100vh - 16px) / var(--ui-scale, 1)); height: calc((100dvh - 16px) / var(--ui-scale, 1)); padding: 8px; }
+}

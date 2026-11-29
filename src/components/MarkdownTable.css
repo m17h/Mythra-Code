@@ -1,0 +1,177 @@
+/* Markdown tables (MarkdownTable.tsx).
+ *
+ * The rounded border belongs to the frame, never the table, so a wide table
+ * scrolls sideways inside it instead of being clipped. The frame hugs a
+ * narrow table and stops at the reading column; columns keep the minimum
+ * widths MarkdownTable computes from their content, and long unbroken tokens
+ * (URLs, hashes, code) break inside a cell instead of widening the table. */
+.rich-markdown .md-table {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  margin: .8em 0;
+}
+
+.rich-markdown .md-table-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.rich-markdown .md-table-scroll {
+  overflow: auto;
+  /* A tall table scrolls within itself so its header stays in view. */
+  max-height: min(70vh, 640px);
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.rich-markdown .md-table-scroll:focus-visible { outline: none; box-shadow: inset var(--ring); }
+
+.rich-markdown .md-table table {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  font-variant-numeric: tabular-nums;
+}
+
+.rich-markdown .md-table th,
+.rich-markdown .md-table td {
+  padding: 7px 12px;
+  vertical-align: top;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.rich-markdown .md-table th { vertical-align: bottom; }
+.rich-markdown .md-table td[data-numeric] { white-space: nowrap; }
+
+.rich-markdown .md-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Quiet striping and a row hover, both from the theme's own tints. */
+.rich-markdown .md-table tbody tr:nth-child(even) > td { background: color-mix(in srgb, var(--lm-hover) 55%, transparent); }
+.rich-markdown .md-table tbody tr:hover > td { background: var(--lm-hover); }
+
+/* Inline code and file paths wrap or shorten within their cell. */
+.rich-markdown .md-table code:not(pre code) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.rich-markdown .md-table .inline-path { max-width: 100%; }
+.rich-markdown .md-table .inline-path > code { white-space: nowrap; }
+
+/* Shadows at the edges that have more table beyond them. */
+.rich-markdown .md-table-edge {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--t-fast) ease;
+}
+.rich-markdown .md-table-edge-start,
+.rich-markdown .md-table-edge-end { top: 0; bottom: 0; width: 22px; }
+/* The shadow is drawn twice so it reads on dark canvases too, where the
+   token alone is faint; the hairline marks exactly where the table is cut. */
+.rich-markdown .md-table-edge-start { left: 0; border-left: 1px solid var(--line-strong); background: linear-gradient(to right, var(--lm-scroll-shadow), transparent), linear-gradient(to right, var(--lm-scroll-shadow), transparent 70%); }
+.rich-markdown .md-table-edge-end { right: 0; border-right: 1px solid var(--line-strong); background: linear-gradient(to left, var(--lm-scroll-shadow), transparent), linear-gradient(to left, var(--lm-scroll-shadow), transparent 70%); }
+.rich-markdown .md-table-edge-bottom { right: 0; bottom: 0; left: 0; height: 18px; border-bottom: 1px solid var(--line-strong); background: linear-gradient(to top, var(--lm-scroll-shadow), transparent), linear-gradient(to top, var(--lm-scroll-shadow), transparent 70%); }
+.rich-markdown .md-table-frame[data-overflow-start] > .md-table-edge-start,
+.rich-markdown .md-table-frame[data-overflow-end] > .md-table-edge-end,
+.rich-markdown .md-table-frame[data-overflow-bottom] > .md-table-edge-bottom { opacity: 1; }
+
+/* Copy, Markdown and expand float over the table's corner on hover, like a
+ * code block's Copy. They never become part of selected or quoted text. */
+.rich-markdown .md-table-toolbar {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-fast) ease;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.rich-markdown .md-table[data-compact] > .md-table-toolbar {
+  top: 0;
+  right: auto;
+  /* Padding, not a gap, so the pointer stays on the table moving to it. */
+  left: 100%;
+  padding-left: 4px;
+  flex-direction: column;
+}
+.rich-markdown .md-table[data-compact] > .md-table-toolbar button { width: 22px; justify-content: center; padding: 0; }
+.rich-markdown .md-table[data-compact] .md-table-toolbar .md-table-action-label { display: none; }
+.rich-markdown .md-table:hover > .md-table-toolbar,
+.rich-markdown .md-table-toolbar:focus-within { opacity: 1; pointer-events: auto; }
+.rich-markdown .md-table-toolbar button,
+.rich-markdown .md-table-dialog-header button {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  background: var(--bubble, var(--panel-2));
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background-color var(--t-fast) ease;
+}
+.rich-markdown .md-table-toolbar button:hover,
+.rich-markdown .md-table-dialog-header button:hover { color: var(--text); border-color: var(--line-strong); background: var(--panel-3); }
+.rich-markdown .md-table-toolbar button:focus-visible,
+.rich-markdown .md-table-dialog-header button:focus-visible { outline: none; box-shadow: var(--ring); }
+.rich-markdown .md-table-toolbar .md-table-icon-button,
+.rich-markdown .md-table-dialog-header .md-table-icon-button { width: 22px; justify-content: center; padding: 0; }
+
+/* The larger view: the whole window's width for the same table. */
+.rich-markdown .md-table-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(1600px, calc((100vw - 32px) / var(--ui-scale, 1)));
+  max-width: none;
+  height: calc((100vh - 32px) / var(--ui-scale, 1));
+  height: calc((100dvh - 32px) / var(--ui-scale, 1));
+  max-height: none;
+  margin: auto;
+  padding: 14px;
+  border: 0;
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--menu-surface, var(--panel));
+  box-shadow: var(--lm-pop-shadow, none);
+  font-size: var(--fs-body, 14px);
+}
+.rich-markdown .md-table-dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+.rich-markdown .md-table-dialog::backdrop { background: var(--scrim-media, var(--scrim)); }
+.rich-markdown .md-table-dialog-header { display: flex; align-items: center; gap: 6px; flex: none; }
+.rich-markdown .md-table-dialog-header > span { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-ui); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rich-markdown .md-table-dialog-header .md-table-icon-button { width: 28px; height: 28px; border-color: transparent; background: transparent; }
+/* The frame hugs a short table and scrolls a long one within the window. */
+.rich-markdown .md-table-frame-overlay { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; }
+.rich-markdown .md-table-frame-overlay > .md-table-scroll { flex: 0 1 auto; min-height: 0; max-height: none; }
+
+@media (hover: none) {
+  .rich-markdown .md-table-toolbar { opacity: 1; pointer-events: auto; }
+}
+@media (forced-colors: active) {
+  .rich-markdown .md-table-frame { border-color: CanvasText; }
+  .rich-markdown .md-table-dialog { outline: 1px solid CanvasText; }
+}
