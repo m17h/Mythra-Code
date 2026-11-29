@@ -1147,7 +1147,8 @@ fn push_oid_for(
 fn changed_files(cwd: &Path) -> Result<(Vec<String>, usize), String> {
     let output = run_git(
         cwd,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
+        // A repository's fsmonitor setting names a program; a read must not run it.
+        &["-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=normal"],
         None,
     )?;
     if !output.status.success() {
@@ -1220,7 +1221,7 @@ pub(super) async fn github_pr_context(
             let (ahead, behind) = divergence(&local_selected, &local_remote, &base);
             let dirty = !git(
                 &local_selected,
-                &["status", "--porcelain", "--untracked-files=normal"],
+                &["-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=normal"],
             )?
             .is_empty();
             let (changed_files, changed_file_count) = changed_files(&local_selected)?;
