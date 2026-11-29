@@ -15,6 +15,20 @@
 //! loaded outside the sandboxed frame. Links leave a view only when the
 //! person confirms them in the app (HtmlRenderBlock.tsx).
 //!
+//! Connection hints. `<link rel=preconnect>` (and dns-prefetch, prefetch,
+//! preload, prerender, modulepreload) can open a connection to a host
+//! without the fetch that CSP checks, which would reveal the person's
+//! address when a thread opens. Every `<link>` tag in a view's markup is
+//! renamed to an inert element, by tag name alone, so no attribute parsing
+//! can disagree with the browser's (a view has no other use for `<link>`:
+//! external stylesheets and icons cannot load). Links a view's script adds
+//! later are handled by the bootstrap, which refuses hint values for `rel`
+//! and removes hint links it sees added. That part is best effort against a
+//! hostile script: an engine may act on a link as it is inserted, before
+//! the observer runs. Responses carry no `Link` header, and browsers do not
+//! honour `Link` from `<meta http-equiv>`; DNS prefetching is turned off by
+//! header, which a page cannot turn back on.
+//!
 //! IPC isolation. Tauri treats every registered URI scheme as a local
 //! origin, so this module must never be the only thing between a view and
 //! the app's commands. What keeps a view out:
@@ -98,6 +112,55 @@ const BOOTSTRAP: &str = r##"<meta charset="utf-8"><meta name="viewport" content=
 </style><script>
 (function () {
   "use strict";
+  // Connection hints added by script (see the module notes). Best effort.
+  var HINT = /(?:^|\s)(?:preconnect|dns-prefetch|prefetch|preload|prerender|modulepreload)(?:\s|$)/i;
+  function isHint(value) { return HINT.test(String(value)); }
+  function guardSetter(proto, name) {
+    var descriptor = proto && Object.getOwnPropertyDescriptor(proto, name);
+    if (!descriptor || !descriptor.set) return;
+    Object.defineProperty(proto, name, {
+      configurable: false,
+      enumerable: descriptor.enumerable,
+      get: descriptor.get,
+      set: function (value) { descriptor.set.call(this, isHint(value) ? "" : value); }
+    });
+  }
+  function guardMethod(name, valueIndex) {
+    var original = Element.prototype[name];
+    if (typeof original !== "function") return;
+    Object.defineProperty(Element.prototype, name, {
+      configurable: false,
+      writable: false,
+      value: function () {
+        var args = Array.prototype.slice.call(arguments);
+        if (this instanceof HTMLLinkElement && String(args[valueIndex - 1]).toLowerCase() === "rel" && isHint(args[valueIndex])) args[valueIndex] = "";
+        return original.apply(this, args);
+      }
+    });
+  }
+  function scrub(node) {
+    if (!node || node.nodeType !== 1) return;
+    var links = node.localName === "link" ? [node] : node.querySelectorAll("link");
+    for (var index = 0; index < links.length; index++) {
+      if (isHint(links[index].getAttribute("rel") || "")) links[index].remove();
+    }
+  }
+  try {
+    if (typeof HTMLLinkElement === "function") {
+      guardSetter(HTMLLinkElement.prototype, "rel");
+      guardSetter(HTMLLinkElement.prototype, "relList");
+      guardMethod("setAttribute", 1);
+      guardMethod("setAttributeNS", 2);
+    }
+    new MutationObserver(function (records) {
+      for (var index = 0; index < records.length; index++) {
+        var record = records[index];
+        if (record.type === "attributes") scrub(record.target);
+        else for (var added = 0; added < record.addedNodes.length; added++) scrub(record.addedNodes[added]);
+      }
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["rel"] });
+  } catch (error) {}
+
   var KEYS = ["bg", "surface", "fg", "muted", "accent", "line", "danger", "warning", "success", "font-sans", "font-mono"];
   var parentWindow = window.parent;
   function post(message) {
@@ -226,11 +289,34 @@ fn document_id(html: &str) -> String {
     id
 }
 
+/// The view's markup with every `<link` start tag renamed to an inert
+/// `<mythra-inert-link`. Matches exactly what the HTML tokenizer reads as
+/// that tag name: `<`, `link` in any ASCII case, then whitespace, `/`, `>`
+/// or the end. Text that only looks like a tag (in a script or comment) is
+/// renamed too, which is harmless.
+fn without_link_tags(html: &str) -> String {
+    let bytes = html.as_bytes();
+    let mut out = String::with_capacity(html.len());
+    let mut copied = 0;
+    for (at, _) in html.match_indices('<') {
+        let named = bytes.get(at + 1..at + 5).is_some_and(|name| name.eq_ignore_ascii_case(b"link"));
+        let ended = matches!(bytes.get(at + 5), None | Some(b'\t' | b'\n' | b'\x0c' | b'\r' | b' ' | b'/' | b'>'));
+        if named && ended {
+            out.push_str(&html[copied..=at]);
+            out.push_str("mythra-inert-");
+            copied = at + 1;
+        }
+    }
+    out.push_str(&html[copied..]);
+    out
+}
+
 /// The served page: the view's markup with the bootstrap placed first, after
 /// a doctype (the view's own, or one added so the page renders in standards
 /// mode). Fragments are fine; the parser puts the bootstrap in an implied
 /// head and the fragment in an implied body.
 fn compose(html: &str) -> String {
+    let html = without_link_tags(html);
     let leading = html.len() - html.trim_start().len();
     let rest = &html[leading..];
     let has_doctype = rest.get(..9).is_some_and(|start| start.eq_ignore_ascii_case("<!doctype"));

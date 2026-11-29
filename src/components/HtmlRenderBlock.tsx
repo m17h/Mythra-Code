@@ -124,7 +124,7 @@ const INITIAL_HEIGHT = 160;
 const MIN_HEIGHT = 32;
 /** Taller views scroll inside their frame. */
 const MAX_INLINE_HEIGHT = 640;
-/** A link bar ignores clicks this soon after it changes, so a view can't
+/** A link bar ignores clicks this soon after it appears, so a view can't
  * slip a link under a click that was already on its way. */
 const LINK_ARM_MS = 500;
 
@@ -201,6 +201,8 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
   // The first theme travels in the URL fragment so the view never flashes
   // another scheme; later changes are posted. Changing it never reloads.
   const frameSource = useMemo(() => url ? `${url}#${encodeURIComponent(JSON.stringify(themeRef.current))}` : null, [url, reloads]);
+  // A replaced or reloaded frame's pending link is not its own.
+  useEffect(() => setLink(null), [frameSource]);
 
   useEffect(() => {
     postToFrame(frameRef.current, { type: "theme", theme });
@@ -222,7 +224,9 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
         const target = viewLink(message.url);
         const { openExternalUrl, canOpenLink } = environmentRef.current;
         if (!target || !openExternalUrl || canOpenLink?.(target.url) === false) return;
-        setLink((current) => current?.url === target.url ? current : target);
+        // The shown destination is frozen until it is opened or dismissed,
+        // so a view can't swap it while the person is pressing Open.
+        setLink((current) => current ?? target);
       } else if (message.type === "escape" && frame === dialog) setExpanded(false);
     };
     window.addEventListener("message", onMessage);
