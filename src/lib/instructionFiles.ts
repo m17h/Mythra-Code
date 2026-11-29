@@ -44,11 +44,15 @@ export function instructionFileName(file: Pick<InstructionFileDescriptor, "path"
 /** Whether the native create accepts this file: the global CLAUDE.md or
  * AGENTS.md, or AGENTS.md, CLAUDE.md or CLAUDE.local.md at a project root.
  * Never AGENTS.override.md or a project's .claude/CLAUDE.md. */
-export function instructionFileCreatable(file: Pick<InstructionFileDescriptor, "path" | "provider" | "scope">): boolean {
-  const name = instructionFileName(file);
-  if (file.scope === "global") return name === (file.provider === "codex" ? "AGENTS.md" : "CLAUDE.md");
-  if (/(^|[\\/])\.claude[\\/]CLAUDE\.md$/.test(file.path)) return false;
-  return file.provider === "codex" ? name === "AGENTS.md" : name === "CLAUDE.md" || name === "CLAUDE.local.md";
+export function instructionFileCreatable(file: Pick<InstructionFileDescriptor, "path" | "provider" | "scope" | "name">): boolean {
+  if (file.scope === "global") return instructionFileName(file) === (file.provider === "codex" ? "AGENTS.md" : "CLAUDE.md");
+  // Judge project files by their path relative to the project, never by the
+  // absolute path: a project folder that is itself named ".claude" must not
+  // make its root CLAUDE.md look like the nested fallback. Remote paths are
+  // already relative; local descriptors carry the relative path as `name`.
+  const absolute = /^([\\/]|[A-Za-z]:)/.test(file.path);
+  const relative = (absolute ? file.name : file.path).replace(/\\/g, "/");
+  return file.provider === "codex" ? relative === "AGENTS.md" : relative === "CLAUDE.md" || relative === "CLAUDE.local.md";
 }
 
 // ---- Native commands -------------------------------------------------------
