@@ -44,6 +44,7 @@ mod commit_message;
 mod git_publish;
 mod git_workspace;
 mod github;
+mod html_view;
 mod github_pr;
 mod language_framing;
 mod language_queries;
@@ -51,6 +52,7 @@ mod language_recipes;
 mod language_tools;
 #[cfg(target_os = "macos")]
 mod macos_text;
+mod markdown_image;
 mod normal_chat;
 mod official_skills;
 mod openrouter_usage;
@@ -10589,6 +10591,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
+        // Live views from ```html-render blocks, framed sandboxed in the chat.
+        .register_uri_scheme_protocol(html_view::SCHEME, |_context, request| html_view::handle(request))
         .on_page_load(|webview, payload| {
             // A page that reloads never ran its cleanup, so its capture ends here.
             if payload.event() == tauri::webview::PageLoadEvent::Started {
@@ -10721,6 +10725,7 @@ pub fn run() {
             let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
                 Box::new(tauri::generate_handler![
                     spelling::spelling_suggestions,
+                    html_view::html_view_register,
                     file_preview::preview_project_file,
                     release_qa::release_qa_renderer_probe,
                     close_guard_claim,
@@ -10864,6 +10869,7 @@ pub fn run() {
                     save_lmstudio_key,
                     save_pasted_image,
                     prepare_image_preview,
+                    markdown_image::read_markdown_image,
                     persist_image_attachment,
                     has_openrouter_key,
                     openrouter_credits,

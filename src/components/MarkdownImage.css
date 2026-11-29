@@ -1,0 +1,96 @@
+/* Markdown images (MarkdownImage.tsx). Everything is a span: Markdown places
+ * images inside paragraphs. Several images in one paragraph sit side by side
+ * and wrap; a lone image is its own block. */
+.rich-markdown .md-image {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  margin: 4px 8px 4px 0;
+  vertical-align: top;
+}
+.rich-markdown .md-image:last-child { margin-right: 0; }
+
+.rich-markdown .md-image-button {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--line-quiet);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--lm-hover);
+  line-height: 0;
+  cursor: zoom-in;
+}
+.rich-markdown .md-image-button:focus-visible { outline: none; box-shadow: var(--ring); }
+.rich-markdown .md-image-button:disabled { cursor: default; }
+/* Inside a link the image is plain and the link's own cursor applies. */
+.rich-markdown span.md-image-button { cursor: inherit; }
+
+.rich-markdown .md-image-button > img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  /* A tall screenshot stays readable without filling the transcript. */
+  max-height: min(480px, 62vh);
+  object-fit: contain;
+}
+
+/* While loading, a fixed frame stands in; the image loads underneath it. */
+.rich-markdown .md-image.loading .md-image-button {
+  width: min(100%, 320px);
+  aspect-ratio: 16 / 10;
+}
+.rich-markdown .md-image.loading .md-image-button > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.rich-markdown .md-image-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted-2, var(--muted));
+  animation: md-image-pulse 1.6s ease-in-out infinite;
+}
+@keyframes md-image-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .rich-markdown .md-image-placeholder { animation: none; } }
+
+.rich-markdown .md-image-caption {
+  max-width: 100%;
+  color: var(--muted);
+  font-size: .86em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.rich-markdown .md-image-error {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(100%, 520px);
+  padding: 8px 10px;
+  border: 1px dashed var(--line-strong, var(--line));
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: .9em;
+  line-height: 1.4;
+}
+.rich-markdown .md-image-error > svg { flex: none; margin-top: 2px; }
+.rich-markdown .md-image-error-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rich-markdown .md-image-error-title { color: var(--text); font-weight: 560; overflow-wrap: anywhere; }
+.rich-markdown .md-image-error-source {
+  color: var(--muted-2, var(--muted));
+  font-family: var(--font-mono);
+  font-size: .86em;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .rich-markdown .md-image-button { border-color: CanvasText; }
+}
