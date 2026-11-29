@@ -18,7 +18,8 @@
 //!   Codex does.
 //! - `url` (+ `bearer_token_env_var`, `http_headers`, `env_http_headers`):
 //!   streamable HTTP. A bearer variable that is not set keeps it Codex only.
-//! - `cwd`, `enabled_tools`/`disabled_tools`, or anything malformed: Codex
+//! - `cwd`, any `enabled_tools` (an empty list means no tools), a non-empty
+//!   `disabled_tools`, or anything malformed: Codex
 //!   only, because Claude and Cursor cannot express it and forwarding would
 //!   run it differently (or expose tools the user turned off).
 //! - The app's own `mythra_agents` bridge name is reserved and never shared.
@@ -110,7 +111,9 @@ fn translate(name: &str, entry: &Value, env: &dyn Fn(&str) -> Option<String>) ->
     if table.contains_key("cwd") {
         return codex_only("It runs from its own folder, which only Codex supports.");
     }
-    if non_empty_list(table.get("enabled_tools")) || non_empty_list(table.get("disabled_tools")) {
+    // Any `enabled_tools`, even an empty one (zero tools in Codex), is an
+    // allowlist; an empty `disabled_tools` restricts nothing.
+    if table.contains_key("enabled_tools") || non_empty_list(table.get("disabled_tools")) {
         return codex_only("It limits which of its tools agents can use, which only Codex supports.");
     }
     let command = table.get("command").and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty());
