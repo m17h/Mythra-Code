@@ -160,3 +160,22 @@ pub(super) fn resolve_import(token: &str, importer: &Path, home: Option<&Path>) 
     }
     normalized.is_absolute().then_some(normalized)
 }
+
+/// False for network (`\\server\share`, `//server/share`) and device (`\\.\`,
+/// or `\\?\` other than a drive) paths. Judged from the text alone, so the
+/// caller can refuse them before any filesystem call.
+pub(super) fn is_local_path(token: &str, target: &Path) -> bool {
+    let mut start = token.chars();
+    if matches!((start.next(), start.next()), (Some('/' | '\\'), Some('/' | '\\'))) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        if let Some(Component::Prefix(prefix)) = target.components().next() {
+            return matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_));
+        }
+    }
+    let _ = target;
+    true
+}

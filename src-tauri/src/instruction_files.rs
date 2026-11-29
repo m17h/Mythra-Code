@@ -309,11 +309,33 @@ fn read_handle_snapshot(file: &mut fs::File, resolved: &Path) -> Result<FileSnap
     hash.update(identity);
     hash.update(&bytes);
     let revision = format!("{:x}", hash.finalize());
-    let content = String::from_utf8(bytes).map_err(|_| {
+    let content = decode_text(bytes).ok_or_else(|| {
         ReadFailure::new(InstructionFileStatus::InvalidUtf8,
-            "The instruction file is not valid UTF-8; no content was imported.")
+            "The instruction file is not valid UTF-8 or UTF-16 text; no content was imported.")
     })?;
     Ok(FileSnapshot { content, revision, resolved: resolved.to_path_buf(), metadata: after })
+}
+
+/// UTF-8, without its byte-order mark if it has one, or UTF-16 that starts
+/// with one (Windows PowerShell 5.1 `echo text > CLAUDE.md` writes UTF-16LE).
+/// A save writes the text back as plain UTF-8.
+fn decode_text(bytes: Vec<u8>) -> Option<String> {
+    let utf16 = |rest: &[u8], big_endian: bool| {
+        if rest.len() % 2 != 0 {
+            return None;
+        }
+        let units = rest.chunks_exact(2).map(|pair| {
+            let pair = [pair[0], pair[1]];
+            if big_endian { u16::from_be_bytes(pair) } else { u16::from_le_bytes(pair) }
+        });
+        char::decode_utf16(units).collect::<Result<String, _>>().ok()
+    };
+    match bytes.as_slice() {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).ok(),
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, false),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, true),
+        _ => String::from_utf8(bytes).ok(),
+    }
 }
 
 fn read_snapshot(path: &Path, root: Option<&Path>) -> Result<FileSnapshot, ReadFailure> {
@@ -779,6 +801,21 @@ impl TurnFiles {
             let Some(target) = imports::resolve_import(&token.path, &importer, self.home.as_deref()) else {
                 continue;
             };
+            // Before any filesystem call: looking up a network or device path
+            // can make Windows sign in to that host, or stall the turn.
+            if !imports::is_local_path(&token.path, &target) {
+                self.imports += 1;
+                let mut child = fail(
+                    descriptor("claude", &target, scope, None),
+                    ReadFailure::new(
+                        InstructionFileStatus::InvalidPath,
+                        "Instruction files can't import files on network or device paths.",
+                    ),
+                );
+                child.imported_by = Some(importer.to_string_lossy().into_owned());
+                self.files.push(child);
+                continue;
+            }
             // A bare `@name` that names no file is a mention, not a failed import.
             if token.needs_file && !fs::metadata(&target).is_ok_and(|metadata| metadata.is_file()) {
                 continue;

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Provider } from "../types";
+import { useTaskStore } from "./taskStore";
 import type { InstructionFileDescriptor, InstructionFileFamily } from "./instructionFiles";
 
 /**
@@ -46,12 +47,17 @@ function projectLabel(file: TurnInstructionFile, projectPath: string | null): st
 function failureReason(file: TurnInstructionFile): string {
   switch (file.status) {
     case "tooLarge": return "the file is larger than the 128 KB per-file limit, or the instruction files together exceed 256 KB";
-    case "invalidUtf8": return "the file is not valid UTF-8 text";
+    case "invalidUtf8": return "the file is not valid UTF-8 or UTF-16 text";
     case "outsideProject": return "the file resolves outside the project folder";
     case "notRegularFile": return "the path is not a regular file";
     case "invalidPath": return "the instruction file path is invalid";
     default: return "the file could not be read";
   }
+}
+
+/** A Windows path without its `\\?\` long-path prefix, as people write it. */
+function shownPath(path: string): string {
+  return path.replace(/^\\\\\?\\UNC\\/i, "\\\\").replace(/^\\\\\?\\/, "");
 }
 
 /**
@@ -63,12 +69,17 @@ function failureReason(file: TurnInstructionFile): string {
  * the files lead the prompt, ahead of learned preferences and Mythra Code's
  * own guidance. `projectPath` is the turn's execution folder (project root or
  * the thread's worktree), or null for a chat.
+ *
+ * A file that is too large or isn't text is left out instead of blocking
+ * every turn; `onSkipped` gets a short note for each file left out, which
+ * callers show with `reportSkippedInstructionFiles` once the turn started.
  */
 export async function appendInstructionFileContext(
   prompt: string,
   projectPath: string | null | undefined,
   provider: Provider,
   assertCurrent: (() => void) | undefined,
+  onSkipped?: (warning: string) => void,
 ): Promise<string> {
   const root = projectPath || null;
   assertCurrent?.();
@@ -94,18 +105,27 @@ export async function appendInstructionFileContext(
     const scope = file.scope ?? (root && insideFolder(file.path, root) ? "project" : "global");
     if (file.status === "missing" || file.status === "empty") continue;
     if (file.status !== "ready" || typeof file.content !== "string") {
-      // A broken import is skipped; its importer still applies.
-      if (imported) continue;
       const where = scope === "global"
         ? "Edit it in Settings → Instructions or on disk"
         : "Edit it from Project instructions in the top bar's … menu or on disk";
-      throw new Error(`Could not prepare the ${scope} instruction file ${file.path}: ${failureReason(file)}. ${where}, then send again.`);
+      // A broken import, or a main file that is too large or isn't text, is
+      // left out and the rest still applies.
+      if (imported || file.status === "tooLarge" || file.status === "invalidUtf8") {
+        const name = imported
+          ? `${shownPath(file.path)} (imported by ${shownPath(file.importedBy!)})`
+          : `The ${scope} instruction file ${shownPath(file.path)}`;
+        // Network and device paths have their own native explanation.
+        const note = file.status === "invalidPath" && file.error ? `${name} was not sent. ${file.error}` : `${name} was not sent: ${failureReason(file)}.`;
+        onSkipped?.(`${note} ${where}.`);
+        continue;
+      }
+      throw new Error(`Could not prepare the ${scope} instruction file ${shownPath(file.path)}: ${failureReason(file)}. ${where}, then send again.`);
     }
     if (!file.content.trim()) continue;
     const heading = imported
-      ? `Imported from ${file.path} (by ${file.importedBy}):`
+      ? `Imported from ${shownPath(file.path)} (by ${shownPath(file.importedBy!)}):`
       : scope === "global"
-        ? `Global instructions (${file.path}):`
+        ? `Global instructions (${shownPath(file.path)}):`
         : `Project instructions (${projectLabel(file, root)}):`;
     sections.push(`${heading}\n${file.content}`);
   }
@@ -115,6 +135,17 @@ export async function appendInstructionFileContext(
   if (!sections.length && !providerKeepsInstructionSnapshots(provider)) return prompt;
   const guidance = sections.length ? sections.join("\n\n") : "Instruction files: none.";
   return prompt ? `${prompt}\n\n${guidance}` : guidance;
+}
+
+/** Shows the instruction files a turn left out as warnings in its thread. */
+export function reportSkippedInstructionFiles(threadId: string, warnings: readonly string[], turnId?: string): void {
+  warnings.forEach((detail, index) => useTaskStore.getState().upsertActivity(threadId, {
+    id: `instruction-file-skipped-${turnId ?? crypto.randomUUID()}-${index}`,
+    kind: "warning",
+    title: "Instruction file not sent",
+    detail,
+    ...(turnId ? { turnId } : {}),
+  }));
 }
 
 /** Short description of which files a turn reads, for the prompt audit. */
