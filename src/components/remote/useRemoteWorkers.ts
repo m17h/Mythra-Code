@@ -43,7 +43,7 @@ const workerView = (worker: WireWorker): SubAgentWorker => ({
   ...(worker.provider ? { provider: worker.provider as Provider } : {}), ...(worker.model ? { model: worker.model } : {}), canOpen: worker.canOpen, canStop: worker.canStop,
   ...(worker.kind === "native" ? { nativeRuntime: workerRuntime(worker) } : {}),
   ...(worker.review ? { review: worker.review } : {}), ...(worker.canAccept ? { reviewToken: "host" } : {}), ...(worker.finishedAt ? { finishedAt: worker.finishedAt } : {}),
-  ...(worker.pendingResult === true ? { pendingResult: true as const } : {}),
+  ...(worker.pendingResult === true ? { pendingResult: true as const } : {}), ...(worker.earlierTurn === true ? { earlierTurn: true as const } : {}),
   ...(typeof worker.pendingQuestions === "number" && Number.isSafeInteger(worker.pendingQuestions) && worker.pendingQuestions > 0
     ? { pendingQuestions: worker.pendingQuestions } : {}),
 });
@@ -97,10 +97,10 @@ export function useRemoteWorkers(device: string, name: string, target: { workspa
     void poll();
     return () => { cancelled = true; clearTimeout(timer); };
   }, [connected, refresh, revision, running, threadId, workspaceId]);
-  const act = useCallback(async (op: "agents.stop" | "agents.accept" | "agents.replace", id: string, extra: Record<string, unknown> = {}): Promise<string> => {
+  const act = useCallback(async (op: "agents.stop" | "agents.accept", id: string): Promise<string> => {
     const worker = rows.find((entry) => entry.id === id);
     if (!worker || !workspaceId || !threadId) return `That sub-agent changed on ${name}. Refresh and try again.`;
-    const outcome = await hostWrite(device, name, op, { workspaceId, threadId, revision, agentId: id, target: worker.target, ...extra });
+    const outcome = await hostWrite(device, name, op, { workspaceId, threadId, revision, agentId: id, target: worker.target });
     refresh();
     return outcome.message;
   }, [device, name, refresh, revision, rows, threadId, workspaceId]);

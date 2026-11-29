@@ -81,6 +81,12 @@ export interface SubAgentWorker extends NativeAgentReadout {
   manualAttemptId?: string;
   acceptNote?: string;
   mail?: SubAgentMailState;
+  /**
+   * Settled work from before the current parent turn, kept only because it
+   * still needs attention (a result, sign-off or reply). The composer leaves
+   * it out of its list but still counts it; Tools → Sub-agents lists it.
+   */
+  earlierTurn?: true;
 }
 
 export interface SubAgentCounts {
@@ -125,6 +131,17 @@ const STATUS_ORDER: Record<SubAgentWorkerStatus, number> = {
 
 export function isSubAgentWorkerActive(status: SubAgentWorkerStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
+}
+
+/**
+ * Settled before the current parent turn began: neither live (or unknown),
+ * started during the turn, nor finished during it. A missing start time is
+ * never treated as earlier.
+ */
+export function isEarlierTurnWorker(worker: Pick<SubAgentWorker, "status" | "createdAt" | "finishedAt">, runStartedAt: number | undefined): boolean {
+  if (runStartedAt === undefined || isSubAgentWorkerActive(worker.status)) return false;
+  if (!(worker.createdAt > 0) || worker.createdAt >= runStartedAt) return false;
+  return !(worker.finishedAt !== undefined && worker.finishedAt >= runStartedAt);
 }
 
 /**
@@ -473,8 +490,13 @@ export function collectSubAgentWorkers(input: SubAgentWorkerInput): SubAgentWork
     const needsAttention = pendingResult || awaitingSignoff || lifecycle === "unknown"
       || Boolean(mailbox?.messages.some(isOpenChildQuestion) || mail?.queuedForChild || mail?.unread
       || !link.acceptedAt && mail?.deliveryIssues);
-    if (input.runStartedAt !== undefined && link.createdAt < input.runStartedAt
-      && lifecycle !== "running" && lifecycle !== "starting" && !needsAttention) continue;
+    // Work started in an earlier turn still belongs to this one when it is
+    // live or finished during it. Otherwise only unresolved work is kept, and
+    // marked so the composer can leave it to Tools → Sub-agents.
+    const live = lifecycle === "running" || lifecycle === "starting" || lifecycle === "unknown";
+    const earlier = !live && input.runStartedAt !== undefined && link.createdAt < input.runStartedAt
+      && !(link.finishedAt !== undefined && link.finishedAt >= input.runStartedAt);
+    if (earlier && !needsAttention) continue;
     const model = childAgentModel(link);
     workers.push({
       id: link.childThreadId,
@@ -496,6 +518,7 @@ export function collectSubAgentWorkers(input: SubAgentWorkerInput): SubAgentWork
       ...(pendingResult ? { pendingResult: true as const } : {}),
       ...(link.acceptedAt && phase === "accepted" ? { review: "accepted" as const, acceptedBy: link.acceptedBy ?? "parent", ...(link.acceptNote ? { acceptNote: link.acceptNote } : {}) } : {}),
       ...(mail ? { mail } : {}),
+      ...(earlier ? { earlierTurn: true as const } : {}),
     });
   }
 
@@ -532,7 +555,8 @@ export function collectSubAgentWorkers(input: SubAgentWorkerInput): SubAgentWork
     const status = childStatus && childStatus !== "idle"
       ? workerStatusFromLifecycle(childStatus === "error" ? "failed" : childStatus === "interrupted" ? "cancelled" : childStatus)
       : workerStatusFromAgentRecord(agent.status);
-    if (input.runStartedAt !== undefined && nativeLink && nativeLink.createdAt < input.runStartedAt && !isSubAgentWorkerActive(status)) continue;
+    if (input.runStartedAt !== undefined && nativeLink && nativeLink.createdAt < input.runStartedAt && !isSubAgentWorkerActive(status)
+      && !(nativeLink.finishedAt !== undefined && nativeLink.finishedAt >= input.runStartedAt)) continue;
     const claudeNative = (agent.runtime ?? nativeLink?.runtime) === "claude";
     workers.push({
       id: agent.id,

@@ -3,6 +3,49 @@
 These features apply to the Mythra Code sub-agent engine. Provider-native
 Claude Code and Codex agents continue to use their own collaboration tools.
 
+## Choosing sub-agents
+
+There is no crew to configure. While sub-agents are on, Mythra Code offers the
+parent every provider whose account and runtime are ready. `spawn_mythra_agent`
+takes a `provider` and an optional `model`. The `provider` parameter lists each
+provider's default model, up to twelve suggested model IDs (the user's
+favorites first) and how many children it can run at once. Any other
+well-formed model ID is accepted too, and the provider itself decides whether it
+exists. OpenRouter is the exception, because it bills per token: it is offered
+only with the models the user picks in Settings → Sub-agents, only those exact
+IDs are accepted, and the parent uses it only when the user asks for OpenRouter
+or one of those models. With no models picked, OpenRouter isn't offered.
+
+When the user names sub-agents in a message (a provider, a model or how many),
+the parent spawns exactly those. If one isn't available, it says so rather than
+substituting another. When the user names none, the parent may still spawn
+sub-agents when parallel work helps.
+
+Each provider gets one worker slot per unit of the parallel limit, so its pool
+never shrinks when another provider signs in. The bridge assigns a free slot
+itself. A child keeps its slot and provider for follow-ups but not a fixed
+model, and follow-ups wait while its provider is signed out.
+
+A prompt the user sends moves a thread onto the current providers and parallel
+limit, including a thread that captured a hand-built crew before this change.
+Slots that unfinished children still own (working, awaiting review or awaiting
+sign-off) are carried over, so those children keep their follow-ups. When no
+provider is ready, spawning is revoked for that turn, as with the off switch.
+An automatic parent continuation never recaptures; it keeps the crew its run
+started with. Older staged crew edits are dropped.
+
+`propose_agent_settings` now only switches sub-agents on or off and changes the
+parallel limit. A `targets` list from an older client is ignored.
+
+The composer's Sub-agents button lists the children working on the current turn
+and those that started or finished during it. Earlier children whose results
+still await review or a reply aren't listed there, but they still count toward
+its pending badge, and a note points to Tools → Sub-agents. The button keeps the
+on/off switch and the choice between Mythra Code and the provider's native
+sub-agents. The parallel limit lives in Settings → Sub-agents. Crew presets and
+the Replace action are gone, including on Remote LAN viewers, where a host
+refuses a replace request without stopping anything.
+
 ## V2 preview setting
 
 Settings → Sub-agents includes **Mythra sub-agents V2 (Preview)**, off by
@@ -36,29 +79,25 @@ when and how to use a provider's model. Add a model, choose its provider and
 model, and describe its strengths or preferred uses. Entries can be edited or
 removed, and follow the Settings window's Save and Cancel behavior.
 
-This applies to Mythra-managed crews in both V1 and V2, regardless of the
-parent's provider. A parent receives only notes matching its approved crew,
-once per provider/model even when several workers use that model. Notes appear
-in the `spawn_mythra_agent` description (its `target` parameter lists the crew),
-with no extra lookup call. Without a matching note, the parent uses its own judgment.
+This applies to Mythra-managed sub-agents in both V1 and V2, regardless of the
+parent's provider. A parent receives the notes for every model on its available
+providers, once per provider/model. Notes appear in the `spawn_mythra_agent`
+description, with no extra lookup call. Without a matching note, the parent
+uses its own judgment.
 
-Notes match the crew's exact provider and model ID; different aliases are not
-automatically treated as the same model. Provider-default crew entries match
-the resolved default model. Saved changes apply at the next parent turn.
-Notes never approve or enable sub-agents, override permissions or limits, or
+Notes match the exact provider and model ID; different aliases are not
+automatically treated as the same model. Saved changes apply at the next
+parent turn. Notes never enable sub-agents, override permissions or limits, or
 change provider-native Claude Code or Codex delegation.
 
 Model notes use the room remaining in a 3,800-unit tool-description budget,
 counted in UTF-16 units like Claude Code's default 4,096-unit limit (including
 emoji). Notes that all fit are included without reserving space for an
 unnecessary omission warning. Otherwise, the longest prefix of whole notes
-that fits together with its omission count is included in captured crew order.
+that fits together with its omission count is included in provider order.
 If no such prefix fits, only an omission notice is included when there is room.
-Shorter notes let more of them through. The crew roster itself is never trimmed
-to make room for notes. A note for a provider-default entry matches the default
-model's current ID, so a
-future change of default stops matching until the note is moved to the new
-model.
+Shorter notes let more of them through. The provider list itself is never
+trimmed to make room for notes.
 
 ## Working together
 

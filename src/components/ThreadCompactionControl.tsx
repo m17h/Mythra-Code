@@ -8,9 +8,8 @@ import { subscribeUsage } from "../lib/usageLedger";
 import type { Provider } from "../types";
 
 /**
- * This conversation's automatic compaction window. Tools → Usage shows it
- * beside manual compaction when available; the composer covers other drafts
- * and conversations.
+ * This conversation's automatic compaction window. Tools → Usage shows it,
+ * beside manual compaction once the thread has started.
  */
 
 function describeTokenWindow(tokens: number): string {

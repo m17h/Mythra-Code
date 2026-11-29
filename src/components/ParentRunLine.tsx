@@ -37,8 +37,8 @@ export function ParentRunLine({ view, continueLabel, onContinue, onDismiss }: {
         {!view.continueBlocked && <button
           type="button"
           onClick={onDismiss}
-          title={paused ? "The parent won't continue automatically. Sub-agents keep running and stay in the crew panel."
-            : "Sub-agents keep running and stay in the crew panel. The parent won't continue by itself. Stop ends their work."}
+          title={paused ? "The parent won't continue automatically. Sub-agents keep running and stay in the sub-agent panel."
+            : "Sub-agents keep running and stay in the sub-agent panel. The parent won't continue by itself. Stop ends their work."}
         >
           {paused ? "Dismiss" : "Don't auto-continue"}
         </button>}

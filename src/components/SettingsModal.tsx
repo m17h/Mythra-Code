@@ -23,13 +23,11 @@ import {
   LoaderCircle,
   Palette,
   PanelRight,
-  Pencil,
   Plus,
   RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
-  UsersRound,
   X,
   CornerDownRight,
 } from "lucide-react";
@@ -54,14 +52,12 @@ import type { LMStudioModel } from "../lib/lmStudio";
 import { updateProgress, type AppUpdater } from "../lib/appUpdater";
 import {
   projectSubagentSettingsFromApp,
-  providerDisplayName,
-  sanitizeChildAgentPresetPolicy,
   sanitizeChildAgentPresets,
   sanitizeProjectSubagentOverrides,
   sanitizeSubagentModelGuidance,
-  uniqueChildAgentPresetId,
-  MAX_CHILD_AGENT_PRESETS,
+  sanitizeSubagentOpenRouterModels,
   MAX_SUBAGENT_MODEL_GUIDANCE,
+  MAX_SUBAGENT_MODEL_HINTS,
   type ChildAgentReadiness,
 } from "../lib/childAgents";
 import type { LocalSkill } from "../lib/skills";
@@ -69,6 +65,7 @@ import type { InstructionFileDescriptor } from "../lib/instructionFiles";
 import type { WorkflowDefinition, WorkflowRunRecord } from "../lib/workflows";
 import { SubagentPolicyEditor } from "./SubagentPolicyEditor";
 import { SubagentModelGuidanceEditor, subagentModelGuidanceDraftChanged, type SubagentModelGuidanceDraft } from "./SubagentModelGuidanceEditor";
+import { SubagentOpenRouterModels } from "./SubagentOpenRouterModels";
 import { CustomAgentsSettings, EMPTY_HARNESS_DRAFTS, McpServerSettings, QuickActionsSettings, type HarnessDrafts } from "./HarnessSettings";
 import { EmptyState, rovingChoiceKeyDown, SettingInfo, SettingsJumpList, Switch } from "./SettingsBits";
 import { WorkflowManager } from "./WorkflowManager";
@@ -95,7 +92,6 @@ import type {
   Account,
   AppSettings,
   ChatFont,
-  ChildAgentPreset,
   CustomAgentProfile,
   EffortSliderStyle,
   Project,
@@ -256,7 +252,7 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "prompts.what-the-agent-receives", pane: "prompts", label: "What the agent receives", keywords: "preview combined layers" },
   { id: "memory.learned-preferences", pane: "memory", label: "Learned preferences", keywords: "learning history scope provider model" },
   { id: "agents.default-sub-agent-setup", pane: "agents", label: "Default sub-agent setup", keywords: "defaults concurrency parallel delegate" },
-  { id: "agents.presets", pane: "agents", label: "Presets", keywords: "preset crew setup" },
+  { id: "agents.openrouter-models", pane: "agents", label: "OpenRouter models for sub-agents", keywords: "openrouter sub-agent subagent model allow list pay per token billing cost" },
   { id: "agents.when-to-use-each-model", pane: "agents", label: "When to use each model", keywords: "model guidance notes parent preferences" },
   { id: "agents.automatic-follow-ups", pane: "agents", label: "Automatic follow-ups", keywords: "follow-up follow up followup limit unlimited continue resume review parent turns budget" },
   { id: "agents.archive-sub-agent-threads-automatically", pane: "agents", label: "Archive sub-agent threads automatically", keywords: "cleanup archive" },
@@ -419,7 +415,7 @@ function modelOptionsForProvider(provider: Provider, selectedModel: string, cata
 /** The Sub-agents pane's sections, in page order, for its jump list. */
 const SUBAGENT_SECTIONS = [
   { id: "subagents-defaults", label: "Defaults" },
-  { id: "subagents-presets", label: "Presets" },
+  { id: "subagents-openrouter", label: "OpenRouter models" },
   { id: "subagents-guidance", label: "Model guidance" },
   { id: "subagents-behavior", label: "Behavior" },
   { id: "subagents-custom", label: "Custom agents" },
@@ -814,10 +810,6 @@ export function SettingsModal({
   const analyzeClaudePrompt = useCallback((text: string) => onAnalyzeSkillDependencies!("", resolveProviderSystemPrompt(local.systemPrompt, "claude", "", text)), [local.systemPrompt, onAnalyzeSkillDependencies]);
   const [localProjects, setLocalProjects] = useState(projects);
   const [localProfiles, setLocalProfiles] = useState(profiles);
-  const [expandedPresetId, setExpandedPresetId] = useState<string | null>(null);
-  const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
-  const [creatingPreset, setCreatingPreset] = useState(false);
-  const [presetDraftName, setPresetDraftName] = useState("");
   const [policyNotice, setPolicyNotice] = useState("");
   // The open model guidance entry, kept here so leaving the Sub-agents pane
   // does not drop it. Only its Save writes `local`.
@@ -830,7 +822,6 @@ export function SettingsModal({
   // Same convention for the follow-up limit: while Unlimited, keeps the last limit.
   const [followUpLimitText, setFollowUpLimitText] = useState<string | null>(null);
   const followUpLimitId = useId();
-  const subagentPanelId = useId();
   const managedSubagentV2Id = useId();
   // Set when the app turned down a V2 switch (a run is still preparing); the
   // switch keeps showing the choice until it can be applied or is undone.
@@ -1087,10 +1078,6 @@ export function SettingsModal({
       setOpenAiBilling(null);
       setLocalProjects(projects);
       setLocalProfiles(profiles);
-      setExpandedPresetId(null);
-      setRenamingPresetId(null);
-      setCreatingPreset(false);
-      setPresetDraftName("");
       setPolicyNotice("");
       setGuidanceDraft(null);
       setTerminalTimeoutText(null);
@@ -1422,35 +1409,6 @@ export function SettingsModal({
   const [agentEditScope, setAgentEditScope] = useState("global");
   const editedAgentProject = localProjects.find((project) => project.id === agentEditScope);
   const editedAgentPolicy = editedAgentProject?.overrides?.subagents ?? projectSubagentSettingsFromApp(local);
-  const activeAgentProject = activeProjectId
-    ? localProjects.find((project) => project.id === activeProjectId) ?? null
-    : null;
-  const agentPolicy = activeAgentProject?.overrides?.subagents ?? projectSubagentSettingsFromApp(local);
-  const presetSourceName = activeAgentProject?.name ?? "Chats & project defaults";
-  const presetDestinationOptions = useMemo<AppSelectOption[]>(() => [
-    {
-      value: "apply:global",
-      label: "Chats & project defaults",
-      detail: "Use this preset for chats and projects without their own setup",
-      icon: <UsersRound size={13} aria-hidden="true" />,
-    },
-    ...localProjects.map((project) => ({
-      value: `apply:${project.id}`,
-      label: project.name,
-      detail: project.overrides?.subagents
-        ? "Replace this project's custom sub-agent setup"
-        : "Give this project its own sub-agent setup",
-      icon: <FolderCog size={13} aria-hidden="true" />,
-    })),
-    ...localProjects
-      .filter((project) => project.overrides?.subagents)
-      .map((project) => ({
-        value: `reset:${project.id}`,
-        label: `Reset ${project.name} to chat defaults`,
-        detail: "Remove its custom sub-agent setup",
-        icon: <RotateCcw size={13} aria-hidden="true" />,
-      })),
-  ], [localProjects]);
   const updateAgentPolicy = (next: ReturnType<typeof projectSubagentSettingsFromApp>, scopeId: string) => {
     if (scopeId === "global") {
       setLocal((current) => ({ ...current, subagentsEnabled: next.enabled, subagentMax: next.maxConcurrent, childAgents: next.childAgents }));
@@ -1469,53 +1427,7 @@ export function SettingsModal({
       delete overrides.subagents;
       return { ...project, overrides: Object.keys(overrides).length ? overrides : undefined };
     }));
-    setCreatingPreset(false);
     setPolicyNotice(`${projectName} now uses Chats & project defaults.`);
-  };
-  const presetsFull = local.childAgentPresets.length >= MAX_CHILD_AGENT_PRESETS;
-  const updatePreset = (presetId: string, patch: Partial<ChildAgentPreset>) => {
-    setLocal((current) => ({
-      ...current,
-      childAgentPresets: current.childAgentPresets.map((preset) => preset.id === presetId ? { ...preset, ...patch } : preset),
-    }));
-  };
-  const createPreset = () => {
-    const name = presetDraftName.trim();
-    if (presetsFull || !name) return;
-    const id = uniqueChildAgentPresetId(name, local.childAgentPresets);
-    const policy = sanitizeChildAgentPresetPolicy(agentPolicy);
-    if (!policy) return;
-    setLocal((current) => ({
-      ...current,
-      childAgentPresets: [...current.childAgentPresets, { id, name, policy }],
-    }));
-    setExpandedPresetId(id);
-    setCreatingPreset(false);
-    setPresetDraftName("");
-    setPolicyNotice("");
-  };
-  const removePreset = (presetId: string) => {
-    setLocal((current) => ({ ...current, childAgentPresets: current.childAgentPresets.filter((preset) => preset.id !== presetId) }));
-    setExpandedPresetId((current) => current === presetId ? null : current);
-    setRenamingPresetId((current) => current === presetId ? null : current);
-  };
-  const applyPresetToScope = (preset: ChildAgentPreset, scopeId: string) => {
-    const next = sanitizeChildAgentPresetPolicy(preset.policy);
-    if (!next) return;
-    const scopeName = scopeId === "global"
-      ? "Chats & project defaults"
-      : localProjects.find((project) => project.id === scopeId)?.name;
-    if (!scopeName) return;
-    updateAgentPolicy(next, scopeId);
-    setCreatingPreset(false);
-    setPolicyNotice(`${preset.name.trim() || "Preset"} is now the sub-agent setup for ${scopeName}.`);
-  };
-  const runPresetDestinationAction = (preset: ChildAgentPreset, action: string) => {
-    if (action.startsWith("reset:")) {
-      clearProjectAgentPolicy(action.slice("reset:".length));
-      return;
-    }
-    if (action.startsWith("apply:")) applyPresetToScope(preset, action.slice("apply:".length));
   };
   // Seventeen panes is more than anyone scans reliably, so the sidebar can be
   // searched. Filtering only hides nav rows: the pane in front of you is never
@@ -1666,6 +1578,7 @@ export function SettingsModal({
       childAgents: normalizedSubagents.childAgents,
       childAgentPresets: sanitizeChildAgentPresets(local.childAgentPresets),
       subagentModelGuidance: sanitizeSubagentModelGuidance(local.subagentModelGuidance),
+      subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(local.subagentOpenRouterModels),
       subagentMax: normalizedSubagents.maxConcurrent,
       terminalTimeoutMinutes,
       parentFollowUpLimit: followUpLimit,
@@ -2663,7 +2576,7 @@ export function SettingsModal({
                 <div className="set-row">
                   <div className="set-copy">
                     <strong>Default sub-agent setup</strong>
-                    <small>The crew and limits a thread uses once you turn sub-agents on in its composer. <SettingInfo label="How sub-agent defaults apply">Every new thread starts with sub-agents off; turn them on in that thread&rsquo;s composer when needed. Saved crews and limits stay available, and existing thread opt-ins are kept.</SettingInfo></small>
+                    <small>How many sub-agents may run at once when you turn them on in a thread&rsquo;s composer. <SettingInfo label="How sub-agents are chosen">There is no crew to set up. Ask for the sub-agents you want in your message, such as &ldquo;use two Opus agents&rdquo;, or let the agent decide. Every signed-in provider is available. Every new thread starts with sub-agents off; existing thread opt-ins are kept.</SettingInfo></small>
                   </div>
                   <div className="set-control">
                     <button type="button" className="secondary-button" aria-expanded={agentDefaultsOpen} onClick={() => setAgentDefaultsOpen((open) => !open)}>{agentDefaultsOpen ? "Done editing" : "Edit defaults"}</button>
@@ -2678,9 +2591,7 @@ export function SettingsModal({
                 ...localProjects.map((project) => ({ value: project.id, label: project.name, detail: "This project only" })),
               ]} onChange={setAgentEditScope} />
             </div>
-            <SubagentPolicyEditor policy={editedAgentPolicy} readiness={childAgentReadiness} disabled={false}
-              modelCatalogs={subAgentModelCatalogs} modelFavorites={modelFavorites}
-              onToggleModelFavorite={onToggleModelFavorite} onDiscoverOpenRouterModels={onDiscoverOpenRouterModels}
+            <SubagentPolicyEditor policy={editedAgentPolicy} disabled={false}
               onChange={(policy) => updateAgentPolicy(policy, agentEditScope)} />
             {editedAgentProject?.overrides?.subagents && <button type="button" className="secondary-button" onClick={() => clearProjectAgentPolicy(editedAgentProject.id)}>Use app defaults for this project</button>}
             </div>}
@@ -2689,141 +2600,34 @@ export function SettingsModal({
 
             {policyNotice && <p className="subagent-applied-note" role="status"><Check size={13} aria-hidden="true" /> {policyNotice}</p>}
 
-            <div className="set-group preset-panel" id="subagents-presets">
-                  <div className="set-group-head">
-                    <h4 tabIndex={-1}>Presets</h4>
-                    {/* Limits only show once they're close. */}
-                    {local.childAgentPresets.length >= MAX_CHILD_AGENT_PRESETS - 2 && <span className="set-group-note">{local.childAgentPresets.length} of {MAX_CHILD_AGENT_PRESETS}</span>}
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => setCreatingPreset(true)}
-                      disabled={presetsFull || creatingPreset}
-                    ><Plus size={12} /> Create preset</button>
+            <div className="set-group" id="subagents-openrouter">
+              <div className="set-group-head">
+                <h4 tabIndex={-1}>OpenRouter models</h4>
+                <span className="set-group-note">{(local.subagentOpenRouterModels ?? []).length} of {MAX_SUBAGENT_MODEL_HINTS}</span>
+              </div>
+              <div className="set-card">
+                <div className="set-row">
+                  <div className="set-copy">
+                    <strong>OpenRouter models for sub-agents</strong>
+                    <small>Sub-agents use OpenRouter only with these models, billed per token to your OpenRouter key. <SettingInfo label="About OpenRouter for sub-agents">While this list is empty, OpenRouter isn&rsquo;t offered to sub-agents. A parent uses one of these models only when you ask for OpenRouter or name the model.</SettingInfo></small>
                   </div>
-                  {local.childAgentPresets.length > 0 && <p>Save providers, models, reasoning and concurrency as one reusable setup.</p>}
-                  {creatingPreset && (
-                    <div className="preset-create-card">
-                      <span className="preset-create-heading"><strong>Create a preset</strong><small>Name the reusable setup before configuring it.</small></span>
-                      <label>
-                        <span>Preset name</span>
-                        <input
-                          autoFocus
-                          aria-label="New preset name"
-                          value={presetDraftName}
-                          maxLength={60}
-                          placeholder="For example, Code review sub-agents"
-                          onChange={(event) => setPresetDraftName(event.target.value)}
-                          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); createPreset(); } }}
-                        />
-                      </label>
-                      <p><Check size={13} aria-hidden="true" /> Starts as a copy of the setup currently used by <strong>{presetSourceName}</strong>. Editing this preset will not change that setup until you apply it.</p>
-                      <div className="preset-create-actions">
-                        <button type="button" className="secondary-button" onClick={() => { setCreatingPreset(false); setPresetDraftName(""); }}>Cancel</button>
-                        <button type="button" className="primary-button" disabled={!presetDraftName.trim()} onClick={createPreset}>Create and configure</button>
-                      </div>
-                    </div>
-                  )}
-                  {local.childAgentPresets.length ? (
-                    <div className="preset-list">
-                      {local.childAgentPresets.map((preset, index) => {
-                        const expanded = expandedPresetId === preset.id;
-                        const renaming = renamingPresetId === preset.id;
-                        const subAgents = preset.policy.childAgents.targets;
-                        const providers = [...new Set(subAgents.map((target) => providerDisplayName(target.provider)))];
-                        const name = preset.name.trim() || `preset ${index + 1}`;
-                        return (
-                          <article key={preset.id} className={`preset-card ${expanded ? "expanded" : ""}`}>
-                            <div className="preset-card-head">
-                              {renaming ? (
-                                <div className="preset-card-rename">
-                                <input
-                                  autoFocus
-                                  aria-label={`Name for preset ${index + 1}`}
-                                  value={preset.name}
-                                  maxLength={60}
-                                  placeholder="Name this preset"
-                                  onChange={(event) => updatePreset(preset.id, { name: event.target.value })}
-                                  onBlur={() => setRenamingPresetId((current) => current === preset.id ? null : current)}
-                                  onKeyDown={(event) => {
-                                    if (event.key === "Enter") event.currentTarget.blur();
-                                    if (event.key === "Escape") setRenamingPresetId(null);
-                                  }}
-                                />
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="preset-card-disclosure"
-                                  aria-expanded={expanded}
-                                  aria-controls={`${subagentPanelId}-preset-${preset.id}`}
-                                  aria-label={expanded ? `Collapse ${name}` : `Expand ${name}`}
-                                  onClick={() => setExpandedPresetId(expanded ? null : preset.id)}
-                                >
-                                  <span className="preset-card-copy">
-                                    <strong>{preset.name || "Untitled preset"}</strong>
-                                    <small>
-                                      {subAgents.length} configured · {preset.policy.maxConcurrent} at a time
-                                      {providers.length ? ` · ${providers.join(", ")}` : ""}
-                                      {preset.policy.enabled ? "" : " · delegation off"}
-                                    </small>
-                                  </span>
-                                  <ChevronRight className="preset-card-caret" size={15} aria-hidden="true" />
-                                </button>
-                              )}
-                              <div className="preset-card-actions">
-                                <button
-                                  type="button"
-                                  className="icon-button preset-rename-button"
-                                  aria-label={renaming ? `Finish renaming ${name}` : `Rename ${name}`}
-                                  title={renaming ? "Finish renaming" : "Rename preset"}
-                                  onMouseDown={(event) => event.preventDefault()}
-                                  onClick={() => setRenamingPresetId(renaming ? null : preset.id)}
-                                >{renaming ? <Check size={13} /> : <Pencil size={13} />}</button>
-                                <div className="preset-apply-menu">
-                                  <AppSelectMenu portal
-                                    value=""
-                                    options={presetDestinationOptions}
-                                    ariaLabel={`Apply ${name}`}
-                                    placeholder="Apply"
-                                    menuPlacement="top"
-                                    onChange={(action) => runPresetDestinationAction(preset, action)}
-                                  />
-                                </div>
-                                <button
-                                  type="button"
-                                  className="icon-button preset-delete-button"
-                                  aria-label={`Delete ${name}`}
-                                  onClick={() => removePreset(preset.id)}
-                                ><Trash2 size={13} /></button>
-                              </div>
-                            </div>
-                            <div
-                              id={`${subagentPanelId}-preset-${preset.id}`}
-                              className={`preset-card-body ${expanded ? "open" : ""}`}
-                              aria-hidden={!expanded || undefined}
-                              inert={!expanded ? true : undefined}
-                            >
-                              <div className="preset-card-editor">
-                                <SubagentPolicyEditor
-                                  policy={preset.policy}
-                                  readiness={childAgentReadiness}
-                                  disabled={false}
-                                  modelCatalogs={subAgentModelCatalogs}
-                                  modelFavorites={modelFavorites}
-                                  onToggleModelFavorite={onToggleModelFavorite}
-                                  onDiscoverOpenRouterModels={onDiscoverOpenRouterModels}
-                                  onChange={(policy) => updatePreset(preset.id, { policy })}
-                                />
-                              </div>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  ) : !creatingPreset ? (
-                    <EmptyState title="No presets yet" detail="Save a group of sub-agents once, then apply it to any thread or project." />
-                  ) : null}
+                </div>
+                <div className="set-body model-guidance-body">
+                  <SubagentOpenRouterModels
+                    value={local.subagentOpenRouterModels ?? []}
+                    catalog={openRouterModels}
+                    ready={childAgentReadiness.openRouterReady}
+                    favorites={favoriteModels(modelFavorites, "openrouter")}
+                    {...(onToggleModelFavorite ? { onToggleFavorite: (model: string) => onToggleModelFavorite("openrouter", model) } : {})}
+                    {...(onDiscoverOpenRouterModels ? { onSearch: onDiscoverOpenRouterModels } : {})}
+                    onOpenAccounts={() => {
+                      expandAccount("openrouter");
+                      setSettingsSection("models");
+                    }}
+                    onChange={(subagentOpenRouterModels) => setLocal((current) => ({ ...current, subagentOpenRouterModels }))}
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="set-group" id="subagents-guidance">
@@ -2839,7 +2643,7 @@ export function SettingsModal({
                 <div className="set-row">
                   <div className="set-copy">
                     <strong>When to use each model</strong>
-                    <small>Notes that help parent agents choose a model from their crew. <SettingInfo label="About model guidance">Notes are suggestions only. They never add sub-agents and don&rsquo;t affect native Claude Code and Codex CLI sub-agents.</SettingInfo></small>
+                    <small>Notes that help parent agents choose a model for a sub-agent. <SettingInfo label="About model guidance">Notes are suggestions only. They never add sub-agents and don&rsquo;t affect native Claude Code and Codex CLI sub-agents.</SettingInfo></small>
                   </div>
                 </div>
                 <div className="set-body model-guidance-body">

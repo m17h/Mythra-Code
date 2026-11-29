@@ -71,12 +71,13 @@ Each provider's runtime enforces these modes in its own way; they are not one sh
 
 ### Sub-agents
 
-Turn on **Sub-agents** in the composer and choose which models can help. Mix any providers whose accounts and runtimes are ready. Save reusable setups in **Settings → Sub-agents**.
+Turn on **Sub-agents** in the composer, then ask for the ones you want in your message, such as "have two Opus agents review this and a Sol agent write the tests". The main agent spawns exactly what you name, from any provider whose account and runtime are ready. If you don't name any, it can still start sub-agents when splitting the work helps. There is no crew to set up.
 
-- Run up to **24** children at once, counting only children.
-- The main agent decides when to delegate. You can see each child's work, and children can't start their own sub-agents.
+- The composer's **Sub-agents** button shows the sub-agents working on the current turn and the ones that finished during it. It also keeps the on/off switch and the choice between Mythra Code and the provider's native sub-agents.
+- Set how many run at once (up to **24**, counting only children) in **Settings → Sub-agents**.
+- OpenRouter is only used for sub-agents with the models you pick in **Settings → Sub-agents**, and only when you ask for OpenRouter or one of those models. It bills per token to your OpenRouter key.
+- You can see each child's work, and children can't start their own sub-agents.
 - Children follow the parent's permission mode through their own runtime.
-- Changes to an idle thread's sub-agents apply together on its next message, never to work already running.
 
 Each sub-agent uses its own provider's plan or credits, so parallel work uses up limits faster.
 

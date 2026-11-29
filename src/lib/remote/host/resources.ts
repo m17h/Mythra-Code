@@ -8,7 +8,7 @@ import { refreshModelPricingCatalog, pricingRefreshStatus } from "../../usageLed
 import { publicCrew } from "./executionPreferences";
 import { providerDisplayName, sanitizeChildAgentLinks, sanitizeChildAgentPresets } from "../../childAgents";
 import { sanitizeNativeAgentLinks } from "../../nativeAgentLinks";
-import { collectSubAgentWorkers, summarizeSubAgentWorkers, type SubAgentWorker, type SubAgentWorkerInput } from "../../subAgentActivity";
+import { collectSubAgentWorkers, isEarlierTurnWorker, summarizeSubAgentWorkers, type SubAgentWorker, type SubAgentWorkerInput } from "../../subAgentActivity";
 import { useTaskStore } from "../../taskStore";
 import { threadUsageSummary, type ThreadUsageAmounts } from "../../threadUsage";
 import { commitMessageScope, useCommitMessageStore } from "../../commitMessages";
@@ -241,11 +241,17 @@ export class HostResources {
         const workers = collectSubAgentWorkers(input).filter((worker) => scoped(worker.id)).filter((worker) => args.agentId === undefined || worker.id === idArg(args.agentId));
         if (args.agentId !== undefined && !workers.length) throw new HostReadError("thread_unavailable", "This sub-agent is not shared in this workspace.");
         // Totals cover every scoped worker before the page bound, with the same
-        // rules as the local badge. A bounded page keeps workers needing the
-        // parent first, then the usual order, so they can still be acted on.
+        // rules as the local badge. Every scoped worker is listed for Tools →
+        // Sub-agents; rows settled before the parent's current turn are marked
+        // so the viewer's composer lists only this turn's, as locally. A bounded
+        // page keeps this turn's work first, then workers needing the parent,
+        // then the usual order, so they can still be acted on.
+        const runStartedAt = input.runStartedAt ?? useTaskStore.getState().tasks[rootId]?.agentRunStartedAt;
+        const earlier = (worker: SubAgentWorker) => isEarlierTurnWorker(worker, runStartedAt);
         const needsParent = (worker: SubAgentWorker) => Boolean(worker.pendingResult || worker.mail?.openQuestions);
         const shown = request.op === "agents.read" && workers.length > limit
-          ? [...workers.filter(needsParent), ...workers.filter((worker) => !needsParent(worker))].slice(0, limit)
+          ? [...workers.filter((worker) => !earlier(worker) && needsParent(worker)), ...workers.filter((worker) => !earlier(worker) && !needsParent(worker)),
+            ...workers.filter((worker) => earlier(worker) && needsParent(worker)), ...workers.filter((worker) => earlier(worker) && !needsParent(worker))].slice(0, limit)
           : workers.slice(0, limit);
         if (request.op === "agents.read" && args.agentId === undefined) {
           const counts = summarizeSubAgentWorkers(workers);
@@ -257,7 +263,8 @@ export class HostResources {
           ...(worker.provider ? { provider: worker.provider } : {}), ...(worker.model ? { model: text(worker.model, 256) } : {}), ...(worker.task ? { task: text(worker.task, 12000) } : {}),
           ...(worker.progress ? { progress: text(worker.progress, 8000) } : {}), ...(worker.result ? { result: text(worker.result, 12000) } : {}), ...(worker.review ? { review: worker.review } : {}),
           ...(finite(worker.finishedAt) ? { finishedAt: worker.finishedAt } : {}), ...(worker.targetId ? { targetId: worker.targetId } : {}),
-          ...(worker.pendingResult ? { pendingResult: true as const } : {}), ...(worker.mail?.openQuestions ? { pendingQuestions: worker.mail.openQuestions } : {}) }));
+          ...(worker.pendingResult ? { pendingResult: true as const } : {}), ...(worker.mail?.openQuestions ? { pendingQuestions: worker.mail.openQuestions } : {}),
+          ...(earlier(worker) ? { earlierTurn: true as const } : {}) }));
         else result.mailboxes = workers.slice(0, limit).flatMap((worker) => { const value = input.mailboxes?.[worker.id]; return value && value.rootThreadId === rootId ? [mailbox(worker.id, value, 50)] : []; });
         result.truncated = workers.length > limit;
       } else if (request.op === "usage.thread.read" || request.op === "usage.thread.details") {

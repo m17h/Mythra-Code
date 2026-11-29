@@ -144,6 +144,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   childAgents: DEFAULT_CHILD_AGENT_SETTINGS,
   childAgentPresets: [],
   subagentModelGuidance: [],
+  subagentOpenRouterModels: [],
   reasoningEffort: "medium",
   ultra: false,
   serviceTier: null,

@@ -86,7 +86,7 @@ import { configureTrayStatus, updateTrayStatus, useTrayStatusEnabled } from "./l
 import { chatFontCss, useCustomFontFaces, useCustomFonts } from "./lib/customFonts";
 import { forgetTurnContext } from "./lib/turnContextReceipts";
 import { SubAgentCommandCenter, type SubAgentPolicyMode } from "./components/SubAgentCommandCenter";
-import type { ChildAgentModelCatalogs } from "./components/subAgentModelOptions";
+import { subagentModelHints, type ChildAgentModelCatalogs } from "./components/subAgentModelOptions";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AuthRequiredModal, RuntimeSetupModal } from "./components/RuntimeModals";
 import type { AgentRecord, AttachmentRecord, McpView } from "./components/StudioDock";
@@ -119,7 +119,7 @@ import {
   mergePullRequest,
 } from "./lib/pullRequests";
 import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
-import type { Account, Activity, AppSettings, ArchivedThread, ChatFont, ChatMessage, ChildAgentTarget, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectPromptMode, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
+import type { Account, Activity, AppSettings, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectPromptMode, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
 import type { OnboardingSettingsDraft } from "./lib/onboardingSettings";
 import type { ProjectRunCommand } from "./types";
 import { PendingTurnStarts, pendingTurnStartRevision } from "./lib/pendingTurnStarts";
@@ -239,19 +239,16 @@ import { sanitizePendingHandoff } from "./lib/providerHandoff";
 import { captureRootCutoff, stopWithChildren, waitForRootCutoff } from "./lib/stopWithChildren";
 import { deleteThreadTurnDurations } from "./lib/turnDurations";
 import {
-  uniqueChildAgentPresetId,
-  MAX_CHILD_AGENT_PRESETS,
   childAgentLinksAfterThreadDeletion,
-  childAgentModel,
   childAwaitsSignoff,
   childLifecycleForLink,
-  describeChildAgentRoster,
+  describeAutomaticCrew,
+  sanitizeSubagentOpenRouterModels,
   childAgentPolicyForThread,
   crewSafeConcurrency,
   providerDisplayName,
   providerSignInIssue,
   projectSubagentSettingsFromApp,
-  readyChildAgentTargets,
   sanitizeChildAgentPresets,
   sanitizeChildAgentLinks,
   sanitizeSubagentModelGuidance,
@@ -264,7 +261,7 @@ import {
   type ChildAgentPolicy,
   type ChildAgentReadiness,
 } from "./lib/childAgents";
-import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSession, releaseChildAgentSessions, setSavedSubagentModelGuidance } from "./lib/childAgentSessions";
+import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSession, releaseChildAgentSessions, setSavedSubagentModelGuidance, setSubagentModelHints } from "./lib/childAgentSessions";
 import { cancelQueuedForChild, forgetChildMailbox, getChildMailbox, summarizeChildMailbox, useChildMailboxes } from "./lib/childAgentMailbox";
 import { forgetSubagentCapabilities, planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "./lib/threadCapabilities";
 import { boundedNativeText, canOwnNativeThread, ownershipRootIds, nativeAgentLinkFromThread, nativeAgentLinksAfterThreadDeletion, sanitizeNativeAgentLinks, type NativeAgentLink, type NativeAgentReadout, type OwnershipLinks } from "./lib/nativeAgentLinks";
@@ -615,7 +612,7 @@ const initialOnboardingOpen = initialOnboardingVersion < ONBOARDING_VERSION && !
 const rawStoredSettings = loadStored<Partial<AppSettings>>("kiwi.settings", {});
 const storedSettings = { ...rawStoredSettings, defaultModelExplicit: rawStoredSettings.defaultModelExplicit === true, warnOnMaxReasoning: rawStoredSettings.warnOnMaxReasoning !== false, managedSubagentV2: rawStoredSettings.managedSubagentV2 === true, automaticGitInitialization: rawStoredSettings.automaticGitInitialization === true, transcription: sanitizeTranscriptionSettings(rawStoredSettings.transcription) };
 const initialChildAgents = sanitizeChildAgentSettings(storedSettings.childAgents);
-const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, projectInstructionsEnabled: storedSettings.projectInstructionsEnabled === true, projectClaudeInstructionsEnabled: storedSettings.projectClaudeInstructionsEnabled === true, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
+const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, projectInstructionsEnabled: storedSettings.projectInstructionsEnabled === true, projectClaudeInstructionsEnabled: storedSettings.projectClaudeInstructionsEnabled === true, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
 // Safe mode: a custom theme the last launch never finished drawing with
 // starts switched off. Then the theme this launch is about to draw is armed
 // before the first render, so a crash while drawing it is caught next time.
@@ -1610,16 +1607,6 @@ export default function App() {
     if (effectiveSettings.subagentEngine === "native") return "open";
     return activeDelegationPolicy ? "captured" : "open";
   }, [activeDelegationPolicy, activeThreadIsChild, effectiveSettings.subagentEngine]);
-  const childAgentSummary = useMemo(() => {
-    // The frozen roster is what a thread would delegate to, but only while the
-    // live switches still expose it — the runtime re-reads those every turn.
-    const roster = activeDelegationPolicy
-      ? { enabled: effectiveSettings.childAgents.enabled, targets: activeDelegationPolicy.targets }
-      : effectiveSettings.childAgents;
-    if (!effectiveSettings.subagentsEnabled) return "Sub-agents off";
-    if (effectiveSettings.subagentEngine === "native") return nativeUnavailableReason ?? `Native sub-agents · requested limit ${sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax)}`;
-    return describeChildAgentRoster(roster, childAgentReadiness);
-  }, [activeDelegationPolicy, childAgentReadiness, effectiveSettings.childAgents, effectiveSettings.nativeSubagentMax, effectiveSettings.subagentEngine, effectiveSettings.subagentsEnabled, nativeUnavailableReason]);
   // The composer's command center edits this shape directly until a thread has
   // captured a crew of its own.
   const composerSubagentPolicy = useMemo(
@@ -1688,6 +1675,19 @@ export default function App() {
       detail: `${entry.publisher}${entry.trainedForToolUse ? " · tool use" : ""}`,
     })),
   }), [claudeModels, claudeModelsLoading, claudeModelsError, cursorModels, lmStudioModels, openRouterModels, runtimeModels, runtimeModelsLoading, runtimeModelsError]);
+
+  // The automatic crew tells a parent which models each provider offers. A
+  // real prompt reads these when it captures its crew.
+  const currentSubagentModelHints = useMemo(
+    () => subagentModelHints(subAgentModelCatalogs, modelFavorites, sanitizeSubagentOpenRouterModels(settings.subagentOpenRouterModels)),
+    [modelFavorites, settings.subagentOpenRouterModels, subAgentModelCatalogs],
+  );
+  setSubagentModelHints(currentSubagentModelHints);
+  const childAgentSummary = useMemo(() => {
+    if (!effectiveSettings.subagentsEnabled) return "Sub-agents off";
+    if (effectiveSettings.subagentEngine === "native") return nativeUnavailableReason ?? `Native sub-agents · requested limit ${sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax)}`;
+    return describeAutomaticCrew(childAgentReadiness, currentSubagentModelHints);
+  }, [childAgentReadiness, currentSubagentModelHints, effectiveSettings.nativeSubagentMax, effectiveSettings.subagentEngine, effectiveSettings.subagentsEnabled, nativeUnavailableReason]);
 
   const nativeModelCatalogs = useMemo<ChildAgentModelCatalogs>(() => ({
     // Keep alias identity: a Default row can resolve to a selectable named model.
@@ -2683,23 +2683,6 @@ export default function App() {
    * The thread's switch stays local, while the captured roster is promoted
    * atomically by the next prompt.
    */
-  /** A started thread keeps the crew it captured until its next message picks this up. */
-  const stageDelegationCrew = (existing: ChildAgentPolicy, maxConcurrent: number, targets: ChildAgentTarget[]) => {
-    const pendingRecapture = {
-      maxConcurrent: crewSafeConcurrency(maxConcurrent, { enabled: true, targets }),
-      targets,
-      approvedAt: Date.now(),
-    };
-    const staged = { ...existing, pendingRecapture };
-    // The immediate cache closes the tiny click-then-send race before React's
-    // persisted state has rendered the staged policy back into this callback.
-    cacheChildAgentPolicy(staged);
-    persistChildAgentPolicies((current) => ({
-      ...current,
-      [existing.sessionId]: { ...(current[existing.sessionId] ?? existing), pendingRecapture },
-    }));
-    invalidateChildAgentLaunch(existing.sessionId);
-  };
   const persistActiveThreadSubagentPolicy = useCallback((next: ProjectSubagentSettings) => {
     if (effectiveSettings.subagentEngine === "native") {
       persistComposerSubagentPolicy(next);
@@ -2719,21 +2702,10 @@ export default function App() {
       return;
     }
 
+    // Providers and models are chosen per spawn and the next prompt captures
+    // the current crew by itself, so only the switch is written here.
     persistThreadSubagentChoice({ enabled: next.enabled });
-
-    const crewChanged = next.maxConcurrent !== activeThreadSubagentPolicy.maxConcurrent
-      || JSON.stringify(next.childAgents.targets) !== JSON.stringify(activeThreadSubagentPolicy.childAgents.targets);
-    if (!crewChanged) {
-      setTransientStatus("Sub-agent access updated · applies next message");
-      return;
-    }
-    const targets = next.childAgents.targets;
-    if (targets.length && !readyChildAgentTargets({ enabled: true, targets }, childAgentReadiness).length) {
-      setTransientStatus("Keep one ready sub-agent, or switch Sub-agents off");
-      return;
-    }
-    stageDelegationCrew(existing, next.maxConcurrent, targets);
-    setTransientStatus("Sub-agent setup updated for this thread · applies next message");
+    setTransientStatus("Sub-agent access updated · applies next message");
   }, [
     activeDelegationPolicy,
     activeThreadSubagentPolicy,
@@ -6596,14 +6568,6 @@ export default function App() {
     const transcription = sanitizeTranscriptionSettings(settings.transcription);
     return { provider: transcription.provider, model: transcriptionModelFor(transcription), onOpenSettings: openTranscriptionSettings };
   }, [openTranscriptionSettings, settings.transcription]);
-  const saveChildAgentPreset = useCallback((name: string, policy: ProjectSubagentSettings) => {
-    persistSettings((current) => {
-      if (current.childAgentPresets.length >= MAX_CHILD_AGENT_PRESETS) return current;
-      const preset = { id: uniqueChildAgentPresetId(name, current.childAgentPresets), name, policy };
-      return { ...current, childAgentPresets: sanitizeChildAgentPresets([...current.childAgentPresets, preset]) };
-    });
-  }, [persistSettings]);
-
   const visiblePendingFirstPrompt = pendingFirstPromptForView(pendingFirstPrompts, activeThreadId, activeWorkspace?.path, selectedFirstPrompt?.id);
   const visiblePendingThreadPrompt = activeThreadId ? pendingThreadPrompts[activeThreadId] : undefined;
   const visibleStartingPrompt = visiblePendingFirstPrompt ?? (visiblePendingThreadPrompt ? {
@@ -6693,18 +6657,7 @@ export default function App() {
     // simply captures the approved roster on its next turn.
     const existing = childAgentPolicyForThread(childAgentPolicies, rootThreadId);
     if (!existing) return;
-    // Staging an empty roster would promote a policy the backend refuses, so
-    // an approval that leaves nothing to delegate to simply drops any queued
-    // recapture: the live on/off switch already carries that decision.
-    const targets = next.enabled && next.childAgents.enabled
-      ? readyChildAgentTargets(next.childAgents, childAgentReadiness)
-      : [];
-    persistChildAgentPolicies((current) => {
-      const base = { ...(current[existing.sessionId] ?? existing) };
-      delete base.pendingRecapture;
-      if (targets.length) base.pendingRecapture = { maxConcurrent: next.maxConcurrent, targets, approvedAt: Date.now() };
-      return { ...current, [existing.sessionId]: base };
-    });
+    // The next prompt captures the approved limit with the automatic crew.
     invalidateChildAgentLaunch(existing.sessionId);
   }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings.subagentsEnabled, setTransientStatus]);
 
@@ -6992,59 +6945,6 @@ export default function App() {
     await acceptChildAgent(activeThreadId, worker.id, worker.reviewToken);
     setTransientStatus(`Accepted ${worker.title}`);
   }, [acceptChildAgent, activeThreadId, setTransientStatus]);
-
-  const replaceSubAgentWorker = useCallback(async (worker: SubAgentWorker, targetId: string) => {
-    if (!activeThreadId) throw new Error("Open the thread that owns this sub-agent before replacing it.");
-    const rootThreadId = activeThreadId;
-    const currentTaskState = useTaskStore.getState();
-    if (worker.kind === "cross-provider") {
-      const currentChild = childAgentLinksRef.current[worker.id];
-      const phase = currentChild ? childLifecycleForLink(currentChild, currentTaskState.statuses[worker.id] ?? "idle") : "unknown";
-      if (!currentChild || currentChild.rootThreadId !== rootThreadId || currentChild.acceptedAt
-        || !isSubAgentWorkerActive(workerStatusFromLifecycle(phase))
-        || currentChild.activationId !== worker.activationId || currentChild.createdAt !== worker.createdAt
-        || (currentChild.resultRevision ?? 0) !== (worker.resultRevision ?? 0)
-        || currentChild.manualAttemptId !== worker.manualAttemptId) {
-        throw new Error("This sub-agent's work settled or its assignment changed. Open its current activity before replacing it.");
-      }
-    } else {
-      const currentNative = nativeAgentLinksRef.current[worker.id];
-      if (!currentNative || currentNative.rootThreadId !== rootThreadId
-        || !isSubAgentWorkerActive(workerStatusFromAgentRecord(currentNative.status ?? "unknown"))
-        || !worker.activationId || !currentNative.activationId
-        || (currentNative.activationId !== worker.activationId && currentNative.activationAliasId !== worker.activationId)) {
-        throw new Error("This native sub-agent's work settled or its assignment changed. Open its current activity before replacing it.");
-      }
-    }
-    const rootTask = useTaskStore.getState().tasks[rootThreadId];
-    const rootTurnId = rootTask?.activeTurnId;
-    const rootRunStartedAt = rootTask?.agentRunStartedAt;
-    const cutoffIntent = rootCutoffIntentRef.current.get(rootThreadId) ?? 0;
-    const ownsIntent = () => (rootCutoffIntentRef.current.get(rootThreadId) ?? 0) === cutoffIntent
-      && !deletedThreadIdsRef.current.has(rootThreadId) && !archivingThreadIdsRef.current.has(rootThreadId)
-      && !archivedThreadsRef.current.some((record) => record.id === rootThreadId);
-    const policy = childAgentPolicyForThread(childAgentPolicies, rootThreadId);
-    const target = policy?.targets.find((entry) => entry.id === targetId);
-    if (!policy || !target) throw new Error("That replacement destination was not approved when this thread started.");
-
-    // Stop first so the old child releases its concurrency slot. The root
-    // performs the replacement spawn through its frozen bridge, which keeps
-    // the backend registry, depth limit, and collect/cancel tools authoritative.
-    await stopChildAgent(rootThreadId, worker.id);
-    const current = useTaskStore.getState();
-    if (!ownsIntent() || current.activeThreadId !== rootThreadId || current.tasks[rootThreadId]?.activeTurnId !== rootTurnId
-      || current.tasks[rootThreadId]?.agentRunStartedAt !== rootRunStartedAt) {
-      throw new Error("The old sub-agent was stopped. Its parent conversation or turn changed, so the replacement instruction was not sent.");
-    }
-    const delivered = await steerMessage([
-      "Mythra Code sub-agent control: replace the sub-agent I just stopped.",
-      `Use the approved \`${target.id}\` destination (${target.label || providerDisplayName(target.provider)} · ${childAgentModel(target) || "provider default"}).`,
-      `Restart the same delegated task: ${worker.title}`,
-      "Spawn a fresh child for that task; do not resume or reuse the stopped child id.",
-    ].join("\n"), { expectedThreadId: rootThreadId, expectedTurnId: rootTurnId, expectedRunStartedAt: rootRunStartedAt, deliveryGuard: ownsIntent });
-    if (!delivered) throw new Error("The old sub-agent was stopped, but the replacement instruction could not be delivered to the root agent.");
-    setTransientStatus(`Replacing ${worker.title}`);
-  }, [activeThreadId, childAgentPolicies, setTransientStatus, steerMessage, stopChildAgent]);
 
   /**
    * Stopping a conversation stops the work it started. Without this, pressing
@@ -7935,7 +7835,7 @@ export default function App() {
     { label: "Model", value: effectiveSettings.model || "provider default" },
     { label: "Reasoning", value: effectiveSettings.reasoningEffort },
     { label: "Sub-agents", value: effectiveSettings.subagentsEnabled ? effectiveSettings.subagentEngine === "native" ? `native · requested limit ${sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax)}` : `Mythra Code · max ${effectiveSettings.subagentMax}` : "off" },
-    { label: "Configured sub-agents", value: effectiveSettings.subagentsEnabled ? childAgentSummary : "off" },
+    { label: "Sub-agents", value: effectiveSettings.subagentsEnabled ? childAgentSummary : "off" },
     { label: "Skills", value: skillsFolder ? `${skills.filter((skill) => skill.enabled).length} enabled · local folder` : "no folder selected" },
     { label: "Permissions", value: permissionLabel(effectiveSettings.permission) },
     { label: "Service tier", value: effectiveSettings.serviceTier || "standard" },
@@ -9576,7 +9476,7 @@ export default function App() {
     settleRemoteCheckpoint, chatWorkspace, runtimeStatus, rememberThread, reconcileIdleClaudeNativeChildren, activeThreadId, activeProject, workspaceGitInfo, worktreeBusy,
     runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels, childAgentReadiness, skills, workflows, pinnedThreadIds,
     archiveThreadRecord, deleteThreadRecord, setProjects,
-    captureChildStopFrontier, cancelChildAgentsFor, autoPublish, checkpoints, checkpointHeads, toggleCheckpointAccepted, stopChildAgent, stageDelegationCrew,
+    captureChildStopFrontier, cancelChildAgentsFor, autoPublish, checkpoints, checkpointHeads, toggleCheckpointAccepted, stopChildAgent,
     parentRunObligations, refreshModels, refreshClaudeModels, refreshCursorModels, refreshOpenRouterModels, terminal, checks,
     automaticTitles, localTranscriptSaves, invalidateChildAgentGuidance, retryChildAgentGuidance, hasChildStartInFlight,
     newThread, loadThreads, activeWorkspace, childAgentPolicies, projectDefaultProvider, threadModels, effectiveSettings,
@@ -9691,14 +9591,14 @@ export default function App() {
         const policy = childAgentPolicyForThread(childAgentPoliciesRef.current, threadId);
         return policy ? { maxConcurrent: policy.pendingRecapture?.maxConcurrent ?? policy.maxConcurrent, targets: policy.pendingRecapture?.targets ?? policy.targets } : undefined;
       },
-      stageThreadCrew: (threadId, next, dryRun) => {
+      stageThreadCrew: (threadId) => {
         const policy = childAgentPolicyForThread(childAgentPoliciesRef.current, threadId);
         if (!policy) return "none";
         const task = useTaskStore.getState().tasks[threadId];
         if (task?.status === "starting" || task?.status === "running" || task?.queuedTurns.length || task?.agents.some((agent) => isActiveAgentRecord(agent.status))) return "busy";
-        if (next.targets.length && !readyChildAgentTargets({ enabled: true, targets: next.targets }, live.current.childAgentReadiness).length) return "not-ready";
-        if (!dryRun) live.current.stageDelegationCrew(policy, next.maxConcurrent, next.targets);
-        return "staged";
+        // Crews are automatic now: an older viewer's crew is never staged. The
+        // switch and limit it sent are saved with the thread settings.
+        return "none";
       },
       getParentObligations: (run) => live.current.parentRunObligations(run),
       getAutoPublish: (workspaceId) => {
@@ -11158,7 +11058,6 @@ export default function App() {
                       nativeReasoningEfforts={nativeReasoningEfforts}
                       nativeDefaultModel={effectiveSettings.model}
                       autoCompactTokens={effectiveSettings.autoCompactTokens}
-                      onAutoCompactTokensChange={!activeThread || activeWorkspace.isChat ? persistComposerAutoCompactTokens : undefined}
                       onNativeOptionsChange={persistComposerNativeOptions}
                       onEngineChange={persistComposerSubagentEngine}
                       onNativeMaxConcurrentChange={persistComposerNativeSubagentMax}
@@ -11166,23 +11065,19 @@ export default function App() {
                       capturedPolicy={activeDelegationPolicy ?? null}
                       mode={subagentPolicyMode}
                       readiness={childAgentReadiness}
+                      modelHints={currentSubagentModelHints}
                       onUnavailable={showInfoToast}
                       workers={subAgentWorkers}
                       parentActive={running || hasQueuedWork}
                       scopeLabel={activeThreadId ? "this thread" : "this new thread"}
                       projectOverride={false}
-                      presets={settings.childAgentPresets}
-                      onSavePreset={saveChildAgentPreset}
                       modelCatalogs={subAgentModelCatalogs}
-                      modelFavorites={modelFavorites}
-                      onToggleModelFavorite={toggleModelFavorite}
                       onChange={activeDelegationPolicy ? persistActiveThreadSubagentPolicy : persistComposerSubagentPolicy}
                       onOpenSettings={openAgentSettings}
                       onOpenAccounts={openAccountSettings}
                       onOpenWorker={openSubAgentWorker}
                       onStopWorker={stopSubAgentWorker}
                       onAcceptWorker={acceptSubAgentWorker}
-                      onReplaceWorker={replaceSubAgentWorker}
                     />
                     <AttachButton count={attachments.length} onClick={() => void addAttachment()} />
                   </>
@@ -11235,7 +11130,9 @@ export default function App() {
             reviewWide={reviewWide}
             onReviewWideChange={setReviewWide}
             onRefreshWorkingDiff={refreshWorkingDiff}
-            threadCompaction={activeThread && activeProject && !activeThreadIsChild ? {
+            // A new draft chooses its window here too; it is sent when the
+            // first turn starts.
+            threadCompaction={activeWorkspace && !activeThreadIsChild ? {
               value: effectiveSettings.autoCompactTokens,
               provider: effectiveSettings.provider,
               model: effectiveSettings.model,

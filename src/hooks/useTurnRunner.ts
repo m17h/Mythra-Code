@@ -1479,6 +1479,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         // Thread selection may attach a bridge, but only sending a prompt is
         // allowed to consume a staged thread-local crew edit.
         promoteStagedEdits: true,
+        // An automatic parent continuation keeps the crew its run was
+        // authorized with; the next prompt the user sends moves it on.
+        recaptureCrew: !coordinationResume?.execution,
       });
       assertCanStart();
       // A managed crew retains its captured budget. Native delegation uses

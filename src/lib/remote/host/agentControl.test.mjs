@@ -95,52 +95,10 @@ test("confirmed Stop still settles under host control if the grant disappears af
   } finally { f.close(); }
 });
 
-for (const provider of ["openai", "openrouter", "lmstudio", "claude", "cursor"]) test(`${provider} Replace stops first, admits a fresh step, and steers the captured parent with literal host recipe`, async () => {
-  const f = fixture(provider); try {
-    assert.equal((await f.execute("agents.replace")).state, "accepted");
-    const names = f.calls.map(([name]) => name);
-    assert.ok(names.indexOf("remote_agent_stop") < names.indexOf("owner"));
-    assert.ok(names.indexOf("owner") < names.indexOf("step"));
-    const step = f.calls.find(([name]) => name === "step");
-    assert.deepEqual(step.slice(1), ["replacement-instruction", "root", "prompt", "root-native-target"]);
-    const steer = f.calls.find(([name]) => name === "steer");
-    assert.equal(steer[1].remoteDelivery.identity.opId, "fresh-child"); assert.equal(steer[1].skillInvocationText, "");
-    assert.equal(steer[1].resolveSkillMentions, false); assert.match(steer[2], /Host approved/); assert.match(steer[2], /fresh child/);
-    assert.equal(steer[3].threadId, "root");
-    assert.equal(names.filter((name) => name === "remote_work_owner_finish").length, 1);
-  } finally { f.close(); }
-});
-
-test("idle-parent Replace uses a fresh prompt, refuses raced queueing, and never steals a selected draft", async () => {
-  const f = fixture("openai", { idle: true }); try {
-    assert.equal((await f.execute("agents.replace")).state, "accepted");
-    const send = f.calls.find(([name]) => name === "send");
-    assert.equal(send[1].activeThread.id, "root"); assert.equal(send[1].remoteRequireIdle, true);
-    assert.deepEqual(send[1].attachments, []); assert.equal(f.calls.some(([name]) => name === "steer"), false);
-  } finally { f.close(); }
-});
-
-test("Replace rejects an unapproved destination before stopping real work", async () => {
+test("Replace is refused before stopping real work", async () => {
   const f = fixture(); try {
-    await assert.rejects(f.execute("agents.replace", { targetId: "viewer-invented" }), /not approved/);
+    await assert.rejects(f.execute("agents.replace"), /isn't supported/);
     assert.equal(f.calls.some(([name]) => name === "remote_agent_stop"), false);
-  } finally { f.close(); }
-});
-
-test("a parent turn change during Stop holds Replace uncertain and never sends an instruction", async () => {
-  const f = fixture(); try {
-    f.setCutoff(async () => { useTaskStore.getState().setActiveTurn("root", "new-turn"); return { confirmed: true }; });
-    await assert.rejects(f.execute("agents.replace"), /changed/);
-    assert.equal(f.delivery.state, "uncertain"); assert.equal(f.calls.some(([name]) => name === "step"), false);
-  } finally { f.close(); }
-});
-
-test("uncertain replacement input is never retried or queued under another identity", async () => {
-  const f = fixture(); try {
-    f.runner.steerThread = async () => ({ state: "uncertain" });
-    await assert.rejects(f.execute("agents.replace"), /not confirmed/);
-    assert.equal(f.delivery.state, "uncertain"); assert.equal(f.calls.filter(([name]) => name === "step").length, 1);
-    assert.equal(f.calls.some(([name]) => name === "send"), false);
   } finally { f.close(); }
 });
 

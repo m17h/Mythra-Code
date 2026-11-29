@@ -1,37 +1,21 @@
 import "./SubagentPolicyEditor.css";
 import { Check, Minus, Plus, ShieldCheck } from "lucide-react";
 import { Switch } from "./SettingsBits";
-import { ChildAgentRoster } from "./ChildAgentRoster";
-import { crewSafeConcurrency, type ChildAgentReadiness } from "../lib/childAgents";
+import { MAX_SUBAGENT_CONCURRENCY } from "../lib/childAgents";
 import type { ProjectSubagentSettings } from "../types";
-import type { Provider } from "../types";
-import type { ChildAgentModelCatalogs } from "./subAgentModelOptions";
-import type { ModelFavorites } from "../lib/modelFavorites";
 
 /**
- * One complete sub-agent preset: whether the model may delegate, its parallel
- * budget, and the explicit roster it may delegate to.
- *
- * Deliberately the *only* place these controls exist. A policy is edited in
- * two contexts — the defaults a scope hands to new threads, and a saved preset
- * — and the two used to be spelled out separately, which meant reading the
- * same three switches twice to work out which one was in force. Sharing this
- * editor makes them obviously the same thing configured for a different
- * purpose, and the surrounding screen is what says which one you are editing.
+ * One scope's sub-agent defaults: whether the model may delegate and how many
+ * sub-agents may run at once. There is no roster: the user names the
+ * sub-agents they want in a message, or the agent chooses, from every
+ * signed-in provider.
  */
-export function SubagentPolicyEditor({ policy, readiness, disabled, modelCatalogs, modelFavorites, onToggleModelFavorite, onDiscoverOpenRouterModels, onChange }: {
+export function SubagentPolicyEditor({ policy, disabled, onChange }: {
   policy: ProjectSubagentSettings;
-  readiness: ChildAgentReadiness;
   disabled: boolean;
-  modelCatalogs?: ChildAgentModelCatalogs;
-  modelFavorites?: ModelFavorites;
-  onToggleModelFavorite?: (provider: Provider, model: string) => void;
-  onDiscoverOpenRouterModels?: (query: string) => void;
   onChange: (next: ProjectSubagentSettings) => void;
 }) {
-  const roster = { ...policy.childAgents, enabled: true };
-  const enabledSubAgents = roster.targets.filter((target) => target.enabled).length;
-  const simultaneousCeiling = Math.max(1, enabledSubAgents);
+  const simultaneousCeiling = MAX_SUBAGENT_CONCURRENCY;
   return (
     <div className={`subagent-policy-editor ${disabled ? "disabled" : ""}`} inert={disabled ? true : undefined}>
       <div className="policy-card">
@@ -42,15 +26,13 @@ export function SubagentPolicyEditor({ policy, readiness, disabled, modelCatalog
               ? "The model may split a turn across parallel sub-agents."
               : "Sub-agents are off for this setup."}</small>
           </span>
-          <Switch checked={policy.enabled} label="Allow sub-agent spawning" onChange={() => onChange({ ...policy, enabled: !policy.enabled, childAgents: roster })} />
+          <Switch checked={policy.enabled} label="Allow sub-agent spawning" onChange={() => onChange({ ...policy, enabled: !policy.enabled })} />
         </div>
 
         <div className={`policy-row ${policy.enabled ? "" : "muted"}`}>
           <span>
             <strong>Max running at once</strong>
-            <small>{enabledSubAgents
-              ? `Shared by the ${enabledSubAgents} enabled sub-agent${enabledSubAgents === 1 ? "" : "s"} below. Each entry runs one task at a time; add another entry for a second worker on the same model.`
-              : "Applies once you add sub-agents below."}</small>
+            <small>Across every provider. Name providers or models in your message, or let the agent choose.</small>
           </span>
           <div className="number-stepper" aria-label="Maximum concurrent sub-agents">
             <button
@@ -70,25 +52,11 @@ export function SubagentPolicyEditor({ policy, readiness, disabled, modelCatalog
         </div>
       </div>
 
-      <ChildAgentRoster
-        value={roster}
-        enabled={policy.enabled}
-        readiness={readiness}
-        {...(modelCatalogs ? { modelCatalogs } : {})}
-        {...(modelFavorites ? { modelFavorites } : {})}
-        {...(onToggleModelFavorite ? { onToggleModelFavorite } : {})}
-        {...(onDiscoverOpenRouterModels ? { onDiscoverOpenRouterModels } : {})}
-        onChange={(childAgents) => {
-          const nextRoster = { ...childAgents, enabled: true };
-          onChange({ ...policy, maxConcurrent: crewSafeConcurrency(policy.maxConcurrent, nextRoster), childAgents: nextRoster });
-        }}
-      />
-
       <ul className="policy-guarantees" aria-label="Sub-agent boundaries">
         <li><ShieldCheck size={13} aria-hidden="true" /> Inherits your permission mode</li>
         <li><Check size={13} aria-hidden="true" /> Runs in the thread’s own folder</li>
         <li><Check size={13} aria-hidden="true" /> Sub-agents cannot delegate further</li>
-        <li><Check size={13} aria-hidden="true" /> Frozen when a thread starts</li>
+        <li><Check size={13} aria-hidden="true" /> Uses only signed-in providers</li>
       </ul>
     </div>
   );

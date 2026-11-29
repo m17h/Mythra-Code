@@ -81,6 +81,13 @@
 
 .sa-trigger-provider { display: inline-grid; place-items: center; width: 14px; height: 14px; }
 
+/* A sub-agent that finished its work: a green check in place of the status dot. */
+.subagent-panel .sa-worker { grid-template-columns: 14px minmax(0, 1fr) auto; }
+.subagent-panel .sa-worker.completed .sa-worker-orb.sa-worker-done {
+  display: inline-grid; place-items: center; width: 14px; height: 14px;
+  background: var(--success, #3fb950); color: var(--bg, #111); box-shadow: none; animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .subagent-panel .sa-engine-option, .subagent-panel .sa-native-info { transition: none; }
 }

@@ -28,7 +28,7 @@ export const MYTHRA_CODE_COMPLETION_INSTRUCTIONS = [
 export const MYTHRA_CODE_NATIVE_DELEGATION_POLICY = [
   "Provider-native task, team, and agent spawning is disabled in Mythra Code.",
   "Never use collaboration.spawn_agent or another provider-native agent tool.",
-  "When the mythra_agents MCP bridge exposes spawn_mythra_agent, use that uniquely named tool exclusively and obey its exact approved destination list; when it is absent, do not spawn sub-agents.",
+  "When the mythra_agents MCP bridge exposes spawn_mythra_agent, use that uniquely named tool exclusively and only with the providers it lists; when it is absent, do not spawn sub-agents.",
 ].join(" ");
 
 /**
@@ -44,21 +44,23 @@ export const MYTHRA_CODE_NO_DELEGATION_POLICY = [
 export const MYTHRA_CODE_PROVIDER_DELEGATION_INSTRUCTIONS = [
   "Provider-native sub-agent delegation is enabled for this conversation.",
   "Use this provider's native agent tools when delegation helps; the provider selects its own agents and available models.",
-  "Mythra Code's mixed-provider crew is not active: do not use spawn_mythra_agent or interpret its saved roster as native agent configuration.",
+  "Mythra Code's mixed-provider sub-agents are not active: do not use spawn_mythra_agent.",
   "Native agents inherit this turn's project and permission boundaries. Collect their results before finishing, and report any failed or unfinished delegated work honestly.",
 ].join(" ");
 
 export const MYTHRA_CODE_DELEGATION_INSTRUCTIONS = [
   "Mythra Code-managed sub-agent delegation is active for this conversation.",
-  "Treat any user request to spawn, use, or delegate work to sub-agents as a request for this crew, and use only the mythra_agents MCP bridge tools (spawn_mythra_agent, agent_status, collect_agent, cancel_agent, and propose_agent_settings; provider runtimes may render them as mythra_agents.<tool> or mcp__mythra_agents__<tool>). Provider-native task, team, and agent spawning is not allowed.",
-  "The spawn_mythra_agent target parameter lists every approved destination with its provider, model and reasoning policy; never assume or invent another.",
-  "Collect every child's result before finishing. If a child fails, read its error and retry with a corrected self-contained prompt or another approved destination, at most twice; then do that work yourself or report the failure and its error to the user. Never silently abandon delegated work.",
-  "If the user asks for a crew change that is not already approved, use propose_agent_settings, tell the user it awaits their approval in Mythra Code, and continue only with the current crew.",
+  "Treat any user request to spawn, use, or delegate work to sub-agents as a request for these tools, and use only the mythra_agents MCP bridge tools (spawn_mythra_agent, agent_status, collect_agent, cancel_agent, and propose_agent_settings; provider runtimes may render them as mythra_agents.<tool> or mcp__mythra_agents__<tool>). Provider-native task, team, and agent spawning is not allowed.",
+  "When the user says which sub-agents to use (providers, models or how many), spawn exactly those with spawn_mythra_agent's provider and model parameters. If a provider or model they named is not available, tell them rather than quietly substituting another.",
+  "When the user names none, you may still spawn sub-agents where independent or parallel work clearly helps, choosing the provider and model that suit each task; keep simple work to yourself.",
+  "Use OpenRouter only when the user asks for OpenRouter or names one of the OpenRouter models listed in the tool; never pick it on your own.",
+  "Collect every child's result before finishing. If a child fails, read its error and retry with a corrected self-contained prompt, at most twice. Keep a sub-agent the user named on the provider and model they named; for one you chose yourself, you may switch provider or model. If it still fails, do that work yourself or report the failure and its error to the user. Never silently abandon delegated work.",
+  "If the user asks to switch sub-agents off or change how many may run at once, use propose_agent_settings, tell the user it awaits their approval in Mythra Code, and continue with the current settings.",
 ].join(" ");
 
 /** Added only when this captured bridge exposes the V2 conversation tools. */
 export const MYTHRA_CODE_COLLABORATION_INSTRUCTIONS = [
-  "This crew also exposes send_agent_message and accept_agent for V2 conversations: children can send you questions and updates, which agent_status and collect_agent return.",
+  "Sub-agents here also expose send_agent_message and accept_agent for V2 conversations: children can send you questions and updates, which agent_status and collect_agent return.",
   "When a child needs your answer (needsResponse, or an open question in its messages), call send_agent_message with its childId and the question id as replyTo, and report the actual delivery state. If it is marked collectBeforeReply or its phase is unknown, collect it first to confirm its current work.",
   "Before finishing, sign off each successful result you are satisfied with using accept_agent and the exact reviewToken from collect_agent. For failed or cancelled work, review its result and send more guidance only when the child should continue working.",
   "Existing V1 assignments keep their one-shot workflow: collect their results, and spawn a new sub-agent for additional work. They do not receive parent messaging or require accept_agent.",
@@ -79,7 +81,7 @@ export const MYTHRA_CODE_PARENT_RESUME_INSTRUCTIONS = [
 
 export const MYTHRA_CODE_SUBAGENT_SETTINGS_INSTRUCTIONS = [
   "This saved project exposes Mythra Code's user-approved sub-agent settings control.",
-  "If the user asks to enable, disable, or change the project's sub-agent crew, models, reasoning, or parallel limit, use propose_agent_settings.",
+  "If the user asks to switch the project's sub-agents on or off or change their parallel limit, use propose_agent_settings. Which providers and models sub-agents use is chosen per spawn, not by a setting.",
   "The tool only queues an approval prompt: tell the user it is awaiting approval, and never claim or use the proposed settings in the current turn.",
 ].join(" ");
 
