@@ -563,6 +563,10 @@ export function InstructionFileUsedBy({ providers }: { providers: readonly Provi
   </span>;
 }
 
+/** An `@name` the way the composer writes a skill (lib/skillMentions.ts).
+ * Older app prompts selected skills this way; instruction files don't. */
+const SKILL_MENTION = /(?:^|\s)@[a-z0-9][a-z0-9-]{0,63}(?=$|[\s,;:!?)\]]|\.(?:\s|$))/im;
+
 /**
  * One block of text from earlier versions, with ways to keep it in a file or
  * let it go. Shared by Settings and the project instructions popover.
@@ -604,6 +608,9 @@ export function LegacyInstructionRow({ block, onAdd, canAdd, onDelete }: {
       }}><Copy size={12} /> Copy</button>
       {onDelete && <button type="button" className="secondary-button legacy-instruction-delete" disabled={busy} onClick={() => { void onDelete(); }}><Trash2 size={12} /> Delete</button>}
     </div>
+    {SKILL_MENTION.test(block.copyText) && <p className="legacy-instruction-note">
+      Skills named with @ in this text aren't turned on from an instruction file. To use one, type @ and pick it in your message.
+    </p>}
     {note && <p className={`legacy-instruction-note${note.failed ? " failed" : ""}`} role={note.failed ? "alert" : "status"}>{note.text}</p>}
   </li>;
 }
