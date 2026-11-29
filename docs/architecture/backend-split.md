@@ -573,7 +573,10 @@ Owns:
   `emit_claude_event` (`:6728`), the Claude batch flush (`claude-events`, about
   `:7577`) and `invoke_handler` registration
 - small hunks in `src-tauri/src/cursor.rs`: the `emit` path for `cursor-event` /
-  `cursor-events` (about `:1478`, `:1590`)
+  `cursor-events` (about `:1478`, `:1590`). As built, every Cursor emit goes
+  through one base `CursorEmit` closure in `spawn_cursor_process_remote`
+  (about `:1458`), so the journal hooks there, under `with_cursor_start_id`:
+  the recorded payload includes `startRequestId`.
 
 Build:
 
@@ -583,11 +586,18 @@ Build:
   `journalSeq` (gap-free from 1). The same two fields are added to the emitted
   envelope (top level for `claude-event`, per entry for batches).
 - Bounds: for example 4,096 entries or 8 MiB per thread and 64 MiB total. The
-  least recently appended settled threads are evicted first.
+  least recently appended settled threads are evicted first. As built: the
+  oldest entries of a thread go first at the per-thread bound; at the global
+  bound (64 MiB, 256 rings) whole rings go, settled before active, least
+  recently appended first. An evicted thread's next ring starts a new epoch.
 - Commands:
   - `provider_journal_read { threadId, after?: {epoch, seq}, limit }` returns
-    `{ epoch, firstSeq, lastSeq, entries, truncated }`
-  - `provider_journal_position { threadId }`
+    `{ epoch, firstSeq, lastSeq, entries, truncated }`. As built, each entry is
+    `{ seq, event, payload }`, with `payload` the exact emitted JSON text
+    (`providerJournal.ts` parses it), and the command returns `null` for a
+    thread with no ring.
+  - `provider_journal_position { threadId }`. As built it returns
+    `{ epoch, firstSeq, lastSeq, settled }` or `null`.
 - `providerJournal.ts` wraps both commands and resolves to `null` when they are
   missing, so it is safe to merge in any order with 1C.
 - Codex is out of scope. App Server is the durable source for Codex history,
