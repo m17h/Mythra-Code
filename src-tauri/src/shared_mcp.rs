@@ -325,6 +325,17 @@ pub(crate) fn claude_config_file(app: &AppHandle) -> Result<Option<PrivateConfig
     Ok(Some(config))
 }
 
+/// Writes one Claude turn's assembled system prompt (instruction files and
+/// Mythra Code's own instructions) for `--append-system-prompt-file`. Same
+/// private folder and lifetime as the turn's MCP file; never logged.
+pub(crate) fn claude_prompt_file(app: &AppHandle, prompt: &str) -> Result<PrivateConfig, String> {
+    let path = private_root(app)?.join(format!("{}.prompt.md", uuid::Uuid::new_v4()));
+    let file = PrivateConfig { path };
+    write_private(file.path(), prompt)
+        .map_err(|_| "Could not write this turn's system prompt to a private file.".to_string())?;
+    Ok(file)
+}
+
 /// Server names Cursor Agent already loads itself from `~/.cursor/mcp.json`
 /// and the project's `.cursor/mcp.json`.
 pub(crate) fn cursor_configured_names(home: Option<&Path>, cwd: &Path) -> HashSet<String> {
