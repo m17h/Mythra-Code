@@ -1,8 +1,7 @@
 /* One inline box moves to the next line as a unit. All source text stays in
- * the DOM for selection; only the directory display is visually shortened. */
-.rich-markdown table:has(.inline-path) {
-  table-layout: fixed;
-}
+ * the DOM for selection; only the directory display is visually shortened.
+ * Inside a table the path keeps to its cell (MarkdownTable.css); the table
+ * scrolls sideways rather than forcing equal fixed-width columns. */
 .rich-markdown .inline-path {
   display: inline-flex;
   align-items: baseline;

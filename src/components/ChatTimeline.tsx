@@ -1,5 +1,5 @@
 import { AsyncAgentQuestions, LocalAsyncAgentQuestions } from "./AsyncAgentQuestions";
-import { Children, createContext, Fragment, isValidElement, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, createContext, Fragment, isValidElement, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, CircleDot, Clipboard, Clock, CornerUpRight, FileCode2, FoldVertical, MessageSquarePlus, Pencil, TerminalSquare, UsersRound } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -40,6 +40,10 @@ import { createStreamingTextPacer, type StreamingTextPacer } from "../lib/stream
 import { createLineStreamingTextPacer } from "../lib/lineStreamingTextPacer";
 import { createCompletionReveal, type CompletionReveal } from "../lib/completionReveal";
 import { MessageImagePreview, LocalMessageImagePreview } from "./MessageImagePreview";
+import { MarkdownTable, MarkdownTd, MarkdownTh } from "./MarkdownTable";
+import { MarkdownImage } from "./MarkdownImage";
+import { markdownUrlTransform } from "../lib/markdownImageSource";
+import { readLocalMarkdownImage } from "../lib/markdownImageReader";
 import { ParentRunTurnLabel } from "./ParentRunLine";
 import { withoutObsoleteCheckpointGitWarnings } from "../lib/checkpointGitNotice";
 import { TimelineEnvironmentContext, TimelineSubAgentControls, TimelineSubAgentClock, TimelineParentTurnLabel, useTimelineEnvironment, useTimelineTask, type TimelineEnvironment, type MessageFeedbackOpener } from "./TimelineEnvironment";
@@ -47,6 +51,7 @@ import { getChildMailbox, subscribeChildMailbox } from "../lib/childAgentMailbox
 import { isMythraNoticeMessage } from "../lib/userMessageEcho";
 import { inlinePathParts, type InlinePathParts } from "../lib/inlinePath";
 import "./InlinePath.css";
+import { HtmlRenderBlock, HtmlRenderSource, HtmlRenderStreaming, LOCAL_HTML_VIEWS, useHtmlRenderFence } from "./HtmlRenderBlock";
 
 export type WorkItemEntry =
   | { kind: "message"; value: ChatMessage }
@@ -672,6 +677,11 @@ const NO_SKILLS: LocalSkill[] = [];
 const InsideCodeBlock = createContext(false);
 const InsideMarkdownLink = createContext(false);
 
+/** Copying a table shows all received text first, as a code block's Copy does. */
+function TimelineMarkdownTable(props: ComponentProps<typeof MarkdownTable>) {
+  return <MarkdownTable {...props} flushDisplay={useContext(FlushStreamingDisplay)} />;
+}
+
 function MarkdownCode({ children, className }: { children?: ReactNode; className?: string }) {
   const block = useContext(InsideCodeBlock);
   const linked = useContext(InsideMarkdownLink);
@@ -744,14 +754,22 @@ function CodePre({ children }: { children?: ReactNode }) {
   );
 }
 
-const MARKDOWN_COMPONENTS = { pre: CodePre, a: MarkdownLink, code: MarkdownCode };
-const REASONING_MARKDOWN_COMPONENTS = { a: MarkdownLink };
+/** ```html-render in an assistant reply is a live view; every other fence is code. */
+function MarkdownPre({ children, node }: { children?: ReactNode; node?: Element }) {
+  const view = useHtmlRenderFence(children, node);
+  if (!view) return <CodePre>{children}</CodePre>;
+  return <HtmlRenderBlock code={view.code} complete={view.complete}
+    source={<CodePre><MarkdownCode className="language-html">{view.code}</MarkdownCode></CodePre>} />;
+}
+
+const MARKDOWN_COMPONENTS = { pre: MarkdownPre, a: MarkdownLink, code: MarkdownCode, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd, img: MarkdownImage };
+const REASONING_MARKDOWN_COMPONENTS = { a: MarkdownLink, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd };
 const DEFAULT_MARKDOWN_PLUGINS = [remarkGfm];
 // Model-authored soft newlines are intentional line breaks (for example, poetry).
 const ASSISTANT_MARKDOWN_PLUGINS = [remarkGfm, remarkBreaks];
 
 const MarkdownBlock = memo(function MarkdownBlock({ text, plugins }: { text: string; plugins: NonNullable<MarkdownOptions["remarkPlugins"]> }) {
-  return <Markdown remarkPlugins={plugins} components={MARKDOWN_COMPONENTS}>{text}</Markdown>;
+  return <Markdown remarkPlugins={plugins} components={MARKDOWN_COMPONENTS} urlTransform={markdownUrlTransform}>{text}</Markdown>;
 });
 
 const MessageMarkdown = memo(function MessageMarkdown({ text, rootRef, assistant = false }: { text: string; rootRef?: Ref<HTMLDivElement>; assistant?: boolean }) {
@@ -763,8 +781,8 @@ const MessageMarkdown = memo(function MessageMarkdown({ text, rootRef, assistant
   return (
     <div className="message-text rich-markdown" ref={rootRef}>
       {blocks
-        ? blocks.map((block, index) => <Fragment key={index}>{index > 0 && "\n"}<MarkdownBlock text={block} plugins={ASSISTANT_MARKDOWN_PLUGINS} /></Fragment>)
-        : <Markdown remarkPlugins={DEFAULT_MARKDOWN_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</Markdown>}
+        ? blocks.map((block, index) => <Fragment key={index}>{index > 0 && "\n"}<HtmlRenderSource.Provider value={block}><MarkdownBlock text={block} plugins={ASSISTANT_MARKDOWN_PLUGINS} /></HtmlRenderSource.Provider></Fragment>)
+        : <Markdown remarkPlugins={DEFAULT_MARKDOWN_PLUGINS} components={MARKDOWN_COMPONENTS} urlTransform={markdownUrlTransform}>{text}</Markdown>}
     </div>
   );
 });
@@ -774,7 +792,7 @@ const UserMessageMarkdown = memo(function UserMessageMarkdown({ text, references
   const plugins = useMemo<NonNullable<MarkdownOptions["remarkPlugins"]>>(() => navigation?.skills.length || references !== undefined
     ? [...DEFAULT_MARKDOWN_PLUGINS, [remarkSkillMentions, { text, skills: navigation?.skills ?? NO_SKILLS, references }]]
     : DEFAULT_MARKDOWN_PLUGINS, [text, navigation?.skills, references]);
-  return <div className="message-text rich-markdown"><Markdown remarkPlugins={plugins} components={MARKDOWN_COMPONENTS}>{text}</Markdown></div>;
+  return <div className="message-text rich-markdown"><Markdown remarkPlugins={plugins} components={MARKDOWN_COMPONENTS} urlTransform={markdownUrlTransform}>{text}</Markdown></div>;
 });
 
 /**
@@ -891,7 +909,7 @@ export function AssistantMessageMarkdown({ text, streaming, presentation, reveal
   // Keep the same Markdown DOM through the bounded completion tail. History
   // mounts create no controllers and show their complete text immediately.
   return <FlushStreamingDisplay.Provider value={presenting ? flushForCopy : finishReveal}>
-    <MessageMarkdown text={shownText} rootRef={rootRef} assistant />
+    <HtmlRenderStreaming.Provider value={presenting}><MessageMarkdown text={shownText} rootRef={rootRef} assistant /></HtmlRenderStreaming.Provider>
   </FlushStreamingDisplay.Provider>;
 }
 
@@ -2303,6 +2321,8 @@ const LOCAL_TIMELINE_ENVIRONMENT: TimelineEnvironment = {
   Questions: LocalAsyncAgentQuestions,
   Feedback: LocalMessageFeedback,
   Image: LocalMessageImagePreview,
+  readImageFile: readLocalMarkdownImage,
+  htmlViews: LOCAL_HTML_VIEWS,
   canEdit: true, canApprove: true, canOpenSkills: true,
 };
 

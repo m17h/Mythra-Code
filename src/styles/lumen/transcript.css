@@ -120,11 +120,17 @@
 .app-shell[data-theme][data-color-scheme] .rich-markdown a { color: var(--accent); text-decoration-color: var(--accent-line); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown blockquote { padding: 2px 0 2px 14px; border-left: 3px solid var(--line-strong); color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .rich-markdown li::marker { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .rich-markdown table { overflow: hidden; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: var(--r-lg); }
+/* The rounded border is the table's frame (MarkdownTable.css): a wide table
+   scrolls inside it instead of being clipped by the table's own overflow. */
+.app-shell[data-theme][data-color-scheme] .rich-markdown table { border-collapse: separate; border-spacing: 0; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown th,
 .app-shell[data-theme][data-color-scheme] .rich-markdown td { border: 0; border-bottom: 1px solid var(--line-quiet); }
 .app-shell[data-theme][data-color-scheme] .rich-markdown th { color: var(--muted); background: var(--lm-hover); font-family: var(--font-sans); font-size: .86em; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown tr:last-child td { border-bottom: 0; }
+/* A tall table scrolls under its sticky header, which then needs a solid
+   backing: the same tint over the surface the table sits on. */
+.app-shell[data-theme][data-color-scheme] .rich-markdown .md-table-frame[data-tall] thead th { background: linear-gradient(var(--lm-hover), var(--lm-hover)), var(--bg); }
+.app-shell[data-theme][data-color-scheme] .rich-markdown .md-table-dialog .md-table-frame[data-tall] thead th { background: linear-gradient(var(--lm-hover), var(--lm-hover)), var(--menu-surface, var(--panel)); }
 .app-shell[data-theme][data-color-scheme] .rich-markdown hr { height: 1px; border: 0; background: var(--line); }
 /* Inline code: a neutral tint, not an accent-outlined chip. */
 .app-shell[data-theme][data-color-scheme] .rich-markdown code:not(pre code) {

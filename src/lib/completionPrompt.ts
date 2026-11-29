@@ -3,6 +3,7 @@ import { checkButtonInstructions } from "./projectChecks";
 import type { ProjectCheckCommand, ProjectRunCommand } from "../types";
 import { appToolsInstructions } from "./appTools/prompt";
 import type { AppToolsPromptState } from "./appTools/tools";
+import { MYTHRA_CODE_CHAT_DISPLAY_INSTRUCTIONS } from "./chatDisplayPrompt";
 
 /**
  * The one `@` rule that still applies when no skill envelope is present. The
@@ -149,7 +150,7 @@ export function themeInstructionSections(themes?: ThemeToolsPromptContext | null
 }
 
 export function mythraCodeDeveloperInstructions(delegationEnabled = false, settingsProposalsEnabled = delegationEnabled, runButton?: RunButtonPromptContext | null, checkButton?: CheckButtonPromptContext | null, nativeDelegation = false, collaborationV2 = false, parentResume = false, themes?: ThemeToolsPromptContext | null): string {
-  const sections = [MYTHRA_CODE_SKILL_MENTION_INSTRUCTIONS, MYTHRA_CODE_COMPLETION_INSTRUCTIONS];
+  const sections = [MYTHRA_CODE_SKILL_MENTION_INSTRUCTIONS, MYTHRA_CODE_COMPLETION_INSTRUCTIONS, MYTHRA_CODE_CHAT_DISPLAY_INSTRUCTIONS];
   if (nativeDelegation) sections.push(MYTHRA_CODE_PROVIDER_DELEGATION_INSTRUCTIONS);
   else if (delegationEnabled) {
     sections.push(MYTHRA_CODE_DELEGATION_INSTRUCTIONS);
