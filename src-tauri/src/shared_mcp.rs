@@ -273,11 +273,87 @@ fn private_root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(directory)
 }
 
-/// Remove this process identity's leftovers, as the sub-agent bridge does.
+/// At startup: remove this process identity's leftovers, as the sub-agent
+/// bridge does, and the folders of earlier app processes that are gone.
 pub(crate) fn purge_stale(app: &AppHandle) {
+    remove_own(app);
+    if let Ok(base) = crate::release_qa::app_data_dir(app).map(|data| data.join("shared-mcp")) {
+        purge_ended_processes(&base);
+    }
+}
+
+/// At exit: this process's per-turn MCP configs and system prompt files.
+pub(crate) fn remove_own(app: &AppHandle) {
     if let Ok(directory) = private_root(app) {
         let _ = std::fs::remove_dir_all(&directory);
     }
+}
+
+/// A force-quit skips both the per-turn destructors and the exit handler, so
+/// an old process's folder (with its prompt and MCP files) can survive. A
+/// folder is removed when its process no longer exists, or when the process
+/// now using that PID started after the folder was last written (a reused
+/// PID). A process this check can't see keeps its folder.
+fn purge_ended_processes(base: &Path) {
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    let own = std::process::id();
+    for entry in entries.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else {
+            continue;
+        };
+        // `file_type` does not follow links: only real folders are removed.
+        if pid == 0 || pid == own || !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let written = entry.metadata().ok().and_then(|metadata| metadata.modified().ok())
+            .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|since| since.as_secs());
+        let reused = || written.zip(crate::observe_process(pid))
+            .is_some_and(|(written, process)| process.start_time > written.saturating_add(2));
+        if process_ended(pid) || reused() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Read-only existence probe. Never signals or opens another process for
+/// anything but querying whether it still runs.
+#[cfg(unix)]
+fn process_ended(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 checks existence only and never sends a signal.
+    pid > 0
+        && unsafe { libc::kill(pid, 0) } == -1
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+#[cfg(windows)]
+fn process_ended(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // GetExitCodeProcess reports STILL_ACTIVE (259) for a running process.
+    const STILL_ACTIVE: u32 = 259;
+    // SAFETY: a query-only handle, closed before returning.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            // No such process; access denied and other failures keep the folder.
+            return GetLastError() == ERROR_INVALID_PARAMETER;
+        }
+        let mut code = 0u32;
+        let ended = GetExitCodeProcess(handle, &mut code) != 0 && code != STILL_ACTIVE;
+        CloseHandle(handle);
+        ended
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn process_ended(_pid: u32) -> bool {
+    false
 }
 
 /// A private config file that is deleted when the turn that owns it ends.

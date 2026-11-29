@@ -11093,7 +11093,7 @@ pub fn run() {
             shutdown_cursor_on_exit(app_handle);
             shutdown_agent_bridges_on_exit(app_handle);
             // Per-turn MCP configs and system prompt files of this process.
-            shared_mcp::purge_stale(app_handle);
+            shared_mcp::remove_own(app_handle);
             shutdown_run_discoveries_on_exit(app_handle);
             remote::shutdown_on_exit(app_handle);
         }
