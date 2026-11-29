@@ -6730,12 +6730,16 @@ export default function App() {
       // lost members; never more, even if members were added.
       const maxConcurrent = crewConcurrency(next.maxConcurrent, crew.targets);
       const limitChanged = maxConcurrent !== crew.maxConcurrent;
+      // A new edit belongs to the crew it was validated against (which may be
+      // a fallback for a deleted crew). Only an existing orphaned edit keeps
+      // its own, possibly deleted, crew ID.
+      const editCrewId = resolved.subagentCrewEdit ? resolved.subagentCrewId ?? crew.crew?.id : crew.crew?.id;
       persistThreadSubagentSettings((current) => {
         const base = current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS;
         return { ...current, [rootThreadId]: {
           ...base,
           enabled: next.enabled,
-          ...(limitChanged ? { crewId: resolved.subagentCrewId ?? crew.crew?.id, crewEdit: { targets: crew.targets, maxConcurrent } } : {}),
+          ...(limitChanged ? { crewId: editCrewId, crewEdit: { targets: crew.targets, maxConcurrent } } : {}),
         } };
       });
       setTransientStatus(limitChanged ? `Sub-agents: ${maxConcurrent} at once for this thread's crew` : "Sub-agent settings updated for this thread");

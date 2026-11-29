@@ -956,6 +956,21 @@ function apiBillingKeyName(provider: Provider): string {
  */
 const lastNativeBillingGenerations = new Map<Provider, number>();
 
+/** One open (or just answered) API-billing approval card and its waiters. */
+interface ApiBillingPending {
+  settled: Promise<{ outcome: "approved" | "declined" | "expired"; generation: number }>;
+  waiters: Set<ChildAgentRequest>;
+  /** The root's stop generation when the card was shown. */
+  stopGeneration: number;
+  /** The card has an answer; no new request may join it. */
+  answered: boolean;
+  /** Waiters that have not finished their grant attempt. */
+  admitting: number;
+  /** Resolves once the card is answered and every waiter finished its attempt. */
+  admitted: Promise<void>;
+  finishAdmission: () => void;
+}
+
 /**
  * An allowance counts only under the native billing generation it was given
  * in (see provider_auth.rs `BILLING_GENERATIONS`): a committed billing or API
@@ -1071,12 +1086,10 @@ export function useChildAgents(context: ChildAgentContext): {
   /**
    * One approval card per thread and provider, shared by concurrent requests.
    * `waiters` are the requests awaiting it; the card closes once none of them
-   * belongs to the session's current bridge registration.
+   * belongs to the session's current bridge registration. The entry stays
+   * after the answer until every waiter finished its grant attempt.
    */
-  const apiBillingPendingRef = useRef(new Map<string, {
-    settled: Promise<{ outcome: "approved" | "declined" | "expired"; generation: number }>;
-    waiters: Set<ChildAgentRequest>;
-  }>());
+  const apiBillingPendingRef = useRef(new Map<string, ApiBillingPending>());
   const [managedSubagentV2LockRevision, setManagedSubagentV2LockRevision] = useState(0);
   const notifyModeLockChanged = useCallback(() => setManagedSubagentV2LockRevision((revision) => revision + 1), []);
   /** Roots already reported finished, so a slot is released exactly once. */
@@ -1866,79 +1879,120 @@ export function useChildAgents(context: ChildAgentContext): {
    */
   const requireApiBillingApproval = useCallback(async (rootThreadId: string, provider: Provider, request: ChildAgentRequest, action: "start" | "continue" = "start"): Promise<void> => {
     const readiness = () => contextRef.current.readiness;
-    // The native generation is read before any card is shown; the answer
-    // counts only while it still holds.
-    const before = await providerBillsApiKey(provider, readiness);
-    if (!before.billsApiKey) return;
-    if (apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, provider, before.generation)) return;
     const key = apiBillingKey(rootThreadId, provider);
     const name = providerDisplayName(provider);
     const keyName = apiBillingKeyName(provider);
-    let pending = apiBillingPendingRef.current.get(key);
-    if (!pending) {
-      const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
-      const generation = before.generation;
-      const waiters = new Set<ChildAgentRequest>([request]);
-      // A rotated registration retires its requests: once every waiter's
-      // registration was replaced, nobody can act on the answer.
-      const retired = () => {
-        for (const waiter of waiters) {
-          const current = childAgentRegistrationForSession(waiter.sessionId);
-          if (current === undefined || current === waiter.registrationId) return false;
-        }
-        return true;
-      };
-      const settled = requestAppToolApproval({
-        id: `api-billing-${crypto.randomUUID()}`,
-        threadId: rootThreadId,
-        title: `Allow ${name} sub-agents billed to your API key?`,
-        reason: `The agent wants to ${action === "continue" ? "continue" : "start"} a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
-        command: [
-          `Provider: ${name}`,
-          `Billing: your ${keyName}, per token`,
-          "Allowing applies to this thread only, until Mythra Code restarts or you change this provider's billing or API key in Settings.",
-        ].join("\n"),
-        acceptLabel: "Allow in this thread",
-        declineLabel: "Don't allow",
-        remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
-        stale: () => (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration || retired(),
-      }, API_BILLING_APPROVAL_TIMEOUT_MS).then((outcome) => ({ outcome, generation }));
-      // The shared card only reports the answer. It never stores a grant:
-      // each waiting request does, after verifying it is still active.
-      pending = { settled, waiters };
-      apiBillingPendingRef.current.set(key, pending);
-      const entry = pending;
-      void settled.then(() => {
-        if (apiBillingPendingRef.current.get(key) === entry) apiBillingPendingRef.current.delete(key);
-      });
-    }
-    pending.waiters.add(request);
-    const { outcome, generation } = await pending.settled;
     const again = action === "continue" ? "Send the message again with send_agent_message" : "Spawn again";
-    // Only a request still active when the answer is processed may store the
-    // grant. One whose registration rotated while the card was open is
-    // refused here and stores nothing, so a later request is asked again.
-    if (outcome === "approved" && !await isChildAgentRequestActive(request)) {
-      throw new Error("This sub-agent request belongs to a retired bridge registration. Nothing was started or sent, and the approval was not saved.");
-    }
-    // Re-read natively: a change that committed while the card was open (even
-    // a credential store write whose Settings request already gave up) makes
-    // the answer stale. A change still in progress refuses here too.
-    const after = await providerBillsApiKey(provider, readiness);
-    if (after.generation !== generation) {
-      // Billing or credentials changed while the card was open. Whatever the
-      // answer was, it was about the old choice: this request never runs. A
-      // fresh request reads the new choice (subscription passes straight
-      // through; an API key shows a new card).
-      throw new Error(`${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
-    }
-    if (outcome === "approved") {
-      // Verified active above, with the generation the card was shown for.
-      apiBillingAllowedRef.current.set(key, generation);
-    } else if (outcome === "declined") {
-      throw new Error(`The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`);
-    } else {
-      throw new Error(`The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
+    // Stop (and archive or delete) advances this synchronously, before it
+    // revokes the bridge registration natively.
+    const requestStopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
+    // The renderer caches a rotated registration before the old one stops
+    // answering, so this is the synchronous retirement signal.
+    const registrationRetired = (waiter: ChildAgentRequest) => {
+      const current = childAgentRegistrationForSession(waiter.sessionId);
+      return current !== undefined && current !== waiter.registrationId;
+    };
+    for (;;) {
+      // The native generation is read before any card is shown; the answer
+      // counts only while it still holds.
+      const before = await providerBillsApiKey(provider, readiness);
+      if (!before.billsApiKey) return;
+      if (apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, provider, before.generation)) return;
+      let pending = apiBillingPendingRef.current.get(key);
+      if (pending?.answered) {
+        // The card was answered and its waiters are still saving or refusing
+        // the grant. Wait for that, then read the allowance again: a saved
+        // Allow passes, anything else opens a new card.
+        await pending.admitted;
+        continue;
+      }
+      if (!pending) {
+        const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
+        const generation = before.generation;
+        const waiters = new Set<ChildAgentRequest>([request]);
+        // A rotated registration retires its requests: once every waiter's
+        // registration was replaced, nobody can act on the answer.
+        const retired = () => [...waiters].every(registrationRetired);
+        const settled = requestAppToolApproval({
+          id: `api-billing-${crypto.randomUUID()}`,
+          threadId: rootThreadId,
+          title: `Allow ${name} sub-agents billed to your API key?`,
+          reason: `The agent wants to ${action === "continue" ? "continue" : "start"} a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
+          command: [
+            `Provider: ${name}`,
+            `Billing: your ${keyName}, per token`,
+            "Allowing applies to this thread only, until Mythra Code restarts or you change this provider's billing or API key in Settings.",
+          ].join("\n"),
+          acceptLabel: "Allow in this thread",
+          declineLabel: "Don't allow",
+          remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
+          stale: () => (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration || retired(),
+        }, API_BILLING_APPROVAL_TIMEOUT_MS).then((outcome) => ({ outcome, generation }));
+        // The shared card only reports the answer. It never stores a grant:
+        // each waiting request does, after verifying it is still active. The
+        // entry stays until every waiter has finished that attempt, so a
+        // request arriving in between waits for the result instead of opening
+        // a second card. Each waiter finishes in `finally`, so the entry is
+        // removed even when every waiter was retired.
+        let resolveAdmitted!: () => void;
+        const admitted = new Promise<void>((resolve) => { resolveAdmitted = resolve; });
+        const entry: ApiBillingPending = {
+          settled, waiters, stopGeneration, answered: false, admitting: 0, admitted,
+          finishAdmission: () => {
+            entry.admitting -= 1;
+            if (!entry.answered || entry.admitting > 0) return;
+            if (apiBillingPendingRef.current.get(key) === entry) apiBillingPendingRef.current.delete(key);
+            resolveAdmitted();
+          },
+        };
+        // Registered before any waiter's continuation, so it runs first.
+        const markAnswered = () => { entry.answered = true; };
+        void settled.then(markAnswered, markAnswered);
+        pending = entry;
+        apiBillingPendingRef.current.set(key, entry);
+      }
+      const entry = pending;
+      entry.waiters.add(request);
+      entry.admitting += 1;
+      try {
+        const { outcome, generation } = await entry.settled;
+        // Only a request still active when the answer is processed may store
+        // the grant. One whose registration rotated while the card was open is
+        // refused here and stores nothing, so a later request is asked again.
+        if (outcome === "approved" && !await isChildAgentRequestActive(request)) {
+          throw new Error("This sub-agent request belongs to a retired bridge registration. Nothing was started or sent, and the approval was not saved.");
+        }
+        // Re-read natively: a change that committed while the card was open
+        // (even a credential store write whose Settings request already gave
+        // up) makes the answer stale. A change still in progress refuses too.
+        const after = await providerBillsApiKey(provider, readiness);
+        // No await from here to the save: Stop or a registration rotation
+        // during the reads above is seen now, so a grant is never saved for a
+        // request that was retired after it was checked active.
+        if (after.generation !== generation) {
+          // Billing or credentials changed while the card was open. Whatever
+          // the answer was, it was about the old choice: this request never
+          // runs. A fresh request reads the new choice (subscription passes
+          // straight through; an API key shows a new card).
+          throw new Error(`${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
+        }
+        if (outcome === "approved") {
+          const currentStopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
+          if (currentStopGeneration !== requestStopGeneration || currentStopGeneration !== entry.stopGeneration
+            || registrationRetired(request) || apiBillingPendingRef.current.get(key) !== entry) {
+            throw new Error("This sub-agent request was stopped or its bridge registration was retired while the approval was being processed. Nothing was started or sent, and the approval was not saved.");
+          }
+          // Active, unstopped, and under the generation the card was shown for.
+          apiBillingAllowedRef.current.set(key, generation);
+          return;
+        }
+        if (outcome === "declined") {
+          throw new Error(`The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`);
+        }
+        throw new Error(`The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
+      } finally {
+        entry.finishAdmission();
+      }
     }
   }, []);
 
