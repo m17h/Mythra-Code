@@ -652,7 +652,7 @@ export function useWorkflowEngine(deps: WorkflowEngineDeps) {
               if (active.stopRequested) throw new WorkflowStoppedError();
               const systemPrompt = await appendProjectInstructionContext(learnedSystemPrompt, project.path, workflow.run, () => {
                 if (active.stopRequested) throw new WorkflowStoppedError();
-              }, providerKeepsInstructionSnapshots(workflow.run.provider));
+              }, workflow.run.provider);
               const providerPrompt = resolved.prompt;
               if (active.stopRequested) throw new WorkflowStoppedError();
               variables.previousExitCode = "";

@@ -1406,7 +1406,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       assertCanStart();
       resolvedSystemPrompt = await appendProjectInstructionContext(
         resolvedSystemPrompt, activeProject ? executionPath : null, effectiveSettings, assertCanStart,
-        providerKeepsInstructionSnapshots(effectiveSettings.provider),
+        effectiveSettings.provider,
       );
       assertCanStart();
       contextReceipt = receiptGeneration !== null && receiptGeneration === turnContextRecordingGeneration() ? createTurnContextReceipt({

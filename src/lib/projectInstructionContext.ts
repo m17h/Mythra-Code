@@ -19,14 +19,31 @@ export interface ProjectInstructionSelection {
   projectClaudeInstructionsEnabled?: boolean;
 }
 
+/**
+ * Cursor Agent loads AGENTS.md, CLAUDE.md, CLAUDE.local.md, .cursor/rules and
+ * .cursorrules itself, from the working folder and every parent, so an app
+ * copy would only duplicate them.
+ */
+export function providerReadsProjectInstructionFiles(provider: Provider): boolean {
+  return provider === "cursor";
+}
+
 /** Resolve fresh project guidance only after authored skill resolution. Never persist this envelope. */
 export async function appendProjectInstructionContext(
   prompt: string,
   projectPath: string | null | undefined,
   selection: ProjectInstructionSelection,
-  assertCurrent?: () => void,
-  historyKeepsSnapshots = true,
+  assertCurrent: (() => void) | undefined,
+  provider: Provider,
 ): Promise<string> {
+  // No layer at all, not even "none": the files still reach the model through
+  // the provider, and a copy an earlier snapshot carried is already replaced
+  // by the next snapshot, which changes once this layer is gone.
+  if (providerReadsProjectInstructionFiles(provider)) {
+    assertCurrent?.();
+    return prompt;
+  }
+  const historyKeepsSnapshots = providerKeepsInstructionSnapshots(provider);
   // A thread can move from a project into ordinary Chats. On providers whose
   // history keeps earlier snapshots, an explicit empty layer revokes them.
   const agentsEnabled = Boolean(projectPath) && selection.projectInstructionsEnabled === true;

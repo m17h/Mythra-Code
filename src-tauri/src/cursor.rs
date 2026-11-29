@@ -1442,23 +1442,24 @@ pub async fn cursor_login(app: AppHandle) -> Result<(), String> {
     }
 }
 
-fn permission_result(params: &Value, allow: bool) -> Value {
-    let wanted = if allow {
-        ["allow_always", "allow_once"]
-    } else {
-        ["reject_always", "reject_once"]
-    };
-    let option = wanted.iter().find_map(|kind| {
-        params
-            .get("options")
-            .and_then(Value::as_array)?
-            .iter()
-            .find(|option| option.get("kind").and_then(Value::as_str) == Some(kind))
-            .and_then(|option| option.get("optionId"))
-            .and_then(Value::as_str)
-    });
-    option
+/// The answer for one option kind Cursor offered, if it offered that kind.
+fn selected_permission_option(params: &Value, kind: &str) -> Option<Value> {
+    params
+        .get("options")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|option| option.get("kind").and_then(Value::as_str) == Some(kind))
+        .and_then(|option| option.get("optionId"))
+        .and_then(Value::as_str)
         .map(|option_id| json!({ "outcome": { "outcome": "selected", "optionId": option_id } }))
+}
+
+/// Automatic answers are one-off: Cursor saves an "always" choice to the
+/// user's global Cursor allowlist (or blocklist), which would outlive this
+/// turn and this app. Without a one-off option the request is cancelled,
+/// which Cursor treats as a refusal.
+fn permission_result(params: &Value, allow: bool) -> Value {
+    selected_permission_option(params, if allow { "allow_once" } else { "reject_once" })
         .unwrap_or_else(|| json!({ "outcome": { "outcome": "cancelled" } }))
 }
 
@@ -1467,14 +1468,7 @@ fn permission_result(params: &Value, allow: bool) -> Value {
 /// theme-tools switch. Without an allow-once option the request takes the
 /// normal permission path instead (a prompt in Ask mode).
 fn allow_once_permission_result(params: &Value) -> Option<Value> {
-    params
-        .get("options")
-        .and_then(Value::as_array)?
-        .iter()
-        .find(|option| option.get("kind").and_then(Value::as_str) == Some("allow_once"))
-        .and_then(|option| option.get("optionId"))
-        .and_then(Value::as_str)
-        .map(|option_id| json!({ "outcome": { "outcome": "selected", "optionId": option_id } }))
+    selected_permission_option(params, "allow_once")
 }
 
 /// Theme tools are app-appearance changes the user can always undo, so they
@@ -1959,12 +1953,64 @@ fn config_option_id(setup: &Value, effort: &str) -> Option<(String, Value)> {
     None
 }
 
+/// Cursor's own session mode for an app permission. Cursor never asks before
+/// editing inside the workspace, so denying permission requests alone cannot
+/// make a turn read-only; its "ask" mode removes edits and command execution.
+/// Every other permission uses "agent", which also resets a resumed session
+/// left in "ask" (the mode persists on the session).
+fn cursor_mode_for_permission(permission: &str) -> &'static str {
+    if permission == "read-only" { "ask" } else { "agent" }
+}
+
+/// The request that selects `mode`, using only what this session advertised:
+/// the "mode" config option first, then the legacy `modes` list.
+fn cursor_mode_request(setup: &Value, session_id: &str, mode: &str) -> Option<(&'static str, Value)> {
+    let offers = |entries: Option<&Vec<Value>>, key: &str| {
+        entries.is_some_and(|entries| entries.iter().any(|entry| entry.get(key).and_then(Value::as_str) == Some(mode)))
+    };
+    if let Some(option) = setup.get("configOptions").and_then(Value::as_array).and_then(|options| {
+        options.iter().find(|option| {
+            option.get("id").and_then(Value::as_str) == Some("mode")
+                || option.get("category").and_then(Value::as_str) == Some("mode")
+        })
+    }) {
+        if let (Some(config_id), true) = (
+            option.get("id").and_then(Value::as_str),
+            offers(option.get("options").and_then(Value::as_array), "value"),
+        ) {
+            return Some((
+                "session/set_config_option",
+                json!({ "sessionId": session_id, "configId": config_id, "value": mode }),
+            ));
+        }
+    }
+    offers(setup.pointer("/modes/availableModes").and_then(Value::as_array), "id").then(|| {
+        ("session/set_mode", json!({ "sessionId": session_id, "modeId": mode }))
+    })
+}
+
+static CURSOR_MODES_UNADVERTISED_LOGGED: AtomicBool = AtomicBool::new(false);
+
+const CURSOR_READ_ONLY_NOTICE: &str =
+    "This turn is read-only: do not edit files or run commands that change anything.";
+
 async fn cursor_prompt_blocks_for(
     prompt: &str,
     system_prompt: Option<&str>,
+    read_only: bool,
     attachments: &[CursorAttachment],
     wsl: bool,
 ) -> Result<Vec<Value>, String> {
+    // The read-only notice sits outside the hashed snapshot so it reaches
+    // every Read-only turn, including those that resend no snapshot. Steering
+    // joins a turn whose notice and mode are already in place.
+    let owned_prompt;
+    let prompt = if read_only {
+        owned_prompt = format!("{CURSOR_READ_ONLY_NOTICE}\n\n{prompt}");
+        owned_prompt.as_str()
+    } else {
+        prompt
+    };
     // A new turn carries the snapshot only when `cursor_instruction_snapshot_due`
     // says so (an explicit clear included). Steering never carries it.
     let text = if let Some(system_prompt) = system_prompt {
@@ -2133,6 +2179,25 @@ pub async fn cursor_turn_start(
             if identity.turn_id == turn_id { identity.cursor_session_id = Some(session_id.clone()); }
         }
         start.assert_current()?;
+        // Set every turn: a loaded session keeps the mode its last turn used.
+        let mode = cursor_mode_for_permission(&options.permission);
+        match cursor_mode_request(&setup, &session_id, mode) {
+            Some((method, params)) => {
+                if let Err(error) = process.request(method, params).await {
+                    if mode == "ask" {
+                        return Err(format!("Cursor did not switch to its Ask mode, so this Read-only turn was not started: {error}"));
+                    }
+                    // A session stuck in a stricter mode only refuses more.
+                    eprintln!("Cursor did not switch to its {mode} mode: {error}");
+                }
+            }
+            None => {
+                if !CURSOR_MODES_UNADVERTISED_LOGGED.swap(true, Ordering::Relaxed) {
+                    eprintln!("Cursor Agent advertised no session modes; Read-only relies on denying permission requests only.");
+                }
+            }
+        }
+        start.assert_current()?;
         if !options.model.trim().is_empty() && !options.model.eq_ignore_ascii_case("auto") {
             if let Some(config_id) = model_config_id(&setup) {
                 process
@@ -2185,6 +2250,7 @@ pub async fn cursor_turn_start(
         let blocks = cursor_prompt_blocks_for(
             &options.prompt,
             send_instructions.then_some(options.system_prompt.as_str()),
+            options.permission == "read-only",
             &options.attachments,
             process.wsl,
         )
@@ -2298,7 +2364,7 @@ pub async fn cursor_turn_steer(
     // end the turn while this steer is being prepared. Once admitted, the
     // steer's outcome is part of the run's single terminal event.
     let input = turn.run.admit_steer()?;
-    let blocks = match cursor_prompt_blocks_for(&prompt, None, &attachments, turn.wsl).await {
+    let blocks = match cursor_prompt_blocks_for(&prompt, None, false, &attachments, turn.wsl).await {
         Ok(blocks) => blocks,
         Err(error) => {
             // Never sent: withdraw it, finishing the run if it was the last.
@@ -2529,7 +2595,7 @@ pub(crate) async fn remote_dispatch(app:&AppHandle,target:&crate::remote::work::
     if action=="cursor_turn_steer"{
         if target.kind!="turn"||args.get("expectedTurnId").and_then(Value::as_str)!=process.turn_id.as_deref(){return Err(stale());}
         permit.enforce_permission(process.remote_permission.as_deref().unwrap_or("unknown"))?;
-        let blocks=cursor_prompt_blocks_for(args.get("prompt").and_then(Value::as_str).ok_or_else(stale)?,None,&[],process.wsl).await?;
+        let blocks=cursor_prompt_blocks_for(args.get("prompt").and_then(Value::as_str).ok_or_else(stale)?,None,false,&[],process.wsl).await?;
         let session=process.session_id.lock().await.clone().ok_or_else(stale)?;
         let input=process.run.admit_steer()?;
         if let Err(error)=input.wait().await{if let Some(outcomes)=process.run.settle(None){finish_cursor_run(&process,&state.turns,outcomes).await;}return Err(error);}
