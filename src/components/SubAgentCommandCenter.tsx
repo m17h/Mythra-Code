@@ -52,8 +52,8 @@ import "./SubAgentCommandCenter.css";
  *
  * - `open` — nothing is frozen yet. A fresh draft, or a started thread that
  *   has never run with cross-provider sub-agents available, edits the policy
- *   the next turn will capture, writing through to the global defaults or to
- *   the active project override.
+ *   the next turn will capture. Edits stay with this conversation; app and
+ *   project defaults are changed in Settings.
  * - `captured` — this thread already owns a frozen policy. Its switch and
  *   system can change while the parent and all children are idle and apply
  *   from the next message; while any work is active they are read-only.
@@ -119,6 +119,12 @@ export interface SubAgentCommandCenterProps {
   /** Omitted while the host has not wired engine selection; the selector then stays hidden. */
   onEngineChange?: (engine: SubAgentEngine) => void;
   onNativeMaxConcurrentChange?: (max: number) => void;
+  /**
+   * This conversation's own limit on Mythra Code sub-agents in Automatic
+   * mode. Omitted while the host has not wired it; the limit is then only
+   * described, not editable.
+   */
+  onMaxConcurrentChange?: (max: number) => void;
   /**
    * This thread's native child defaults, kept per provider so switching the
    * thread between Codex and Claude Code never loses the other's choices.
@@ -883,6 +889,13 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     : "Locked while this run or a sub-agent is working";
   const nativeLimitEditable = native && !runLocked && Boolean(props.onNativeMaxConcurrentChange);
   const setNativeMax = (next: number) => props.onNativeMaxConcurrentChange?.(clampNativeLimit(next));
+  // Automatic mode's own stepper. It stays usable while sub-agents are off,
+  // so the limit can be set before switching them on.
+  const automaticLimitShown = !isChild && !native && !userCrews && Boolean(props.onMaxConcurrentChange);
+  const automaticLimitEditable = automaticLimitShown && editable && !runLocked;
+  const setAutomaticMax = (next: number) => props.onMaxConcurrentChange?.(clampNativeLimit(next));
+  /** The captured limit differs from the one the next message will capture. */
+  const automaticLimitPending = captured && !crewActive && capturedPolicy !== null && capturedPolicy.maxConcurrent !== policy.maxConcurrent;
 
   return (
     <div className="subagent-control" ref={rootRef}>
@@ -1323,11 +1336,48 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                 ) : (
                   // Mythra Code builds the crew from every signed-in provider; the
                   // user asks for sub-agents in their message, or the agent decides.
-                  <p className="sa-native-note sa-crew-hint">
-                    {availableProviders.length
-                      ? `Name the sub-agents you want in your message, such as “use two Opus agents”, or let the agent decide. Available: ${availableProviders.map(providerDisplayName).join(", ")}. Up to ${maxConcurrent} at once.`
-                      : "Sign in to a provider in Models & accounts to use sub-agents."}
-                  </p>
+                  <>
+                    {automaticLimitShown && (
+                      <div className="sa-row">
+                        <span className="sa-row-copy">
+                          <strong>Max running at once</strong>
+                          <small>
+                            {runLocked
+                              ? "Locked until the parent and every sub-agent are idle."
+                              : automaticLimitPending
+                                ? `This thread only. Now ${capturedPolicy!.maxConcurrent}; ${maxConcurrent} from your next message.`
+                                : "This thread only. New threads use the default in Settings."}
+                          </small>
+                        </span>
+                        {automaticLimitEditable ? (
+                          <div className="number-stepper" role="group" aria-label="Maximum sub-agents running at once in this thread">
+                            <button
+                              type="button"
+                              aria-label="Fewer sub-agents at once"
+                              title="Fewer sub-agents at once"
+                              disabled={maxConcurrent <= 1}
+                              onClick={() => setAutomaticMax(maxConcurrent - 1)}
+                            ><Minus size={12} /></button>
+                            <strong key={maxConcurrent} className="sa-flash">{maxConcurrent}</strong>
+                            <button
+                              type="button"
+                              aria-label="More sub-agents at once"
+                              title="More sub-agents at once"
+                              disabled={maxConcurrent >= MAX_SUBAGENT_CONCURRENCY}
+                              onClick={() => setAutomaticMax(maxConcurrent + 1)}
+                            ><Plus size={12} /></button>
+                          </div>
+                        ) : (
+                          <span className="sa-readout" aria-label={`Sub-agent limit ${maxConcurrent}`}>{maxConcurrent}</span>
+                        )}
+                      </div>
+                    )}
+                    <p className="sa-native-note sa-crew-hint">
+                      {availableProviders.length
+                        ? `Name the sub-agents you want in your message, such as “use two Opus agents”, or let the agent decide. Available: ${availableProviders.map(providerDisplayName).join(", ")}.${automaticLimitShown ? "" : ` Up to ${maxConcurrent} at once.`}`
+                        : "Sign in to a provider in Models & accounts to use sub-agents."}
+                    </p>
+                  </>
                 )}
               </div>
             )}

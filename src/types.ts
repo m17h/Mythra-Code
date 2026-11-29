@@ -460,6 +460,11 @@ export interface ThreadSubagentSettings {
   enabled: boolean;
   engine: SubagentEngine;
   nativeMaxConcurrent?: number;
+  /**
+   * This conversation's own limit on Mythra Code sub-agents running at once
+   * in Automatic mode. Absent means the project or app default.
+   */
+  maxConcurrent?: number;
   nativeOptions?: NativeSubagentOptions;
   /** This conversation's own compaction window, independent of delegation. */
   autoCompactTokens?: number;

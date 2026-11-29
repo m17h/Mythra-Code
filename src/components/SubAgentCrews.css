@@ -309,3 +309,5 @@
 .subagent-panel .sa-crew-choice { display: grid; padding-top: 2px; }
 .subagent-panel .sa-crew-choice .crew-mode { margin: 6px 0 0; }
 .subagent-panel .sa-crew-choice.muted .crew-picker { opacity: .55; }
+/* Automatic mode's thread limit, between the mode choice and the hint. */
+.subagent-panel .sa-crew-choice > .sa-row { margin: 6px 0; }

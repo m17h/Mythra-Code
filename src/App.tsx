@@ -246,6 +246,7 @@ import {
   sanitizeSubagentOpenRouterModels,
   childAgentPolicyForThread,
   crewSafeConcurrency,
+  safeSubagentConcurrency,
   providerDisplayName,
   providerSignInIssue,
   projectSubagentSettingsFromApp,
@@ -1611,21 +1612,22 @@ export default function App() {
     () => projectSubagentSettingsFromApp(effectiveSettings),
     [effectiveSettings],
   );
-  // Captured conversations edit a thread-local draft. A pending recapture is
-  // shown immediately so the UI never appears to discard an edit while it is
-  // waiting for the next prompt to promote it.
+  // Captured conversations show their frozen roster. The limit is the one the
+  // next prompt captures (this thread's own, or the project or app default),
+  // so a change shows straight away; while work runs, the command center
+  // shows the captured limit that run was admitted with instead.
   const activeThreadSubagentPolicy = useMemo<ProjectSubagentSettings>(() => {
     if (!activeDelegationPolicy || effectiveSettings.subagentEngine === "native") return composerSubagentPolicy;
     const pending = activeDelegationPolicy.pendingRecapture;
     return {
       enabled: effectiveSettings.subagentsEnabled,
-      maxConcurrent: pending?.maxConcurrent ?? activeDelegationPolicy.maxConcurrent,
+      maxConcurrent: effectiveSettings.subagentMax,
       childAgents: {
         enabled: effectiveSettings.childAgents.enabled,
         targets: pending?.targets ?? activeDelegationPolicy.targets,
       },
     };
-  }, [activeDelegationPolicy, composerSubagentPolicy, effectiveSettings.childAgents.enabled, effectiveSettings.subagentEngine, effectiveSettings.subagentsEnabled]);
+  }, [activeDelegationPolicy, composerSubagentPolicy, effectiveSettings.childAgents.enabled, effectiveSettings.subagentEngine, effectiveSettings.subagentMax, effectiveSettings.subagentsEnabled]);
   // Must stay the same catalog the Settings roster builds: a destination the
   // user configured in one picker has to be the same provider/model pair in
   // the other, and both are the pair readiness and the spawn path receive.
@@ -2578,29 +2580,28 @@ export default function App() {
     persistThreadSubagentChoice({ autoCompactTokens });
   }, [canEditThreadSubagents, persistThreadSubagentChoice]);
 
+  // The composer's switch is this conversation's own. It never writes the
+  // limit or roster back to the app or project defaults: doing so used to
+  // create a project override the user never saw, which then pinned the
+  // limit for every thread in that project. Defaults live in Settings.
   const persistComposerSubagentPolicy = useCallback(
     (next: ProjectSubagentSettings) => {
       if (!canEditThreadSubagents()) return;
       persistThreadSubagentChoice({ enabled: next.enabled });
-      // Native authority does not write through to the retained Mythra crew.
-      if (effectiveSettings.subagentEngine === "native") return;
-      // In "My crews" mode the policy carries the conversation's crew, not the
-      // automatic defaults: writing it back would overwrite the app or project
-      // limit and roster with the crew's. Crew edits have their own handlers.
-      if (sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews") return;
-      // Preserve reusable roster/limit editing; the enable switch alone is
-      // local authority. An enabled stored default is legacy state only.
-      if (next.maxConcurrent === projectSettings.subagentMax && JSON.stringify(next.childAgents) === JSON.stringify(projectSettings.childAgents)) return;
-      if (!activeProject) {
-        persistSettings((current) => ({ ...current, subagentMax: next.maxConcurrent, childAgents: next.childAgents }));
-      } else {
-        setProjects((current) => current.map((project) => project.id === activeProject.id
-          ? { ...project, overrides: { ...project.overrides, subagents: { ...next, enabled: project.overrides?.subagents?.enabled ?? settings.subagentsEnabled } } }
-          : project));
-      }
     },
-    [activeProject, canEditThreadSubagents, effectiveSettings.subagentEngine, persistSettings, persistThreadSubagentChoice, projectSettings, setProjects, settings.subagentCrewMode, settings.subagentsEnabled],
+    [canEditThreadSubagents, persistThreadSubagentChoice],
   );
+
+  /**
+   * This conversation's own Automatic-mode limit. A captured thread keeps the
+   * limit its last prompt registered until the next prompt, which captures
+   * this one (the bridge is rebuilt whenever the limit differs). Nothing can
+   * spawn in between: edits are locked while any work runs.
+   */
+  const persistComposerSubagentMax = useCallback((maxConcurrent: number) => {
+    if (!canEditThreadSubagents()) return;
+    persistThreadSubagentChoice({ maxConcurrent: safeSubagentConcurrency(maxConcurrent) });
+  }, [canEditThreadSubagents, persistThreadSubagentChoice]);
 
   /** Replace or clear one project's Run button command. */
   const withProjectRun = (project: Project, run: ProjectRunCommand | null): Project => {
@@ -6344,6 +6345,8 @@ export default function App() {
       enabled: options?.subagentsEnabled ?? effectiveSettings.subagentsEnabled,
       engine: sanitizeSubagentEngine(options?.subagentEngine ?? effectiveSettings.subagentEngine),
       nativeMaxConcurrent: sanitizeNativeSubagentMax(options?.nativeSubagentMax ?? effectiveSettings.nativeSubagentMax),
+      // The draft's own limit, when the user set one in the composer.
+      ...(!options?.deferred && draftSubagentSettings.maxConcurrent !== undefined ? { maxConcurrent: safeSubagentConcurrency(draftSubagentSettings.maxConcurrent) } : {}),
       nativeOptions: sanitizeNativeSubagentOptions(options ? options.nativeSubagentOptions : effectiveSettings.nativeSubagentOptions),
       autoCompactTokens: options ? options.autoCompactTokens : effectiveSettings.autoCompactTokens,
       // The draft's crew choice; a scheduled start uses the default crew.
@@ -6354,7 +6357,7 @@ export default function App() {
     if (options?.deferred || !pendingHandoffForWorkspace) return;
     persistThreadHandoffs((current) => ({ ...current, [threadId]: pendingHandoffForWorkspace }));
     setPendingHandoff(null);
-  }, [effectiveSettings, pendingHandoffForWorkspace, persistThreadHandoffs, persistThreadSubagentSettings, setPendingHandoff]);
+  }, [draftSubagentSettings.maxConcurrent, effectiveSettings, pendingHandoffForWorkspace, persistThreadHandoffs, persistThreadSubagentSettings, setPendingHandoff]);
 
   const automaticTitles = useAutomaticThreadTitles({
     enabled: settings.automaticThreadTitles,
@@ -6749,9 +6752,12 @@ export default function App() {
       setTransientStatus(limitChanged ? `Sub-agents: ${maxConcurrent} at once for this thread's crew` : "Sub-agent settings updated for this thread");
       clampedTo = maxConcurrent < next.maxConcurrent ? maxConcurrent : undefined;
     } else {
-      persistThreadSubagentSettings((current) => ({ ...current, [rootThreadId]: {
-        ...(current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS), enabled: next.enabled,
-      } }));
+      // The approved limit is the project's; drop this thread's own limit so
+      // the approval actually applies here from the next prompt.
+      persistThreadSubagentSettings((current) => {
+        const { maxConcurrent: _threadLimit, ...base } = current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS;
+        return { ...current, [rootThreadId]: { ...base, enabled: next.enabled } };
+      });
       setProjects((current) => current.map((entry) => entry.id === project.id
         ? { ...entry, overrides: { ...entry.overrides, subagents: { ...next, enabled: entry.overrides?.subagents?.enabled ?? settings.subagentsEnabled } } }
         : entry));
@@ -11159,6 +11165,7 @@ export default function App() {
                       onNativeOptionsChange={persistComposerNativeOptions}
                       onEngineChange={persistComposerSubagentEngine}
                       onNativeMaxConcurrentChange={persistComposerNativeSubagentMax}
+                      onMaxConcurrentChange={persistComposerSubagentMax}
                       contextKey={activeThreadId ?? `new:${activeWorkspace?.path ?? ""}`}
                       capturedPolicy={activeDelegationPolicy ?? null}
                       mode={subagentPolicyMode}
