@@ -511,13 +511,14 @@ export function openRouterModelAllowedIssue(
  * enough worker slots to use the whole parallel budget. The parent chooses
  * the provider and model of each spawn, so nothing here is configured.
  * `reserved` maps slot IDs unfinished children still hold to their provider;
- * a generated ID never reuses one held on a different provider.
+ * a generated ID never reuses one held on a different provider, nor one
+ * mapped to null (a held fixed slot, see {@link reservedAutomaticSlotIds}).
  */
 export function automaticChildAgentSettings(
   readiness: ChildAgentReadiness,
   maxConcurrent: unknown,
   hints: Partial<Record<Provider, SubagentModelHint>> = {},
-  reserved: ReadonlyMap<string, Provider> = new Map(),
+  reserved: ReadonlyMap<string, Provider | null> = new Map(),
 ): ChildAgentSettings {
   // OpenRouter bills per token, so it joins only with models the user chose.
   const ready = CHILD_AGENT_PROVIDERS.filter((provider) => provider !== "openrouter"
@@ -574,6 +575,27 @@ export function heldChildAgentSlotIds(
   rootThreadId: string,
 ): Map<string, Provider> {
   return new Map(unfinishedChildLinks(links, rootThreadId).map((link) => [link.targetId, link.provider]));
+}
+
+/**
+ * The slot IDs an automatic capture must not generate, for
+ * {@link automaticChildAgentSettings}: every ID an unfinished child holds,
+ * with that child's provider. A held fixed slot (a crew member's, from the
+ * thread's frozen crew `previous`) maps to null, so no automatic slot takes
+ * its ID even on the same provider: the fixed slot is kept held-only with its
+ * exact model, and its child's follow-ups never fall under the automatic
+ * crew's OpenRouter allow-list.
+ */
+export function reservedAutomaticSlotIds(
+  previous: readonly ChildAgentTarget[],
+  links: Record<string, ChildAgentLink>,
+  rootThreadId: string,
+): Map<string, Provider | null> {
+  const reserved: Map<string, Provider | null> = heldChildAgentSlotIds(links, rootThreadId);
+  for (const target of previous) {
+    if (target.enabled && reserved.has(target.id) && !isOpenModelSlot(target)) reserved.set(target.id, null);
+  }
+  return reserved;
 }
 
 function unfinishedChildLinks(links: Record<string, ChildAgentLink>, rootThreadId: string): ChildAgentLink[] {
@@ -694,6 +716,9 @@ export function sanitizeChildAgentSettings(stored: unknown): ChildAgentSettings 
       ...(Array.isArray(entry.models) ? { models: sanitizeModelHints(entry.models) } : {}),
       ...(entry.perToken === true ? { perToken: true as const } : {}),
       ...(entry.heldOnly === true ? { heldOnly: true as const } : {}),
+      ...(typeof entry.crewMemberId === "string" && isValidChildAgentId(entry.crewMemberId)
+        && normalizeChildAgentId(entry.crewMemberId) === entry.crewMemberId && entry.crewMemberId !== id
+        ? { crewMemberId: entry.crewMemberId } : {}),
     });
   }
   // The roster is the provider allow-list. A legacy cross-provider switch
@@ -1171,7 +1196,7 @@ export function sanitizeSubagentCrewMode(value: unknown): SubagentCrewMode {
  * slots) never belong to a saved crew.
  */
 export function crewMember(target: ChildAgentTarget): ChildAgentTarget {
-  const { models: _models, perToken: _perToken, heldOnly: _heldOnly, ...member } = target;
+  const { models: _models, perToken: _perToken, heldOnly: _heldOnly, crewMemberId: _crewMemberId, ...member } = target;
   return member;
 }
 
@@ -1233,13 +1258,17 @@ export function conversationCrew(
  * alias for this capture, so the held slot keeps its own ID and its child
  * keeps working.
  *
- * `previous` is the thread's frozen crew. An alias it already gave a member
- * (same provider, model and label, ID derived from the member's own) is
- * reused whenever every child holding it would still be accepted, so a child
- * started on the alias never pushes its member onto yet another alias, the
- * bridge does not rotate from prompt to prompt, and one member never becomes
- * two slots. The alias a member was last published under wins over its own
- * ID; a new alias is made only when no earlier one fits.
+ * `previous` is the thread's frozen crew. A slot published under an alias
+ * records its member's ID (`crewMemberId`), so ownership survives renaming
+ * the member or adding another member whose own ID is that alias. An alias a
+ * member owns is reused whenever every child holding it would still be
+ * accepted, so a child started on the alias never pushes its member onto yet
+ * another alias, the bridge does not rotate from prompt to prompt, and one
+ * member never becomes two slots. The alias a member was last published
+ * under wins over its own ID; a new alias is made only when no earlier one
+ * fits. A member never takes an ID another member owns or one an unfinished
+ * child holds that is not its own (an automatic slot's, another crew's), so
+ * that slot stays held-only for its child.
  */
 export function crewSlotsForCapture(
   targets: ChildAgentTarget[],
@@ -1252,24 +1281,36 @@ export function crewSlotsForCapture(
     return childAgentProviderPerToken(target.provider, readiness) ? { ...member, perToken: true as const } : member;
   });
   const ownIds = new Set(slots.map((slot) => slot.id));
+  // Who owns each earlier slot ID: the member an alias records, or for a
+  // fixed slot published under its own ID, that ID. An automatic slot has no
+  // member.
+  const owners = new Map<string, string | undefined>();
+  for (const entry of previous) {
+    if (!entry.enabled || owners.has(entry.id)) continue;
+    owners.set(entry.id, entry.crewMemberId ?? (isOpenModelSlot(entry) ? undefined : entry.id));
+  }
+  // An ID belongs to another member when one it records is still in the
+  // crew, or when an unfinished child holds it on a slot this member never
+  // owned.
+  const foreign = (slot: ChildAgentTarget, id: string) => {
+    const owner = owners.get(id);
+    if (owner === slot.id) return false;
+    return held.has(id) || owner !== undefined && ownIds.has(owner);
+  };
   // Normalized like any stored ID, so a reload reads back the same slot.
   const baseOf = (slot: ChildAgentTarget) => normalizeChildAgentId(slot.id.slice(0, 34)) || "agent";
   const fits = (slot: ChildAgentTarget, id: string) =>
     (held.get(id) ?? []).every((holder) => childAgentSlotAccepts(slot, holder));
   // Earlier aliases of each member, the one it was last live under first.
-  const aliases = slots.map((slot) => {
-    const prefix = `${baseOf(slot)}-`;
-    return previous
-      .filter((entry) => entry.enabled && !isOpenModelSlot(entry) && !ownIds.has(entry.id)
-        && entry.id.startsWith(prefix) && /^\d+$/.test(entry.id.slice(prefix.length))
-        && entry.provider === slot.provider && entry.model === slot.model && entry.label === slot.label)
-      .sort((left, right) => Number(left.heldOnly === true) - Number(right.heldOnly === true));
-  });
+  const aliases = slots.map((slot) => previous
+    .filter((entry) => entry.enabled && !isOpenModelSlot(entry) && entry.crewMemberId === slot.id && entry.id !== slot.id)
+    .sort((left, right) => Number(left.heldOnly === true) - Number(right.heldOnly === true)));
   const ids: Array<string | undefined> = slots.map(() => undefined);
   const assigned = new Set<string>();
   const choose = (index: number, candidates: string[]) => {
     if (ids[index] !== undefined) return;
-    const id = candidates.find((candidate) => !assigned.has(candidate) && fits(slots[index], candidate));
+    const id = candidates.find((candidate) => !assigned.has(candidate) && !foreign(slots[index], candidate)
+      && fits(slots[index], candidate));
     if (id === undefined) return;
     ids[index] = id;
     assigned.add(id);
@@ -1283,7 +1324,10 @@ export function crewSlotsForCapture(
   slots.forEach((_, index) => choose(index, aliases[index].filter((entry) => held.has(entry.id)).map((entry) => entry.id)));
   slots.forEach((slot, index) => choose(index, [slot.id]));
   slots.forEach((_, index) => choose(index, aliases[index].map((entry) => entry.id)));
-  const taken = new Set([...ownIds, ...held.keys(), ...assigned]);
+  // A new alias avoids every member's own ID, every held ID and every ID an
+  // earlier capture gave a member still in the crew.
+  const taken = new Set([...ownIds, ...held.keys(), ...assigned,
+    ...[...owners].filter(([, owner]) => owner !== undefined && ownIds.has(owner)).map(([id]) => id)]);
   return slots.map((slot, index) => {
     let id = ids[index];
     if (id === undefined) {
@@ -1293,7 +1337,7 @@ export function crewSlotsForCapture(
       id = `${base}-${suffix}`;
       taken.add(id);
     }
-    return id === slot.id ? slot : { ...slot, id };
+    return id === slot.id ? slot : { ...slot, id, crewMemberId: slot.id };
   });
 }
 

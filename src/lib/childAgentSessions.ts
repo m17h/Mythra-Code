@@ -27,7 +27,7 @@ import {
   type SubagentModelHint,
   childAgentCrewPolicyKey,
   heldChildAgentSlotHolders,
-  heldChildAgentSlotIds,
+  reservedAutomaticSlotIds,
   heldChildAgentSlots,
 } from "./childAgents";
 import type { AppSettings, PermissionMode, Provider, SubagentModelGuidance } from "../types";
@@ -686,11 +686,13 @@ async function ensureChildAgentBridgeOnce(
   // In "My crews" mode the user chose this conversation's members, already
   // resolved into `settings.childAgents`; each member is one worker slot.
   // Otherwise every ready provider is offered and the parent picks per spawn.
-  // Generated slot IDs avoid ones unfinished children hold on other providers;
-  // a crew member whose ID an unfinished child holds on another provider or
-  // model is renamed for this capture, so that child keeps its own slot. The
-  // frozen crew's earlier alias for that member is reused while it fits, so
-  // the name stays put once the member's own children hold it.
+  // Generated slot IDs avoid ones unfinished children hold on other providers
+  // and every held crew member slot, so that fixed slot stays held-only; a
+  // crew member whose ID an unfinished child holds on a slot it does not own
+  // is renamed for this capture, so that child keeps its own slot. The alias
+  // records its member, and the frozen crew's alias for that member is reused
+  // while it fits, so the name stays put once the member's own children hold
+  // it, even after the member is renamed.
   // Only ready members are captured, like a first capture keeps only them.
   const userCrew = sanitizeSubagentCrewMode(input.settings.subagentCrewMode) === "crews";
   const userCrewSlots = userCrew
@@ -700,7 +702,7 @@ async function ensureChildAgentBridgeOnce(
   const automaticCrew = userCrew
     ? { enabled: userCrewSlots.length > 0, targets: userCrewSlots }
     : automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints,
-      heldChildAgentSlotIds(input.links, crewRoot));
+      reservedAutomaticSlotIds(stored?.targets ?? [], input.links, crewRoot));
   const automaticLimit = userCrew
     ? crewConcurrency(input.settings.subagentMax, userCrewSlots)
     : crewSafeConcurrency(input.settings.subagentMax);

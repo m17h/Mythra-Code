@@ -3412,8 +3412,7 @@ export default function App() {
       failed = true;
       throw reason;
     } finally {
-      // A failed logout proves nothing about the session, so count it too.
-      finishAuthChange(true);
+      finishAuthChange();
       openAiLogoutPendingRef.current = false;
       // A failed logout proves nothing about the session; read it again
       // rather than leave a cancelled check spinning or guess an outcome.
@@ -6712,12 +6711,16 @@ export default function App() {
     if (!sameSubagentProposalScope(scope, subagentProposalScopeForThread(rootThreadId))) {
       throw new Error("The sub-agent mode or this thread's crew changed after the request was shown, so nothing was changed. Ask the agent to propose it again.");
     }
+    let clampedTo: number | undefined;
     if (scope.mode === "crews") {
       // In "My crews" the thread's crew sets the limit, so an approved limit
       // becomes this thread's own crew change. The crew's members never leak
       // into the project's automatic defaults.
       const resolved = settingsForThreadSubagents(settings, rootThreadId, threadSubagentSettingsRef.current);
       const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, resolved.subagentCrewId, resolved.subagentCrewEdit);
+      // `next.maxConcurrent` is the limit the card showed (already capped by
+      // the crew then). Apply exactly that, or less if the crew has since
+      // lost members; never more, even if members were added.
       const maxConcurrent = crewConcurrency(next.maxConcurrent, crew.targets);
       const limitChanged = maxConcurrent !== crew.maxConcurrent;
       persistThreadSubagentSettings((current) => {
@@ -6729,6 +6732,7 @@ export default function App() {
         } };
       });
       setTransientStatus(limitChanged ? `Sub-agents: ${maxConcurrent} at once for this thread's crew` : "Sub-agent settings updated for this thread");
+      clampedTo = maxConcurrent < next.maxConcurrent ? maxConcurrent : undefined;
     } else {
       persistThreadSubagentSettings((current) => ({ ...current, [rootThreadId]: {
         ...(current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS), enabled: next.enabled,
@@ -6745,9 +6749,11 @@ export default function App() {
     // A thread that never captured a policy has nothing frozen to refresh; it
     // simply captures the approved roster on its next turn.
     const existing = childAgentPolicyForThread(childAgentPolicies, rootThreadId);
-    if (!existing) return;
-    // The next prompt captures the approved limit with the automatic crew.
-    invalidateChildAgentLaunch(existing.sessionId);
+    if (existing) {
+      // The next prompt captures the approved limit with the automatic crew.
+      invalidateChildAgentLaunch(existing.sessionId);
+    }
+    return { clampedTo };
   }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings, setTransientStatus, subagentProposalScopeForThread, threadSubagentSettingsRef]);
 
   const projectSubagentSettingsForThread = useCallback((rootThreadId: string): ProjectSubagentSettings => {
@@ -7240,7 +7246,7 @@ export default function App() {
       setRuntimeSetupOpen(true);
       return;
     }
-    let finishAuthChange: (committed: boolean) => void;
+    let finishAuthChange: () => void;
     try {
       finishAuthChange = beginProviderAuthChange("openai");
     } catch (reason) {
@@ -7269,9 +7275,7 @@ export default function App() {
       // Show the session that still exists, unless a newer attempt owns the card.
       if (openAiSignOutIntentRef.current === intent) void recheckOpenAiAccount();
     } finally {
-      // Starting the browser flow changes nothing; its completion notice
-      // advances the generation when the sign-in actually lands.
-      finishAuthChange(false);
+      finishAuthChange();
       setLoginStarting(false);
     }
   };
@@ -7300,8 +7304,7 @@ export default function App() {
       setError("Install Claude Code first, then return here to sign in.");
       return;
     }
-    let finishAuthChange: (committed: boolean) => void;
-    let loginMayHaveChanged = false;
+    let finishAuthChange: () => void;
     try {
       finishAuthChange = beginProviderAuthChange("anthropic");
     } catch (reason) {
@@ -7329,15 +7332,10 @@ export default function App() {
     } catch (reason) {
       setStatus("Setup required");
       // Cancelling is the user's own choice, not a failure to report.
-      if (String(reason) !== CLAUDE_LOGIN_CANCELLED) {
-        setError(friendlyError(reason));
-        // A failed sign-in may have left new credentials behind. A
-        // successful one was already counted by startClaudeLogin.
-        loginMayHaveChanged = true;
-      }
+      if (String(reason) !== CLAUDE_LOGIN_CANCELLED) setError(friendlyError(reason));
       recheck();
     } finally {
-      finishAuthChange(loginMayHaveChanged);
+      finishAuthChange();
       setClaudeLoginStarting(false);
     }
   };

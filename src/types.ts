@@ -413,6 +413,13 @@ export interface ChildAgentTarget {
   perToken?: true;
   /** Kept only so its unfinished child can continue; admits no new spawn. */
   heldOnly?: true;
+  /**
+   * On a captured crew slot published under an alias: the ID of the crew
+   * member it belongs to, so later captures keep that alias with its member
+   * whatever the member is renamed to. Renderer bookkeeping only; never sent
+   * to the bridge and never part of a saved crew.
+   */
+  crewMemberId?: string;
 }
 
 export interface ChildAgentSettings {
