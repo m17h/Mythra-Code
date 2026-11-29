@@ -959,6 +959,17 @@ const lastNativeBillingGenerations = new Map<Provider, number>();
 /** One open (or just answered) API-billing approval card and its waiters. */
 interface ApiBillingPending {
   settled: Promise<{ outcome: "approved" | "declined" | "expired"; generation: number }>;
+  /** The card's approval id, so a stale card can be closed. */
+  approvalId: string;
+  /** The native billing generation the card was shown for. */
+  generation: number;
+  /** A later request read a newer generation: the card is closed and refused. */
+  superseded: boolean;
+  /**
+   * The user's Decline or unanswered expiry, shared with requests that arrive
+   * while the waiters finish (a card closed as stale shares nothing).
+   */
+  refusal?: "declined" | "expired";
   waiters: Set<ChildAgentRequest>;
   /** The root's stop generation when the card was shown. */
   stopGeneration: number;
@@ -1892,6 +1903,9 @@ export function useChildAgents(context: ChildAgentContext): {
       const current = childAgentRegistrationForSession(waiter.sessionId);
       return current !== undefined && current !== waiter.registrationId;
     };
+    const refusalError = (outcome: "declined" | "expired") => new Error(outcome === "declined"
+      ? `The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`
+      : `The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
     for (;;) {
       // The native generation is read before any card is shown; the answer
       // counts only while it still holds.
@@ -1899,22 +1913,38 @@ export function useChildAgents(context: ChildAgentContext): {
       if (!before.billsApiKey) return;
       if (apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, provider, before.generation)) return;
       let pending = apiBillingPendingRef.current.get(key);
+      if (pending && !pending.answered && pending.generation !== before.generation) {
+        // Generations only advance: an older read is re-read.
+        if (before.generation < pending.generation) continue;
+        // The open card asks about an older billing choice. Close it (its
+        // waiters are refused by their generation check) and ask anew.
+        pending.superseded = true;
+        apiBillingPendingRef.current.delete(key);
+        useTaskStore.getState().resolveApproval(rootThreadId, pending.approvalId);
+        pending = undefined;
+      }
       if (pending?.answered) {
-        // The card was answered and its waiters are still saving or refusing
-        // the grant. Wait for that, then read the allowance again: a saved
-        // Allow passes, anything else opens a new card.
+        // The user just declined this card, or left it unanswered, for the
+        // same billing choice: a request that arrived meanwhile gets the same
+        // answer instead of a second card.
+        if (pending.refusal && pending.generation === before.generation) throw refusalError(pending.refusal);
+        // Otherwise its waiters are still saving or refusing the grant. Wait
+        // for that, then read the allowance again: a saved Allow passes.
         await pending.admitted;
         continue;
       }
       if (!pending) {
         const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
         const generation = before.generation;
+        const approvalId = `api-billing-${crypto.randomUUID()}`;
         const waiters = new Set<ChildAgentRequest>([request]);
         // A rotated registration retires its requests: once every waiter's
         // registration was replaced, nobody can act on the answer.
         const retired = () => [...waiters].every(registrationRetired);
+        const stale = () => entry.superseded
+          || (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration || retired();
         const settled = requestAppToolApproval({
-          id: `api-billing-${crypto.randomUUID()}`,
+          id: approvalId,
           threadId: rootThreadId,
           title: `Allow ${name} sub-agents billed to your API key?`,
           reason: `The agent wants to ${action === "continue" ? "continue" : "start"} a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
@@ -1926,7 +1956,7 @@ export function useChildAgents(context: ChildAgentContext): {
           acceptLabel: "Allow in this thread",
           declineLabel: "Don't allow",
           remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
-          stale: () => (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration || retired(),
+          stale,
         }, API_BILLING_APPROVAL_TIMEOUT_MS).then((outcome) => ({ outcome, generation }));
         // The shared card only reports the answer. It never stores a grant:
         // each waiting request does, after verifying it is still active. The
@@ -1937,7 +1967,7 @@ export function useChildAgents(context: ChildAgentContext): {
         let resolveAdmitted!: () => void;
         const admitted = new Promise<void>((resolve) => { resolveAdmitted = resolve; });
         const entry: ApiBillingPending = {
-          settled, waiters, stopGeneration, answered: false, admitting: 0, admitted,
+          settled, approvalId, generation, superseded: false, waiters, stopGeneration, answered: false, admitting: 0, admitted,
           finishAdmission: () => {
             entry.admitting -= 1;
             if (!entry.answered || entry.admitting > 0) return;
@@ -1947,7 +1977,12 @@ export function useChildAgents(context: ChildAgentContext): {
         };
         // Registered before any waiter's continuation, so it runs first.
         const markAnswered = () => { entry.answered = true; };
-        void settled.then(markAnswered, markAnswered);
+        void settled.then(({ outcome }) => {
+          markAnswered();
+          // A card closed by Stop, retirement or a newer billing choice is no
+          // answer from the user, so it is not shared.
+          if (outcome === "declined" || (outcome === "expired" && !stale())) entry.refusal = outcome;
+        }, markAnswered);
         pending = entry;
         apiBillingPendingRef.current.set(key, entry);
       }
@@ -1986,10 +2021,7 @@ export function useChildAgents(context: ChildAgentContext): {
           apiBillingAllowedRef.current.set(key, generation);
           return;
         }
-        if (outcome === "declined") {
-          throw new Error(`The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`);
-        }
-        throw new Error(`The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
+        throw refusalError(outcome);
       } finally {
         entry.finishAdmission();
       }

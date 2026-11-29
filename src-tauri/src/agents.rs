@@ -1620,10 +1620,10 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
             } else {
                 format!("; also available: {}", suggested.join(", "))
             };
-            // An API key bills per token. The app blocks the spawn until the
-            // user allows it in this conversation.
+            // An API key bills per token: never the parent's own pick, and the
+            // app also blocks the spawn until the user allows it.
             let suggested = if entry.per_token && !strict_models(entry.provider) {
-                format!("; billed to the user's API key, so it starts only after the user allows it in this conversation (Mythra Code asks them){suggested}")
+                format!("; billed to the user's API key: use only when the user names `{}` or one of its models; Mythra Code also asks the user to allow it in this conversation{suggested}", entry.provider)
             } else {
                 suggested
             };
@@ -1728,7 +1728,7 @@ pub(super) fn tool_catalog(
                 format!(" (\"{}\")", target.label)
             };
             let billing = if target.per_token && !strict_models(&target.provider) {
-                " / billed to the user's API key: starts only after the user allows it in this conversation"
+                " / billed to the user's API key: Mythra Code asks the user to allow it in this conversation"
             } else {
                 ""
             };

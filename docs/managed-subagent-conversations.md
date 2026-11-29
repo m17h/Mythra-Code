@@ -71,7 +71,11 @@ only, until the app restarts or that provider's billing changes; concurrent
 spawns share one card. Don't allow (or no answer within three minutes) starts
 nothing, and the parent is told not to retry that provider and to ask the user
 how to continue. This applies in both modes and is enforced by the app, not by
-the model. Billing itself is only ever changed by the user in Settings, and only
+the model. On top of it, in Automatic mode the parent is told to use an
+API-key-billed provider only when the user names it or one of its models; in My
+crews, the user's choice of crew counts as naming its members. Requests that
+arrive while a declined or unanswered card is finishing get the same answer
+rather than a second card. Billing itself is only ever changed by the user in Settings, and only
 while no work on that provider is running. OpenRouter's allow-list and
 explicit-request rule (above) applies to Automatic mode; in My crews an
 OpenRouter member runs the model the user put in the crew, with no separate
