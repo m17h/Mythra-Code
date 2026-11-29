@@ -92,52 +92,87 @@ fn is_local_resolved(path: &Path) -> bool {
     }
 }
 
-/// Whether following the links along `path` would reach a network share or
-/// device. `canonicalize` opens each link's target, so a link (or junction)
-/// in the project that points at `\\host\share` must be caught before it.
-/// Links are checked by reading them, never by opening their targets.
+/// The path's root (drive or share) and its names in order, `..` kept as is.
 #[cfg(windows)]
-fn links_reach_network(path: &Path, depth: u8) -> bool {
-    use std::path::Prefix;
-    // Windows itself gives up after 63 links.
-    if depth > 63 {
-        return true;
-    }
-    let mut ancestor = PathBuf::new();
+fn split_path(path: &Path) -> (PathBuf, Vec<std::ffi::OsString>) {
+    let mut root = PathBuf::new();
+    let mut names = Vec::new();
     for component in path.components() {
-        ancestor.push(component.as_os_str());
-        if !matches!(component, Component::Normal(_)) {
+        match component {
+            Component::Prefix(_) | Component::RootDir => root.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => names.push("..".into()),
+            Component::Normal(name) => names.push(name.to_os_string()),
+        }
+    }
+    (root, names)
+}
+
+/// Refuses a path whose links lead to a network share or device.
+/// `canonicalize` opens each link's target, so a symlink or junction in the
+/// project pointing at `\\host\share` must be caught before it. This
+/// resolves the path the way Windows does, reading links without opening
+/// their targets: `.` and `..` in the given path collapse by name first, then
+/// each name is looked up under the folder resolved so far, and a link's
+/// target continues from where the link is. Anything that can't be checked
+/// is refused, except a name that doesn't exist, which opening then reports.
+#[cfg(windows)]
+fn check_windows_links(path: &Path) -> Result<(), String> {
+    use std::path::Prefix;
+    const UNCHECKED: &str = "Could not check where the image path leads";
+    let (mut current, names) = split_path(path);
+    if !current.has_root() {
+        return Err(UNCHECKED.into());
+    }
+    let mut collapsed = Vec::new();
+    for name in names {
+        if name == ".." {
+            collapsed.pop();
+        } else {
+            collapsed.push(name);
+        }
+    }
+    // Next name last.
+    let mut pending: Vec<_> = collapsed.into_iter().rev().collect();
+    let mut links = 0;
+    while let Some(name) = pending.pop() {
+        if name == ".." {
+            current.pop();
             continue;
         }
-        let Ok(metadata) = std::fs::symlink_metadata(&ancestor) else {
-            // Missing: opening it fails later without leaving this computer.
-            return false;
+        let next = current.join(&name);
+        let metadata = match std::fs::symlink_metadata(&next) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && pending.is_empty() => return Ok(()),
+            Err(_) => return Err(UNCHECKED.into()),
         };
         if !metadata.file_type().is_symlink() {
+            current = next;
             continue;
         }
-        let Ok(target) = std::fs::read_link(&ancestor) else {
-            return true;
-        };
+        // Windows itself gives up after 63 links.
+        links += 1;
+        if links > 63 {
+            return Err(UNCHECKED.into());
+        }
+        let target = std::fs::read_link(&next).map_err(|_| UNCHECKED.to_string())?;
         let local = match target.components().next() {
-            Some(Component::Prefix(prefix)) => match prefix.kind() {
-                Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => !drive_is_remote(letter),
-                _ => false,
-            },
+            Some(Component::Prefix(prefix)) => target.has_root()
+                && matches!(prefix.kind(), Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) if !drive_is_remote(letter)),
             _ => !is_network_path(&target),
         };
         if !local {
-            return true;
+            return Err(NETWORK_PATH.into());
         }
-        let target = match ancestor.parent() {
-            Some(parent) if target.is_relative() => parent.join(&target),
-            _ => target,
-        };
-        if links_reach_network(&target, depth + 1) {
-            return true;
+        let (root, names) = split_path(&target);
+        // A drive replaces the folder so far; a bare `\` keeps its drive; a
+        // relative target continues from the link's folder.
+        if !root.as_os_str().is_empty() {
+            current.push(&root);
         }
+        pending.extend(names.into_iter().rev());
     }
-    false
+    Ok(())
 }
 
 /// Stays relative when joined to a folder: no drive, root or device prefix
@@ -190,12 +225,9 @@ async fn resolve_image_file(requested: &Path, confine: Option<&Path>) -> Result<
     #[cfg(windows)]
     {
         let path = requested.to_path_buf();
-        let network = tokio::task::spawn_blocking(move || links_reach_network(&path, 0))
+        tokio::task::spawn_blocking(move || check_windows_links(&path))
             .await
-            .unwrap_or(true);
-        if network {
-            return Err(NETWORK_PATH.into());
-        }
+            .map_err(|error| format!("Could not check the image path: {error}"))??;
     }
     let resolved = tokio::fs::canonicalize(requested)
         .await
