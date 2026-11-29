@@ -256,26 +256,49 @@ fn validate_metadata(metadata: &std::fs::Metadata) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether two snapshots describe the same file: device and inode on Unix;
-/// on Windows, where std has no stable file index, its creation and write
-/// times, size and attributes.
-fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+/// Whether the open image is still the file the checked path names, by
+/// real file identity. Unix compares device and inode, with `checked` (read
+/// before the open) and a fresh look at the path, which never opens it (a
+/// pipe swapped in would block an open). Windows compares the volume serial
+/// number and file index of the open handle with a fresh open of the path;
+/// times, size and attributes alone can be shared by distinct files.
+async fn still_same_file(
+    path: &Path,
+    checked: &std::fs::Metadata,
+    file: &tokio::fs::File,
+    opened: &std::fs::Metadata,
+) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        a.is_file() && b.is_file() && (a.dev(), a.ino()) == (b.dev(), b.ino())
+        let _ = file;
+        let Ok(current) = tokio::fs::metadata(path).await else { return false };
+        let identity = |m: &std::fs::Metadata| (m.is_file(), m.dev(), m.ino());
+        checked.is_file() && identity(checked) == identity(opened) && identity(opened) == identity(&current)
     }
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        let identity = |m: &std::fs::Metadata| (m.creation_time(), m.last_write_time(), m.file_size(), m.file_attributes());
-        a.is_file() && b.is_file() && identity(a) == identity(b)
+        let _ = (checked, opened);
+        let Ok(current) = tokio::fs::File::open(path).await else { return false };
+        matches!((windows_file_id(file), windows_file_id(&current)), (Some(a), Some(b)) if a == b)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = (a, b);
+        let _ = (path, checked, file, opened);
         false
     }
+}
+
+/// Volume serial number and file index of an open file.
+#[cfg(windows)]
+fn windows_file_id(file: &tokio::fs::File) -> Option<(u32, u32, u32)> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return None;
+    }
+    Some((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
 }
 
 /// Reads one image file for a Markdown image. `root` is the thread's project
@@ -311,8 +334,7 @@ pub(crate) async fn read_markdown_image(
     // that was checked and the path still resolves to itself, where allowed.
     const CHANGED: &str = "The image changed while it was being opened";
     let rechecked = resolve_image_file(&path, confine.as_deref()).await?;
-    let current = tokio::fs::metadata(&path).await.map_err(|_| CHANGED.to_string())?;
-    if rechecked != path || !same_file(&metadata, &opened) || !same_file(&opened, &current) {
+    if rechecked != path || !still_same_file(&path, &metadata, &file, &opened).await {
         return Err(CHANGED.into());
     }
     // The extra byte tells a file at the cap from one that grew past it.
