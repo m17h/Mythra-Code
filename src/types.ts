@@ -633,6 +633,8 @@ export interface AppSettings {
   customThemeTools?: boolean;
   /** "Let models run your project and checks": project control tools in root project conversations. Absent: on. */
   projectControlTools?: boolean;
+  /** "Load web images automatically" for https images in chat. Off, each waits for a click. Absent: on. */
+  autoLoadWebImages?: boolean;
   /** "Let models see theme previews". Images contain sample content and go to the model's provider. Absent means on. */
   customThemeScreenshots?: boolean;
   /** Last model chosen for "Design a theme with AI". */

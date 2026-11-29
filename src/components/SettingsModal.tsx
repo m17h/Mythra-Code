@@ -829,6 +829,7 @@ export function SettingsModal({
     && (local.managedSubagentV2 === true) !== (settings.managedSubagentV2 === true);
   const terminalTimeoutId = useId();
   const escapeStopsRunId = useId();
+  const autoLoadWebImagesId = useId();
   const usageTabsId = useId();
   const maxReasoningWarningId = useId();
   const automaticGitInitializationId = useId();
@@ -1956,6 +1957,15 @@ export function SettingsModal({
                 </div>
                 <div className="set-control">
                   <Switch checked={local.escapeStopsRun} label="Escape stops the active run" describedBy={escapeStopsRunId} onChange={() => setLocal({ ...local, escapeStopsRun: !local.escapeStopsRun })} />
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-copy">
+                  <strong>Load web images automatically</strong>
+                  <small id={autoLoadWebImagesId}>Images from the web show up in chat right away. Off, each one waits for a click, so a website can't tell when you open a thread.</small>
+                </div>
+                <div className="set-control">
+                  <Switch checked={local.autoLoadWebImages !== false} label="Load web images automatically" describedBy={autoLoadWebImagesId} onChange={() => setLocal({ ...local, autoLoadWebImages: local.autoLoadWebImages === false })} />
                 </div>
               </div>
               <div className="set-row">
