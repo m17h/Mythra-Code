@@ -368,6 +368,12 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
       // The host's list, read now, decides: a link this session never loaded still counts.
       const fresh = await pullRequests.access();
       const hostLinks = (fresh.savedLinks ?? (fresh.savedLink ? [fresh.savedLink] : [])).slice(0, MAX_THREAD_PULL_REQUESTS);
+      // Links from an earlier remote can't be read through this project; the host's saved state counts.
+      const elsewhere = (fresh.openElsewhere ?? []).slice(0, MAX_THREAD_PULL_REQUESTS);
+      if (elsewhere.length) {
+        const names = elsewhere.map((entry) => `${entry.repository}#${entry.number}`).join(", ");
+        throw new Error(`The thread was not archived. ${names} ${elsewhere.length === 1 ? "is" : "are"} still open. Archive the thread once every linked pull request is merged or closed.`);
+      }
       const states = await Promise.all(hostLinks.map((entry) => pullRequests.view(label, entry.repository, entry.number)));
       const block = threadArchiveBlockedReason(states);
       if (block) throw new Error(`The thread was not archived. ${block}`);

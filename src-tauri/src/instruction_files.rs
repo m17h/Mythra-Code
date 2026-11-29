@@ -856,28 +856,15 @@ impl TurnFiles {
     }
 }
 
-/// The project folder a Mythra Code thread worktree (app data `worktrees/`)
-/// was made from, found through the worktree's `.git` file. A worktree holds
-/// only tracked files, so a gitignored CLAUDE.local.md or AGENTS.override.md
-/// stays in the project folder, and turns in the worktree read it there.
-fn worktree_project_root(app: &AppHandle, root: &Path) -> Option<PathBuf> {
-    let worktrees = fs::canonicalize(crate::release_qa::app_data_dir(app).ok()?.join("worktrees")).ok()?;
-    if !root.starts_with(&worktrees) {
-        return None;
-    }
-    let small = |path: &Path| {
-        let metadata = fs::symlink_metadata(path).ok()?;
-        (metadata.is_file() && metadata.len() <= 4096).then(|| fs::read_to_string(path).ok()).flatten()
-    };
-    let git_dir = PathBuf::from(small(&root.join(".git"))?.trim().strip_prefix("gitdir:")?.trim());
-    let git_dir = root.join(git_dir);
-    let common = fs::canonicalize(git_dir.join(small(&git_dir.join("commondir"))?.trim())).ok()?;
-    if common.file_name()? != ".git" {
-        return None;
-    }
-    canonical_project_root(common.parent()?.to_str()?)
+/// The saved project folder the app passed for a turn that runs in another
+/// folder (a thread worktree). A worktree holds only tracked files, so a
+/// gitignored CLAUDE.local.md or AGENTS.override.md stays in the project
+/// folder, and turns in the worktree read it there. The instructions editor
+/// uses the same folder, so both show and read the same files.
+fn saved_project_root(saved_project_path: Option<&str>, root: &Path) -> Option<PathBuf> {
+    canonical_project_root(saved_project_path.filter(|path| !path.is_empty())?)
         .ok()
-        .filter(|project| project != root && !project.starts_with(&worktrees))
+        .filter(|project| project != root)
 }
 
 fn read_for_turn_sync(
@@ -885,6 +872,7 @@ fn read_for_turn_sync(
     family: &str,
     project_path: Option<&str>,
     include_project: bool,
+    saved_project_path: Option<&str>,
 ) -> Result<Vec<InstructionFileDescriptor>, String> {
     let provider = match family {
         "codex" => "codex",
@@ -918,7 +906,7 @@ fn read_for_turn_sync(
             let mut main = read_codex(&root, Scope::Project, Some(&root));
             let mut confine = root.clone();
             if main.name != "AGENTS.override.md" {
-                if let Some(project) = worktree_project_root(app, &root) {
+                if let Some(project) = saved_project_root(saved_project_path, &root) {
                     let shared = read_descriptor("codex", &project.join("AGENTS.override.md"), Scope::Project, Some(&project));
                     if !matches!(shared.status, InstructionFileStatus::Missing | InstructionFileStatus::Empty) {
                         main = shared;
@@ -933,7 +921,7 @@ fn read_for_turn_sync(
             let mut local = read_descriptor("claude", &root.join("CLAUDE.local.md"), Scope::Project, Some(&root));
             let mut confine = root.clone();
             if local.status == InstructionFileStatus::Missing {
-                if let Some(project) = worktree_project_root(app, &root) {
+                if let Some(project) = saved_project_root(saved_project_path, &root) {
                     local = read_descriptor("claude", &project.join("CLAUDE.local.md"), Scope::Project, Some(&project));
                     confine = project;
                 }
@@ -941,10 +929,12 @@ fn read_for_turn_sync(
             turn.add_main(local, Scope::Project, Some(&confine), true);
         }
         Err(error) => {
+            // Turns skip an unreadable instruction file, but a project folder
+            // that can't be opened must still stop the turn.
             turn.files.extend(failed_project_files(
                 project_path,
                 &[(provider, global_filename(provider))],
-                &error,
+                &ReadFailure::new(InstructionFileStatus::InvalidPath, error.message),
             ));
         }
     }
@@ -1789,9 +1779,16 @@ pub(super) async fn instruction_files_read_for_turn(
     family: String,
     project_path: Option<String>,
     include_project: bool,
+    saved_project_path: Option<String>,
 ) -> Result<Vec<InstructionFileDescriptor>, String> {
     tokio::task::spawn_blocking(move || {
-        read_for_turn_sync(&app, &family, project_path.as_deref(), include_project)
+        read_for_turn_sync(
+            &app,
+            &family,
+            project_path.as_deref(),
+            include_project,
+            saved_project_path.as_deref(),
+        )
     })
     .await
     .map_err(|_| "Could not finish reading instruction files.".to_owned())?

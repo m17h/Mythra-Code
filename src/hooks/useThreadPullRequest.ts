@@ -176,11 +176,11 @@ export function useSessionThreadPullRequest(options: UseThreadPullRequestOptions
   // removal is on its way), and one added here stays until the host has it.
   const hostLists = useRef(new Map<string, Set<string>>());
   const { threadId, cwd, backend } = options;
-  const savedKey = saved ? saved.slice(0, MAX_THREAD_PULL_REQUESTS).map(targetKey).join("\n") : null;
-  const savedRef = useRef(saved);
-  savedRef.current = saved;
+  // Runs on every host answer (`saved` is a new list each time), not only when
+  // its contents change, so a link whose read failed is tried again on the
+  // next answer even when the host's list is the same.
   useEffect(() => {
-    const targets = savedRef.current?.slice(0, MAX_THREAD_PULL_REQUESTS);
+    const targets = saved?.slice(0, MAX_THREAD_PULL_REQUESTS);
     if (!threadId || !targets || !cwd || !backend) return;
     const next = new Set(targets.map(targetKey));
     const previous = hostLists.current.get(threadId) ?? new Set<string>();
@@ -214,7 +214,7 @@ export function useSessionThreadPullRequest(options: UseThreadPullRequestOptions
         return missing.length ? withThreadLinks(current, threadId, [...list, ...missing]) : current;
       });
     });
-  }, [backend, cwd, savedKey, setLinks, threadId]);
+  }, [backend, cwd, saved, setLinks, threadId]);
   return usePullRequestWorkflow(options, [links, setLinks, linksRef] as PullRequestLinks);
 }
 

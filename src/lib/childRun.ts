@@ -38,6 +38,8 @@ export interface ChildRunContext {
   policy: ChildAgentPolicy;
   /** The root thread's execution folder — worktree path when isolated. */
   executionPath: string;
+  /** The root's saved project folder; supplies missing personal instruction files in a worktree. */
+  projectPath?: string;
   additionalWorkspaceRoots: string[];
   /** Stable saved-project identity of the root; null means ordinary Chats. */
   projectId?: string | null;
@@ -245,7 +247,7 @@ export async function startChildAgentTurn(
   const skippedFiles: string[] = [];
   const fileSystemPrompt = await appendInstructionFileContext(
     resolved.systemPrompt, context.projectId ? context.executionPath : null, target.provider, assertCanStart,
-    (warning) => skippedFiles.push(warning),
+    (warning) => skippedFiles.push(warning), context.projectPath,
   );
   assertCanStart();
   const projectSystemPrompt = await appendCurrentLearnedPreferences(fileSystemPrompt, context.projectId ?? null, providerKeepsInstructionSnapshots(target.provider));
@@ -521,6 +523,8 @@ export interface ChildFollowUpContext {
   /** Ownership graph, so the bridge recognises this as a managed child. */
   links: Record<string, ChildAgentLink>;
   executionPath: string;
+  /** The root's saved project folder; supplies missing personal instruction files in a worktree. */
+  projectPath?: string;
   additionalWorkspaceRoots: string[];
   projectId: string | null;
   serviceName: string;
@@ -609,7 +613,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
   const skippedFiles: string[] = [];
   const withFiles = await appendInstructionFileContext(
     resolved.systemPrompt, context.projectId ? context.executionPath : null, provider, assertCanStart,
-    (warning) => skippedFiles.push(warning),
+    (warning) => skippedFiles.push(warning), context.projectPath,
   );
   assertCanStart();
   const projectSystemPrompt = await appendCurrentLearnedPreferences(withFiles, context.projectId, providerKeepsInstructionSnapshots(provider));

@@ -1866,6 +1866,7 @@ export function useChildAgents(context: ChildAgentContext): {
       result = await startChildAgentTurn(target, prompt, {
         policy,
         executionPath,
+        projectPath: logicalPath,
         additionalWorkspaceRoots: gitDir ? [gitDir] : [],
         projectId,
         reasoningEffort,
@@ -1895,6 +1896,8 @@ export function useChildAgents(context: ChildAgentContext): {
             linksIncludingPending(contextRef.current.links)) > policy.maxConcurrent
           || contextRef.current.threadUnavailable?.(rootThreadId) === true
           || contextRef.current.threadBusy?.(rootThreadId) === true
+          // A model removed in Settings while the start was preparing.
+          || Boolean(openRouterModelAllowedIssue(target.provider, childAgentModel(target), contextRef.current.subagentOpenRouterModels))
           || executionTargetChanged(),
         validateDispatch: async () => {
           if (!await isChildAgentRequestActive(request)) throw new Error("This sub-agent request belongs to a retired bridge registration.");
@@ -3110,6 +3113,7 @@ export function useChildAgents(context: ChildAgentContext): {
         policy,
         links: linksIncludingPending(contextRef.current.links),
         executionPath,
+        projectPath: logicalPath,
         additionalWorkspaceRoots: gitDir ? [gitDir] : [],
         projectId,
         serviceName: ctx.serviceNameFor(rootThreadId),
