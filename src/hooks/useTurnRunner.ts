@@ -79,7 +79,7 @@ import { unsupportedImageReason } from "../lib/attachments";
 import type { ResolvedSkillPrompts } from "../lib/skills";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
 import { beginTurnContextReceipt, createTurnContextReceipt, turnContextRecordingGeneration, type TurnContextReceipt } from "../lib/turnContextReceipts";
-import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "../lib/instructionFileContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots, reportSkippedInstructionFiles } from "../lib/instructionFileContext";
 import { invoke } from "@tauri-apps/api/core";
 import { PendingTurnStarts, type PendingTurnStart } from "../lib/pendingTurnStarts";
 import type { PendingFirstPrompt } from "../lib/pendingFirstPrompt";
@@ -798,6 +798,8 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     const receiptGeneration = turnContextRecordingGeneration();
     let contextReceipt: TurnContextReceipt | null = null;
     let receiptAttempt: ReturnType<typeof beginTurnContextReceipt> | undefined;
+    // Instruction files left out of this turn, shown once it has started.
+    const skippedInstructionFiles: string[] = [];
     if (activeThread && !deferredDelivery) {
       // Acknowledge the authored prompt before skill scans, checkpoints,
       // transcript saves or provider startup. This row is never persisted.
@@ -1290,6 +1292,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         await remotePreparation?.bind(thread.id);
       }
       trackNativeStartOwner(ctx, thread.id);
+      reportSkippedInstructionFiles(thread.id, skippedInstructionFiles, result.turnId);
       if (!activeThread) contextRef.current.onThreadTitleRequested?.(thread.id, text);
       recordAuthoredPrompt(thread.id, sentMessageId);
       // Provider events can race ahead of the start RPC response. If a very
@@ -1398,6 +1401,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       // turn runs in. They take the place of the retired app prompt layer.
       resolvedSystemPrompt = await appendInstructionFileContext(
         resolvedSystemPrompt, activeProject ? executionPath : null, effectiveSettings.provider, assertCanStart,
+        (warning) => skippedInstructionFiles.push(warning),
       );
       const instructionsWithFiles = resolvedSystemPrompt;
       // Learned documents never enter authored skill resolution or saved
@@ -1772,6 +1776,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         await ctx.remoteDelivery.accepted({ threadId, turnId: result.turn.id, messageId: sentMessageId });
       }
       trackNativeStartOwner(ctx, threadId);
+      reportSkippedInstructionFiles(threadId, skippedInstructionFiles, result.turn.id);
       // Retain the last confirmed receipt through rejected/cancelled starts.
       // An older response must not replace a newer turn's confirmed context.
       if (contextReceipt && explicitAttemptCurrent()

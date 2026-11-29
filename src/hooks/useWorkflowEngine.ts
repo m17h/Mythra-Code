@@ -3,7 +3,7 @@ import { runCheckpointLabel } from "../lib/checkpoints";
 import { openLocalEngineOwner, rememberRemoteEngineOwner, finishRemoteEngineOwner } from "../lib/remote/host/engineOwners";
 import { useCallback, useEffect, useRef } from "react";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
-import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "../lib/instructionFileContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots, reportSkippedInstructionFiles } from "../lib/instructionFileContext";
 import { auditEvent, rpc } from "../lib/codex";
 import { startClaudeTurn, killClaudeTurn, saveClaudeTranscript } from "../lib/claude";
 import { startCursorTurn, killCursorTurn, saveCursorTranscript } from "../lib/cursor";
@@ -647,9 +647,10 @@ export function useWorkflowEngine(deps: WorkflowEngineDeps) {
               // Every agent step is a new turn in the workflow's stored
               // project, independent of the visible project and run snapshot.
               if (active.stopRequested) throw new WorkflowStoppedError();
+              const skippedFiles: string[] = [];
               const fileSystemPrompt = await appendInstructionFileContext(resolved.systemPrompt, project.path, workflow.run.provider, () => {
                 if (active.stopRequested) throw new WorkflowStoppedError();
-              });
+              }, (warning) => skippedFiles.push(warning));
               if (active.stopRequested) throw new WorkflowStoppedError();
               const systemPrompt = await appendCurrentLearnedPreferences(fileSystemPrompt, workflow.projectId, providerKeepsInstructionSnapshots(workflow.run.provider));
               const providerPrompt = resolved.prompt;
@@ -798,6 +799,7 @@ export function useWorkflowEngine(deps: WorkflowEngineDeps) {
               remote?.stepAccepted?.(threadId);
               if (localOwnerHandle) rememberRemoteEngineOwner({ generation: 0, local: true, kind: "workflow", threadId, runId, ownerHandle: localOwnerHandle });
               active.turnId = result.turn?.id;
+              reportSkippedInstructionFiles(threadId, skippedFiles, result.turn.id);
               if (useTaskStore.getState().tasks[threadId]?.lastCompletedTurnId !== active.turnId) {
                 useTaskStore.getState().setActiveTurn(threadId, active.turnId);
                 if (localProvider) useTaskStore.getState().setTaskStatus(threadId, "running");
