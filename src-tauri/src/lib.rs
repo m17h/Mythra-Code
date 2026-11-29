@@ -10909,6 +10909,7 @@ pub fn run() {
                     preference_learning::preference_learning_forget,
                     language_tools_snapshot,
                     shared_mcp::mcp_shared_servers,
+                    shared_mcp::mcp_note_codex_sign_in,
                     language_tools_refresh,
                     language_tools_set_auto_install,
                     language_tools_install,

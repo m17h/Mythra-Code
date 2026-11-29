@@ -17,7 +17,8 @@
 //!   resolved from the app's environment now; unset names are left out, as
 //!   Codex does.
 //! - `url` (+ `bearer_token_env_var`, `http_headers`, `env_http_headers`):
-//!   streamable HTTP. A bearer variable that is not set keeps it Codex only.
+//!   streamable HTTP. A bearer variable that is not set keeps it Codex only,
+//!   and so does a server Codex reports as signing in with OAuth.
 //! - `cwd`, any `enabled_tools` (an empty list means no tools), a non-empty
 //!   `disabled_tools`, or anything malformed: Codex
 //!   only, because Claude and Cursor cannot express it and forwarding would
@@ -30,7 +31,7 @@
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
@@ -207,7 +208,36 @@ fn process_env(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
+/// URL servers Codex reports as signing in through it (OAuth, signed in or
+/// not), from the app's latest `mcpServerStatus/list`. Their sign-in stays in
+/// Codex's own credential store, so Claude and Cursor would connect without
+/// it. Empty until the app has listed Codex's servers this run.
+static CODEX_SIGN_IN: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
+
+const CODEX_SIGN_IN_REASON: &str = "It signs in through Codex, which other providers can't reuse.";
+
+/// Replaces the names of servers that sign in through Codex.
+#[tauri::command]
+pub fn mcp_note_codex_sign_in(names: Vec<String>) {
+    if let Ok(mut current) = CODEX_SIGN_IN.lock() {
+        *current = names.into_iter().collect();
+    }
+}
+
 fn load_entries(app: &AppHandle) -> Vec<Entry> {
+    let signs_in = CODEX_SIGN_IN.lock().map(|names| names.clone()).unwrap_or_default();
+    load_config_entries(app)
+        .into_iter()
+        .map(|entry| match entry {
+            Entry::Shared(SharedServer { name, transport: SharedTransport::Http { .. } }) if signs_in.contains(&name) => {
+                Entry::CodexOnly { name, reason: CODEX_SIGN_IN_REASON }
+            }
+            entry => entry,
+        })
+        .collect()
+}
+
+fn load_config_entries(app: &AppHandle) -> Vec<Entry> {
     let Ok(path) = codex_config_path(app) else { return Vec::new(); };
     let raw = match std::fs::read_to_string(&path) {
         Ok(raw) => raw,
@@ -238,12 +268,31 @@ pub(crate) fn shared_servers(app: &AppHandle) -> Vec<SharedServer> {
         .collect()
 }
 
+/// How Claude and native-Windows Cursor should start a stdio command. On
+/// Windows they start it without a shell, so a script launcher such as `npx`
+/// (really `npx.cmd`) would not start; Codex resolves those itself. Anything
+/// but an `.exe` goes through `cmd /c` there, as Claude Code's docs advise.
+/// Other platforms run the command unchanged.
+fn launch_command(command: &str, args: &[String]) -> (String, Vec<String>) {
+    #[cfg(windows)]
+    {
+        let lower = command.to_ascii_lowercase();
+        if !(lower.ends_with(".exe") || lower == "cmd") {
+            let mut wrapped = vec!["/c".to_owned(), command.to_owned()];
+            wrapped.extend(args.iter().cloned());
+            return ("cmd".to_owned(), wrapped);
+        }
+    }
+    (command.to_owned(), args.to_vec())
+}
+
 /// Claude Code's `--mcp-config` document for these servers.
 pub(crate) fn claude_config(servers: &[SharedServer]) -> Value {
     let mut entries = Map::new();
     for server in servers {
         let value = match &server.transport {
             SharedTransport::Stdio { command, args, env } => {
+                let (command, args) = launch_command(command, args);
                 let mut env = env.clone();
                 // Codex starts MCP servers with a minimal environment. Claude
                 // passes its own, which can hold the app-supplied Anthropic
@@ -438,14 +487,12 @@ pub(crate) fn claude_prompt_file(app: &AppHandle, prompt: &str) -> Result<Privat
 }
 
 /// Server names Cursor Agent already loads itself from `~/.cursor/mcp.json`
-/// and the project's `.cursor/mcp.json`.
-pub(crate) fn cursor_configured_names(home: Option<&Path>, cwd: &Path) -> HashSet<String> {
+/// (`home_config`, its contents) and the project's `.cursor/mcp.json`.
+pub(crate) fn cursor_configured_names(home_config: Option<&str>, cwd: &Path) -> HashSet<String> {
     let mut names = HashSet::new();
-    let files = home.map(|home| home.join(".cursor").join("mcp.json")).into_iter()
-        .chain(std::iter::once(cwd.join(".cursor").join("mcp.json")));
-    for file in files {
-        let Some(value) = std::fs::read_to_string(&file).ok()
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok()) else { continue; };
+    let project = std::fs::read_to_string(cwd.join(".cursor").join("mcp.json")).ok();
+    for raw in home_config.into_iter().chain(project.as_deref()) {
+        let Some(value) = serde_json::from_str::<Value>(raw).ok() else { continue; };
         if let Some(servers) = value.get("mcpServers").and_then(Value::as_object) {
             names.extend(servers.keys().cloned());
         }
@@ -481,9 +528,12 @@ pub(crate) fn acp_servers(
             SharedTransport::Stdio { .. } if wsl => {
                 eprintln!("mythra.mcp: `{}` is not passed to Cursor in WSL because its command runs on Windows", server.name);
             }
-            SharedTransport::Stdio { command, args, env } => result.push(json!({
-                "name": server.name, "command": command, "args": args, "env": name_values(env),
-            })),
+            SharedTransport::Stdio { command, args, env } => {
+                let (command, args) = launch_command(command, args);
+                result.push(json!({
+                    "name": server.name, "command": command, "args": args, "env": name_values(env),
+                }));
+            }
             SharedTransport::Http { .. } if !http => {
                 eprintln!("mythra.mcp: `{}` is not passed to Cursor because this Cursor Agent does not accept HTTP MCP servers", server.name);
             }
@@ -497,7 +547,7 @@ pub(crate) fn acp_servers(
 
 /// Appends the shared servers to a Cursor session's `mcpServers` list.
 /// Read-only turns never receive them (see `claude_turn_start`).
-pub(crate) fn extend_cursor_servers(
+pub(crate) async fn extend_cursor_servers(
     app: &AppHandle,
     mcp_servers: &mut Value,
     permission: &str,
@@ -509,11 +559,22 @@ pub(crate) fn extend_cursor_servers(
         return;
     }
     let servers = shared_servers(app);
-    if servers.is_empty() {
+    // Under WSL only HTTP servers are offered (see `acp_servers`).
+    if servers.is_empty()
+        || (wsl && !servers.iter().any(|server| matches!(server.transport, SharedTransport::Http { .. })))
+    {
         return;
     }
-    let home = crate::release_qa::home_dir(app).ok();
-    let loaded = cursor_configured_names(home.as_deref(), cwd);
+    // Cursor in WSL loads the WSL user's ~/.cursor/mcp.json, not the Windows
+    // one. If that can't be read, its names just aren't de-duplicated.
+    let home_config = if wsl {
+        crate::cursor::wsl_cursor_mcp_config().await
+    } else {
+        crate::release_qa::home_dir(app)
+            .ok()
+            .and_then(|home| std::fs::read_to_string(home.join(".cursor").join("mcp.json")).ok())
+    };
+    let loaded = cursor_configured_names(home_config.as_deref(), cwd);
     if let Some(list) = mcp_servers.as_array_mut() {
         let taken: HashSet<String> = list.iter()
             .filter_map(|server| server.get("name").and_then(Value::as_str).map(str::to_owned))
