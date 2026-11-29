@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from "react";
-import { Bot, Boxes, ChevronRight, CircleStop, CodeXml, FolderTree, GitCommitHorizontal, Play, RefreshCw, ShieldCheck, Shrink, Workflow as WorkflowIcon, Wrench } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
+import { Bot, Boxes, ChevronRight, CircleStop, CodeXml, FolderTree, GitCommitHorizontal, History, ListTree, Play, RefreshCw, ShieldCheck, Shrink, Workflow as WorkflowIcon, Wrench } from "lucide-react";
 import { DiffFileSections } from "../DiffView";
 import { FileBrowser, type FileBrowserSource } from "../FileBrowser";
 import { ChecksControl } from "../ChecksControl";
@@ -14,7 +14,9 @@ import { useRemoteDiscovery } from "./useRemoteDiscovery";
 import { useRemoteWorkers } from "./useRemoteWorkers";
 import { workerRuntime } from "../../lib/remote/workerReads";
 import { useRemoteOutbox } from "../../lib/remote/outbox";
-import { AgentsPanel, CheckpointsPanel, DockNote, DockToolbar, Empty, HeaderAction, PanelHeader, SectionHeading, StudioDockFrame, TerminalPanelHost, WorktreesPanel, type AgentRecord, type StudioTab } from "../StudioDock";
+import { AgentsPanel, CheckpointsView, DockNote, DockToolbar, Empty, HeaderAction, PanelHeader, SectionHeading, StudioDockFrame, TerminalPanelHost, WorktreeSection, type AgentRecord, type StudioTab } from "../StudioDock";
+import { resolveStudioDestination, type StudioDestination } from "../../lib/studioTabs";
+import { requestStudioSection, useStudioSectionRequests } from "../../lib/studioSections";
 import { confirmDialog } from "../../lib/confirmDialog";
 import { mcpStatusLabel } from "../../lib/statusLabels";
 import type { CheckpointRecord, CheckpointRestoreTarget } from "../../lib/checkpoints";
@@ -147,7 +149,7 @@ function useHostGitWrites({ device, name, target, revision, allowed, reason, onR
   return { busy, changeIds, remember, write, revert, pathAction };
 }
 
-function HostChanges({ device, name, target, context, onOpenGit, onClose }: { device: string; name: string; target: StudioTarget; context: HostContextResult | undefined; onOpenGit: () => void; onClose: () => void }) {
+function HostChanges({ device, name, target, context, views, onOpenGit, onClose }: { device: string; name: string; target: StudioTarget; context: HostContextResult | undefined; views: ReactNode; onOpenGit: () => void; onClose: () => void }) {
   const connected = useRemoteDevices((state) => state.snapshot?.devices.find((entry) => entry.fingerprint === device)?.state === "connected");
   const { handle: checking, latest: lastCheck, set: setChecking } = useRemoteCommand(device, "checks.status", target, connected);
   const revision = context?.revision ?? "";
@@ -198,6 +200,7 @@ function HostChanges({ device, name, target, context, onOpenGit, onClose }: { de
   }, result.status === "error" ? "Investigate why this check could not run, fix the cause, and rerun it." : "Investigate and fix this failed check, then rerun it to verify the fix.");
   return <>
     <PanelHeader tab="changes" subtitle={`On ${name}`} actions={<HeaderAction icon={RefreshCw} label="Refresh changes" onClick={refresh} />} onClose={onClose} />
+    {views}
     {/* Read only still lets checks run, as it does here; it is a warning, not a block. */}
     {canCheck && !context?.processPolicy?.checksBlockedReason && context?.processPolicy?.readOnly && <Reason text={context.processPolicy.readOnlyReason ?? `This thread is Read only on ${name}. Checks can still run.`} />}
     <DockToolbar>
@@ -300,10 +303,10 @@ const NOT_HERE_YET = (what: string, name: string) => `${what} on ${name} isn't a
 const HOST_ONLY = "host";
 const checkpointRecord = ({ restorable, status, ...checkpoint }: WireCheckpoint): CheckpointRecord => ({ ...checkpoint, status: status as CheckpointRecord["status"],
   ...(restorable.before ? { workspacePath: HOST_ONLY, beforeCommit: HOST_ONLY } : {}), ...(restorable.after ? { afterCommit: HOST_ONLY } : {}) });
-function HostGit({ device, name, target, revision, allowed, canWork, threadBusy, view, route, draft, onDraft, onView, onTab, onClose }: {
+function HostGit({ device, name, target, revision, allowed, canWork, threadBusy, view, route, draft, worktreeSection, onDraft, onView, onTab, onClose }: {
   device: string; name: string; target: StudioTarget; revision: string; allowed: boolean; canWork: boolean; threadBusy: boolean; view: GitView; route: GitRoute | null;
-  draft: GitPanelDraft | undefined; onDraft: (draft: GitPanelDraft) => void;
-  onView: (view: GitView) => void; onTab: (tab: StudioTab) => void; onClose: () => void;
+  draft: GitPanelDraft | undefined; worktreeSection?: ReactNode; onDraft: (draft: GitPanelDraft) => void;
+  onView: (view: GitView) => void; onTab: (tab: StudioDestination) => void; onClose: () => void;
 }) {
   const [output, setOutput] = useState("");
   const reason = accessReason(name, "change Git", "Git changes and Terminal");
@@ -526,7 +529,7 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
         : <><span>The repository <code>{recovery.url}</code> exists but isn't attached to this project on {name}.</span>
           <button type="button" className="secondary-button" disabled={repositoryBusy} onClick={() => void changeRepository({ action: "attachRemote", url: recovery.url }, `GitHub repository attached on ${name}.`)}>Attach it</button></>}
     </div>}
-    <GitPanel repositoryState={repository?.repository === false ? "absent" : "ready"} gitInitializing={busy} gitOutput={output} gitCommitSuccess="" gitCommitBusy={busy} githubAuthenticated={github?.authenticated === true}
+    <GitPanel repositoryState={repository?.repository === false ? "absent" : "ready"} worktreeSection={repository?.repository === false ? undefined : worktreeSection} gitInitializing={busy} gitOutput={output} gitCommitSuccess="" gitCommitBusy={busy} githubAuthenticated={github?.authenticated === true}
       githubRepoStatus={github ? { isRepo: true, repository: github.repository, branch: github.branch, upstream: github.upstream, ahead: github.ahead, behind: github.behind } : null}
       hasPullRequestWorkflow pullRequests={projectAccess}
       pullRequestPanel={target.threadId && github?.repository && github.authenticated ? <>
@@ -544,8 +547,8 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
   </>;
 }
 
-function HostCheckpoints({ device, name, target, revision, threadOpen, allowed, onFork, onClose }: {
-  device: string; name: string; target: StudioTarget; revision: string; threadOpen: boolean; allowed: boolean; onFork: () => void; onClose: () => void;
+function HostCheckpoints({ device, name, target, revision, threadOpen, allowed, onFork }: {
+  device: string; name: string; target: StudioTarget; revision: string; threadOpen: boolean; allowed: boolean; onFork: () => void;
 }) {
   const { data, failed, reload } = useHostData(() => hostRead<CheckpointListResult>(device, "checkpoint.list", { ...target }), panelKey(device, "checkpoint.list", target));
   const [busy, setBusy] = useState<string | null>(null);
@@ -563,7 +566,7 @@ function HostCheckpoints({ device, name, target, revision, threadOpen, allowed, 
   };
   return <>
     <Reason text={failed ? `Mythra Code couldn't read checkpoints on ${name}. Try again.` : notice} />
-    <CheckpointsPanel subtitle={`On ${name}`} activeThread={threadOpen} checkpoints={checkpoints} checkpointHead={data?.head} checkpointBusyId={busy} checkpointPreview={preview} onClose={onClose}
+    <CheckpointsView activeThread={threadOpen} checkpoints={checkpoints} checkpointHead={data?.head} checkpointBusyId={busy} checkpointPreview={preview}
       onCheckpoint={() => run("manual", "checkpoint.create", { checkpointId: crypto.randomUUID(), label: "Manual checkpoint" })}
       forkSavedCheckpoints
       onFork={(checkpoint) => {
@@ -599,7 +602,7 @@ function HostCheckpoints({ device, name, target, revision, threadOpen, allowed, 
   </>;
 }
 
-function HostWorktrees({ device, name, target, revision, allowed, onReview, onFiles, onClose }: { device: string; name: string; target: StudioTarget; revision: string; allowed: boolean; onReview: () => void; onFiles: () => void; onClose: () => void }) {
+function HostWorktrees({ device, name, target, revision, allowed, focusRequest, onFocusHandled, onReview, onFiles }: { device: string; name: string; target: StudioTarget; revision: string; allowed: boolean; focusRequest: number; onFocusHandled: () => void; onReview: () => void; onFiles: () => void }) {
   const { data, failed, reload } = useHostData(target.threadId ? () => hostRead<WorktreeStatusResult>(device, "worktree.status", { ...target }) : null,
     panelKey(device, "worktree.status", target));
   const [busy, setBusy] = useState(false);
@@ -632,8 +635,8 @@ function HostWorktrees({ device, name, target, revision, allowed, onReview, onFi
     }, () => { setBusy(false); setNotice(`Mythra Code couldn't check this worktree on ${name}. Refresh and try again.`); });
   };
   return <>
-    <Reason text={failed ? `Mythra Code couldn't read worktrees on ${name}. Try again.` : !allowed ? accessReason(name, "copy or merge worktree changes", "Terminal") : notice} />
-    <WorktreesPanel subtitle={`On ${name}`} worktree={worktree} worktreeStatus={data?.status ?? undefined} worktreeBusy={busy} gitActionsReadOnly={!allowed} revealLabel="Show folder" onClose={onClose}
+    <Reason text={failed ? `Mythra Code couldn't read worktrees on ${name}. Try again.` : !allowed && worktree ? accessReason(name, "copy or merge worktree changes", "Terminal") : notice} />
+    <WorktreeSection worktree={worktree} worktreeStatus={data?.status ?? undefined} worktreeBusy={busy} gitActionsReadOnly={!allowed} revealLabel="Show folder" focusRequest={focusRequest} onFocusHandled={onFocusHandled}
       onWorktreeReview={onReview} onWorktreeApply={() => run("worktree.apply", `Copy this worktree's changes into the shared project on ${name}?`)} onWorktreeMerge={() => run("worktree.merge", `Merge this branch into the shared project on ${name}?`)}
       // A window opened over there would be seen by nobody. Files shows this same folder here.
       onWorktreeReveal={onFiles}
@@ -794,6 +797,30 @@ export function RemoteStudio({ device, open, covered, rootRef, onResizeStart, on
   const [gitDrafts, setGitDrafts] = useState<Record<string, GitPanelDraft>>({});
   const saveGitDraft = useCallback((draft: GitPanelDraft) => setGitDrafts((current) => ({ ...current, [targetKey]: draft })), [targetKey]);
   useEffect(() => { if (gitRoute) setGitView(gitRoute.view); }, [gitRoute]);
+  // Changes holds Files and Checkpoints; Git holds the worktree, as locally.
+  const [changesView, setChangesView] = useState<"files" | "checkpoints">("files");
+  const [worktreeFocus, setWorktreeFocus] = useState(0);
+  const clearWorktreeFocus = useCallback(() => setWorktreeFocus(0), []);
+  useStudioSectionRequests((section, nonce) => {
+    if (section === "checkpoints") setChangesView("checkpoints");
+    else setWorktreeFocus(nonce);
+  });
+  const openDestination = (destination: StudioDestination) => {
+    const resolved = resolveStudioDestination(destination);
+    if (!resolved) return;
+    if (resolved.section) requestStudioSection(resolved.section);
+    onTab(resolved.tab);
+  };
+  const changesViews = <div className="git-changes-toolbar">
+    <div className="git-view-tabs git-changes-mode" role="group" aria-label="Show changes as">
+      <button type="button" aria-pressed={changesView === "files"} className={changesView === "files" ? "active" : ""} onClick={() => setChangesView("files")} title={`Changed files and their diffs on ${name}`}>
+        <ListTree size={13} aria-hidden="true" /><span>Files</span>
+      </button>
+      <button type="button" aria-pressed={changesView === "checkpoints"} className={changesView === "checkpoints" ? "active" : ""} onClick={() => setChangesView("checkpoints")} title={`The project's files as each model run left them on ${name}`}>
+        <History size={13} aria-hidden="true" /><span>Checkpoints</span>
+      </button>
+    </div>
+  </div>;
   const capabilities = context?.capabilities;
   const revision = context?.revision ?? "";
   const empty = <Empty icon={FolderTree} title="No project selected" text={`Choose a project on ${name}.`} />;
@@ -803,11 +830,18 @@ export function RemoteStudio({ device, open, covered, rootRef, onResizeStart, on
       {files ? <FileBrowser key={targetKey} root={`/${workspaceName ?? name}`} source={files} onAttach={(path) => { const fileId = files.fileId(path); if (fileId) machineActions()?.attachHostFile(fileId); }} /> : empty}
     </>}
     {!target && tab !== "files" && tab !== "usage" && tab !== "actions" && tab !== "skills" && <><PanelHeader tab={tab} subtitle={`On ${name}`} onClose={onClose} />{empty}</>}
-    {target && tab === "changes" && <HostChanges key={targetKey} device={device} name={name} target={target} context={context} onOpenGit={() => { setGitView("changes"); onTab("git"); }} onClose={onClose} />}
+    {target && tab === "changes" && changesView === "files" && <HostChanges key={targetKey} device={device} name={name} target={target} context={context} views={changesViews} onOpenGit={() => { setGitView("changes"); onTab("git"); }} onClose={onClose} />}
+    {target && tab === "changes" && changesView === "checkpoints" && <>
+      <PanelHeader tab="changes" subtitle={`On ${name}`} onClose={onClose} />
+      {changesViews}
+      {/* Restoring is gated by the host's Restore checkpoints and Terminal permissions. */}
+      <HostCheckpoints key={targetKey} device={device} name={name} target={target} revision={revision} threadOpen={Boolean(threadId)} allowed={Boolean(capabilities?.checkpointRestore && capabilities.terminal)} onFork={onFork} />
+    </>}
     {target && tab === "terminal" && <HostTerminal key={`${device}:${target.workspaceId}`} device={device} name={name} target={target} allowed={Boolean(capabilities?.terminal)} policy={context?.processPolicy} onClose={onClose} />}
-    {target && tab === "git" && <HostGit key={targetKey} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.gitWrite && capabilities.terminal)} canWork={Boolean(capabilities)} threadBusy={threadBusy} draft={gitDrafts[targetKey]} onDraft={saveGitDraft} view={gitView} route={gitRoute} onView={setGitView} onTab={onTab} onClose={onClose} />}
-    {target && tab === "checkpoints" && <HostCheckpoints key={targetKey} device={device} name={name} target={target} revision={revision} threadOpen={Boolean(threadId)} allowed={Boolean(capabilities?.checkpointRestore && capabilities.terminal)} onFork={onFork} onClose={onClose} />}
-    {target && tab === "worktrees" && <HostWorktrees key={targetKey} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.terminal)} onReview={() => onTab("changes")} onFiles={() => onTab("files")} onClose={onClose} />}
+    {target && tab === "git" && <HostGit key={targetKey} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.gitWrite && capabilities.terminal)} canWork={Boolean(capabilities)} threadBusy={threadBusy} draft={gitDrafts[targetKey]} onDraft={saveGitDraft} view={gitView} route={gitRoute} onView={setGitView} onTab={openDestination} onClose={onClose}
+      // Copy, merge and clean-up are gated by the host's Terminal permission.
+      worktreeSection={target.threadId ? <HostWorktrees key={targetKey} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.terminal)}
+        focusRequest={worktreeFocus} onFocusHandled={clearWorktreeFocus} onReview={() => { setChangesView("files"); onTab("changes"); }} onFiles={() => onTab("files")} /> : undefined} />}
     {target && tab === "agents" && <HostAgents key={targetKey} device={device} name={name} target={target} revision={revision} running={threadBusy} crew={context?.execution?.subagents?.crew ?? NO_CREW} onClose={onClose} />}
     {tab === "usage" && <HostUsage device={device} target={target} context={context} name={name} provider={threadProvider} title={threadTitle} busy={threadBusy} onClose={onClose} />}
     {tab === "actions" && <HostTools key="actions" section="actions" device={device} name={name} target={target} context={context} onOpenThread={(id) => selectRemoteThread(device, id)} onTab={onTab} onClose={onClose} />}

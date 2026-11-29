@@ -2,7 +2,7 @@ import { GitCommitHorizontal, History, LoaderCircle, RefreshCw } from "lucide-re
 import { relativeAge } from "../lib/gitChanges";
 import { FriendlyGitError, GitUpdatedAt } from "./GitChangesView";
 import type { useProjectGitHistory } from "../hooks/useProjectGitHistory";
-import type { StudioTab } from "../lib/studioTabs";
+import type { StudioDestination } from "../lib/studioTabs";
 
 /**
  * Real Git commits on the checked-out branch, one bounded page at a time.
@@ -17,7 +17,7 @@ export function GitHistoryView(props: {
   /** False while no checkout summary has arrived; null HEAD can mean unborn. */
   currentHeadKnown?: boolean;
   absent: boolean;
-  onOpenTool?: (tab: StudioTab) => void;
+  onOpenTool?: (tab: StudioDestination) => void;
 }) {
   const { history } = props;
   const moved = Boolean(history.loaded && props.currentHeadKnown && props.currentHeadOid !== history.headOid);
@@ -84,7 +84,7 @@ export function GitHistoryView(props: {
       {props.onOpenTool && (
         <p className="git-history-tools">
           <History size={12} aria-hidden="true" />
-          <span>AI run snapshots are in <button type="button" className="thread-pr-inline-button" onClick={() => props.onOpenTool?.("checkpoints")}>Checkpoints</button>; isolated branches in <button type="button" className="thread-pr-inline-button" onClick={() => props.onOpenTool?.("worktrees")}>Worktree</button>.</span>
+          <span>AI run snapshots are in Changes → <button type="button" className="thread-pr-inline-button" onClick={() => props.onOpenTool?.("checkpoints")}>Checkpoints</button>; isolated branches in <button type="button" className="thread-pr-inline-button" onClick={() => props.onOpenTool?.("worktrees")}>Worktree</button>.</span>
         </p>
       )}
     </div>

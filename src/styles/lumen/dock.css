@@ -1188,7 +1188,9 @@
   align-items: center;
   margin: 0 0 10px;
 }
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .git-changes-mode { flex: 0 1 auto; width: auto; margin: 0; }
+/* Files | Diff | Checkpoints: each button as wide as its label, so the
+   longest name is not cut to fit three equal columns. */
+.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .git-changes-mode { flex: 0 1 auto; width: auto; margin: 0; grid-auto-columns: auto; }
 .app-shell[data-theme][data-color-scheme] .git-updated-at {
   flex: 1 1 auto;
   min-width: 0;

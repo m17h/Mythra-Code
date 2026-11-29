@@ -3,13 +3,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDownToLine, Command, Folder, GitBranch, GitCommitHorizontal, GitPullRequest, History, MessageSquare, Plus, RefreshCw, Search, Settings, Upload, Workflow as WorkflowIcon, X } from "lucide-react";
 import type { WorkflowDefinition } from "../lib/workflows";
 import type { Project, SettingsSection, Thread } from "../types";
-import { STUDIO_TAB_IDS, type StudioTab } from "../lib/studioTabs";
+import { STUDIO_SHORTCUT_DESTINATIONS, type StudioDestination } from "../lib/studioTabs";
 import type { GitRoute } from "../lib/projectGit";
 import { formatKeys, workspaceTabShortcut } from "../lib/shortcuts";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { searchWords } from "../lib/searchMatch";
 import { SETTINGS_PANE_ICONS } from "./settingsPaneIcons";
-import { STUDIO_TAB_META } from "./studioTabMeta";
+import { studioDestinationMeta } from "./studioTabMeta";
 
 /** A command the app adds to the palette (thread actions, toggles, stop). */
 export interface PaletteCommand {
@@ -38,11 +38,11 @@ interface PaletteAction extends PaletteCommand { group: string; icon: typeof Com
  * metadata (STUDIO_TAB_META) so the two can't drift apart; only this
  * description is the palette's.
  */
-export const TOOL_DESCRIPTIONS: Record<StudioTab, string> = {
-  changes: "Stage, commit, diff, AI review and checks",
-  git: "Branch, fetch, pull, push, pull requests and history",
-  checkpoints: "Restore, reapply, accept and preview saved project states",
-  worktrees: "Review, apply, merge and clean up the isolated branch",
+export const TOOL_DESCRIPTIONS: Record<StudioDestination, string> = {
+  changes: "Stage, commit, diff, checkpoints, AI review and checks",
+  git: "Branch, fetch, pull, push, worktree, pull requests and history",
+  checkpoints: "In Changes: restore, reapply, accept and preview saved project states",
+  worktrees: "In Git: review, apply, merge and clean up the isolated branch",
   files: "Browse, preview, search and attach project files",
   terminal: "Run commands in the project folder",
   actions: "Run command, checks, quick actions and workflows",
@@ -51,9 +51,12 @@ export const TOOL_DESCRIPTIONS: Record<StudioTab, string> = {
   skills: "Skills and MCP servers",
 };
 
-/** The palette's Tools entries, in rail order. */
-export const TOOL_ACTIONS: Array<[StudioTab, string, string, typeof Command]> = STUDIO_TAB_IDS.map((id) =>
-  [id, STUDIO_TAB_META[id].label, TOOL_DESCRIPTIONS[id], STUDIO_TAB_META[id].icon]);
+/**
+ * The palette's Tools entries in shortcut order: each tab, plus Checkpoints
+ * and Worktree, which open their section inside Changes and Git.
+ */
+export const TOOL_ACTIONS: Array<[StudioDestination, string, string, typeof Command]> = STUDIO_SHORTCUT_DESTINATIONS.map((id) =>
+  [id, studioDestinationMeta(id).label, TOOL_DESCRIPTIONS[id], studioDestinationMeta(id).icon]);
 
 /**
  * Git destinations. Each one opens a view and focuses a control; none of them
@@ -154,7 +157,7 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
   onWorkflow: (workflow: WorkflowDefinition) => void;
   onNewThread: () => void;
   onSettings: (section?: SettingsSection) => void;
-  onTool: (tab: StudioTab) => void;
+  onTool: (tab: StudioDestination) => void;
   /** Opens a Git view and focuses a control. Never runs a Git action. */
   onGitRoute?: (route: Omit<GitRoute, "nonce">) => void;
 }) {
@@ -175,7 +178,7 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
       ...(projectActive ? TOOL_ACTIONS.map(([id, label, detail, icon]) => ({
         id: `tool-${id}`, label, detail, icon, group: "Tools", keywords: `open tools panel workspace ${id}${id === "changes" ? " git diff stage" : ""}`,
         ...(id === "changes" ? { aliases: ["git changes"] } : {}),
-        shortcut: workspaceTabShortcut(STUDIO_TAB_IDS.indexOf(id) + 1), run: () => onTool(id), order: next(),
+        shortcut: workspaceTabShortcut(STUDIO_SHORTCUT_DESTINATIONS.indexOf(id) + 1), run: () => onTool(id), order: next(),
       })) : []),
       ...(projectActive && onGitRoute ? GIT_ROUTES.map(([id, label, detail, route, icon]) => ({
         id, label, detail, icon, group: "Git", keywords: "git",

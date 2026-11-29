@@ -154,7 +154,7 @@ export class HostStudioReads {
     }
   }
   private visibleCheckpoints(target: Target): CheckpointRecord[] {
-    // The same rule as the local Checkpoints tab.
+    // The same rule as the local Checkpoints view (in Changes).
     const root = normalizedHostPath(target.root);
     const project = this.sources.getWorkspaces().find((workspace) => workspace.id === target.workspace)?.path;
     return (this.extra?.getCheckpoints() ?? []).filter((entry) => {

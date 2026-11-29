@@ -84,20 +84,20 @@ Each sub-agent uses its own provider's plan or credits, so parallel work uses up
 
 Open the right-side Tools panel with **⌘B** on macOS or **Ctrl+B** on Windows. Use **⌘K / Ctrl+K** for the command palette.
 
-The tabs are grouped on the panel's rail: **Changes, Git, Checkpoints, Worktree** | **Files, Terminal, Actions** | **Sub-agents, Usage, Skills & MCP**.
+The tabs are grouped on the panel's rail: **Changes, Git** | **Files, Terminal, Actions** | **Sub-agents, Usage, Skills & MCP**. Checkpoints live in **Changes** and the worktree lives in **Git**, beside the work they belong to.
 
 | Tab | What it does |
 | --- | --- |
-| **Changes** | Review what changed. **Files** lists changed files to stage, unstage or discard; **Diff** shows every file's patch to read, comment on (feedback for the agent) and widen. Commit from the footer, request an AI review, and run project checks. |
-| **Git** | Work with local branches and commits, fetch, pull and push, connect GitHub, and manage a thread's pull request. |
-| **Checkpoints** | Inspect source snapshots, restore or reapply changes, and access conversation recovery actions. |
-| **Worktree** | Review isolated work, copy changes to the shared project, merge locally, or clean up a finished worktree. |
+| **Changes** | Review what changed. **Files** lists changed files to stage, unstage or discard; **Diff** shows every file's patch to read, comment on (feedback for the agent) and widen; **Checkpoints** lists the snapshot each model run saves, to preview, restore or reapply, plus conversation recovery (fork, undo last turn). Commit from the footer, request an AI review, and run project checks. |
+| **Git** | Work with local branches and commits, fetch, pull and push, connect GitHub, and manage a thread's pull request. An isolated thread's **Worktree** section sits under the branch: review its work, copy changes to the shared project, merge locally, recreate it, or clean it up. A shared-folder thread shows one line there instead. |
 | **Files** | Search project files, preview text, and attach files and images to the next message. |
 | **Terminal** | Run commands in a terminal scoped to the project or isolated worktree. |
 | **Actions** | Run the project's Run command and checks, quick actions and workflows. |
 | **Sub-agents** | Follow sub-agent status, inspect their work, and interrupt them. |
 | **Usage** | Inspect thread usage, cost and context. |
 | **Skills & MCP** | Turn skills on or off and connect the MCP servers available to this thread. Set them up in **Settings → Skills** and **Settings → MCP & language servers**. |
+
+**Keyboard.** **⌥⌘1…⌥⌘0** (Ctrl+Alt+1…0 on Windows) open Tools destinations: 1 Changes, 2 Git, 3 Checkpoints (in Changes), 4 Worktree (in Git), 5 Files, 6 Terminal, 7 Actions, 8 Sub-agents, 9 Usage, 0 Skills & MCP.
 
 **Run your project.** Save a Run command once from the top-bar **Run** control, or choose **Find run command** to have a model look at the project and suggest one. Finding a command never launches the app or installs anything. An optional **Before each run** command does setup first; if it fails, nothing launches. Commands run in the thread's working folder, including its worktree.
 
