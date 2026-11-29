@@ -1,6 +1,6 @@
 import { createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import { Check, Clipboard, Code2, Eye, Maximize2, RotateCw, X } from "lucide-react";
+import { Check, Clipboard, Code2, ExternalLink, Eye, Maximize2, RotateCw, X } from "lucide-react";
 import type { Element } from "hast";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { useTimelineEnvironment, type TimelineEnvironment } from "./TimelineEnvironment";
@@ -17,8 +17,9 @@ import "./HtmlRenderBlock.css";
  * here as open requests and applies the app theme as `--mythra-*` variables.
  *
  * Everything the frame posts is untrusted: only messages whose source is one
- * of this block's frames are read, heights are clamped, and only http(s)
- * links open, through the timeline environment, rate-limited.
+ * of this block's frames are read and heights are clamped. A view's script
+ * can send an open request at any time, so a link never opens by itself: it
+ * is shown in a bar outside the frame, which the person must click.
  */
 
 /** The Markdown source of the block being rendered. Set only for assistant
@@ -123,7 +124,28 @@ const INITIAL_HEIGHT = 160;
 const MIN_HEIGHT = 32;
 /** Taller views scroll inside their frame. */
 const MAX_INLINE_HEIGHT = 640;
-const OPEN_INTERVAL_MS = 1000;
+/** A link bar ignores clicks this soon after it changes, so a view can't
+ * slip a link under a click that was already on its way. */
+const LINK_ARM_MS = 500;
+
+const LINK_SHOWN_PATH_CHARS = 120;
+
+type ViewLink = { url: string; origin: string; rest: string; at: number };
+
+/** An http(s) link a view asked to open, split so its site is always shown
+ * in full; null for anything else, including addresses with a user name that
+ * could disguise the real host. */
+function viewLink(raw: string): ViewLink | null {
+  if (raw.length > 4096) return null;
+  try {
+    const url = new URL(raw);
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) return null;
+    const rest = url.href.slice(url.origin.length);
+    return { url: url.href, origin: url.origin, rest: rest.length > LINK_SHOWN_PATH_CHARS ? `${rest.slice(0, LINK_SHOWN_PATH_CHARS)}…` : rest, at: performance.now() };
+  } catch {
+    return null;
+  }
+}
 
 function titleFromDocument(code: string): string | null {
   const match = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(code);
@@ -155,7 +177,7 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
   themeRef.current = theme;
   const environmentRef = useRef(environment);
   environmentRef.current = environment;
-  const lastOpen = useRef(0);
+  const [link, setLink] = useState<ViewLink | null>(null);
   const label = useMemo(() => titleFromDocument(code) ?? "HTML view", [code]);
   const live = complete && Boolean(host);
   // Source and view are a choice only where a view can exist.
@@ -197,15 +219,10 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
       else if (message.type === "size" && frame === inline && typeof message.height === "number" && Number.isFinite(message.height)) {
         setHeight(Math.min(MAX_INLINE_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(message.height))));
       } else if (message.type === "open" && typeof message.url === "string") {
-        const target = message.url;
+        const target = viewLink(message.url);
         const { openExternalUrl, canOpenLink } = environmentRef.current;
-        const now = Date.now();
-        // A view may only pass on a link the person is plausibly clicking:
-        // http(s), while this window has focus, at most one a second.
-        if (!/^https?:\/\//i.test(target) || target.length > 4096 || !document.hasFocus() || now - lastOpen.current < OPEN_INTERVAL_MS) return;
-        if (!openExternalUrl || canOpenLink?.(target) === false) return;
-        lastOpen.current = now;
-        void openExternalUrl(target);
+        if (!target || !openExternalUrl || canOpenLink?.(target.url) === false) return;
+        setLink((current) => current?.url === target.url ? current : target);
       } else if (message.type === "escape" && frame === dialog) setExpanded(false);
     };
     window.addEventListener("message", onMessage);
@@ -231,7 +248,17 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
     }).catch(() => {});
   }, [code]);
 
-  const reload = () => { setHeight(INITIAL_HEIGHT); setUrl(null); setReloads((count) => count + 1); };
+  const reload = () => { setHeight(INITIAL_HEIGHT); setUrl(null); setLink(null); setReloads((count) => count + 1); };
+
+  const linkBar = link && <div className="html-render-link" role="status">
+    <span className="html-render-link-copy" title={link.url}>This view links to <span className="html-render-link-url"><strong>{link.origin}</strong>{link.rest}</span></span>
+    <button type="button" className="html-render-link-open" onClick={() => {
+      if (performance.now() - link.at < LINK_ARM_MS) return;
+      setLink(null);
+      void environmentRef.current.openExternalUrl?.(link.url);
+    }}><ExternalLink size={12} aria-hidden="true" />Open</button>
+    <button type="button" className="html-render-link-dismiss" aria-label="Dismiss link" title="Dismiss" onClick={() => setLink(null)}><X size={13} aria-hidden="true" /></button>
+  </div>;
 
   let body: ReactNode;
   if (showSource && canToggle) body = source;
@@ -267,6 +294,7 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
         }}><Maximize2 size={13} aria-hidden="true" /></button>}
       </span>
     </div>
+    {live && !expanded && linkBar}
     <div className="html-render-body">{body}</div>
     {expanded && frameSource && <dialog
       ref={dialogRef}
@@ -288,6 +316,7 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
         <span title={label}>{label}</span>
         <button type="button" aria-label="Close expanded view" autoFocus onClick={() => setExpanded(false)}><X size={18} aria-hidden="true" /></button>
       </div>
+      {linkBar}
       <iframe
         ref={dialogFrameRef}
         className="html-render-dialog-frame"

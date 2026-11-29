@@ -38,6 +38,41 @@
 .html-render-actions button[aria-pressed="true"] { color: var(--text); background: var(--lm-press, var(--panel-2)); }
 .html-render-actions button:focus-visible { outline: 2px solid var(--accent-line, var(--accent)); outline-offset: -1px; }
 
+/* A link the view asked to open waits here, outside the frame, for a click. */
+.html-render-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 4px 3px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.html-render-dialog .html-render-link { flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+.html-render-link-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.html-render-link-url { font-family: var(--font-mono); }
+.html-render-link-url > strong { color: var(--text); font-weight: 600; }
+.html-render-link button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.html-render-link .html-render-link-open { color: var(--text); background: var(--field); }
+.html-render-link .html-render-link-dismiss { width: 24px; padding: 0; }
+.html-render-link button:hover { color: var(--text); background: var(--lm-press, var(--panel-2)); }
+.html-render-link button:focus-visible { outline: 2px solid var(--accent-line, var(--accent)); outline-offset: -1px; }
+
 .html-render-body { position: relative; }
 .html-render-frame { display: block; width: 100%; border: 0; background: transparent; }
 

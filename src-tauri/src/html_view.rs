@@ -6,11 +6,14 @@
 //! runs in an opaque origin that cannot read the app's DOM or storage.
 //!
 //! The scheme serves each document with its own Content-Security-Policy
-//! (never the app's): inline script and style run, images, fonts and
-//! stylesheets may come from https: or data:, and nothing can connect,
-//! frame, submit forms or load workers. The policy's `sandbox` directive
-//! keeps the document opaque even if it were ever loaded outside the
-//! sandboxed frame.
+//! (never the app's): inline script and style run, images, fonts and media
+//! may be inline (data: or blob:), and nothing loads from the network,
+//! frames, submits forms or starts workers. Any remote resource would let a
+//! view's script report out (an image URL carrying data, a ping each time
+//! the thread is opened), so views are self-contained. The policy's
+//! `sandbox` directive keeps the document opaque even if it were ever
+//! loaded outside the sandboxed frame. Links leave a view only when the
+//! person confirms them in the app (HtmlRenderBlock.tsx).
 //!
 //! IPC isolation. Tauri treats every registered URI scheme as a local
 //! origin, so this module must never be the only thing between a view and
@@ -55,10 +58,10 @@ const ID_HEX_LEN: usize = 32;
 const VIEW_CSP: &str = concat!(
     "default-src 'none'; ",
     "script-src 'unsafe-inline'; ",
-    "style-src 'unsafe-inline' https: data:; ",
-    "img-src https: data: blob:; ",
-    "font-src https: data:; ",
-    "media-src https: data: blob:; ",
+    "style-src 'unsafe-inline' data:; ",
+    "img-src data: blob:; ",
+    "font-src data:; ",
+    "media-src data: blob:; ",
     "connect-src 'none'; ",
     "frame-src 'none'; ",
     "child-src 'none'; ",
@@ -72,7 +75,8 @@ const VIEW_CSP: &str = concat!(
 
 /// Runs before any of the view's own markup. Reports the content height,
 /// forwards link clicks and `window.open` to the parent as open requests
-/// (the parent decides; only http(s) is ever sent), and applies the app's
+/// (only http(s); the parent asks the person before opening anything, since
+/// a view's script can send these at will), and applies the app's
 /// theme as `--mythra-*` variables: first from the URL fragment, then from
 /// the parent's `theme` messages. The base style reserves the scrollbar
 /// gutter: with classic scrollbars (Windows, or macOS set to always show
@@ -266,6 +270,9 @@ fn respond(status: StatusCode, body: Vec<u8>) -> Response<Vec<u8>> {
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::CACHE_CONTROL, "no-store")
         .header(header::REFERRER_POLICY, "no-referrer")
+        // CSP does not cover DNS prefetching, which could still leak a
+        // hostname the view's script made up.
+        .header("X-DNS-Prefetch-Control", "off")
         .body(body)
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
