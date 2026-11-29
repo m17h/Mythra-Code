@@ -2268,11 +2268,8 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .diff-more button:hover { border-color: var(--line-strong); background: rgba(255,255,255,.05); }
 .diff-file-actions em { color: var(--muted-2); font-size: var(--fs-micro); font-style: normal; white-space: nowrap; }
 
-/* Running composer: follow-ups queue by default; steering is explicit. */
+/* Running composer: one follow-up button does the saved default (Queue or Steer). */
 .composer.queueing { border-color: color-mix(in srgb, var(--accent) 24%, var(--line-strong)); }
-.steer-button { height: var(--ctl-md); display: flex; align-items: center; gap: 5px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--info) 24%, var(--line)); border-radius: var(--r-md); color: var(--info); background: color-mix(in srgb, var(--info) 7%, transparent); font-size: var(--fs-meta); cursor: pointer; transition: background var(--t-fast) ease, border-color var(--t-fast) ease, opacity var(--t-fast) ease; }
-.steer-button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--info) 40%, var(--line)); background: color-mix(in srgb, var(--info) 13%, transparent); }
-.steer-button:disabled { opacity: .42; cursor: default; }
 .send-button.queue-button { width: auto; display: flex; grid-template-columns: none; gap: 5px; padding: 0 11px; font-size: var(--fs-meta); font-weight: 650; }
 .queued-turns { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px 7px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--field) 72%, transparent); }
 .queued-turns-list { display: flex; flex-direction: column; gap: 4px; }

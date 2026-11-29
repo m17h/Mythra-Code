@@ -80,7 +80,88 @@
   box-shadow: none;
 }
 .app-shell[data-theme][data-color-scheme] .stop-button:hover { color: var(--red); background: var(--panel-3); }
-.app-shell[data-theme][data-color-scheme] .steer-button { height: 30px; padding: 0 12px; border-radius: var(--r-md); font-weight: 500; }
+/* Follow-up during a run: one button doing the saved default (Queue or
+   Steer) plus a small swap button. Holding Ctrl previews the other action.
+   Both labels share one grid cell, so the button keeps the wider label's
+   width and never resizes when it flips. Queue keeps the solid accent fill;
+   Steer fades in an info-tinted layer over it. */
+.app-shell[data-theme][data-color-scheme] .follow-up-split {
+  --follow-up-steer-ink: var(--info);
+  --follow-up-steer-fill: color-mix(in srgb, var(--info) 20%, var(--panel));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-button {
+  position: relative;
+  isolation: isolate;
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--follow-up-steer-fill);
+  box-shadow: inset 0 0 0 1px var(--info-line);
+  opacity: 0;
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-button[data-mode="steer"]:not(:disabled) { color: var(--follow-up-steer-ink); }
+.app-shell[data-theme][data-color-scheme] .follow-up-button[data-mode="steer"]:not(:disabled)::before { opacity: 1; }
+.app-shell[data-theme][data-color-scheme] .follow-up-button[data-mode="steer"]:disabled { color: color-mix(in srgb, var(--info) 55%, var(--muted-2)); }
+/* Ctrl held: a hairline halo says this send is a one-off. */
+.app-shell[data-theme][data-color-scheme] .follow-up-split[data-preview] .follow-up-button {
+  box-shadow: 0 0 0 1px var(--panel), 0 0 0 2.5px color-mix(in srgb, var(--follow-up-tint, var(--accent)) 60%, transparent);
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-split[data-mode="steer"] { --follow-up-tint: var(--info); }
+.app-shell[data-theme][data-color-scheme] .follow-up-labels {
+  display: grid;
+  align-self: stretch;
+  align-items: center;
+  justify-items: center;
+  overflow: hidden;
+  perspective: 120px;
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-label {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  backface-visibility: hidden;
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-button[data-mode="queue"] .follow-up-label[data-label="steer"],
+.app-shell[data-theme][data-color-scheme] .follow-up-button[data-mode="steer"] .follow-up-label[data-label="queue"] { opacity: 0; }
+.app-shell[data-theme][data-color-scheme] .follow-up-burst {
+  position: absolute;
+  inset: -1px;
+  border: 1.5px solid var(--follow-up-tint, var(--accent));
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-swap {
+  width: 22px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .follow-up-swap:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .follow-up-swap:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .follow-up-split[data-preview] .follow-up-swap { color: var(--follow-up-tint, var(--accent)); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .follow-up-swap > svg { transform: rotate(calc(var(--follow-up-turns, 0) * 180deg)); }
+/* Reduced motion: the labels and tint crossfade in place; nothing travels. */
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] .follow-up-label,
+  .app-shell[data-theme][data-color-scheme] .follow-up-button::before { transition: opacity 120ms linear; }
+}
 
 .app-shell[data-theme][data-color-scheme] .composer-caption { margin-top: 7px; color: var(--muted-2); font-size: 11px; text-align: center; }
 .app-shell[data-theme][data-color-scheme] .context-meter { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
@@ -485,7 +566,24 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   .app-shell[data-theme][data-color-scheme] .send-button { transition: background-color var(--lm-d-1) ease, filter var(--lm-d-1) ease, color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .send-button > svg { animation: lm-fade var(--lm-d-2) ease backwards; }
   .app-shell[data-theme][data-color-scheme] .stop-button { animation: lm-fade var(--lm-d-2) ease backwards; }
-  .app-shell[data-theme][data-color-scheme] .steer-button { animation: lm-slide-left var(--lm-d-2) var(--lm-ease-out) backwards; }
+  /* The follow-up flip is the one place the composer is allowed some play
+     (an explicit request, an exception to rule 7 in motion.css): labels roll
+     like an odometer with a small spring, the steer tint fades, a ring pops
+     and the swap icon turns half a revolution. Transform and opacity only. */
+  .app-shell[data-theme][data-color-scheme] .follow-up-split { animation: lm-slide-left var(--lm-d-2) var(--lm-ease-out) backwards; }
+  .app-shell[data-theme][data-color-scheme] .follow-up-button::before { transition: opacity var(--lm-d-3) var(--lm-ease-out); }
+  .app-shell[data-theme][data-color-scheme] .follow-up-label {
+    transition: transform 320ms cubic-bezier(.3, 1.45, .55, 1), opacity 180ms ease;
+  }
+  .app-shell[data-theme][data-color-scheme] .follow-up-button[data-mode="steer"] .follow-up-label[data-label="queue"] { transform: translateY(-90%) rotateX(75deg) scale(.9); }
+  .app-shell[data-theme][data-color-scheme] .follow-up-button[data-mode="queue"] .follow-up-label[data-label="steer"] { transform: translateY(90%) rotateX(-75deg) scale(.9); }
+  .app-shell[data-theme][data-color-scheme] .follow-up-burst { animation: follow-up-burst 340ms var(--lm-ease-out) forwards; }
+  .app-shell[data-theme][data-color-scheme] .follow-up-swap { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
+  .app-shell[data-theme][data-color-scheme] .follow-up-swap > svg { transition: transform 340ms cubic-bezier(.3, 1.4, .55, 1); }
+  @keyframes follow-up-burst {
+    0% { opacity: .85; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.12, 1.38); }
+  }
   .app-shell[data-theme][data-color-scheme] .queued-turn { animation: lm-rise-sm var(--lm-d-2) var(--lm-ease-out) backwards; }
   .app-shell[data-theme][data-color-scheme] .composer-attachments > span { animation: lm-fade var(--lm-d-2) ease backwards; }
   .app-shell[data-theme][data-color-scheme] .mention-menu { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: bottom left; }

@@ -1199,9 +1199,12 @@ export function StudioDock(props: {
   }, [stagedReadKey, inspection, props.reviewDiff]);
 
   // When the dock is closed, skip all panel work (diff parsing, xterm,
-  // file browser) — it re-rendered fully even while hidden.
+  // file browser) — it re-rendered fully even while hidden. The empty dock
+  // still renders through StudioDockFrame: a bare <aside> here is a different
+  // element type from the frame, so React swapped in a new node that mounted
+  // already `.open` and the open transition never played.
   if (!renderContent) {
-    return <aside ref={props.rootRef} className="studio-dock closed" aria-label="Tools" aria-hidden inert />;
+    return <StudioDockFrame open={false} covered={props.covered} rootRef={props.rootRef} onResizeStart={props.onResizeStart} onResizeKeyDown={props.onResizeKeyDown} resizeValue={props.resizeValue} resizeMax={props.resizeMax} tab={props.tab} onTab={props.onTab} fillChanges>{null}</StudioDockFrame>;
   }
   const projectLabel = props.projectName || "this project";
   const outsideRepositoryRoot = props.gitWorkflow?.snapshot?.isRoot === false;

@@ -122,7 +122,7 @@ import {
 import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
 import type { Account, Activity, AppSettings, ChildAgentTarget, SubagentCrewEdit, SubagentCrewMode, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
 import type { OnboardingSettingsDraft } from "./lib/onboardingSettings";
-import type { ProjectRunCommand } from "./types";
+import type { FollowUpMode, ProjectRunCommand } from "./types";
 import { PendingTurnStarts, pendingTurnStartRevision } from "./lib/pendingTurnStarts";
 import { captureHistoryReadBoundary, parentRunStopEpoch, selectInlineApproval, selectPendingApproval, selectPendingApprovalCount, storedPendingTimedTurns, threadsHeldForUser, useTaskStore, type QueuedTurn } from "./lib/taskStore";
 import { countScheduledPrompts, scheduledCountsLabel } from "./lib/scheduledPromptCounts";
@@ -2509,6 +2509,10 @@ export default function App() {
     },
     [activeThreadId, persistSettings, setThreadExecutionPreferences, settings, threadExecutionPreferences],
   );
+  /** The composer's swap button: what Enter and the button do during a run. */
+  const persistFollowUpDefault = useCallback((followUpDefault: FollowUpMode) => {
+    persistSettings((current) => current.followUpDefault === followUpDefault ? current : { ...current, followUpDefault });
+  }, [persistSettings]);
 
   /**
    * Composer choices grant authority only to this conversation. Settings keeps
@@ -11046,8 +11050,10 @@ export default function App() {
                 /> : undefined}
                 queueing={Boolean(running && activeThread)}
                 canSteer={Boolean(activeThread && taskStatus === "running" && !activeWorkflowOwner)}
+                followUpDefault={settings.followUpDefault}
+                onFollowUpDefaultChange={persistFollowUpDefault}
                 dropActive={dropActive}
-                placeholder={feedback.notes.length ? "Add a message (optional), or send your feedback as it is…" : running && activeThread ? "Queue a follow-up for after this run…" : activeWorkspace.isChat ? "Ask anything…" : `Ask Mythra Code to work in ${activeProject?.name ?? "this project"}…`}
+                placeholder={feedback.notes.length ? "Add a message (optional), or send your feedback as it is…" : running && activeThread ? settings.followUpDefault === "steer" ? "Steer the current run…" : "Queue a follow-up for after this run…" : activeWorkspace.isChat ? "Ask anything…" : `Ask Mythra Code to work in ${activeProject?.name ?? "this project"}…`}
                 attachments={attachments}
                 hasFeedback={feedback.notes.length > 0}
                 feedbackTray={<FeedbackTray key={feedbackScope} notes={feedback.notes} staleIds={staleFeedbackIds} onUpdate={feedback.updateNote} onRemove={feedback.removeNote} />}
@@ -11195,6 +11201,7 @@ export default function App() {
         </div>
         {shownRemote && remoteUi && <ErrorBoundary label="remote device" key={shownMachine}>
           <remoteUi.RemoteConversation device={shownMachine} notifications={settings.notificationsEnabled} leaving={activeMachine !== shownMachine} sidebarOpen={sidebarShown} chatFont={activeChatFont} voiceInput={voiceInputConfig}
+            followUpDefault={settings.followUpDefault} onFollowUpDefaultChange={persistFollowUpDefault}
             actions={paletteTrigger} modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
             headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(tab); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
             studioToggle={<button className={`workspace-tools-trigger studio-toggle ${remoteStudioOpen ? "active" : ""}`} onClick={() => setRemoteStudioOpen((open) => !open)} title={`Tools on ${remoteMachineName}`} aria-label={`${remoteStudioOpen ? "Hide" : "Show"} Tools on ${remoteMachineName}`}>

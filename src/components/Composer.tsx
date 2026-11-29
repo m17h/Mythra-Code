@@ -8,14 +8,15 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
-import { ArrowUp, Boxes, CalendarClock, CircleStop, CornerUpRight, FileCode2, ListPlus, LoaderCircle, Paperclip, Pencil, RotateCw, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, Boxes, CalendarClock, CircleStop, CornerUpRight, FileCode2, ListPlus, LoaderCircle, Paperclip, Pencil, RotateCw, Trash2, X } from "lucide-react";
 import { loadStored, storeValue } from "../lib/storage";
 import { isMacPlatform } from "../lib/platform";
 import { recordComposerInputToFrame } from "../lib/runtimePerformanceBridge";
 import { formatShortcut, formatKeys } from "../lib/shortcuts";
-import type { ChatFont, Provider } from "../types";
+import type { ChatFont, FollowUpMode, Provider } from "../types";
 import type { QueuedTurn } from "../lib/taskStore";
 import type { AttachmentRecord } from "./StudioDock";
 import { skillMentionRanges } from "../lib/skillMentions";
@@ -265,6 +266,13 @@ export const Composer = forwardRef<ComposerHandle, {
   queueing: boolean;
   /** False while a thread is still starting and has no active turn to steer. */
   canSteer: boolean;
+  /**
+   * What the one follow-up button (and Enter) does while `queueing`. Holding
+   * Ctrl uses the other action for that send. Absent: queue.
+   */
+  followUpDefault?: FollowUpMode;
+  /** Saves a new default from the swap button. Absent hides the swap button. */
+  onFollowUpDefaultChange?: (mode: FollowUpMode) => void;
   dropActive: boolean;
   placeholder: string;
   attachments: AttachmentRecord[];
@@ -318,6 +326,54 @@ export const Composer = forwardRef<ComposerHandle, {
   const scheduledTurns = useMemo(() => pendingTimedTurns(props.queuedTurns ?? []), [props.queuedTurns]);
   const scheduledNewThreads = useMemo(() => pendingTimedTurns(props.newThreadPrompts ?? []), [props.newThreadPrompts]);
   const willQueue = props.queueing || eligibleTurns.length > 0;
+  // Ctrl held (on every platform) previews the other follow-up action.
+  const [followUpSwapHeld, setFollowUpSwapHeldState] = useState(false);
+  const followUpSwapHeldRef = useRef(false);
+  const setFollowUpSwapHeld = useCallback((held: boolean) => {
+    if (followUpSwapHeldRef.current === held) return;
+    followUpSwapHeldRef.current = held;
+    setFollowUpSwapHeldState(held);
+  }, []);
+  useEffect(() => {
+    if (!props.queueing) {
+      setFollowUpSwapHeld(false);
+      return;
+    }
+    const down = (event: KeyboardEvent) => {
+      if (event.key === "Control") {
+        if (!event.repeat) setFollowUpSwapHeld(true);
+        return;
+      }
+      // A missed keyup (focus left the window mid-hold) must not stick.
+      if (!event.ctrlKey) return setFollowUpSwapHeld(false);
+      // Ctrl+K and friends are shortcuts, not a hold: drop the preview until
+      // Ctrl is pressed again. Enter is the one key that uses it.
+      if (!["Enter", "Shift", "Alt", "Meta"].includes(event.key)) setFollowUpSwapHeld(false);
+    };
+    const up = (event: KeyboardEvent) => {
+      if (event.key === "Control" || !event.ctrlKey) setFollowUpSwapHeld(false);
+    };
+    const pointer = (event: PointerEvent) => {
+      if (!event.ctrlKey) setFollowUpSwapHeld(false);
+    };
+    const release = () => setFollowUpSwapHeld(false);
+    const visibility = () => {
+      if (document.visibilityState !== "visible") setFollowUpSwapHeld(false);
+    };
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("pointermove", pointer, { passive: true });
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("pointermove", pointer);
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", visibility);
+      setFollowUpSwapHeld(false);
+    };
+  }, [props.queueing, setFollowUpSwapHeld]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const scheduleButtonRef = useRef<HTMLButtonElement>(null);
   const [draft, setDraftState] = useState(() => draftFor(props.threadKey));
@@ -654,6 +710,30 @@ export const Composer = forwardRef<ComposerHandle, {
     eligibleTurns.length > 0 && "queued messages",
   ].filter(Boolean).join(", ");
 
+  // While a turn runs, one follow-up button does the saved default and
+  // holding Ctrl flips it to the other action for that send. Steer needs a
+  // live turn to reach; without one, every path resolves to Queue.
+  const followUpDefault: FollowUpMode = props.followUpDefault === "steer" ? "steer" : "queue";
+  const followUpOther: FollowUpMode = followUpDefault === "steer" ? "queue" : "steer";
+  const steerAvailable = props.queueing && props.canSteer && !selectedWorkflow;
+  const followUpFor = (swap: boolean): FollowUpMode => (swap ? followUpOther : followUpDefault) === "steer" && steerAvailable ? "steer" : "queue";
+  const shownFollowUp = followUpFor(followUpSwapHeld);
+  const followUpPreview = followUpSwapHeld && shownFollowUp !== followUpFor(false);
+  // Counts label flips and default swaps so the swap icon keeps turning one
+  // way and each flip replays the burst. A new thread or run starts at rest.
+  const followUpSource = `${props.threadKey}\u0000${props.queueing}`;
+  const [followUpMotion, setFollowUpMotion] = useState({ source: followUpSource, shown: shownFollowUp, saved: followUpDefault, burst: 0, turns: 0 });
+  if (followUpMotion.source !== followUpSource || followUpMotion.shown !== shownFollowUp || followUpMotion.saved !== followUpDefault) {
+    const sameRun = followUpMotion.source === followUpSource && props.queueing;
+    setFollowUpMotion({
+      source: followUpSource,
+      shown: shownFollowUp,
+      saved: followUpDefault,
+      burst: !sameRun ? 0 : followUpMotion.shown !== shownFollowUp ? followUpMotion.burst + 1 : followUpMotion.burst,
+      turns: followUpMotion.turns + (sameRun ? 1 : 0),
+    });
+  }
+
   const send = useCallback(async (mode: "default" | "steer" = "default") => {
     if (selectedWorkflow) {
       if (mode !== "default" || !canLaunchWorkflow || !props.onWorkflow) return;
@@ -710,7 +790,8 @@ export const Composer = forwardRef<ComposerHandle, {
     setDraft("");
     let delivered: ComposerDelivery = false;
     try {
-      delivered = await (mode === "steer" ? props.onSteer(text) : props.onSend(text));
+      // Steer only reaches a live turn; anything else queues as before.
+      delivered = await (mode === "steer" && props.queueing && props.canSteer ? props.onSteer(text) : props.onSend(text));
     } catch {
       // The delivery owner reports the error. Keep this draft recoverable.
       delivered = false;
@@ -766,6 +847,16 @@ export const Composer = forwardRef<ComposerHandle, {
     }
     return scheduled;
   }, [cancelVoice, clearEditingCopy, closeMentions, closeWorkflows, draft, editingCopy, props, setDraft]);
+
+  const ctrlKeyLabel = formatKeys(["Ctrl"]);
+  const followUpDisabled = selectedWorkflow
+    ? !canLaunchWorkflow
+    : submitting || (!draft.trim() && !props.hasFeedback);
+  const followUpTitle = shownFollowUp === "steer"
+    ? `Send this into the active turn now · ${followUpPreview ? "Release" : "Hold"} ${ctrlKeyLabel} to queue it instead`
+    : steerAvailable
+      ? `Queue as the next turn · ${followUpPreview ? "Release" : "Hold"} ${ctrlKeyLabel} to steer instead`
+      : "Queue as the next turn. Steer isn't available while the model finishes its response.";
 
   return (
     <div className={`composer ${props.queueing ? "queueing" : ""} ${props.dropActive ? "drop-target" : ""} ${voice.view ? "voice-active" : ""}`}>
@@ -1034,7 +1125,8 @@ export const Composer = forwardRef<ComposerHandle, {
             }
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              void send("default");
+              // Ctrl+Enter during a run uses the other follow-up action.
+              void send(followUpFor(event.ctrlKey) === "steer" ? "steer" : "default");
             }
           }}
           onBlur={(event) => { closeMentions(); closeWorkflows(); inspector.handlers.onBlur(event); }}
@@ -1060,20 +1152,6 @@ export const Composer = forwardRef<ComposerHandle, {
               aria-keyshortcuts={isMacPlatform() ? "Meta+." : "Control+."}
             >
               <CircleStop size={17} aria-hidden="true" />
-            </button>
-          )}
-          {props.queueing && (
-            <button
-              type="button"
-              className="steer-button"
-              onClick={() => void send("steer")}
-              disabled={Boolean(selectedWorkflow) || submitting || !props.canSteer || (!draft.trim() && !props.hasFeedback)}
-              aria-label="Steer: send this into the current run now"
-              title={props.canSteer
-                ? "Send this message into the active turn now"
-                : "The model is finishing its response. Queue this message as the next turn instead."}
-            >
-              <CornerUpRight size={14} aria-hidden="true" /> <span>Steer</span>
             </button>
           )}
           {props.voiceInput && (
@@ -1116,19 +1194,67 @@ export const Composer = forwardRef<ComposerHandle, {
               onClose={() => setScheduleOpen(false)}
             />
           )}
-          <button
-            type="button"
-            className={`send-button ${willQueue ? "queue-button" : ""}`}
-            data-ct-control="send"
-            onClick={() => void send("default")}
-            disabled={selectedWorkflow
-              ? !canLaunchWorkflow
-              : submitting || (!draft.trim() && !props.hasFeedback) || (props.running && !props.queueing)}
-            aria-label={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : willQueue ? "Queue: send after this run" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
-            title={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : willQueue ? "Queue as the next turn" : props.running ? "Wait for the first turn to start" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
-          >
-            {willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={18} aria-hidden="true" />}
-          </button>
+          {props.queueing ? (
+            <div
+              className={`follow-up-split${props.onFollowUpDefaultChange ? " has-swap" : ""}`}
+              data-mode={shownFollowUp}
+              data-preview={followUpPreview || undefined}
+              style={{ "--follow-up-turns": followUpMotion.turns } as CSSProperties}
+            >
+              <button
+                type="button"
+                className="send-button queue-button follow-up-button"
+                data-ct-control="send"
+                data-mode={shownFollowUp}
+                onPointerDown={(event) => { if (event.ctrlKey) setFollowUpSwapHeld(true); }}
+                onClick={(event) => void send(followUpFor(event.ctrlKey || followUpSwapHeld) === "steer" ? "steer" : "default")}
+                // macOS turns Ctrl+click into a context-menu click; treat it as
+                // the same held-Ctrl send. Any double delivery is refused by
+                // send's own in-flight guard.
+                onContextMenu={(event) => {
+                  if (!event.ctrlKey) return;
+                  event.preventDefault();
+                  if (!followUpDisabled) void send(followUpFor(true) === "steer" ? "steer" : "default");
+                }}
+                disabled={followUpDisabled}
+                aria-label={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : shownFollowUp === "steer" ? "Steer: send this into the current run now" : "Queue: send after this run"}
+                title={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : followUpTitle}
+              >
+                <span className="follow-up-labels" aria-hidden="true">
+                  <span className="follow-up-label" data-label="queue"><ListPlus size={14} /><span>Queue</span></span>
+                  <span className="follow-up-label" data-label="steer"><CornerUpRight size={14} /><span>Steer</span></span>
+                </span>
+                {followUpMotion.burst > 0 && <span key={followUpMotion.burst} className="follow-up-burst" aria-hidden="true" />}
+              </button>
+              {props.onFollowUpDefaultChange && (
+                <button
+                  type="button"
+                  className="follow-up-swap"
+                  // Keep the caret in the draft so Enter still sends.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => props.onFollowUpDefaultChange?.(followUpOther)}
+                  aria-label={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default`}
+                  title={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default while a run is working · Hold ${ctrlKeyLabel} to use the other one for a single message`}
+                >
+                  <ArrowRightLeft size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={`send-button ${willQueue ? "queue-button" : ""}`}
+              data-ct-control="send"
+              onClick={() => void send("default")}
+              disabled={selectedWorkflow
+                ? !canLaunchWorkflow
+                : submitting || (!draft.trim() && !props.hasFeedback) || (props.running && !props.queueing)}
+              aria-label={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : willQueue ? "Queue: send after this run" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
+              title={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : willQueue ? "Queue as the next turn" : props.running ? "Wait for the first turn to start" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
+            >
+              {willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={18} aria-hidden="true" />}
+            </button>
+          )}
         </div>
       </div>
     </div>
