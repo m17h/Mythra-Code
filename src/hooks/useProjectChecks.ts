@@ -22,6 +22,11 @@ export interface ProjectCheckScope {
   additionalWritableRoots?: string[];
   /** Rechecked after Git preflight, before the shell command can start. */
   canStart?: () => boolean;
+  /**
+   * A model-started check's own request gate, awaited after Git preflight
+   * right before launch. Throws when the request is no longer live.
+   */
+  validateLaunch?: () => Promise<void>;
 }
 
 interface CheckRun {
@@ -128,6 +133,9 @@ export function useProjectChecks(scope: ProjectCheckScope) {
         if (preflightTimer !== undefined) clearTimeout(preflightTimer);
         run.cancelPreflight = undefined;
       }
+      // A stopped turn during preflight must not launch; a refusal lands in
+      // the catch below as this run's error.
+      if (!run.cancelled) await snapshot.validateLaunch?.();
       if (!run.cancelled && snapshot.canStart?.() === false) {
         error = "The project became busy before checks started. Run checks again when it is ready.";
       }

@@ -399,9 +399,10 @@ fn snapshot_with_read(
     // `git_stdout` trims text output. Porcelain status deliberately starts an
     // unstaged tracked entry with a space, and paths may end with spaces, so
     // parse the raw NUL-delimited bytes without any text normalization.
+    // A repository's fsmonitor setting names a program; a read must not run it.
     let status = read.output(
         repo,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        &["-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
     )?;
     if !status.status.success() {
         let detail = String::from_utf8_lossy(&status.stderr).trim().to_string();

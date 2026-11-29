@@ -58,7 +58,6 @@ const MAX_GIT_FILES = 200;
 /** Leaves time for the push and the GitHub create inside the 300 s relay. */
 const PULL_REQUEST_APPROVAL_TIMEOUT_MS = 150_000;
 const MAX_PR_CHECKS = 100;
-const BODY_PREVIEW_CHARACTERS = 400;
 
 class AppToolRefusal extends Error {}
 
@@ -165,12 +164,23 @@ async function startRun(request: ChildAgentRequest, context: AppToolRequestConte
     reason: "A model in this conversation wants to start the project's saved Run recipe in the Terminal.",
     command: run.setupCommand ? `Setup: ${run.setupCommand}\nRun: ${run.command}` : run.command,
   });
-  // The user may have edited the recipe while the card was open: run what is saved now.
-  const latest = usableContext(context).run;
-  if (!latest) refuse("The Run button was cleared before it could start. Nothing was started.");
+  // Only what the card showed may run. Another thread can save a different
+  // recipe for this project while the card is open; usableContext also
+  // refuses when the execution folder moved.
+  const savedRecipe = () => {
+    const saved = usableContext(context).run;
+    if (!saved) refuse("The Run button was cleared before it could start. Nothing was started.");
+    if (saved.command !== run.command || (saved.setupCommand ?? "") !== (run.setupCommand ?? "")) {
+      refuse("The saved Run recipe changed after it was shown for approval. Nothing was started; call again to review the new recipe.");
+    }
+    return saved;
+  };
+  const latest = savedRecipe();
   await assertCurrent(context, request);
-  const outcome = await host.runProject(context.rootThreadId, latest, context.permission, () => assertCurrent(context, request))
-    .catch((reason): AppToolsProjectRunOutcome => ({ started: false, reason: friendlyError(reason) }));
+  const outcome = await host.runProject(context.rootThreadId, latest, context.permission, async () => {
+    await assertCurrent(context, request);
+    savedRecipe();
+  }).catch((reason): AppToolsProjectRunOutcome => ({ started: false, reason: friendlyError(reason) }));
   if (!outcome.started) {
     activity(context, request, "Run command not started", outcome.reason ?? "The Terminal could not start it.", "warning");
     return { started: false, approval, command: latest.command, reason: outcome.reason ?? "The Terminal could not start it." };
@@ -259,10 +269,28 @@ async function startChecks(request: ChildAgentRequest, context: AppToolRequestCo
     reason: "A model in this conversation wants to run the project's saved Checks command.",
     command: check.command,
   });
-  if (!usableContext(context).check) refuse("The Checks command was cleared before it could start. Nothing was started.");
+  // Only the command the card showed may run, and only while this request is
+  // still live: checked again after the runner's Git preflight.
+  const savedCheck = () => {
+    const saved = usableContext(context).check;
+    if (!saved) refuse("The Checks command was cleared before it could start. Nothing was started.");
+    if (saved.command !== check.command) {
+      refuse("The saved Checks command changed after it was shown for approval. Nothing was started; call again to review the new command.");
+    }
+  };
+  savedCheck();
   await assertCurrent(context, request);
-  const finished = host.startChecks(context.rootThreadId, context.permission);
-  if (!finished) refuse("Checks could not start now. The project may be busy, or the Codex CLI that runs checks is unavailable.");
+  let launchRefused = null as string | null;
+  const finished = host.startChecks(context.rootThreadId, context.permission, check.command, async () => {
+    try {
+      await assertCurrent(context, request);
+      savedCheck();
+    } catch (reason) {
+      launchRefused = friendlyError(reason);
+      throw reason;
+    }
+  });
+  if (!finished) refuse("Checks could not start now. The project may be busy, the saved command may have changed, or the Codex CLI that runs checks is unavailable.");
   activity(context, request, "Checks started", `Running: ${check.command}`);
   void auditEvent("project.checks", { command: check.command, source: "model" }, context.rootThreadId).catch(() => undefined);
   const result = await Promise.race([
@@ -272,6 +300,7 @@ async function startChecks(request: ChildAgentRequest, context: AppToolRequestCo
   if (result === "waiting") {
     return { started: true, approval, finished: false, command: check.command, note: "Checks are still running. Call read_project_checks later for the result." };
   }
+  if (launchRefused) return { started: false, approval, command: check.command, reason: launchRefused };
   if (!result) return { started: false, approval, command: check.command, reason: "Checks did not start; the project became busy." };
   return {
     started: true,
@@ -561,7 +590,8 @@ async function createPullRequest(request: ChildAgentRequest, context: AppToolReq
     stackedOn = option.number;
   }
   if (base === before.branch) refuse("A pull request cannot merge a branch into itself. Nothing was created.");
-  const preview = body.trim() ? body.trim().slice(0, BODY_PREVIEW_CHARACTERS) + (body.trim().length > BODY_PREVIEW_CHARACTERS ? "…" : "") : "(empty)";
+  // The whole description (the bridge caps it at 20 KB); the card scrolls.
+  const preview = body.trim() || "(empty)";
   const approval = await authorizeAction("create_thread_pull_request", context, request, {
     title: "Create this pull request on GitHub?",
     reason: "A model in this conversation wants to push this branch and open a pull request on GitHub. Only committed history is pushed.",
@@ -572,7 +602,7 @@ async function createPullRequest(request: ChildAgentRequest, context: AppToolReq
       `Draft: ${draft ? "yes" : "no"}`,
       `Commit: ${shortOid(before.headOid) ?? before.headOid}`,
       ...(before.dirty ? ["Uncommitted changes stay in the folder and are not included."] : []),
-      `Description: ${preview}`,
+      `Description:\n${preview}`,
     ].join("\n"),
     acceptLabel: "Create pull request",
     declineLabel: "Don't create",
@@ -586,6 +616,9 @@ async function createPullRequest(request: ChildAgentRequest, context: AppToolReq
   if (!sameRepository(latest.repository) || latest.branch !== before.branch || latest.headOid !== before.headOid) {
     refuse("The branch or its latest commit changed while the approval card was open. Nothing was pushed or created; call again to review the new state.");
   }
+  // The turn may have been stopped during the GitHub read above.
+  await assertCurrent(context, request);
+  usableContext(context);
   let created: Awaited<ReturnType<typeof access.create>>;
   try {
     created = await access.create(scope, before.repository, {

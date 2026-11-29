@@ -3048,6 +3048,8 @@ async fn relay_to_app_inner(
         state.pending.lock().await.remove(&request_id);
         return RelayOutcome::Answered(Err("This sub-agent registration has ended.".into()), spawn);
     }
+    // Saving with `run: true` can wait for the same approval as a start.
+    let starts_run = tool == TOOL_SET_RUN && arguments.get("run").and_then(Value::as_bool) == Some(true);
     let mut request = json!({
         "requestId": request_id,
         "sessionId": session.session_id,
@@ -3074,7 +3076,7 @@ async fn relay_to_app_inner(
         // A re-prompt waits for the provider to accept the follow-up turn.
         TOOL_SPAWN | TOOL_MESSAGE_AGENT => SPAWN_RELAY_TIMEOUT,
         TOOL_COLLECT => COLLECT_RELAY_TIMEOUT,
-        _ if app_tool_relay_is_long(tool) => APP_ACTION_RELAY_TIMEOUT,
+        _ if app_tool_relay_is_long(tool) || starts_run => APP_ACTION_RELAY_TIMEOUT,
         _ => RELAY_TIMEOUT,
     };
     let response = await_relay_response(receiver, &mut ended, wait).await;

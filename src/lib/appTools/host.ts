@@ -38,9 +38,11 @@ export interface AppToolsHost {
   stopTerminal(scope: string): Promise<void>;
   /**
    * Run the saved check through the Changes panel's runner for this thread's
-   * folder. Resolves when the check finishes, or null when it did not start.
+   * folder. Resolves when the check finishes, or null when it did not start
+   * (including when the saved command is no longer `command`).
+   * `validateLaunch` runs after the Git preflight, right before launch.
    */
-  startChecks(rootThreadId: string, permission: PermissionMode): Promise<ProjectCheckResult | null> | null;
+  startChecks(rootThreadId: string, permission: PermissionMode, command: string, validateLaunch: () => Promise<void>): Promise<ProjectCheckResult | null> | null;
   checksRunning(scope: string): boolean;
   latestCheck(rootThreadId: string): ProjectCheckResult | null;
   /**
