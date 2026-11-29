@@ -252,8 +252,8 @@ export function CustomThemesSettings({
           </div>
           <div className="set-control">
             <SettingInfo label="About theme tools">
-              <p>Ask a model to change how Mythra Code looks from a chat or project conversation started on this device.</p>
-              <p>Theme tools are unavailable to sub-agents, workflows, scheduled prompts and conversations with provider-native sub-agents enabled. Theme edits are saved as new versions you can undo.</p>
+              <p>Works in chats and project threads started on this device. Each edit is saved as a new version you can undo.</p>
+              <p>Not available to sub-agents, workflows, scheduled prompts or threads with provider-native sub-agents on.</p>
             </SettingInfo>
             <Switch
               checked={settings.customThemeTools !== false}
@@ -265,12 +265,12 @@ export function CustomThemesSettings({
         <div className={`set-row${settings.customThemeTools === false ? " ct-row-off" : ""}`} data-settings-row="appearance-theme-screenshots">
           <div className="set-copy">
             <strong id="ct-see-label">Let models see theme previews</strong>
-            <small>Models can check a hidden copy of the app drawn with sample chats and files. A picture goes to the requesting model's provider when it supports images.</small>
+            <small>Models can look at a hidden copy of the app filled with sample content. The picture goes to that model&rsquo;s provider.</small>
           </div>
           <div className="set-control">
             <SettingInfo label="About theme previews">
-              <p>The preview can show a sample conversation, a new thread or chat, the welcome screen, all Tools tabs, Settings &gt; Appearance, and the command palette. It can show selected buttons on hover, keyboard focus, or press while you work anywhere in the app.</p>
-              <p>It never shows your projects, threads, files or accounts. Turning this off also stops the layout-only previews a model gets when its theme isn't on your screen.</p>
+              <p>It can show a sample conversation, a new thread or chat, the welcome screen, every Tools tab, Settings &gt; Appearance and the command palette, including buttons in hover, focus or pressed states, while you keep working anywhere in the app. Pictures are sent only to models that accept images.</p>
+              <p>It never shows your projects, threads, files or accounts. Turning this off also stops the layout-only previews a model gets when its theme isn&rsquo;t on your screen.</p>
             </SettingInfo>
             <Switch
               checked={settings.customThemeScreenshots !== false}
@@ -315,7 +315,7 @@ function DesignPanel({ options, target, toolsOff, onCancel, onStart }: {
     <div className="set-card ct-design" role="group" aria-label={target ? `Adjust ${name} with AI` : "Design a theme with AI"}>
       <div className="ct-design-head">
         <h5 ref={headingRef} tabIndex={-1}>{target ? `Adjust “${name}” with AI` : "Design a theme with AI"}</h5>
-        <p>Opens a new chat with the model you choose, ready for theming. Describe the look you want and it builds the theme while you watch.</p>
+        <p>Opens a new chat with the model you choose. Describe the look you want and watch it build the theme.</p>
       </div>
       <div className="ct-design-fields">
         <div className="field-label">
@@ -331,7 +331,7 @@ function DesignPanel({ options, target, toolsOff, onCancel, onStart }: {
         </div>
       </div>
       {issue && <p className="ct-design-note" role="note">{issue}</p>}
-      {toolsOff && <p className="ct-design-note" role="note">Theme tools in chats is off, so the model can describe a theme but can't build it. Turn it on below first.</p>}
+      {toolsOff && <p className="ct-design-note" role="note">Theme tools in chats is off, so the model can describe a theme but not build it. Turn it on below first.</p>}
       <div className="ct-design-actions">
         <button type="button" className="secondary-button" onClick={onCancel}>Cancel</button>
         <button type="button" className="primary-button" disabled={Boolean(issue) || !model.trim()} onClick={() => onStart({ provider, model: model.trim() })}>

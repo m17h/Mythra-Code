@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Switch } from "./SettingsBits";
+import { SettingInfo, Switch } from "./SettingsBits";
 import { Check, ChevronRight, Info } from "lucide-react";
 import type { Project, Provider } from "../types";
 import type { PreferenceHistoryProgress } from "../hooks/usePreferenceLearning";
@@ -40,7 +40,7 @@ function LearningExperimentalNotice() {
   return <InfoPopover className="preference-learning-experimental" triggerClassName="preference-learning-info"
     label="About experimental preference learning" trigger={<><Info size={14} aria-hidden="true" /><span>Experimental</span></>}>
     <p className="preference-learning-info-message">
-      <strong>Experimental feature.</strong> Designed to be low-risk: learning adds a separate system prompt for the app or selected project. It does not overwrite your existing prompts or edit project files. Learned instructions can still affect answers; review or disable them at any time. Analyzing chats shares selected text with your chosen provider and uses quota or credits.
+      <strong>Experimental feature.</strong> Learning adds its own system prompt for the app or a project. It never overwrites your prompts or edits project files. Learned instructions still shape answers, so review them or turn learning off at any time. Analyzing chats sends selected text to your chosen provider and uses quota or credits.
     </p>
   </InfoPopover>;
 }
@@ -217,10 +217,10 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
   return <div className="set-card">
     <fieldset className="preference-learning-controls" disabled={busy || !hydrated} aria-busy={busy}>
       <div className="preference-learning-disclosure" role="note">
-        {removedProject && <p>This project is no longer in your project list. Automatic learning and history analysis are unavailable. You can review its saved preferences or forget them.</p>}
+        {removedProject && <p>This project was removed from your list, so learning is off. You can still review or forget its saved preferences.</p>}
         <div className="preference-learning-consent"><strong>{providerDisplayName(scope.provider)} receives conversation content from this scope</strong> and it uses your quota or credits.{" "}
           <InfoPopover className="preference-learning-inline-info" triggerClassName="preference-learning-info compact" label="What learning sends" trigger={<><Info size={12} aria-hidden="true" /><span>Details</span></>}>
-            <p className="preference-learning-info-message">Learning sends selected conversation messages and your existing learned preferences to the chosen provider, using your account&rsquo;s quota or API credits. App scope includes chats across projects; project scope includes only that project&rsquo;s chats. Learning is off by default and starts with new completed conversations. Past conversations are included only when you choose to analyze them.</p>
+            <p className="preference-learning-info-message">Learning sends selected messages and your current learned preferences to the chosen provider. App scope covers chats in every project; project scope covers only that project. It learns from new finished conversations, and from past ones only when you choose to analyze them.</p>
           </InfoPopover>
         </div>
       </div>
@@ -254,7 +254,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
       </div>
       </fieldset>
       {showDocument && <div className="set-row stack">
-        <div className="set-copy"><strong>Learned instructions</strong><small>Added as a separate system prompt layer. Your global, provider, project, and profile prompts stay as you wrote them. Disabling this scope stops learning and applying its layer.</small></div>
+        <div className="set-copy"><strong>Learned instructions</strong><small>Added as its own layer. Your prompts stay as you wrote them. <SettingInfo label="About learned instructions">Your global, provider, project and profile prompts are never edited. Turning this scope off stops both learning and applying this layer.</SettingInfo></small></div>
         <div className="set-control"><textarea aria-label={`Learned instructions for ${scopeName}`} className="prompt-editor preference-learning-editor" rows={7} maxLength={PREFERENCE_LEARNING_LIMITS.documentChars} value={markdown} placeholder="No learned preferences yet" onChange={(event) => setDraft({ markdown: event.target.value, revision: draft?.revision ?? scope.revision, baseMarkdown: draft?.baseMarkdown ?? scope.markdown })} /></div>
         {conflict && <p role="status">Preferences changed while you were editing. Copy your draft if needed, then load the latest preferences before saving.</p>}
         <div className="preference-learning-actions">
@@ -273,7 +273,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
     </fieldset>
       {onLearnPastConversations && <details className="set-body preference-learning-history" open={historyOpen} onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
         <summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />Learn from past conversations</summary>
-        <p>Analyze a bounded selection of recent conversations in this scope: up to eight chats and three pages per chat in one pass, not all history. The chosen provider receives those older messages, using additional quota or credits. Older conversations may contain unmarked automated input, so review what is learned.</p>
+        <p>Analyzes up to eight recent chats in this scope, three pages each. The chosen provider receives those messages, using quota or credits. <SettingInfo label="About learning from past conversations">One pass covers recent history, not all of it. Older chats can hold automated input that isn&rsquo;t marked as such, so review what is learned.</SettingInfo></p>
         {historyStatus}
         <div className="preference-learning-actions">
           <button type="button" className="secondary-button" disabled={busy || !hydrated || removedProject || !scope.enabled || !usableModel || processing || historyWorking || historyActiveElsewhere} onClick={() => void learnHistory()}>Analyze recent past conversations</button>

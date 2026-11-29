@@ -210,10 +210,10 @@ export function LanguageToolsSettings() {
     <div className="set-group-head">
       <h4 tabIndex={-1}>Language tools</h4>
     </div>
-    <p id={descriptionId}>Language servers that let models look up definitions, references and symbols. <SettingInfo label="About language tools">Installs are shared by all projects on this computer, and existing tools (including ones a model installed) are reused. Claude Code also gets native code-intelligence integration. Framework and native-language tools need Full access because project configuration can run code; basic TypeScript, Python, HTML/CSS/JSON and YAML lookups also work in Ask to act and Read only modes. Setup downloads local tools and uses disk space. It doesn&rsquo;t call a model or spend API tokens.</SettingInfo></p>
+    <p id={descriptionId}>Language servers that let models look up definitions, references and symbols. <SettingInfo label="About language tools">One install serves every project on this computer, and tools already installed (even by a model) are reused. Claude Code also gets its native code intelligence. Framework and native-language tools need Full access because project configuration can run code; basic TypeScript, Python, HTML/CSS/JSON and YAML lookups work in every mode. Setup downloads tools and uses disk space, but never calls a model or spends tokens.</SettingInfo></p>
     <div className="set-card" aria-busy={pending !== null}>
       <div className="set-row">
-        <div className="set-copy"><strong>Automatic setup for new project threads</strong><small>Installs the enabled tools a new project&rsquo;s languages need. Needs Full access; in Ask to act or Read only mode, use Install here.</small></div>
+        <div className="set-copy"><strong>Automatic setup for new project threads</strong><small>Installs the enabled tools a new project&rsquo;s languages need. Needs Full access; otherwise use Install here.</small></div>
         <div className="set-control"><Switch checked={snapshot?.autoInstall ?? true} label="Automatic setup for new project threads" disabled={!snapshot || pending !== null} onChange={() => void run("automatic", () => setLanguageToolsAutoInstall(!snapshot!.autoInstall), (next) => ({ message: `Automatic setup ${next.autoInstall ? "enabled" : "disabled"}.` }))} /></div>
       </div>
       {/* M07: name the switch column once, so "on but not installed" reads

@@ -105,7 +105,7 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
     }
   };
   return <div className="official-skill-downloads">
-    <p className="official-skill-intro">Pinned packages from public Anthropic and OpenAI repositories, installed complete into your skills folder. Tags show the distributing repository; notes name any third-party author and what a skill needs.</p>
+    <p className="official-skill-intro">Pinned skills from public Anthropic and OpenAI repositories, installed whole into your skills folder. Tags show the source repository; notes name any third-party author and what the skill needs.</p>
     {!folder && <div className="official-skill-folder-notice">
       <FolderOpen size={14} aria-hidden="true" />
       <span>Choose a skills folder before installing.</span>
