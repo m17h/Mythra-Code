@@ -56,6 +56,12 @@ const activePolicies = new Map<string, ChildAgentPolicy>();
 const launchContexts = new Map<string, string>();
 /** Registered read authority outlives a descriptor invalidated for the next turn. */
 const terminalScopes = new Map<string, string>();
+/**
+ * Sessions whose root registration may start the project's Run command: the
+ * "Let models run your project and checks" setting in a root project
+ * conversation. Updated with `terminalScopes`, and read only alongside it.
+ */
+const projectRunSessions = new Set<string>();
 /** Children receive language tools without persisting a delegation policy. */
 const childProjectSessions = new Map<string, string>();
 /** Start/end must reach Rust in order: stale cleanup cannot revoke a newer token. */
@@ -222,6 +228,7 @@ export function resetChildAgentLaunches(): void {
   activePolicies.clear();
   launchContexts.clear();
   terminalScopes.clear();
+  projectRunSessions.clear();
   childProjectSessions.clear();
   sessionRegistrations.clear();
   sessionLifetimes.clear();
@@ -296,17 +303,12 @@ export function projectTerminalScopeForSession(sessionId: string): string | unde
 }
 
 /**
- * True when this session's current root registration offers the project
- * control tools (the "Let models run your project and checks" setting and
- * its scope rules). Anything else that starts a project command checks this.
+ * True when this session's current root registration may start the project's
+ * Run command: the "Let models run your project and checks" setting in a root
+ * project conversation, under either sub-agent engine.
  */
 export function projectControlToolsForSession(sessionId: string): boolean {
-  if (!terminalScopes.has(sessionId)) return false;
-  try {
-    return (JSON.parse(launchContexts.get(sessionId) ?? "{}") as { appTools?: unknown }).appTools === true;
-  } catch {
-    return false;
-  }
+  return terminalScopes.has(sessionId) && projectRunSessions.has(sessionId);
 }
 
 export interface ChildAgentBridgeInput {
@@ -397,6 +399,9 @@ async function ensureChildAgentBridgeOnce(
   // inherit the root registration, so it is never offered alongside them.
   const appTools = input.appToolsEnabled === true && !childThread && Boolean(input.projectPath)
     && !(!managedChild && input.settings.subagentEngine === "native");
+  // Starting the saved Run command follows the setting alone: the native
+  // engine keeps `set_project_run_command` without the other project tools.
+  const projectRun = input.appToolsEnabled === true && !childThread && Boolean(input.projectPath);
   const projectContext: ProjectBridgeContext = {
     ...(input.projectPath ? { projectPath: input.projectPath } : {}),
     permission: input.permission,
@@ -436,6 +441,8 @@ async function ensureChildAgentBridgeOnce(
   // a new registration exactly like a changed execution context.
   const contextIdentityFor = (policy: ChildAgentPolicy, guidance = guidanceFor(policy)?.guidance ?? []) => JSON.stringify({
     ...projectContext,
+    // App-side only: toggling the setting re-registers, even where no tool changes.
+    ...(projectRun ? { projectRun: true } : {}),
     collaborationV2: policy.collaborationV2 === true,
     ...(guidance.length ? { modelGuidance: guidance } : {}),
   });
@@ -582,6 +589,8 @@ async function ensureChildAgentBridgeOnce(
         && launch.toolNames.includes("read_project_terminal")) {
         terminalScopes.set(sessionId, projectContext.projectPath);
       } else terminalScopes.delete(sessionId);
+      if (projectRun) projectRunSessions.add(sessionId);
+      else projectRunSessions.delete(sessionId);
       return launch;
     });
     if (!request) return { launch: await started, owner: { policy, prompt: promoting } };
