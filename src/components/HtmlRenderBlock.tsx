@@ -1,6 +1,6 @@
 import { createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import { Check, Clipboard, Code2, ExternalLink, Eye, Maximize2, RotateCw, X } from "lucide-react";
+import { Check, Clipboard, Code2, ExternalLink, Eye, Maximize2, Play, RotateCw, X } from "lucide-react";
 import type { Element } from "hast";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { useTimelineEnvironment, type TimelineEnvironment } from "./TimelineEnvironment";
@@ -153,6 +153,14 @@ function titleFromDocument(code: string): string | null {
   return title || null;
 }
 
+/**
+ * Views that arrived live or were run in this session. A view from a saved
+ * thread waits for Run, so one whose script never ends can't hang the app
+ * every time the thread is reopened. Kept by document, so a live view that
+ * is remounted (scrolling, switching threads) keeps running.
+ */
+const ranViews = new Set<string>();
+
 function postToFrame(frame: HTMLIFrameElement | null, message: object) {
   frame?.contentWindow?.postMessage({ mythraView: 1, ...message }, "*");
 }
@@ -160,6 +168,9 @@ function postToFrame(frame: HTMLIFrameElement | null, message: object) {
 export function HtmlRenderBlock({ code, complete, source }: { code: string; complete: boolean; source: ReactNode }) {
   const environment = useTimelineEnvironment();
   const host = environment.htmlViews;
+  const streaming = useContext(HtmlRenderStreaming);
+  // Seen while its reply was arriving, or already run: runs by itself.
+  const [armed, setArmed] = useState(() => !complete || streaming || ranViews.has(code));
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const theme = useViewTheme(element);
   const [showSource, setShowSource] = useState(false);
@@ -180,12 +191,13 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
   // The frame that asked: its link is only ever shown while that frame is.
   const [link, setLink] = useState<(ViewLink & { frame: HTMLIFrameElement }) | null>(null);
   const label = useMemo(() => titleFromDocument(code) ?? "HTML view", [code]);
-  const live = complete && Boolean(host);
+  const live = complete && Boolean(host) && armed;
   // Source and view are a choice only where a view can exist.
   const canToggle = !complete || (Boolean(host) && !failure);
 
   useEffect(() => {
-    if (!complete || !host) return;
+    if (!complete || !host || !armed) return;
+    ranViews.add(code);
     let current = true;
     setFailure(null);
     host.register(code).then(
@@ -197,7 +209,7 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
       },
     );
     return () => { current = false; };
-  }, [code, complete, host, reloads]);
+  }, [code, complete, host, armed, reloads]);
 
   // The first theme travels in the URL fragment so the view never flashes
   // another scheme; later changes are posted. Changing it never reloads.
@@ -271,6 +283,10 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
   if (showSource && canToggle) body = source;
   else if (!complete) body = <div className="html-render-status" role="status"><PixelWorkingMark />Building view…</div>;
   else if (!host) body = <><p className="html-render-note">Live views open only in chats on this device. Showing the source.</p>{source}</>;
+  else if (!armed) body = <div className="html-render-status html-render-idle">
+    <span>This view runs its own scripts.</span>
+    <button type="button" className="html-render-run" onClick={() => setArmed(true)}><Play size={12} aria-hidden="true" />Run view</button>
+  </div>;
   else if (failure) body = <><p className="html-render-note" role="alert">{failure} Showing the source.</p>{source}</>;
   else if (!frameSource) body = <div className="html-render-status" role="status"><PixelWorkingMark />Loading view…</div>;
   else body = <iframe

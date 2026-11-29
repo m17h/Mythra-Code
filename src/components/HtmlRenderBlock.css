@@ -86,6 +86,26 @@
   font-size: var(--fs-ui);
 }
 
+/* A view from a saved thread waits for Run. */
+.html-render-idle { justify-content: space-between; }
+.html-render-run {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.html-render-run:hover { background: var(--lm-press, var(--panel-2)); }
+.html-render-run:focus-visible { outline: 2px solid var(--accent-line, var(--accent)); outline-offset: -1px; }
+
 .html-render-note {
   margin: 0;
   padding: 8px 12px;
