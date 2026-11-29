@@ -1,7 +1,7 @@
 import { DEFAULT_CHILD_AGENT_SETTINGS, DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL } from "./appConfig";
 import { canOwnThread } from "./nativeAgentLinks";
 import type { TaskStatus } from "./taskStore";
-import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentModelGuidance } from "../types";
+import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentCrewEdit, SubagentCrewMode, SubagentModelGuidance } from "../types";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
 import { autoCompactTokensError, storedAutoCompactTokens } from "./threadSubagentSettings";
 
@@ -479,6 +479,16 @@ export interface SubagentModelHint {
 export function childAgentProviderPerToken(provider: Provider, readiness: ChildAgentReadiness): boolean {
   return provider === "openrouter"
     || provider === "openai" && readiness.openAiApiKey === true
+    || provider === "claude" && readiness.claudeApiKey === true;
+}
+
+/**
+ * Whether this provider currently bills an API key the user added (OpenAI or
+ * Anthropic) instead of their subscription. Sub-agents on such a provider
+ * start only after the user allows it in that thread.
+ */
+export function apiKeyBilledProvider(provider: Provider, readiness: ChildAgentReadiness): boolean {
+  return provider === "openai" && readiness.openAiApiKey === true
     || provider === "claude" && readiness.claudeApiKey === true;
 }
 
@@ -1121,6 +1131,82 @@ export function childAgentLinksAfterThreadDeletion(
   const next = { ...links };
   delete next[deletedThreadId];
   return next;
+}
+
+/** Unknown or missing values keep the automatic crew. */
+export function sanitizeSubagentCrewMode(value: unknown): SubagentCrewMode {
+  return value === "crews" ? "crews" : "automatic";
+}
+
+/**
+ * A crew member as saved: a fixed provider and model the user chose. Fields
+ * that only describe a captured worker slot (suggested models, billing, held
+ * slots) never belong to a saved crew.
+ */
+export function crewMember(target: ChildAgentTarget): ChildAgentTarget {
+  const { models: _models, perToken: _perToken, heldOnly: _heldOnly, ...member } = target;
+  return member;
+}
+
+/** At most one sub-agent per member runs at a time, so the limit never exceeds them. */
+export function crewConcurrency(requested: unknown, targets: ChildAgentTarget[]): number {
+  const members = targets.filter((target) => target.enabled).length;
+  return Math.max(1, Math.min(safeSubagentConcurrency(requested), Math.max(1, members)));
+}
+
+/** A conversation-only change to a crew, rebuilt from storage. */
+export function sanitizeSubagentCrewEdit(stored: unknown): SubagentCrewEdit | undefined {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return undefined;
+  const value = stored as Record<string, unknown>;
+  const targets = sanitizeChildAgentSettings({ enabled: true, targets: value.targets }).targets.map(crewMember);
+  return { maxConcurrent: crewConcurrency(value.maxConcurrent, targets), targets };
+}
+
+/**
+ * The saved crew a conversation uses: its own choice when that crew still
+ * exists, otherwise the default crew, otherwise the first saved crew.
+ */
+export function crewForConversation(
+  presets: readonly ChildAgentPreset[],
+  defaultCrewId: string | undefined,
+  crewId: string | undefined,
+): ChildAgentPreset | undefined {
+  return presets.find((preset) => preset.id === crewId)
+    ?? presets.find((preset) => preset.id === defaultCrewId)
+    ?? presets[0];
+}
+
+/**
+ * The members and limit a conversation's next turn captures in "My crews"
+ * mode: its own edit when it has one, otherwise its saved crew. With no crew
+ * at all, nothing can be spawned.
+ */
+export function conversationCrew(
+  presets: readonly ChildAgentPreset[],
+  defaultCrewId: string | undefined,
+  crewId: string | undefined,
+  edit: SubagentCrewEdit | undefined,
+): { crew: ChildAgentPreset | undefined; maxConcurrent: number; targets: ChildAgentTarget[]; edited: boolean } {
+  const crew = crewForConversation(presets, defaultCrewId, crewId);
+  if (edit) return { crew, maxConcurrent: crewConcurrency(edit.maxConcurrent, edit.targets), targets: edit.targets, edited: true };
+  const targets = crew?.policy.childAgents.targets.map(crewMember) ?? [];
+  return { crew, maxConcurrent: crewConcurrency(crew?.policy.maxConcurrent ?? 1, targets), targets, edited: false };
+}
+
+/**
+ * The worker slots a crew captures: its switched-on members, each marked when
+ * it bills per token so the spawn path can ask the user first.
+ */
+export function crewSlotsForCapture(targets: ChildAgentTarget[], readiness: ChildAgentReadiness): ChildAgentTarget[] {
+  return targets.filter((target) => target.enabled).map((target) => {
+    const member = crewMember(target);
+    return childAgentProviderPerToken(target.provider, readiness) ? { ...member, perToken: true as const } : member;
+  });
+}
+
+/** Whether two member lists describe the same crew, ignoring nothing. */
+export function sameCrewMembers(left: ChildAgentTarget[], right: ChildAgentTarget[]): boolean {
+  return JSON.stringify(left.map(crewMember)) === JSON.stringify(right.map(crewMember));
 }
 
 /** One-line summary of the automatic crew, e.g. "3 providers ready". */

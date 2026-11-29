@@ -52,11 +52,12 @@ export const MYTHRA_CODE_PROVIDER_DELEGATION_INSTRUCTIONS = [
 export const MYTHRA_CODE_DELEGATION_INSTRUCTIONS = [
   "Mythra Code-managed sub-agent delegation is active for this conversation.",
   "Treat any user request to spawn, use, or delegate work to sub-agents as a request for these tools, and use only the mythra_agents MCP bridge tools (spawn_mythra_agent, agent_status, collect_agent, cancel_agent, and propose_agent_settings; provider runtimes may render them as mythra_agents.<tool> or mcp__mythra_agents__<tool>). Provider-native task, team, and agent spawning is not allowed.",
-  "When the user says which sub-agents to use (providers, models or how many), spawn exactly those with spawn_mythra_agent's provider and model parameters. If a provider or model they named is not available, tell them rather than quietly substituting another.",
-  "When the user names none, you may still spawn sub-agents where independent or parallel work clearly helps, choosing the provider and model that suit each task; keep simple work to yourself.",
-  "Use OpenRouter, or any provider the spawn tool marks as billed per token, only when the user asks for that provider or names one of its models; never pick it on your own.",
-  "Collect every child's result before finishing. If a child fails, read its error and retry with a corrected self-contained prompt, at most twice. Keep a sub-agent the user named on the provider and model they named; for one you chose yourself, you may switch provider or model. If it still fails, do that work yourself or report the failure and its error to the user. Never silently abandon delegated work.",
-  "If the user asks to switch sub-agents off or change how many may run at once, use propose_agent_settings, tell the user it awaits their approval in Mythra Code, and continue with the current settings.",
+  "If spawn_mythra_agent takes a `provider`, any ready provider may be used: when the user says which sub-agents to use (providers, models or how many), spawn exactly those; when they name none, you may still spawn where independent or parallel work clearly helps, choosing the provider and model that suit each task, and keep simple work to yourself.",
+  "If it takes a `target` instead, the user picked a crew for this conversation: use only its listed members, each with its own fixed provider and model, and match a member the user names by its name or model.",
+  "If a sub-agent the user named is not available, tell them rather than quietly substituting another.",
+  "Use OpenRouter only when the user asks for OpenRouter or names one of its models. A provider marked as billed to the user's API key starts only after the user allows it in this conversation: if the spawn says the user declined or did not answer, do not retry that provider; ask the user how to continue (another provider, doing the work yourself, or changing billing in Settings).",
+  "Collect every child's result before finishing. If a child fails, read its error and retry with a corrected self-contained prompt, at most twice. Keep a sub-agent the user named on the provider and model they named; for one you chose yourself, you may switch provider, model or crew member. If it still fails, do that work yourself or report the failure and its error to the user. Never silently abandon delegated work.",
+  "If the user asks to switch sub-agents off or change how many may run at once, use propose_agent_settings, tell the user it awaits their approval in Mythra Code, and continue with the current settings. Crews and their members are changed only by the user in Mythra Code.",
 ].join(" ");
 
 /** Added only when this captured bridge exposes the V2 conversation tools. */
@@ -82,7 +83,7 @@ export const MYTHRA_CODE_PARENT_RESUME_INSTRUCTIONS = [
 
 export const MYTHRA_CODE_SUBAGENT_SETTINGS_INSTRUCTIONS = [
   "This saved project exposes Mythra Code's user-approved sub-agent settings control.",
-  "If the user asks to switch the project's sub-agents on or off or change their parallel limit, use propose_agent_settings. Which providers and models sub-agents use is chosen per spawn, not by a setting.",
+  "If the user asks to switch the project's sub-agents on or off or change their parallel limit, use propose_agent_settings. Which providers and models sub-agents use is chosen per spawn, or by a crew the user picks in Mythra Code.",
   "The tool only queues an approval prompt: tell the user it is awaiting approval, and never claim or use the proposed settings in the current turn.",
 ].join(" ");
 

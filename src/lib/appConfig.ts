@@ -145,6 +145,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   parentFollowUpLimit: DEFAULT_PARENT_FOLLOW_UP_LIMIT,
   childAgents: DEFAULT_CHILD_AGENT_SETTINGS,
   childAgentPresets: [],
+  subagentCrewMode: "automatic",
   subagentModelGuidance: [],
   subagentOpenRouterModels: [],
   reasoningEffort: "medium",

@@ -8,6 +8,7 @@ import {
   MAX_SUBAGENT_CONCURRENCY,
   automaticChildAgentSettings,
   providerDisplayName,
+  providerSignInIssue,
   type ChildAgentPolicy,
   type ChildAgentReadiness,
   type SubagentModelHint,
@@ -26,7 +27,9 @@ import { claudeCompactionModelKey, claudeNativeCompactionConflict, isClaudeDefau
 import { frontierCompactionPricingEntries, type FrontierCompactionPricingEntry } from "../lib/frontierPricing";
 import { compactionPriceBoundary, compactionPricingEntry, describeCompactionPriceBoundary, modelCompactionWindows } from "../lib/modelCompactionPricing";
 import { subscribeUsage } from "../lib/usageLedger";
-import type { NativeSubagentOptions, ProjectSubagentSettings, Provider } from "../types";
+import type { NativeSubagentOptions, ProjectSubagentSettings, Provider, SubagentCrewMode } from "../types";
+import type { ModelFavorites } from "../lib/modelFavorites";
+import { ComposerCrewPicker, CrewModeChoice, type ComposerCrewPickerProps } from "./SubAgentCrews";
 import "./SubAgentCommandCenter.css";
 
 /**
@@ -138,6 +141,14 @@ export interface SubAgentCommandCenterProps {
   autoCompactTokens?: number;
   /** Identity of the conversation this panel edits; a change closes the panel. */
   contextKey?: string;
+  /** Automatic sub-agents, or the crews the user builds. Omitted means automatic. */
+  crewMode?: SubagentCrewMode;
+  /** Omitted while the host has not wired the mode choice; it then stays hidden. */
+  onCrewModeChange?: (mode: SubagentCrewMode) => void;
+  /** This conversation's crew in "My crews" mode. */
+  crewPicker?: Omit<ComposerCrewPickerProps, "editable" | "lockReason" | "readiness" | "modelCatalogs" | "modelFavorites" | "onToggleModelFavorite" | "onUnavailable">;
+  modelFavorites?: ModelFavorites;
+  onToggleModelFavorite?: (provider: Provider, model: string) => void;
 }
 
 export type SubAgentEngine = "mythra" | "native";
@@ -553,9 +564,11 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     }
     setNativeOptions({ model });
   };
+  /** The user picks a crew; the agent may use only its members. */
+  const userCrews = !isChild && !native && props.crewMode === "crews" && Boolean(props.crewPicker);
   const maxConcurrent = captured && crewActive
     ? (capturedPolicy?.maxConcurrent ?? policy.maxConcurrent)
-    : policy.maxConcurrent;
+    : userCrews ? props.crewPicker!.maxConcurrent : policy.maxConcurrent;
   // The main switch is read fresh every turn, including captured threads.
   // It re-locks with the
   // rest of the controls while work is active.
@@ -567,7 +580,8 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     [isChild, props.modelHints, readiness],
   );
   const dimmed = !delegationOn;
-  const rosterReady = delegationOn && availableProviders.length > 0;
+  const crewReady = userCrews && props.crewPicker!.members.some((member) => member.enabled && !providerSignInIssue(member.provider, readiness));
+  const rosterReady = delegationOn && (userCrews ? crewReady : availableProviders.length > 0);
   const setPanelNode = useCallback((node: HTMLDivElement | null) => {
     panelRef.current = node;
   }, []);
@@ -855,7 +869,9 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
       : `${nativeUnavailable ? "Native unavailable" : `Native: ${nativeMax}`}${unknownNote}`
     : confirmedActive > 0
       ? `Sub-agents ${confirmedActive}/${maxConcurrent}${unknownNote}`
-      : `Sub-agents: ${maxConcurrent}${rosterReady ? " ↗" : ""}${unknownNote}`;
+      : userCrews && props.crewPicker!.selectedCrew
+        ? `${props.crewPicker!.selectedCrew.name}${props.crewPicker!.edited ? "*" : ""}: ${maxConcurrent}${unknownNote}`
+        : `Sub-agents: ${maxConcurrent}${rosterReady ? " ↗" : ""}${unknownNote}`;
   const lockedNow = !editable || runLocked;
   const lockReason = isChild
     ? "A sub-agent can't start sub-agents of its own"
@@ -990,7 +1006,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   <span className="sa-engine-mark" aria-hidden="true"><UsersRound size={13} /></span>
                   <span className="sa-engine-copy">
                     <strong>Mythra Code</strong>
-                    <small>Any signed-in provider</small>
+                    <small>{props.crewMode === "crews" ? "Your crews" : "Any signed-in provider"}</small>
                   </span>
                 </label>
                 <label
@@ -1281,13 +1297,34 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                 )}
               </div>
             ) : !isChild && (
-              // Mythra Code builds the crew from every signed-in provider; the
-              // user asks for sub-agents in their message, or the agent decides.
-              <p className={`sa-native-note sa-crew-hint ${dimmed ? "muted" : ""}`}>
-                {availableProviders.length
-                  ? `Name the sub-agents you want in your message, such as “use two Opus agents”, or let the agent decide. Available: ${availableProviders.map(providerDisplayName).join(", ")}. Up to ${maxConcurrent} at once.`
-                  : "Sign in to a provider in Models & accounts to use sub-agents."}
-              </p>
+              <div className={`sa-crew-choice ${dimmed ? "muted" : ""}`}>
+                {props.onCrewModeChange && (
+                  <CrewModeChoice compact mode={props.crewMode === "crews" ? "crews" : "automatic"} disabled={runLocked} onChange={(mode) => props.onCrewModeChange?.(mode)} />
+                )}
+                {userCrews ? (
+                  // The user picked this conversation's crew; the agent may
+                  // use only its members.
+                  <ComposerCrewPicker
+                    {...props.crewPicker!}
+                    editable={editable && !runLocked}
+                    lockReason="Finish or stop the parent and every sub-agent before changing the crew."
+                    readiness={readiness}
+                    modelCatalogs={props.modelCatalogs}
+                    modelFavorites={props.modelFavorites}
+                    onToggleModelFavorite={props.onToggleModelFavorite}
+                    onUnavailable={onUnavailable}
+                    onManageCrews={() => { close(); props.crewPicker!.onManageCrews(); }}
+                  />
+                ) : (
+                  // Mythra Code builds the crew from every signed-in provider; the
+                  // user asks for sub-agents in their message, or the agent decides.
+                  <p className="sa-native-note sa-crew-hint">
+                    {availableProviders.length
+                      ? `Name the sub-agents you want in your message, such as “use two Opus agents”, or let the agent decide. Available: ${availableProviders.map(providerDisplayName).join(", ")}. Up to ${maxConcurrent} at once.`
+                      : "Sign in to a provider in Models & accounts to use sub-agents."}
+                  </p>
+                )}
+              </div>
             )}
             {/* This conversation's own auto-compaction lives in Tools →
                 Usage, next to "Compact context" (G5): this popover is only

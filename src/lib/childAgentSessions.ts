@@ -8,6 +8,9 @@ import {
 } from "./agentBridge";
 import {
   automaticChildAgentSettings,
+  crewConcurrency,
+  crewSlotsForCapture,
+  sanitizeSubagentCrewMode,
   childAgentPolicyFor,
   childAgentSessionOptions,
   crewSafeConcurrency,
@@ -318,7 +321,7 @@ export interface ChildAgentBridgeInput {
   links: Record<string, ChildAgentLink>;
   /** Includes provider-native ownership, which is stored separately from bridge links. */
   isChildThread?: boolean;
-  settings: Pick<AppSettings, "childAgents" | "subagentsEnabled" | "subagentMax" | "subagentEngine" | "managedSubagentV2">;
+  settings: Pick<AppSettings, "childAgents" | "subagentsEnabled" | "subagentMax" | "subagentEngine" | "managedSubagentV2" | "subagentCrewMode">;
   permission: PermissionMode;
   /** Current provider guides tool routing without changing authority. */
   provider?: Provider;
@@ -670,19 +673,28 @@ async function ensureChildAgentBridgeOnce(
   // Only a real prompt reads the durable record as authoritative; an attach
   // builds on the roster the latest successful prompt actually registered.
   const stored = input.promoteStagedEdits ? latestStored : attachBasePolicy(latestStored, input.threadId);
-  // The crew is never configured by hand: it is every signed-in provider,
-  // with the parent choosing a provider and model per spawn. A real prompt
-  // moves a thread's frozen crew (including one a user built before crews
-  // became automatic) onto the current automatic crew and parallel limit.
+  // A real prompt moves a thread's frozen crew onto its current crew and
+  // parallel limit: the automatic crew (every signed-in provider, the parent
+  // choosing a provider and model per spawn), or in "My crews" mode the crew
+  // the user picked or edited for this conversation.
   // Slots unfinished children still own are carried over, so a recapture
   // never strands a child awaiting review or blocks new work behind it. An
   // empty crew (no provider ready) is a real recapture: it revokes spawning
   // like the off switch does, while the stored policy is kept for later.
   const crewRoot = stored?.rootThreadId || input.threadId || "";
+  // In "My crews" mode the user chose this conversation's members, already
+  // resolved into `settings.childAgents`; each member is one worker slot.
+  // Otherwise every ready provider is offered and the parent picks per spawn.
   // Generated slot IDs avoid ones unfinished children hold on other providers.
-  const automaticCrew = automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints,
-    heldChildAgentSlotIds(input.links, crewRoot));
-  const automaticLimit = crewSafeConcurrency(input.settings.subagentMax);
+  const userCrew = sanitizeSubagentCrewMode(input.settings.subagentCrewMode) === "crews";
+  const userCrewSlots = userCrew ? crewSlotsForCapture(input.settings.childAgents.targets, input.readiness) : [];
+  const automaticCrew = userCrew
+    ? { enabled: userCrewSlots.length > 0, targets: userCrewSlots }
+    : automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints,
+      heldChildAgentSlotIds(input.links, crewRoot));
+  const automaticLimit = userCrew
+    ? crewConcurrency(input.settings.subagentMax, userCrewSlots)
+    : crewSafeConcurrency(input.settings.subagentMax);
   const recaptureAllowed = input.promoteStagedEdits === true && input.recaptureCrew !== false;
   const recapturedTargets = recaptureAllowed && stored?.targets.length ? [
     ...automaticCrew.targets,
@@ -814,7 +826,7 @@ async function ensureChildAgentBridgeOnce(
     rootThreadId: input.threadId,
     childAgents: automaticCrew,
     subagentsEnabled: input.settings.subagentsEnabled,
-    subagentMax: input.settings.subagentMax,
+    subagentMax: automaticLimit,
     collaborationV2,
     permission: input.permission,
     reasoningEffort: input.reasoningEffort,

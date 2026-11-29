@@ -448,7 +448,30 @@ export interface ThreadSubagentSettings {
   nativeOptions?: NativeSubagentOptions;
   /** This conversation's own compaction window, independent of delegation. */
   autoCompactTokens?: number;
+  /**
+   * The saved crew this conversation uses while sub-agents are set to "My
+   * crews". Absent means the default crew; a removed crew also falls back.
+   */
+  crewId?: string;
+  /**
+   * Members and limit changed for this conversation only, on top of `crewId`.
+   * Absent means the saved crew is used as it is.
+   */
+  crewEdit?: SubagentCrewEdit;
 }
+
+/** A conversation-only change to a saved crew. */
+export interface SubagentCrewEdit {
+  maxConcurrent: number;
+  targets: ChildAgentTarget[];
+}
+
+/**
+ * How Mythra Code sub-agents are chosen. `automatic`: the parent picks any
+ * ready provider and model per spawn. `crews`: the parent may only use the
+ * members of the crew the user picked for the conversation.
+ */
+export type SubagentCrewMode = "automatic" | "crews";
 
 export interface ProjectSubagentSettings {
   enabled: boolean;
@@ -598,6 +621,13 @@ export interface AppSettings {
   managedSubagentV2?: boolean;
   /** Resolved from thread-local authority; absent in legacy settings. */
   subagentEngine?: SubagentEngine;
+  /** Automatic sub-agents, or crews the user builds. Absent means automatic. */
+  subagentCrewMode?: SubagentCrewMode;
+  /** The crew new conversations start with in "My crews" mode. */
+  defaultCrewId?: string;
+  /** Resolved from thread-local authority: the conversation's crew and edits. */
+  subagentCrewId?: string;
+  subagentCrewEdit?: SubagentCrewEdit;
   nativeSubagentMax?: number;
   nativeSubagentOptions?: NativeSubagentOptions;
   /** Resolved own-context window; omission leaves provider defaults. */

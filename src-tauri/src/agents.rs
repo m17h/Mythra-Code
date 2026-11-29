@@ -1616,9 +1616,10 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
             } else {
                 format!("; also available: {}", suggested.join(", "))
             };
-            // An API key bills per token: never the parent's own pick.
+            // An API key bills per token. The app blocks the spawn until the
+            // user allows it in this conversation.
             let suggested = if entry.per_token && !strict_models(entry.provider) {
-                format!("; billed per token, so only when the user asks for `{}` or one of its models by name{suggested}", entry.provider)
+                format!("; billed to the user's API key, so it starts only after the user allows it in this conversation (Mythra Code asks them){suggested}")
             } else {
                 suggested
             };
@@ -1687,12 +1688,13 @@ pub(super) fn tool_catalog(
     max_concurrent: usize,
     collaboration_v2: bool,
 ) -> Value {
-    let ids: Vec<Value> = targets
-        .iter()
+    // A held-only slot exists for its unfinished child's follow-ups alone and
+    // is never offered for a new spawn.
+    let offered = || targets.iter().filter(|target| !target.held_only);
+    let ids: Vec<Value> = offered()
         .map(|target| Value::String(target.id.clone()))
         .collect();
-    let roster = targets
-        .iter()
+    let roster = offered()
         .map(|target| {
             let model = if target.model.is_empty() {
                 "provider default".to_string()
@@ -1716,9 +1718,19 @@ pub(super) fn tool_catalog(
                 Some(tokens) => format!("auto-compaction at {tokens} tokens"),
                 None => "provider default auto-compaction".to_string(),
             };
+            let name = if target.label.is_empty() || target.label == target.id {
+                String::new()
+            } else {
+                format!(" (\"{}\")", target.label)
+            };
+            let billing = if target.per_token && !strict_models(&target.provider) {
+                " / billed to the user's API key: starts only after the user allows it in this conversation"
+            } else {
+                ""
+            };
             format!(
-                "`{}`: {} / {} / {} / {}{}",
-                target.id, target.provider, model, reasoning, compaction, description
+                "`{}`{}: {} / {} / {} / {}{}{}",
+                target.id, name, target.provider, model, reasoning, compaction, billing, description
             )
         })
         .collect::<Vec<_>>()
@@ -4535,7 +4547,7 @@ pub(super) fn bridge_local_response(method: &str, id: Option<&Value>) -> Option<
                 "serverInfo": { "name": AGENT_BRIDGE_SERVER, "version": env!("CARGO_PKG_VERSION") },
                 "instructions": concat!(
                     "Mythra Code project controls. Use propose_agent_settings when the user asks to switch this project's sub-agents on or off or change how many run at once, even when delegation is currently off; never claim a proposed change was applied until the user approves it. ",
-                    "When spawn_mythra_agent is available, it is the authoritative delegation route: spawn the providers and models the user names, collect every child result, recover a failed child at most twice, and never use collaboration.spawn_agent or another provider-native task, team, or agent-spawning tool. ",
+                    "When spawn_mythra_agent is available, it is the authoritative delegation route: spawn the providers, models or crew members the user names (a `target` parameter means the user picked a crew, so use only its members), collect every child result, recover a failed child at most twice, and never use collaboration.spawn_agent or another provider-native task, team, or agent-spawning tool. ",
                     "When language_tool_query is available, use it for project-scoped definitions, references, hover and file symbols. Its line and UTF-16 column positions are one-based. Inspect language_tools_status when a server is unavailable; install_language_tool obeys the thread's access and Settings policy. Language-only child bridges confer no delegation or project-control powers.",
                 ),
             }

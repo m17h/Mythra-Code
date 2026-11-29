@@ -71,7 +71,12 @@ Each provider's runtime enforces these modes in its own way; they are not one sh
 
 ### Sub-agents
 
-Turn on **Sub-agents** in the composer, then ask for the ones you want in your message, such as "have two Opus agents review this and a Sol agent write the tests". The main agent spawns exactly what you name, from any provider whose account and runtime are ready. If you don't name any, it can still start sub-agents when splitting the work helps. There is no crew to set up.
+Turn on **Sub-agents** in the composer, then pick how they're chosen:
+
+- **Automatic:** ask for the ones you want in your message, such as "have two Opus agents review this and a Sol agent write the tests". The main agent spawns exactly what you name, from any provider whose account and runtime are ready. If you don't name any, it can still start sub-agents when splitting the work helps.
+- **My crews:** build crews in **Settings → Sub-agents → Crews** (each member is a provider and model you choose), then pick one per thread in the composer with one click. The agent can only use that crew's members. Change members for one thread, then save the change to the crew or as a new crew.
+
+A provider set to bill your **API key** never starts a sub-agent on its own: the first time the agent tries, Mythra Code asks you in the thread, and allowing it applies to that thread only.
 
 - The composer's **Sub-agents** button shows the sub-agents working on the current turn and the ones that finished during it. It also keeps the on/off switch and the choice between Mythra Code and the provider's native sub-agents.
 - Set how many run at once (up to **24**, counting only children) in **Settings → Sub-agents**.

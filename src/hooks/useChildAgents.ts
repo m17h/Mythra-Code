@@ -26,6 +26,8 @@ import {
   childAgentSlotActivationId,
   childAgentTargetIssue,
   openRouterModelAllowedIssue,
+  apiKeyBilledProvider,
+  providerDisplayName,
   childLifecycle,
   childLifecycleForLink,
   childReviewPhase,
@@ -903,6 +905,13 @@ function settleChildInParent(
   }
 }
 
+/** Leaves the rest of the spawn relay (300 s) for the start itself. */
+const API_BILLING_APPROVAL_TIMEOUT_MS = 180_000;
+
+function apiBillingKey(rootThreadId: string, provider: Provider): string {
+  return `${rootThreadId}\u0000${provider}`;
+}
+
 export function useChildAgents(context: ChildAgentContext): {
   /** A sign-off from another device, under the same rules as one made here. */
   beginRemoteAcceptance: (rootThreadId: string, worker: { id: string; title: string; reviewToken?: string }) => {
@@ -943,6 +952,20 @@ export function useChildAgents(context: ChildAgentContext): {
 } {
   const contextRef = useRef(context);
   contextRef.current = context;
+  /**
+   * Threads where the user allowed sub-agents on a provider that bills their
+   * API key, as `rootThreadId␀provider`. Kept for this app session only, and
+   * forgotten for a provider whenever its billing changes in Settings.
+   */
+  const apiBillingAllowedRef = useRef(new Set<string>());
+  /** One approval card per thread and provider, shared by concurrent spawns. */
+  const apiBillingPendingRef = useRef(new Map<string, Promise<"approved" | "declined" | "expired">>());
+  useEffect(() => {
+    for (const key of [...apiBillingAllowedRef.current]) if (key.endsWith("\u0000openai")) apiBillingAllowedRef.current.delete(key);
+  }, [context.readiness.openAiApiKey]);
+  useEffect(() => {
+    for (const key of [...apiBillingAllowedRef.current]) if (key.endsWith("\u0000claude")) apiBillingAllowedRef.current.delete(key);
+  }, [context.readiness.claudeApiKey]);
   const [managedSubagentV2LockRevision, setManagedSubagentV2LockRevision] = useState(0);
   const notifyModeLockChanged = useCallback(() => setManagedSubagentV2LockRevision((revision) => revision + 1), []);
   /** Roots already reported finished, so a slot is released exactly once. */
@@ -1724,6 +1747,57 @@ export function useChildAgents(context: ChildAgentContext): {
       && lifecycleRef.current.mounted && parentResumeTracked(current.rootThreadId, current.reviewRunId, contextRef.current.getParentFollowUpLimit()), focused);
   }, [linksIncludingPending, parentObligationFor]);
 
+  /**
+   * Ask once per thread and provider before a sub-agent bills the user's API
+   * key. Resolves when allowed; otherwise throws the message the parent gets,
+   * and nothing is started.
+   */
+  const requireApiBillingApproval = useCallback(async (rootThreadId: string, provider: Provider, request: ChildAgentRequest): Promise<void> => {
+    if (!apiKeyBilledProvider(provider, contextRef.current.readiness)) return;
+    const key = apiBillingKey(rootThreadId, provider);
+    if (apiBillingAllowedRef.current.has(key)) return;
+    const name = providerDisplayName(provider);
+    const keyName = provider === "claude" ? "Anthropic API key" : "OpenAI API key";
+    let pending = apiBillingPendingRef.current.get(key);
+    if (!pending) {
+      const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
+      pending = requestAppToolApproval({
+        id: `api-billing-${crypto.randomUUID()}`,
+        threadId: rootThreadId,
+        title: `Allow ${name} sub-agents billed to your API key?`,
+        reason: `The agent wants to start a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
+        command: [
+          `Provider: ${name}`,
+          `Billing: your ${keyName}, per token`,
+          "Allowing applies to this thread only, until Mythra Code restarts or you change billing in Settings.",
+        ].join("\n"),
+        acceptLabel: "Allow in this thread",
+        declineLabel: "Don't allow",
+        remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
+        stale: () => (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration
+          || !apiKeyBilledProvider(provider, contextRef.current.readiness),
+      }, API_BILLING_APPROVAL_TIMEOUT_MS);
+      apiBillingPendingRef.current.set(key, pending);
+      const settled = pending;
+      void settled.then((outcome) => {
+        if (apiBillingPendingRef.current.get(key) === settled) apiBillingPendingRef.current.delete(key);
+        if (outcome === "approved" && apiKeyBilledProvider(provider, contextRef.current.readiness)) apiBillingAllowedRef.current.add(key);
+      });
+    }
+    const outcome = await pending;
+    if (outcome === "approved") {
+      // Billing may have changed while the card was open.
+      if (!apiKeyBilledProvider(provider, contextRef.current.readiness)) return;
+      apiBillingAllowedRef.current.add(key);
+      if (!await isChildAgentRequestActive(request)) throw new Error("This sub-agent request belongs to a retired bridge registration. Nothing was started.");
+      return;
+    }
+    if (outcome === "declined") {
+      throw new Error(`The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`);
+    }
+    throw new Error(`The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started. Tell the user the approval is needed, or ask whether to use another provider instead.`);
+  }, []);
+
   const spawnChild = useCallback(async (request: ChildAgentRequest): Promise<Record<string, unknown>> => {
     const ctx = contextRef.current;
     const currentLinks = linksIncludingPending(ctx.links);
@@ -1757,8 +1831,16 @@ export function useChildAgents(context: ChildAgentContext): {
       if (modelIssue) throw new Error(`${modelIssue} Nothing was started.`);
     }
     // The crew's list was captured at turn start; the user's current one rules.
-    const allowedIssue = openRouterModelAllowedIssue(target.provider, childAgentModel(target), ctx.subagentOpenRouterModels);
+    // A member of a crew the user built runs the model they put in it.
+    const allowedIssue = isOpenModelSlot(slotTarget)
+      ? openRouterModelAllowedIssue(target.provider, childAgentModel(target), ctx.subagentOpenRouterModels)
+      : null;
     if (allowedIssue) throw new Error(`${allowedIssue} Nothing was started.`);
+    // A provider on the user's API key is blocked until the user allows it in
+    // this thread. The card is the app's own; the model cannot answer it.
+    await requireApiBillingApproval(rootThreadId, target.provider, request);
+    // The card can stay open for minutes; slot and limit checks read live state.
+    const liveLinks = linksIncludingPending(contextRef.current.links);
     const compactionError = childAgentAutoCompactIssue(target);
     if (compactionError) throw new Error(compactionError);
     const prompt = String(request.arguments.prompt ?? "").trim();
@@ -1784,21 +1866,21 @@ export function useChildAgents(context: ChildAgentContext): {
     const reviewAssignment = parentReviewField(rootThreadId);
     const stopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
     const rendererGeneration = lifecycleRef.current.generation;
-    const incompatible = incompatibleHeldSlotFor(policy, currentLinks);
+    const incompatible = incompatibleHeldSlotFor(policy, liveLinks);
     if (incompatible) {
       throw new Error(`New sub-agent work must wait because ${incompatible}. Collect or stop that work before using the current crew. Nothing was started.`);
     }
     // Each destination is one worker slot. The backend already reserved this
     // slot for parent work it can see; a user-typed turn on the slot's child
     // is visible only here and must not let a second child onto it.
-    const slotHolder = slotHolderFor(policy.sessionId, target.id, currentLinks);
+    const slotHolder = slotHolderFor(policy.sessionId, target.id, liveLinks);
     if (slotHolder) {
       throw new Error(isOpenModelSlot(slotTarget)
         ? `A ${slotTarget.label || target.provider} sub-agent slot is busy with ${slotHolder}. Retry the spawn to use another free slot, or wait for that child to finish. Nothing was started.`
         : `Worker slot \`${target.id}\` is busy with ${slotHolder}; each destination runs at most one sub-agent at a time. Use a free slot or wait for that child to finish. Nothing was started.`,
       );
     }
-    const active = reservedChildCount(policy.sessionId, rootThreadId, currentLinks);
+    const active = reservedChildCount(policy.sessionId, rootThreadId, liveLinks);
     if (active >= policy.maxConcurrent) {
       throw new Error(
         `This thread already has ${active} sub-agent${active === 1 ? "" : "s"} running, which is its configured maximum.`,
@@ -1897,7 +1979,10 @@ export function useChildAgents(context: ChildAgentContext): {
           || contextRef.current.threadUnavailable?.(rootThreadId) === true
           || contextRef.current.threadBusy?.(rootThreadId) === true
           // A model removed in Settings while the start was preparing.
-          || Boolean(openRouterModelAllowedIssue(target.provider, childAgentModel(target), contextRef.current.subagentOpenRouterModels))
+          || isOpenModelSlot(slotTarget) && Boolean(openRouterModelAllowedIssue(target.provider, childAgentModel(target), contextRef.current.subagentOpenRouterModels))
+          // Billing switched to an API key while the start was preparing.
+          || apiKeyBilledProvider(target.provider, contextRef.current.readiness)
+            && !apiBillingAllowedRef.current.has(apiBillingKey(rootThreadId, target.provider))
           || executionTargetChanged(),
         validateDispatch: async () => {
           if (!await isChildAgentRequestActive(request)) throw new Error("This sub-agent request belongs to a retired bridge registration.");
@@ -2176,7 +2261,7 @@ export function useChildAgents(context: ChildAgentContext): {
       ...(cutoffNote ? { note: cutoffNote } : {}),
       ...parentFollowUpFor(linksIncludingPending(contextRef.current.links)[childThreadId] ?? link),
     };
-  }, [incompatibleHeldSlotFor, linksIncludingPending, managedCutoffGuard, notifyModeLockChanged, parentFollowUpFor, releaseSlot, reservedChildCount, rootRunStopped, settleManagedCutoff, slotHolderFor, updateLink]);
+  }, [incompatibleHeldSlotFor, linksIncludingPending, managedCutoffGuard, notifyModeLockChanged, parentFollowUpFor, releaseSlot, requireApiBillingApproval, reservedChildCount, rootRunStopped, settleManagedCutoff, slotHolderFor, updateLink]);
 
   /**
    * Whether Stop must ask the provider for a cutoff. An unconfirmed activation
@@ -2881,7 +2966,7 @@ export function useChildAgents(context: ChildAgentContext): {
         : `This sub-agent's worker slot \`${link.targetId}\` is no longer in this thread's approved crew, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.`);
       return;
     }
-    const allowedIssue = openRouterModelAllowedIssue(link.provider, link.model, ctx.subagentOpenRouterModels);
+    const allowedIssue = isOpenModelSlot(slot) ? openRouterModelAllowedIssue(link.provider, link.model, ctx.subagentOpenRouterModels) : null;
     if (allowedIssue) {
       cancelQueuedForChild(childThreadId, `${allowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`);
       return;
@@ -2989,7 +3074,7 @@ export function useChildAgents(context: ChildAgentContext): {
       if (!liveSlot || !childAgentSlotAccepts(liveSlot, link)) {
         throw new FollowUpRefused("This sub-agent's approved worker slot was removed or changed while the follow-up was preparing. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.", "cancel");
       }
-      const liveAllowedIssue = openRouterModelAllowedIssue(link.provider, link.model, live.subagentOpenRouterModels);
+      const liveAllowedIssue = isOpenModelSlot(liveSlot) ? openRouterModelAllowedIssue(link.provider, link.model, live.subagentOpenRouterModels) : null;
       if (liveAllowedIssue) throw new FollowUpRefused(`${liveAllowedIssue} This sub-agent cannot be continued automatically; spawn a new sub-agent, or continue it yourself from its conversation.`, "cancel");
       const liveIssue = childAgentTargetIssue(liveSlot, live.readiness);
       if (liveIssue) throw new FollowUpRefused(`This sub-agent continues once its provider is ready again. ${liveIssue}`, "keep");
