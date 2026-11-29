@@ -273,29 +273,59 @@ fn private_root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(directory)
 }
 
+/// The managed folder holding one private folder per app process.
+fn managed_root(app: &AppHandle) -> Option<PathBuf> {
+    crate::release_qa::app_data_dir(app).ok().map(|data| data.join("shared-mcp"))
+}
+
+/// A real folder, not a link to one (nor, on Windows, any reparse point), so
+/// removing it can't act on a folder somewhere else.
+fn real_directory(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return false;
+        }
+    }
+    metadata.is_dir() && !metadata.file_type().is_symlink()
+}
+
 /// At startup: remove this process identity's leftovers, as the sub-agent
-/// bridge does, and the folders of earlier app processes that are gone.
+/// bridge does, then, off the startup path, the folders of earlier app
+/// processes that have ended.
 pub(crate) fn purge_stale(app: &AppHandle) {
     remove_own(app);
-    if let Ok(base) = crate::release_qa::app_data_dir(app).map(|data| data.join("shared-mcp")) {
-        purge_ended_processes(&base);
+    if let Some(root) = managed_root(app) {
+        std::thread::spawn(move || purge_ended_processes(&root));
     }
 }
 
 /// At exit: this process's per-turn MCP configs and system prompt files.
 pub(crate) fn remove_own(app: &AppHandle) {
-    if let Ok(directory) = private_root(app) {
-        let _ = std::fs::remove_dir_all(&directory);
+    let Some(root) = managed_root(app).filter(|root| real_directory(root)) else {
+        return;
+    };
+    let own = root.join(std::process::id().to_string());
+    if real_directory(&own) {
+        let _ = std::fs::remove_dir_all(&own);
     }
 }
 
 /// A force-quit skips both the per-turn destructors and the exit handler, so
 /// an old process's folder (with its prompt and MCP files) can survive. A
-/// folder is removed when its process no longer exists, or when the process
-/// now using that PID started after the folder was last written (a reused
-/// PID). A process this check can't see keeps its folder.
-fn purge_ended_processes(base: &Path) {
-    let Ok(entries) = std::fs::read_dir(base) else {
+/// folder is removed only when its process is confirmed to have ended; a
+/// running process (even one that reused the PID) or an unclear check keeps
+/// it for a later launch.
+fn purge_ended_processes(root: &Path) {
+    if !real_directory(root) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
     let own = std::process::id();
@@ -303,17 +333,9 @@ fn purge_ended_processes(base: &Path) {
         let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else {
             continue;
         };
-        // `file_type` does not follow links: only real folders are removed.
-        if pid == 0 || pid == own || !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            continue;
-        }
-        let written = entry.metadata().ok().and_then(|metadata| metadata.modified().ok())
-            .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|since| since.as_secs());
-        let reused = || written.zip(crate::observe_process(pid))
-            .is_some_and(|(written, process)| process.start_time > written.saturating_add(2));
-        if process_ended(pid) || reused() {
-            let _ = std::fs::remove_dir_all(entry.path());
+        let path = entry.path();
+        if pid != 0 && pid != own && real_directory(&path) && process_ended(pid) {
+            let _ = std::fs::remove_dir_all(&path);
         }
     }
 }
