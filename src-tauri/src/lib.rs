@@ -7218,10 +7218,16 @@ async fn claude_turn_start(
     command
         .current_dir(&options.cwd)
         .env("CLAUDE_CODE_ENTRYPOINT", "sdk-ts")
+        // Account connectors (claude.ai Gmail, Slack, Drive, ...) are not part
+        // of a Mythra Code turn: measured on Claude Code 2.1.331 they added
+        // ~138k tokens of tool schemas to every turn and gave coding agents
+        // access to the user's mail. Strict MCP keeps only `--mcp-config`.
+        .env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
         .args([
             "-p",
             "--setting-sources",
             "",
+            "--strict-mcp-config",
             "--output-format",
             "stream-json",
             "--input-format",
@@ -7324,7 +7330,7 @@ async fn claude_turn_start(
                 return Err(reason.into());
             }
         }
-        // Claude merges this server with the user's normal MCP configuration.
+        // Under --strict-mcp-config this bridge is the only MCP server loaded.
         command.args(["--mcp-config", bridge_config]);
     }
     let mut directories = HashSet::new();
