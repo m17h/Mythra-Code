@@ -1,21 +1,18 @@
 import { useEffect, useRef } from "react";
-import { onCursorEvent } from "../lib/cursor";
-import { routeCursorEvent, type CursorEventContext } from "../lib/cursorEvents";
+import type { CursorEventContext } from "../lib/cursorEvents";
+import { createProviderIntake, type ProviderIntake } from "../lib/engine/providerIntake";
 
 export function useCursorEvents(context: CursorEventContext): void {
   const contextRef = useRef(context);
   contextRef.current = context;
+  const intakeRef = useRef<{ create: typeof createProviderIntake; intake: ProviderIntake } | null>(null);
+  // Rebuilt only when the intake module itself is hot-replaced in development.
+  if (intakeRef.current?.create !== createProviderIntake) {
+    intakeRef.current = { create: createProviderIntake, intake: createProviderIntake({ cursor: () => contextRef.current }) };
+  }
   useEffect(() => {
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    onCursorEvent((event) => {
-      if (!disposed) routeCursorEvent(event, contextRef.current);
-    }).then((unlisten) => {
-      if (disposed) unlisten();
-      else stop = unlisten;
-    }).catch((reason) => {
-      if (!disposed) contextRef.current.onError(`Mythra Code could not subscribe to Cursor events: ${String(reason)}`);
-    });
-    return () => { disposed = true; stop?.(); };
+    const intake = intakeRef.current!.intake;
+    void intake.start();
+    return () => intake.dispose();
   }, []);
 }
