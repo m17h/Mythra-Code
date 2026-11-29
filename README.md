@@ -103,6 +103,8 @@ The tabs are grouped on the panel's rail: **Changes, Git, Checkpoints, Worktree*
 
 **Run checks.** **Run checks** in **Changes** and **Actions** runs your saved test or validation command. Agents can save it while working on tests, and **Find checks** looks for an existing setup; it doesn't write tests. Failures can go back to the agent as feedback.
 
+**Let models drive Run and Checks.** In a project conversation, the model can start and stop the saved Run command, run the saved checks, and read the Run output, the latest check result, the thread's worktree and its Git status. It uses the same commands and folder as the buttons, so you can watch and stop everything. In **Ask to act**, an approval card appears before anything starts; **Full access** starts without asking; **Read only** conversations can only read. Turn it off with **Let models run your project and checks** in **Settings → Appearance**. See [Project controls for models](docs/app-tools.md).
+
 **Recover source changes.** In Git projects, checkpoints save tracked and untracked files (not ignored files or build output) without touching your branch or staging area. Restoring takes a safety snapshot first. Checkpoints don't replace backups, and rolling back the conversation is a separate action.
 
 ## Local Git and GitHub
@@ -246,6 +248,7 @@ Publishing needs an explicit release request and version. Maintainers run `npm r
 - [Instructions, project files and instruction records](docs/instructions.md)
 - [Skills and nested references](docs/skills.md)
 - [Local Git and thread pull requests](docs/thread-pull-requests.md)
+- [Project controls for models](docs/app-tools.md)
 - [Usage, pricing, and historical estimates](docs/usage-dashboard.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Work on another computer: design contract](docs/features/remote-lan.md)

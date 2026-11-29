@@ -81,6 +81,8 @@ export interface TerminalController {
   /** Runs `command` in the selected execution path, or in `scope` when given. */
   run: (command: string, additionalWritableRoots?: string[], scope?: string, commandArgv?: string[], permission?: PermissionMode) => Promise<void>;
   stop: () => Promise<void>;
+  /** Stops the process running in `scope`, which may not be the selected one. */
+  stopIn: (scope: string) => Promise<void>;
   /** Whether `scope` has a live process, and which command it is. */
   runningIn: (scope: string) => { running: boolean; command: string };
   /** The last `characters` of `scope`'s buffer, for callers that cannot watch the panel. */
@@ -355,6 +357,13 @@ export function useTerminal(options: {
     }
   }, []);
 
+  /** Stop the command running in one scope, which may not be the visible one. */
+  const stopIn = useCallback(async (scope: string) => {
+    const session = sessionsRef.current.get(scope);
+    if (!session?.processId) return;
+    await rpc("command/exec/terminate", { processId: session.processId });
+  }, []);
+
   const runningIn = useCallback((scope: string) => {
     const session = sessionsRef.current.get(scope);
     return { running: Boolean(session?.running), command: session?.runningCommand ?? "" };
@@ -441,6 +450,7 @@ export function useTerminal(options: {
     appendedLength,
     run,
     stop,
+    stopIn,
     runningIn,
     tail,
     snapshot,

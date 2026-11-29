@@ -78,8 +78,12 @@ export function useProjectChecks(scope: ProjectCheckScope) {
   const selected = selectedKey ? sessionsRef.current.get(selectedKey) : undefined;
   const live = liveByCwdRef.current.get(scope.cwd);
 
-  const start = useCallback(async (): Promise<ProjectCheckResult | null> => {
-    const snapshot = scopeRef.current;
+  /**
+   * Run a check for an explicit scope. The Changes panel passes the visible
+   * thread's scope; a model's start_project_checks passes its own thread's
+   * scope, so a background conversation never borrows the visible one.
+   */
+  const startFor = useCallback(async (snapshot: ProjectCheckScope): Promise<ProjectCheckResult | null> => {
     const key = scopeKey(snapshot);
     const command = sanitizeProjectCheckCommand({ command: snapshot.command })?.command;
     if (!key || !snapshot.projectId || !command || snapshot.canStart?.() === false) return null;
@@ -167,6 +171,14 @@ export function useProjectChecks(scope: ProjectCheckScope) {
     return latest;
   }, [sessionFor]);
 
+  const start = useCallback(() => startFor(scopeRef.current), [startFor]);
+
+  /** The latest retained result for any scope, not just the one on screen. */
+  const latestFor = useCallback((snapshot: ProjectCheckScope) => {
+    const key = scopeKey(snapshot);
+    return key ? sessionsRef.current.get(key)?.latest ?? null : null;
+  }, []);
+
   const stop = useCallback(async (): Promise<void> => {
     const cwd = scopeRef.current.cwd;
     const live = liveByCwdRef.current.get(cwd);
@@ -197,6 +209,8 @@ export function useProjectChecks(scope: ProjectCheckScope) {
     startedAt: live?.run.startedAt ?? null,
     runningCommand: live?.run.command,
     start,
+    startFor,
+    latestFor,
     stop,
   };
 }

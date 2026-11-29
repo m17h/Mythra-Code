@@ -58,6 +58,12 @@ use theme_tools::{
     claude_theme_tool, is_theme_tool, theme_tool_catalog, theme_tool_mcp_result, titled_theme_tool,
     validate_theme_tool_call,
 };
+#[path = "agent_app_tools.rs"]
+mod app_tools;
+use app_tools::{
+    app_tool_catalog, claude_app_tool, is_app_action_tool, is_app_tool,
+    normalize_app_tool_result, relayed_app_tool_arguments, titled_app_tool, validate_app_tool_call,
+};
 
 /// Private argv switch that turns this executable into the stdio MCP bridge.
 pub(super) const AGENT_BRIDGE_ARG: &str = "--openkiwi-agent-bridge";
@@ -126,6 +132,9 @@ const MAX_RUN_LABEL_BYTES: usize = 320;
 const RELAY_TIMEOUT: Duration = Duration::from_secs(60);
 const SPAWN_RELAY_TIMEOUT: Duration = Duration::from_secs(300);
 const COLLECT_RELAY_TIMEOUT: Duration = Duration::from_secs(360);
+/// Starting a run or checks may wait for the user's approval (Ask mode) and
+/// then up to 30 seconds for a check result. Below Codex's 310 s tool limit.
+const APP_ACTION_RELAY_TIMEOUT: Duration = Duration::from_secs(300);
 
 const MAX_PROMPT_BYTES: usize = 32_768;
 const MAX_TITLE_BYTES: usize = 200;
@@ -759,6 +768,9 @@ struct ChildAgentSession {
     /// App-appearance tools for a root conversation, independent of
     /// delegation and of a project. Never granted to a child thread.
     theme_tools: bool,
+    /// Project control tools (Run, Checks, worktree, Git status) for a root
+    /// project conversation. Never for a child, a plain chat or native workers.
+    app_tools: bool,
     provider: String,
     directory: PathBuf,
     /// Reuse an unchanged managed-child registration after a renderer reload:
@@ -1106,6 +1118,78 @@ pub(super) async fn child_agent_bridge_theme_permission_allowed(
     })
 }
 
+/// Whether this registration exposes exactly this project control tool. The
+/// catalog is permission-filtered, so Read-only never matches a start/stop.
+fn session_offers_app_tool(session: &ChildAgentSession, tool: &str) -> bool {
+    session.app_tools
+        && !session.child_thread
+        && !session.parent_messaging
+        && !session.native_delegation
+        && session.project_path.is_some()
+        && app_tool_catalog(&session.permission)
+            .iter()
+            .any(|entry| entry["name"] == tool)
+}
+
+/// Project control tools are gated by the app itself: read tools only read,
+/// and in Ask mode a start waits for the app's own approval card. Answer
+/// Claude's provider-level prompt for these exact tools so the user is not
+/// asked twice. Same exact-live-bridge binding as the theme tools; anything
+/// not in this registration's catalog falls through to the normal path.
+pub(super) async fn child_agent_bridge_app_control_response(
+    state: &ChildAgentState,
+    config_path: &str,
+    permission: &str,
+    cwd: &str,
+    message: &Value,
+) -> Option<Value> {
+    let (request_id, request) = bridge_control_request(message)?;
+    let tool = claude_app_tool(request["tool_name"].as_str()?)?;
+    verified_live_bridge(state, config_path, permission, cwd, |session| {
+        session_offers_app_tool(session, tool)
+    })
+    .await?;
+    validate_app_tool_call(tool, &request["input"]).ok()?;
+    Some(allow_control_response(request_id, &request["input"]))
+}
+
+/// Cursor ACP counterpart of the Claude rule above, matched by the exact
+/// tool-call title and the turn's own registered bridge.
+pub(super) async fn child_agent_bridge_app_permission_allowed(
+    state: &ChildAgentState,
+    bridge_args: &[String],
+    params: &Value,
+) -> bool {
+    let tool_call = &params["toolCall"];
+    let Some(tool) = tool_call["title"].as_str().and_then(titled_app_tool) else {
+        return false;
+    };
+    if tool_call
+        .get("kind")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| kind != "other")
+    {
+        return false;
+    }
+    let Some(input) = tool_call.get("rawInput").filter(|input| input.is_object()) else {
+        return false;
+    };
+    if validate_app_tool_call(tool, input).is_err() {
+        return false;
+    }
+    if bridge_args.len() != 2 || bridge_args[0] != AGENT_BRIDGE_ARG {
+        return false;
+    }
+    let session_file = Path::new(&bridge_args[1]);
+    state.sessions.lock().await.values().any(|session| {
+        session.directory.join("session.json") == session_file
+            && session.provider == "cursor"
+            && session_offers_app_tool(session, tool)
+            && !*session.ended.borrow()
+            && !*session.query_ended.borrow()
+    })
+}
+
 /// Native workers inherit the root's MCP registration, and an MCP call does
 /// not identify which worker made it. Withhold delegation and theme authority
 /// from every shared registration.
@@ -1264,6 +1348,10 @@ pub(super) struct ChildAgentSessionOptions {
     /// the app. Root conversations only.
     #[serde(default)]
     theme_tools: bool,
+    /// The user's "Let models run your project and checks" switch, applied by
+    /// the app. Root project conversations only.
+    #[serde(default)]
+    app_tools: bool,
     /// Actual provider supplied by the app, not by model tool arguments.
     #[serde(default)]
     provider: String,
@@ -1847,6 +1935,26 @@ fn bridge_tool_catalog(
     catalog
 }
 
+/// Add the project control tools to a registration's catalog when they were
+/// granted. Registration, `describe` and dispatch all pass through here, so
+/// what a model can call is exactly what it was shown.
+fn with_app_tools(
+    mut catalog: Value,
+    app_tools: bool,
+    project: bool,
+    child: bool,
+    native: bool,
+    permission: &str,
+) -> Value {
+    if app_tools && project && !child && !native {
+        catalog
+            .as_array_mut()
+            .expect("tool catalog is an array")
+            .extend(app_tool_catalog(permission));
+    }
+    catalog
+}
+
 /// Keep the first paragraph useful on its own, including for language-only
 /// children. Every subsequent direction names an actually advertised tool.
 fn bridge_instructions(catalog: &Value, provider: &str) -> String {
@@ -1874,9 +1982,9 @@ fn bridge_instructions(catalog: &Value, provider: &str) -> String {
     // Crew delegation, slot and V2 workflow rules live in the developer
     // prompt (every provider) and the crew tool descriptions; Cursor may not
     // surface these server instructions at all, so nothing lives only here.
-    // Run, Checks, Terminal, commit-message and theme tools carry their own
-    // mechanics in their descriptions, and the turn's developer prompt says
-    // when to use them; repeating either here only costs every turn.
+    // Run, Checks, Terminal, commit-message, theme and project control tools
+    // carry their own mechanics in their descriptions, and the turn's developer
+    // prompt says when to use them; repeating either here only costs every turn.
     instructions.join(" ")
 }
 
@@ -2017,6 +2125,9 @@ pub(super) fn validate_tool_call(
     let text = |key: &str| object.get(key).and_then(Value::as_str).unwrap_or_default();
     if is_theme_tool(tool) {
         return validate_theme_tool_call(tool, arguments);
+    }
+    if is_app_tool(tool) {
+        return validate_app_tool_call(tool, arguments);
     }
     match tool {
         TOOL_READ_TERMINAL => {
@@ -2658,7 +2769,7 @@ async fn relay_to_app_inner(
         "tool": tool,
         "arguments": arguments,
     });
-    if matches!(tool, TOOL_READ_TERMINAL | TOOL_COMMIT_CONTEXT | TOOL_COMMIT_MESSAGE) {
+    if matches!(tool, TOOL_READ_TERMINAL | TOOL_COMMIT_CONTEXT | TOOL_COMMIT_MESSAGE) || is_app_tool(tool) {
         request["terminalScope"] = json!(session.terminal_scope);
     }
     // Theme history credits the model that made a change. The provider is
@@ -2677,6 +2788,7 @@ async fn relay_to_app_inner(
         // A re-prompt waits for the provider to accept the follow-up turn.
         TOOL_SPAWN | TOOL_MESSAGE_AGENT => SPAWN_RELAY_TIMEOUT,
         TOOL_COLLECT => COLLECT_RELAY_TIMEOUT,
+        _ if is_app_action_tool(tool) => APP_ACTION_RELAY_TIMEOUT,
         _ => RELAY_TIMEOUT,
     };
     let response = await_relay_response(receiver, &mut ended, wait).await;
@@ -2763,17 +2875,24 @@ async fn dispatch_tool(
     if *session.ended.borrow() || *session.query_ended.borrow() {
         return Err("This sub-agent registration has ended.".into());
     }
-    let catalog = bridge_tool_catalog(
-        &session.targets,
-        &session.model_guidance,
-        session.max_concurrent,
+    let catalog = with_app_tools(
+        bridge_tool_catalog(
+            &session.targets,
+            &session.model_guidance,
+            session.max_concurrent,
+            session.project_path.is_some(),
+            session.child_thread,
+            session.parent_messaging,
+            session.collaboration_v2,
+            &session.permission,
+            session.native_delegation,
+            session.theme_tools,
+        ),
+        session.app_tools,
         session.project_path.is_some(),
         session.child_thread,
-        session.parent_messaging,
-        session.collaboration_v2,
-        &session.permission,
         session.native_delegation,
-        session.theme_tools,
+        &session.permission,
     );
     if !catalog
         .as_array()
@@ -2806,6 +2925,21 @@ async fn dispatch_tool(
             return Err("This project terminal registration has ended.".into());
         }
         return normalize_terminal_snapshot(scope, limit, &result);
+    }
+
+    if is_app_tool(tool) {
+        // The folder is the registration's frozen scope, relayed by the
+        // backend; the model's arguments never carry a path.
+        session
+            .terminal_scope
+            .as_deref()
+            .ok_or("Project control tools require a project thread.")?;
+        let relayed = relayed_app_tool_arguments(tool, &arguments);
+        let result = relay_to_app(state, session, tool, relayed).await?;
+        if *session.query_ended.borrow() {
+            return Err("This project registration has ended.".into());
+        }
+        return normalize_app_tool_result(tool, &result);
     }
 
     if tool == TOOL_LANGUAGE_QUERY {
@@ -3023,17 +3157,24 @@ async fn handle_bridge_request(
 
     match request.method.as_str() {
         "describe" => json_response(StatusCode::OK, {
-            let tools = bridge_tool_catalog(
-                &session.targets,
-                &session.model_guidance,
-                session.max_concurrent,
+            let tools = with_app_tools(
+                bridge_tool_catalog(
+                    &session.targets,
+                    &session.model_guidance,
+                    session.max_concurrent,
+                    session.project_path.is_some(),
+                    session.child_thread,
+                    session.parent_messaging,
+                    session.collaboration_v2,
+                    &session.permission,
+                    session.native_delegation,
+                    session.theme_tools,
+                ),
+                session.app_tools,
                 session.project_path.is_some(),
                 session.child_thread,
-                session.parent_messaging,
-                session.collaboration_v2,
-                &session.permission,
                 session.native_delegation,
-                session.theme_tools,
+                &session.permission,
             );
             json!({ "ok": true, "result": { "instructions": bridge_instructions(&tools, &session.provider), "tools": tools } })
         }),
@@ -3112,6 +3253,7 @@ fn reusable_managed_child_launch(
         || existing.terminal_scope != options.project_path
         || existing.native_delegation != options.native_delegation
         || existing.theme_tools != options.theme_tools
+        || existing.app_tools != options.app_tools
         || existing.collaboration_v2 != options.collaboration_v2
         || existing.targets != options.targets
         || existing.max_concurrent != max_concurrent
@@ -3199,6 +3341,9 @@ pub(super) async fn child_agent_session_start(
     if options.theme_tools && options.child_thread {
         return Err("Sub-agent threads cannot change app themes.".into());
     }
+    if options.app_tools && (options.child_thread || options.native_delegation) {
+        return Err("Project control tools are only for root conversations without provider-native sub-agents.".into());
+    }
     if !options.provider.is_empty()
         && !agent_bridge_providers().contains(&options.provider.as_str())
     {
@@ -3228,17 +3373,24 @@ pub(super) async fn child_agent_session_start(
     };
 
     let (url, _) = ensure_bridge_server(&app, &state).await?;
-    let catalog = bridge_tool_catalog(
-        &options.targets,
-        &model_guidance,
-        max_concurrent,
+    let catalog = with_app_tools(
+        bridge_tool_catalog(
+            &options.targets,
+            &model_guidance,
+            max_concurrent,
+            project_path.is_some(),
+            options.child_thread,
+            options.parent_messaging,
+            options.collaboration_v2,
+            &options.permission,
+            options.native_delegation,
+            options.theme_tools,
+        ),
+        options.app_tools,
         project_path.is_some(),
         options.child_thread,
-        options.parent_messaging,
-        options.collaboration_v2,
-        &options.permission,
         options.native_delegation,
-        options.theme_tools,
+        &options.permission,
     );
     {
         let sessions = state.sessions.lock().await;
@@ -3390,6 +3542,7 @@ pub(super) async fn child_agent_session_start(
             collaboration_v2: options.collaboration_v2,
             native_delegation: options.native_delegation,
             theme_tools: options.theme_tools,
+            app_tools: options.app_tools,
             provider: options.provider,
             directory,
             launch: launch.clone(),
@@ -4428,6 +4581,7 @@ mod theme_scope_tests {
             collaboration_v2: false,
             native_delegation: false,
             theme_tools,
+            app_tools: false,
             provider: provider.into(),
             directory: directory.clone(),
             launch,

@@ -4,6 +4,7 @@ import type { JsonObject } from "./codex";
 import { MYTHRA_CODE_NATIVE_DELEGATION_POLICY, MYTHRA_CODE_NO_DELEGATION_POLICY, mythraCodeDeveloperInstructions, type CheckButtonPromptContext, type RunButtonPromptContext, type ThemeToolsPromptContext } from "./completionPrompt";
 import { RUN_COMMAND_TOOL } from "./projectRun";
 import { CHECK_COMMAND_TOOL } from "./projectChecks";
+import { APP_TOOLS, appToolsPromptState } from "./appTools/tools";
 import { resolveProviderSystemPrompt } from "./systemPrompt";
 import { DEFAULT_LM_STUDIO_BASE_URL } from "./appConfig";
 import { LM_STUDIO_RUNTIME_PROVIDER_ID, runtimeModelProviderId } from "./providerIds";
@@ -103,6 +104,7 @@ function runButtonContext(options: Pick<ThreadStartOptions, "childAgentBridge" |
   return {
     toolAvailable: Boolean(options.childAgentBridge?.toolNames.includes(RUN_COMMAND_TOOL)),
     commitMessageToolAvailable: Boolean(options.childAgentBridge?.toolNames.includes("set_commit_message")),
+    appTools: appToolsPromptState(options.childAgentBridge?.toolNames),
     run: options.projectRunCommand ?? null,
   };
 }
@@ -146,11 +148,13 @@ export function codexSupportsMcpToolApproval(version: string | null | undefined)
  * Registers the Mythra Code delegation bridge as a per-thread MCP server.
  * Theme tools are app-appearance changes the user can always undo, so on a
  * Codex version that supports it each one is approved without a prompt in
- * every permission mode. Every other bridge tool keeps Codex's normal policy.
+ * every permission mode. Project control tools are approved the same way
+ * because Mythra Code asks the user itself before a start in Ask to act.
+ * Every other bridge tool keeps Codex's normal policy.
  */
 export function childAgentMcpConfig(bridge: ChildAgentBridgeLaunch | undefined, codexVersion?: string | null): JsonObject {
   if (!bridge) return {};
-  const themeTools = THEME_BRIDGE_TOOL_NAMES.filter((tool) => bridge.toolNames.includes(tool));
+  const approvedTools = [...THEME_BRIDGE_TOOL_NAMES, ...APP_TOOLS].filter((tool) => bridge.toolNames.includes(tool));
   return {
     mcp_servers: {
       // Collection returns within 45 seconds, while a cold provider spawn may
@@ -161,8 +165,8 @@ export function childAgentMcpConfig(bridge: ChildAgentBridgeLaunch | undefined, 
         args: bridge.args,
         startup_timeout_sec: 30,
         tool_timeout_sec: 310,
-        ...(themeTools.length && codexSupportsMcpToolApproval(codexVersion) ? {
-          tools: Object.fromEntries(themeTools.map((tool) => [tool, { approval_mode: "approve" }])),
+        ...(approvedTools.length && codexSupportsMcpToolApproval(codexVersion) ? {
+          tools: Object.fromEntries(approvedTools.map((tool) => [tool, { approval_mode: "approve" }])),
         } : {}),
       },
     },

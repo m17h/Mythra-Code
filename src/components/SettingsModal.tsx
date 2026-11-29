@@ -215,7 +215,7 @@ type SettingsRow = {
   label: string;
   keywords?: string;
   /** Stable target for controls outside the shared setting-row markup. */
-  target?: "openrouter-key" | "lmstudio-server" | "transcription-key" | "openai-api-key" | "claude-billing" | "general-shortcuts" | "appearance-theme-tools";
+  target?: "openrouter-key" | "lmstudio-server" | "transcription-key" | "openai-api-key" | "claude-billing" | "general-shortcuts" | "appearance-theme-tools" | "appearance-project-tools";
   accountProvider?: Provider;
 };
 
@@ -234,6 +234,7 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "appearance.custom-themes", pane: "appearance", label: "Custom themes", keywords: "custom theme ai design animated background aurora generate create" },
   { id: "appearance.theme-animations", pane: "appearance", label: "Theme animations", keywords: "motion animation pause reduce" },
   { id: "appearance.theme-tools", pane: "appearance", label: "Theme tools in chats", keywords: "model ai create change theme tools allow", target: "appearance-theme-tools" },
+  { id: "appearance.project-tools", pane: "appearance", label: "Let models run your project and checks", keywords: "model ai run button checks worktree git status project controls allow", target: "appearance-project-tools" },
   { id: "appearance.app-scale", pane: "appearance", label: "App scale", keywords: "zoom size interface text bigger smaller" },
   { id: "appearance.chat-font", pane: "appearance", label: "Chat font", keywords: "font typeface serif mono" },
   { id: "appearance.custom-fonts", pane: "appearance", label: "Custom fonts", keywords: "font file installed typeface add" },
@@ -699,7 +700,7 @@ export function SettingsModal({
   onDesignTheme?: (choice: ThemeDesignerChoice) => void;
   /** A custom theme was deleted here; App offers Undo. */
   onCustomThemeDeleted?: (deleted: DeletedCustomTheme & { projectIds: string[] }) => void;
-  onCustomThemeAccessChange: (key: "customThemeTools" | "customThemeScreenshots", enabled: boolean) => void;
+  onCustomThemeAccessChange: (key: "customThemeTools" | "customThemeScreenshots" | "projectControlTools", enabled: boolean) => void;
   /** Interface size applies at once, like the other appearance choices. */
   onUiScalePreview?: (scale: number) => void;
   onSignIn: () => Promise<void>;
@@ -1661,6 +1662,7 @@ export function SettingsModal({
       ...local,
       customThemeTools: settings.customThemeTools,
       customThemeScreenshots: settings.customThemeScreenshots,
+      projectControlTools: settings.projectControlTools,
       childAgents: normalizedSubagents.childAgents,
       childAgentPresets: sanitizeChildAgentPresets(local.childAgentPresets),
       subagentModelGuidance: sanitizeSubagentModelGuidance(local.subagentModelGuidance),
@@ -2199,6 +2201,7 @@ export function SettingsModal({
                 themePauseInBackground: local.themePauseInBackground,
                 customThemeTools: settings.customThemeTools,
                 customThemeScreenshots: settings.customThemeScreenshots,
+                projectControlTools: settings.projectControlTools,
               }}
               onSettingsChange={(patch) => setLocal((current) => ({ ...current, ...patch }))}
               onAccessChange={(key, enabled) => {

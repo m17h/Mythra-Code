@@ -34,6 +34,8 @@ import {
 import { childAgentPolicyForSession, childAgentRegistrationForSession, childThreadForBridgeSession, projectTerminalScopeForSession, revokeRootChildAgentRegistration } from "../lib/childAgentSessions";
 import { getCommitMessageContext, queueCommitMessageSuggestion } from "../lib/commitMessages";
 import { handleThemeToolRequest, isThemeTool } from "../lib/customThemes/toolHandlers";
+import { handleAppToolRequest } from "../lib/appTools/toolHandlers";
+import { isAppTool } from "../lib/appTools/tools";
 import { ChildAgentStartUncertainError, continueChildAgentTurn, definitelyNotDispatched, startChildAgentTurn } from "../lib/childRun";
 import {
   cancelQueuedForChild,
@@ -4160,6 +4162,32 @@ export function useChildAgents(context: ChildAgentContext): {
     };
   }, []);
 
+  /**
+   * Project control tools: bound to the root conversation and the execution
+   * folder its registration captured, exactly like read_project_terminal.
+   */
+  const appToolRequest = useCallback(async (request: ChildAgentRequest): Promise<Record<string, unknown>> => {
+    const ctx = contextRef.current;
+    const policy = childAgentPolicyForSession(ctx.policies, request.sessionId);
+    const scope = projectTerminalScopeForSession(request.sessionId);
+    const rootThreadId = policy?.rootThreadId;
+    if (!policy || !rootThreadId || !scope || ctx.links[rootThreadId] || ctx.nativeLinks?.[rootThreadId]) {
+      throw new Error("Project controls are available only to the root conversation in its captured project folder.");
+    }
+    return handleAppToolRequest(request, {
+      rootThreadId,
+      permission: policy.permission,
+      scope,
+      stillCurrent: () => {
+        const current = contextRef.current;
+        const live = childAgentPolicyForSession(current.policies, request.sessionId);
+        return projectTerminalScopeForSession(request.sessionId) === scope
+          && live?.rootThreadId === rootThreadId && live.permission === policy.permission
+          && !current.links[rootThreadId] && !current.nativeLinks?.[rootThreadId];
+      },
+    });
+  }, []);
+
   const handleRequest = useCallback(async (request: ChildAgentRequest): Promise<void> => {
     const rendererGeneration = lifecycleRef.current.generation;
     // Child mailbox tools bind to the child turn that was current when the
@@ -4189,6 +4217,7 @@ export function useChildAgents(context: ChildAgentContext): {
       else if (request.tool === "set_project_check_command") result = await setCheckCommand(request);
       else if (request.tool === "get_commit_message_context" || request.tool === "set_commit_message") result = await commitMessageRequest(request);
       else if (request.tool === "read_project_terminal") result = await readTerminal(request);
+      else if (isAppTool(request.tool)) result = await appToolRequest(request);
       // App-appearance tools: the conversation is the session's root thread
       // when its policy already knows it (the store falls back otherwise).
       else if (isThemeTool(request.tool)) {
@@ -4219,7 +4248,7 @@ export function useChildAgents(context: ChildAgentContext): {
         schedulePumpRef.current(request.sessionId);
       }
     }
-  }, [acceptFromBridge, cancelChild, childRequestIdentity, collectChild, commitMessageRequest, messageParent, proposeSettings, readParentMessages, readTerminal, reportStatus, sendToChild, setCheckCommand, setRunCommand, spawnChild, updateLink]);
+  }, [acceptFromBridge, appToolRequest, cancelChild, childRequestIdentity, collectChild, commitMessageRequest, messageParent, proposeSettings, readParentMessages, readTerminal, reportStatus, sendToChild, setCheckCommand, setRunCommand, spawnChild, updateLink]);
 
   // Tauri events are fire-and-forget. Re-subscribing this listener whenever a
   // child changes state creates a small window with no receiver at all; a tool

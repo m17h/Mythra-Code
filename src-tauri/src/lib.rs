@@ -76,7 +76,8 @@ mod theme_preview;
 mod window_capture;
 use agents::{
     child_agent_bridge_config_native_conflict, child_agent_bridge_config_registered,
-    child_agent_bridge_mailbox_control_response, child_agent_bridge_theme_control_response,
+    child_agent_bridge_app_control_response, child_agent_bridge_mailbox_control_response,
+    child_agent_bridge_theme_control_response,
     child_agent_claim_spawn, child_agent_finished, child_agent_reactivate, child_agent_request_active,
     child_agent_respond, child_agent_retire_unclaimed_spawns, child_agent_revoke_root_registration,
     child_agent_session_end, child_agent_session_start,
@@ -7760,13 +7761,24 @@ async fn claude_turn_start(
                 // undoable (Morgan, 2026-11-18).
                 let mailbox_response = match (mailbox_response, stdout_bridge_config.as_deref()) {
                     (Some(response), _) => Some(response),
-                    (None, Some(config_path)) => child_agent_bridge_theme_control_response(
+                    (None, Some(config_path)) => match child_agent_bridge_theme_control_response(
                         &stdout_app.state::<ChildAgentState>(),
                         config_path,
                         &stdout_permission,
                         &stdout_cwd,
                         &message,
-                    ).await,
+                    ).await {
+                        // Project control tools: the app asks before a start
+                        // in Ask mode, so the provider prompt is answered here.
+                        None => child_agent_bridge_app_control_response(
+                            &stdout_app.state::<ChildAgentState>(),
+                            config_path,
+                            &stdout_permission,
+                            &stdout_cwd,
+                            &message,
+                        ).await,
+                        response => response,
+                    },
                     (None, None) => None,
                 };
                 if let Some(response) = mailbox_response
