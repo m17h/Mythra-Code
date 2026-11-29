@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { SkillDependencyReport, SkillReference } from "../types";
 import { emptySkillDependencyReport, hasBlockedSkillDependencies, SkillDependencyError, validSkillDependencyReport } from "./skillDependencies";
 import { displayedUserMessage } from "./userMessageEcho";
+import { parseSkillEnvelope, SKILL_ENVELOPE_TAG } from "./skillEnvelope";
 
 export { SkillDependencyError } from "./skillDependencies";
 
@@ -152,7 +153,7 @@ export async function skillMentionNames(message: string): Promise<string[]> {
 
 /** Resolve exact enabled @skill mentions from authored text while preserving the full message. */
 export async function resolveSkillPrompt(message: string, folder: string, skills: LocalSkill[], mentionSource?: string): Promise<string> {
-  if (!(mentionSource ?? message).includes("@") && !message.includes("mythra_code_invoked_skills")) return message;
+  if (!(mentionSource ?? message).includes("@") && !message.includes(SKILL_ENVELOPE_TAG)) return message;
   return invoke<string>("local_skills_resolve_prompt", { folder, message, skills: skillBridges(skills), mentionSource });
 }
 
@@ -161,16 +162,12 @@ const INVALID_DEPENDENCY_REPORT = "The skill dependency report was invalid. Skil
 /** Compatibility receipts must fail closed during sending. History display
  * deliberately remains lenient so a damaged old record can still be read. */
 function deliveryEnvelopeReport(text: string): SkillDependencyReport | undefined {
-  if (!text.startsWith("<mythra_code_invoked_skills>\n")) return undefined;
-  const start = text.indexOf("\n{");
-  const end = text.indexOf("\n</mythra_code_invoked_skills>");
-  if (start < 0 || end < start || end - start > 2_000_000) throw new Error(INVALID_DEPENDENCY_REPORT);
-  let payload;
-  try { payload = JSON.parse(text.slice(start + 1, end)); }
-  catch { throw new Error(INVALID_DEPENDENCY_REPORT); }
-  if (!payload || typeof payload !== "object" || !Array.isArray(payload.skills)
-    || (typeof payload.userMessage !== "string" && typeof payload.systemPrompt !== "string")) throw new Error(INVALID_DEPENDENCY_REPORT);
-  if (!Object.hasOwn(payload, "dependencyReport") && !Object.hasOwn(payload, "skillDependencies")) return undefined;
+  const envelope = parseSkillEnvelope(text);
+  if (envelope === undefined) return undefined;
+  if (envelope === null) throw new Error(INVALID_DEPENDENCY_REPORT);
+  // Current envelopes never carry the report; the bridge returns it beside them.
+  const payload = envelope.legacy;
+  if (!payload || (!Object.hasOwn(payload, "dependencyReport") && !Object.hasOwn(payload, "skillDependencies"))) return undefined;
   const report = validSkillDependencyReport(payload.dependencyReport ?? payload.skillDependencies);
   if (!report) throw new Error(INVALID_DEPENDENCY_REPORT);
   return report;
@@ -179,7 +176,7 @@ function deliveryEnvelopeReport(text: string): SkillDependencyReport | undefined
 /** Resolve both authored channels with one selected-library validation and one turn budget. */
 export async function resolveSkillPrompts(message: string, systemPrompt: string, folder: string, skills: LocalSkill[], mentionSource?: string): Promise<ResolvedSkillPrompts> {
   if (!(mentionSource ?? message).includes("@") && !systemPrompt.includes("@")
-    && !message.includes("mythra_code_invoked_skills") && !systemPrompt.includes("mythra_code_invoked_skills")) {
+    && !message.includes(SKILL_ENVELOPE_TAG) && !systemPrompt.includes(SKILL_ENVELOPE_TAG)) {
     return { prompt: message, systemPrompt };
   }
   const resolved = await invoke<ResolvedSkillPrompts>("local_skills_resolve_prompts", {

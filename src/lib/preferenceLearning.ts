@@ -113,8 +113,13 @@ export function mergeLearnedPreferences(markdown: string, preferences: LearnedPr
   return result;
 }
 
-/** Append only after authored skill resolution. Do not pass this block to skill scanning. */
-export function appendLearnedPreferencesToPrompt(prompt: string, scopes: PreferenceLearningScopeState[]): string {
+/**
+ * Append only after authored skill resolution. Do not pass this block to skill
+ * scanning. `historyKeepsSnapshots` (Codex, Cursor) adds an explicit empty
+ * layer so disabled, cleared and omitted scopes revoke earlier copies; the
+ * outer provider snapshot already says the latest snapshot wins.
+ */
+export function appendLearnedPreferencesToPrompt(prompt: string, scopes: PreferenceLearningScopeState[], historyKeepsSnapshots = true): string {
   let remaining = LIMITS.promptChars;
   // Reserve space for later, more specific scopes before app-wide preferences.
   const blocks = [...scopes].reverse().flatMap((scope) => {
@@ -127,9 +132,9 @@ export function appendLearnedPreferencesToPrompt(prompt: string, scopes: Prefere
     remaining -= content.length;
     return [`<learned-preferences>\n${label}:\n${content}\n</learned-preferences>`];
   }).reverse();
-  // Cursor resumes these system snapshots as historical user messages. Always
-  // publish the current generated layer, including an explicit empty snapshot,
-  // so disabled, cleared and omitted scopes revoke their earlier learned blocks.
-  const guidance = "Current learned-preference layer for this turn; replaces all earlier automatically maintained learned-preference blocks, including scopes omitted below. This replaces only the generated learned layer; authored instructions and ordinary conversation remain independent. Subordinate to current explicit user instructions and authored system/project instructions; project preferences take precedence over conflicting application preferences.";
-  return `${prompt}${prompt ? "\n\n" : ""}${guidance}\n${blocks.length ? blocks.join("\n\n") : "No learned instructions are active."}`;
+  if (!blocks.length && !historyKeepsSnapshots) return prompt;
+  const guidance = blocks.length
+    ? `Learned preferences rank below explicit user and authored instructions; project preferences override application ones.\n${blocks.join("\n\n")}`
+    : "Learned preferences: none.";
+  return `${prompt}${prompt ? "\n\n" : ""}${guidance}`;
 }

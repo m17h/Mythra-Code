@@ -50,17 +50,15 @@ export function sanitizeProjectCheckOverrides(projects: Project[]): Project[] {
   });
 }
 
-/** Guidance shared by Codex, Claude, and Cursor project turns. */
+/**
+ * Guidance shared by Codex, Claude, and Cursor project turns: when to save the
+ * command, and the saved one. How to choose it lives in the tool description.
+ */
 export function checkButtonInstructions(check: ProjectCheckCommand | null | undefined): string {
   const current = check
-    ? `The saved check command is \`${check.command}\`.`
-    : "No check command is saved yet.";
-  return [
-    "Mythra Code has a Checks button for this project. It runs one saved shell command from the project folder or the thread's worktree when the user clicks it.",
-    current,
-    `When you identify, create, or change the project's appropriate tests or validation command, call the mythra_agents tool ${CHECK_COMMAND_TOOL} to save the exact project-relative command. Prefer the full relevant project check (for example an existing verify script) over a narrow test. Inspect project scripts and instructions first; do not invent a command or install dependencies merely to configure the button.`,
-    "Saving the command does not execute it. Pass an empty command only when the saved command is no longer valid and no replacement is known. You may still run checks yourself while working and should report what you actually ran.",
-  ].join(" ");
+    ? `It runs \`${check.command}\`.`
+    : "No command is saved yet.";
+  return `This project has a Checks button. ${current} When you identify, create or change the project's tests or verification command, save it with ${CHECK_COMMAND_TOOL}.`;
 }
 
 /** Bounds what is kept in React state and later sent to an agent. */

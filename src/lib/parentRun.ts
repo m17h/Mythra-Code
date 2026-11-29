@@ -585,10 +585,13 @@ export function parentExecutionDifference(captured: ParentExecution, live: Paren
 const NOTICE_TAG = "mythra_coordination_notice";
 const NOTICE_INTRO = "Automatic Mythra Code notice, not a message from the user.";
 const NOTICE_HEADING = "Sub-agent work you assigned needs your attention:";
-const NOTICE_REQUEST = "Use agent_status with the childId to read a child's status and messages. For a question listed here, reply with send_agent_message using replyTo. If you are satisfied with the exact result, explicitly accepting it also closes the question. Read results with collect_agent, review them, and continue the user's original request. If other sub-agents are still working and nothing else needs you now, you may end your turn. Mythra Code can continue this conversation when they need you while this run stays open. Give your final response only after the delegated work is reviewed. If you need an answer from the user, ask them and end your turn.";
+// The rest of the workflow (review before finishing, ending a turn while
+// children work, asking the user) is in the tracked turn's developer prompt.
+const NOTICE_REQUEST = "Check these children with agent_status, answer listed questions with send_agent_message using replyTo, review results with collect_agent, then continue the user's original request.";
 // Earlier notices used the same v1 envelope. Keep recognizing only their exact
 // generated request lines when provider history no longer carries provenance.
 const LEGACY_NOTICE_REQUESTS: readonly string[] = [
+  "Use agent_status with the childId to read a child's status and messages. For a question listed here, reply with send_agent_message using replyTo. If you are satisfied with the exact result, explicitly accepting it also closes the question. Read results with collect_agent, review them, and continue the user's original request. If other sub-agents are still working and nothing else needs you now, you may end your turn. Mythra Code can continue this conversation when they need you while this run stays open. Give your final response only after the delegated work is reviewed. If you need an answer from the user, ask them and end your turn.",
   "Read a child's questions and status with agent_status and its childId, answer each question with send_agent_message using replyTo, and read results with collect_agent. Review them and continue the user's original request. If other sub-agents are still working and nothing else needs you now, you may end your turn: Mythra Code can continue this conversation when they need you, while this run stays open. Give your final response only after the delegated work is reviewed. If you still need an answer from the user, do not guess or decide for them: state what you need and end your turn.",
   "Use collect_agent and agent_status to read results, review them, and continue the user's original request. Give your final response only after the delegated work is reviewed. If you still need an answer from the user, do not guess or decide for them: state what you need and end your turn.",
   "Use collect_agent and agent_status to read results, review them, and continue the user's original request. Give your final response only after the delegated work is reviewed.",
@@ -617,11 +620,9 @@ function noticeTitle(title: string): string {
     .slice(0, MAX_NOTICE_TITLE).join("").trim() || "Sub-agent";
 }
 
-const FOLLOW_UP_NOTES: Partial<Record<ParentObligationState, string>> = {
-  working: "Mythra Code is currently following this child. It can continue automatically when the followed work is ready for review or a new question arrives, provided the run stays open and its continuation checks pass.",
-  unknown: "Mythra Code is currently following this child. Its status must be confirmed before automatic continuation, and the run must stay open and pass its continuation checks.",
-};
-const FOLLOW_UP_REVIEW_NOTE = "Review this result now. If you end your turn first, Mythra Code can continue to review it while this run stays open and its continuation checks pass.";
+// A followed child needs no per-call note: the tracked turn's developer prompt
+// explains automaticFollowUp true. False can appear on any turn, so it keeps
+// its warning against promising an automatic return.
 const NO_FOLLOW_UP_NOTE = "Mythra Code is not following this child, so nothing continues this conversation for it automatically. Never promise that it will. Keep collecting or reviewing it yourself, or tell the user it is still unreviewed.";
 /** List status omits the per-child note, so one line covers the whole page. */
 export const NO_FOLLOW_UP_LIST_NOTE = "A child with automaticFollowUp false is not being followed: nothing continues this conversation for it automatically, so never promise that it will.";
@@ -633,8 +634,8 @@ export const NO_FOLLOW_UP_LIST_NOTE = "A child with automaticFollowUp false is n
  */
 export function parentFollowUpReport(state: ParentObligationState, followed: boolean, focused = true): { automaticFollowUp?: boolean; followUpNote?: string } {
   if (state === "none" || state === "resolved") return {};
-  if (!focused) return { automaticFollowUp: followed };
-  return { automaticFollowUp: followed, followUpNote: followed ? FOLLOW_UP_NOTES[state] ?? FOLLOW_UP_REVIEW_NOTE : NO_FOLLOW_UP_NOTE };
+  if (!focused || followed) return { automaticFollowUp: followed };
+  return { automaticFollowUp: false, followUpNote: NO_FOLLOW_UP_NOTE };
 }
 
 /**

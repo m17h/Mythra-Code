@@ -74,6 +74,83 @@ pub struct CursorState {
     /// (for example a turn's own check) merely by starting.
     auth_check_lock: Mutex<()>,
     auth_probes: StdMutex<CursorAuthProbes>,
+    /// What each Cursor session last received of the app instruction stack.
+    /// In memory only: after an app restart every resumed session resends
+    /// once, which is always safe.
+    instruction_snapshots: CursorInstructionLedger,
+}
+
+type CursorInstructionLedger = Arc<StdMutex<HashMap<String, CursorInstructionSnapshot>>>;
+
+/// Cursor has no system channel, so the instruction stack rides in a user
+/// message and stays in session history. It is resent only when it changes,
+/// when this app has no record of the session, and every
+/// `CURSOR_INSTRUCTION_REFRESH_TURNS` turns so it survives summarization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CursorInstructionSnapshot {
+    hash: u64,
+    turns_without: u32,
+}
+
+const CURSOR_INSTRUCTION_REFRESH_TURNS: u32 = 10;
+const CURSOR_INSTRUCTION_LEDGER_LIMIT: usize = 4096;
+
+fn cursor_instruction_hash(instructions: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    instructions.trim().hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Whether this turn must carry the instruction snapshot. A change always
+/// resends, so a non-empty stack that becomes empty sends the explicit
+/// "none" snapshot once. A session this app has no record of (restart, or a
+/// session started elsewhere) resends unless it is brand new and empty.
+fn cursor_instruction_snapshot_due(
+    previous: Option<CursorInstructionSnapshot>,
+    hash: u64,
+    empty: bool,
+    fresh_session: bool,
+) -> bool {
+    match previous {
+        None => !(fresh_session && empty),
+        Some(previous) => {
+            previous.hash != hash
+                || (!empty && previous.turns_without + 1 >= CURSOR_INSTRUCTION_REFRESH_TURNS)
+        }
+    }
+}
+
+fn cursor_instruction_snapshot_after(
+    previous: Option<CursorInstructionSnapshot>,
+    hash: u64,
+    sent: bool,
+) -> CursorInstructionSnapshot {
+    CursorInstructionSnapshot {
+        hash,
+        turns_without: if sent {
+            0
+        } else {
+            previous.map_or(1, |previous| previous.turns_without.saturating_add(1))
+        },
+    }
+}
+
+/// Records the snapshot decision once the primary prompt completed, so a
+/// prompt Cursor refused never counts as delivered.
+fn commit_cursor_instruction_snapshot(process: &CursorProcess) {
+    let pending = process
+        .instruction_commit
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    if let Some((ledger, session_id, snapshot)) = pending {
+        let mut ledger = ledger.lock().unwrap_or_else(PoisonError::into_inner);
+        if ledger.len() >= CURSOR_INSTRUCTION_LEDGER_LIMIT && !ledger.contains_key(&session_id) {
+            ledger.clear();
+        }
+        ledger.insert(session_id, snapshot);
+    }
 }
 
 /// Callers that waited behind a probe share its result instead of queueing
@@ -129,6 +206,8 @@ struct CursorProcess {
     /// This turn's registered bridge launch arguments, used only to recognise
     /// its own theme-tool permission requests (see the request handler).
     theme_bridge: Mutex<Option<(AppHandle, Vec<String>)>>,
+    /// Instruction-snapshot record to commit when the primary prompt succeeds.
+    instruction_commit: StdMutex<Option<(CursorInstructionLedger, String, CursorInstructionSnapshot)>>,
     emit: CursorEmit,
 }
 
@@ -691,6 +770,9 @@ fn spawn_cursor_prompt(
                 receipt,
             )
             .await;
+        if kind == CursorPromptKind::Primary && result.is_ok() {
+            commit_cursor_instruction_snapshot(&process);
+        }
         if let Some(outcomes) = process
             .run
             .settle(Some(CursorPromptOutcome { kind, result }))
@@ -1538,6 +1620,7 @@ fn attach_cursor_process(
         local_owner: Mutex::new(None),
         remote_permission: event_context.as_ref().map(|(_,_,permission,_)|permission.clone()),
         theme_bridge: Mutex::new(None),
+        instruction_commit: StdMutex::new(None),
         emit,
     });
     let stderr_task = stderr.map(|stderr| {
@@ -1882,16 +1965,16 @@ async fn cursor_prompt_blocks_for(
     attachments: &[CursorAttachment],
     wsl: bool,
 ) -> Result<Vec<Value>, String> {
-    // New turns carry the current snapshot, including an explicit clear.
-    // Steering adds user input while keeping the running turn's policy frozen.
+    // A new turn carries the snapshot only when `cursor_instruction_snapshot_due`
+    // says so (an explicit clear included). Steering never carries it.
     let text = if let Some(system_prompt) = system_prompt {
         let effective = if system_prompt.trim().is_empty() {
-            "Current effective app system prompt: none. There is no additional app system prompt or system-selected skill for this turn."
+            "No app instructions are active."
         } else {
             system_prompt.trim()
         };
         format!(
-            "<openkiwi_instructions>\nMythra Code current app system-prompt configuration for this turn. This latest snapshot supersedes earlier app system-prompt snapshots, resolved system-skill envelopes, and unresolved @skill selections from earlier app system prompts. Do not treat removed system-selected skills as current requirements. User-message skills and ordinary conversation instructions remain valid independently. Native permissions, delegation policy, and other non-app-system instructions remain in force.\n\n{}\n</openkiwi_instructions>\n\n{}",
+            "<openkiwi_instructions>\nMythra Code app instructions. The latest openkiwi_instructions block replaces all earlier ones, including any skills, project files or learned preferences they carried, and stays in force on later turns until replaced. User-message instructions, native permissions and delegation policy are unaffected.\n\n{}\n</openkiwi_instructions>\n\n{}",
             effective,
             prompt
         )
@@ -1917,19 +2000,6 @@ async fn cursor_prompt_blocks_for(
         }
     }
     Ok(blocks)
-}
-
-async fn cursor_prompt_blocks(
-    options: &CursorTurnOptions,
-    wsl: bool,
-) -> Result<Vec<Value>, String> {
-    cursor_prompt_blocks_for(
-        &options.prompt,
-        Some(&options.system_prompt),
-        &options.attachments,
-        wsl,
-    )
-    .await
 }
 
 #[tauri::command]
@@ -2091,7 +2161,34 @@ pub async fn cursor_turn_start(
         } else if options.effort.trim().is_empty() || options.effort == "default" {
             "providerDefault"
         } else { "unsupported" };
-        let blocks = cursor_prompt_blocks(&options, process.wsl).await?;
+        let instruction_hash = cursor_instruction_hash(&options.system_prompt);
+        let previous_snapshot = state
+            .instruction_snapshots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&session_id)
+            .copied();
+        let send_instructions = cursor_instruction_snapshot_due(
+            previous_snapshot,
+            instruction_hash,
+            options.system_prompt.trim().is_empty(),
+            options.resume_session_id.is_none(),
+        );
+        *process
+            .instruction_commit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some((
+            state.instruction_snapshots.clone(),
+            session_id.clone(),
+            cursor_instruction_snapshot_after(previous_snapshot, instruction_hash, send_instructions),
+        ));
+        let blocks = cursor_prompt_blocks_for(
+            &options.prompt,
+            send_instructions.then_some(options.system_prompt.as_str()),
+            &options.attachments,
+            process.wsl,
+        )
+        .await?;
         start.assert_current()?;
         if let Some(identity) = state.identities.lock().await.get_mut(&options.thread_id) {
             if identity.turn_id == turn_id { identity.effort_status = effort_status.into(); }

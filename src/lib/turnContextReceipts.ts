@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Provider } from "../types";
 import { loadStored, storeValue, subscribeRemoteStateAdoption } from "./storage";
+import { parseSkillEnvelope, SKILL_ENVELOPE_TAG } from "./skillEnvelope";
 
 /**
  * Instruction context for the latest provider-confirmed turn: exact assembled
@@ -152,28 +153,14 @@ export function beginTurnContextReceipt(threadId: string, generation: number | n
 /** Extract only resolved skill/reference content, never the authored message or
  * attachment suffix. System-channel content remains in the exact system text. */
 function skillContext(prompt: string): { text: string; names: string[] } {
-  const open = "<mythra_code_invoked_skills>\n";
-  if (!prompt.startsWith(open)) return { text: "", names: [] };
-  const start = prompt.indexOf("\n{");
-  const end = prompt.indexOf("\n</mythra_code_invoked_skills>");
-  if (start < 0 || end < start || end - start > 2_000_000) return { text: "", names: [] };
-  try {
-    const payload = JSON.parse(prompt.slice(start + 1, end));
-    if (!payload || !Array.isArray(payload.skills)) return { text: "", names: [] };
-    const candidates: unknown[] = payload.skills;
-    const skills = candidates.filter((skill): skill is { kind: string; name: string; sourcePath: string; instructions: string; aliases?: string[] } =>
-      Boolean(skill && typeof skill === "object" && "kind" in skill && (skill.kind === "skill" || skill.kind === "document")
-        && "name" in skill && typeof skill.name === "string" && "sourcePath" in skill && typeof skill.sourcePath === "string"
-        && "instructions" in skill && typeof skill.instructions === "string"))
-      .map((skill: { kind: string; name: string; sourcePath: string; instructions: string; aliases?: unknown }) => ({
-        kind: skill.kind, name: skill.name, sourcePath: skill.sourcePath, instructions: skill.instructions,
-        ...(Array.isArray(skill.aliases) ? { aliases: skill.aliases.filter((alias): alias is string => typeof alias === "string") } : {}),
-      }));
-    return {
-      text: skills.length ? `${open}${prompt.slice(open.length, start)}\n${JSON.stringify({ skills }, null, 2)}\n</mythra_code_invoked_skills>` : "",
-      names: skills.filter((skill: { kind: string }) => skill.kind === "skill").map((skill: { name: string }) => skill.name),
-    };
-  } catch { return { text: "", names: [] }; }
+  const envelope = parseSkillEnvelope(prompt);
+  if (!envelope?.skills.length) return { text: "", names: [] };
+  const { skills } = envelope;
+  return {
+    text: envelope.withoutOriginal
+      ?? `<${SKILL_ENVELOPE_TAG}>\n${envelope.preamble}\n${JSON.stringify({ skills }, null, 2)}\n</${SKILL_ENVELOPE_TAG}>`,
+    names: skills.filter((skill) => skill.kind === "skill").map((skill) => skill.name),
+  };
 }
 
 /** Stage texts in the order they were built; each layer is what its stage added. */

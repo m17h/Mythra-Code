@@ -7,7 +7,7 @@ import type { LMStudioModel } from "../lib/lmStudio";
 import type { ResolvedSkillPrompts } from "../lib/skills";
 import { SkillDependencyError } from "../lib/skillDependencies";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
-import { appendProjectInstructionContext } from "../lib/projectInstructionContext";
+import { appendProjectInstructionContext, providerKeepsInstructionSnapshots } from "../lib/projectInstructionContext";
 import { safeErrorText } from "../lib/errors";
 import { localScheduleTimeZone, nextScheduledRunAt } from "../lib/schedules";
 import { planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "../lib/threadCapabilities";
@@ -275,7 +275,7 @@ export function useScheduler(deps: SchedulerDeps): void {
         ? await current.resolveSkillPrompts(scheduled.prompt, run.systemPrompt)
         : { prompt: await current.resolveSkillPrompt(scheduled.prompt), systemPrompt: run.systemPrompt };
       assertCurrent();
-      const systemPrompt = await appendCurrentLearnedPreferences(resolved.systemPrompt, scheduled.projectId);
+      const systemPrompt = await appendCurrentLearnedPreferences(resolved.systemPrompt, scheduled.projectId, providerKeepsInstructionSnapshots(run.provider));
       assertCurrent();
       await current.ensureSkillRoots();
       assertCurrent();
@@ -291,6 +291,7 @@ export function useScheduler(deps: SchedulerDeps): void {
           assertCurrent();
           if (reuseThread && scheduled.lastThreadId) assertIdle(scheduled.lastThreadId, true);
         },
+        providerKeepsInstructionSnapshots(run.provider),
       );
       assertCurrent();
       const providerPrompt = resolved.prompt;
@@ -314,6 +315,7 @@ export function useScheduler(deps: SchedulerDeps): void {
         if (priorExecutionPath !== executionPath) {
           projectSystemPrompt = await appendProjectInstructionContext(
             systemPrompt, scheduled.projectId === null ? null : executionPath, run, assertCurrent,
+            providerKeepsInstructionSnapshots(run.provider),
           );
           assertCurrent();
         }

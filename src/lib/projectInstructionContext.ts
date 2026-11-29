@@ -1,5 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Provider } from "../types";
 import type { InstructionFileDescriptor } from "./instructionFiles";
+
+/**
+ * Whether a provider keeps earlier instruction snapshots in conversation
+ * history. Codex (developer-instruction overrides) and Cursor (user-message
+ * snapshots) do, so their layers carry an explicit empty placeholder that
+ * revokes an earlier copy. Claude gets the whole stack fresh each turn via
+ * --append-system-prompt, so empty layers add nothing there.
+ */
+export function providerKeepsInstructionSnapshots(provider: Provider): boolean {
+  return provider !== "claude";
+}
 
 export interface ProjectInstructionSelection {
   projectInstructionsEnabled: boolean;
@@ -13,9 +25,10 @@ export async function appendProjectInstructionContext(
   projectPath: string | null | undefined,
   selection: ProjectInstructionSelection,
   assertCurrent?: () => void,
+  historyKeepsSnapshots = true,
 ): Promise<string> {
-  // A thread can move from a project into ordinary Chats. An explicit empty
-  // snapshot also clears its prior app-selected file guidance on resume.
+  // A thread can move from a project into ordinary Chats. On providers whose
+  // history keeps earlier snapshots, an explicit empty layer revokes them.
   const agentsEnabled = Boolean(projectPath) && selection.projectInstructionsEnabled === true;
   const claudeEnabled = Boolean(projectPath) && selection.projectClaudeInstructionsEnabled === true;
 
@@ -57,11 +70,10 @@ export async function appendProjectInstructionContext(
     }
     if (file.content.trim()) sections.push(`Project ${file.name} (${JSON.stringify(file.path)}):\n${file.content}`);
   }
-  const guidance = [
-    "Current app-selected project guidance for this turn; replaces all prior app-selected project-file snapshots, including omitted files. Authored instructions remain independent. Skill selection was resolved separately.",
-    // Cursor carries these envelopes as historical user messages on resume.
-    // Explicit clears must therefore replace deleted/empty/disabled files too.
-    ...(sections.length ? sections : ["No project-file guidance is selected."]),
-  ].join("\n\n");
+  // The provider snapshot wrapper (Cursor) or developer-instruction preamble
+  // (Codex) already says the latest snapshot replaces earlier ones, so this
+  // layer needs no supersede header of its own; only an explicit "none".
+  if (!sections.length && !historyKeepsSnapshots) return prompt;
+  const guidance = sections.length ? sections.join("\n\n") : "Project instruction files: none.";
   return prompt ? `${prompt}\n\n${guidance}` : guidance;
 }

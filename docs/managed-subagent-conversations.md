@@ -39,8 +39,8 @@ removed, and follow the Settings window's Save and Cancel behavior.
 This applies to Mythra-managed crews in both V1 and V2, regardless of the
 parent's provider. A parent receives only notes matching its approved crew,
 once per provider/model even when several workers use that model. Notes appear
-beside the crew in the `spawn_mythra_agent` description, with no extra lookup
-call. Without a matching note, the parent uses its own judgment.
+in the `spawn_mythra_agent` description (its `target` parameter lists the crew),
+with no extra lookup call. Without a matching note, the parent uses its own judgment.
 
 Notes match the crew's exact provider and model ID; different aliases are not
 automatically treated as the same model. Provider-default crew entries match
@@ -306,8 +306,8 @@ that leaves those reported fields identical cannot be detected at this point. Th
 provider's own spawn-time checks, including Claude's billing confirmation, still
 apply to the continuation.
 
-The notice also tells the parent that if it still needs an answer from the user,
-it should state what it needs and end its turn. Mythra Code checks progress on
+The followed turn's developer instructions also tell the parent that if it still
+needs an answer from the user, it should state what it needs and end its turn. Mythra Code checks progress on
 the delegated work. The parent's text can ask the user a question without
 changing the run's state.
 
