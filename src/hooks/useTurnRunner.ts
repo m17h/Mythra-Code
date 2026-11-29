@@ -79,7 +79,7 @@ import { unsupportedImageReason } from "../lib/attachments";
 import type { ResolvedSkillPrompts } from "../lib/skills";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
 import { beginTurnContextReceipt, createTurnContextReceipt, turnContextRecordingGeneration, type TurnContextReceipt } from "../lib/turnContextReceipts";
-import { appendProjectInstructionContext } from "../lib/projectInstructionContext";
+import { appendProjectInstructionContext, providerKeepsInstructionSnapshots } from "../lib/projectInstructionContext";
 import { invoke } from "@tauri-apps/api/core";
 import { PendingTurnStarts, type PendingTurnStart } from "../lib/pendingTurnStarts";
 import type { PendingFirstPrompt } from "../lib/pendingFirstPrompt";
@@ -1390,7 +1390,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       // settings/child baselines. Read the captured target's current documents
       // once for this new turn; steering keeps its running policy frozen.
       assertCanStart();
-      resolvedSystemPrompt = await appendCurrentLearnedPreferences(resolvedSystemPrompt, activeProject?.id ?? null);
+      resolvedSystemPrompt = await appendCurrentLearnedPreferences(resolvedSystemPrompt, activeProject?.id ?? null, providerKeepsInstructionSnapshots(effectiveSettings.provider));
       const instructionsWithMemory = resolvedSystemPrompt;
       assertCanStart();
       let executionPath = activeWorkspace.path;
@@ -1406,6 +1406,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       assertCanStart();
       resolvedSystemPrompt = await appendProjectInstructionContext(
         resolvedSystemPrompt, activeProject ? executionPath : null, effectiveSettings, assertCanStart,
+        providerKeepsInstructionSnapshots(effectiveSettings.provider),
       );
       assertCanStart();
       contextReceipt = receiptGeneration !== null && receiptGeneration === turnContextRecordingGeneration() ? createTurnContextReceipt({

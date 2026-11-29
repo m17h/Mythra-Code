@@ -2143,15 +2143,14 @@ export function useChildAgents(context: ChildAgentContext): {
         : "The user stopped this run while the child was starting; the child was stopped.";
     }
 
+    // provider/model stay: the timeline labels this receipt with them. The
+    // chosen target, reasoning and a restated description add nothing.
     return {
       childId: childThreadId,
-      target: target.id,
       provider: target.provider,
       model: link.model,
-      reasoningEffort,
       status: cutoffNote ? isChildActive(taskStatusOf(childThreadId)) ? "unknown" : childLifecycle(taskStatusOf(childThreadId)) : startUncertain ? "unknown" : lifecycle,
       ...(startUncertain ? { note: "The provider did not confirm startup. The owned child may still be working and remains visible with its slot reserved. Collect it or Stop it; do not spawn a duplicate based on this uncertainty." } : {}),
-      ...(!startUncertain ? { note: "The child runs in this thread's workspace under the same permission policy. Use collect_agent to read its result." } : {}),
       ...(cutoffNote ? { note: cutoffNote } : {}),
       ...parentFollowUpFor(linksIncludingPending(contextRef.current.links)[childThreadId] ?? link),
     };
@@ -2213,16 +2212,17 @@ export function useChildAgents(context: ChildAgentContext): {
     const releaseFailure = [...releaseFailuresRef.current].find(([key]) => key.startsWith(`${childId}\u0000`))?.[1];
     const outcomes = link.acceptedAt ? { messages: [], remaining: 0, ids: [] as string[], trimmed: false, total: 0, nextOffset: undefined }
       : unresolvedGuidanceOutcomes(childId, focused ? MAX_QUEUED_FOR_CHILD : MAX_MESSAGES_PER_CHILD_RESPONSE, focused ? guidanceOffset : 0);
+    // provider, model and title label the timeline receipt; phase
+    // awaiting_review already says sign-off is due. The slot (target) helps
+    // tell children apart only in an unfocused list.
     return {
       childId,
-      target: link.targetId,
+      ...(!focused ? { target: link.targetId } : {}),
       provider: link.provider,
       model: link.model,
-      reasoningEffort: link.reasoningEffort,
       title: link.title,
       status,
       phase,
-      ...(phase === "awaiting_review" ? { awaitsSignoff: true } : {}),
       ...(link.followUps ? { followUps: link.followUps } : {}),
       ...(link.acceptedAt ? { acceptedBy: link.acceptedBy ?? "parent", ...(link.acceptNote ? { acceptNote: link.acceptNote } : {}) } : {}),
       ...(summary.queuedForChild ? { undeliveredMessagesToChild: summary.queuedForChild } : {}),
@@ -2249,8 +2249,8 @@ export function useChildAgents(context: ChildAgentContext): {
       ...(status === "failed" && !link.acceptedAt ? {
         retryable: true,
         recovery: link.signoff === "required"
-          ? "Inspect the error. Continue this same child with send_agent_message, or spawn a replacement with a corrected self-contained prompt or another approved destination. Collect it before finishing."
-          : "Inspect the error, then spawn a replacement with a corrected self-contained prompt or another approved destination. Collect it before finishing.",
+          ? "Continue this child with send_agent_message, or spawn a replacement with a corrected prompt or another approved destination."
+          : "Spawn a replacement with a corrected prompt or another approved destination.",
       } : {}),
     };
   }, [canAnswerChildQuestions, childPhaseForModel, followUpPending, parentFollowUpFor]);
@@ -2342,7 +2342,8 @@ export function useChildAgents(context: ChildAgentContext): {
       ...(rest.length ? { omittedChildren: rest.length, omittedByPhase, nextCursor: `p1:${offset + page.length}`,
         omittedNote: "More children follow. Pass nextCursor to agent_status for the next page, or childId to inspect one." } : {}),
       ...(offset ? { pageOffset: offset, pageNote: "Paging is by current attention order; children can move between pages as their state changes." } : {}),
-      ...(delivered ? { messagesNote: `Use send_agent_message with replyTo when a child needs your answer. For failed or cancelled work, collect its result and reply only if the child should do more work.${replyPendingShown ? ` ${REPLY_PENDING_NOTE}` : ""}` } : {}),
+      // How to answer is in the developer prompt; only replyPending needs a note.
+      ...(delivered && replyPendingShown ? { replyPendingNote: REPLY_PENDING_NOTE } : {}),
     };
   }, [canAnswerChildQuestions, childHoldsSlot, childPhaseForModel, describeChild, incompatibleHeldSlotFor, linksIncludingPending]);
 
@@ -2491,7 +2492,7 @@ export function useChildAgents(context: ChildAgentContext): {
             ...(siblings.length ? { siblingsNeedingResponse: siblings } : {}),
             note: pending
               ? "Your follow-up for this child is not running yet (it is starting or waiting for a free concurrency slot). Its previous result is unchanged. Collect again later; do not resend the message."
-              : "Still working. Call collect_agent again to keep waiting. Check automaticFollowUp and followUpNote before relying on an automatic continuation.",
+              : "Still working. Call collect_agent again to keep waiting.",
           };
         }
         if (!waiting) {
@@ -2620,10 +2621,7 @@ export function useChildAgents(context: ChildAgentContext): {
         ? "The latest attempt ended without producing a turn of its own; earlier output is not its result. Inspect the error, then continue or accept knowingly."
         : "The latest attempt ended without producing a turn of its own; earlier output is not its result. Inspect the error and spawn a replacement if more work is needed." }
         : !text ? { note: "No final text was returned. Inspect the sub-agent task for tool activity or errors." } : {}),
-      truncated,
-      ...(phase === "awaiting_review" ? {
-        nextStep: "This turn is finished and awaiting your review. Accept it with accept_agent when satisfied, or continue the same child with send_agent_message.",
-      } : {}),
+      ...(truncated ? { truncated: true } : {}),
     };
   }, [canAnswerChildQuestions, childObservationGuard, childPhaseForModel, describeChild, followUpPending, linksIncludingPending, parentFollowUpFor,
     recoverCurrentChild, siblingQuestionPlans, siblingQuestionsForModel, updateLink]);

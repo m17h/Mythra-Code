@@ -448,7 +448,8 @@ function childReport(receipt: Receipt | undefined): string | undefined {
   if (status === "completed") {
     // `phase: accepted` also covers work that never needed sign-off.
     if (receipt.acceptedBy) return "Sub-agent finished · accepted";
-    return receipt.awaitsSignoff === true ? "Sub-agent finished · awaiting sign-off" : "Sub-agent finished";
+    // Current results say this with phase alone; older receipts carry awaitsSignoff.
+    return receipt.phase === "awaiting_review" || receipt.awaitsSignoff === true ? "Sub-agent finished · awaiting sign-off" : "Sub-agent finished";
   }
   return undefined;
 }

@@ -117,9 +117,12 @@ fn theme_id() -> Value {
     json!({ "type": "string" })
 }
 
-/// Eight short tool definitions, about 3.6 KB of JSON (roughly 950 tokens):
-/// every turn of every conversation pays for these, so the details live in
+/// Eight short tool definitions, about 3.7 KB of JSON (roughly 950 tokens,
+/// mostly the preview scene and control enums): every turn of a conversation
+/// with theme tools pays for these, so the details live in
 /// `get_theme_design_kit`'s result and shapes are checked here and in the app.
+/// The tool descriptions are the only per-turn theme guidance besides one
+/// developer-prompt line; the bridge's MCP instructions do not repeat them.
 pub(super) fn theme_tool_catalog() -> Vec<Value> {
     let empty = json!({ "type": "object", "properties": {}, "additionalProperties": false });
     let object = json!({ "type": "object" });
@@ -128,17 +131,17 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
     vec![
         json!({
             "name": TOOL_THEME_KIT,
-            "description": "How to design a Mythra Code theme: tokens and base values, contrast rules, effects and limits, fonts, customCss rules, design advice. Read once before your first theme change.",
+            "description": "Read once before your first theme change: tokens, contrast rules, effects, fonts, customCss rules, preview scenes.",
             "inputSchema": empty,
         }),
         json!({
             "name": TOOL_THEME_LIST,
-            "description": "List custom and built-in themes, the active one, and this conversation's theme. Only the user can delete themes.",
+            "description": "List custom and built-in themes, the active one and this conversation's.",
             "inputSchema": empty,
         }),
         json!({
             "name": TOOL_THEME_GET,
-            "description": "Read a custom theme's spec, revision and optional history. Omit themeId for this conversation's theme.",
+            "description": "Read a custom theme's spec, revision and optional history (default: this conversation's theme).",
             "inputSchema": {
                 "type": "object",
                 "properties": { "themeId": theme_id(), "includeHistory": flag },
@@ -147,7 +150,7 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
         }),
         json!({
             "name": TOOL_THEME_CREATE,
-            "description": "Create a NEW app theme and apply it. Needs name, base, tokens.bg/text/accent. To change an existing theme, use update_custom_theme. The result's layout shows what your CSS hit.",
+            "description": "Create and apply a NEW theme (name, base, tokens.bg/text/accent). To change an existing one use update_custom_theme. The result's layout shows what your CSS hit.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -164,7 +167,7 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
                     "customCss": { "type": "string" },
                     "summary": { "type": "string" },
                     "apply": flag,
-                    "asNewTheme": { "type": "boolean", "description": "Only if the user asked for another, separate theme." },
+                    "asNewTheme": { "type": "boolean", "description": "Only when the user wants a separate theme." },
                 },
                 "required": ["name", "base", "tokens"],
                 "additionalProperties": false,
@@ -172,7 +175,7 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
         }),
         json!({
             "name": TOOL_THEME_UPDATE,
-            "description": "Patch a theme: a new undoable revision of the SAME theme, applied; read layout in the result. Omit themeId for this chat's theme. tokens, effects, typography, surfaces, motion merge per key (null removes).",
+            "description": "Save and apply an undoable revision of a theme (default: this conversation's). tokens, effects, typography, surfaces, motion merge per key; null removes. Check the result's layout.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -188,7 +191,7 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
         }),
         json!({
             "name": TOOL_THEME_UNDO,
-            "description": "Revert a theme by steps (default 1) or toRevision (also redo). Saves a new revision; nothing is lost.",
+            "description": "Revert by steps (default 1) or toRevision, which can also redo. Saves a new revision.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -203,7 +206,7 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
         }),
         json!({
             "name": TOOL_THEME_APPLY,
-            "description": "Switch the active look to a custom theme (themeId) or a built-in one (builtInTheme). The user can undo.",
+            "description": "Make a custom (themeId) or built-in (builtInTheme) theme the active look.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -215,7 +218,7 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
         }),
         json!({
             "name": TOOL_THEME_CAPTURE,
-            "description": "Draw a theme revision in a hidden copy of the app with sample data. Pick a scene with view (scene list in get_theme_design_kit) and optionally a control at rest or in hover, focus, or press. Returns layout and a picture when supported. The user can stay on their current screen.",
+            "description": "Render a theme revision in a hidden sample-data copy of the app: any view, optionally one control's hover, focus or press. Returns layout and, when supported, a picture. Never ask the user to navigate.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -230,9 +233,6 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
         }),
     ]
 }
-
-/// One bridge-instruction line, present only when the theme tools are.
-pub(super) const THEME_BRIDGE_INSTRUCTIONS: &str = "Use the theme tools when the user asks to create, change, restyle, animate or undo how Mythra Code looks. Read get_theme_design_kit first. Adjust an existing theme with update_custom_theme instead of creating a duplicate. After each change read the result's layout and its source; call capture_app_screenshot to see the theme in a hidden sample-data preview of any listed scene (new thread, new chat, Tools tabs, Settings, palette, control hover/focus/press) without asking the user to navigate; it is not limited to their screen. Only the user can delete themes.";
 
 /// A valid PNG content block from a capture result's `image`, or None.
 fn png_image_block(image: &Value) -> Option<Value> {
@@ -282,7 +282,7 @@ pub(super) fn theme_tool_mcp_result(tool: &str, payload: &Value, is_error: bool)
     let text = Value::Object(text);
     let mut content = vec![json!({
         "type": "text",
-        "text": serde_json::to_string_pretty(&text).unwrap_or_else(|_| text.to_string()),
+        "text": text.to_string(),
     })];
     content.extend(block);
     Some(json!({ "content": content, "isError": false }))
@@ -554,10 +554,10 @@ mod tests {
             let description = tool["description"].as_str().unwrap();
             assert!(description.len() < 220, "{} description is {} bytes", tool["name"], description.len());
         }
-        // The whole always-on surface stays small: under 3.3 KB of JSON
-        // (roughly 850 tokens), inside the 1k-token budget.
+        // The whole surface stays small: under 3.7 KB of JSON (roughly 950
+        // tokens, most of it the preview enums), inside the 1k-token budget.
         let bytes = serde_json::to_string(&catalog).unwrap().len();
-        assert!(bytes <= 3_300, "theme catalog is {bytes} bytes");
+        assert!(bytes <= 3_700, "theme catalog is {bytes} bytes");
     }
 
     #[test]

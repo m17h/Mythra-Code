@@ -1,7 +1,7 @@
 import type { AppSettings, CustomAgentProfile, PermissionMode, ProjectCheckCommand, ProjectRunCommand, ScheduleRunSettings } from "../types";
 import type { ChildAgentBridgeLaunch } from "./agentBridge";
 import type { JsonObject } from "./codex";
-import { MYTHRA_CODE_NATIVE_DELEGATION_POLICY, mythraCodeDeveloperInstructions, type CheckButtonPromptContext, type RunButtonPromptContext, type ThemeToolsPromptContext } from "./completionPrompt";
+import { MYTHRA_CODE_NATIVE_DELEGATION_POLICY, MYTHRA_CODE_NO_DELEGATION_POLICY, mythraCodeDeveloperInstructions, type CheckButtonPromptContext, type RunButtonPromptContext, type ThemeToolsPromptContext } from "./completionPrompt";
 import { RUN_COMMAND_TOOL } from "./projectRun";
 import { CHECK_COMMAND_TOOL } from "./projectChecks";
 import { resolveProviderSystemPrompt } from "./systemPrompt";
@@ -202,7 +202,10 @@ export function threadRuntimeConfig(run: ScheduleRunSettings, options: Partial<P
     project_doc_fallback_filenames: [],
     // Older runtimes use this mode hint. Current V2 ignores it, but replacing
     // the app baseline also avoids retaining its native-disabled custom text.
-    multi_agent_mode: nativeDelegation ? "explicitRequestOnly" : { custom: MYTHRA_CODE_NATIVE_DELEGATION_POLICY },
+    // A thread without spawn_mythra_agent (children, plain chats) still pins
+    // the custom mode, with a one-line policy instead of the spawn guidance.
+    multi_agent_mode: nativeDelegation ? "explicitRequestOnly"
+      : { custom: mythraDelegation ? MYTHRA_CODE_NATIVE_DELEGATION_POLICY : MYTHRA_CODE_NO_DELEGATION_POLICY },
     developer_instructions: mythraCodeDeveloperInstructions(mythraDelegation, mythraSettings, runButtonContext(options), checkButtonContext(options), nativeDelegation, collaborationV2, false, themeToolsContext(options)),
     model_reasoning_effort: run.ultra ? "ultra" : run.reasoningEffort,
     ...(run.autoCompactTokens !== undefined ? {

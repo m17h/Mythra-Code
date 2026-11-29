@@ -853,13 +853,13 @@ export function summarizeChildMailbox(mailbox: ChildMailbox | undefined): ChildM
   return summary;
 }
 
-/** Model-facing view: no internal fields beyond what the reader can act on. */
+/** Model-facing view: no internal fields beyond what the reader can act on
+ * (ids already give order, so no per-message timestamp). */
 export function mailMessageForModel(message: ChildMailMessage): Record<string, unknown> {
   return {
     id: message.id,
     kind: message.kind,
     text: message.text,
-    sentAt: new Date(finiteTimestamp(message.createdAt)).toISOString(),
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
     ...(message.textTruncated ? { textTruncated: true } : {}),
   };

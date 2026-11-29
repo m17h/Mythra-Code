@@ -65,20 +65,14 @@ export function runCommandTitle(run: ProjectRunCommand | undefined, maxLength = 
 }
 
 /**
- * What a model is told about the Run button. Written once here so the Codex
- * developer instructions and the Claude/Cursor system prompt say the same
- * thing, including the current command, which the prompt is the only way to
- * learn (the bridge has no read tool on purpose: fewer round trips).
+ * What a model is told about the Run button every turn: when to use it, and
+ * the current recipe, which the prompt is the only way to learn (the bridge
+ * has no read tool on purpose: fewer round trips). Setup semantics, recipe
+ * replacement and run: true reuse live once, in the tool's description.
  */
 export function runButtonInstructions(run: ProjectRunCommand | null | undefined): string {
   const current = run
-    ? `It is currently set to run \`${run.command}\`${run.setupCommand ? ` after setup \`${run.setupCommand}\` before each launch` : ""}${run.label ? ` (labelled “${run.label}”)` : ""}.`
-    : "Nothing is set yet, so the button is greyed out.";
-  return [
-    "Mythra Code shows a Run button in the top bar of this project. Clicking it runs one saved shell command from the project folder in the app's Terminal panel, typically to build, start a dev server, or run the app.",
-    current,
-    `When the user asks you to set, change, or clear what the Run button does, call the mythra_agents tool ${RUN_COMMAND_TOOL} with the exact shell command (an empty command clears the button), an optional short label, and an optional setupCommand. Saving alone does not run anything. Setup runs before every launch in the same shell and launch proceeds only after setup succeeds; make it idempotent and project-relative so fresh isolated worktrees can run. A nonempty command replaces the whole recipe, so include setupCommand when it is needed; omitting it clears the old setup.`,
-    `When the user asks you to run, start, launch, or serve the project (for example so they can test it), start it with ${RUN_COMMAND_TOOL} and run: true instead of your own shell, so it runs in the app's Terminal panel where the user can watch it and stop it. Reuse the saved recipe when one exists and fits (pass an empty command with run: true); otherwise pass the command and setupCommand you would use, which also saves them so the button works next time. One-off checks such as tests, linters, or builds you need to read still belong in your own shell.`,
-    "The tool returns the first seconds of output; report a quick failure to the user, otherwise tell them it is running and how to stop it. If setup changes directory, restore the project root before launch, for example with pushd app && npm install && popd.",
-  ].join(" ");
+    ? `It runs \`${run.command}\`${run.setupCommand ? ` after setup \`${run.setupCommand}\`` : ""}${run.label ? ` (labelled “${run.label}”)` : ""}.`
+    : "Nothing is saved yet, so it is greyed out.";
+  return `This project has a top-bar Run button. ${current} When the user asks to run, start, launch or serve the project, or to change what the button does, use ${RUN_COMMAND_TOOL} (run: true starts it in the app's Terminal panel) instead of your own shell.`;
 }

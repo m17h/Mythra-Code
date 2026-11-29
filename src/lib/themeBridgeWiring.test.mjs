@@ -137,6 +137,6 @@ test("theme guidance follows the registered tools; the designer brief stands alo
   assert.ok(designerOff.includes("Let models create and change themes"));
   assert.ok(!designerOff.includes(MYTHRA_CODE_THEME_INSTRUCTIONS));
   // Budgets: the always-on line stays short; the designer brief stays compact.
-  assert.ok(MYTHRA_CODE_THEME_INSTRUCTIONS.length < 520, `${MYTHRA_CODE_THEME_INSTRUCTIONS.length}`);
+  assert.ok(MYTHRA_CODE_THEME_INSTRUCTIONS.length < 200, `${MYTHRA_CODE_THEME_INSTRUCTIONS.length}`);
   assert.ok(THEME_DESIGNER_INSTRUCTIONS.length < 1_600, `${THEME_DESIGNER_INSTRUCTIONS.length}`);
 });

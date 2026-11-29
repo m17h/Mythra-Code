@@ -3,6 +3,7 @@ import { skillMentionRanges } from "./skillMentions";
 import { isSkillDependencyPath, sanitizeMessageSkillDependencies, validSkillDependencyReport } from "./skillDependencies";
 import { sanitizeSkillUsage } from "./skillUsage";
 import { isParentNoticeText, PARENT_NOTICE_PROVENANCE } from "./parentRun";
+import { parseSkillEnvelope } from "./skillEnvelope";
 
 const ATTACHED_CONTEXT_MARKER = "\n\nAttached context:\n";
 
@@ -41,36 +42,41 @@ function restoreNoticeProvenance(message: ChatMessage): ChatMessage {
     ? { ...message, provenance: PARENT_NOTICE_PROVENANCE } : message;
 }
 
+type SkillSourceCandidate = { name: string; sourcePath: string };
+
+function skillReferencesIn(display: string, candidates: unknown[], allowedPaths?: Set<string | undefined>): NonNullable<ChatMessage["skillReferences"]> {
+  const sources = candidates.slice(0, 64)
+    .filter((entry: unknown): entry is SkillSourceCandidate => Boolean(entry && typeof entry === "object"
+      && (!("kind" in entry) || entry.kind === "skill")
+      && "name" in entry && typeof entry.name === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(entry.name)
+      && "sourcePath" in entry && isSkillDependencyPath(entry.sourcePath)
+      && (!allowedPaths || allowedPaths.has(entry.sourcePath))));
+  return skillMentionRanges(display, sources).map(({ start, end, skill }) => ({ start, end, name: skill.name, path: skill.sourcePath }));
+}
+
 function unwrappedUserMessage(text: string): DisplayedUserMessage {
-  if (!text.startsWith("<mythra_code_invoked_skills>\n")) return { text };
-  const start = text.indexOf("\n{");
-  const end = text.indexOf("\n</mythra_code_invoked_skills>");
-  if (start < 0 || end < start || end - start > 2_000_000) return { text };
-  try {
-    const payload = JSON.parse(text.slice(start + 1, end));
-    if (payload && typeof payload === "object" && Array.isArray(payload.skills) && typeof payload.userMessage === "string") {
-      const suffix = text.slice(end + "\n</mythra_code_invoked_skills>".length);
-      const display = payload.userMessage + withoutGeneratedAttachedContext(suffix);
-      const skillDependencies = validSkillDependencyReport(payload.dependencyReport ?? payload.skillDependencies);
-      const hasDependencyMetadata = Object.hasOwn(payload, "dependencyReport") || Object.hasOwn(payload, "skillDependencies");
-      const userRootPaths = skillDependencies ? new Set(skillDependencies.roots.filter((root) => root.channel === "user")
-        .map((root) => skillDependencies.nodes.find((node) => node.id === root.nodeId)?.path)) : undefined;
-      const hasExplicitReferences = Object.hasOwn(payload, "skillReferences");
-      const candidates: unknown[] = hasExplicitReferences ? (Array.isArray(payload.skillReferences) ? payload.skillReferences : [])
-        : hasDependencyMetadata && !skillDependencies ? [] : payload.skills;
-      const sources: Array<{ name: string; sourcePath: string }> = candidates.slice(0, 64)
-        .filter((entry: unknown): entry is { name: string; sourcePath: string } => Boolean(entry && typeof entry === "object"
-          && (!("kind" in entry) || entry.kind === "skill")
-          && "name" in entry && typeof entry.name === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(entry.name)
-          && "sourcePath" in entry && isSkillDependencyPath(entry.sourcePath)
-          && (hasExplicitReferences || !userRootPaths || userRootPaths.has(entry.sourcePath))));
-      const skillReferences = skillMentionRanges(display, sources).map(({ start, end, skill }) => ({ start, end, name: skill.name, path: skill.sourcePath }));
-      return { text: display, skillReferences,
-        ...(isSkillDependencyPath(payload.skillsFolder) ? { skillsFolder: payload.skillsFolder } : {}),
-        ...(skillDependencies ? { skillDependencies } : {}) };
-    }
-  } catch { /* Unrecognized text is ordinary user input. */ }
-  return { text };
+  const envelope = parseSkillEnvelope(text);
+  if (!envelope || envelope.userMessage === undefined) return { text };
+  const display = envelope.userMessage + withoutGeneratedAttachedContext(envelope.suffix);
+  const payload = envelope.legacy;
+  if (!payload) {
+    // Current envelopes carry only what the model reads. Exact references, the
+    // folder and the dependency report are message metadata; the delivered
+    // skill entries still recover highlights when provider history is all there is.
+    return { text: display, skillReferences: skillReferencesIn(display, envelope.skills.flatMap((entry) => entry.kind !== "skill" ? []
+      : [entry.name, ...(entry.aliases ?? [])].map((name) => ({ kind: entry.kind, name, sourcePath: entry.sourcePath })))) };
+  }
+  // Older provider histories embedded the app's metadata in the JSON payload.
+  const skillDependencies = validSkillDependencyReport(payload.dependencyReport ?? payload.skillDependencies);
+  const hasDependencyMetadata = Object.hasOwn(payload, "dependencyReport") || Object.hasOwn(payload, "skillDependencies");
+  const userRootPaths = skillDependencies ? new Set(skillDependencies.roots.filter((root) => root.channel === "user")
+    .map((root) => skillDependencies.nodes.find((node) => node.id === root.nodeId)?.path)) : undefined;
+  const hasExplicitReferences = Object.hasOwn(payload, "skillReferences");
+  const candidates: unknown[] = hasExplicitReferences ? (Array.isArray(payload.skillReferences) ? payload.skillReferences : [])
+    : hasDependencyMetadata && !skillDependencies ? [] : payload.skills as unknown[];
+  return { text: display, skillReferences: skillReferencesIn(display, candidates, hasExplicitReferences ? undefined : userRootPaths),
+    ...(isSkillDependencyPath(payload.skillsFolder) ? { skillsFolder: payload.skillsFolder } : {}),
+    ...(skillDependencies ? { skillDependencies } : {}) };
 }
 
 export function displayedUserPrompt(text: string): string {

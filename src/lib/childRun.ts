@@ -16,7 +16,7 @@ import type { ReasoningEffort } from "../components/ModelPowerControl";
 import type { ChildAgentTarget, ScheduleRunSettings, SkillDependencyReport, SkillReference, Thread, Turn } from "../types";
 import type { ResolvedSkillPrompts } from "./skills";
 import { appendCurrentLearnedPreferences } from "./currentLearnedPreferences";
-import { appendProjectInstructionContext } from "./projectInstructionContext";
+import { appendProjectInstructionContext, providerKeepsInstructionSnapshots } from "./projectInstructionContext";
 import { startChildAgentSession, type ChildAgentBridgeLaunch, type ProjectBridgeContext } from "./agentBridge";
 import { ensureChildAgentBridge, registerChildProjectLaunch, releaseChildAgentSession } from "./childAgentSessions";
 import { useTaskStore } from "./taskStore";
@@ -92,8 +92,9 @@ export interface ChildRunContext {
 }
 
 /**
- * Appended to V2 Mythra Code children's system prompts. The MCP server
- * instructions say the same, but not every runtime surfaces those.
+ * Appended to V2 Mythra Code children's system prompts. This is the
+ * authoritative copy: not every runtime surfaces MCP server instructions, so
+ * those and the message_parent description keep only a short form.
  */
 export const CHILD_PARENT_MESSAGING_INSTRUCTIONS = [
   "You are a sub-agent started by a parent agent through Mythra Code. The parent does not see this conversation.",
@@ -104,9 +105,17 @@ export const CHILD_PARENT_MESSAGING_INSTRUCTIONS = [
   "You cannot start sub-agents of your own.",
 ].join(" ");
 
+/**
+ * Appended instead for a child without parent messaging (V1, one-shot): its
+ * final message is the parent's only result and nobody reads its turn live.
+ */
+export const CHILD_ONE_SHOT_INSTRUCTIONS =
+  "You are a sub-agent started by another agent through Mythra Code. Your final message is returned to that agent, not shown to the user; make it a complete, self-contained report.";
+
+/** Exactly one child framing: the V2 mailbox rules when message_parent is available, otherwise the one-shot line. */
 function withChildMessaging(systemPrompt: string, enabled: boolean): string {
-  if (!enabled) return systemPrompt;
-  return systemPrompt.trim() ? `${systemPrompt}\n\n${CHILD_PARENT_MESSAGING_INSTRUCTIONS}` : CHILD_PARENT_MESSAGING_INSTRUCTIONS;
+  const framing = enabled ? CHILD_PARENT_MESSAGING_INSTRUCTIONS : CHILD_ONE_SHOT_INSTRUCTIONS;
+  return systemPrompt.trim() ? `${systemPrompt}\n\n${framing}` : framing;
 }
 
 /** Capability record matching what useTurnRunner computes for a child turn. */
@@ -235,10 +244,11 @@ export async function startChildAgentTurn(
   // Resolution is asynchronous disk work, not permission to start after Stop
   // or root deletion. Check before creating any transcript/provider thread.
   assertCanStart();
-  const learnedSystemPrompt = await appendCurrentLearnedPreferences(resolved.systemPrompt, context.projectId ?? null);
+  const learnedSystemPrompt = await appendCurrentLearnedPreferences(resolved.systemPrompt, context.projectId ?? null, providerKeepsInstructionSnapshots(target.provider));
   assertCanStart();
   const projectSystemPrompt = await appendProjectInstructionContext(
     learnedSystemPrompt, context.projectId ? context.executionPath : null, context, assertCanStart,
+    providerKeepsInstructionSnapshots(target.provider),
   );
   assertCanStart();
   const run = { ...childSettings, systemPrompt: projectSystemPrompt };
@@ -594,10 +604,11 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     ? await context.resolveSkillPrompts(prompt, run.systemPrompt, "")
     : { prompt, systemPrompt: run.systemPrompt };
   assertCanStart();
-  const learned = await appendCurrentLearnedPreferences(resolved.systemPrompt, context.projectId);
+  const learned = await appendCurrentLearnedPreferences(resolved.systemPrompt, context.projectId, providerKeepsInstructionSnapshots(provider));
   assertCanStart();
   const projectSystemPrompt = await appendProjectInstructionContext(
     learned, context.projectId ? context.executionPath : null, run, assertCanStart,
+    providerKeepsInstructionSnapshots(provider),
   );
   assertCanStart();
   const bridge = await ensureChildAgentBridge({

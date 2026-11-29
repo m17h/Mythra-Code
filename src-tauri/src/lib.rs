@@ -134,7 +134,6 @@ use skills::{
     local_skills_analyze_prompts, local_skills_create, local_skills_delete, local_skills_import,
     local_skills_mention_names, local_skills_read, local_skills_resolve_prompt,
     local_skills_resolve_prompts, local_skills_scan, local_skills_sync, local_skills_update,
-    normalize_skill_name,
 };
 use startup_guard::{startup_failed, startup_ready, StartupGuardState};
 
@@ -1762,16 +1761,6 @@ struct ClaudeAttachment {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ClaudeAgentInput {
-    name: String,
-    description: String,
-    instructions: String,
-    model: Option<String>,
-    enabled: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct ClaudeTurnOptions {
     #[serde(default)]
     remote_delivery: Option<remote::work::RemoteDelivery>,
@@ -1790,8 +1779,9 @@ struct ClaudeTurnOptions {
     system_prompt: String,
     resume: bool,
     attachments: Vec<ClaudeAttachment>,
-    subagent_max: usize,
-    custom_agents: Vec<ClaudeAgentInput>,
+    // The renderer also sends `subagentMax` and `customAgents`. They are not
+    // read: Mythra crew profiles are not native Claude agents, and `--agents`
+    // definitions would be dead while Agent/Task are disallowed.
     #[serde(default)]
     native_subagents: bool,
     #[serde(default)]
@@ -6696,35 +6686,6 @@ fn claude_effort(value: &str) -> &str {
     }
 }
 
-fn claude_agent_definitions(
-    agents: &[ClaudeAgentInput],
-    maximum: usize,
-    native_subagents: bool,
-) -> Value {
-    // The saved profiles are the Mythra crew, not native Claude definitions.
-    // Keep the provider's registered agents and their model defaults intact.
-    if native_subagents {
-        return json!({});
-    }
-    let definitions = agents
-        .iter()
-        .filter(|agent| agent.enabled)
-        .take(maximum.clamp(1, 24))
-        .map(|agent| {
-            let mut definition = json!({
-                "description": agent.description,
-                "prompt": agent.instructions,
-            });
-            if let Some(model) = agent.model.as_deref().filter(|model| !model.is_empty()) {
-                definition["model"] = json!(model);
-            }
-            (normalize_skill_name(&agent.name), definition)
-        })
-        .filter(|(name, _)| !name.is_empty())
-        .collect::<serde_json::Map<_, _>>();
-    Value::Object(definitions)
-}
-
 async fn emit_claude_event(app: &AppHandle, thread_id: &str, turn_id: &str, message: Value) {
     let _ = app.emit(
         "claude-event",
@@ -7326,17 +7287,6 @@ async fn claude_turn_start(
         &options.system_prompt,
         snapshot_supported,
     ));
-    let agent_definitions = claude_agent_definitions(
-        &options.custom_agents,
-        options.subagent_max,
-        options.native_subagents,
-    );
-    if agent_definitions
-        .as_object()
-        .is_some_and(|agents| !agents.is_empty())
-    {
-        command.arg("--agents").arg(agent_definitions.to_string());
-    }
     if options.resume {
         command.arg(format!("--resume={}", options.thread_id));
     } else {

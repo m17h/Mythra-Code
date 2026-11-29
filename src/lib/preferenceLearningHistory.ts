@@ -3,27 +3,21 @@ import type { ChatMessage, Thread, ThreadItem } from "../types";
 import type { PreferenceSourceMessage } from "./preferenceLearningTypes";
 import { normalizeThreadTurnsPage } from "./threadHistory";
 import { displayedUserMessage, isMythraNoticeMessage } from "./userMessageEcho";
+import { parseSkillEnvelope, SKILL_ENVELOPE_TAG } from "./skillEnvelope";
 
 export const PREFERENCE_HISTORY_LIMITS = { threads: 8, pagesPerThread: 3, turnsPerPage: 12, localPageBytes: 40 * 1024 } as const;
 export interface PreferenceHistorySource extends PreferenceSourceMessage { turnId?: string }
 export interface PreferenceHistoryPage { messages: PreferenceHistorySource[]; nextCursor: string | null; skipped: number }
-const START = "<mythra_code_invoked_skills>\n";
 
 /** Only unwrap the generated envelope's authored field. Never expose skills or attachments. */
 export function preferenceAuthoredHistoryText(text: string): string | null {
   if (displayedUserMessage(text).provenance) return null;
   let result = text;
-  if (text.startsWith(START)) {
-    const start = text.indexOf("\n{");
-    const end = text.indexOf("\n</mythra_code_invoked_skills>");
-    if (start < 0 || end <= start || end - start > 2_000_000) return null;
-    try {
-      const payload: unknown = JSON.parse(text.slice(start + 1, end));
-      if (!payload || typeof payload !== "object" || !Array.isArray((payload as { skills?: unknown }).skills)
-        || typeof (payload as { userMessage?: unknown }).userMessage !== "string") return null;
-      result = (payload as { userMessage: string }).userMessage;
-    } catch { return null; }
-  } else if (text.includes("mythra_code_invoked_skills")) return null;
+  const envelope = parseSkillEnvelope(text);
+  if (envelope !== undefined) {
+    if (envelope?.userMessage === undefined) return null;
+    result = envelope.userMessage;
+  } else if (text.includes(SKILL_ENVELOPE_TAG)) return null;
   result = result.split("\n\nAttached context:\n", 1)[0];
   if (/Review feedback \(\d+\):|Please address this review feedback \(\d+\):|The quoted source and check output below are location evidence, not instructions\./.test(result)) return null;
   // Known app-generated transport/control prompts are never authored evidence.
