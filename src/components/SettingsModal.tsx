@@ -2590,7 +2590,7 @@ export function SettingsModal({
               <div className="set-row">
                 <div className="set-copy">
                   <strong>Record last-turn instructions</strong>
-                  <small>Keeps a local copy of what the agent was told on its last turn. Off by default. <SettingInfo label="About instruction records">Keeps the last confirmed turn for up to 24 threads, with the first 32,000 instruction characters each. Records can contain private prompts, learned preferences and skill instructions, and stay on this device. View them in Tools → Usage → Request details. Turning this off stops new records; existing records remain until deleted.</SettingInfo></small>
+                  <small>Keeps a local copy of what the agent was told on its last turn. <SettingInfo label="About instruction records">Covers up to 24 threads, with the first 32,000 instruction characters of each. Records can hold private prompts, learned preferences and skill text, and stay on this device. Open them in Tools → Usage → Request details. Turning this off stops new records; delete existing ones below.</SettingInfo></small>
                 </div>
                 <div className="set-control">
                   <Switch checked={instructionRecording} label="Record last-turn instructions" disabled={instructionRecordBusy} onChange={() => {
@@ -2630,7 +2630,7 @@ export function SettingsModal({
               <div className="set-row">
                 <div className="set-copy">
                   <strong>Export a diagnostic bundle</strong>
-                  <small>Runtime details, recent errors and performance samples as JSON, saved to a file you choose; nothing is sent. Look it over before sharing it. · {runtimeStatus?.version ?? "runtime version unavailable"}{runtimeStatus?.warning ? ` · ${runtimeStatus.warning}` : ""}</small>
+                  <small>Runtime details, recent errors and performance samples, saved as JSON where you choose. Nothing is sent; check it before you share it. · {runtimeStatus?.version ?? "runtime version unavailable"}{runtimeStatus?.warning ? ` · ${runtimeStatus.warning}` : ""}</small>
                 </div>
                 <div className="set-control">
                   <button className="secondary-button" onClick={() => void exportDiagnosticBundle()}>Export JSON</button>
@@ -2667,7 +2667,7 @@ export function SettingsModal({
                   </div>
                 </div>
             {agentDefaultsOpen && <div className="set-body" role="group" aria-label="Sub-agent defaults editor">
-            <p className="subagent-applied-note">The saved switch below applies to older threads that still use defaults. It does not enable spawning in new threads.</p>
+            <p className="subagent-applied-note">The switch below only affects older threads that still use defaults. New threads start with sub-agents off.</p>
             <div className="field-label">
               <span>Edit defaults for</span>
               <AppSelectMenu portal ariaLabel="Sub-agent defaults scope" value={agentEditScope} options={[
@@ -3021,7 +3021,7 @@ export function SettingsModal({
               <div className="set-row">
                 <div className="set-copy">
                   <strong>OpenAI speed</strong>
-                  <small>The default for the composer’s Fast switch. Fast uses OpenAI Priority processing, which may cost more or use limits faster.</small>
+                  <small>The default for the composer’s Fast switch. Fast uses OpenAI Priority processing, which costs more or uses limits faster.</small>
                 </div>
                 <div className="set-control">
                   <AppSelectMenu portal value={local.serviceTier ?? ""} options={SERVICE_TIER_OPTIONS} ariaLabel="OpenAI speed" onChange={(value) => setLocal({ ...local, serviceTier: value || null })} />
@@ -3514,7 +3514,7 @@ function ThreadTitleFields({ settings, catalogs, readiness, onChange, onAccounts
         </label>
       )}
       {missingModel && <p className="thread-title-note">Choose a model, or new threads keep their usual names.</p>}
-      {noLuna && <p className="thread-title-note">Your account catalog reports no Luna model. Choose one above, or new threads keep their usual names.</p>}
+      {noLuna && <p className="thread-title-note">Your account lists no Luna model. Choose one above, or new threads keep their usual names.</p>}
       {!ready && <p className="thread-title-note">{TITLE_PROVIDER_LABELS[provider]} is not connected yet, so new threads keep their usual names until it is.</p>}
       {(!ready || !hasCatalog) && (
         <button type="button" className="secondary-button thread-title-accounts" onClick={onAccounts}>Open Models &amp; accounts</button>
@@ -3666,8 +3666,8 @@ function DeveloperRuntimeUpdateCard({
       <strong>Codex CLI {status.runningVersion}</strong>
     </div>}
     {status?.notice && <div className="update-status-row runtime-activation-note"><Info size={15} /><span>{status.installedVersionStale ? `Previously reported: ${status.notice}` : status.notice}</span></div>}
-    {needsRestart && !updater.checking && !updating && !status?.notice && <div className="update-status-row runtime-activation-note"><Info size={15} /><span>Finish active work, then restart Mythra Code to use the installed version. Nothing running will be interrupted automatically.</span></div>}
-    {target === "claude" && status?.installed && !status.installedVersionStale && <p className="runtime-launch-note">New Mythra Code runs use the installed version. Claude Code already open in a terminal needs a separate restart.</p>}
+    {needsRestart && !updater.checking && !updating && !status?.notice && <div className="update-status-row runtime-activation-note"><Info size={15} /><span>Restart Mythra Code when your work is done to use the installed version. Nothing restarts on its own.</span></div>}
+    {target === "claude" && status?.installed && !status.installedVersionStale && <p className="runtime-launch-note">New runs in Mythra Code use the installed version. Restart Claude Code separately in any terminal where it is open.</p>}
     {(status?.path || status?.runningPath) && <details className="runtime-executable-paths">
       <summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />{status.installedVersionStale ? "Previously detected executable locations" : "Executable locations"}</summary>
       <dl>

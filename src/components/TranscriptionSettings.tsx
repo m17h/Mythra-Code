@@ -147,7 +147,7 @@ export function TranscriptionSettings({ visible, value, onChange, accountOpenRou
     <section className="settings-section transcription-settings">
       <div className="set-group">
         <h4>Transcription provider</h4>
-        <p>In the message box, choose More (…) → Voice input and speak. Text lands in your draft and is never sent automatically. <SettingInfo label="How voice input works">With a live dictation model your words appear in the draft as you talk; with other models the recording is transcribed when you press Done. The text stays in your draft to edit.</SettingInfo></p>
+        <p>In the message box, choose More (…) → Voice input and speak. The text goes into your draft and is never sent on its own.</p>
         <div className="provider-cards transcription-provider-cards" role="radiogroup" aria-label="Transcription provider" onKeyDown={rovingChoiceKeyDown}>
           {TRANSCRIPTION_PROVIDERS.map((id) => (
             <button key={id} type="button" role="radio" aria-checked={provider === id} tabIndex={provider === id ? 0 : -1} className={`provider-card ${provider === id ? "selected" : ""}`} onClick={() => chooseProvider(id)}>
@@ -216,7 +216,7 @@ export function TranscriptionSettings({ visible, value, onChange, accountOpenRou
 
       <p className="settings-footnote" role="note">
         <Info size={13} aria-hidden="true" />
-        <span>Billed to this API key; subscriptions don&rsquo;t cover it. <SettingInfo label="Billing and privacy">{TRANSCRIPTION_PROVIDER_LABELS[provider]} bills transcription to the API key you add here. ChatGPT, Claude and Cursor subscriptions don&rsquo;t cover it. Only the selected provider receives your audio, and both keys stay saved when you switch. Voice input stops after {MAX_RECORDING_SECONDS / 60} minutes. Mythra Code processes audio in memory and never saves it to disk; {TRANSCRIPTION_PROVIDER_LABELS[provider]} processes and retains it under its own policies.</SettingInfo></span>
+        <span>Your audio goes to {TRANSCRIPTION_PROVIDER_LABELS[provider]}, billed to this API key. Subscriptions don&rsquo;t cover it. <SettingInfo label="Billing and privacy">ChatGPT, Claude and Cursor subscriptions don&rsquo;t cover voice input. Only the selected provider receives audio, and both keys stay saved when you switch. Recording stops after {MAX_RECORDING_SECONDS / 60} minutes. Mythra Code keeps audio in memory and never saves it to disk; {TRANSCRIPTION_PROVIDER_LABELS[provider]} keeps it under its own policies.</SettingInfo></span>
       </p>
     </section>
   );
