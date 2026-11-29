@@ -3,6 +3,7 @@ import { setAppToolsHost, type AppToolsHost, type AppToolsThreadContext } from "
 import type { ProjectCheckResult } from "../lib/projectChecks";
 import { hostCommandBusy } from "../lib/remote/host/commandActions";
 import type { ProjectTerminalSnapshot } from "../lib/terminalSnapshot";
+import type { ThreadPullRequestAccess } from "../lib/threadPullRequests";
 import type { ThreadWorktreeRecord } from "../lib/worktrees";
 import type { PermissionMode, Project, ProjectRunCommand } from "../types";
 import type { ProjectCheckScope } from "./useProjectChecks";
@@ -30,6 +31,13 @@ export interface AppToolsHostSources {
   };
   /** Runtime, pull-request and archive gates the Checks button also uses. */
   canRunChecks: (rootThreadId: string, cwd: string) => boolean;
+  /** The thread pull request panel's thread-addressed paths. */
+  pullRequests: () => ThreadPullRequestAccess;
+  /**
+   * The panel's Git-write gates for this thread's folder, except that the
+   * calling thread's own running turn does not count as another agent.
+   */
+  pullRequestBlocked: (rootThreadId: string, cwd: string) => string | null;
 }
 
 function threadContext(sources: AppToolsHostSources, rootThreadId: string): AppToolsThreadContext | null {
@@ -89,6 +97,20 @@ export function useAppToolsHost(sources: AppToolsHostSources): void {
     latestCheck: (rootThreadId) => {
       const scope = checkScope(sourcesRef.current, rootThreadId, "ask");
       return scope ? sourcesRef.current.checks.latestFor(scope) : null;
+    },
+    pullRequests: (rootThreadId) => {
+      const current = sourcesRef.current;
+      const context = threadContext(current, rootThreadId);
+      if (!context) return null;
+      return {
+        access: current.pullRequests(),
+        scope: {
+          threadId: rootThreadId,
+          cwd: context.executionPath,
+          projectPath: context.projectPath,
+          checkMutationAllowed: (cwd) => sourcesRef.current.pullRequestBlocked(rootThreadId, cwd),
+        },
+      };
     },
   }), []);
 }

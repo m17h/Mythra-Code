@@ -13,6 +13,7 @@ import { useTaskStore } from "../lib/taskStore";
 import { workerStatusFromAgentRecord } from "../lib/subAgentActivity";
 import type { ParentRunPhase } from "../lib/parentRun";
 import type { PullRequest } from "../lib/pullRequests";
+import type { ThreadPullRequestTone } from "../lib/threadPullRequests";
 import type { Provider } from "../types";
 import { ThreadTitle } from "./ThreadTitle";
 import { ProviderLogo } from "./BrandLogos";
@@ -47,7 +48,13 @@ export function highlightMatches(text: string, query: string): ReactNode {
 /** Only what a card can show. Deliberately not the whole pull request: the
  *  inbox renders hundreds of these, and a card that accepted the full object
  *  would invite someone to put checks and review state on it. */
-export type ThreadCardPullRequest = Pick<PullRequest, "number" | "repository" | "state" | "isDraft">;
+export type ThreadCardPullRequest = Pick<PullRequest, "number" | "repository" | "state" | "isDraft"> & {
+  /** Further linked pull requests besides the one named. */
+  more?: number;
+  /** The most actionable state across all of them. */
+  tone?: ThreadPullRequestTone;
+  attention?: string | null;
+};
 
 export { formatWorkingDuration };
 
@@ -184,16 +191,18 @@ export function threadCardPullRequestState(pullRequest: ThreadCardPullRequest) {
  */
 function ThreadCardPullRequestBadge({ pullRequest }: { pullRequest: ThreadCardPullRequest }) {
   const state = threadCardPullRequestState(pullRequest);
-  const description = `${pullRequest.repository} #${pullRequest.number} · ${state.label}`;
+  const more = pullRequest.more ?? 0;
+  const description = `${pullRequest.repository} #${pullRequest.number} · ${state.label}${more ? ` · ${more} more linked` : ""}${pullRequest.attention ? ` · ${pullRequest.attention}` : ""}`;
   return (
     <span
-      className={`thread-card-pr ${state.key}`}
+      className={`thread-card-pr ${pullRequest.tone ?? state.key}`}
       role="img"
       aria-label={`Pull request ${description}`}
       title={description}
     >
       <state.icon size={11} aria-hidden="true" />
       <span className="thread-card-pr-number">#{pullRequest.number}</span>
+      {more > 0 && <span className="thread-card-pr-more">+{more}</span>}
     </span>
   );
 }
@@ -309,7 +318,7 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
   </span> : <ThreadInboxStatus threadId={threadId} id={statusId} active={active} presence={presence}
     fallback={unavailable ? <span id={statusId} className="thread-card-status unavailable" title="Couldn’t be opened last time. Open it to try again.">Unavailable</span> : null} />;
   const baseLabel = pullRequest
-    ? `${openLabel} · Pull request #${pullRequest.number} in ${pullRequest.repository}, ${threadCardPullRequestState(pullRequest).label}`
+    ? `${openLabel} · Pull request #${pullRequest.number} in ${pullRequest.repository}, ${threadCardPullRequestState(pullRequest).label}${pullRequest.more ? `, and ${pullRequest.more} more` : ""}`
     : openLabel;
   const label = scheduledPromptCount > 0
     ? `${baseLabel} · ${scheduledPromptCount} scheduled prompt${scheduledPromptCount === 1 ? "" : "s"} in this thread`

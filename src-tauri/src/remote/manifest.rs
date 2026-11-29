@@ -104,7 +104,7 @@ pub(super) fn fields(op: &str) -> Option<(&'static [&'static str], bool)> {
         "review.start"|"git.suggestCommit" => (&["workspaceId","threadId","opId","opSeq","revision"],true),
         "agents.accept" => (&["workspaceId","threadId","opId","opSeq","revision","agentId","target"],true),
         "agents.replace" => (&["workspaceId","threadId","opId","opSeq","revision","agentId","targetId","target"],true),
-        "thread.pullRequest.set" => (&["opId","opSeq","workspaceId","threadId","revision","reference"],true),
+        "thread.pullRequest.set" => (&["opId","opSeq","workspaceId","threadId","revision","reference","change"],true),
         "draft.settings.set" => (&["opId","opSeq","workspaceId","draftHandle","handoffHandle","provider","model","effort","permission","serviceTier","subagents","isolated"],true),
         "prompt.cancel" => (&["opId","opSeq","workspaceId","startTarget"],true),
         "github.pr.create" => (&["opId","opSeq","workspaceId","threadId","head","base","title","body","draft","commitMessage","commitAll","revision"],true),
@@ -852,6 +852,8 @@ pub(super) fn validate(op: &str, args: &Value) -> Result<bool, WireError> {
     if op=="thread.fork"{id(args,"checkpointId",false)?;}
     if op=="thread.pullRequest.set"{id(args,"workspaceId",true)?;id(args,"threadId",true)?;}
     if op=="thread.pullRequest.set"&&!args.get("reference").is_some_and(|v|v.is_null()||v.as_str().is_some_and(|text|!text.trim().is_empty()&&text.len()<=2048&&!text.chars().any(char::is_control))){return Err(invalid());}
+    // `change` adds or removes one linked pull request; without it, older viewers set the primary link.
+    if op=="thread.pullRequest.set"&&args.get("change").is_some_and(|change|!matches!(change.as_str(),Some("add"|"remove"))||!args.get("reference").is_some_and(Value::is_string)){return Err(invalid());}
     if op=="prompt.cancel"{id(args,"startTarget",true)?;}
     if op=="git.write"&&!matches!(args.get("action").and_then(Value::as_str),Some("init"|"stage"|"unstage"|"commit"|"branch"|"push"|"pull"|"fetch"|"update"|"revert"|"revertAll"|"attachRemote"|"createRepository")){return Err(invalid());}
     if matches!(op,"checkpoint.restore"|"checkpoint.delete"|"worktree.apply"|"worktree.remove"|"worktree.continueShared"|"worktree.returnShared")&&args.get("confirmed")!=Some(&Value::Bool(true)){return Err(invalid());}

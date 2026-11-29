@@ -10,15 +10,22 @@ export const APP_TOOLS = [
   "read_project_checks",
   "read_thread_worktree",
   "read_project_git_status",
+  "read_thread_pull_requests",
+  "read_pull_request_checks",
+  "create_thread_pull_request",
+  "link_thread_pull_request",
 ] as const;
 
 export type AppTool = (typeof APP_TOOLS)[number];
 
-/** Tools that start or stop a process; Read-only registrations never have them. */
-export const APP_ACTION_TOOLS: readonly AppTool[] = ["start_project_run", "stop_project_run", "start_project_checks"];
+/** Tools that start or stop a process or change the thread's pull requests; Read-only registrations never have them. */
+export const APP_ACTION_TOOLS: readonly AppTool[] = ["start_project_run", "stop_project_run", "start_project_checks", "create_thread_pull_request", "link_thread_pull_request"];
 
-/** Starts that ask the user first in Ask mode. Stopping never needs approval. */
+/** Starts that ask the user first in Ask mode. Stopping and linking never need approval. */
 export const APP_START_TOOLS: readonly AppTool[] = ["start_project_run", "start_project_checks"];
+
+/** Publishes to GitHub, so it asks the user first in Ask to act and in Full access. */
+export const APP_PUBLISH_TOOLS: readonly AppTool[] = ["create_thread_pull_request"];
 
 /** The app-owned approval card a start waits on in Ask to act (approval.ts). */
 export const APP_TOOL_APPROVAL_METHOD = "openkiwi/app-tools/start";
@@ -33,6 +40,8 @@ export interface AppToolsPromptState {
   available: boolean;
   /** The start/stop tools are registered (Ask or Full access). */
   canAct: boolean;
+  /** The pull request tools are registered. */
+  pullRequests: boolean;
 }
 
 export function appToolsPromptState(toolNames: readonly string[] | undefined): AppToolsPromptState {
@@ -40,5 +49,6 @@ export function appToolsPromptState(toolNames: readonly string[] | undefined): A
   return {
     available: names.includes("read_project_run"),
     canAct: names.includes("start_project_run"),
+    pullRequests: names.includes("read_thread_pull_requests"),
   };
 }

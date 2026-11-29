@@ -79,6 +79,10 @@ function ToneIcon({ tone }: { tone: string }) {
 }
 
 const sameRepository = (left?: string | null, right?: string | null) => Boolean(left && right && left.toLowerCase() === right.toLowerCase());
+/** Whether a row is one of the conversation's linked pull requests. */
+const linkedToThread = (access: ProjectPullRequestAccess, pullRequest: { repository: string; number: number }) =>
+  (access.threadLinks ?? (access.threadLink ? [access.threadLink] : []))
+    .some((link) => sameRepository(link.repository, pullRequest.repository) && link.number === pullRequest.number);
 const targetKey = (target: PullRequestRef) => `${target.repository.toLowerCase()}#${target.number}`;
 
 export interface ProjectPullRequestsViewProps {
@@ -270,7 +274,7 @@ function PullRequestBrowser({ pr, access, onOpen }: { pr: ProjectPullRequests; a
               key={`${item.repository}#${item.number}`}
               item={item}
               context={pr.context}
-              linked={Boolean(access.threadLink && sameRepository(access.threadLink.repository, item.repository) && access.threadLink.number === item.number)}
+              linked={linkedToThread(access, item)}
               onOpen={() => onOpen({ repository: item.repository, number: item.number })}
             />
           ))}
@@ -360,7 +364,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
   const context = pr.context;
   const otherRepository = context && !sameRepository(context.repository, detail.repository) ? context.repository : null;
   const otherBranch = context && !otherRepository && context.branch !== detail.headRefName ? context.branch : null;
-  const linkedHere = Boolean(access.threadLink && sameRepository(access.threadLink.repository, detail.repository) && access.threadLink.number === detail.number);
+  const linkedHere = linkedToThread(access, detail);
   const methods = detail.mergeMethods ?? [];
   const chosenMethod = method && methods.includes(method) ? method : (methods.includes("squash") ? "squash" : methods[0] ?? null);
   const canMarkReady = detail.isDraft && detail.state === "OPEN";

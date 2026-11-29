@@ -61,7 +61,7 @@ use theme_tools::{
 #[path = "agent_app_tools.rs"]
 mod app_tools;
 use app_tools::{
-    app_tool_catalog, claude_app_tool, is_app_action_tool, is_app_tool,
+    app_tool_catalog, app_tool_relay_is_long, claude_app_tool, is_app_tool,
     normalize_app_tool_result, relayed_app_tool_arguments, titled_app_tool, validate_app_tool_call,
 };
 
@@ -133,7 +133,9 @@ const RELAY_TIMEOUT: Duration = Duration::from_secs(60);
 const SPAWN_RELAY_TIMEOUT: Duration = Duration::from_secs(300);
 const COLLECT_RELAY_TIMEOUT: Duration = Duration::from_secs(360);
 /// Starting a run or checks may wait for the user's approval (Ask mode) and
-/// then up to 30 seconds for a check result. Below Codex's 310 s tool limit.
+/// then up to 30 seconds for a check result; creating a pull request waits
+/// for its approval and then a push. Pull request reads call GitHub.
+/// Below Codex's 310 s tool limit.
 const APP_ACTION_RELAY_TIMEOUT: Duration = Duration::from_secs(300);
 
 const MAX_PROMPT_BYTES: usize = 32_768;
@@ -2788,7 +2790,7 @@ async fn relay_to_app_inner(
         // A re-prompt waits for the provider to accept the follow-up turn.
         TOOL_SPAWN | TOOL_MESSAGE_AGENT => SPAWN_RELAY_TIMEOUT,
         TOOL_COLLECT => COLLECT_RELAY_TIMEOUT,
-        _ if is_app_action_tool(tool) => APP_ACTION_RELAY_TIMEOUT,
+        _ if app_tool_relay_is_long(tool) => APP_ACTION_RELAY_TIMEOUT,
         _ => RELAY_TIMEOUT,
     };
     let response = await_relay_response(receiver, &mut ended, wait).await;

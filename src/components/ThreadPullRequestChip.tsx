@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "lucide-react";
 import type { PullRequest } from "../lib/pullRequests";
+import { summarizeThreadPullRequests } from "../lib/threadPullRequests";
 import "./thread-pull-request-chip.css";
 
 export interface ThreadPullRequestChipProps {
@@ -11,6 +12,8 @@ export interface ThreadPullRequestChipProps {
    *  merely *discovered* for the current branch arrives with `linked: false`
    *  and must never look like it already belongs to the thread. */
   linked: boolean;
+  /** Every linked pull request. The chip still names one, and counts the rest. */
+  pullRequests?: PullRequest[];
   onClick: () => void;
 }
 
@@ -35,7 +38,7 @@ function stateOf(pullRequest: PullRequest): { key: string; label: string; icon: 
  *   neither                — a plain "Pull requests" affordance that opens the panel
  *                            (folded into the thread "…" menu when the bar is tight)
  */
-function ThreadPullRequestChipInner({ repository, pullRequest, linked, onClick }: ThreadPullRequestChipProps) {
+function ThreadPullRequestChipInner({ repository, pullRequest, linked, pullRequests, onClick }: ThreadPullRequestChipProps) {
   const repositoryLabel = (pullRequest?.repository || repository || "").trim();
 
   if (!pullRequest) {
@@ -50,11 +53,17 @@ function ThreadPullRequestChipInner({ repository, pullRequest, linked, onClick }
     );
   }
 
-  const { key, label, icon: Icon } = stateOf(pullRequest);
+  const { key: stateKey, label, icon: Icon } = stateOf(pullRequest);
+  // Several links share one chip: it names one and takes the colour of
+  // whichever most needs acting on, so a failing layer is never hidden.
+  const summary = linked && pullRequests?.length ? summarizeThreadPullRequests(pullRequests) : null;
+  const key = summary?.tone ?? stateKey;
+  const more = summary?.more ?? 0;
   const title = pullRequest.title.trim();
   const where = repositoryLabel ? `${repositoryLabel} ` : "";
+  const others = `${more ? ` and ${more} more linked pull request${more === 1 ? "" : "s"}` : ""}${summary?.attention ? ` (${summary.attention})` : ""}`;
   const description = linked
-    ? `${label} pull request ${where}#${pullRequest.number}${title ? `: ${title}` : ""}. Open the pull request panel.`
+    ? `${label} pull request ${where}#${pullRequest.number}${title ? `: ${title}` : ""}${others}. Open the pull request panel.`
     : `${label} pull request ${where}#${pullRequest.number}${title ? `: ${title}` : ""} was found for this branch. Open the panel to attach it to this thread.`;
 
   return (
@@ -68,6 +77,7 @@ function ThreadPullRequestChipInner({ repository, pullRequest, linked, onClick }
     >
       <Icon size={13} aria-hidden="true" />
       <span><span className="thread-pr-prefix">PR </span>#{pullRequest.number}</span>
+      {more > 0 && <b className="thread-pr-chip-more" aria-hidden="true">+{more}</b>}
       {!linked && <em aria-hidden="true">found</em>}
     </button>
   );

@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useState } from "react";
+import { memo, useEffect, useId, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Archive,
@@ -18,6 +18,7 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
   Info,
+  Layers,
   Link2,
   LoaderCircle,
   RefreshCw,
@@ -33,8 +34,22 @@ import {
   type PullRequestMergeMethod,
   type PullRequestPanelProps,
   type PullRequestCreationDraft,
+  type PullRequestTarget,
 } from "../lib/pullRequests";
 import { emptyPullRequestCreationDraft } from "../lib/pullRequestCreationDrafts";
+import {
+  FAILING_CHECK_STATES,
+  PASSING_CHECK_STATES,
+  RUNNING_CHECK_STATES,
+  otherOpenPullRequests,
+  primaryThreadPullRequest,
+  pullRequestKey,
+  stackBases,
+  stackMergeNotes,
+  threadArchiveBlockedReason,
+  threadPullRequestStack,
+  type ThreadPullRequestLayer,
+} from "../lib/threadPullRequests";
 import "./thread-pull-requests.css";
 
 const MERGE_METHOD_LABELS: Record<PullRequestMergeMethod, string> = {
@@ -82,15 +97,15 @@ export function stateOf(pullRequest: Pick<PullRequest, "state" | "isDraft">) {
   return { key: "open", label: "Open", icon: GitPullRequest };
 }
 
-const FAILING_CHECKS = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
-const RUNNING_CHECKS = new Set(["PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "EXPECTED"]);
+const FAILING_CHECKS = FAILING_CHECK_STATES;
+const RUNNING_CHECKS = RUNNING_CHECK_STATES;
 /**
  * Only these three mean "this check is not going to stop a merge". Anything
  * else — including an empty string, a state GitHub adds later, or one we
  * simply failed to read — is reported as unknown. A check whose result we do
  * not understand must never be painted green.
  */
-const PASSING_CHECKS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+const PASSING_CHECKS = PASSING_CHECK_STATES;
 
 export function summarizeChecks(checks: PullRequest["checks"]) {
   let failing = 0;
@@ -286,15 +301,16 @@ export function PullRequestChecks({ checks, label = "Checks" }: { checks: PullRe
  * type stays owned by one place; the app passes the same object either way.
  */
 export interface ThreadPullRequestPanelProps extends PullRequestPanelProps {
-  /** Fast-forward the local base branch from GitHub. Refused by the caller
-   *  when the folder is dirty, diverged, busy, or checked out elsewhere. */
-  onUpdateLocal?: () => Promise<void>;
+  /** Fast-forward a merged pull request's base branch from GitHub. Refused by
+   *  the caller when the folder is dirty, diverged, busy, or checked out elsewhere. */
+  onUpdateLocal?: (pullRequest: PullRequest) => Promise<void>;
   updateLocalBusy?: boolean;
   /** Why the update cannot run, or what the last one did. */
   updateLocalNotice?: string;
   /** Merge on GitHub now, then archive the thread. Immediate merges only:
-   *  there is no "archive it whenever GitHub gets around to merging". */
-  onMergeAndArchive?: (method: PullRequestMergeMethod) => Promise<void>;
+   *  there is no "archive it whenever GitHub gets around to merging". Only
+   *  offered for the thread's last open linked pull request. */
+  onMergeAndArchive?: (method: PullRequestMergeMethod, target?: PullRequestTarget) => Promise<void>;
   /** Archive the thread on its own — the retry after a merge that landed on
    *  GitHub while the archive did not, and the way to finish a thread whose
    *  pull request was merged somewhere else. */
@@ -305,9 +321,23 @@ export interface ThreadPullRequestPanelProps extends PullRequestPanelProps {
 
 /* ------------------------------------------------------------------ */
 
+const NO_PULL_REQUESTS: PullRequest[] = [];
+const sameRepository = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+
 function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
   const { context, pullRequest, linked, isolated, busy, loading } = props;
+  // Hosts that predate linked lists pass one pull request; read it as a list of one.
+  const linkedList = props.pullRequests ?? (linked && pullRequest ? [pullRequest] : NO_PULL_REQUESTS);
+  const candidate = props.candidate !== undefined ? props.candidate : (!linked ? pullRequest : null);
+  const stack = useMemo(() => threadPullRequestStack(linkedList), [linkedList]);
+  const stacked = stack.some((layer) => layer.stackedOn);
+  const multiple = linkedList.length > 1;
+  const primary = primaryThreadPullRequest(linkedList);
   const [card, setCard] = useState<OpenCard>("none");
+  /** Which linked pull request the open merge or ready confirmation is about. */
+  const [cardTarget, setCardTarget] = useState("");
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [updateTarget, setUpdateTarget] = useState("");
   const [reference, setReference] = useState("");
   const [branchName, setBranchName] = useState("");
   const [creationDraft, setCreationDraft] = useState(emptyPullRequestCreationDraft);
@@ -327,6 +357,9 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
   const threadId = props.threadId;
   useEffect(() => {
     setCard("none");
+    setCardTarget("");
+    setAttachOpen(false);
+    setUpdateTarget("");
     setReference("");
     setCreationDraft(emptyPullRequestCreationDraft());
     setCreationScope("");
@@ -340,22 +373,34 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
   // survive into #456 being attached in its place — the drift notice refuses
   // the merge, but the choice itself has to go with the pull request it was
   // made about.
-  const attachedKey = pullRequest ? `${pullRequest.repository}#${pullRequest.number}` : "";
-  useEffect(() => { setArchive(false); }, [attachedKey]);
+  const attachedKey = linkedList.map(pullRequestKey).join(",");
+  useEffect(() => { setArchive(false); }, [attachedKey, cardTarget]);
 
+  const actionTarget = linkedList.find((entry) => pullRequestKey(entry) === cardTarget) ?? null;
   // Merge methods come from the pull request's own repository. There is no
   // fallback to the local context's methods: a different repository's rules
   // are not this pull request's rules.
-  const methods = pullRequest?.mergeMethods ?? [];
+  const methods = actionTarget?.mergeMethods ?? [];
   const chosenMethod = method && methods.includes(method) ? method : (methods.includes("squash") ? "squash" : methods[0] ?? null);
 
   const onDefaultBranch = !!context && context.branch === context.defaultBranch;
+  // The current branch already has its linked pull request: the next one in a
+  // stack needs a branch of its own.
+  const branchPullRequest = context
+    ? linkedList.find((entry) => entry.state === "OPEN" && entry.headRefName === context.branch && sameRepository(entry.repository, context.repository)) ?? null
+    : null;
   const blocked = props.mutationBlockedReason;
   // Attaching and detaching only write this thread's own metadata: no Git
   // write, no GitHub write. They stay available in read-only mode and while a
   // turn is running. Only a competing in-flight operation holds them back.
   const canAttach = !busy;
   const canChange = !blocked && !busy;
+  const archiveReady = threadArchiveBlockedReason(linkedList) === null;
+  // One "Archive thread" for the whole thread, on the top-most merged layer.
+  const archiveSpot = archiveReady ? [...stack].reverse().find((layer) => layer.pullRequest.state === "MERGED") : undefined;
+  const firstMerged = stack.find((layer) => layer.pullRequest.state === "MERGED");
+  const noticeSpot = updateTarget && linkedList.some((entry) => pullRequestKey(entry) === updateTarget)
+    ? updateTarget : firstMerged ? pullRequestKey(firstMerged.pullRequest) : "";
 
   const draftScopeOf = (current: PullRequestContext) => `${props.creationDraftScope ?? props.threadId ?? ""}\0${JSON.stringify([current.repository.toLowerCase(), current.branch, current.headOid])}`;
   function rememberCreationDraft(scope: string, value: PullRequestCreationDraft) {
@@ -375,7 +420,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
       // Only a success closes the editor. A rejection leaves every field the
       // person typed exactly where it was, next to the error the hook reports.
       setCard("none");
-      if (kind === "attach") setReference("");
+      if (kind === "attach") { setReference(""); setAttachOpen(false); }
       // A later editor may have been mounted while this request was pending.
       // Clear only the submitted draft, never text typed after navigation.
       if (kind === "create") {
@@ -409,9 +454,11 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
     setCard("create");
   }
 
-  function openPullRequestCard(next: "merge" | "ready") {
-    if (card === next || !pullRequest) { setCard("none"); return; }
-    setActionSnapshot(pullRequestSnapshotOf(pullRequest));
+  function openPullRequestCard(next: "merge" | "ready", target: PullRequest) {
+    const key = pullRequestKey(target);
+    if (card === next && cardTarget === key) { setCard("none"); return; }
+    setActionSnapshot(pullRequestSnapshotOf(target));
+    setCardTarget(key);
     // Archiving is re-chosen every time this opens; auto merge keeps whatever
     // it had, exactly as it did before archiving existed.
     if (next === "merge") setArchive(false);
@@ -434,22 +481,212 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
     );
   }
 
-  const state = pullRequest ? stateOf(pullRequest) : null;
-  const checks = pullRequest ? checksLine(pullRequest.checks) : null;
-  const review = pullRequest ? reviewLine(pullRequest.reviewDecision) : null;
-  const headElsewhere = !!(pullRequest && context && pullRequest.headRefName !== context.branch);
-  const canMarkReady = !!(pullRequest && props.onReady && pullRequest.isDraft && pullRequest.state === "OPEN");
+  const headState = primary ? stateOf(primary) : null;
+  const linkedLabel = multiple
+    ? `${linkedList.length} pull requests linked${stacked ? " · stacked" : ""}`
+    : "Attached to this thread";
+
+  function renderLinked(layer: ThreadPullRequestLayer) {
+    const linkedPullRequest = layer.pullRequest;
+    const key = pullRequestKey(linkedPullRequest);
+    const state = stateOf(linkedPullRequest);
+    const checks = checksLine(linkedPullRequest.checks);
+    const review = reviewLine(linkedPullRequest.reviewDecision);
+    // With several links only one can match the folder's branch; the rest
+    // would all repeat the same warning, so they get a tag instead.
+    const headElsewhere = !multiple && !!(context && linkedPullRequest.headRefName !== context.branch);
+    const onThisBranch = multiple && !!context && linkedPullRequest.headRefName === context.branch && sameRepository(linkedPullRequest.repository, context.repository);
+    const canMarkReady = !!(props.onReady && linkedPullRequest.isDraft && linkedPullRequest.state === "OPEN");
+    const otherOpen = otherOpenPullRequests(linkedPullRequest, linkedList);
+    const archiveHere = !!props.onArchiveMergedThread && archiveSpot?.pullRequest === linkedPullRequest;
+    const targeted = cardTarget === key;
+    const lastOpenReason = otherOpen.length
+      ? `Available when this is the thread's last open pull request. ${otherOpen.map((entry) => `#${entry.number}`).join(", ")} ${otherOpen.length === 1 ? "is" : "are"} still open.`
+      : null;
+
+    return (
+      <article key={key} className={`thread-pr-card ${state.key}`} aria-label={`Pull request #${linkedPullRequest.number}`}>
+        <div className="thread-pr-card-head">
+          <span className={`thread-pr-state ${state.key}`}><state.icon size={12} aria-hidden="true" />{state.label}</span>
+          <span className="thread-pr-number">#{linkedPullRequest.number}</span>
+        </div>
+        {(stacked || onThisBranch) && (
+          <p className="thread-pr-layer">
+            {stacked && <span><Layers size={11} aria-hidden="true" />Layer {layer.position + 1} of {stack.length}{layer.stackedOn ? ` · on #${layer.stackedOn.number}` : " · base"}</span>}
+            {onThisBranch && <span className="thread-pr-fact quiet">This folder's branch</span>}
+          </p>
+        )}
+        <h4 className="thread-pr-title" title={linkedPullRequest.title}>{linkedPullRequest.title || "Untitled pull request"}</h4>
+        <p className="thread-pr-refs" title={`${linkedPullRequest.headRefName} into ${linkedPullRequest.baseRefName}`}>
+          <GitBranch size={11} aria-hidden="true" />
+          <span>{linkedPullRequest.headRefName}</span>
+          <span aria-hidden="true">→</span>
+          <span>{linkedPullRequest.baseRefName}</span>
+        </p>
+        <dl className="thread-pr-signals">
+          <div className={`thread-pr-signal ${checks.tone}`}>
+            {checks.tone === "good" ? <CircleCheck size={12} aria-hidden="true" /> : checks.tone === "bad" ? <CircleAlert size={12} aria-hidden="true" /> : checks.tone === "wait" ? <Clock size={12} aria-hidden="true" /> : <CircleDot size={12} aria-hidden="true" />}
+            <dt>Checks</dt><dd>{checks.text}</dd>
+          </div>
+          <div className={`thread-pr-signal ${review.tone}`}>
+            {review.tone === "good" ? <CircleCheck size={12} aria-hidden="true" /> : review.tone === "bad" ? <CircleAlert size={12} aria-hidden="true" /> : <CircleDot size={12} aria-hidden="true" />}
+            <dt>Review</dt><dd>{review.text}</dd>
+          </div>
+        </dl>
+        <PullRequestChecks checks={linkedPullRequest.checks} label={`Checks for #${linkedPullRequest.number}`} />
+
+        {headElsewhere && (
+          <div className="thread-pr-note" role="status">
+            <TriangleAlert size={13} aria-hidden="true" />
+            <span>This pull request is on <strong>{linkedPullRequest.headRefName}</strong>, and this folder is on <strong>{context?.branch}</strong>. Everything below acts on the pull request, not on your current branch.</span>
+          </div>
+        )}
+
+        {/* The merge happened on GitHub. Saying so, and saying what did not
+            happen here, is the whole difference between a finished task and
+            an hour spent wondering why the local branch looks unchanged. */}
+        {linkedPullRequest.state === "MERGED" && (
+          <div className="thread-pr-note" role="status">
+            <GitMerge size={13} aria-hidden="true" />
+            <span>
+              Merged into <strong>{linkedPullRequest.baseRefName}</strong> on GitHub.
+              {context
+                ? <> Your files here have not changed — this folder is still on <strong>{context.branch}</strong>.</>
+                : " Nothing in this folder was changed."}
+              {props.onUpdateLocal ? " Bring the merged work down when you are ready." : ""}
+            </span>
+            {props.onUpdateLocal && (
+              <button
+                type="button"
+                className="thread-pr-inline-button"
+                onClick={() => { setUpdateTarget(key); void props.onUpdateLocal?.(linkedPullRequest).catch(() => undefined); }}
+                disabled={busy || props.updateLocalBusy || !!blocked}
+                aria-busy={props.updateLocalBusy && updateTarget === key}
+                title={blocked ?? `Check out ${linkedPullRequest.baseRefName} and fast-forward it from GitHub. Refused if this folder has uncommitted changes or has moved on.`}
+              >
+                {props.updateLocalBusy && updateTarget === key
+                  ? <><LoaderCircle className="spin" size={12} /> Updating…</>
+                  : `Update local ${linkedPullRequest.baseRefName}`}
+              </button>
+            )}
+            {/* The retry, and the ordinary finish. A merge that GitHub
+                accepted is not undone by an archive that failed afterwards,
+                so the thread is left merged and the archive is offered again
+                here — which is also the only route for a pull request that
+                was merged on the website. With several links it waits until
+                none of them is still open. */}
+            {archiveHere && (
+              <button
+                type="button"
+                className="thread-pr-inline-button"
+                onClick={() => { void props.onArchiveMergedThread?.().catch(() => undefined); }}
+                disabled={busy || !!blocked || !!props.archiveBlockedReason}
+                title={props.archiveBlockedReason ?? blocked ?? "Move this thread to Archived. You can restore it from there, and its folder is left exactly as it is."}
+              >
+                <Archive size={12} aria-hidden="true" /> Archive thread
+              </button>
+            )}
+          </div>
+        )}
+        {archiveHere && props.archiveBlockedReason && (
+          <p className="thread-pr-fineprint">{props.archiveBlockedReason}</p>
+        )}
+        {linkedPullRequest.state === "MERGED" && noticeSpot === key && props.updateLocalNotice && (
+          <p className="thread-pr-fineprint">{props.updateLocalNotice}</p>
+        )}
+
+        <div className="thread-pr-actions">
+          <button type="button" onClick={() => openOnGitHub(linkedPullRequest.url)} title={`Open ${linkedPullRequest.repository} #${linkedPullRequest.number} in your browser, including its review comments`}>
+            <ExternalLink size={13} aria-hidden="true" /> Open on GitHub
+          </button>
+          {canMarkReady && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => openPullRequestCard("ready", linkedPullRequest)}
+              aria-expanded={card === "ready" && targeted}
+              disabled={busy}
+            >
+              <Send size={13} aria-hidden="true" /> Mark ready…
+            </button>
+          )}
+          {linkedPullRequest.state === "OPEN" && (
+            <button
+              type="button"
+              className={canMarkReady ? "" : "primary"}
+              onClick={() => openPullRequestCard("merge", linkedPullRequest)}
+              aria-expanded={card === "merge" && targeted}
+              disabled={busy}
+              title={`Merge #${linkedPullRequest.number} on GitHub. Your files here do not change.${props.onMergeAndArchive && !otherOpen.length ? " You can archive this thread in the same step." : ""}`}
+            >
+              {/* Named for where it happens. The worktree panel has a merge
+                  of its own that changes local files, and one bare "Merge"
+                  in each place is how the two got confused. */}
+              <GitMerge size={13} aria-hidden="true" /> Merge on GitHub…
+            </button>
+          )}
+          <button type="button" onClick={() => props.onDetach(linkedPullRequest)} disabled={!canAttach} title="Removes the link from this thread only. Nothing is closed or changed on GitHub.">
+            <Unlink size={13} aria-hidden="true" /> Remove from thread
+          </button>
+        </div>
+
+        {card === "ready" && targeted && actionSnapshot && (
+          <ReadyConfirmation
+            pullRequest={linkedPullRequest}
+            drift={pullRequestDrift(actionSnapshot, linkedPullRequest)}
+            busy={busy || pending === "ready"}
+            mutationBlockedReason={blocked}
+            onReview={() => setActionSnapshot(pullRequestSnapshotOf(linkedPullRequest))}
+            onCancel={() => setCard("none")}
+            onConfirm={() => { const ready = props.onReady; if (ready) void run("ready", () => ready(linkedPullRequest)); }}
+          />
+        )}
+
+        {card === "merge" && targeted && actionSnapshot && (
+          <MergeConfirmation
+            pullRequest={linkedPullRequest}
+            localBranch={context?.branch}
+            methods={methods}
+            method={chosenMethod}
+            onMethod={setMethod}
+            auto={auto}
+            onAuto={(next) => { setAuto(next); if (next) setArchive(false); }}
+            archiveOffered={!!props.onMergeAndArchive}
+            archive={archive}
+            onArchive={(next) => { setArchive(next); if (next) setAuto(false); }}
+            archiveBlockedReason={props.archiveBlockedReason ?? lastOpenReason}
+            stackNotes={stackMergeNotes(linkedPullRequest, linkedList)}
+            drift={pullRequestDrift(actionSnapshot, linkedPullRequest)}
+            busy={busy || pending === "merge"}
+            loading={loading}
+            mutationBlockedReason={blocked}
+            onRefresh={props.onRefresh}
+            // The pull request moved. Both add-ons go back to off: they were
+            // chosen about a revision that is no longer the one on screen.
+            onReview={() => { setActionSnapshot(pullRequestSnapshotOf(linkedPullRequest)); setAuto(false); setArchive(false); }}
+            onCancel={() => setCard("none")}
+            onConfirm={() => {
+              if (!chosenMethod) return;
+              const mergeAndArchive = props.onMergeAndArchive;
+              if (archive && mergeAndArchive && !lastOpenReason) void run("merge", () => mergeAndArchive(chosenMethod, linkedPullRequest));
+              else void run("merge", () => props.onMerge(chosenMethod, auto, linkedPullRequest));
+            }}
+          />
+        )}
+      </article>
+    );
+  }
 
   return (
-    <section className="thread-pr" aria-label="Pull request">
+    <section className="thread-pr" aria-label={multiple ? "Pull requests" : "Pull request"}>
       <header className="thread-pr-head">
-        <span className="thread-pr-head-icon">{state ? <state.icon size={16} aria-hidden="true" /> : <GitPullRequest size={16} aria-hidden="true" />}</span>
+        <span className="thread-pr-head-icon">{headState ? <headState.icon size={16} aria-hidden="true" /> : <GitPullRequest size={16} aria-hidden="true" />}</span>
         <div>
-          <strong>Pull request</strong>
+          <strong>{multiple ? "Pull requests" : "Pull request"}</strong>
           {/* The repository is already the first context chip below. It is
               only repeated here when there are no chips to carry it. */}
-          <small>{linked && pullRequest
-            ? (context ? "Attached to this thread" : `Attached to this thread · ${pullRequest.repository}`)
+          <small>{linked && primary
+            ? (context ? linkedLabel : `${linkedLabel} · ${primary.repository}`)
             : loading ? "Checking pull request status…" : context ? "No pull request yet" : "This thread has no pull request yet"}</small>
         </div>
         <button
@@ -522,327 +759,186 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
 
       {/* --------------------------- attached ---------------------------- */}
 
-      {linked && pullRequest && state && checks && review && (
-        <article className={`thread-pr-card ${state.key}`}>
-          <div className="thread-pr-card-head">
-            <span className={`thread-pr-state ${state.key}`}><state.icon size={12} aria-hidden="true" />{state.label}</span>
-            <span className="thread-pr-number">#{pullRequest.number}</span>
-          </div>
-          <h4 className="thread-pr-title" title={pullRequest.title}>{pullRequest.title || "Untitled pull request"}</h4>
-          <p className="thread-pr-refs" title={`${pullRequest.headRefName} into ${pullRequest.baseRefName}`}>
-            <GitBranch size={11} aria-hidden="true" />
-            <span>{pullRequest.headRefName}</span>
-            <span aria-hidden="true">→</span>
-            <span>{pullRequest.baseRefName}</span>
-          </p>
-          <dl className="thread-pr-signals">
-            <div className={`thread-pr-signal ${checks.tone}`}>
-              {checks.tone === "good" ? <CircleCheck size={12} aria-hidden="true" /> : checks.tone === "bad" ? <CircleAlert size={12} aria-hidden="true" /> : checks.tone === "wait" ? <Clock size={12} aria-hidden="true" /> : <CircleDot size={12} aria-hidden="true" />}
-              <dt>Checks</dt><dd>{checks.text}</dd>
-            </div>
-            <div className={`thread-pr-signal ${review.tone}`}>
-              {review.tone === "good" ? <CircleCheck size={12} aria-hidden="true" /> : review.tone === "bad" ? <CircleAlert size={12} aria-hidden="true" /> : <CircleDot size={12} aria-hidden="true" />}
-              <dt>Review</dt><dd>{review.text}</dd>
-            </div>
-          </dl>
-          <PullRequestChecks checks={pullRequest.checks} label={`Checks for #${pullRequest.number}`} />
-
-          {headElsewhere && (
-            <div className="thread-pr-note" role="status">
-              <TriangleAlert size={13} aria-hidden="true" />
-              <span>This pull request is on <strong>{pullRequest.headRefName}</strong>, and this folder is on <strong>{context?.branch}</strong>. Everything below acts on the pull request, not on your current branch.</span>
-            </div>
-          )}
-
-          {/* The merge happened on GitHub. Saying so, and saying what did not
-              happen here, is the whole difference between a finished task and
-              an hour spent wondering why the local branch looks unchanged. */}
-          {pullRequest.state === "MERGED" && (
-            <div className="thread-pr-note" role="status">
-              <GitMerge size={13} aria-hidden="true" />
-              <span>
-                Merged into <strong>{pullRequest.baseRefName}</strong> on GitHub.
-                {context
-                  ? <> Your files here have not changed — this folder is still on <strong>{context.branch}</strong>.</>
-                  : " Nothing in this folder was changed."}
-                {props.onUpdateLocal ? " Bring the merged work down when you are ready." : ""}
-              </span>
-              {props.onUpdateLocal && (
-                <button
-                  type="button"
-                  className="thread-pr-inline-button"
-                  onClick={() => { void props.onUpdateLocal?.().catch(() => undefined); }}
-                  disabled={busy || props.updateLocalBusy || !!blocked}
-                  aria-busy={props.updateLocalBusy}
-                  title={blocked ?? `Check out ${pullRequest.baseRefName} and fast-forward it from GitHub. Refused if this folder has uncommitted changes or has moved on.`}
-                >
-                  {props.updateLocalBusy
-                    ? <><LoaderCircle className="spin" size={12} /> Updating…</>
-                    : `Update local ${pullRequest.baseRefName}`}
-                </button>
-              )}
-              {/* The retry, and the ordinary finish. A merge that GitHub
-                  accepted is not undone by an archive that failed afterwards,
-                  so the thread is left merged and the archive is offered again
-                  here — which is also the only route for a pull request that
-                  was merged on the website. */}
-              {props.onArchiveMergedThread && (
-                <button
-                  type="button"
-                  className="thread-pr-inline-button"
-                  onClick={() => { void props.onArchiveMergedThread?.().catch(() => undefined); }}
-                  disabled={busy || !!blocked || !!props.archiveBlockedReason}
-                  title={props.archiveBlockedReason ?? blocked ?? "Move this thread to Archived. You can restore it from there, and its folder is left exactly as it is."}
-                >
-                  <Archive size={12} aria-hidden="true" /> Archive thread
-                </button>
-              )}
-            </div>
-          )}
-          {pullRequest.state === "MERGED" && props.onArchiveMergedThread && props.archiveBlockedReason && (
-            <p className="thread-pr-fineprint">{props.archiveBlockedReason}</p>
-          )}
-          {pullRequest.state === "MERGED" && props.updateLocalNotice && (
-            <p className="thread-pr-fineprint">{props.updateLocalNotice}</p>
-          )}
-
-          <div className="thread-pr-actions">
-            <button type="button" onClick={() => openOnGitHub(pullRequest.url)} title={`Open ${pullRequest.repository} #${pullRequest.number} in your browser, including its review comments`}>
-              <ExternalLink size={13} aria-hidden="true" /> Open on GitHub
-            </button>
-            {canMarkReady && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => openPullRequestCard("ready")}
-                aria-expanded={card === "ready"}
-                disabled={busy}
-              >
-                <Send size={13} aria-hidden="true" /> Mark ready…
-              </button>
-            )}
-            {pullRequest.state === "OPEN" && (
-              <button
-                type="button"
-                className={canMarkReady ? "" : "primary"}
-                onClick={() => openPullRequestCard("merge")}
-                aria-expanded={card === "merge"}
-                disabled={busy}
-                title={`Merge #${pullRequest.number} on GitHub. Your files here do not change.${props.onMergeAndArchive ? " You can archive this thread in the same step." : ""}`}
-              >
-                {/* Named for where it happens. The worktree panel has a merge
-                    of its own that changes local files, and one bare "Merge"
-                    in each place is how the two got confused. */}
-                <GitMerge size={13} aria-hidden="true" /> Merge on GitHub…
-              </button>
-            )}
-            <button type="button" onClick={props.onDetach} disabled={!canAttach} title="Removes the link from this thread only. Nothing is closed or changed on GitHub.">
-              <Unlink size={13} aria-hidden="true" /> Remove from thread
-            </button>
-          </div>
-
-          {card === "ready" && actionSnapshot && (
-            <ReadyConfirmation
-              pullRequest={pullRequest}
-              drift={pullRequestDrift(actionSnapshot, pullRequest)}
-              busy={busy || pending === "ready"}
-              mutationBlockedReason={blocked}
-              onReview={() => setActionSnapshot(pullRequestSnapshotOf(pullRequest))}
-              onCancel={() => setCard("none")}
-              onConfirm={() => { if (props.onReady) void run("ready", props.onReady); }}
-            />
-          )}
-
-          {card === "merge" && actionSnapshot && (
-            <MergeConfirmation
-              pullRequest={pullRequest}
-              localBranch={context?.branch}
-              methods={methods}
-              method={chosenMethod}
-              onMethod={setMethod}
-              auto={auto}
-              onAuto={(next) => { setAuto(next); if (next) setArchive(false); }}
-              archiveOffered={!!props.onMergeAndArchive}
-              archive={archive}
-              onArchive={(next) => { setArchive(next); if (next) setAuto(false); }}
-              archiveBlockedReason={props.archiveBlockedReason ?? null}
-              drift={pullRequestDrift(actionSnapshot, pullRequest)}
-              busy={busy || pending === "merge"}
-              loading={loading}
-              mutationBlockedReason={blocked}
-              onRefresh={props.onRefresh}
-              // The pull request moved. Both add-ons go back to off: they were
-              // chosen about a revision that is no longer the one on screen.
-              onReview={() => { setActionSnapshot(pullRequestSnapshotOf(pullRequest)); setAuto(false); setArchive(false); }}
-              onCancel={() => setCard("none")}
-              onConfirm={() => {
-                if (!chosenMethod) return;
-                const mergeAndArchive = props.onMergeAndArchive;
-                if (archive && mergeAndArchive) void run("merge", () => mergeAndArchive(chosenMethod));
-                else void run("merge", () => props.onMerge(chosenMethod, auto));
-              }}
-            />
-          )}
-        </article>
+      {/* The order, said once, before the cards that follow it. */}
+      {stacked && (
+        <p className="thread-pr-stack-line" aria-label="Stack order, base first">
+          <Layers size={11} aria-hidden="true" />
+          <span>{stack[0].pullRequest.baseRefName}</span>
+          {stack.map((layer) => (
+            <span key={pullRequestKey(layer.pullRequest)}>
+              {/* An unrelated pull request in between starts a new run, not a layer. */}
+              <span aria-hidden="true">{layer.stackedOn || layer.position === 0 ? "→" : "·"}</span> #{layer.pullRequest.number}
+            </span>
+          ))}
+        </p>
       )}
 
-      {linked && !pullRequest && (
+      {linked && stack.map(renderLinked)}
+
+      {linked && !linkedList.length && (
         <div className="thread-pr-note bad" role="status">
           <CircleAlert size={13} aria-hidden="true" />
           <span>This thread has a pull request attached, but its status could not be loaded.</span>
           <button type="button" className="thread-pr-inline-button" onClick={props.onRefresh} disabled={loading}>Refresh</button>
-          <button type="button" className="thread-pr-inline-button" onClick={props.onDetach} disabled={!canAttach}>Remove from thread</button>
+          <button type="button" className="thread-pr-inline-button" onClick={() => props.onDetach()} disabled={!canAttach}>Remove from thread</button>
         </div>
       )}
 
-      {/* ------------------------- not attached -------------------------- */}
+      {/* ------------------- found, attach and create -------------------- */}
 
-      {!linked && (
-        <>
-          {pullRequest && (
-            <article className="thread-pr-card candidate">
-              <div className="thread-pr-card-head">
-                <span className="thread-pr-state found"><GitPullRequest size={12} aria-hidden="true" /> Found on this branch</span>
-                <span className="thread-pr-number">#{pullRequest.number}</span>
-              </div>
-              <h4 className="thread-pr-title" title={pullRequest.title}>{pullRequest.title || "Untitled pull request"}</h4>
-              <p className="thread-pr-refs" title={pullRequest.repository}><GitFork size={11} aria-hidden="true" /><span>{pullRequest.repository}</span></p>
-              <p className="thread-pr-refs"><GitBranch size={11} aria-hidden="true" /><span>{pullRequest.headRefName}</span><span aria-hidden="true">→</span><span>{pullRequest.baseRefName}</span></p>
-              <p className="thread-pr-fineprint">Found for the current branch. Not attached until you attach it.</p>
-              <div className="thread-pr-actions">
-                <button
-                  type="button"
-                  className="primary"
-                  // The full URL, never a bare number: a candidate can live in
-                  // a different repository than this folder points at, and a
-                  // bare "#123" would be read against the wrong one.
-                  onClick={() => void run("attach", () => props.onAttach(pullRequest.url || String(pullRequest.number)))}
-                  disabled={!canAttach || pending === "attach"}
-                  aria-busy={pending === "attach"}
-                  title={`Attach ${pullRequest.repository} #${pullRequest.number} to this thread`}
-                >
-                  {pending === "attach" ? <LoaderCircle className="spin" size={13} /> : <Link2 size={13} aria-hidden="true" />} Attach to this thread
-                </button>
-                <button type="button" onClick={() => openOnGitHub(pullRequest.url)}><ExternalLink size={13} aria-hidden="true" /> Open on GitHub</button>
-              </div>
-            </article>
-          )}
+      {candidate && (
+        <article className="thread-pr-card candidate">
+          <div className="thread-pr-card-head">
+            <span className="thread-pr-state found"><GitPullRequest size={12} aria-hidden="true" /> Found on this branch</span>
+            <span className="thread-pr-number">#{candidate.number}</span>
+          </div>
+          <h4 className="thread-pr-title" title={candidate.title}>{candidate.title || "Untitled pull request"}</h4>
+          <p className="thread-pr-refs" title={candidate.repository}><GitFork size={11} aria-hidden="true" /><span>{candidate.repository}</span></p>
+          <p className="thread-pr-refs"><GitBranch size={11} aria-hidden="true" /><span>{candidate.headRefName}</span><span aria-hidden="true">→</span><span>{candidate.baseRefName}</span></p>
+          <p className="thread-pr-fineprint">Found for the current branch. Not attached until you attach it.</p>
+          <div className="thread-pr-actions">
+            <button
+              type="button"
+              className="primary"
+              // The full URL, never a bare number: a candidate can live in
+              // a different repository than this folder points at, and a
+              // bare "#123" would be read against the wrong one.
+              onClick={() => void run("attach", () => props.onAttach(candidate.url || String(candidate.number)))}
+              disabled={!canAttach || pending === "attach"}
+              aria-busy={pending === "attach"}
+              title={`Attach ${candidate.repository} #${candidate.number} to this thread`}
+            >
+              {pending === "attach" ? <LoaderCircle className="spin" size={13} /> : <Link2 size={13} aria-hidden="true" />} {linked ? "Link to this thread too" : "Attach to this thread"}
+            </button>
+            <button type="button" onClick={() => openOnGitHub(candidate.url)}><ExternalLink size={13} aria-hidden="true" /> Open on GitHub</button>
+          </div>
+        </article>
+      )}
 
-          {card !== "create" && <AttachByReference
-            repository={context?.repository ?? pullRequest?.repository}
-            value={reference}
-            onChange={setReference}
-            busy={pending === "attach"}
-            disabled={!canAttach}
-            onAttach={(value) => void run("attach", () => props.onAttach(value))}
-          />}
+      {card !== "create" && (!linked || attachOpen) && <AttachByReference
+        label={linked ? "Link another pull request" : "Attach an existing pull request"}
+        repository={context?.repository ?? primary?.repository ?? candidate?.repository}
+        value={reference}
+        onChange={setReference}
+        busy={pending === "attach"}
+        disabled={!canAttach}
+        onAttach={(value) => void run("attach", () => props.onAttach(value))}
+        onCancel={linked ? () => { setAttachOpen(false); setReference(""); } : undefined}
+      />}
+      {card !== "create" && linked && !attachOpen && (
+        <button type="button" className="thread-pr-wide-button" onClick={() => setAttachOpen(true)} disabled={!canAttach}>
+          <Link2 size={13} aria-hidden="true" /> Link another pull request
+        </button>
+      )}
 
-          {/* Creating a pull request needs a branch of its own. On the default
-              branch we offer the way out instead of a form that cannot work. */}
-          {context && onDefaultBranch ? (
-            <div className="thread-pr-slot">
-              <div className="thread-pr-slot-head">
-                <GitBranchPlus size={14} aria-hidden="true" />
-                <div>
-                  <strong>This folder is on {context.defaultBranch}</strong>
-                  <small>A pull request needs its own branch. {isolated ? "This thread runs in an isolated worktree — pick or create one there." : "Create one here and this folder switches to it."}</small>
-                </div>
-              </div>
-              {isolated ? (
-                <button type="button" className="thread-pr-wide-button" onClick={props.onOpenWorktrees}>
-                  <GitFork size={13} aria-hidden="true" /> Open worktrees
-                </button>
-              ) : (
-                <div className="thread-pr-row">
-                  <input
-                    value={branchName}
-                    onChange={(event) => setBranchName(event.target.value)}
-                    placeholder="feature/short-description"
-                    aria-label="New branch name"
-                    spellCheck={false}
-                  />
-                  <button
-                    type="button"
-                    className="thread-pr-wide-button"
-                    onClick={() => void run("branch", () => props.onCreateBranch(branchName.trim()))}
-                    disabled={!canChange || !branchName.trim() || pending === "branch"}
-                    aria-busy={pending === "branch"}
-                    title={blocked ?? "Create this branch and switch the folder to it"}
-                  >
-                    {pending === "branch" ? <LoaderCircle className="spin" size={13} /> : <GitBranchPlus size={13} aria-hidden="true" />} Create branch
-                  </button>
-                </div>
-              )}
-              {!isolated && <p className="thread-pr-fineprint">Every thread using this folder moves to the new branch too.</p>}
+      {/* Creating a pull request needs a branch of its own. On the default
+          branch, or on a branch whose pull request is already linked, we
+          offer the way out instead of a form that cannot work. */}
+      {context && (onDefaultBranch || branchPullRequest) ? (
+        <div className="thread-pr-slot">
+          <div className="thread-pr-slot-head">
+            {branchPullRequest ? <Layers size={14} aria-hidden="true" /> : <GitBranchPlus size={14} aria-hidden="true" />}
+            <div>
+              <strong>{branchPullRequest ? `Stack on #${branchPullRequest.number}` : `This folder is on ${context.defaultBranch}`}</strong>
+              <small>{branchPullRequest
+                ? `${context.branch} already has #${branchPullRequest.number}. To stack another pull request on it, start a new branch from here, then create it with Stack on #${branchPullRequest.number}.`
+                : "A pull request needs its own branch."}{" "}{isolated ? "This thread runs in an isolated worktree — pick or create one there." : "Create one here and this folder switches to it."}</small>
             </div>
-          ) : context ? (
-            <div className="thread-pr-slot">
-              {/* Once the editor is open it is the heading. Leaving the button
-                  above it gave the form two titles and two apparent primary
-                  actions, one of which only closed it again. */}
-              {card !== "create" && (
-                <button
-                  type="button"
-                  className="thread-pr-wide-button primary"
-                  onClick={openCreate}
-                  aria-expanded={false}
-                  disabled={busy}
-                >
-                  <GitPullRequest size={13} aria-hidden="true" /> Create a pull request
-                </button>
-              )}
-
-              {card === "create" && createSnapshot && (
-                <CreateEditor
-                  context={context}
-                  snapshot={createSnapshot}
-                  drift={createDrift(createSnapshot, context)}
-                  isolated={isolated}
-                  title={title}
-                  titleSource={titleSource}
-                  onTitle={(value) => patchCreationDraft({ title: value, titleSource: null })}
-                  body={body} onBody={(value) => patchCreationDraft({ body: value })}
-                  base={base} onBase={(value) => patchCreationDraft({ base: value })}
-                  draft={draft} onDraft={(value) => patchCreationDraft({ draft: value })}
-                  commitAll={commitAll} onCommitAll={(value) => patchCreationDraft({ commitAll: value })}
-                  commitMessage={commitMessage} onCommitMessage={(value) => patchCreationDraft({ commitMessage: value })}
-                  busy={busy || pending === "create"}
-                  loading={loading}
-                  disabled={!canChange}
-                  disabledReason={blocked}
-                  onRefresh={props.onRefresh}
-                  onReview={() => {
-                    rememberCreationDraft(draftScopeOf(context), creationDraft);
-                    setCreateSnapshot(createSnapshotOf(context));
-                  }}
-                  onCancel={() => setCard("none")}
-                  onSubmit={() => void run("create", () => props.onCreate({
-                    // Head and expected revision come from the pinned
-                    // snapshot, not from whatever context says at this instant.
-                    head: createSnapshot.branch,
-                    base: base.trim(),
-                    title: title.trim(),
-                    body,
-                    draft,
-                    // Never inferred: the box is off unless the person ticked
-                    // it, and it cannot even be shown on a clean folder.
-                    commitAll: context.dirty && commitAll,
-                    commitMessage: context.dirty && commitAll ? (commitMessage.trim() || undefined) : undefined,
-                    expectedHeadOid: createSnapshot.headOid,
-                  }))}
-                />
-              )}
-            </div>
-          ) : null}
-
-          {!context && (
-            <div className="thread-pr-slot">
-              <button type="button" className="thread-pr-wide-button" onClick={props.onOpenGitHubSettings}>
-                <ShieldCheck size={13} aria-hidden="true" /> Open GitHub settings
+          </div>
+          {isolated ? (
+            <button type="button" className="thread-pr-wide-button" onClick={props.onOpenWorktrees}>
+              <GitFork size={13} aria-hidden="true" /> Open worktrees
+            </button>
+          ) : (
+            <div className="thread-pr-row">
+              <input
+                value={branchName}
+                onChange={(event) => setBranchName(event.target.value)}
+                placeholder="feature/short-description"
+                aria-label="New branch name"
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className="thread-pr-wide-button"
+                onClick={() => void run("branch", () => props.onCreateBranch(branchName.trim()))}
+                disabled={!canChange || !branchName.trim() || pending === "branch"}
+                aria-busy={pending === "branch"}
+                title={blocked ?? "Create this branch and switch the folder to it"}
+              >
+                {pending === "branch" ? <LoaderCircle className="spin" size={13} /> : <GitBranchPlus size={13} aria-hidden="true" />} Create branch
               </button>
             </div>
           )}
-        </>
+          {!isolated && <p className="thread-pr-fineprint">Every thread using this folder moves to the new branch too.</p>}
+        </div>
+      ) : context ? (
+        <div className="thread-pr-slot">
+          {/* Once the editor is open it is the heading. Leaving the button
+              above it gave the form two titles and two apparent primary
+              actions, one of which only closed it again. */}
+          {card !== "create" && (
+            <button
+              type="button"
+              className="thread-pr-wide-button primary"
+              onClick={openCreate}
+              aria-expanded={false}
+              disabled={busy}
+            >
+              <GitPullRequest size={13} aria-hidden="true" /> {linked ? "Create another pull request" : "Create a pull request"}
+            </button>
+          )}
+
+          {card === "create" && createSnapshot && (
+            <CreateEditor
+              context={context}
+              snapshot={createSnapshot}
+              drift={createDrift(createSnapshot, context)}
+              isolated={isolated}
+              title={title}
+              titleSource={titleSource}
+              onTitle={(value) => patchCreationDraft({ title: value, titleSource: null })}
+              body={body} onBody={(value) => patchCreationDraft({ body: value })}
+              base={base} onBase={(value) => patchCreationDraft({ base: value })}
+              stackBases={stackBases(linkedList, createSnapshot.repository, createSnapshot.branch)}
+              draft={draft} onDraft={(value) => patchCreationDraft({ draft: value })}
+              commitAll={commitAll} onCommitAll={(value) => patchCreationDraft({ commitAll: value })}
+              commitMessage={commitMessage} onCommitMessage={(value) => patchCreationDraft({ commitMessage: value })}
+              busy={busy || pending === "create"}
+              loading={loading}
+              disabled={!canChange}
+              disabledReason={blocked}
+              onRefresh={props.onRefresh}
+              onReview={() => {
+                rememberCreationDraft(draftScopeOf(context), creationDraft);
+                setCreateSnapshot(createSnapshotOf(context));
+              }}
+              onCancel={() => setCard("none")}
+              onSubmit={() => void run("create", () => props.onCreate({
+                // Head and expected revision come from the pinned
+                // snapshot, not from whatever context says at this instant.
+                head: createSnapshot.branch,
+                base: base.trim(),
+                title: title.trim(),
+                body,
+                draft,
+                // Never inferred: the box is off unless the person ticked
+                // it, and it cannot even be shown on a clean folder.
+                commitAll: context.dirty && commitAll,
+                commitMessage: context.dirty && commitAll ? (commitMessage.trim() || undefined) : undefined,
+                expectedHeadOid: createSnapshot.headOid,
+              }))}
+            />
+          )}
+        </div>
+      ) : null}
+
+      {!context && !linked && (
+        <div className="thread-pr-slot">
+          <button type="button" className="thread-pr-wide-button" onClick={props.onOpenGitHubSettings}>
+            <ShieldCheck size={13} aria-hidden="true" /> Open GitHub settings
+          </button>
+        </div>
       )}
     </section>
   );
@@ -939,13 +1035,16 @@ function DriftNotice({ drift, onReview, onRefresh, loading, reviewLabel }: {
  * Attach by number or link
  * ------------------------------------------------------------------ */
 
-function AttachByReference({ repository, value, onChange, busy, disabled, onAttach }: {
+function AttachByReference({ label, repository, value, onChange, busy, disabled, onAttach, onCancel }: {
+  label: string;
   repository?: string;
   value: string;
   onChange: (value: string) => void;
   busy: boolean;
   disabled: boolean;
   onAttach: (value: string) => void;
+  /** Offered when this form was opened on purpose, beside links that already exist. */
+  onCancel?: () => void;
 }) {
   const trimmed = value.trim();
   const parsed = trimmed ? parsePullRequestReference(trimmed, repository) : null;
@@ -957,7 +1056,7 @@ function AttachByReference({ repository, value, onChange, busy, disabled, onAtta
       onSubmit={(event) => { event.preventDefault(); if (parsed) onAttach(trimmed); }}
     >
       <label className="thread-pr-field" htmlFor="thread-pr-reference">
-        <span>Attach an existing pull request</span>
+        <span>{label}</span>
         <input
           id="thread-pr-reference"
           value={value}
@@ -979,6 +1078,7 @@ function AttachByReference({ repository, value, onChange, busy, disabled, onAtta
       >
         {busy ? <LoaderCircle className="spin" size={13} /> : <Link2 size={13} aria-hidden="true" />} Attach
       </button>
+      {onCancel && <button type="button" className="thread-pr-inline-button" onClick={onCancel} disabled={busy}>Cancel</button>}
     </form>
   );
 }
@@ -995,6 +1095,8 @@ export function CreateEditor(props: {
   title: string; titleSource: "commit" | "branch" | null; onTitle: (value: string) => void;
   body: string; onBody: (value: string) => void;
   base: string; onBase: (value: string) => void;
+  /** Open linked pull requests this one can stack on, base of the stack first. */
+  stackBases?: { number: number; branch: string }[];
   draft: boolean; onDraft: (value: boolean) => void;
   commitAll: boolean; onCommitAll: (value: boolean) => void;
   commitMessage: string; onCommitMessage: (value: string) => void;
@@ -1018,6 +1120,8 @@ export function CreateEditor(props: {
       ? "A pull request cannot merge a branch into itself."
       : null;
   const ready = props.title.trim().length > 0 && !baseProblem && !drift;
+  const stackOptions = props.stackBases ?? [];
+  const stackedOn = stackOptions.find((option) => option.branch === base) ?? null;
 
   return (
     <form
@@ -1047,6 +1151,23 @@ export function CreateEditor(props: {
         <span>Merge into</span>
         <input id="thread-pr-base" value={props.base} onChange={(event) => props.onBase(event.target.value)} placeholder={context.defaultBranch} aria-invalid={!!baseProblem} spellCheck={false} />
       </label>
+      {/* The ordinary target and every linked pull request this one could
+          sit on. The field above stays editable for any other branch. */}
+      {stackOptions.length > 0 && (
+        <div className="thread-pr-base-options" role="group" aria-label="Quick targets">
+          <button type="button" className="thread-pr-inline-button" aria-pressed={base === context.defaultBranch} onClick={() => props.onBase(context.defaultBranch)} title={`Merge into ${context.defaultBranch}`}>
+            <GitBranch size={11} aria-hidden="true" /> {context.defaultBranch}
+          </button>
+          {stackOptions.map((option) => (
+            <button key={option.number} type="button" className="thread-pr-inline-button" aria-pressed={base === option.branch} onClick={() => props.onBase(option.branch)} title={`Merge into ${option.branch}, the branch of #${option.number}`}>
+              <Layers size={11} aria-hidden="true" /> Stack on #{option.number}
+            </button>
+          ))}
+        </div>
+      )}
+      {stackedOn && !baseProblem && (
+        <p className="thread-pr-fineprint">Stacked on #{stackedOn.number}: GitHub shows only the changes on top of {stackedOn.branch}. Merge #{stackedOn.number} first; GitHub may then retarget this one to the branch below.</p>
+      )}
       {baseProblem && <p className="thread-pr-fineprint bad" role="alert">{baseProblem}</p>}
 
       <label className="thread-pr-field" htmlFor="thread-pr-title">
@@ -1096,7 +1217,7 @@ export function CreateEditor(props: {
         <ol>
           {willCommit && <li>Commit every change in this folder as “{props.commitMessage.trim() || "Update project files"}”.</li>}
           <li>Push <b>{snapshot.branch}</b> to {context.pushRemote || "the remote"}.</li>
-          <li>Open a {props.draft ? "draft " : ""}pull request into <b>{base || context.defaultBranch}</b>.</li>
+          <li>Open a {props.draft ? "draft " : ""}pull request into <b>{base || context.defaultBranch}</b>{stackedOn ? `, stacked on #${stackedOn.number}` : ""}.</li>
         </ol>
       </div>
 
@@ -1180,6 +1301,8 @@ export function MergeConfirmation(props: {
   archive: boolean;
   onArchive: (archive: boolean) => void;
   archiveBlockedReason: string | null;
+  /** What this merge does to the other layers of a stack. */
+  stackNotes?: string[];
   drift: string | null;
   busy: boolean;
   loading: boolean;
@@ -1267,6 +1390,14 @@ export function MergeConfirmation(props: {
           {(stopped ? hard : soft).map((reason) => (
             <li key={reason}>{stopped ? <CircleAlert size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}{reason}</li>
           ))}
+        </ul>
+      )}
+
+      {/* Said before the method is chosen: merging one layer of a stack
+          changes what the others merge into. */}
+      {!stopped && props.stackNotes && props.stackNotes.length > 0 && (
+        <ul className="thread-pr-blockers soft stack" aria-label="Effect on stacked pull requests">
+          {props.stackNotes.map((note) => <li key={note}><Layers size={12} aria-hidden="true" />{note}</li>)}
         </ul>
       )}
 

@@ -477,9 +477,14 @@ export function approvalChoices(approval: PendingApproval): ApprovalPlan {
     ] };
   }
   if (method === APP_TOOL_APPROVAL_METHOD) {
+    // Labels are written by Mythra Code when it opens the card, never by a model.
+    const label = (key: string, fallback: string) => {
+      const value = approval.params[key];
+      return typeof value === "string" && value.trim() ? value.slice(0, 40) : fallback;
+    };
     return { choices: [
-      { id: "decline", kind: "deny", label: "Don't start", response: { decision: "decline" } },
-      { id: "accept", kind: "once", label: "Start", response: { decision: "accept" } },
+      { id: "decline", kind: "deny", label: label("declineLabel", "Don't start"), response: { decision: "decline" } },
+      { id: "accept", kind: "once", label: label("acceptLabel", "Start"), response: { decision: "accept" } },
     ] };
   }
   if (method === "item/commandExecution/requestApproval") return codexChoices(approval, false, false);

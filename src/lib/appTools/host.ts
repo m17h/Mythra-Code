@@ -6,6 +6,7 @@
 import type { ProjectCheckCommand, ProjectRunCommand, PermissionMode } from "../../types";
 import type { ProjectCheckResult } from "../projectChecks";
 import type { ProjectTerminalSnapshot } from "../terminalSnapshot";
+import type { ThreadPullRequestAccess, ThreadPullRequestScope } from "../threadPullRequests";
 import type { ThreadWorktreeRecord } from "../worktrees";
 
 export interface AppToolsProjectRunOutcome {
@@ -42,6 +43,11 @@ export interface AppToolsHost {
   startChecks(rootThreadId: string, permission: PermissionMode): Promise<ProjectCheckResult | null> | null;
   checksRunning(scope: string): boolean;
   latestCheck(rootThreadId: string): ProjectCheckResult | null;
+  /**
+   * The thread pull request panel's paths for this root thread, in its
+   * current execution folder. Null outside a saved project.
+   */
+  pullRequests(rootThreadId: string): { access: ThreadPullRequestAccess; scope: ThreadPullRequestScope } | null;
 }
 
 let current: AppToolsHost | null = null;

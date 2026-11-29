@@ -117,6 +117,7 @@ import {
   markPullRequestReady,
   mergePullRequest,
 } from "./lib/pullRequests";
+import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
 import type { Account, Activity, AppSettings, ArchivedThread, ChatFont, ChatMessage, ChildAgentTarget, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectPromptMode, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
 import type { OnboardingSettingsDraft } from "./lib/onboardingSettings";
 import type { ProjectRunCommand } from "./types";
@@ -4307,6 +4308,7 @@ export default function App() {
     discardRunCheckpoint,
     settleRemoteCheckpoint,
     projectHasActiveTask,
+    projectHasOtherActiveTask,
     captureCurrentStateCheckpoint,
     createCheckpoint,
     restoreCheckpoint,
@@ -6796,6 +6798,13 @@ export default function App() {
     checks,
     canRunChecks: (rootThreadId, cwd) => Boolean(runtimeStatus?.available) && !isPullRequestMutationRunning(cwd)
       && !archivingThreadIdsRef.current.has(rootThreadId),
+    // The thread pull request panel's paths and its Git-write gates; the
+    // calling thread's own turn is not another agent in the folder.
+    pullRequests: () => threadPullRequest.access,
+    pullRequestBlocked: (rootThreadId, cwd) => worktreeBusy || gitCommitBusy || gitOperationBusy || githubRepositoryBusy || checkpointBusyId
+      ? "Wait for the current operation in this project to finish."
+      : archivingThreadIdsRef.current.has(rootThreadId) ? "This thread is being archived."
+        : projectHasOtherActiveTask(cwd, rootThreadId) ? "Wait for other agents working in this folder to finish before changing Git." : null,
   });
 
   /**
@@ -8723,8 +8732,7 @@ export default function App() {
   const checkProjectGitMutation = useCallback((cwd: string) => projectGitMutationCheckRef.current(cwd), []);
   const notifyProjectGitChanged = useCallback((cwd: string) => projectGitChangedRef.current(cwd), []);
   const { onAttach: attachThreadPullRequest } = threadPullRequest;
-  const threadPullRequestRepository = threadPullRequest.linked ? threadPullRequest.pullRequest?.repository ?? null : null;
-  const threadPullRequestNumber = threadPullRequest.linked ? threadPullRequest.pullRequest?.number ?? null : null;
+  const threadPullRequestLinks = threadPullRequest.pullRequests;
   const projectPullRequests = useMemo<ProjectPullRequestAccess | undefined>(() => projectGitCwd && activeProject ? {
     cwd: projectGitCwd,
     projectPath: activeProject.path,
@@ -8742,13 +8750,12 @@ export default function App() {
     merge: mergePullRequest,
     ready: markPullRequestReady,
     createBranch: createPullRequestBranch,
-    // Attaching is offered only to a conversation without a pull request, so
-    // browsing can never silently replace an existing attachment.
-    attachToThread: activeThreadId && !threadPullRequestRepository ? attachThreadPullRequest : undefined,
-    threadLink: threadPullRequestRepository && threadPullRequestNumber ? { repository: threadPullRequestRepository, number: threadPullRequestNumber } : null,
+    // Attaching adds a link beside any existing ones; it never replaces one.
+    attachToThread: activeThreadId ? attachThreadPullRequest : undefined,
+    threadLinks: threadPullRequestLinks,
     onUpdateLocal: updateWorkspaceBase,
     onChanged: notifyProjectGitChanged,
-  } : undefined, [projectGitCwd, activeProject, githubRepoStatus?.repository, githubStatus?.authenticated, activeThreadId, activeThreadWorktree, prMutationBlockedReason, checkProjectGitMutation, attachThreadPullRequest, threadPullRequestRepository, threadPullRequestNumber, updateWorkspaceBase, notifyProjectGitChanged]);
+  } : undefined, [projectGitCwd, activeProject, githubRepoStatus?.repository, githubStatus?.authenticated, activeThreadId, activeThreadWorktree, prMutationBlockedReason, checkProjectGitMutation, attachThreadPullRequest, threadPullRequestLinks, updateWorkspaceBase, notifyProjectGitChanged]);
 
   const runGitActionUnlocked = async (action: GitPanelAction, commitMessageInput?: string) => {
     if (!activeProject) return;
@@ -10365,7 +10372,7 @@ export default function App() {
           pinned={pinnedThreadSet.has(thread.id)}
           isolated={Boolean(threadWorktrees[thread.id] && threadWorktrees[thread.id].status !== "removed")}
           branch={threadWorktrees[thread.id]?.branch}
-          pullRequest={threadPullRequest.links[thread.id]?.snapshot}
+          pullRequest={threadPullRequestCardSummary(threadPullRequest.links[thread.id])}
           scheduledPromptCount={scheduledPromptCounts.threads[thread.id] ?? 0}
           parentLabel={cardParent?.label}
           parentVia={cardParent?.via}
@@ -10720,6 +10727,7 @@ export default function App() {
                 repository={threadPullRequest.pullRequest?.repository ?? githubRepoStatus?.repository}
                 pullRequest={threadPullRequest.pullRequest}
                 linked={threadPullRequest.linked}
+                pullRequests={threadPullRequest.pullRequests}
                 onClick={() => openGitRoute({ view: "pulls", focus: activeThreadId ? "conversationPullRequest" : "pullRequestSearch" })}
               />
             )}
@@ -11295,7 +11303,7 @@ export default function App() {
                   mutationBlockedReason={prMutationBlockedReason}
                   archiveBlockedReason={(activeThreadId ? threadRemovalBlockedReason(activeThreadId, "archive") : null)
                     ?? finishThreadBlockedReason(activeThreadId ? useTaskStore.getState().tasks[activeThreadId] : undefined, false, Boolean(activeWorkflowOwner))}
-                  onUpdateLocal={threadPullRequest.pullRequest?.state === "MERGED" ? () => gitWorkspace.updateBase(threadPullRequest.pullRequest!.repository, threadPullRequest.pullRequest!.baseRefName) : undefined}
+                  onUpdateLocal={(merged) => gitWorkspace.updateBase(merged.repository, merged.baseRefName)}
                   updateLocalBusy={gitWorkspace.busy}
                   updateLocalNotice={gitWorkspace.error || gitWorkspace.notice}
                   onOpenWorktrees={() => openStudio("worktrees")}

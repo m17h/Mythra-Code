@@ -95,8 +95,12 @@ export interface WireGitHubAccess {
   branch: string | null; upstream: string | null; ahead: number; behind: number;
   /** Whether the host can archive a thread for this device yet. */
   canArchive: boolean;
-  /** The pull request saved with this thread on the host. */
+  /** The pull request saved with this thread on the host: its primary link. */
   savedLink: { repository: string; number: number } | null;
+  /** Every pull request linked to the thread, primary first. Hosts that
+   *  predate linked lists leave it out; its presence also says the host
+   *  accepts `change` on `thread.pullRequest.set`. */
+  savedLinks?: { repository: string; number: number }[];
 }
 export interface WireCiStatus { checks: WirePullRequest["checks"]; headOid: string; mergeStateStatus: string }
 
