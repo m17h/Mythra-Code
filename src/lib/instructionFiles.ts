@@ -41,6 +41,16 @@ export function instructionFileName(file: Pick<InstructionFileDescriptor, "path"
   return file.path.split(/[\\/]/).pop() || (file.provider === "codex" ? "AGENTS.md" : "CLAUDE.md");
 }
 
+/** Whether the native create accepts this file: the global CLAUDE.md or
+ * AGENTS.md, or AGENTS.md, CLAUDE.md or CLAUDE.local.md at a project root.
+ * Never AGENTS.override.md or a project's .claude/CLAUDE.md. */
+export function instructionFileCreatable(file: Pick<InstructionFileDescriptor, "path" | "provider" | "scope">): boolean {
+  const name = instructionFileName(file);
+  if (file.scope === "global") return name === (file.provider === "codex" ? "AGENTS.md" : "CLAUDE.md");
+  if (/(^|[\\/])\.claude[\\/]CLAUDE\.md$/.test(file.path)) return false;
+  return file.provider === "codex" ? name === "AGENTS.md" : name === "CLAUDE.md" || name === "CLAUDE.local.md";
+}
+
 // ---- Native commands -------------------------------------------------------
 
 export function discoverGlobalInstructionFiles(): Promise<InstructionFileDescriptor[]> {

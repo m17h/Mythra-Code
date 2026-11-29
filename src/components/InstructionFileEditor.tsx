@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef,
 import { Check, Copy, Eye, FilePlus2, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { Provider } from "../types";
 import { confirmDialog } from "../lib/confirmDialog";
-import { appendInstructionText, instructionFileIsEditable, instructionFileName, MAX_INSTRUCTION_FILE_BYTES, PROVIDER_DISPLAY_NAMES, registerInstructionFileFlusher, type InstructionFileDescriptor, type InstructionFileFamily, type InstructionFileIO, type LegacyInstructionBlock } from "../lib/instructionFiles";
+import { appendInstructionText, instructionFileCreatable, instructionFileIsEditable, instructionFileName, MAX_INSTRUCTION_FILE_BYTES, PROVIDER_DISPLAY_NAMES, registerInstructionFileFlusher, type InstructionFileDescriptor, type InstructionFileFamily, type InstructionFileIO, type LegacyInstructionBlock } from "../lib/instructionFiles";
 import { ProviderLogo } from "./BrandLogos";
 import "./InstructionFileEditor.css";
 
@@ -86,7 +86,7 @@ const tooLarge = (value: string) => new TextEncoder().encode(value).length > MAX
 const TOO_LARGE_MESSAGE = "This draft is over the 128 KB file limit. Shorten it to save.";
 
 function writable(file: InstructionFileDescriptor, io: InstructionFileIO): boolean {
-  return instructionFileIsEditable(file) || (file.status === "missing" && Boolean(io.create));
+  return instructionFileIsEditable(file) || (file.status === "missing" && Boolean(io.create) && instructionFileCreatable(file));
 }
 
 /**
@@ -372,7 +372,7 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
   };
   const beginCreate = useCallback(() => {
     const state = session.current;
-    if (state.base || file.status !== "missing" || !callbacks.current.io.create || !callbacks.current.currentSource) return false;
+    if (state.base || file.status !== "missing" || !callbacks.current.io.create || !instructionFileCreatable(file) || !callbacks.current.currentSource) return false;
     state.base = { ...file, content: "", revision: null, status: "missing", error: null };
     state.creating = true;
     state.draft = "";
@@ -434,9 +434,10 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
       const fresh = await callbacks.current.io.read(state.base ?? file);
       if (fresh.path !== file.path || fresh.provider !== file.provider) throw new Error("Source unavailable");
       if (!instructionFileIsEditable(fresh)) {
-        if (fresh.status !== "missing" || !callbacks.current.io.create) throw new Error("Source unavailable");
-        // Gone from disk: back to the Create offer, which the owner shows once
-        // it holds this missing descriptor (its discovery may still say ready).
+        if (fresh.status !== "missing") throw new Error("Source unavailable");
+        // Gone from disk. The owner gets this missing descriptor: a creatable
+        // file shows Create again; for AGENTS.override.md or .claude/CLAUDE.md
+        // its discovery hands the row to the file now in use.
         rememberSupersededRevision(controller, state.base?.revision ?? null);
         state.base = null;
         state.draft = "";
@@ -500,7 +501,7 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
   };
 
   if (!view.base) {
-    if (file.status !== "missing" || !io.create) return null;
+    if (file.status !== "missing" || !io.create || !instructionFileCreatable(file)) return null;
     return <div className="instruction-file-editor">
       <div className="instruction-file-actions">
         <button type="button" className="secondary-button" disabled={!currentSource || viewOnly} onClick={() => {

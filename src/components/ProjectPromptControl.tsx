@@ -6,6 +6,7 @@ import type { ProjectOverrides } from "../types";
 import { confirmDialog, useConfirmStore } from "../lib/confirmDialog";
 import {
   INSTRUCTION_FAMILY_PROVIDERS,
+  instructionFileCreatable,
   instructionFileName,
   instructionFileStatusLabel,
   legacyProjectInstructionBlocks,
@@ -104,11 +105,15 @@ export function ProjectPromptControl({
     void refresh();
     return () => { ++generation.current; };
   }, [io.key, refresh]);
-  useEffect(() => { if (open) void refresh(); }, [open, refresh]);
+  useEffect(() => { if (open) void refresh(); else setDeleted(null); }, [open, refresh]);
   const discovered = files ?? EMPTY_FILES;
+  // A reloaded file that was deleted and can't be created here (AGENTS.override.md,
+  // .claude/CLAUDE.md): discovery takes its row; one note says so until the next action.
+  const [deleted, setDeleted] = useState<InstructionFileDescriptor | null>(null);
   const acceptSaved = useCallback((file: InstructionFileDescriptor) => {
     // A receipt certifies this file; a refresh then settles which file is live
     // (emptying AGENTS.override.md hands over to AGENTS.md).
+    setDeleted(file.status === "missing" && !instructionFileCreatable(file) ? file : null);
     setFiles((current) => current?.map((item) => item.provider === file.provider && item.path === file.path ? file : item) ?? current);
     void refresh();
   }, [refresh]);
@@ -129,6 +134,7 @@ export function ProjectPromptControl({
   }, [discovered, retainedFiles]);
   const [editorStates, setEditorStates] = useState<Record<string, InstructionEditorState>>({});
   const recordEditorState = useCallback((key: string, value: InstructionEditorState) => {
+    if (value.dirty || value.saving) setDeleted(null);
     setEditorStates((current) => {
       const previous = current[key];
       return previous?.dirty === value.dirty && previous.saving === value.saving && previous.failed === value.failed ? current : { ...current, [key]: value };
@@ -273,12 +279,16 @@ export function ProjectPromptControl({
               <strong>Project instructions</strong>
               <small>Files in {projectName}, read at the start of every turn</small>
             </div>
-            <button type="button" className="project-instructions-refresh" disabled={busy} aria-label={busy ? "Refreshing files" : "Refresh files"} title="Refresh files" onClick={() => { void refresh(); }}>
+            <button type="button" className="project-instructions-refresh" disabled={busy} aria-label={busy ? "Refreshing files" : "Refresh files"} title="Refresh files" onClick={() => { setDeleted(null); void refresh(); }}>
               {busy ? <PixelWorkingMark /> : <RotateCcw size={12} />}
             </button>
           </div>
 
           {viewOnlyReason && <p className="project-instructions-note">{viewOnlyReason}</p>}
+          {deleted && (() => {
+            const shown = discovered.find((file) => file.provider === deleted.provider && file.status !== "missing" && !isLocalFile(file));
+            return <p className="project-instructions-note" role="status">{relativeTo(io.root, deleted.path)} was deleted{shown ? `; showing ${relativeTo(io.root, shown.path)}` : ""}.</p>;
+          })()}
           {discoveryError && <p className="project-instructions-error" role="alert">{discoveryError}</p>}
           {files === null && !discoveryError && <p className="project-instructions-note" role="status"><PixelWorkingMark /> Looking for instruction files…</p>}
           <div className="project-instructions-files">{rows}</div>
