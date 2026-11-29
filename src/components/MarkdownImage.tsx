@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import type { ExtraProps } from "react-markdown";
-import { ImageIcon, ImageOff } from "lucide-react";
+import { Globe, ImageIcon, ImageOff } from "lucide-react";
 import { classifyMarkdownImageSource, imageDisplayName, type MarkdownImageSource } from "../lib/markdownImageSource";
 import { ImagePreviewDialog } from "./MessageImagePreview";
 import { useTimelineEnvironment } from "./TimelineEnvironment";
@@ -57,16 +57,30 @@ function shownSource(source: MarkdownImageSource, raw: string): string {
   return raw;
 }
 
-type Load = { status: "loading" | "ready"; url: string } | { status: "resolving" } | { status: "error"; reason: string };
+function webHost(url: string): string {
+  try { return new URL(url).host || url; } catch { return url; }
+}
+
+type Load = { status: "loading" | "ready"; url: string } | { status: "resolving" } | { status: "remote"; url: string } | { status: "error"; reason: string };
+
+/**
+ * Web images the person chose to load in this session. Any other web image
+ * waits for a click: fetching it tells that site this computer's address, and
+ * a model can write anything into the address, including text from the chat.
+ * Kept for the session only, so a reopened thread asks again.
+ */
+const loadedWebImages = new Set<string>();
 
 function initialLoad(source: MarkdownImageSource): Load {
-  if (source.kind === "web" || source.kind === "inline") return { status: "loading", url: source.url };
+  if (source.kind === "web") return loadedWebImages.has(source.url) ? { status: "loading", url: source.url } : { status: "remote", url: source.url };
+  if (source.kind === "inline") return { status: "loading", url: source.url };
   if (source.kind === "unsupported") return { status: "error", reason: source.reason };
   return { status: "resolving" };
 }
 
 /**
- * A Markdown image: `https://` and `data:image/…` sources load directly; a
+ * A Markdown image: `data:image/…` sources load directly; an `https://` one
+ * shows its site and loads when the person asks (see `loadedWebImages`); a
  * local file (absolute, `file://`, `~/`, or relative to the thread's folder)
  * is read through the environment, so another device's transcript names it
  * instead of reading this computer's disk. Click opens the image viewer,
@@ -125,6 +139,30 @@ export function MarkdownImage({ src, alt, title, linked = false }: ComponentProp
         <span className="md-image-error-reason">{load.reason}</span>
         {raw && <span className="md-image-error-source" title={source.kind === "file" ? source.path : raw}>{shownSource(source, raw)}</span>}
       </span>
+    </span>;
+  }
+
+  if (load.status === "remote") {
+    const host = webHost(load.url);
+    const remoteUrl = load.url;
+    return <span className="md-image md-image-error md-image-remote">
+      <ImageIcon size={16} aria-hidden="true" />
+      <span className="md-image-error-copy">
+        <span className="md-image-error-title">{altText || "Web image"}</span>
+        <span className="md-image-error-source" title={remoteUrl}><Globe size={11} aria-hidden="true" />{host}</span>
+      </span>
+      <button
+        type="button"
+        className="md-image-load"
+        title={`Load from ${host}`}
+        onClick={(event) => {
+          // Inside a link, this click loads the image instead of opening the link.
+          event.preventDefault();
+          event.stopPropagation();
+          loadedWebImages.add(remoteUrl);
+          setLoad({ status: "loading", url: remoteUrl });
+        }}
+      >Load image</button>
     </span>;
   }
 

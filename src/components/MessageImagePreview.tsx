@@ -196,7 +196,7 @@ function ImagePreviewContents({ source, name, nativeDialog, onDismiss }: { sourc
     <div className="message-image-dialog-content">
       {failed
         ? <p role="status">This image is no longer available.</p>
-        : <img src={source} alt={`Expanded image: ${name}`} draggable={false} onError={() => setFailed(true)} />}
+        : <img src={source} alt={`Expanded image: ${name}`} referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(true)} />}
     </div>
   </>;
 }
