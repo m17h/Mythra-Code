@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useModalFocus } from "../../hooks/useModalFocus";
-import { accessReason, hostProjectWrite, hostRead, hostRows } from "../../lib/remote/remoteActions";
-import type { HostContextResult, WireParityReadResult } from "../../lib/remote/wire";
+import { accessReason, hostProjectWrite } from "../../lib/remote/remoteActions";
+import type { HostContextResult } from "../../lib/remote/wire";
 
 /** Remote-only for a reason: local Settings edits this device's projects, and
  * this one belongs to the other machine. */
@@ -12,30 +12,13 @@ export function RemoteProjectEditor({ device, name, workspaceId, projectName, co
   onClose: () => void; onSaved: () => void;
 }) {
   const [title, setTitle] = useState(projectName);
-  const [prompt, setPrompt] = useState(context?.projectPrompt ?? "");
-  const [mode, setMode] = useState<"append" | "replace">(context?.projectPromptMode ?? "replace");
   const [run, setRun] = useState(context?.run?.command ?? "");
   const [setup, setSetup] = useState(context?.run?.setupCommand ?? "");
   const [check, setCheck] = useState(context?.check?.command ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
-  /** What the host last said, which Save compares with. Typing beats a late read. */
-  const saved = useRef({ prompt: context?.projectPrompt ?? "", mode: context?.projectPromptMode ?? "replace" });
-  const edited = useRef(false);
   useModalFocus(dialog, true);
-  useEffect(() => {
-    let current = true;
-    hostRead<WireParityReadResult>(device, "projects.instructions.read", { workspaceId }).then((result) => {
-      const row = hostRows(result)[0];
-      if (!current || !row) return;
-      saved.current = { prompt: row.prompt ?? "", mode: row.mode === "append" ? "append" : "replace" };
-      if (edited.current) return;
-      setPrompt(saved.current.prompt);
-      setMode(saved.current.mode);
-    }, () => undefined);
-    return () => { current = false; };
-  }, [device, workspaceId]);
   const canManage = Boolean(context?.capabilities.manageProjects);
   const canShell = Boolean(context?.capabilities.terminal);
   const save = async () => {
@@ -43,7 +26,6 @@ export function RemoteProjectEditor({ device, name, workspaceId, projectName, co
     setError("");
     const writes: [string, Record<string, unknown>, boolean][] = [
       ["projects.settings.set", { name: title.trim() }, title.trim() !== projectName],
-      ["projects.instructions.set", { prompt, mode }, prompt !== saved.current.prompt || mode !== saved.current.mode],
       ["projects.run.set", { command: run.trim(), ...(setup.trim() ? { setupCommand: setup.trim() } : {}) }, canShell && (run !== (context?.run?.command ?? "") || setup !== (context?.run?.setupCommand ?? ""))],
       ["projects.check.set", { command: check.trim() }, canShell && check !== (context?.check?.command ?? "")],
     ];
@@ -66,13 +48,7 @@ export function RemoteProjectEditor({ device, name, workspaceId, projectName, co
       {!canManage && <p className="remote-folder-path" role="note">{accessReason(name, "change this project", "Manage projects")}</p>}
       <fieldset disabled={!canManage || saving}>
         <label><span>Name</span><input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-        <label><span>Project instructions</span><textarea rows={6} value={prompt} onChange={(event) => { edited.current = true; setPrompt(event.target.value); }} /></label>
-        <label><span>Use with the app's instructions</span>
-          <select value={mode} onChange={(event) => { edited.current = true; setMode(event.target.value === "append" ? "append" : "replace"); }}>
-            <option value="replace">Replace</option>
-            <option value="append">Add to them</option>
-          </select>
-        </label>
+        <p className="remote-folder-path" role="note">Project instructions come from the project's CLAUDE.md and AGENTS.md on {name}. Edit them from Project instructions in the … menu.</p>
       </fieldset>
       <fieldset disabled={!canManage || !canShell || saving} title={canShell ? undefined : accessReason(name, "save commands", "Terminal")}>
         <label><span>Run command</span><input value={run} onChange={(event) => setRun(event.target.value)} spellCheck={false} /></label>

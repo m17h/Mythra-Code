@@ -3,7 +3,7 @@ import { runCheckpointLabel } from "../lib/checkpoints";
 import { openLocalEngineOwner, rememberRemoteEngineOwner, finishRemoteEngineOwner } from "../lib/remote/host/engineOwners";
 import { useCallback, useEffect, useRef } from "react";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
-import { appendProjectInstructionContext, providerKeepsInstructionSnapshots } from "../lib/projectInstructionContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "../lib/instructionFileContext";
 import { auditEvent, rpc } from "../lib/codex";
 import { startClaudeTurn, killClaudeTurn, saveClaudeTranscript } from "../lib/claude";
 import { startCursorTurn, killCursorTurn, saveCursorTranscript } from "../lib/cursor";
@@ -470,9 +470,6 @@ export function useWorkflowEngine(deps: WorkflowEngineDeps) {
         publish({ ...(remote.provenance ? { remote: remote.provenance } : {}) });
         await remote.admitted();
       }
-      const resolvedSystemPrompt = current.resolveSkillPrompts && workflow.steps.some((step) => step.type === "agent")
-        ? (await current.resolveSkillPrompts("", workflow.run.systemPrompt)).systemPrompt
-        : workflow.run.systemPrompt;
       // Validate every authored agent configuration before establishing a
       // provider thread or running commands. Future prior-step output is not
       // an invocation source. Each actual agent delivery reanalyzes its files.
@@ -483,10 +480,12 @@ export function useWorkflowEngine(deps: WorkflowEngineDeps) {
             + (userPrompt ? `\n\nAdditional instructions for this run:\n${userPrompt}` : "");
           const mentionSource = [step.prompt.trim(), userPrompt, ...workflow.skillNames.map((name) => `@${name}`)]
             .filter(Boolean).join("\n");
-          await current.resolveSkillPrompts(prompt, workflow.run.systemPrompt, mentionSource);
+          await current.resolveSkillPrompts(prompt, "", mentionSource);
         }
       }
-      const providerRun = { ...workflow.run, systemPrompt: resolvedSystemPrompt };
+      // App-stored prompts are retired; each agent step reads the instruction
+      // files fresh. A stored or remote snapshot's prompt text is ignored.
+      const providerRun = { ...workflow.run, systemPrompt: "" };
       if (!localProvider) await current.ensureSkillRoots();
       if (active.stopRequested) throw new WorkflowStoppedError();
       if (localProvider) {
@@ -643,16 +642,16 @@ export function useWorkflowEngine(deps: WorkflowEngineDeps) {
               const mentionSource = [step.prompt.trim(), userPrompt, ...workflow.skillNames.map((name) => `@${name}`)]
                 .filter(Boolean).join("\n");
               const resolved: ResolvedSkillPrompts = current.resolveSkillPrompts
-                ? await current.resolveSkillPrompts(prompt, workflow.run.systemPrompt, mentionSource)
-                : { prompt: await current.resolveSkillPrompt(prompt), systemPrompt: resolvedSystemPrompt };
+                ? await current.resolveSkillPrompts(prompt, "", mentionSource)
+                : { prompt: await current.resolveSkillPrompt(prompt), systemPrompt: "" };
               // Every agent step is a new turn in the workflow's stored
               // project, independent of the visible project and run snapshot.
               if (active.stopRequested) throw new WorkflowStoppedError();
-              const learnedSystemPrompt = await appendCurrentLearnedPreferences(resolved.systemPrompt, workflow.projectId, providerKeepsInstructionSnapshots(workflow.run.provider));
-              if (active.stopRequested) throw new WorkflowStoppedError();
-              const systemPrompt = await appendProjectInstructionContext(learnedSystemPrompt, project.path, workflow.run, () => {
+              const fileSystemPrompt = await appendInstructionFileContext(resolved.systemPrompt, project.path, workflow.run.provider, () => {
                 if (active.stopRequested) throw new WorkflowStoppedError();
-              }, workflow.run.provider);
+              });
+              if (active.stopRequested) throw new WorkflowStoppedError();
+              const systemPrompt = await appendCurrentLearnedPreferences(fileSystemPrompt, workflow.projectId, providerKeepsInstructionSnapshots(workflow.run.provider));
               const providerPrompt = resolved.prompt;
               if (active.stopRequested) throw new WorkflowStoppedError();
               variables.previousExitCode = "";

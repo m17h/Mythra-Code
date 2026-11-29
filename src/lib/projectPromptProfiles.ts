@@ -1,14 +1,14 @@
-import type { ProjectOverrides, ProjectPromptMode, ProjectPromptProfile } from "../types";
+import type { ProjectOverrides, ProjectPromptProfile } from "../types";
 
-export const MAX_PROJECT_PROMPT_PROFILES = 30;
-export const MAX_PROJECT_PROMPT_PROFILE_NAME = 80;
-export const MAX_PROJECT_PROFILE_PROMPT = 120000;
-export const EMPTY_PROJECT_PROMPT_PROFILES: readonly ProjectPromptProfile[] = [];
-
-export interface ProjectPromptProfileState {
-  profiles: readonly ProjectPromptProfile[];
-  selectedProfileId?: string;
-}
+/**
+ * Legacy, migration only. Project prompt profiles and the app-stored project
+ * prompt are retired: turns read the project's CLAUDE.md / AGENTS.md instead.
+ * Saved values are only validated on load (never stripped when valid), so
+ * the legacy import card can still offer them.
+ */
+const MAX_PROJECT_PROMPT_PROFILES = 30;
+const MAX_PROJECT_PROMPT_PROFILE_NAME = 80;
+const MAX_PROJECT_PROFILE_PROMPT = 120000;
 
 /** Invalid snapshots are discarded whole, never repaired into different instructions. */
 export function sanitizeProjectPromptProfiles(value: unknown): ProjectPromptProfile[] {
@@ -39,63 +39,4 @@ export function sanitizeProjectPromptProfileOverrides(overrides: ProjectOverride
     delete result.systemPromptProfileId;
   }
   return result;
-}
-
-/** Preserve local profile edits while accepting unrelated incoming changes. */
-export function mergeProjectPromptProfileDrafts(
-  baseline: readonly ProjectPromptProfile[],
-  drafts: readonly ProjectPromptProfile[],
-  incoming: readonly ProjectPromptProfile[],
-): ProjectPromptProfile[] {
-  const baselineById = new Map(baseline.map((profile) => [profile.id, profile]));
-  const draftsById = new Map(drafts.map((profile) => [profile.id, profile]));
-  const incomingIds = new Set(incoming.map((profile) => profile.id));
-  const changed = (profile: ProjectPromptProfile, base: ProjectPromptProfile) =>
-    profile.name !== base.name || profile.prompt !== base.prompt || profile.mode !== base.mode;
-  const merged = incoming.flatMap<ProjectPromptProfile>((profile) => {
-    const base = baselineById.get(profile.id);
-    const draft = draftsById.get(profile.id);
-    if (base && !draft) return [];
-    // A retained local edit can outlive an incoming deletion. If that id
-    // reappears after the baseline advanced, it is still an authored draft.
-    if (!base) return [draft ?? profile];
-    if (!draft) return [profile];
-    // Naming is independent of the authored instruction snapshot. Keep prompt
-    // and mode together so a remote mode change cannot reinterpret local text.
-    const instructionEdited = draft.prompt !== base.prompt || draft.mode !== base.mode;
-    return [{
-      ...profile,
-      name: draft.name !== base.name ? draft.name : profile.name,
-      ...(instructionEdited ? { prompt: draft.prompt, mode: draft.mode } : {}),
-    }];
-  });
-  return [...merged, ...drafts.filter((profile) => {
-    if (incomingIds.has(profile.id)) return false;
-    const base = baselineById.get(profile.id);
-    return !base || changed(profile, base);
-  })];
-}
-
-/** The existing project state writer saves the active prompt and profile edits atomically. */
-export function updateProjectPromptOverrides(
-  previous: ProjectOverrides | undefined,
-  prompt: string | undefined,
-  mode: ProjectPromptMode,
-  profileState?: ProjectPromptProfileState,
-): ProjectOverrides | undefined {
-  const overrides = { ...previous };
-  if (prompt?.trim()) {
-    overrides.systemPrompt = prompt.trim();
-    if (mode === "append") overrides.systemPromptMode = "append";
-    else delete overrides.systemPromptMode;
-  } else {
-    delete overrides.systemPrompt;
-    delete overrides.systemPromptMode;
-  }
-  if (profileState) {
-    overrides.systemPromptProfiles = [...profileState.profiles];
-    overrides.systemPromptProfileId = profileState.selectedProfileId;
-  }
-  const sanitized = sanitizeProjectPromptProfileOverrides(overrides);
-  return Object.keys(sanitized).length ? sanitized : undefined;
 }

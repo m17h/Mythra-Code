@@ -57,7 +57,6 @@ import {
 } from "../lib/newThreadTimedPrompts";
 import { friendlyError, safeErrorText } from "../lib/errors";
 import { beginProviderPreparation, providerAuthGeneration } from "../lib/providerAuth";
-import { SkillDependencyError } from "../lib/skillDependencies";
 import { confirmDialog } from "../lib/confirmDialog";
 import { clearProviderStopIntent, markProviderStopIntent } from "../lib/providerStopIntent";
 import { sealStoppedTurn } from "../lib/stopTurnHistory";
@@ -80,7 +79,7 @@ import { unsupportedImageReason } from "../lib/attachments";
 import type { ResolvedSkillPrompts } from "../lib/skills";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
 import { beginTurnContextReceipt, createTurnContextReceipt, turnContextRecordingGeneration, type TurnContextReceipt } from "../lib/turnContextReceipts";
-import { appendProjectInstructionContext, providerKeepsInstructionSnapshots } from "../lib/projectInstructionContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "../lib/instructionFileContext";
 import { invoke } from "@tauri-apps/api/core";
 import { PendingTurnStarts, type PendingTurnStart } from "../lib/pendingTurnStarts";
 import type { PendingFirstPrompt } from "../lib/pendingFirstPrompt";
@@ -239,13 +238,8 @@ function newThreadDeliveryContext(context: TurnRunnerContext, prompt: NewThreadT
     activeThreadIsChild: false,
     scheduledDelivery: true,
     draftThreadIsolated: prompt.snapshot.isolated,
-    effectiveSettings: {
-      ...applyNewThreadSnapshot(context.effectiveSettings, prompt.snapshot),
-      // The visible draft may have switched provider after scheduling. Keep
-      // this workspace's composition, but select the scheduled provider's
-      // instructions rather than the visible picker's instructions.
-      systemPrompt: context.subscriptionSystemPrompts[prompt.snapshot.provider] ?? context.effectiveSettings.systemPrompt,
-    },
+    // Instruction files are read for the scheduled provider when it starts.
+    effectiveSettings: applyNewThreadSnapshot(context.effectiveSettings, prompt.snapshot),
     setError: (error) => {
       if (error) newThreadDeliveryErrors.set(prompt.id, error);
       if (visible()) context.setError(error);
@@ -372,7 +366,6 @@ export interface TurnRunnerContext {
   /** Foreground sends acknowledge before waiting for durable image copies. */
   prepareAttachments?: () => Promise<AttachmentRecord[] | null>;
   effectiveSettings: AppSettings;
-  subscriptionSystemPrompts: Record<"openai" | "claude", string> & Partial<Record<Provider, string>>;
   customAgents: CustomAgentProfile[];
   openRouterModels: OpenRouterModel[];
   lmStudioModels?: LMStudioModel[];
@@ -455,7 +448,6 @@ export interface TurnRunnerContext {
   setDraftThreadIsolated: (isolated: boolean) => void;
   setStartingDraftTurn: (starting: boolean) => void;
   setError: (error: string | null) => void;
-  onSkillDependencyFailure?: (error: SkillDependencyError) => void;
   setStatus: (status: string) => void;
   setTransientStatus: (message: string) => void;
   setRuntimeSetupOpen: (open: boolean) => void;
@@ -668,7 +660,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     };
     const {
       activeThread, activeWorkspace, activeProject, running, attachments, deferredDelivery,
-      effectiveSettings: configuredSettings, subscriptionSystemPrompts, customAgents, openRouterModels, lmStudioModels = [],
+      effectiveSettings: configuredSettings, customAgents, openRouterModels, lmStudioModels = [],
       runtimeStatus, claudeStatus, cursorStatus, account, openRouterReady, lmStudioReady,
       workspaceGitInfo, draftThreadIsolated, worktreeBusy, skillsFolder, resolveSkillPrompt,
       childAgentPolicies, childAgentLinks, activeThreadIsChild, childAgentReadiness, persistChildAgentPolicies,
@@ -798,7 +790,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       : undefined;
     const modelContextWindow = openRouterModel?.context_length ?? lmStudioModel?.maxContextLength;
     let providerText: string;
-    let resolvedSystemPrompt = effectiveSettings.systemPrompt;
+    // App-stored prompts are retired. The turn's authored instructions come
+    // from the instruction files, read fresh below.
+    let resolvedSystemPrompt = "";
     let userSkillMetadata: Pick<ChatMessage, "skillReferences" | "skillsFolder" | "skillDependencies"> = {};
     // What this turn's instructions were built from, for the dock's audit.
     const receiptGeneration = turnContextRecordingGeneration();
@@ -1379,7 +1373,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       // starting a turn, so expose Stop before awaiting them and honor it
       // before creating any workspace, bridge, or provider process.
       if (ctx.resolveSkillPrompts) {
-        const resolved = await ctx.resolveSkillPrompts(text, effectiveSettings.systemPrompt, ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText);
+        const resolved = await ctx.resolveSkillPrompts(text, "", ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText);
         providerText = resolved.prompt;
         resolvedSystemPrompt = resolved.systemPrompt;
         userSkillMetadata = { skillReferences: ctx.resolveSkillMentions === false ? [] : resolved.skillReferences, skillsFolder: resolved.skillsFolder, skillDependencies: resolved.skillDependencies };
@@ -1388,12 +1382,6 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         userSkillMetadata = ctx.resolveSkillMentions === false ? { skillReferences: [] } : ctx.getSkillReferences?.(text, ctx.skillInvocationText) ?? {};
       }
       const instructionsWithSkills = resolvedSystemPrompt;
-      // Learned documents never enter authored skill resolution or saved
-      // settings/child baselines. Read the captured target's current documents
-      // once for this new turn; steering keeps its running policy frozen.
-      assertCanStart();
-      resolvedSystemPrompt = await appendCurrentLearnedPreferences(resolvedSystemPrompt, activeProject?.id ?? null, providerKeepsInstructionSnapshots(effectiveSettings.provider));
-      const instructionsWithMemory = resolvedSystemPrompt;
       assertCanStart();
       let executionPath = activeWorkspace.path;
       // Native gitInit currently has manual initialize+commit semantics. Do not
@@ -1406,10 +1394,17 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       }
       preparedExecutionPath = executionPath;
       assertCanStart();
-      resolvedSystemPrompt = await appendProjectInstructionContext(
-        resolvedSystemPrompt, activeProject ? executionPath : null, effectiveSettings, assertCanStart,
-        effectiveSettings.provider,
+      // Global and project instruction files, read fresh at the folder this
+      // turn runs in. They take the place of the retired app prompt layer.
+      resolvedSystemPrompt = await appendInstructionFileContext(
+        resolvedSystemPrompt, activeProject ? executionPath : null, effectiveSettings.provider, assertCanStart,
       );
+      const instructionsWithFiles = resolvedSystemPrompt;
+      // Learned documents never enter authored skill resolution or saved
+      // settings/child baselines. Read the captured target's current documents
+      // once for this new turn; steering keeps its running policy frozen.
+      assertCanStart();
+      resolvedSystemPrompt = await appendCurrentLearnedPreferences(resolvedSystemPrompt, activeProject?.id ?? null, providerKeepsInstructionSnapshots(effectiveSettings.provider));
       assertCanStart();
       contextReceipt = receiptGeneration !== null && receiptGeneration === turnContextRecordingGeneration() ? createTurnContextReceipt({
         provider: effectiveSettings.provider,
@@ -1417,10 +1412,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         effort: effectiveSettings.ultra ? "ultra" : effectiveSettings.reasoningEffort,
         permission: effectiveSettings.permission,
         stages: [
-          { label: "Your instructions", text: effectiveSettings.systemPrompt },
           { label: "Skills", text: instructionsWithSkills },
-          { label: "Memory", text: instructionsWithMemory },
-          { label: "Project files", text: resolvedSystemPrompt },
+          { label: "Instruction files", text: instructionsWithFiles },
+          { label: "Memory", text: resolvedSystemPrompt },
         ],
         userSkillPrompt: providerText,
         skills: userSkillMetadata.skillReferences?.map((reference) => reference.name),
@@ -1451,10 +1445,6 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         isChildThread: Boolean(activeThread && childThread),
         settings: effectiveSettings,
         permission: effectiveSettings.permission,
-        systemPrompt: effectiveSettings.systemPrompt,
-        providerSystemPrompts: subscriptionSystemPrompts,
-        projectInstructionsEnabled: effectiveSettings.projectInstructionsEnabled,
-        projectClaudeInstructionsEnabled: effectiveSettings.projectClaudeInstructionsEnabled === true,
         reasoningEffort: effectiveSettings.ultra ? "ultra" : effectiveSettings.reasoningEffort,
         serviceTier: effectiveSettings.serviceTier,
         readiness: childAgentReadiness,
@@ -1819,7 +1809,6 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         await ctx.remoteDelivery.failure(reason);
       }
       const cancelled = reason instanceof CancelledTurnStart || reason instanceof HostReadError && reason.code === "cancelled";
-      if (reason instanceof SkillDependencyError) ctx.onSkillDependencyFailure?.(reason);
       setStartingDraftTurn(false);
       // Use the locally captured thread ids: for a brand-new thread the
       // activeThread closure is still null here (which used to leave the

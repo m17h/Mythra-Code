@@ -304,10 +304,6 @@ export interface ChildAgentBridgeInput {
   permission: PermissionMode;
   /** Current provider guides tool routing without changing authority. */
   provider?: Provider;
-  systemPrompt: string;
-  providerSystemPrompts?: Partial<Record<Provider, string>>;
-  projectInstructionsEnabled: boolean;
-  projectClaudeInstructionsEnabled?: boolean;
   reasoningEffort: ChildAgentPolicy["reasoningEffort"];
   serviceTier: string | null;
   readiness: ChildAgentReadiness;
@@ -614,9 +610,6 @@ async function ensureChildAgentBridgeOnce(
         targets: [],
         maxConcurrent: 1,
         permission: input.permission,
-        systemPrompt: input.systemPrompt,
-        projectInstructionsEnabled: input.projectInstructionsEnabled === true,
-        projectClaudeInstructionsEnabled: input.projectClaudeInstructionsEnabled === true,
         reasoningEffort: input.reasoningEffort,
         serviceTier: input.serviceTier,
         // Child authority comes from its durable signoff marker, never from
@@ -705,10 +698,6 @@ async function ensureChildAgentBridgeOnce(
     pendingRecapture: undefined,
     permission: input.permission,
     reasoningEffort: input.reasoningEffort,
-    systemPrompt: input.systemPrompt,
-    providerSystemPrompts: input.providerSystemPrompts,
-    projectInstructionsEnabled: input.projectInstructionsEnabled === true,
-    projectClaudeInstructionsEnabled: input.projectClaudeInstructionsEnabled === true,
     serviceTier: input.serviceTier,
     collaborationV2,
   } : frozenExisting ? { ...frozenExisting, permission: input.permission, collaborationV2 } : undefined;
@@ -754,10 +743,6 @@ async function ensureChildAgentBridgeOnce(
         rootThreadId: input.threadId ?? "",
         maxConcurrent: Math.max(1, input.settings.subagentMax),
         permission: input.permission,
-        systemPrompt: input.systemPrompt,
-        ...(input.providerSystemPrompts ? { providerSystemPrompts: { ...input.providerSystemPrompts } } : {}),
-        projectInstructionsEnabled: input.projectInstructionsEnabled === true,
-        projectClaudeInstructionsEnabled: input.projectClaudeInstructionsEnabled === true,
         reasoningEffort: input.reasoningEffort,
         serviceTier: input.serviceTier,
         collaborationV2,
@@ -799,10 +784,6 @@ async function ensureChildAgentBridgeOnce(
     subagentMax: input.settings.subagentMax,
     collaborationV2,
     permission: input.permission,
-    systemPrompt: input.systemPrompt,
-    providerSystemPrompts: input.providerSystemPrompts,
-    projectInstructionsEnabled: input.projectInstructionsEnabled === true,
-    projectClaudeInstructionsEnabled: input.projectClaudeInstructionsEnabled === true,
     reasoningEffort: input.reasoningEffort,
     serviceTier: input.serviceTier,
     readiness: input.readiness,

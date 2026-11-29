@@ -27,6 +27,7 @@ import { providerDisplayName } from "../../lib/childAgents";
 import { confirmDialog } from "../../lib/confirmDialog";
 import { exportTextFile } from "../../lib/codex";
 import { startProjectPointerDrag, type ProjectDropTarget } from "../../lib/projectPointerDrag";
+import { remoteInstructionFileIo } from "../../lib/remote/instructionFileIo";
 import { accessReason, hostProjectWrite, hostRead, hostRows, hostWrite, captureDroppedFiles, readDroppedFile, uploadToHost } from "../../lib/remote/remoteActions";
 import { addRemoteNotice, machineActions, setMachineActions, useActiveMachine } from "../../lib/remote/activeMachine";
 import { hostLinkPath, hostLocalPort, isPublicWebLink } from "../../lib/remote/links";
@@ -776,6 +777,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   const composerRef = useRef<ComposerHandle>(null);
   const [editingProject, setEditingProject] = useState(false);
   const [promptOpenRequest, setPromptOpenRequest] = useState<{ name: string; nonce: number } | null>(null);
+  const remoteInstructionIO = useMemo(() => workspaceId && device ? remoteInstructionFileIo(device, workspaceId, name) : null, [device, workspaceId, name]);
   const threadMenuRef = useRef<HTMLDivElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
   useTopbarFit(topbarRef);
@@ -1314,13 +1316,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
               { id: "export", label: "Export conversation", description: "Save as a Markdown file", icon: <Download size={14} />, onSelect: () => machineActions()?.exportTranscript() },
             ] : []),
           ]} />
-          {workspace && !workspace.isChat && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")} projectName={workspace.name} projectPrompt={context?.projectPrompt} promptMode={context?.projectPromptMode ?? "replace"}
-            appPrompt="" provider={provider} threadStarted={Boolean(threadId)} skills={skills}
-            onSave={(prompt, mode) => {
-              if (!context?.capabilities.manageProjects) { setNotice(accessReason(name, "change project instructions", "Manage projects")); return; }
-              void hostProjectWrite(device, name, workspaceId!, "projects.instructions.set", { prompt: prompt ?? "", mode }).then((outcome) => { if (report(outcome) && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); });
-            }}
-            onAppPromptSettings={() => setEditingProject(true)} />}
+          {workspace && !workspace.isChat && remoteInstructionIO && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")} projectName={workspace.name} io={remoteInstructionIO} />}
         </div>}
         {studioToggle}
       </div>

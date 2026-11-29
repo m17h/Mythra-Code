@@ -175,10 +175,6 @@ fn key_allowed(op: &str, key: &str) -> bool {
             key == "kiwi.projects"
         }
         "projects.settings.set"
-        | "projects.instructions.set"
-        | "projects.profiles.save"
-        | "projects.profiles.delete"
-        | "projects.profiles.select"
         | "projects.run.set"
         | "projects.check.set" => key == "kiwi.projects",
         "thread.settings.set" => matches!(

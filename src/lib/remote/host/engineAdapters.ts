@@ -7,7 +7,7 @@ import type { Project } from "../../../types";
 import { analyzeSkillPrompts, readLocalSkill, type LocalSkill } from "../../skills";
 import { sanitizeProjectRunCommand } from "../../projectRun";
 import { sanitizeProjectCheckCommand } from "../../projectChecks";
-import { sanitizeProjectPromptProfileOverrides } from "../../projectPromptProfiles";
+import { readRemoteInstructionFiles, writeRemoteInstructionFile } from "./instructionFiles";
 import type { HostContextSources } from "./hostContext";
 import type { HostParityActions } from "./parityActions";
 import { invoke } from "@tauri-apps/api/core";
@@ -40,12 +40,13 @@ export function createHostEngineAdapters(sources: HostContextSources, fallback: 
   const commands = createHostCommandActions(sources, isCurrent);
   const workflows = new Map<string, ReturnType<typeof createWorkflowExecution>>();
   const queueOps = new Set(["queue.edit.begin", "queue.edit.finish", "queue.remove", "queue.retry", "prompt.schedule", "schedules.edit", "schedules.reschedule", "schedules.release", "schedules.remove"]);
-  const projectOps = new Set(["projects.settings.set", "projects.instructions.set", "projects.profiles.save", "projects.profiles.delete", "projects.profiles.select", "projects.run.set", "projects.check.set"]);
+  const projectOps = new Set(["projects.settings.set", "projects.run.set", "projects.check.set"]);
   const adapter: HostParityActions = {
     revision: fallback.revision,
     async read(op, args, context) {
       const result = (rows: WireParityRow[]) => ({ revision: fallback.revision(context), rows, truncated: rows.length > 200 });
       if (op === "run.status" || op === "checks.read" || op === "checks.status") return result(hostCommandRows(op === "run.status" ? "run" : "checks", context));
+      if (op === "projects.instructionFiles.read") return result(await readRemoteInstructionFiles(context));
       if ((op === "queue.read" || op === "schedules.read") && context.activeThread) {
         const entries = storedQueuedTurnsForThread(context.activeThread.id);
         return result(entries.filter((entry) => op !== "schedules.read" || entry.deliverAt !== undefined).slice(0, 200).map((entry) => ({
@@ -92,7 +93,8 @@ export function createHostEngineAdapters(sources: HostContextSources, fallback: 
           if (!skill) throw new HostReadError("thread_unavailable", "This skill on the other device is not available.");
           return result([{ id: skill.name, name: skill.name, text: (await readLocalSkill(folder, skill.path)).slice(0, 65536), enabled: skill.enabled }]);
         }
-        const report = await analyzeSkillPrompts(String(args.query ?? ""), context.effectiveSettings.systemPrompt, folder, [...skills]);
+        // The app system layer is empty (retired prompts); only the query selects skills.
+        const report = await analyzeSkillPrompts(String(args.query ?? ""), "", folder, [...skills]);
         // The full graph lets the viewer open the same inspector as local. Host
         // absolute paths never leave the host: they become /host-skills/<relative>.
         return { ...result(report.nodes.map((node, index) => ({ id: `dependency-${index}`, name: node.name, status: node.status, value: node.characterCount }))),
@@ -235,6 +237,9 @@ export function createHostEngineAdapters(sources: HostContextSources, fallback: 
         return { state: "accepted", workflowRunId: runId };
       }
       if (queueOps.has(op)) return queue.execute(op, args, operation);
+      if (op === "projects.instructionFiles.save" || op === "projects.instructionFiles.create") {
+        return writeRemoteInstructionFile(op, args, operation.context, operation.assertAllowed);
+      }
       if (!projectOps.has(op)) return fallback.execute(op, args, operation);
       const workspaceId = operation.context.activeProject?.id;
       if (!workspaceId) throw new HostReadError("thread_unavailable", "Project settings require a saved project.");
@@ -243,27 +248,11 @@ export function createHostEngineAdapters(sources: HostContextSources, fallback: 
         if (!projects.some((p) => p.id === workspaceId && p.path === operation.context.activeProject!.path)) throw new HostReadError("stale_target", "This project moved or was removed.");
         return { "kiwi.projects": projects.map((project) => {
           if (project.id !== workspaceId) return project;
-          let overrides = { ...project.overrides };
+          const overrides = { ...project.overrides };
           if (op === "projects.settings.set") return { ...project, ...(typeof args.name === "string" && args.name.trim() ? { name: args.name.trim() } : {}),
             ...(args.provider && args.model ? { overrides: { ...overrides, defaults: { provider: args.provider as never, model: args.model as string } } } : {}) };
-          if (op === "projects.instructions.set") overrides = { ...overrides, systemPrompt: String(args.prompt), systemPromptMode: args.mode === "append" ? "append" : "replace" };
           if (op === "projects.run.set") overrides.run = sanitizeProjectRunCommand({ command: args.command, setupCommand: args.setupCommand, label: args.label });
           if (op === "projects.check.set") overrides.check = sanitizeProjectCheckCommand({ command: args.command });
-          if (op.startsWith("projects.profiles.")) {
-            const profiles = [...(overrides.systemPromptProfiles ?? [])], id = typeof args.profileId === "string" ? args.profileId : crypto.randomUUID();
-            const index = profiles.findIndex((p) => p.id === id);
-            if (op === "projects.profiles.save") {
-              if (typeof args.name !== "string" || !args.name.trim() || typeof args.prompt !== "string") throw new HostReadError("unsupported", "A profile name and instructions are required.");
-              const next = { id, name: args.name.trim(), prompt: args.prompt, mode: args.mode === "append" ? "append" as const : "replace" as const };
-              if (index < 0) profiles.push(next); else profiles[index] = next;
-            } else {
-              if (index < 0) throw new HostReadError("stale_target", "This instruction profile was removed.");
-              if (op === "projects.profiles.delete") profiles.splice(index, 1);
-              else overrides = { ...overrides, systemPromptProfileId: id, systemPrompt: profiles[index].prompt, systemPromptMode: profiles[index].mode };
-            }
-            overrides.systemPromptProfiles = profiles;
-            overrides = sanitizeProjectPromptProfileOverrides(overrides);
-          }
           return { ...project, overrides };
         }) };
       });

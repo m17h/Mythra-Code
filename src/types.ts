@@ -44,7 +44,7 @@ export interface TranscriptionSettings {
   models: Partial<Record<TranscriptionProvider, string>>;
 }
 
-/** A user-authored snapshot of this project's instructions and layering choice. */
+/** @deprecated legacy, migration only. A retired project prompt profile. */
 export interface ProjectPromptProfile {
   id: string;
   name: string;
@@ -89,11 +89,13 @@ export interface ProjectOverrides {
   run?: ProjectRunCommand;
   /** User-triggered tests or validation, independent of the launch command. */
   check?: ProjectCheckCommand;
+  /** @deprecated legacy, migration only. Retired project app prompt; never sent. Project CLAUDE.md / AGENTS.md replace it. */
   systemPrompt?: string;
-  /** Existing projects default to replace; append layers app instructions first. */
+  /** @deprecated legacy, migration only. */
   systemPromptMode?: ProjectPromptMode;
+  /** @deprecated legacy, migration only. Retired project prompt profiles. */
   systemPromptProfiles?: ProjectPromptProfile[];
-  /** A label for matching active instructions; systemPrompt remains authoritative. */
+  /** @deprecated legacy, migration only. */
   systemPromptProfileId?: string;
   /** Complete project-local delegation settings; absent means inherit global. */
   subagents?: ProjectSubagentSettings;
@@ -350,6 +352,7 @@ export interface PendingApproval {
   receivedAt: number;
 }
 
+/** @deprecated legacy, migration only. A retired global prompt profile (kiwi.promptProfiles). */
 export interface PromptProfile {
   id: string;
   name: string;
@@ -469,10 +472,13 @@ export interface ScheduleRunSettings {
   /** OpenAI-compatible Responses endpoint exposed by LM Studio. */
   lmStudioBaseUrl?: string;
   permission: PermissionMode;
+  /**
+   * Runtime carrier for the prepared turn prompt (instruction files, skills
+   * and learned preferences). Snapshots always store an empty string: the
+   * files are read fresh when the run starts. Older stored snapshots can hold
+   * retired app prompt text, which runners ignore.
+   */
   systemPrompt: string;
-  projectInstructionsEnabled: boolean;
-  /** Missing legacy snapshots keep CLAUDE.md discovery disabled. */
-  projectClaudeInstructionsEnabled?: boolean;
   subagentsEnabled: boolean;
   subagentMax: number;
   /** Older snapshots use Mythra's managed crew. */
@@ -566,16 +572,21 @@ export interface AppSettings {
   /** OpenAI-compatible Responses endpoint exposed by LM Studio. */
   lmStudioBaseUrl: string;
   permission: PermissionMode;
-  /** Global Mythra Code instructions, applied before any subscription-specific layer. */
+  /**
+   * @deprecated legacy, migration only. The retired global app prompt; turns
+   * no longer send it. Kept on disk so the legacy import card can offer it.
+   * Derived turn settings carry the prepared prompt here at runtime.
+   */
   systemPrompt: string;
-  /** Additional instructions for ChatGPT/Codex subscription threads. */
+  /** @deprecated legacy, migration only. Retired ChatGPT/Codex app prompt; never sent. */
   codexSystemPrompt: string;
-  /** Additional instructions for Claude Code subscription threads. */
+  /** @deprecated legacy, migration only. Retired Claude app prompt; never sent. */
   claudeSystemPrompt: string;
+  /** @deprecated legacy, migration only. Retired global prompt-profile selection. */
   promptProfileId: string;
-  /** Read project-root AGENTS.md guidance when explicitly enabled. */
+  /** @deprecated legacy, migration only. Project files are always read now. */
   projectInstructionsEnabled: boolean;
-  /** Independently read project-root CLAUDE.md guidance. */
+  /** @deprecated legacy, migration only. Project files are always read now. */
   projectClaudeInstructionsEnabled: boolean;
   subagentsEnabled: boolean;
   subagentMax: number;

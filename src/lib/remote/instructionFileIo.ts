@@ -1,0 +1,76 @@
+import type { InstructionFileDescriptor, ProjectInstructionFileIO } from "../instructionFiles";
+import { hostProjectWrite, hostRead, hostRows } from "./remoteActions";
+import type { WireInstructionFamily, WireInstructionFilePath, WireParityReadResult, WireParityRow } from "./wire";
+
+/**
+ * Project instruction files on another device, in the same shape the local
+ * editor uses. `path` is project-relative (for example "AGENTS.md" or
+ * ".claude/CLAUDE.md"); the host resolves it against its own project folder.
+ *
+ * It implements the editor's `ProjectInstructionFileIO` (with an empty
+ * `root`, since paths are already relative), so the local project editor can
+ * serve a remote host unchanged. Errors use the local prefixes:
+ * `PROJECT_INSTRUCTION_CONFLICT:` (changed or created meanwhile; reload) and
+ * `PROJECT_INSTRUCTION_SAVE_UNCERTAIN:` (the reply was lost; check first).
+ */
+export interface RemoteInstructionFileIo extends ProjectInstructionFileIO {
+  /** The project's editable files, always codex, claude, then CLAUDE.local.md. Same as `discover`. */
+  list(): Promise<InstructionFileDescriptor[]>;
+  /** Exclusive create of AGENTS.md, CLAUDE.md or CLAUDE.local.md. */
+  create(provider: InstructionFileDescriptor["provider"], path: string, content: string): Promise<InstructionFileDescriptor>;
+}
+
+const STATUSES = new Set<InstructionFileDescriptor["status"]>(["ready", "missing", "empty", "unreadable", "tooLarge", "invalidUtf8", "invalidPath", "outsideProject", "notRegularFile"]);
+
+function descriptor(row: WireParityRow): InstructionFileDescriptor | null {
+  if ((row.family !== "codex" && row.family !== "claude") || typeof row.path !== "string") return null;
+  const status = STATUSES.has(row.status as InstructionFileDescriptor["status"]) ? row.status as InstructionFileDescriptor["status"] : "unreadable";
+  return {
+    provider: row.family,
+    scope: "project",
+    importedBy: null,
+    path: row.path,
+    name: row.name || row.path.split("/").pop() || row.path,
+    content: typeof row.content === "string" ? row.content : null,
+    status,
+    error: null,
+    revision: row.fileRevision ?? null,
+  };
+}
+
+const samePath = (file: InstructionFileDescriptor, provider: WireInstructionFamily, path: string) => file.provider === provider && file.path === path;
+
+export function remoteInstructionFileIo(device: string, workspaceId: string, name = "the other device"): RemoteInstructionFileIo {
+  const list = async () => hostRows(await hostRead<WireParityReadResult>(device, "projects.instructionFiles.read", { workspaceId }))
+    .flatMap((row) => { const file = descriptor(row); return file ? [file] : []; });
+  const reread = async (provider: WireInstructionFamily, path: string): Promise<InstructionFileDescriptor> => {
+    const found = (await list()).find((file) => samePath(file, provider, path));
+    return found ?? { provider, scope: "project", importedBy: null, path, name: path.split("/").pop() || path, content: null, status: "missing", error: null, revision: null };
+  };
+  const write = async (op: string, args: { provider: WireInstructionFamily; path: string; content: string; expectedRevision?: string }) => {
+    const outcome = await hostProjectWrite(device, name, workspaceId, op, { ...args, path: args.path as WireInstructionFilePath });
+    if (outcome.ok) return;
+    if (outcome.code === "stale_target") {
+      throw new Error(`PROJECT_INSTRUCTION_CONFLICT: ${args.path} changed on ${name}. Reload it before saving again.`);
+    }
+    if (outcome.unknown) throw new Error(`PROJECT_INSTRUCTION_SAVE_UNCERTAIN: ${outcome.message}`);
+    throw new Error(outcome.message || `${name} couldn't save ${args.path}.`);
+  };
+  return {
+    key: `remote:${device}:project:${workspaceId}`,
+    root: "",
+    list,
+    discover: list,
+    read: (file) => reread(file.provider, file.path),
+    async save(file, content) {
+      // Only a file read with a revision can be replaced; a missing one is created instead.
+      if (!file.revision) throw new Error(`PROJECT_INSTRUCTION_CONFLICT: ${file.path} needs to be reloaded from ${name} before saving.`);
+      await write("projects.instructionFiles.save", { provider: file.provider, path: file.path, content, expectedRevision: file.revision });
+      return reread(file.provider, file.path);
+    },
+    async create(provider, path, content) {
+      await write("projects.instructionFiles.create", { provider, path, content });
+      return reread(provider, path);
+    },
+  };
+}

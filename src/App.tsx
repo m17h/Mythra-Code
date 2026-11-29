@@ -119,7 +119,7 @@ import {
   mergePullRequest,
 } from "./lib/pullRequests";
 import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
-import type { Account, Activity, AppSettings, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectPromptMode, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
+import type { Account, Activity, AppSettings, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
 import type { OnboardingSettingsDraft } from "./lib/onboardingSettings";
 import type { ProjectRunCommand } from "./types";
 import { PendingTurnStarts, pendingTurnStartRevision } from "./lib/pendingTurnStarts";
@@ -220,10 +220,9 @@ import { EMPTY_REVIEW_DIFF, parseDiffSections, type ReviewDiff } from "./lib/git
 import { EMPTY_WORKING_REVIEW_DIFF, readChangesScope, writeChangesScope, type ChangesScope } from "./lib/changesScope";
 import { getProjectGitChanges, getProjectGitDiff, getProjectGitFileDiff, getProjectGitHistory } from "./lib/gitInspection";
 import { shellCommand } from "./lib/shellCommand";
-import { resolveProviderSystemPrompt, resolveSystemPrompt } from "./lib/systemPrompt";
-import { flushPendingGlobalInstructionFileEdits, type InstructionFileDescriptor } from "./lib/instructionFiles";
+import { clearLegacyProjectPrompt, flushPendingInstructionFileEdits, localProjectInstructionFileIO, type InstructionFileDescriptor, type LegacyProjectPromptTarget } from "./lib/instructionFiles";
+import { instructionFilesAuditLabel } from "./lib/instructionFileContext";
 import { SkillDependencyError } from "./lib/skillDependencies";
-import { blockedSystemPromptTargets, type SkillPromptRepairTarget } from "./lib/skillPromptRepair";
 import { skillMentionRanges } from "./lib/skillMentions";
 import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeUsageDisplay, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows } from "./lib/providerUsage";
 import { UsagePopover } from "./components/UsagePopover";
@@ -233,7 +232,6 @@ import { projectRunExecCommand, projectRunShellCommand, sanitizeProjectRunComman
 import { isLmStudioProviderId, runtimeModelProviderId } from "./lib/providerIds";
 import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, archivedThreadsForInbox, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
 import { sanitizeProjectDefaultOverrides } from "./lib/projectDefaults";
-import { EMPTY_PROJECT_PROMPT_PROFILES, updateProjectPromptOverrides, type ProjectPromptProfileState } from "./lib/projectPromptProfiles";
 import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, sanitizeThreadSubagentSettings, settingsForThreadSubagents, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
 import { sanitizePendingHandoff } from "./lib/providerHandoff";
 import { captureRootCutoff, stopWithChildren, waitForRootCutoff } from "./lib/stopWithChildren";
@@ -612,7 +610,7 @@ const initialOnboardingOpen = initialOnboardingVersion < ONBOARDING_VERSION && !
 const rawStoredSettings = loadStored<Partial<AppSettings>>("kiwi.settings", {});
 const storedSettings = { ...rawStoredSettings, defaultModelExplicit: rawStoredSettings.defaultModelExplicit === true, warnOnMaxReasoning: rawStoredSettings.warnOnMaxReasoning !== false, managedSubagentV2: rawStoredSettings.managedSubagentV2 === true, automaticGitInitialization: rawStoredSettings.automaticGitInitialization === true, transcription: sanitizeTranscriptionSettings(rawStoredSettings.transcription) };
 const initialChildAgents = sanitizeChildAgentSettings(storedSettings.childAgents);
-const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, projectInstructionsEnabled: storedSettings.projectInstructionsEnabled === true, projectClaudeInstructionsEnabled: storedSettings.projectClaudeInstructionsEnabled === true, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
+const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
 // Safe mode: a custom theme the last launch never finished drawing with
 // starts switched off. Then the theme this launch is about to draw is armed
 // before the first render, so a crash while drawing it is caught next time.
@@ -1028,13 +1026,11 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [openSkillRequest, setOpenSkillRequest] = useState<{ path: string; nonce: number } | null>(null);
   const openSkillNonceRef = useRef(0);
-  const [promptFocusRequest, setPromptFocusRequest] = useState<{ target: "global" | "codex" | "claude"; name: string; nonce: number } | null>(null);
   const [projectPromptOpenRequest, setProjectPromptOpenRequest] = useState<{ name: string; nonce: number } | null>(null);
-  const [projectPromptState, setProjectPromptState] = useState("Inherited");
+  const [projectPromptState, setProjectPromptState] = useState("");
   const threadMenuRef = useRef<HTMLDivElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
   const topbarShed = useTopbarFit(topbarRef);
-  const promptFocusNonceRef = useRef(0);
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [settingsLoadAttempt, setSettingsLoadAttempt] = useState(0);
   // Replace React.lazy only after an explicit recovery attempt. Resetting a
@@ -1106,7 +1102,6 @@ export default function App() {
   const [permissionOpen, setPermissionOpen] = useState(false);
   const [status, setStatus] = useState("Checking runtime");
   const [error, setError] = useState<string | null>(null);
-  const [skillPromptRepair, setSkillPromptRepair] = useState<{ message: string; workspacePath: string | null; targets: SkillPromptRepairTarget[] } | null>(null);
   const [runtimeStatus, setRuntimeStatus] = useState<CodexRuntimeStatus | null>(null);
   const [claudeStatus, setClaudeStatus] = useState<ClaudeRuntimeStatus | null>(null);
   const [claudeLoginStarting, setClaudeLoginStarting] = useState(false);
@@ -1491,14 +1486,6 @@ export default function App() {
         };
     return settingsWithProjectSubagents(projectResolved, overrides?.subagents);
   }, [activeProject, settings]);
-  const subscriptionSystemPrompts = useMemo(() => {
-    const resolveFor = (provider: Provider) => resolveSystemPrompt(
-      resolveProviderSystemPrompt(projectSettings.systemPrompt, provider, projectSettings.codexSystemPrompt, projectSettings.claudeSystemPrompt),
-      activeProject?.overrides?.systemPrompt,
-      activeProject?.overrides?.systemPromptMode,
-    );
-    return { openai: resolveFor("openai"), claude: resolveFor("claude"), cursor: resolveFor("cursor"), openrouter: resolveFor("openrouter"), lmstudio: resolveFor("lmstudio") };
-  }, [activeProject, projectSettings]);
   // Opt-in project defaults win over global defaults, while provider and model
   // are resolved for the active thread (or the unsent new-thread draft).
   const effectiveSettings = useMemo<AppSettings>(() => {
@@ -1514,9 +1501,6 @@ export default function App() {
         && !projectSettings.defaultModelExplicit
         && (!projectSettings.model || projectSettings.model === DEFAULT_OPENAI_MODEL))
     );
-    const providerPrompt = activeProvider === "openai" || activeProvider === "claude"
-      ? subscriptionSystemPrompts[activeProvider]
-      : resolveSystemPrompt(projectSettings.systemPrompt, activeProject?.overrides?.systemPrompt, activeProject?.overrides?.systemPromptMode);
     const hostPreferences = activeThreadId && threadExecutionPreferences[activeThreadId] ? getHostThreadPreferences(activeThreadId) : undefined;
     const resolved = {
       ...settingsForThreadSubagents(projectSettings, activeThreadId, threadSubagentSettings, draftSubagentSettings),
@@ -1524,7 +1508,9 @@ export default function App() {
       ...(hostPreferences ? sharedThreadPreferences(projectSettings, hostPreferences) : {}),
       provider: activeProvider,
       model: followsLatestSol ? latestOpenAiSol : modelForProvider(activeProvider, threadModel ?? projectSettings.model),
-      systemPrompt: providerPrompt,
+      // Retired app prompts never reach a turn; each turn reads its
+      // instruction files. The stored legacy text stays in settings.
+      systemPrompt: "",
       ...(rememberedReasoning ?? {}),
       reasoningEffort: sanitizeComposerReasoningEffort(rememberedReasoning?.reasoningEffort ?? projectSettings.reasoningEffort),
       ultra: false,
@@ -1532,7 +1518,7 @@ export default function App() {
     return activeThread && isSubAgentThread(activeThread, childThreadLinks, childThreadRootIds)
       ? settingsWithoutChildDelegation(resolved)
       : resolved;
-  }, [activeProject, activeProvider, activeThread, activeThreadId, childThreadLinks, childThreadRootIds, draftThreadModel, draftSubagentSettings, latestOpenAiSol, projectSettings, selectedFirstPrompt?.model, subscriptionSystemPrompts, threadModels, threadReasoning, threadSubagentSettings, threadExecutionPreferences]);
+  }, [activeProject, activeProvider, activeThread, activeThreadId, childThreadLinks, childThreadRootIds, draftThreadModel, draftSubagentSettings, latestOpenAiSol, projectSettings, selectedFirstPrompt?.model, threadModels, threadReasoning, threadSubagentSettings, threadExecutionPreferences]);
   // Destructive Git confirmations recheck the permission visible when they finish.
   const gitPermissionRef = useRef(effectiveSettings.permission);
   gitPermissionRef.current = effectiveSettings.permission;
@@ -2644,16 +2630,17 @@ export default function App() {
       ? { ...entry, overrides: { ...entry.overrides, check } } : entry));
   }, [activeProject, projectsRef, setProjects]);
 
-  const persistActiveProjectPrompt = useCallback(
-    (systemPrompt: string | undefined, mode: ProjectPromptMode, profileState?: ProjectPromptProfileState) => {
-      if (!activeProject) return;
-      setProjects((current) => current.map((project) => {
-        if (project.id !== activeProject.id) return project;
-        return { ...project, overrides: updateProjectPromptOverrides(project.overrides, systemPrompt, mode, profileState) };
-      }));
-    },
-    [activeProject, setProjects],
-  );
+  // Project instructions are the project's own files; the app only clears
+  // prompt text that earlier versions stored on the project.
+  const clearActiveProjectLegacyPrompt = useCallback((target: LegacyProjectPromptTarget) => {
+    if (!activeProject) return;
+    setProjects((current) => current.map((project) => project.id === activeProject.id
+      ? { ...project, overrides: clearLegacyProjectPrompt(project.overrides, target) } : project));
+  }, [activeProject, setProjects]);
+  const activeProjectRoot = activeProject?.path;
+  const activeProjectInstructionIO = useMemo(() => activeProjectRoot
+    ? localProjectInstructionFileIO(activeProjectRoot, isTauri() ? (file) => { void revealItemInDir(file.path).catch(() => {}); } : undefined)
+    : null, [activeProjectRoot]);
 
   const reviewWideShown = reviewWide && studioOpen && studioTab === "changes" && !shownRemote && Boolean(activeProject);
   const reviewWideShownRef = useRef(reviewWideShown);
@@ -2735,37 +2722,12 @@ export default function App() {
     setOpenSkillRequest({ path, nonce: ++openSkillNonceRef.current });
     openSettings("skills");
   }, [openSettings]);
-  const recordSkillDependencyFailure = useCallback((failure: SkillDependencyError) => {
-    setSkillPromptRepair({
-      message: failure.message,
-      workspacePath: activeWorkspace?.path ?? null,
-      targets: blockedSystemPromptTargets(failure.report, {
-        global: settings.systemPrompt,
-        codex: settings.codexSystemPrompt,
-        claude: settings.claudeSystemPrompt,
-        project: activeProject?.overrides?.systemPrompt,
-        projectMode: activeProject?.overrides?.systemPromptMode,
-        provider: activeProvider,
-      }),
-    });
-  }, [activeProject, activeProvider, activeWorkspace?.path, settings]);
-  const openPromptRepair = useCallback((target: SkillPromptRepairTarget) => {
-    if (localInputBlocked()) return;
-    const nonce = ++promptFocusNonceRef.current;
-    if (target.layer === "project") {
-      setProjectPromptOpenRequest({ name: target.name, nonce });
-    } else {
-      setPromptFocusRequest({ target: target.layer, name: target.name, nonce });
-      openSettings("prompts");
-    }
-  }, [openSettings]);
   const consumeOpenSkillRequest = useCallback((nonce: number) => {
     setOpenSkillRequest((current) => current?.nonce === nonce ? null : current);
   }, []);
 
   const resumeOnboardingAfterSettings = useRef(false);
   const closeSettings = useCallback(() => {
-    setPromptFocusRequest(null);
     setPreviewTheme(null);
     setPreviewEffortSlider(null);
     setPreviewChatFont(null);
@@ -2914,7 +2876,7 @@ export default function App() {
   const scheduleClaudeThreadSave = localTranscriptSaves.schedule;
   const scheduleCursorThreadSave = localTranscriptSaves.schedule;
   const flushBeforeExit = useCallback((allowNewTranscriptRevisions = false) => flushBeforeClose(
-    [() => localTranscriptSaves.flushAll({ allowNewRevisions: allowNewTranscriptRevisions }), flushPendingGlobalInstructionFileEdits],
+    [() => localTranscriptSaves.flushAll({ allowNewRevisions: allowNewTranscriptRevisions }), flushPendingInstructionFileEdits],
     () => {
       settleBootGuard();
       return flushUsageBeforeExit();
@@ -4094,7 +4056,8 @@ export default function App() {
     // Library changes must invalidate previews even when the authored text
     // stays the same (for example, disabling a nested skill).
   }, [skillAnalysisSnapshot]);
-  const analyzeComposerSkills = useCallback((draft: string) => analyzeSkillDependencies(draft, effectiveSettings.systemPrompt), [analyzeSkillDependencies, effectiveSettings.systemPrompt]);
+  // The app system layer is empty (retired prompts); only the draft can select skills.
+  const analyzeComposerSkills = useCallback((draft: string) => analyzeSkillDependencies(draft, ""), [analyzeSkillDependencies]);
   const analyzeSkillSource = useCallback((path: string, content: string) => analyzeSkillDependencies("", "", undefined, { rootSkillPath: path, rootSkillContent: content }), [analyzeSkillDependencies]);
 
   const getSkillReferences = useCallback((message: string, mentionSource?: string) => {
@@ -5845,14 +5808,12 @@ export default function App() {
       }
       const provider = selectedProvider;
       const projectModel = activeProject?.overrides?.defaults?.model ?? settings.model;
-      const providerPrompt = provider === "openai" || provider === "claude"
-        ? subscriptionSystemPrompts[provider]
-        : resolveSystemPrompt(projectSettings.systemPrompt, activeProject?.overrides?.systemPrompt, activeProject?.overrides?.systemPromptMode);
       const targetSettings: AppSettings = {
         ...settingsForThreadSubagents(projectSettings, thread.id, threadSubagentSettingsRef.current),
         provider,
         model: modelForProvider(provider, threadModels[thread.id] ?? projectModel),
-        systemPrompt: providerPrompt,
+        // Retired app prompts never reach a turn (instruction files do).
+        systemPrompt: "",
         ...(threadReasoning[thread.id] ?? {}),
       };
       const threadIsChild = Boolean(childThreadLinks[thread.id]) || isSubAgentThread(thread, childThreadLinks, childThreadRootIds);
@@ -5893,10 +5854,6 @@ export default function App() {
         isChildThread: threadIsChild,
         settings: threadProviderSettings,
         permission: threadProviderSettings.permission,
-        systemPrompt: threadProviderSettings.systemPrompt,
-        providerSystemPrompts: subscriptionSystemPrompts,
-        projectInstructionsEnabled: threadProviderSettings.projectInstructionsEnabled,
-        projectClaudeInstructionsEnabled: threadProviderSettings.projectClaudeInstructionsEnabled,
         reasoningEffort: threadProviderSettings.ultra ? "ultra" : threadProviderSettings.reasoningEffort,
         serviceTier: threadProviderSettings.serviceTier,
         readiness: childAgentReadiness,
@@ -6436,7 +6393,6 @@ export default function App() {
     running,
     attachments,
     effectiveSettings,
-    subscriptionSystemPrompts,
     customAgents,
     openRouterModels,
     lmStudioModels,
@@ -6543,7 +6499,6 @@ export default function App() {
     setDraftThreadIsolated,
     setStartingDraftTurn,
     setError,
-    onSkillDependencyFailure: recordSkillDependencyFailure,
     setStatus,
     setTransientStatus,
     setRuntimeSetupOpen,
@@ -7828,10 +7783,8 @@ export default function App() {
   );
 
   const promptAudit = useMemo(() => [
-    { label: "Base instruction", value: effectiveSettings.systemPrompt ? `${activeProject?.overrides?.systemPrompt ? (activeProject.overrides.systemPromptMode === "append" ? "Mythra Code + project" : "project") : "Mythra Code"} · ${effectiveSettings.systemPrompt.length} chars` : "empty" },
+    { label: "Instruction files", value: instructionFilesAuditLabel(effectiveSettings.provider, Boolean(activeProject)) },
     { label: "Developer instruction", value: `Mythra Code internal · ${mythraCodeDeveloperInstructions(effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine !== "native", effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine !== "native", undefined, undefined, effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine === "native", activeDelegationPolicy?.collaborationV2 ?? effectiveSettings.managedSubagentV2 === true).length} chars` },
-    { label: "AGENTS.md discovery", value: settings.projectInstructionsEnabled ? "enabled · up to 32 KB" : "disabled" },
-    { label: "CLAUDE.md discovery", value: settings.projectClaudeInstructionsEnabled ? "enabled · shared 32 KB limit" : "disabled" },
     { label: "Model", value: effectiveSettings.model || "provider default" },
     { label: "Reasoning", value: effectiveSettings.reasoningEffort },
     { label: "Sub-agents", value: effectiveSettings.subagentsEnabled ? effectiveSettings.subagentEngine === "native" ? `native · requested limit ${sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax)}` : `Mythra Code · max ${effectiveSettings.subagentMax}` : "off" },
@@ -7839,7 +7792,7 @@ export default function App() {
     { label: "Skills", value: skillsFolder ? `${skills.filter((skill) => skill.enabled).length} enabled · local folder` : "no folder selected" },
     { label: "Permissions", value: permissionLabel(effectiveSettings.permission) },
     { label: "Service tier", value: effectiveSettings.serviceTier || "standard" },
-  ], [activeDelegationPolicy?.collaborationV2, activeProject, childAgentSummary, effectiveSettings, settings.projectInstructionsEnabled, settings.projectClaudeInstructionsEnabled, skills, skillsFolder]);
+  ], [activeDelegationPolicy?.collaborationV2, activeProject, childAgentSummary, effectiveSettings, skills, skillsFolder]);
 
   const startReview = async () => {
     if (!activeThread || !activeProject) return;
@@ -10217,15 +10170,6 @@ export default function App() {
       onDefaultSettings={() => openSettings(activeProject ? "projects" : "models")}
     />
   );
-  const promptRepairTargets = error && skillPromptRepair?.message === error
-    && skillPromptRepair.workspacePath === (activeWorkspace?.path ?? null)
-    ? skillPromptRepair.targets : [];
-  const promptRepairActions = promptRepairTargets.map((target) => {
-    const label = target.layer === "project" ? "project" : target.layer === "codex" ? "OpenAI" : target.layer === "claude" ? "Claude" : "global";
-    return <button key={target.layer} className="error-settings" onClick={() => openPromptRepair(target)} title={`Open the ${label} prompt containing @${target.name}`}>
-      Edit {label} prompt
-    </button>;
-  });
 
   const paletteTrigger = <PaletteTrigger onClick={() => setCommandPaletteOpen(true)} />;
   const sidebarSplitter = (
@@ -10796,33 +10740,19 @@ export default function App() {
                     ...(headerUsageView?.needsConnection && topbarShed >= TOPBAR_SHED_SHORT_STATUS ? [{ id: "usage-connect", label: headerUsageView.text, separatorBefore: true, icon: <Gauge size={14} />, onSelect: () => openSettings("models") }] : []),
                   ]}
                 />
-                {activeProject && (
+                {activeProject && activeProjectInstructionIO && (
                   <ProjectPromptControl
                     hideTrigger
                     align="end"
                     returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")}
                     onStateLabel={setProjectPromptState}
-                    skills={skills}
                     openRequest={projectPromptOpenRequest}
-                    onAnalyzeSkillDependencies={analyzeSkillDependencies}
                     key={activeProject.id}
                     projectName={activeProject.name}
-                    projectPrompt={activeProject.overrides?.systemPrompt}
-                    profiles={activeProject.overrides?.systemPromptProfiles ?? EMPTY_PROJECT_PROMPT_PROFILES}
-                    selectedProfileId={activeProject.overrides?.systemPromptProfileId}
-                    promptMode={activeProject.overrides?.systemPromptMode ?? "replace"}
-                    appPrompt={resolveProviderSystemPrompt(settings.systemPrompt, effectiveSettings.provider, settings.codexSystemPrompt, settings.claudeSystemPrompt)}
-                    provider={effectiveSettings.provider}
-                    threadStarted={Boolean(activeThread)}
-                    onSave={(prompt, mode, profileState) => {
-                      const changed = prompt !== activeProject.overrides?.systemPrompt || mode !== (activeProject.overrides?.systemPromptMode ?? "replace");
-                      persistActiveProjectPrompt(prompt, mode, profileState);
-                      if (changed && skillPromptRepair?.message === error && skillPromptRepair.targets.some((target) => target.layer === "project")) {
-                        setError(null);
-                        setSkillPromptRepair(null);
-                      }
-                    }}
-                    onAppPromptSettings={() => openSettings("prompts")}
+                    io={activeProjectInstructionIO}
+                    legacy={activeProject.overrides}
+                    onDeleteLegacy={clearActiveProjectLegacyPrompt}
+                    onOpenGlobalInstructions={() => openSettings("prompts")}
                   />
                 )}
               </div>
@@ -10853,8 +10783,7 @@ export default function App() {
                 <div className="error-banner" role="alert">
                   <span>{error}</span>
                   <div className="error-banner-actions">
-                    {promptRepairActions}
-                    {errorSuggestsSettings && !promptRepairActions.length && <button className="error-settings" onClick={() => openSettings(errorSettingsSection ?? "system")}>{errorSettingsLabel}</button>}
+                    {errorSuggestsSettings && <button className="error-settings" onClick={() => openSettings(errorSettingsSection ?? "system")}>{errorSettingsLabel}</button>}
                     <button onClick={() => setError(null)} aria-label="Dismiss error"><X size={14} /></button>
                   </div>
                 </div>
@@ -10941,8 +10870,7 @@ export default function App() {
                 <div className="error-banner" role="alert">
                   <span>{error}</span>
                   <div className="error-banner-actions">
-                    {promptRepairActions}
-                    {errorSuggestsSettings && !promptRepairActions.length && <button className="error-settings" onClick={() => openSettings(errorSettingsSection ?? "system")}>{errorSettingsLabel}</button>}
+                    {errorSuggestsSettings && <button className="error-settings" onClick={() => openSettings(errorSettingsSection ?? "system")}>{errorSettingsLabel}</button>}
                     <button onClick={() => setError(null)} aria-label="Dismiss error"><X size={14} /></button>
                   </div>
                 </div>
@@ -11322,8 +11250,6 @@ export default function App() {
         onSkillsWatchChange={setSettingsSkillsPollMs}
         open={settingsOpen}
         initialSection={settingsInitialSection}
-        promptFocusRequest={promptFocusRequest}
-        onPromptFocusHandled={(nonce) => setPromptFocusRequest((current) => current?.nonce === nonce ? null : current)}
         initialDraft={settingsInitialDraft}
         appUpdater={appUpdater}
         settings={settings}
@@ -11385,9 +11311,6 @@ export default function App() {
             showToast(lockedReason, "info");
             return;
           }
-          const repairedLayerChanged = skillPromptRepair?.targets.some((target) => target.layer === "global" ? next.systemPrompt !== settings.systemPrompt
-            : target.layer === "codex" ? next.codexSystemPrompt !== settings.codexSystemPrompt
-              : target.layer === "claude" ? next.claudeSystemPrompt !== settings.claudeSystemPrompt : false);
           // Settings autosaves while it stays open; closing is its own action.
           persistSettings((current) => ({
             ...next,
@@ -11396,10 +11319,6 @@ export default function App() {
             customThemeScreenshots: current.customThemeScreenshots,
             projectControlTools: current.projectControlTools,
           }));
-          if (repairedLayerChanged && skillPromptRepair?.message === error) {
-            setError(null);
-            setSkillPromptRepair(null);
-          }
         }}
         onThemePreview={previewSettingsTheme}
         onDesignTheme={(choice) => {

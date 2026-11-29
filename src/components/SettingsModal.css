@@ -185,22 +185,6 @@
 .terminal-timeout-detail > input[aria-invalid="true"] { border-color: var(--red); }
 .terminal-timeout-detail > .terminal-timeout-error { flex-basis: 100%; margin: 0; color: var(--red); line-height: 1.5; }
 
-/* Global file presets keep long source paths and opt-in previews readable. */
-
-.instruction-file-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
-.instruction-file-preview { margin-top: var(--s-3); }
-.instruction-file-preview > label { display: grid; gap: var(--s-2); color: var(--muted); font-size: var(--fs-meta); overflow-wrap: anywhere; }
-.instruction-file-preview textarea { width: 100%; min-width: 0; resize: vertical; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text); background: var(--field); font: var(--fs-meta)/1.6 var(--font-mono); }
-.instruction-file-preview textarea:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
-
-.instruction-discovery-error { margin-bottom: var(--s-3); color: var(--red); font-size: var(--fs-meta); line-height: 1.5; overflow-wrap: anywhere; }
-
-.instruction-save-status { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-meta); }
-.instruction-save-status > svg { color: var(--accent); }
-.instruction-save-status.failed, .instruction-save-error { color: var(--red); }
-.instruction-save-error, .instruction-editor-note { margin: var(--s-2) 0 0; font-size: var(--fs-meta); line-height: 1.5; }
-.instruction-editor-note { color: var(--muted); }
-
 /* ---- Sidebar: unsaved markers, setting search results, pane tabs ---- */
 .settings-dirty-dot { position: absolute; top: 50%; right: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); transform: translateY(-50%); }
 .settings-row-results > button { height: auto; min-height: 34px; padding-top: 5px; padding-bottom: 5px; }

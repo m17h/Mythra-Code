@@ -130,6 +130,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   model: DEFAULT_OPENAI_MODEL,
   lmStudioBaseUrl: DEFAULT_LM_STUDIO_BASE_URL,
   permission: "ask",
+  // Retired app prompt fields (legacy, migration only). Stored values are
+  // kept so the legacy import card can offer them; turns never send them.
   systemPrompt: "",
   codexSystemPrompt: "",
   claudeSystemPrompt: "",

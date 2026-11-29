@@ -1,8 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppSettings, PromptProfile } from "../types";
+import type { AppSettings, ProjectOverrides, PromptProfile, Provider } from "../types";
+
+/** The instruction file family: CLAUDE.md files for Claude, AGENTS.md files for everything else. */
+export type InstructionFileFamily = "codex" | "claude";
 
 export interface InstructionFileDescriptor {
-  provider: "codex" | "claude";
+  /** File family, not the chat provider: "codex" is AGENTS.md, "claude" is CLAUDE.md. */
+  provider: InstructionFileFamily;
+  /** Global files live in the CLI config folder; project files in the project root. Always set by the native commands. */
+  scope?: "global" | "project";
+  /** Absolute path of the file that imported this one; null for main files. Always set by the native commands. */
+  importedBy?: string | null;
   path: string;
   name: string;
   content: string | null;
@@ -12,11 +20,34 @@ export interface InstructionFileDescriptor {
   revision: string | null;
 }
 
+/** Per-file write limit, matching the native commands. */
+export const MAX_INSTRUCTION_FILE_BYTES = 128 * 1024;
+
+/** Which chat providers read each file family. Cursor reads project files itself. */
+export const INSTRUCTION_FAMILY_PROVIDERS: Record<InstructionFileFamily, { global: Provider[]; project: Provider[] }> = {
+  claude: { global: ["claude"], project: ["claude"] },
+  codex: { global: ["openai", "openrouter", "lmstudio", "cursor"], project: ["openai", "openrouter", "lmstudio"] },
+};
+
+export const PROVIDER_DISPLAY_NAMES: Record<Provider, string> = {
+  openai: "OpenAI",
+  openrouter: "OpenRouter",
+  lmstudio: "LM Studio",
+  claude: "Claude",
+  cursor: "Cursor",
+};
+
+export function instructionFileName(file: Pick<InstructionFileDescriptor, "path" | "provider">): string {
+  return file.path.split(/[\\/]/).pop() || (file.provider === "codex" ? "AGENTS.md" : "CLAUDE.md");
+}
+
+// ---- Native commands -------------------------------------------------------
+
 export function discoverGlobalInstructionFiles(): Promise<InstructionFileDescriptor[]> {
   return invoke<InstructionFileDescriptor[]>("instruction_files_discover_globals");
 }
 
-export function globalInstructionFileIsEditable(file: InstructionFileDescriptor): boolean {
+export function instructionFileIsEditable(file: InstructionFileDescriptor): boolean {
   return (file.status === "ready" || file.status === "empty") && file.content !== null && Boolean(file.revision);
 }
 
@@ -37,16 +68,90 @@ export function saveGlobalInstructionFile(file: InstructionFileDescriptor, conte
   });
 }
 
-const globalInstructionFlushers = new Set<() => Promise<void>>();
+/** Exclusive create of the global CLAUDE.md or AGENTS.md; an existing file is a conflict. */
+export function createGlobalInstructionFile(provider: InstructionFileFamily, content: string): Promise<InstructionFileDescriptor> {
+  return invoke<InstructionFileDescriptor>("instruction_files_create_global", { provider, content });
+}
 
-export function registerGlobalInstructionFileFlusher(flush: () => Promise<void>): () => void {
+/** The project's editable files, always three in order: AGENTS, CLAUDE, CLAUDE.local. */
+export function discoverProjectInstructionFiles(projectPath: string): Promise<InstructionFileDescriptor[]> {
+  return invoke<InstructionFileDescriptor[]>("instruction_files_discover_project", { projectPath });
+}
+
+export function readProjectInstructionFile(projectPath: string, file: Pick<InstructionFileDescriptor, "provider" | "path">): Promise<InstructionFileDescriptor> {
+  return invoke<InstructionFileDescriptor>("instruction_files_read_project_file", {
+    projectPath,
+    provider: file.provider,
+    path: file.path,
+  });
+}
+
+export function saveProjectInstructionFile(projectPath: string, file: InstructionFileDescriptor, content: string): Promise<InstructionFileDescriptor> {
+  return invoke<InstructionFileDescriptor>("instruction_files_save_project", {
+    projectPath,
+    provider: file.provider,
+    path: file.path,
+    content,
+    expectedRevision: file.revision,
+  });
+}
+
+export function createProjectInstructionFile(projectPath: string, provider: InstructionFileFamily, path: string, content: string): Promise<InstructionFileDescriptor> {
+  return invoke<InstructionFileDescriptor>("instruction_files_create_project", { projectPath, provider, path, content });
+}
+
+// ---- Editor IO -------------------------------------------------------------
+
+/**
+ * How an instruction file editor reads and writes. Injected so the same editor
+ * works for global files, local project files and, later, a remote host.
+ */
+export interface InstructionFileIO {
+  /** Identifies the source (machine and scope) so retained drafts never cross between sources. */
+  key: string;
+  read(file: InstructionFileDescriptor): Promise<InstructionFileDescriptor>;
+  save(file: InstructionFileDescriptor, content: string): Promise<InstructionFileDescriptor>;
+  /** Exclusive create for a missing file. Without it, a missing file can't be created here. */
+  create?(provider: InstructionFileFamily, path: string, content: string): Promise<InstructionFileDescriptor>;
+  /** Show the file in the system file manager, where that is possible. */
+  reveal?(file: InstructionFileDescriptor): void;
+}
+
+export interface ProjectInstructionFileIO extends InstructionFileIO {
+  /** Project root as the source names it, for showing paths relative to it. */
+  root: string;
+  discover(): Promise<InstructionFileDescriptor[]>;
+}
+
+export const globalInstructionFileIO: InstructionFileIO = {
+  key: "local:global",
+  read: readGlobalInstructionFile,
+  save: saveGlobalInstructionFile,
+  create: (provider, _path, content) => createGlobalInstructionFile(provider, content),
+};
+
+export function localProjectInstructionFileIO(projectPath: string, reveal?: (file: InstructionFileDescriptor) => void): ProjectInstructionFileIO {
+  return {
+    key: `local:project:${projectPath}`,
+    root: projectPath,
+    discover: () => discoverProjectInstructionFiles(projectPath),
+    read: (file) => readProjectInstructionFile(projectPath, file),
+    save: (file, content) => saveProjectInstructionFile(projectPath, file, content),
+    create: (provider, path, content) => createProjectInstructionFile(projectPath, provider, path, content),
+    ...(reveal ? { reveal } : {}),
+  };
+}
+
+const instructionFileFlushers = new Set<() => Promise<void>>();
+
+export function registerInstructionFileFlusher(flush: () => Promise<void>): () => void {
   let mounted = true;
   const registered = async () => {
     await flush();
     // An unmounted owner remains accountable until its final draft is resolved.
-    if (!mounted) globalInstructionFlushers.delete(registered);
+    if (!mounted) instructionFileFlushers.delete(registered);
   };
-  globalInstructionFlushers.add(registered);
+  instructionFileFlushers.add(registered);
   return () => {
     mounted = false;
     void registered().catch(() => {});
@@ -54,108 +159,137 @@ export function registerGlobalInstructionFileFlusher(flush: () => Promise<void>)
 }
 
 /** Normal app close uses the existing close-flush lifecycle to finish the final edit. */
-export async function flushPendingGlobalInstructionFileEdits(): Promise<void> {
-  const results = await Promise.allSettled([...globalInstructionFlushers].map((flush) => flush()));
+export async function flushPendingInstructionFileEdits(): Promise<void> {
+  const results = await Promise.allSettled([...instructionFileFlushers].map((flush) => flush()));
   if (results.some((result) => result.status === "rejected")) {
-    throw new Error("A global instruction file needs attention. Reopen Settings → Instructions to resolve its save or recovery state.");
+    throw new Error("An instruction file needs attention. Reopen Settings → Instructions or the project's instructions to resolve its save state.");
   }
-}
-
-// A local change marker, not a cryptographic integrity or security check.
-function contentFingerprint(value: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `${value.length.toString(16)}-${(hash >>> 0).toString(16)}`;
-}
-
-/** Available local presets only; never merge these into persisted user profiles. */
-export function globalInstructionProfiles(files: InstructionFileDescriptor[], includeEmpty = false): PromptProfile[] {
-  return files.flatMap<PromptProfile>((file) => {
-    if (file.status !== "ready" || file.content === null || (!includeEmpty && !file.content.trim())) return [];
-    const provider = file.provider === "codex" ? "openai" : "claude";
-    const contentHash = contentFingerprint(file.content);
-    const filename = file.path.split(/[\\/]/).pop() || (file.provider === "codex" ? "AGENTS.md" : "CLAUDE.md");
-    return [{
-      id: `global-instruction:${provider}:${encodeURIComponent(file.path)}:${contentHash}`,
-      name: `Global ${file.provider === "codex" ? "Codex" : "Claude"} ${filename}`,
-      prompt: "",
-      ...(provider === "openai" ? { codexPrompt: file.content } : { claudePrompt: file.content }),
-      source: { kind: "global-instruction-file" as const, provider, path: file.path, contentHash },
-    }];
-  });
 }
 
 export function instructionFileStatusLabel(file: InstructionFileDescriptor): string {
   switch (file.status) {
-    case "ready": return file.content?.trim() ? "Available as a local preset" : "The file is empty; add instructions in its file editor.";
-    case "missing": return "No file found at this path. Create it, then refresh.";
-    case "empty": return globalInstructionFileIsEditable(file) ? "The file is empty; add instructions in its file editor." : "The file is empty; add instructions, then refresh.";
-    case "tooLarge": return "This file exceeds the 32 KB limit. Shorten it, then refresh.";
-    case "invalidUtf8": return "This file is not valid UTF-8 text. Save it as UTF-8, then refresh.";
+    case "ready": {
+      const count = file.content?.length ?? 0;
+      return `${count.toLocaleString()} character${count === 1 ? "" : "s"}`;
+    }
+    case "missing": return "Not created yet";
+    case "empty": return "Empty";
+    case "tooLarge": return "Over the 128 KB limit. Shorten it, then refresh.";
+    case "invalidUtf8": return "Not UTF-8 text. Save it as UTF-8, then refresh.";
     case "notRegularFile": return "This path is not a regular file.";
-    case "invalidPath": return "The configured instruction path is invalid.";
-    case "outsideProject": return "This instruction path is outside the allowed folder.";
-    case "unreadable": return "Could not read this file. Check file access, then refresh.";
+    case "invalidPath": return "The instruction path is invalid.";
+    case "outsideProject": return "This path is outside the project folder.";
+    case "unreadable": return "Couldn't read this file. Check file access, then refresh.";
   }
 }
 
-/** A file preset replaces only its provider layer; ordinary profiles replace the full set. */
-export function applyPromptProfile(settings: AppSettings, profile: PromptProfile): AppSettings {
-  if (profile.source?.kind === "global-instruction-file") {
-    return {
-      ...settings,
-      promptProfileId: profile.id,
-      ...(profile.source.provider === "openai"
-        ? { codexSystemPrompt: profile.codexPrompt ?? "" }
-        : { claudeSystemPrompt: profile.claudePrompt ?? "" }),
-    };
-  }
-  return {
-    ...settings,
-    promptProfileId: profile.id,
-    systemPrompt: profile.prompt,
-    codexSystemPrompt: profile.codexPrompt ?? "",
-    claudeSystemPrompt: profile.claudePrompt ?? "",
-  };
+// ---- Text from earlier versions --------------------------------------------
+
+/** A piece of app-stored instruction text that earlier versions sent and this one doesn't. */
+export interface LegacyInstructionBlock {
+  id: string;
+  label: string;
+  detail?: string;
+  /** What Claude used to receive from this block. */
+  claudeText: string;
+  /** What the other providers used to receive from this block. */
+  codexText: string;
+  /** Everything in the block, for copying. */
+  copyText: string;
 }
 
-/** The selected label describes the applied snapshot, not just its remembered id. */
-export function promptProfileIsSelected(settings: AppSettings, profile: PromptProfile): boolean {
-  if (settings.promptProfileId !== profile.id) return false;
-  if (profile.source?.kind === "global-instruction-file") {
-    return profile.source.provider === "openai"
-      ? settings.codexSystemPrompt === (profile.codexPrompt ?? "")
-      : settings.claudeSystemPrompt === (profile.claudePrompt ?? "");
-  }
-  return settings.systemPrompt === profile.prompt
-    && settings.codexSystemPrompt === (profile.codexPrompt ?? "")
-    && settings.claudeSystemPrompt === (profile.claudePrompt ?? "");
+function joinLayers(...layers: Array<string | undefined>): string {
+  return layers.map((layer) => layer?.trim() ?? "").filter(Boolean).join("\n\n");
 }
 
-/** Keep external profile changes unless this modal edited or removed that same id. */
-export function mergePromptProfileDrafts(baseline: PromptProfile[], drafts: PromptProfile[], incoming: PromptProfile[]): PromptProfile[] {
-  const baselineById = new Map(baseline.map((profile) => [profile.id, profile]));
-  const draftsById = new Map(drafts.map((profile) => [profile.id, profile]));
-  const incomingIds = new Set(incoming.map((profile) => profile.id));
-  const merged = incoming.flatMap<PromptProfile>((profile) => {
-    const base = baselineById.get(profile.id);
-    const draft = draftsById.get(profile.id);
-    if (base && !draft) return [];
-    return [base && draft && JSON.stringify(draft) !== JSON.stringify(base) ? draft : profile];
+function labelledLayers(parts: Array<[string, string | undefined]>): string {
+  const filled = parts.filter(([, text]) => text?.trim());
+  if (filled.length === 1) return filled[0]![1]!.trim();
+  return filled.map(([label, text]) => `${label}:\n${text!.trim()}`).join("\n\n");
+}
+
+/** App-wide text: the three prompt layers and saved prompt profiles. */
+export function legacyGlobalInstructionBlocks(settings: Pick<AppSettings, "systemPrompt" | "codexSystemPrompt" | "claudeSystemPrompt">, profiles: readonly PromptProfile[]): LegacyInstructionBlock[] {
+  const blocks: LegacyInstructionBlock[] = [];
+  const shared = settings.systemPrompt?.trim() ?? "";
+  if (shared) blocks.push({ id: "settings:systemPrompt", label: "Every provider", detail: "App-wide instructions", claudeText: shared, codexText: shared, copyText: shared });
+  const codex = settings.codexSystemPrompt?.trim() ?? "";
+  if (codex) blocks.push({ id: "settings:codexSystemPrompt", label: "OpenAI", detail: "OpenAI-only instructions", claudeText: codex, codexText: codex, copyText: codex });
+  const claude = settings.claudeSystemPrompt?.trim() ?? "";
+  if (claude) blocks.push({ id: "settings:claudeSystemPrompt", label: "Claude", detail: "Claude-only instructions", claudeText: claude, codexText: claude, copyText: claude });
+  for (const profile of profiles) {
+    const copyText = labelledLayers([["Every provider", profile.prompt], ["OpenAI", profile.codexPrompt], ["Claude", profile.claudePrompt]]);
+    if (!copyText) continue;
+    blocks.push({
+      id: `profile:${profile.id}`,
+      label: profile.name || "Untitled profile",
+      detail: profile.source ? `Saved copy of ${profile.source.path}` : "Saved prompt profile",
+      claudeText: joinLayers(profile.prompt, profile.claudePrompt),
+      codexText: joinLayers(profile.prompt, profile.codexPrompt),
+      copyText,
+    });
+  }
+  return blocks;
+}
+
+/** Clears one app-wide legacy block from the settings draft. */
+export function clearLegacyGlobalSetting(settings: AppSettings, blockId: string): AppSettings {
+  if (blockId === "settings:systemPrompt") return { ...settings, systemPrompt: "", promptProfileId: "" };
+  if (blockId === "settings:codexSystemPrompt") return { ...settings, codexSystemPrompt: "", promptProfileId: "" };
+  if (blockId === "settings:claudeSystemPrompt") return { ...settings, claudeSystemPrompt: "", promptProfileId: "" };
+  const profileId = blockId.startsWith("profile:") ? blockId.slice("profile:".length) : "";
+  return profileId && settings.promptProfileId === profileId ? { ...settings, promptProfileId: "" } : settings;
+}
+
+export type LegacyProjectPromptTarget = { kind: "prompt" } | { kind: "profile"; id: string };
+
+/** A project's own text: its custom prompt and saved project profiles. */
+export function legacyProjectInstructionBlocks(overrides: ProjectOverrides | undefined): Array<LegacyInstructionBlock & { target: LegacyProjectPromptTarget }> {
+  if (!overrides) return [];
+  const blocks: Array<LegacyInstructionBlock & { target: LegacyProjectPromptTarget }> = [];
+  const prompt = overrides.systemPrompt?.trim() ?? "";
+  if (prompt) blocks.push({
+    id: "project:prompt",
+    label: "Project prompt",
+    detail: overrides.systemPromptMode === "append" ? "Added after the app-wide instructions" : "Replaced the app-wide instructions",
+    claudeText: prompt,
+    codexText: prompt,
+    copyText: prompt,
+    target: { kind: "prompt" },
   });
-  return [...merged, ...drafts.filter((profile) => !incomingIds.has(profile.id)
-    && (!baselineById.has(profile.id) || JSON.stringify(profile) !== JSON.stringify(baselineById.get(profile.id))))];
+  for (const profile of overrides.systemPromptProfiles ?? []) {
+    const text = profile.prompt?.trim() ?? "";
+    if (!text || (prompt && text === prompt)) continue;
+    blocks.push({ id: `project:profile:${profile.id}`, label: profile.name || "Untitled profile", detail: "Saved project profile", claudeText: text, codexText: text, copyText: text, target: { kind: "profile", id: profile.id } });
+  }
+  return blocks;
 }
 
-/** An explicit snapshot: rediscovery cannot change or recreate a saved copy. */
-export function copyGlobalInstructionProfile(profile: PromptProfile): PromptProfile {
-  return {
-    ...profile,
-    id: crypto.randomUUID(),
-    name: `Copy of ${profile.name}`,
-    ...(profile.source ? { source: { ...profile.source } } : {}),
-  };
+/**
+ * Removes retired project prompt text. Deleting the prompt also removes a
+ * saved profile holding the same text, since the card showed them as one.
+ */
+export function clearLegacyProjectPrompt(overrides: ProjectOverrides | undefined, target: LegacyProjectPromptTarget): ProjectOverrides | undefined {
+  if (!overrides) return overrides;
+  const next: ProjectOverrides = { ...overrides };
+  if (target.kind === "prompt") {
+    const prompt = next.systemPrompt?.trim();
+    delete next.systemPrompt;
+    delete next.systemPromptMode;
+    delete next.systemPromptProfileId;
+    if (prompt && next.systemPromptProfiles) next.systemPromptProfiles = next.systemPromptProfiles.filter((profile) => profile.prompt?.trim() !== prompt);
+  } else {
+    if (next.systemPromptProfiles) next.systemPromptProfiles = next.systemPromptProfiles.filter((profile) => profile.id !== target.id);
+    if (next.systemPromptProfileId === target.id) delete next.systemPromptProfileId;
+  }
+  if (next.systemPromptProfiles && !next.systemPromptProfiles.length) delete next.systemPromptProfiles;
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** Text appended to an instruction file, separated from what's already there. */
+export function appendInstructionText(existing: string, text: string): string {
+  const addition = text.trim();
+  if (!addition) return existing;
+  const base = existing.replace(/\s+$/, "");
+  return base ? `${base}\n\n${addition}\n` : `${addition}\n`;
 }

@@ -60,13 +60,10 @@ export interface ChildAgentPolicy {
   /** Inherited from the root thread; a model can never relax this policy. */
   permission: PermissionMode;
   /** Runtime choices are frozen too, so a background root never inherits the
-   * settings of whichever conversation happens to be visible when it spawns. */
-  systemPrompt: string;
-  /** Fully composed prompt for subscription destinations. Legacy policies
-   * fall back to the root's frozen systemPrompt. */
-  providerSystemPrompts?: Partial<Record<Provider, string>>;
-  projectInstructionsEnabled: boolean;
-  projectClaudeInstructionsEnabled?: boolean;
+   * settings of whichever conversation happens to be visible when it spawns.
+   * Instructions are not frozen: every child turn reads its provider's
+   * instruction files fresh. Older stored policies may still carry retired
+   * prompt fields; they are dropped when policies load. */
   reasoningEffort: ReasoningEffort;
   serviceTier: string | null;
   /** Managed conversations are opt-in and frozen for the current crew. */
@@ -840,10 +837,6 @@ export interface ChildAgentPolicyInput {
   subagentMax: number;
   collaborationV2?: boolean;
   permission: PermissionMode;
-  systemPrompt: string;
-  providerSystemPrompts?: Partial<Record<Provider, string>>;
-  projectInstructionsEnabled: boolean;
-  projectClaudeInstructionsEnabled?: boolean;
   reasoningEffort: ReasoningEffort;
   serviceTier: string | null;
   readiness: ChildAgentReadiness;
@@ -865,10 +858,6 @@ export function childAgentPolicyFor(input: ChildAgentPolicyInput): ChildAgentPol
     rootThreadId: input.rootThreadId ?? "",
     maxConcurrent: crewSafeConcurrency(input.subagentMax, { enabled: true, targets }),
     permission: input.permission,
-    systemPrompt: input.systemPrompt,
-    ...(input.providerSystemPrompts ? { providerSystemPrompts: { ...input.providerSystemPrompts } } : {}),
-    projectInstructionsEnabled: input.projectInstructionsEnabled === true,
-    projectClaudeInstructionsEnabled: input.projectClaudeInstructionsEnabled === true,
     reasoningEffort: input.reasoningEffort,
     serviceTier: input.serviceTier,
     collaborationV2: input.collaborationV2 === true,
@@ -931,15 +920,6 @@ export function sanitizeChildAgentPolicies(stored: unknown): Record<string, Chil
       rootThreadId: typeof entry.rootThreadId === "string" ? entry.rootThreadId : "",
       maxConcurrent: crewSafeConcurrency(entry.maxConcurrent, { enabled: true, targets }),
       permission: permission === "read-only" || permission === "full" ? permission : "ask",
-      systemPrompt: typeof entry.systemPrompt === "string" ? entry.systemPrompt : "",
-      ...(entry.providerSystemPrompts && typeof entry.providerSystemPrompts === "object" ? {
-        providerSystemPrompts: Object.fromEntries(
-          Object.entries(entry.providerSystemPrompts as Record<string, unknown>)
-            .filter(([provider, prompt]) => ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(provider) && typeof prompt === "string"),
-        ) as Partial<Record<Provider, string>>,
-      } : {}),
-      projectInstructionsEnabled: entry.projectInstructionsEnabled === true,
-      projectClaudeInstructionsEnabled: entry.projectClaudeInstructionsEnabled === true,
       reasoningEffort: reasoningEffort === "low" || reasoningEffort === "medium" || reasoningEffort === "high"
         || reasoningEffort === "xhigh" || reasoningEffort === "max" || reasoningEffort === "ultra"
         ? reasoningEffort

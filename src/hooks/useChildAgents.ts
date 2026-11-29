@@ -1762,15 +1762,11 @@ export function useChildAgents(context: ChildAgentContext): {
       policy.reasoningEffort,
       request.arguments.reasoningEffort,
     );
-    const targetSystemPrompt = policy.providerSystemPrompts?.[target.provider];
     const policyChanged = () => {
       const current = childAgentPolicyForSession(contextRef.current.policies, request.sessionId);
       return !current || current.rootThreadId !== rootThreadId || !current.targets.length
-        || current.permission !== policy.permission || current.systemPrompt !== policy.systemPrompt
+        || current.permission !== policy.permission
         || current.collaborationV2 !== policy.collaborationV2
-        || JSON.stringify(current.providerSystemPrompts) !== JSON.stringify(policy.providerSystemPrompts)
-        || current.projectInstructionsEnabled !== policy.projectInstructionsEnabled
-        || current.projectClaudeInstructionsEnabled !== policy.projectClaudeInstructionsEnabled
         || current.serviceTier !== policy.serviceTier || current.reasoningEffort !== policy.reasoningEffort
         || JSON.stringify(current.targets) !== JSON.stringify(policy.targets);
     };
@@ -1864,10 +1860,7 @@ export function useChildAgents(context: ChildAgentContext): {
         policy,
         executionPath,
         additionalWorkspaceRoots: gitDir ? [gitDir] : [],
-        systemPrompt: targetSystemPrompt ?? policy.systemPrompt,
         projectId,
-        projectInstructionsEnabled: policy.projectInstructionsEnabled,
-        projectClaudeInstructionsEnabled: policy.projectClaudeInstructionsEnabled === true,
         reasoningEffort,
         serviceTier: policy.serviceTier,
         serviceName: ctx.serviceNameFor(rootThreadId),
@@ -2995,10 +2988,7 @@ export function useChildAgents(context: ChildAgentContext): {
           throw new FollowUpRefused(`All ${livePolicy.maxConcurrent} concurrency slots are in use; guidance stays queued until one frees.`, "keep");
         }
       }
-      if (livePolicy.permission !== policy.permission || livePolicy.systemPrompt !== policy.systemPrompt
-        || JSON.stringify(livePolicy.providerSystemPrompts) !== JSON.stringify(policy.providerSystemPrompts)
-        || livePolicy.projectInstructionsEnabled !== policy.projectInstructionsEnabled
-        || livePolicy.projectClaudeInstructionsEnabled !== policy.projectClaudeInstructionsEnabled
+      if (livePolicy.permission !== policy.permission
         || livePolicy.serviceTier !== policy.serviceTier) {
         throw new FollowUpRefused("The parent's execution policy changed while the follow-up was preparing.", "cancel");
       }
