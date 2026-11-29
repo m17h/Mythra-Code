@@ -490,19 +490,45 @@ Build:
   - `setThreadWorktree`, `setPinned`, `archive` / `restore` records
   - `setThreadModel`, `setThreadReasoning`, `setExecutionPreferences`,
     `setHandoff`
-- Each action is a pure state transition plus one `storeValue` per changed key.
+- Each action is a pure state transition plus at most one `storeValue` per
+  key, with the same write rules as the holder it replaces. As built, the code
+  has two holder kinds, and the registry keeps both:
+  - `kiwi.knownThreads` and `kiwi.threadProjects` are App refs written with a
+    bare `storeValue`. They are never deferred behind a remote commit, and
+    `rememberThread`, `forgetThreadSidebarEntry` and the `loadThreads`
+    reconciliations write even when nothing changed.
+  - The other keys use `usePersistedStateRef`. A write during a remote commit
+    is deferred and, for a value update, rebased over the adopted value. An
+    identity-equal result is not written.
+- As built, `forgetThread` is only the sidebar part (App's
+  `forgetThreadSidebarEntry`). App's `forgetThread` also clears runtime
+  performance, turn context and questions, and those side effects stay with
+  the caller. Execution preferences have a generic `update` plus
+  `clearExecutionPreference` (the only local write site). Each action's doc
+  comment names the `App.tsx` site it mirrors.
 - `rows(): EngineThreadRow[]` and `subscribe()` implement
-  `EngineRegistrySource`.
-- `useThreadRegistry(selector)` is a `useSyncExternalStore` adapter. It returns
-  values shaped like today's `usePersistedState` pairs, so wave 2's adoption in
-  `App.tsx` is mechanical.
+  `EngineRegistrySource`. Status, unread, waiting, parent and schedule counts
+  are not registry data. They come from an optional `liveRowState` port, and
+  `refreshRows()` re-emits rows when those inputs change.
+- Remote adoption subscribes to all nine keys. App itself never subscribes
+  `kiwi.knownThreads`; it reassigns the ref in the row lifecycle's `committed`
+  hook. The subscription adopts the same value slightly earlier.
+- `useThreadRegistry(selector)` is a `useSyncExternalStore` adapter.
+  `useThreadRegistryField(field)` and `useThreadRegistryFieldRef(field)`
+  return the same shapes as `usePersistedState` and `usePersistedStateRef`, so
+  wave 2's adoption in `App.tsx` is mechanical. The ref is read-only. App
+  code that assigns `knownThreadsRef.current` or
+  `threadProjectBindingsRef.current` moves to an action instead.
 
 Acceptance:
 
 - No call sites, so there is no runtime change.
 - Writing a value through the store and reading it back with `loadStored`
   gives byte-identical JSON to what `App.tsx` writes today for the same input
-  (checked manually in a dev build for each key).
+  (checked manually in a dev build for each key; the recipe is in the module
+  header). `src/lib/engine/threadRegistry.test.mjs` checks the same thing,
+  plus write counts, deferral and adoption, against transcriptions of the App
+  write sites.
 - No React import in `threadRegistry.ts`.
 - The registry never selects a thread. "Active thread" is UI state and stays
   out.
