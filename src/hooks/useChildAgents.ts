@@ -35,6 +35,7 @@ import { childAgentPolicyForSession, childAgentRegistrationForSession, childThre
 import { getCommitMessageContext, queueCommitMessageSuggestion } from "../lib/commitMessages";
 import { handleThemeToolRequest, isThemeTool } from "../lib/customThemes/toolHandlers";
 import { handleAppToolRequest } from "../lib/appTools/toolHandlers";
+import { requestAppToolApproval } from "../lib/appTools/approval";
 import { isAppTool } from "../lib/appTools/tools";
 import { ChildAgentStartUncertainError, continueChildAgentTurn, definitelyNotDispatched, startChildAgentTurn } from "../lib/childRun";
 import {
@@ -4037,6 +4038,24 @@ export function useChildAgents(context: ChildAgentContext): {
     if (!wantsRun) {
       activity("Run button updated", `Click Run in the top bar to execute: ${run.command}`);
       return { saved: true, command: run.command, setupCommand: run.setupCommand ?? null, label: run.label ?? null, note: "Saved for this project. Nothing was executed; the user runs it by clicking the Run button in the top bar." };
+    }
+
+    // In Ask to act, starting needs the same approval card as start_project_run,
+    // so saving with `run: true` is not a way around it.
+    if (policy.permission === "ask") {
+      const approval = await requestAppToolApproval({
+        id: `openkiwi-app-tools-${request.requestId}`,
+        threadId: rootThreadId,
+        title: "Start the Run command?",
+        reason: "The model wants to start this project's saved Run command.",
+        command: run.setupCommand ? `${run.setupCommand} && ${run.command}` : run.command,
+        stale: () => childAgentPolicyForSession(contextRef.current.policies, request.sessionId)?.rootThreadId !== rootThreadId,
+      });
+      if (approval !== "approved") {
+        const reason = approval === "declined" ? "The user chose not to start it. Nothing was started." : "The user did not answer the approval in time. Nothing was started.";
+        activity("Run command not started", reason, "warning");
+        return { saved, command: run.command, setupCommand: run.setupCommand ?? null, label: run.label ?? null, started: false, reason };
+      }
     }
 
     // Execution uses the permission captured by this bridge registration,
