@@ -270,20 +270,62 @@ pub(crate) fn shared_servers(app: &AppHandle) -> Vec<SharedServer> {
 
 /// How Claude and native-Windows Cursor should start a stdio command. On
 /// Windows they start it without a shell, so a script launcher such as `npx`
-/// (really `npx.cmd`) would not start; Codex resolves those itself. Anything
-/// but an `.exe` goes through `cmd /c` there, as Claude Code's docs advise.
-/// Other platforms run the command unchanged.
+/// (really `npx.cmd`) may not start; Codex resolves those itself. A command
+/// that resolves to a batch file goes through `cmd /d /c <full path> args`,
+/// as Claude Code's docs advise, but only when nothing in it means anything
+/// to cmd (see `cmd_plain`). Everything else, including `.exe` files and
+/// commands that do not resolve, is passed unchanged, as on other platforms.
 fn launch_command(command: &str, args: &[String]) -> (String, Vec<String>) {
     #[cfg(windows)]
-    {
-        let lower = command.to_ascii_lowercase();
-        if !(lower.ends_with(".exe") || lower == "cmd") {
-            let mut wrapped = vec!["/c".to_owned(), command.to_owned()];
+    if let Some(script) = windows_batch_file(command) {
+        let script = script.to_string_lossy();
+        // Spaces in the path are fine: cmd keeps one quoted program path as
+        // long as it holds no special characters and nothing else is quoted.
+        let path_ok = !script.contains(['"', '%', '!', '^', '&', '|', '<', '>', '(', ')', '@']);
+        if path_ok && args.iter().all(|arg| cmd_plain(arg)) {
+            let mut wrapped = vec!["/d".to_owned(), "/c".to_owned(), script.into_owned()];
             wrapped.extend(args.iter().cloned());
             return ("cmd".to_owned(), wrapped);
         }
     }
     (command.to_owned(), args.to_vec())
+}
+
+/// An argument cmd passes through as written. Claude and Cursor quote each
+/// argument for the program they start (here cmd.exe), not for cmd's own
+/// parser, so cmd would see `%VAR%`, `&`, `|`, `^`, `<`, `>` and the quotes
+/// they add. Only arguments that need no quoting or escaping are wrapped.
+#[cfg(windows)]
+fn cmd_plain(arg: &str) -> bool {
+    !arg.is_empty()
+        && !arg.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '"' | '%' | '!' | '^' | '&' | '|' | '<' | '>' | '(' | ')')
+        })
+}
+
+/// The `.cmd` or `.bat` file a bare command name (or absolute path) runs as,
+/// searching absolute `PATH` folders with `PATHEXT` as Windows does, but
+/// never the current folder. `None` for anything else, `.exe` included.
+#[cfg(windows)]
+fn windows_batch_file(command: &str) -> Option<PathBuf> {
+    let path = Path::new(command);
+    let folders: Vec<PathBuf> = if path.is_absolute() {
+        vec![PathBuf::new()]
+    } else if matches!(path.components().collect::<Vec<_>>()[..], [std::path::Component::Normal(_)]) {
+        std::env::split_paths(&std::env::var_os("PATH")?).filter(|folder| folder.is_absolute()).collect()
+    } else {
+        return None;
+    };
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let mut extensions: Vec<&str> = pathext.split(';').filter(|ext| ext.starts_with('.')).collect();
+    if path.extension().is_some() {
+        extensions.insert(0, "");
+    }
+    let found = folders.iter().find_map(|folder| {
+        extensions.iter().map(|ext| folder.join(format!("{command}{ext}"))).find(|candidate| candidate.is_file())
+    })?;
+    let extension = found.extension()?.to_str()?.to_ascii_lowercase();
+    matches!(extension.as_str(), "cmd" | "bat").then_some(found)
 }
 
 /// Claude Code's `--mcp-config` document for these servers.
