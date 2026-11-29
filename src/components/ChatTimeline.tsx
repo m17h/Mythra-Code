@@ -677,6 +677,11 @@ const NO_SKILLS: LocalSkill[] = [];
 const InsideCodeBlock = createContext(false);
 const InsideMarkdownLink = createContext(false);
 
+/** An image inside a link leaves the click to the link. */
+function TimelineMarkdownImage(props: ComponentProps<typeof MarkdownImage>) {
+  return <MarkdownImage {...props} linked={useContext(InsideMarkdownLink)} />;
+}
+
 /** Copying a table shows all received text first, as a code block's Copy does. */
 function TimelineMarkdownTable(props: ComponentProps<typeof MarkdownTable>) {
   return <MarkdownTable {...props} flushDisplay={useContext(FlushStreamingDisplay)} />;
@@ -762,7 +767,7 @@ function MarkdownPre({ children, node }: { children?: ReactNode; node?: Element 
     source={<CodePre><MarkdownCode className="language-html">{view.code}</MarkdownCode></CodePre>} />;
 }
 
-const MARKDOWN_COMPONENTS = { pre: MarkdownPre, a: MarkdownLink, code: MarkdownCode, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd, img: MarkdownImage };
+const MARKDOWN_COMPONENTS = { pre: MarkdownPre, a: MarkdownLink, code: MarkdownCode, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd, img: TimelineMarkdownImage };
 const REASONING_MARKDOWN_COMPONENTS = { a: MarkdownLink, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd };
 const DEFAULT_MARKDOWN_PLUGINS = [remarkGfm];
 // Model-authored soft newlines are intentional line breaks (for example, poetry).

@@ -9,29 +9,27 @@ import { TimelineProjectRoot } from "./TimelineProjectRoot";
 import "./MarkdownImage.css";
 
 type Reader = (path: string, root: string) => Promise<Blob>;
-type Kept = { url: Promise<string>; users: number; timer?: number };
+type Shared = { url: Promise<string>; users: number };
 
 /**
- * Object URLs for local files, shared while any message shows them and kept
- * briefly after, so a remount (thread switch, block re-split) doesn't re-read
- * the file. Once nothing has shown it for a while it is read again, so an
- * image the agent rewrote at the same path appears as it is now.
+ * Images that ask for the same file while it is being read share that read
+ * and its object URL, which is revoked once none of them shows it. A finished
+ * read is never handed to a later image: the agent may have rewritten the
+ * file at the same path, and a new reply must show the file as it is now.
  */
-const kept = new Map<string, Kept>();
-const KEEP_UNUSED_MS = 20_000;
+const reading = new Map<string, Shared>();
 
 function acquireFile(read: Reader, path: string, root: string): { url: Promise<string>; release: () => void } {
   const key = `${root}\u0000${path}`;
-  let entry = kept.get(key);
+  let entry = reading.get(key);
   if (!entry) {
-    const url = read(path, root).then((blob) => URL.createObjectURL(blob));
-    entry = { url, users: 0 };
-    kept.set(key, entry);
-    // A failed read is not kept; the next showing tries again.
-    url.catch(() => { if (kept.get(key) === entry) kept.delete(key); });
+    const created: Shared = { url: read(path, root).then((blob) => URL.createObjectURL(blob)), users: 0 };
+    const settle = () => { if (reading.get(key) === created) reading.delete(key); };
+    created.url.then(settle, settle);
+    reading.set(key, created);
+    entry = created;
   }
   const current = entry;
-  window.clearTimeout(current.timer);
   current.users += 1;
   let released = false;
   return {
@@ -41,11 +39,8 @@ function acquireFile(read: Reader, path: string, root: string): { url: Promise<s
       released = true;
       current.users -= 1;
       if (current.users > 0) return;
-      current.timer = window.setTimeout(() => {
-        if (current.users > 0 || kept.get(key) !== current) return;
-        kept.delete(key);
-        void current.url.then((url) => URL.revokeObjectURL(url), () => undefined);
-      }, KEEP_UNUSED_MS);
+      if (reading.get(key) === current) reading.delete(key);
+      void current.url.then((url) => URL.revokeObjectURL(url), () => undefined);
     },
   };
 }
@@ -74,10 +69,12 @@ function initialLoad(source: MarkdownImageSource): Load {
  * A Markdown image: `https://` and `data:image/…` sources load directly; a
  * local file (absolute, `file://`, `~/`, or relative to the thread's folder)
  * is read through the environment, so another device's transcript names it
- * instead of reading this computer's disk. Click opens the image viewer.
- * Renders phrasing content only, since Markdown places images inside `<p>`.
+ * instead of reading this computer's disk. Click opens the image viewer,
+ * except inside a link (`linked`), where the image is plain and the link
+ * takes the click. Renders phrasing content only, since Markdown places
+ * images inside `<p>`.
  */
-export function MarkdownImage({ src, alt, title }: ComponentProps<"img"> & ExtraProps) {
+export function MarkdownImage({ src, alt, title, linked = false }: ComponentProps<"img"> & ExtraProps & { linked?: boolean }) {
   const raw = typeof src === "string" ? src : "";
   const read = useTimelineEnvironment().readImageFile;
   const root = useContext(TimelineProjectRoot);
@@ -133,6 +130,27 @@ export function MarkdownImage({ src, alt, title }: ComponentProps<"img"> & Extra
 
   const url = load.status === "resolving" ? "" : load.url;
   const ready = load.status === "ready";
+  const image = <>
+    {url && <img
+      src={url}
+      alt={altText}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      onLoad={() => setLoad((current) => current.status === "loading" && current.url === url ? { status: "ready", url } : current)}
+      onError={() => setLoad((current) => current.status !== "error" && "url" in current && current.url === url
+        ? { status: "error", reason: source.kind === "web" ? "The image could not be loaded from the web." : "The image could not be decoded." }
+        : current)}
+    />}
+    {!ready && <span className="md-image-placeholder" aria-hidden="true"><ImageIcon size={18} /></span>}
+  </>;
+  if (linked) {
+    return <span className={`md-image${ready ? "" : " loading"}`}>
+      <span className="md-image-button">{image}</span>
+      {caption && <span className="md-image-caption">{caption}</span>}
+    </span>;
+  }
   return <span className={`md-image${ready ? "" : " loading"}`}>
     <button
       type="button"
@@ -151,19 +169,7 @@ export function MarkdownImage({ src, alt, title }: ComponentProps<"img"> & Extra
         setDialogHost(event.currentTarget.closest(".rich-markdown") ?? event.currentTarget.closest(".app-shell") ?? document.body);
       }}
     >
-      {url && <img
-        src={url}
-        alt={altText}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        draggable={false}
-        onLoad={() => setLoad((current) => current.status === "loading" && current.url === url ? { status: "ready", url } : current)}
-        onError={() => setLoad((current) => current.status !== "error" && "url" in current && current.url === url
-          ? { status: "error", reason: source.kind === "web" ? "The image could not be loaded from the web." : "The image could not be decoded." }
-          : current)}
-      />}
-      {!ready && <span className="md-image-placeholder" aria-hidden="true"><ImageIcon size={18} /></span>}
+      {image}
     </button>
     {caption && <span className="md-image-caption">{caption}</span>}
     {ready && dialogHost && createPortal(<ImagePreviewDialog source={url} name={name} open onClose={collapse} triggerRef={triggerRef} />, dialogHost)}

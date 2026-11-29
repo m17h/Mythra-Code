@@ -25,6 +25,8 @@
 }
 .rich-markdown .md-image-button:focus-visible { outline: none; box-shadow: var(--ring); }
 .rich-markdown .md-image-button:disabled { cursor: default; }
+/* Inside a link the image is plain and the link's own cursor applies. */
+.rich-markdown span.md-image-button { cursor: inherit; }
 
 .rich-markdown .md-image-button > img {
   display: block;
