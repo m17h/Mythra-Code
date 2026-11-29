@@ -861,10 +861,17 @@ async function ensureChildAgentBridgeOnce(
   });
   // A proposal-only policy captured no delegation authority. Once the user
   // enables a real crew, capture the live approved roster into that session.
+  // This adoption is a capture like any other and must be persisted: left
+  // unsaved, every registration rebuilt the roster with a new capturedAt, and
+  // each automatic parent follow-up refused as "sub-agent setup changed"
+  // against the capture its own preparation had just made.
+  const adoptedRoster = Boolean(existing && !existing.targets.length && livePolicy);
   const policy = existing?.targets.length ? existing : livePolicy && existing
     ? { ...livePolicy, sessionId: existing.sessionId, rootThreadId: existing.rootThreadId }
     : livePolicy;
   if (!policy) return null;
+  // An unused adoption goes back to the durable record, not a session release.
+  const adoptionReplaces = adoptedRoster ? (persistedStored?.sessionId === policy.sessionId ? persistedStored : stored) : undefined;
   cacheChildAgentPolicy(policy);
 
   // A promoted policy must never reuse a bridge registered with the old
@@ -879,7 +886,13 @@ async function ensureChildAgentBridgeOnce(
     if (input.promoteStagedEdits) {
       committedRegistrations.set(policy.sessionId, { guidance: committedRegistrations.get(policy.sessionId)?.guidance ?? null, promptPolicy: policy });
     }
-    return { policy, launch: cached, captured: false, ...(policyUpdated ? { policyUpdated: true } : {}) };
+    return {
+      policy,
+      launch: cached,
+      captured: adoptedRoster,
+      ...(policyUpdated ? { policyUpdated: true } : {}),
+      ...(adoptionReplaces && adoptionReplaces.sessionId === policy.sessionId ? { replaces: adoptionReplaces } : {}),
+    };
   }
   // A launch cached while delegation was off carries only the settings
   // proposal tool. Reusing it would run this turn with a roster visible in the
@@ -901,11 +914,11 @@ async function ensureChildAgentBridgeOnce(
   const started = await startSession(policy, knownChildren, finishedChildren);
   const borrowed = promptOwnedResult(policy, started);
   if (borrowed) return borrowed;
-  const replaced = recapture ? (persistedStored?.sessionId === policy.sessionId ? persistedStored : stored) : undefined;
+  const replaced = recapture ? (persistedStored?.sessionId === policy.sessionId ? persistedStored : stored) : adoptionReplaces;
   return {
     policy,
     launch: started.launch,
-    captured: !stored || Boolean(recapture),
+    captured: !stored || Boolean(recapture) || adoptedRoster,
     ...(policyUpdated ? { policyUpdated: true } : {}),
     ...(replaced && replaced.sessionId === policy.sessionId ? { replaces: replaced } : {}),
   };
