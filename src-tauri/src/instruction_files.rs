@@ -941,10 +941,12 @@ fn read_for_turn_sync(
             turn.add_main(local, Scope::Project, Some(&confine), true);
         }
         Err(error) => {
+            // Turns skip an unreadable instruction file, but a project folder
+            // that can't be opened must still stop the turn.
             turn.files.extend(failed_project_files(
                 project_path,
                 &[(provider, global_filename(provider))],
-                &error,
+                &ReadFailure::new(InstructionFileStatus::InvalidPath, error.message),
             ));
         }
     }

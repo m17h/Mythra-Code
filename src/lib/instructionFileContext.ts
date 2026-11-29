@@ -72,7 +72,7 @@ function shownPath(path: string): string {
  * native reader takes a missing CLAUDE.local.md or AGENTS.override.md from
  * the project folder, since those are usually gitignored.
  *
- * A file that is too large or isn't text is left out instead of blocking
+ * A file that is too large, isn't text or can't be read is left out instead of blocking
  * every turn; `onSkipped` gets a short note for each file left out, which
  * callers show with `reportSkippedInstructionFiles` once the turn started.
  */
@@ -110,9 +110,10 @@ export async function appendInstructionFileContext(
       const where = scope === "global"
         ? "Edit it in Settings → Instructions or on disk"
         : "Edit it from Project instructions in the top bar's … menu or on disk";
-      // A broken import, or a main file that is too large or isn't text, is
-      // left out and the rest still applies.
-      if (imported || file.status === "tooLarge" || file.status === "invalidUtf8") {
+      // A broken import, or a main file that is too large, isn't text or
+      // can't be read, is left out and the rest still applies. A project
+      // folder that can't be opened arrives as `invalidPath` and still stops.
+      if (imported || file.status === "tooLarge" || file.status === "invalidUtf8" || file.status === "unreadable") {
         const name = imported
           ? `${shownPath(file.path)} (imported by ${shownPath(file.importedBy!)})`
           : `The ${scope} instruction file ${shownPath(file.path)}`;
