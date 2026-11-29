@@ -13,9 +13,17 @@ export function createHostSettingsActions(): HostSettingsActions {
       // Keep fields this write doesn't own, such as the thread's crew choice.
       const priorSubagents = maps[keys[2]][threadId];
       const keptSubagents = priorSubagents && typeof priorSubagents === "object" && !Array.isArray(priorSubagents) ? priorSubagents as Record<string, unknown> : {};
-      if (values.subagents) writes[keys[2]] = { ...maps[keys[2]], [threadId]: { ...keptSubagents,
-        enabled: values.subagents.enabled, engine: values.subagents.engine, nativeMaxConcurrent: values.subagents.maxConcurrent,
-        nativeOptions: values.subagents.nativeOptions, autoCompactTokens: values.subagents.autoCompactTokens } };
+      if (values.subagents) {
+        // `maxConcurrent` stays the native limit for older viewers. The
+        // Automatic limit changes only when a viewer explicitly sets it.
+        const setAutomatic = values.subagents.setAutomaticMaxConcurrent;
+        const { maxConcurrent: previousAutomatic, ...withoutAutomatic } = keptSubagents;
+        const automatic = setAutomatic === undefined ? (previousAutomatic !== undefined ? { maxConcurrent: previousAutomatic } : {})
+          : setAutomatic === null ? {} : { maxConcurrent: setAutomatic };
+        writes[keys[2]] = { ...maps[keys[2]], [threadId]: { ...withoutAutomatic, ...automatic,
+          enabled: values.subagents.enabled, engine: values.subagents.engine, nativeMaxConcurrent: values.subagents.maxConcurrent,
+          nativeOptions: values.subagents.nativeOptions, autoCompactTokens: values.subagents.autoCompactTokens } };
+      }
       const prior = maps[EXECUTION_PREFERENCES_KEY][threadId];
       const prefs = prior && typeof prior === "object" ? prior as Record<string, unknown> : {};
       writes[EXECUTION_PREFERENCES_KEY] = { ...maps[EXECUTION_PREFERENCES_KEY], [threadId]: {

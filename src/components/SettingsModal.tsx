@@ -1389,19 +1389,39 @@ export function SettingsModal({
   const providerLogosId = useId();
   const [agentEditScope, setAgentEditScope] = useState("global");
   const editedAgentProject = localProjects.find((project) => project.id === agentEditScope);
-  const editedAgentPolicy = editedAgentProject?.overrides?.subagents ?? projectSubagentSettingsFromApp(local);
   const appAgentPolicy = projectSubagentSettingsFromApp(local);
-  // The open project's own sub-agent setup wins over the app default there,
-  // so the always-visible limit says so instead of looking ignored.
-  const activeAgentOverrideProject = localProjects.find((project) => project.id === activeProjectId && project.overrides?.subagents);
+  const editedAgentOverride = editedAgentProject?.overrides?.subagents;
+  // A project that follows the app's limit shows (and edits from) that limit.
+  const editedAgentPolicy = editedAgentOverride
+    ? editedAgentOverride.inheritLimit ? { ...editedAgentOverride, maxConcurrent: appAgentPolicy.maxConcurrent } : editedAgentOverride
+    : appAgentPolicy;
+  // The open project's own limit wins over the app default there, so the
+  // always-visible limit says so instead of looking ignored.
+  const activeAgentOverrideProject = localProjects.find((project) => project.id === activeProjectId
+    && project.overrides?.subagents && !project.overrides.subagents.inheritLimit);
   const updateAgentPolicy = (next: ReturnType<typeof projectSubagentSettingsFromApp>, scopeId: string) => {
     if (scopeId === "global") {
       setLocal((current) => ({ ...current, subagentsEnabled: next.enabled, subagentMax: next.maxConcurrent, childAgents: next.childAgents }));
       return;
     }
-    setLocalProjects((current) => current.map((project) => project.id === scopeId
-      ? { ...project, overrides: { ...(project.overrides ?? {}), subagents: next } }
+    setLocalProjects((current) => current.map((project) => {
+      if (project.id !== scopeId) return project;
+      const previous = project.overrides?.subagents;
+      // Changing only the project's switch keeps it on the app's limit; only
+      // a different number gives the project a limit of its own.
+      const { inheritLimit: _inherit, ...explicit } = next;
+      const inherits = (!previous || previous.inheritLimit === true) && next.maxConcurrent === appAgentPolicy.maxConcurrent;
+      return { ...project, overrides: { ...(project.overrides ?? {}), subagents: inherits ? { ...explicit, inheritLimit: true as const } : explicit } };
+    }));
+  };
+  /** Only the project's limit goes back to the app default; its switch stays. */
+  const resetProjectAgentLimit = (projectId: string) => {
+    const projectName = localProjects.find((project) => project.id === projectId)?.name;
+    if (!projectName) return;
+    setLocalProjects((current) => current.map((project) => project.id === projectId && project.overrides?.subagents
+      ? { ...project, overrides: { ...project.overrides, subagents: { ...project.overrides.subagents, inheritLimit: true as const } } }
       : project));
+    setPolicyNotice(`${projectName} now uses the default limit.`);
   };
   const clearProjectAgentPolicy = (projectId: string) => {
     const projectName = localProjects.find((project) => project.id === projectId)?.name;
@@ -1483,7 +1503,10 @@ export function SettingsModal({
       marked.classList.add("settings-row-highlight");
       // Arrive on the setting itself (its first control), not just near it,
       // and say where focus went. The search keeps its text for going back.
-      const control = marked.querySelector<HTMLElement>("input:not([type='hidden']):not(:disabled), textarea:not(:disabled), button:not(:disabled), [role='switch'], [tabindex='0']");
+      // A row can name its own landing control, so an info button that opens
+      // on focus is never the one picked.
+      const control = marked.querySelector<HTMLElement>("[data-settings-focus]:not(:disabled)")
+        ?? marked.querySelector<HTMLElement>("input:not([type='hidden']):not(:disabled), textarea:not(:disabled), button:not(:disabled), [role='switch'], [tabindex='0']");
       if (control) control.focus({ preventScroll: true });
       else {
         if (!marked.hasAttribute("tabindex")) marked.tabIndex = -1;
@@ -2581,7 +2604,7 @@ export function SettingsModal({
                     </div>
                     <div className="set-control">
                       <button type="button" className="secondary-button compact" onClick={() => { setAgentEditScope(activeAgentOverrideProject.id); setAgentDefaultsOpen(true); }}>Edit</button>
-                      <button type="button" className="secondary-button compact" onClick={() => clearProjectAgentPolicy(activeAgentOverrideProject.id)}>Use default</button>
+                      <button type="button" className="secondary-button compact" onClick={() => resetProjectAgentLimit(activeAgentOverrideProject.id)}>Use default limit</button>
                     </div>
                   </div>
                 )}

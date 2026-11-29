@@ -208,7 +208,9 @@ export interface ChildAgentContext {
    * (what the card showed); a crew that now has fewer members is clamped
    * down, reported as `clampedTo`.
    */
-  applyProjectSubagentSettings: (rootThreadId: string, settings: ProjectSubagentSettings, scope: SubagentProposalScope) => void | { clampedTo?: number } | Promise<void | { clampedTo?: number }>;
+  applyProjectSubagentSettings: (rootThreadId: string, settings: ProjectSubagentSettings, scope: SubagentProposalScope,
+    /** False when the agent proposed only the switch: both limits stay as they are. */
+    limitProposed: boolean) => void | { clampedTo?: number } | Promise<void | { clampedTo?: number }>;
   /** The scope an approved settings proposal would change right now. */
   subagentProposalScopeForThread: (rootThreadId: string) => SubagentProposalScope;
   /** Save (or clear, with null) the project's top-bar Run button command. */
@@ -4284,6 +4286,9 @@ export function useChildAgents(context: ChildAgentContext): {
     if (!policy?.rootThreadId) throw new Error("This thread is not attached to a project sub-agent policy.");
     const current = ctx.projectSubagentSettingsForThread(policy.rootThreadId);
     const proposedEnabled = typeof request.arguments.enabled === "boolean" ? request.arguments.enabled : current.enabled;
+    // A switch-only proposal must not turn the limit it happens to read
+    // (possibly this thread's own) into a project-wide one.
+    const limitProposed = request.arguments.maxConcurrent !== undefined && request.arguments.maxConcurrent !== null;
     // Providers and models are chosen per spawn, so a proposal only switches
     // sub-agents on or off and changes the parallel limit. A `targets` list
     // from an older tool description is ignored.
@@ -4329,13 +4334,16 @@ export function useChildAgents(context: ChildAgentContext): {
         // sanitized settings, so the model cannot dress up what it is asking
         // for — including how long the change lasts.
         command: [
-          crewsMode
+          !limitProposed
+            ? "Scope: spawning switch applies only to this thread, from your next message onward"
+            : crewsMode
             ? "Scope: limit applies to this thread's crew (at most one per member); spawning switch applies only to this thread, from your next message onward"
             : "Scope: limit saved for this project; spawning switch applies only to this thread, from your next message onward",
           `Sub-agents in this thread: ${shown.enabled ? "on" : "off"}`,
-          `Parallel limit: ${shown.maxConcurrent}`,
+          limitProposed ? `Parallel limit: ${shown.maxConcurrent}` : `Parallel limit: unchanged (${shown.maxConcurrent})`,
         ].join("\n"),
         settings: shown,
+        limitProposed,
         scope: { ...scope },
       },
     });
@@ -4379,7 +4387,9 @@ export function useChildAgents(context: ChildAgentContext): {
       });
       return;
     }
-    const applied = await contextRef.current.applyProjectSubagentSettings(approval.threadId, next, scope);
+    // Cards queued before this field existed always carried a limit.
+    const limitProposed = approval.params.limitProposed !== false;
+    const applied = await contextRef.current.applyProjectSubagentSettings(approval.threadId, next, scope, limitProposed);
     const clampedTo = applied && typeof applied.clampedTo === "number" ? applied.clampedTo : undefined;
     note(
       "Sub-agent settings updated",

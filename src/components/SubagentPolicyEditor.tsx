@@ -13,16 +13,20 @@ export function SubagentLimitStepper({ value, label, onChange }: {
 }) {
   return (
     <div className="number-stepper" role="group" aria-label={`Maximum sub-agents running at once, ${label}`}>
+      {/* `data-settings-focus`: a Settings search lands on these, not on the
+          row's info button, which opens its popover on focus. */}
       <button
         type="button"
         aria-label="Fewer sub-agents at once"
+        data-settings-focus
         disabled={value <= 1}
         onClick={() => onChange(Math.max(1, value - 1))}
       ><Minus size={13} /></button>
-      <strong>{value}</strong>
+      <strong aria-live="polite" aria-atomic="true">{value}<span className="sr-only"> at once</span></strong>
       <button
         type="button"
         aria-label="More sub-agents at once"
+        data-settings-focus
         disabled={value >= MAX_SUBAGENT_CONCURRENCY}
         onClick={() => onChange(Math.min(MAX_SUBAGENT_CONCURRENCY, value + 1))}
       ><Plus size={13} /></button>

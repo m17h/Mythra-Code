@@ -197,8 +197,27 @@ export interface WireCrewTarget {
   id: string; provider: WireProvider; model: string; label: string; description: string; enabled: boolean;
   reasoningMode: "inherit" | "fixed" | "agent"; reasoningEffort: WireEffort; reasoningMaxEffort: WireEffort; autoCompactTokens?: number;
 }
+/**
+ * The Mythra Code Automatic-mode limit, reported by hosts that keep it apart
+ * from the native limit. Older hosts omit it; viewers then only describe the
+ * limit. Read-only: a viewer changes it with `setAutomaticMaxConcurrent`.
+ */
+export interface WireAutomaticLimit {
+  /** What the conversation's next message runs with. */
+  value: number;
+  /** Where `value` comes from: the conversation itself, its project or the app. */
+  source: "thread" | "project" | "app";
+  /** The limit its last run registered, when that differs from `value`. */
+  lastRun?: number;
+  /** Why it can't be changed here right now. */
+  locked?: "busy" | "child" | "crews";
+}
 export interface WireSubagents {
+  /** Kept for older viewers and hosts: the native limit, or a captured crew's. */
   enabled: boolean; engine: "mythra" | "native"; maxConcurrent: number; autoCompactTokens?: number;
+  automaticLimit?: WireAutomaticLimit;
+  /** A viewer's change to the conversation's own Automatic limit; null returns it to the default. Only sent to hosts that report `automaticLimit`. */
+  setAutomaticMaxConcurrent?: number | null;
   /** Who the Mythra engine may delegate to. Checked against the host's own catalog. */
   crew?: WireCrewTarget[];
   nativeOptions?: { claude?: { model?: string; autoCompactTokens?: number }; codex?: { model?: string; reasoningEffort?: WireEffort; autoCompactTokens?: number } };

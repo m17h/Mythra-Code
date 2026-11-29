@@ -497,6 +497,11 @@ export interface ProjectSubagentSettings {
   enabled: boolean;
   maxConcurrent: number;
   childAgents: ChildAgentSettings;
+  /**
+   * Stored project overrides only: the project keeps its own switch but
+   * follows the app's limit, and `maxConcurrent` is ignored.
+   */
+  inheritLimit?: true;
 }
 
 /** A reusable, user-named snapshot of a complete sub-agent crew policy. */

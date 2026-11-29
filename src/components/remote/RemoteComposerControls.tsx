@@ -52,10 +52,18 @@ export function RemoteComposerControls({ device, workspaceId, revision, onOpenTh
     return { codexRuntimeAvailable: ready("openai"), openAiSignedIn: ready("openai"), openRouterReady: ready("openrouter"),
       lmStudioReady: ready("lmstudio"), claudeReady: ready("claude"), cursorReady: ready("cursor") };
   }, [context?.providers]);
+  // Hosts that keep the Automatic limit apart report it; older hosts don't,
+  // and the limit is then only described, as before.
+  const automatic = execution?.subagents?.automaticLimit;
+  const chosenAutomatic = subagents.setAutomaticMaxConcurrent;
+  const automaticValue = automatic ? (typeof chosenAutomatic === "number" ? chosenAutomatic : automatic.value) : undefined;
+  const automaticSource = automatic ? (typeof chosenAutomatic === "number" ? "thread" : chosenAutomatic === null && automatic.source === "thread" ? undefined : automatic.source) : undefined;
+  const automaticEditable = Boolean(automatic && subagents.engine === "mythra" && automatic.locked !== "child" && automatic.locked !== "crews");
   const policy = useMemo<ProjectSubagentSettings>(() => {
     const targets = (subagents.crew ?? []) as ChildAgentTarget[];
-    return { enabled: subagents.enabled, maxConcurrent: subagents.maxConcurrent, childAgents: { enabled: targets.length > 0, targets } };
-  }, [subagents]);
+    return { enabled: subagents.enabled, maxConcurrent: subagents.engine === "mythra" && automaticValue !== undefined ? automaticValue : subagents.maxConcurrent,
+      childAgents: { enabled: targets.length > 0, targets } };
+  }, [automaticValue, subagents]);
   const modelCatalogs = useMemo(() => Object.fromEntries((context?.providers ?? []).map((entry) => [entry.id,
     entry.models.map((model) => ({ id: model.id, name: model.name }))])) as ChildAgentModelCatalogs, [context?.providers]);
   const { workers, pending, act } = useRemoteWorkers(device, name, { workspaceId, threadId }, revision, running);
@@ -63,18 +71,30 @@ export function RemoteComposerControls({ device, workspaceId, revision, onOpenTh
     const message = await act(op, id);
     if (message) onNotice(message);
   };
-  const change = (next: Partial<WireSubagents>) => onSettings({ subagents: { ...subagents, ...next } });
+  // A saved thread's Automatic limit changes only when this write sets it; a
+  // draft keeps its choice until it is sent.
+  const change = (next: Partial<WireSubagents>) => {
+    const { setAutomaticMaxConcurrent: _kept, ...rest } = subagents;
+    onSettings({ subagents: { ...(threadId ? rest : subagents), ...next } });
+  };
   return <>
     <PermissionPicker value={permission} open={open} rootRef={root} description={description} onOpenChange={setOpen} onChange={(mode) => onSettings({ permission: mode })}
       disabledReason={(mode) => mode === "full" && !fullAccess ? `Full access is turned off for this device on ${name}. Turn it on in Devices on that device.` : undefined} />
     <SubAgentCommandCenter policy={policy} engine={subagents.engine} provider={provider} nativeMaxConcurrent={subagents.maxConcurrent} nativeOptions={subagents.nativeOptions}
       autoCompactTokens={subagents.autoCompactTokens} nativeDefaultModel={context?.selected.model}
-      contextKey={threadId ?? `new:${scopeKey}`} capturedPolicy={null} mode="open" readiness={readiness} workers={workers} pendingSummary={pending} parentActive={running}
+      contextKey={threadId ?? `new:${scopeKey}`} capturedPolicy={null} mode={automatic?.locked === "child" ? "child" : "open"} readiness={readiness} workers={workers} pendingSummary={pending}
+      parentActive={running || automatic?.locked === "busy"}
       onOpenWorker={async (worker) => onOpenThread(worker.id)} onStopWorker={(worker) => workerAction("agents.stop", worker.id)}
       onAcceptWorker={(worker) => workerAction("agents.accept", worker.id)}
       scopeLabel={threadId ? "this thread" : "this new thread"} projectOverride={false} modelCatalogs={modelCatalogs} onUnavailable={onNotice} onOpenSettings={onOpenSettings}
       onEngineChange={(engine) => change({ engine })}
       onNativeMaxConcurrentChange={(maxConcurrent) => change({ maxConcurrent })}
+      {...(automaticEditable ? {
+        onMaxConcurrentChange: (max: number) => change({ setAutomaticMaxConcurrent: max }),
+        onMaxConcurrentReset: () => change({ setAutomaticMaxConcurrent: null }),
+        automaticLimitSource: automaticSource,
+        automaticLastRun: automatic?.lastRun,
+      } : {})}
       onNativeOptionsChange={(nativeOptions) => change({ nativeOptions: nativeOptions as WireSubagents["nativeOptions"] })}
       onChange={(next) => {
         // Providers and models are chosen per spawn; only the switch changes here.

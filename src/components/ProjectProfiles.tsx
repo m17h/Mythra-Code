@@ -51,7 +51,9 @@ function partSummary(part: ProjectProfilePart, overrides: ProjectOverrides): str
     case "subagents": {
       const subagents = overrides.subagents;
       if (!subagents) return "";
-      return subagents.enabled ? `On · up to ${subagents.maxConcurrent} at once` : "Off for this project";
+      return subagents.enabled
+        ? subagents.inheritLimit ? "On · app default limit" : `On · up to ${subagents.maxConcurrent} at once`
+        : "Off for this project";
     }
   }
 }

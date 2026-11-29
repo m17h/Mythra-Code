@@ -5,7 +5,7 @@ import type { AppSettings, NativeSubagentOptions, PermissionMode, Provider, Suba
 import { nativeSubagentOptionsError, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, storedAutoCompactTokens } from "./threadSubagentSettings";
 import { loadStored, removeStoredValue, storeValue } from "./storage";
 import { normalizedProjectPath } from "./paths";
-import { conversationCrew, sanitizeSubagentCrewMode } from "./childAgents";
+import { conversationCrew, safeSubagentConcurrency, sanitizeSubagentCrewMode } from "./childAgents";
 import { sanitizeStoredQueuedTurns, type QueuedTurn, type QueuedTurnStatus } from "./taskStore";
 
 /**
@@ -29,6 +29,8 @@ export interface NewThreadSettingsSnapshot {
   subagentsEnabled: boolean;
   subagentEngine?: SubagentEngine;
   nativeSubagentMax?: number;
+  /** The draft's own Automatic-mode limit; absent follows the project or app default. */
+  subagentMax?: number;
   nativeSubagentOptions?: NativeSubagentOptions;
   autoCompactTokens?: number;
   isolated: boolean;
@@ -53,7 +55,7 @@ export function newThreadPromptsForWorkspace(prompts: Readonly<Record<string, re
   return Object.entries(prompts).flatMap(([bucket, entries]) => normalizedProjectPath(bucket) === key ? entries : []);
 }
 
-export function newThreadSnapshot(settings: AppSettings, isolated: boolean): NewThreadSettingsSnapshot {
+export function newThreadSnapshot(settings: AppSettings, isolated: boolean, subagentMax?: number): NewThreadSettingsSnapshot {
   return {
     provider: settings.provider,
     model: settings.model,
@@ -64,14 +66,19 @@ export function newThreadSnapshot(settings: AppSettings, isolated: boolean): New
     subagentsEnabled: settings.subagentsEnabled && (settings.subagentEngine !== "native" || nativeSubagentOptionsError(settings.provider, settings.nativeSubagentOptions) === null),
     subagentEngine: sanitizeSubagentEngine(settings.subagentEngine),
     nativeSubagentMax: sanitizeNativeSubagentMax(settings.nativeSubagentMax),
+    ...(subagentMax !== undefined ? { subagentMax: safeSubagentConcurrency(subagentMax) } : {}),
     nativeSubagentOptions: sanitizeNativeSubagentOptions(settings.nativeSubagentOptions),
     ...(settings.autoCompactTokens !== undefined ? { autoCompactTokens: storedAutoCompactTokens(settings.autoCompactTokens) } : {}),
     isolated,
   };
 }
 
-/** Restore only fields the snapshot owns; everything else stays live. */
-export function applyNewThreadSnapshot(settings: AppSettings, snapshot: NewThreadSettingsSnapshot): AppSettings {
+/**
+ * Restore only fields the snapshot owns; everything else stays live. The
+ * Automatic limit is the draft's own, or else `defaultSubagentMax` (the
+ * scheduled workspace's default), never a limit the visible thread set.
+ */
+export function applyNewThreadSnapshot(settings: AppSettings, snapshot: NewThreadSettingsSnapshot, defaultSubagentMax?: number): AppSettings {
   return {
     ...settings,
     provider: snapshot.provider,
@@ -96,7 +103,7 @@ export function applyNewThreadSnapshot(settings: AppSettings, snapshot: NewThrea
         subagentCrewId: undefined,
         subagentCrewEdit: undefined,
       };
-    })() : {}),
+    })() : { subagentMax: safeSubagentConcurrency(snapshot.subagentMax ?? defaultSubagentMax ?? settings.subagentMax) }),
   };
 }
 
@@ -117,6 +124,7 @@ function sanitizeSnapshot(value: unknown): NewThreadSettingsSnapshot | null {
     subagentsEnabled: raw.subagentsEnabled === true && (raw.subagentEngine === undefined || raw.subagentEngine === "mythra" || raw.subagentEngine === "native") && (raw.subagentEngine !== "native" || nativeSubagentOptionsError(raw.provider as Provider, raw.nativeSubagentOptions) === null),
     subagentEngine: sanitizeSubagentEngine(raw.subagentEngine),
     nativeSubagentMax: sanitizeNativeSubagentMax(raw.nativeSubagentMax),
+    ...(typeof raw.subagentMax === "number" ? { subagentMax: safeSubagentConcurrency(raw.subagentMax) } : {}),
     nativeSubagentOptions: sanitizeNativeSubagentOptions(raw.nativeSubagentOptions),
     ...(raw.autoCompactTokens !== undefined ? { autoCompactTokens: storedAutoCompactTokens(raw.autoCompactTokens) } : {}),
     isolated: raw.isolated === true,

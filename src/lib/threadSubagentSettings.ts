@@ -141,6 +141,15 @@ export function sanitizeThreadSubagentSettings(stored: unknown): Record<string, 
   }));
 }
 
+/** The limit a thread set for itself in Automatic mode, if any. */
+export function threadOwnSubagentMax(
+  policies: Record<string, ThreadSubagentSettings | boolean>,
+  threadId: string | null | undefined,
+): number | undefined {
+  if (!threadId || !Object.hasOwn(policies, threadId)) return undefined;
+  return normalizeThreadSetting(policies[threadId])?.maxConcurrent;
+}
+
 /** Fresh drafts keep the configured crew, but spawning requires a local opt-in. */
 export function settingsForThreadSubagents(
   settings: AppSettings,

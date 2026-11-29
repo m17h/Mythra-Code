@@ -125,6 +125,12 @@ export interface SubAgentCommandCenterProps {
    * described, not editable.
    */
   onMaxConcurrentChange?: (max: number) => void;
+  /** Return this conversation to the project or app default limit. */
+  onMaxConcurrentReset?: () => void;
+  /** Where the Automatic limit shown comes from. */
+  automaticLimitSource?: "thread" | "project" | "app";
+  /** The Automatic limit this conversation's last run registered, if it ran with sub-agents. */
+  automaticLastRun?: number;
   /**
    * This thread's native child defaults, kept per provider so switching the
    * thread between Codex and Claude Code never loses the other's choices.
@@ -894,8 +900,13 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
   const automaticLimitShown = !isChild && !native && !userCrews && Boolean(props.onMaxConcurrentChange);
   const automaticLimitEditable = automaticLimitShown && editable && !runLocked;
   const setAutomaticMax = (next: number) => props.onMaxConcurrentChange?.(clampNativeLimit(next));
-  /** The captured limit differs from the one the next message will capture. */
-  const automaticLimitPending = captured && !crewActive && capturedPolicy !== null && capturedPolicy.maxConcurrent !== policy.maxConcurrent;
+  /** The last run's limit differs from the one the next message will use. */
+  const automaticLastRun = !crewActive && props.automaticLastRun !== undefined && props.automaticLastRun !== maxConcurrent
+    ? props.automaticLastRun : undefined;
+  const automaticSourceNote = props.automaticLimitSource === "thread"
+    ? `Set for ${props.scopeLabel}.`
+    : `${props.automaticLimitSource === "project" ? "Project default. " : props.automaticLimitSource === "app" ? "App default. " : ""}A change applies to ${props.scopeLabel} only.`;
+  const automaticResettable = automaticLimitEditable && props.automaticLimitSource === "thread" && Boolean(props.onMaxConcurrentReset);
 
   return (
     <div className="subagent-control" ref={rootRef}>
@@ -1344,13 +1355,17 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                           <small>
                             {runLocked
                               ? "Locked until the parent and every sub-agent are idle."
-                              : automaticLimitPending
-                                ? `This thread only. Now ${capturedPolicy!.maxConcurrent}; ${maxConcurrent} from your next message.`
-                                : "This thread only. New threads use the default in Settings."}
+                              : `${automaticSourceNote}${automaticLastRun !== undefined ? ` Last run: ${automaticLastRun}.` : ""}`}
+                            {automaticResettable && (
+                              <>
+                                {" "}
+                                <button type="button" className="sa-limit-reset" onClick={() => props.onMaxConcurrentReset?.()}>Use default</button>
+                              </>
+                            )}
                           </small>
                         </span>
                         {automaticLimitEditable ? (
-                          <div className="number-stepper" role="group" aria-label="Maximum sub-agents running at once in this thread">
+                          <div className="number-stepper" role="group" aria-label={`Maximum sub-agents running at once in ${props.scopeLabel}`}>
                             <button
                               type="button"
                               aria-label="Fewer sub-agents at once"
@@ -1358,7 +1373,9 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                               disabled={maxConcurrent <= 1}
                               onClick={() => setAutomaticMax(maxConcurrent - 1)}
                             ><Minus size={12} /></button>
-                            <strong key={maxConcurrent} className="sa-flash">{maxConcurrent}</strong>
+                            <strong key={maxConcurrent} className="sa-flash" aria-hidden="true">{maxConcurrent}</strong>
+                            {/* Stable, unlike the flashing number, so a change is announced. */}
+                            <span className="sr-only" aria-live="polite" aria-atomic="true">{maxConcurrent} at once</span>
                             <button
                               type="button"
                               aria-label="More sub-agents at once"

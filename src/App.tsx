@@ -234,7 +234,7 @@ import { projectRunExecCommand, projectRunShellCommand, sanitizeProjectRunComman
 import { isLmStudioProviderId, runtimeModelProviderId } from "./lib/providerIds";
 import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, archivedThreadsForInbox, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
 import { sanitizeProjectDefaultOverrides } from "./lib/projectDefaults";
-import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, sanitizeThreadSubagentSettings, settingsForThreadSubagents, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
+import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, sanitizeThreadSubagentSettings, settingsForThreadSubagents, threadOwnSubagentMax, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
 import { sanitizePendingHandoff } from "./lib/providerHandoff";
 import { captureRootCutoff, stopWithChildren, waitForRootCutoff } from "./lib/stopWithChildren";
 import { deleteThreadTurnDurations } from "./lib/turnDurations";
@@ -267,7 +267,7 @@ import {
   type ChildAgentPolicy,
   type ChildAgentReadiness,
 } from "./lib/childAgents";
-import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSession, releaseChildAgentSessions, setSavedSubagentModelGuidance, setSubagentModelHints } from "./lib/childAgentSessions";
+import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSessions, releaseUnusedChildAgentBridge, setSavedSubagentModelGuidance, setSubagentModelHints } from "./lib/childAgentSessions";
 import { cancelQueuedForChild, forgetChildMailbox, getChildMailbox, summarizeChildMailbox, useChildMailboxes } from "./lib/childAgentMailbox";
 import { forgetSubagentCapabilities, planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "./lib/threadCapabilities";
 import { boundedNativeText, canOwnNativeThread, ownershipRootIds, nativeAgentLinkFromThread, nativeAgentLinksAfterThreadDeletion, sanitizeNativeAgentLinks, type NativeAgentLink, type NativeAgentReadout, type OwnershipLinks } from "./lib/nativeAgentLinks";
@@ -1096,6 +1096,9 @@ export default function App() {
   const [childAgentPolicies, persistChildAgentPolicies, childAgentPoliciesRef] = usePersistedStateRef<Record<string, ChildAgentPolicy>>("kiwi.childAgentPolicies", {}, { init: (load) => sanitizeChildAgentPolicies(load()) });
   const [threadSubagentSettings, persistThreadSubagentSettings, threadSubagentSettingsRef] = usePersistedStateRef<Record<string, ThreadSubagentSettings>>("kiwi.threadSubagentSettings", {}, { init: (load) => sanitizeThreadSubagentSettings(load()) });
   const [draftSubagentSettings, setDraftSubagentSettings] = useState<ThreadSubagentSettings>(DEFAULT_THREAD_SUBAGENT_SETTINGS);
+  // An unsent draft's own Automatic limit, kept under the same draft identity
+  // as its text and attachments, so leaving and returning keeps it.
+  const [draftSubagentLimits, setDraftSubagentLimits] = useState<Record<string, number>>({});
   const [childAgentLinks, persistChildAgentLinks, childAgentLinksRef] = usePersistedStateRef<Record<string, ChildAgentLink>>("kiwi.childAgentLinks", {}, { init: (load) => sanitizeChildAgentLinks(load()) });
   const [nativeAgentLinks, persistNativeAgentLinks, nativeAgentLinksRef] = usePersistedStateRef<Record<string, NativeAgentLink>>("kiwi.nativeAgentLinks", {}, { init: (load) => sanitizeNativeAgentLinks(load()) });
   const [pendingHandoff, setPendingHandoff] = usePersistedState<ThreadHandoff | null>("kiwi.pendingHandoff", null, {
@@ -1513,7 +1516,8 @@ export default function App() {
     );
     const hostPreferences = activeThreadId && threadExecutionPreferences[activeThreadId] ? getHostThreadPreferences(activeThreadId) : undefined;
     const resolved = {
-      ...settingsForThreadSubagents(projectSettings, activeThreadId, threadSubagentSettings, draftSubagentSettings),
+      ...settingsForThreadSubagents(projectSettings, activeThreadId, threadSubagentSettings,
+        draftSubagentLimits[attachmentKey] !== undefined ? { ...draftSubagentSettings, maxConcurrent: draftSubagentLimits[attachmentKey] } : draftSubagentSettings),
       // Only what the pickers show for this thread. The crew stays in its captured policy.
       ...(hostPreferences ? sharedThreadPreferences(projectSettings, hostPreferences) : {}),
       provider: activeProvider,
@@ -1528,7 +1532,7 @@ export default function App() {
     return activeThread && isSubAgentThread(activeThread, childThreadLinks, childThreadRootIds)
       ? settingsWithoutChildDelegation(resolved)
       : resolved;
-  }, [activeProject, activeProvider, activeThread, activeThreadId, childThreadLinks, childThreadRootIds, draftThreadModel, draftSubagentSettings, latestOpenAiSol, projectSettings, selectedFirstPrompt?.model, threadModels, threadReasoning, threadSubagentSettings, threadExecutionPreferences]);
+  }, [activeProject, activeProvider, activeThread, activeThreadId, attachmentKey, childThreadLinks, childThreadRootIds, draftThreadModel, draftSubagentLimits, draftSubagentSettings, latestOpenAiSol, projectSettings, selectedFirstPrompt?.model, threadModels, threadReasoning, threadSubagentSettings, threadExecutionPreferences]);
   // Destructive Git confirmations recheck the permission visible when they finish.
   const gitPermissionRef = useRef(effectiveSettings.permission);
   gitPermissionRef.current = effectiveSettings.permission;
@@ -1612,6 +1616,12 @@ export default function App() {
     () => projectSubagentSettingsFromApp(effectiveSettings),
     [effectiveSettings],
   );
+  // This conversation's own Automatic limit, and where the shown limit comes from.
+  const activeOwnSubagentMax = activeThreadId
+    ? threadOwnSubagentMax(threadSubagentSettings, activeThreadId)
+    : draftSubagentLimits[attachmentKey];
+  const automaticLimitSource: "thread" | "project" | "app" = activeOwnSubagentMax !== undefined ? "thread"
+    : activeProject?.overrides?.subagents && !activeProject.overrides.subagents.inheritLimit ? "project" : "app";
   // Captured conversations show their frozen roster. The limit is the one the
   // next prompt captures (this thread's own, or the project or app default),
   // so a change shows straight away; while work runs, the command center
@@ -2552,9 +2562,16 @@ export default function App() {
         [activeThreadId]: { ...(current[activeThreadId] ?? threadSubagentSettingsFromApp(effectiveSettings)), ...choice },
       }));
     } else {
-      setDraftSubagentSettings((current) => ({ ...current, ...choice }));
+      const { maxConcurrent, ...rest } = choice;
+      if ("maxConcurrent" in choice) {
+        setDraftSubagentLimits((current) => {
+          const { [attachmentKey]: _previous, ...others } = current;
+          return maxConcurrent === undefined ? others : { ...others, [attachmentKey]: maxConcurrent };
+        });
+      }
+      if (Object.keys(rest).length) setDraftSubagentSettings((current) => ({ ...current, ...rest }));
     }
-  }, [activeThreadId, effectiveSettings, persistThreadSubagentSettings]);
+  }, [activeThreadId, attachmentKey, effectiveSettings, persistThreadSubagentSettings]);
 
   const persistComposerSubagentEngine = useCallback((engine: SubagentEngine) => {
     if (!canEditThreadSubagents()) return;
@@ -2601,6 +2618,11 @@ export default function App() {
   const persistComposerSubagentMax = useCallback((maxConcurrent: number) => {
     if (!canEditThreadSubagents()) return;
     persistThreadSubagentChoice({ maxConcurrent: safeSubagentConcurrency(maxConcurrent) });
+  }, [canEditThreadSubagents, persistThreadSubagentChoice]);
+  /** Back to the project or app default, so later default changes apply here. */
+  const resetComposerSubagentMax = useCallback(() => {
+    if (!canEditThreadSubagents()) return;
+    persistThreadSubagentChoice({ maxConcurrent: undefined });
   }, [canEditThreadSubagents, persistThreadSubagentChoice]);
 
   /** Replace or clear one project's Run button command. */
@@ -5971,7 +5993,7 @@ export default function App() {
         );
       } catch (reason) {
         const abandonedBridge = await childBridgePromise.catch(() => null);
-        if (abandonedBridge?.captured) void releaseChildAgentSession(abandonedBridge.policy.sessionId);
+        if (abandonedBridge?.captured) void releaseUnusedChildAgentBridge(abandonedBridge);
         throw reason;
       }
       if (!ownsSelection()) {
@@ -5979,7 +6001,7 @@ export default function App() {
         // A newer selection won while the bridge was starting. A freshly
         // captured session has no persisted policy pointing at it, so nothing
         // could ever revoke it — release it before abandoning this select.
-        if (abandonedBridge?.captured) void releaseChildAgentSession(abandonedBridge.policy.sessionId);
+        if (abandonedBridge?.captured) void releaseUnusedChildAgentBridge(abandonedBridge);
         return;
       }
       loaded = { ...loaded, thread: nameRead.preserveName(loaded.thread) };
@@ -6006,7 +6028,7 @@ export default function App() {
       // prompt without holding the transcript behind MCP/process startup.
       const childBridge = await childBridgePromise;
       if (!ownsSelection()) {
-        if (childBridge?.captured) void releaseChildAgentSession(childBridge.policy.sessionId);
+        if (childBridge?.captured) void releaseUnusedChildAgentBridge(childBridge);
         return;
       }
       if (childBridge?.captured || childBridge?.policyUpdated) {
@@ -6340,13 +6362,13 @@ export default function App() {
     });
   };
 
-  const handleThreadCreated = useCallback((threadId: string, options?: { deferred?: boolean; subagentsEnabled?: boolean; subagentEngine?: SubagentEngine; nativeSubagentMax?: number; nativeSubagentOptions?: import("./types").NativeSubagentOptions; autoCompactTokens?: number }) => {
+  const handleThreadCreated = useCallback((threadId: string, options?: { deferred?: boolean; subagentsEnabled?: boolean; subagentEngine?: SubagentEngine; nativeSubagentMax?: number; subagentMax?: number; nativeSubagentOptions?: import("./types").NativeSubagentOptions; autoCompactTokens?: number }) => {
     persistThreadSubagentSettings((current) => ({ ...current, [threadId]: {
       enabled: options?.subagentsEnabled ?? effectiveSettings.subagentsEnabled,
       engine: sanitizeSubagentEngine(options?.subagentEngine ?? effectiveSettings.subagentEngine),
       nativeMaxConcurrent: sanitizeNativeSubagentMax(options?.nativeSubagentMax ?? effectiveSettings.nativeSubagentMax),
-      // The draft's own limit, when the user set one in the composer.
-      ...(!options?.deferred && draftSubagentSettings.maxConcurrent !== undefined ? { maxConcurrent: safeSubagentConcurrency(draftSubagentSettings.maxConcurrent) } : {}),
+      // The draft's own limit, when the user set one, scheduled starts included.
+      ...(options?.subagentMax !== undefined ? { maxConcurrent: safeSubagentConcurrency(options.subagentMax) } : {}),
       nativeOptions: sanitizeNativeSubagentOptions(options ? options.nativeSubagentOptions : effectiveSettings.nativeSubagentOptions),
       autoCompactTokens: options ? options.autoCompactTokens : effectiveSettings.autoCompactTokens,
       // The draft's crew choice; a scheduled start uses the default crew.
@@ -6357,7 +6379,7 @@ export default function App() {
     if (options?.deferred || !pendingHandoffForWorkspace) return;
     persistThreadHandoffs((current) => ({ ...current, [threadId]: pendingHandoffForWorkspace }));
     setPendingHandoff(null);
-  }, [draftSubagentSettings.maxConcurrent, effectiveSettings, pendingHandoffForWorkspace, persistThreadHandoffs, persistThreadSubagentSettings, setPendingHandoff]);
+  }, [effectiveSettings, pendingHandoffForWorkspace, persistThreadHandoffs, persistThreadSubagentSettings, setPendingHandoff]);
 
   const automaticTitles = useAutomaticThreadTitles({
     enabled: settings.automaticThreadTitles,
@@ -6501,6 +6523,8 @@ export default function App() {
     running,
     attachments,
     effectiveSettings,
+    threadSubagentMax: activeOwnSubagentMax,
+    defaultSubagentMax: projectSettings.subagentMax,
     customAgents,
     openRouterModels,
     lmStudioModels,
@@ -6546,6 +6570,15 @@ export default function App() {
         const activeKeys = new Set(firstPromptDraftKeysRef.current.values());
         for (const key of firstPromptDraftMetadataRef.current.keys()) {
           if (!activeKeys.has(key) && !hasSavedDraftContent(key)) firstPromptDraftMetadataRef.current.delete(key);
+        }
+        // A sent draft's limit moved to its new thread. A refused send keeps
+        // its restored draft, and with it the limit.
+        if (draftKey && !activeKeys.has(draftKey) && !hasSavedDraftContent(draftKey)) {
+          setDraftSubagentLimits((current) => {
+            if (!(draftKey in current)) return current;
+            const { [draftKey]: _sent, ...others } = current;
+            return others;
+          });
         }
         setSavedWorkspaceDraftKeys((current) => retainSavedWorkspaceDraftKeys(current, hasSavedDraftContent, activeKeys));
         refreshSavedDrafts((revision) => revision + 1);
@@ -6714,7 +6747,7 @@ export default function App() {
     return { mode: "crews", crewId: crew.crew?.id ?? null };
   }, [settings, threadSubagentSettingsRef]);
 
-  const applyProposedProjectSubagents = useCallback(async (rootThreadId: string, next: ProjectSubagentSettings, scope: SubagentProposalScope) => {
+  const applyProposedProjectSubagents = useCallback(async (rootThreadId: string, next: ProjectSubagentSettings, scope: SubagentProposalScope, limitProposed: boolean) => {
     const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
     const project = projects.find((entry) => projectPath
       && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
@@ -6735,8 +6768,8 @@ export default function App() {
       // `next.maxConcurrent` is the limit the card showed (already capped by
       // the crew then). Apply exactly that, or less if the crew has since
       // lost members; never more, even if members were added.
-      const maxConcurrent = crewConcurrency(next.maxConcurrent, crew.targets);
-      const limitChanged = maxConcurrent !== crew.maxConcurrent;
+      const maxConcurrent = limitProposed ? crewConcurrency(next.maxConcurrent, crew.targets) : crew.maxConcurrent;
+      const limitChanged = limitProposed && maxConcurrent !== crew.maxConcurrent;
       // A new edit belongs to the crew it was validated against (which may be
       // a fallback for a deleted crew). Only an existing orphaned edit keeps
       // its own, possibly deleted, crew ID.
@@ -6750,7 +6783,14 @@ export default function App() {
         } };
       });
       setTransientStatus(limitChanged ? `Sub-agents: ${maxConcurrent} at once for this thread's crew` : "Sub-agent settings updated for this thread");
-      clampedTo = maxConcurrent < next.maxConcurrent ? maxConcurrent : undefined;
+      clampedTo = limitProposed && maxConcurrent < next.maxConcurrent ? maxConcurrent : undefined;
+    } else if (!limitProposed) {
+      // Only the switch was proposed: this thread's own limit and the
+      // project's limit both stay exactly as they are.
+      persistThreadSubagentSettings((current) => ({ ...current, [rootThreadId]: {
+        ...(current[rootThreadId] ?? DEFAULT_THREAD_SUBAGENT_SETTINGS), enabled: next.enabled,
+      } }));
+      setTransientStatus("Sub-agent settings updated for this thread");
     } else {
       // The approved limit is the project's; drop this thread's own limit so
       // the approval actually applies here from the next prompt.
@@ -9717,6 +9757,15 @@ export default function App() {
         const policy = childAgentPolicyForThread(childAgentPoliciesRef.current, threadId);
         return policy ? { maxConcurrent: policy.pendingRecapture?.maxConcurrent ?? policy.maxConcurrent, targets: policy.pendingRecapture?.targets ?? policy.targets } : undefined;
       },
+      isThreadSubagentSetupBusy: (threadId) => {
+        const state = useTaskStore.getState();
+        const task = state.tasks[threadId];
+        if (task?.status === "starting" || task?.status === "running" || task?.queuedTurns.length
+          || task?.agents.some((agent) => isActiveAgentRecord(agent.status))
+          || state.parentRuns[threadId] || state.workflowOwners[threadId]) return true;
+        return Object.values(childAgentLinksRef.current).some((link) => link.rootThreadId === threadId && link.childThreadId !== threadId
+          && (link.activationPending === true || state.statuses[link.childThreadId] === "starting" || state.statuses[link.childThreadId] === "running"));
+      },
       stageThreadCrew: (threadId) => {
         const policy = childAgentPolicyForThread(childAgentPoliciesRef.current, threadId);
         if (!policy) return "none";
@@ -11166,6 +11215,9 @@ export default function App() {
                       onEngineChange={persistComposerSubagentEngine}
                       onNativeMaxConcurrentChange={persistComposerNativeSubagentMax}
                       onMaxConcurrentChange={persistComposerSubagentMax}
+                      onMaxConcurrentReset={resetComposerSubagentMax}
+                      automaticLimitSource={automaticLimitSource}
+                      automaticLastRun={activeDelegationPolicy?.maxConcurrent}
                       contextKey={activeThreadId ?? `new:${activeWorkspace?.path ?? ""}`}
                       capturedPolicy={activeDelegationPolicy ?? null}
                       mode={subagentPolicyMode}

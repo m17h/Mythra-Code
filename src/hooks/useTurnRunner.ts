@@ -21,7 +21,7 @@ import {
 import type { AgentQuestionSubmission } from "../lib/agentQuestionContext";
 import { beginCursorTurnStart, cursorTurnOwner, isCurrentCursorTurnStart, rejectCursorTurnStart, type CursorStartAttempt } from "../lib/cursorTurnOwnership";
 import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL } from "../lib/appConfig";
-import { cacheChildAgentPolicy, ensureChildAgentBridge, releaseChildAgentSession, type ChildAgentBridgeResult } from "../lib/childAgentSessions";
+import { cacheChildAgentPolicy, ensureChildAgentBridge, releaseUnusedChildAgentBridge, type ChildAgentBridgeResult } from "../lib/childAgentSessions";
 import { childAgentPolicyForThread, settingsWithoutChildDelegation, type ChildAgentLink, type ChildAgentPolicy, type ChildAgentReadiness } from "../lib/childAgents";
 import { nativeSubagentUnavailableReason, parentAutoCompactionUnavailableReason, sanitizeNativeSubagentMax, sanitizeSubagentEngine } from "../lib/threadSubagentSettings";
 import {
@@ -238,8 +238,10 @@ function newThreadDeliveryContext(context: TurnRunnerContext, prompt: NewThreadT
     activeThreadIsChild: false,
     scheduledDelivery: true,
     draftThreadIsolated: prompt.snapshot.isolated,
+    // The draft's own limit, never the visible thread's.
+    threadSubagentMax: prompt.snapshot.subagentMax,
     // Instruction files are read for the scheduled provider when it starts.
-    effectiveSettings: applyNewThreadSnapshot(context.effectiveSettings, prompt.snapshot),
+    effectiveSettings: applyNewThreadSnapshot(context.effectiveSettings, prompt.snapshot, context.defaultSubagentMax),
     setError: (error) => {
       if (error) newThreadDeliveryErrors.set(prompt.id, error);
       if (visible()) context.setError(error);
@@ -414,7 +416,15 @@ export interface TurnRunnerContext {
   ensureManagedLocalThreadHydrated?: (threadId: string, assertCanStart: () => void) => Promise<void>;
   /** `deferred` marks a scheduled first prompt, which must not consume the
    * visible draft's pending handoff; `subagentsEnabled` is its snapshot. */
-  onThreadCreated: (threadId: string, options?: { deferred?: boolean; subagentsEnabled?: boolean; subagentEngine?: SubagentEngine; nativeSubagentMax?: number; nativeSubagentOptions?: NativeSubagentOptions; autoCompactTokens?: number }) => void;
+  onThreadCreated: (threadId: string, options?: { deferred?: boolean; subagentsEnabled?: boolean; subagentEngine?: SubagentEngine; nativeSubagentMax?: number; subagentMax?: number; nativeSubagentOptions?: NativeSubagentOptions; autoCompactTokens?: number }) => void;
+  /**
+   * The conversation's own Automatic-mode limit (a thread's, or the draft's
+   * the user set in the composer), already reflected in `effectiveSettings`.
+   * Absent while it follows the project or app default. A new thread keeps it.
+   */
+  threadSubagentMax?: number;
+  /** The project or app default limit for this context's workspace. */
+  defaultSubagentMax?: number;
   /** Runs only for a new project root, while its transient prompt is visible. */
   prepareNewThreadGit?: (threadId: string, workspace: Project, enabled: boolean) => Promise<boolean>;
   onThreadTitlePending?: (threadId: string, prompt: string) => void;
@@ -1197,7 +1207,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         rememberThread(thread);
         contextRef.current.onThreadTitlePending?.(thread.id, text);
         if (designerDraft) setThemeDesignerForThread(thread.id, designerDraft.purpose);
-        onThreadCreated(thread.id, { deferred: Boolean(deferredDelivery), subagentsEnabled: effectiveSettings.subagentsEnabled, subagentEngine: effectiveSettings.subagentEngine, nativeSubagentMax: effectiveSettings.nativeSubagentMax, nativeSubagentOptions: effectiveSettings.nativeSubagentOptions, autoCompactTokens: effectiveSettings.autoCompactTokens });
+        onThreadCreated(thread.id, { deferred: Boolean(deferredDelivery), subagentsEnabled: effectiveSettings.subagentsEnabled, subagentEngine: effectiveSettings.subagentEngine, nativeSubagentMax: effectiveSettings.nativeSubagentMax, subagentMax: ctx.threadSubagentMax, nativeSubagentOptions: effectiveSettings.nativeSubagentOptions, autoCompactTokens: effectiveSettings.autoCompactTokens });
         persistThreadModel(thread.id, effectiveSettings.model);
         persistThreadReasoning(thread.id, { reasoningEffort: effectiveSettings.reasoningEffort, ultra: effectiveSettings.ultra });
         useTaskStore.getState().ensureTask(thread.id, executionPath);
@@ -1657,7 +1667,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         rememberThread(startedThread);
         contextRef.current.onThreadTitlePending?.(startedThread.id, text);
         if (designerDraft) setThemeDesignerForThread(startedThread.id, designerDraft.purpose);
-        onThreadCreated(startedThread.id, { deferred: Boolean(deferredDelivery), subagentsEnabled: effectiveSettings.subagentsEnabled, subagentEngine: effectiveSettings.subagentEngine, nativeSubagentMax: effectiveSettings.nativeSubagentMax, nativeSubagentOptions: effectiveSettings.nativeSubagentOptions, autoCompactTokens: effectiveSettings.autoCompactTokens });
+        onThreadCreated(startedThread.id, { deferred: Boolean(deferredDelivery), subagentsEnabled: effectiveSettings.subagentsEnabled, subagentEngine: effectiveSettings.subagentEngine, nativeSubagentMax: effectiveSettings.nativeSubagentMax, subagentMax: ctx.threadSubagentMax, nativeSubagentOptions: effectiveSettings.nativeSubagentOptions, autoCompactTokens: effectiveSettings.autoCompactTokens });
         persistThreadModel(startedThread.id, effectiveSettings.model.trim() || (typeof runtimeTurnModel === "string" ? runtimeTurnModel.trim() : ""));
         persistThreadReasoning(startedThread.id, { reasoningEffort: effectiveSettings.reasoningEffort, ultra: effectiveSettings.ultra });
         recordSubagentCapabilities(startedThread.id, runtimeInstance, capabilities);
@@ -1866,10 +1876,11 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       if (!activeThread && failedThreadId) contextRef.current.onThreadTitleCancelled?.(failedThreadId);
       // `captured` is cleared the moment the policy is bound to a thread and
       // persisted. Anything still flagged as captured was registered with the
-      // backend for a turn that never started, so nothing will ever reuse it —
-      // including a policy captured mid-conversation for an existing thread.
+      // backend for a turn that never started. A new session is ended; an
+      // existing thread's session moved onto a new crew or limit is kept with
+      // its children's accounting and returned to its durable policy.
       if (childBridge?.captured) {
-        await releaseChildAgentSession(childBridge.policy.sessionId);
+        await releaseUnusedChildAgentBridge(childBridge);
       }
       if (!ctx.remoteDelivery && provisionalWorktree && activeProject && !provisionalPersisted) {
         void removeThreadWorktree(
@@ -2760,7 +2771,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         text,
         attachments: sentAttachments,
         deliverAt,
-        snapshot: newThreadSnapshot(ctx.effectiveSettings, ctx.draftThreadIsolated),
+        snapshot: newThreadSnapshot(ctx.effectiveSettings, ctx.draftThreadIsolated, ctx.threadSubagentMax),
         skillInvocationText: ctx.skillInvocationText,
       });
       newThreadDeliveries.set(prompt.id, newThreadDeliveryContext(ctx, prompt));

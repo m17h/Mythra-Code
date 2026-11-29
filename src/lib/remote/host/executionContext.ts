@@ -3,7 +3,7 @@ import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
 import { settingsWithProjectSubagents, settingsWithoutChildDelegation } from "../../childAgents";
 import { isSubAgentThread } from "../../threadList";
 import { latestSolModel, modelForProvider, providerFromThread } from "../../threadProvider";
-import { settingsForThreadSubagents } from "../../threadSubagentSettings";
+import { settingsForThreadSubagents, threadOwnSubagentMax } from "../../threadSubagentSettings";
 import { DEFAULT_OPENAI_MODEL } from "../../appConfig";
 import { useTaskStore } from "../../taskStore";
 import type { RuntimeModel } from "../../../components/ModelPowerControl";
@@ -67,9 +67,15 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
   if (thread && isSubAgentThread(thread, sources.getOwnershipLinks())) settings = settingsWithoutChildDelegation(settings);
   const base = sources.getBaseContext();
   const task = thread ? useTaskStore.getState().tasks[thread.id] : undefined;
+  // Never the selected conversation's: this target's own Automatic limit (a
+  // saved thread's, or the one a draft chose) and its workspace's default.
+  const draftLimit = draft?.subagents?.setAutomaticMaxConcurrent;
+  const ownLimit = thread ? threadOwnSubagentMax(sources.getThreadSubagents(), thread.id) : typeof draftLimit === "number" ? draftLimit : undefined;
   return {
     ...base, activeThread: thread ?? null, activeWorkspace: workspace, activeProject: project,
     effectiveSettings: settings,
+    threadSubagentMax: ownLimit,
+    defaultSubagentMax: projectSettings.subagentMax,
     activeThreadIsChild: Boolean(thread && isSubAgentThread(thread, sources.getOwnershipLinks())), running: task?.status === "running" || task?.status === "starting",
     workspaceGitInfo: sources.getWorkspaceGitInfo(workspace.id), worktreeBusy: sources.isWorktreeBusy(thread?.id),
     draftThreadIsolated: !thread && draft?.isolated === true, attachments: [], prepareAttachments: undefined,

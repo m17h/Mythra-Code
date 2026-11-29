@@ -311,3 +311,5 @@
 .subagent-panel .sa-crew-choice.muted .crew-picker { opacity: .55; }
 /* Automatic mode's thread limit, between the mode choice and the hint. */
 .subagent-panel .sa-crew-choice > .sa-row { margin: 6px 0; }
+.subagent-panel .sa-limit-reset { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.subagent-panel .sa-limit-reset:hover { color: var(--text); }
