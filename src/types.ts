@@ -603,6 +603,9 @@ export interface ThreadHandoff {
  */
 export type UsageDisplayMode = "remaining" | "consumed";
 
+/** What the composer's send does while a turn is running. */
+export type FollowUpMode = "queue" | "steer";
+
 export interface AppSettings {
   provider: Provider;
   openAiLogo: OpenAILogoStyle;
@@ -689,6 +692,12 @@ export interface AppSettings {
   effortSlider: EffortSliderStyle;
   /** Typeface for chat prose and the composer. Absent before the font selector shipped. */
   chatFont: ChatFont;
+  /**
+   * Default action of the composer's button (and Enter) while a turn is
+   * running: queue a follow-up or steer the active turn. Holding Ctrl uses
+   * the other one for that send. Absent: "queue".
+   */
+  followUpDefault?: FollowUpMode;
   /** App-wide Escape shortcut; missing legacy values default off. */
   escapeStopsRun: boolean;
   /** Confirm deliberate Max reasoning selections. Missing legacy values default on. */

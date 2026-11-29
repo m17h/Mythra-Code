@@ -4,7 +4,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
 import { AlertTriangle, Archive, ArchiveRestore, Check, ChevronDown, Circle, Clock, CornerUpRight, Copy, Download, Folder, Gauge, GitBranch, GitFork, LoaderCircle, MessageSquare, NotebookPen, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Settings, Trash2, X } from "lucide-react";
-import type { Activity, ChatFont, ChatMessage, Provider } from "../../types";
+import type { Activity, ChatFont, ChatMessage, FollowUpMode, Provider } from "../../types";
 import { TimelinePresentation } from "../ChatTimeline";
 import { AnimatedMythraLogo } from "../AnimatedMythraLogo";
 import { ConversationSearchBar } from "../ConversationSearchBar";
@@ -631,7 +631,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
 }
 
 /** Sits over the local main pane, which stays mounted and laid out underneath. */
-export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, actions, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, onShowSidebar, onManageDevices, onOpenTool }: {
+export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, actions, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, onShowSidebar, onManageDevices, onOpenTool }: {
   device: string;
   /** This person's chosen quota window per provider, the same choice the local header keeps. */
   headerUsageWindows?: HeaderUsageWindows;
@@ -647,6 +647,9 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   sidebarOpen: boolean;
   chatFont: ChatFont;
   voiceInput?: VoiceInputConfig;
+  /** This device's saved follow-up default, so the composer acts as it does locally. */
+  followUpDefault?: FollowUpMode;
+  onFollowUpDefaultChange?: (mode: FollowUpMode) => void;
   actions: ReactNode;
   studioToggle: ReactNode;
   onShowSidebar: () => void;
@@ -1395,8 +1398,10 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           stopLabel={parentStoppable ? "Stop this thread’s automatic follow-up and its sub-agents" : undefined}
           queueing={running && Boolean(capabilities?.canQueue)}
           canSteer={Boolean(steerHandle)}
+          followUpDefault={followUpDefault}
+          onFollowUpDefaultChange={onFollowUpDefaultChange}
           dropActive={dropHover}
-          placeholder={compose ? `Start a thread on ${name}` : running ? `Queue a follow-up on ${name}` : `Message ${name}`}
+          placeholder={compose ? `Start a thread on ${name}` : running ? followUpDefault === "steer" && steerHandle ? `Steer the run on ${name}` : `Queue a follow-up on ${name}` : `Message ${name}`}
           attachments={attachments}
           hasFeedback={notes.length > 0}
           feedbackTray={<FeedbackTray key={draftKey} notes={notes} staleIds={staleNotes} onUpdate={(id, comment) => updateRemoteFeedback(draftKey, id, comment)} onRemove={(id) => removeRemoteFeedback(draftKey, id)} />}
