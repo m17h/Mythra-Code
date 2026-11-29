@@ -256,6 +256,28 @@ fn validate_metadata(metadata: &std::fs::Metadata) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether two snapshots describe the same file: device and inode on Unix;
+/// on Windows, where std has no stable file index, its creation and write
+/// times, size and attributes.
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        a.is_file() && b.is_file() && (a.dev(), a.ino()) == (b.dev(), b.ino())
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let identity = |m: &std::fs::Metadata| (m.creation_time(), m.last_write_time(), m.file_size(), m.file_attributes());
+        a.is_file() && b.is_file() && identity(a) == identity(b)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (a, b);
+        false
+    }
+}
+
 /// Reads one image file for a Markdown image. `root` is the thread's project
 /// or worktree folder, used only for relative paths.
 #[tauri::command]
@@ -279,11 +301,20 @@ pub(crate) async fn read_markdown_image(
     let file = tokio::fs::File::open(&path)
         .await
         .map_err(|error| format!("Could not open the image: {error}"))?;
-    let metadata = file
+    let opened = file
         .metadata()
         .await
         .map_err(|error| format!("Could not open the image: {error}"))?;
-    validate_metadata(&metadata)?;
+    validate_metadata(&opened)?;
+    // A folder on the path swapped for a link between the check and the open
+    // would lead the open elsewhere. Read only if the open file is the one
+    // that was checked and the path still resolves to itself, where allowed.
+    const CHANGED: &str = "The image changed while it was being opened";
+    let rechecked = resolve_image_file(&path, confine.as_deref()).await?;
+    let current = tokio::fs::metadata(&path).await.map_err(|_| CHANGED.to_string())?;
+    if rechecked != path || !same_file(&metadata, &opened) || !same_file(&opened, &current) {
+        return Err(CHANGED.into());
+    }
     // The extra byte tells a file at the cap from one that grew past it.
     let mut bytes = Vec::new();
     file.take(MAX_MARKDOWN_IMAGE_BYTES + 1)
