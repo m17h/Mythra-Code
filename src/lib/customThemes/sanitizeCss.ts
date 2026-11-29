@@ -372,7 +372,7 @@ function parseDeclarations(block: Tok[]): { decls: RawDecl[]; nested: number; ba
 /** Surfaces customCss may only recolour (cosmetic subset, no opacity/transform/filter/pseudo content). */
 export const PROTECTED_CLASSES: readonly string[] = [
   "composer", "composer-input-wrap", "composer-toolbar", "composer-actions", "composer-controls", "composer-zone",
-  "send-button", "stop-button",
+  "send-button", "send-slot", "follow-up-split", "stop-button",
   "confirm-dialog", "command-palette", "command-palette-trigger", "app-toast",
   "ct-safe-notice", "topbar-right", "topbar-usage-chip", "topbar-usage-slot", "settings-close",
 ];

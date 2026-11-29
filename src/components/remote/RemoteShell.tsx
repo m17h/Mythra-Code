@@ -1401,7 +1401,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           followUpDefault={followUpDefault}
           onFollowUpDefaultChange={onFollowUpDefaultChange}
           dropActive={dropHover}
-          placeholder={compose ? `Start a thread on ${name}` : running ? followUpDefault === "steer" ? `Steer the run on ${name}` : `Queue a follow-up on ${name}` : `Message ${name}`}
+          placeholder={compose ? `Start a thread on ${name}` : running ? followUpDefault === "steer" && steerHandle ? `Steer the run on ${name}` : `Queue a follow-up on ${name}` : `Message ${name}`}
           attachments={attachments}
           hasFeedback={notes.length > 0}
           feedbackTray={<FeedbackTray key={draftKey} notes={notes} staleIds={staleNotes} onUpdate={(id, comment) => updateRemoteFeedback(draftKey, id, comment)} onRemove={(id) => removeRemoteFeedback(draftKey, id)} />}

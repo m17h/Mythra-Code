@@ -154,7 +154,7 @@
   cursor: pointer;
 }
 .app-shell[data-theme][data-color-scheme] .follow-up-swap:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .follow-up-swap:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .follow-up-swap:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .app-shell[data-theme][data-color-scheme] .follow-up-split[data-preview] .follow-up-swap { color: var(--follow-up-tint, var(--accent)); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .follow-up-swap > svg { transform: rotate(calc(var(--follow-up-turns, 0) * 180deg)); }
 /* Reduced motion: the labels and tint crossfade in place; nothing travels. */

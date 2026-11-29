@@ -8519,6 +8519,12 @@ export default function App() {
     try {
       const state = useTaskStore.getState();
       const task = activeThreadId ? state.tasks[activeThreadId] : undefined;
+      // A steer is written for the run the user is watching. Remember it so
+      // a run that ends during attachment preparation, followed by a queued
+      // prompt starting the next one, gets this message queued, not steered
+      // into work it was never meant for.
+      const steerRun = mode === "steerMessage" && task?.status === "running"
+        ? { runId: task.agentRunId, turnId: task.activeTurnId } : undefined;
       const startsTurn = mode === "sendMessage" && (Boolean(firstPromptAttemptId) || (activeThreadId && !running
         && task?.status !== "starting" && task?.status !== "running" && !state.workflowOwners[activeThreadId]
         && !hasEligibleQueuedTurns(task?.queuedTurns ?? [])));
@@ -8539,7 +8545,10 @@ export default function App() {
         return false;
       }
       if (!prepared) return false;
-      const accepted = mode === "sendMessage"
+      const live = steerRun && activeThreadId ? useTaskStore.getState().tasks[activeThreadId] : undefined;
+      const steerRetargeted = Boolean(steerRun && live?.status === "running"
+        && (steerRun.runId ? live.agentRunId !== steerRun.runId : steerRun.turnId !== undefined && live.activeTurnId !== steerRun.turnId));
+      const accepted = mode === "sendMessage" || steerRetargeted
         ? await attachmentDeliveryRef.current.sendMessage(prompt, { skillInvocationText, firstPromptAttemptId, attachments: prepared, typedFollowUp: true })
         : await attachmentDeliveryRef.current.steerMessage(prompt, { skillInvocationText, typedFollowUp: true });
       if (accepted) feedback.removeNotes(notes);
@@ -11053,7 +11062,7 @@ export default function App() {
                 followUpDefault={settings.followUpDefault}
                 onFollowUpDefaultChange={persistFollowUpDefault}
                 dropActive={dropActive}
-                placeholder={feedback.notes.length ? "Add a message (optional), or send your feedback as it is…" : running && activeThread ? settings.followUpDefault === "steer" ? "Steer the current run…" : "Queue a follow-up for after this run…" : activeWorkspace.isChat ? "Ask anything…" : `Ask Mythra Code to work in ${activeProject?.name ?? "this project"}…`}
+                placeholder={feedback.notes.length ? "Add a message (optional), or send your feedback as it is…" : running && activeThread ? settings.followUpDefault === "steer" && taskStatus === "running" && !activeWorkflowOwner ? "Steer the current run…" : "Queue a follow-up for after this run…" : activeWorkspace.isChat ? "Ask anything…" : `Ask Mythra Code to work in ${activeProject?.name ?? "this project"}…`}
                 attachments={attachments}
                 hasFeedback={feedback.notes.length > 0}
                 feedbackTray={<FeedbackTray key={feedbackScope} notes={feedback.notes} staleIds={staleFeedbackIds} onUpdate={feedback.updateNote} onRemove={feedback.removeNote} />}

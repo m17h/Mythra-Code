@@ -2270,6 +2270,8 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 /* Running composer: one follow-up button does the saved default (Queue or Steer). */
 .composer.queueing { border-color: color-mix(in srgb, var(--accent) 24%, var(--line-strong)); }
+/* Idle wrapper of the composer's primary button: no box of its own. */
+.send-slot { display: contents; }
 .send-button.queue-button { width: auto; display: flex; grid-template-columns: none; gap: 5px; padding: 0 11px; font-size: var(--fs-meta); font-weight: 650; }
 .queued-turns { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px 7px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--field) 72%, transparent); }
 .queued-turns-list { display: flex; flex-direction: column; gap: 4px; }

@@ -240,6 +240,14 @@ export type ComposerDelivery = boolean
   | { status: "accepted" }
   | { status: "rejected"; message: string }
   | { status: "awaiting confirmation" };
+/**
+ * The one rule for "use the other follow-up action": Ctrl held on its own.
+ * Ctrl with Alt is AltGr on Windows layouts (typing @, € …) or a different
+ * chord, so it never flips. The label preview and every activation (Enter,
+ * click, release) read this same rule from their own event.
+ */
+const followUpSwapPressed = (event: { ctrlKey: boolean; altKey: boolean }) => event.ctrlKey && !event.altKey;
+
 const draftStaysSent = (delivery: ComposerDelivery) => typeof delivery === "boolean" ? delivery : delivery.status !== "rejected";
 
 export const Composer = forwardRef<ComposerHandle, {
@@ -339,23 +347,13 @@ export const Composer = forwardRef<ComposerHandle, {
       setFollowUpSwapHeld(false);
       return;
     }
-    const down = (event: KeyboardEvent) => {
-      if (event.key === "Control") {
-        if (!event.repeat) setFollowUpSwapHeld(true);
-        return;
-      }
-      // A missed keyup (focus left the window mid-hold) must not stick.
-      if (!event.ctrlKey) return setFollowUpSwapHeld(false);
-      // Ctrl+K and friends are shortcuts, not a hold: drop the preview until
-      // Ctrl is pressed again. Enter is the one key that uses it.
-      if (!["Enter", "Shift", "Alt", "Meta"].includes(event.key)) setFollowUpSwapHeld(false);
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.key === "Control" || !event.ctrlKey) setFollowUpSwapHeld(false);
-    };
-    const pointer = (event: PointerEvent) => {
-      if (!event.ctrlKey) setFollowUpSwapHeld(false);
-    };
+    // The label always shows what Enter or a click would do right now, so it
+    // follows the modifier state of every key and pointer event, including
+    // Ctrl chords such as Ctrl+A. That also heals a missed keyup (focus left
+    // the window mid-hold) on the next event.
+    const down = (event: KeyboardEvent) => setFollowUpSwapHeld(followUpSwapPressed(event));
+    const up = (event: KeyboardEvent) => setFollowUpSwapHeld(event.key !== "Control" && followUpSwapPressed(event));
+    const pointer = (event: PointerEvent) => setFollowUpSwapHeld(followUpSwapPressed(event));
     const release = () => setFollowUpSwapHeld(false);
     const visibility = () => {
       if (document.visibilityState !== "visible") setFollowUpSwapHeld(false);
@@ -733,6 +731,28 @@ export const Composer = forwardRef<ComposerHandle, {
       turns: followUpMotion.turns + (sameRun ? 1 : 0),
     });
   }
+  // A Ctrl+primary press on the follow-up button. macOS turns it into a
+  // context-menu gesture on press (the menu is blocked) and sends no click,
+  // so on every platform it commits on release over the button and swallows
+  // the click other platforms still send. A secondary click never sends.
+  const ctrlPressRef = useRef<number | null>(null);
+  const swallowClickRef = useRef(false);
+  // The primary button stays one element across run start and end; only the
+  // swap button comes and goes. If it leaves while focused, focus moves to
+  // the primary button (or the draft when that is disabled), not the page.
+  const sendButtonRef = useRef<HTMLButtonElement>(null);
+  const swapFocusedRef = useRef(false);
+  // React detaches this ref while the node is still in the document.
+  const swapButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) return;
+    return () => { if (document.activeElement === node) swapFocusedRef.current = true; };
+  }, []);
+  useLayoutEffect(() => {
+    if (!swapFocusedRef.current) return;
+    swapFocusedRef.current = false;
+    const button = sendButtonRef.current;
+    (button && !button.disabled ? button : textareaRef.current)?.focus();
+  });
 
   const send = useCallback(async (mode: "default" | "steer" = "default") => {
     if (selectedWorkflow) {
@@ -1074,6 +1094,14 @@ export const Composer = forwardRef<ComposerHandle, {
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            // During a run Ctrl+Enter is the one-off follow-up send the button
+            // is previewing, so it wins over an open @ or workflow list. Plain
+            // Enter still accepts the highlighted suggestion.
+            if (props.queueing && event.key === "Enter" && !event.shiftKey && followUpSwapPressed(event)) {
+              event.preventDefault();
+              void send(followUpFor(true) === "steer" ? "steer" : "default");
+              return;
+            }
             if (workflowMenu.open) {
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault();
@@ -1125,8 +1153,7 @@ export const Composer = forwardRef<ComposerHandle, {
             }
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              // Ctrl+Enter during a run uses the other follow-up action.
-              void send(followUpFor(event.ctrlKey) === "steer" ? "steer" : "default");
+              void send(followUpFor(followUpSwapPressed(event)) === "steer" ? "steer" : "default");
             }
           }}
           onBlur={(event) => { closeMentions(); closeWorkflows(); inspector.handlers.onBlur(event); }}
@@ -1194,67 +1221,76 @@ export const Composer = forwardRef<ComposerHandle, {
               onClose={() => setScheduleOpen(false)}
             />
           )}
-          {props.queueing ? (
-            <div
-              className={`follow-up-split${props.onFollowUpDefaultChange ? " has-swap" : ""}`}
-              data-mode={shownFollowUp}
-              data-preview={followUpPreview || undefined}
-              style={{ "--follow-up-turns": followUpMotion.turns } as CSSProperties}
+          {/* One wrapper and one primary button for both states, so a run
+              ending keeps the button (and its focus) instead of replacing it.
+              Idle, the wrapper is display: contents. */}
+          <div
+            className={props.queueing ? `follow-up-split${props.onFollowUpDefaultChange ? " has-swap" : ""}` : "send-slot"}
+            data-mode={props.queueing ? shownFollowUp : undefined}
+            data-preview={(props.queueing && followUpPreview) || undefined}
+            style={props.queueing ? { "--follow-up-turns": followUpMotion.turns } as CSSProperties : undefined}
+          >
+            <button
+              ref={sendButtonRef}
+              type="button"
+              className={props.queueing ? "send-button queue-button follow-up-button" : `send-button ${willQueue ? "queue-button" : ""}`}
+              data-ct-control="send"
+              data-mode={props.queueing ? shownFollowUp : undefined}
+              onPointerDown={(event) => {
+                swallowClickRef.current = false;
+                ctrlPressRef.current = null;
+                if (!props.queueing || event.button !== 0) return;
+                setFollowUpSwapHeld(followUpSwapPressed(event));
+                if (event.ctrlKey) ctrlPressRef.current = event.pointerId;
+              }}
+              onPointerUp={(event) => {
+                if (ctrlPressRef.current !== event.pointerId || event.button !== 0) return;
+                ctrlPressRef.current = null;
+                swallowClickRef.current = true;
+                if (!followUpDisabled) void send(followUpFor(followUpSwapPressed(event)) === "steer" ? "steer" : "default");
+              }}
+              // Dragging away cancels, as it does for a normal click.
+              onPointerLeave={() => { ctrlPressRef.current = null; }}
+              onPointerCancel={() => { ctrlPressRef.current = null; }}
+              onContextMenu={(event) => { if (props.queueing) event.preventDefault(); }}
+              onClick={(event) => {
+                // Keyboard activation (detail 0) never follows a Ctrl press.
+                if (swallowClickRef.current && event.detail !== 0) {
+                  swallowClickRef.current = false;
+                  return;
+                }
+                swallowClickRef.current = false;
+                void send(props.queueing && followUpFor(followUpSwapPressed(event)) === "steer" ? "steer" : "default");
+              }}
+              disabled={props.queueing ? followUpDisabled : selectedWorkflow
+                ? !canLaunchWorkflow
+                : submitting || (!draft.trim() && !props.hasFeedback) || props.running}
+              aria-label={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : props.queueing ? shownFollowUp === "steer" ? "Steer: send this into the current run now" : "Queue: send after this run" : willQueue ? "Queue: send after this run" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
+              title={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : props.queueing ? followUpTitle : willQueue ? "Queue as the next turn" : props.running ? "Wait for the first turn to start" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
             >
-              <button
-                type="button"
-                className="send-button queue-button follow-up-button"
-                data-ct-control="send"
-                data-mode={shownFollowUp}
-                onPointerDown={(event) => { if (event.ctrlKey) setFollowUpSwapHeld(true); }}
-                onClick={(event) => void send(followUpFor(event.ctrlKey || followUpSwapHeld) === "steer" ? "steer" : "default")}
-                // macOS turns Ctrl+click into a context-menu click; treat it as
-                // the same held-Ctrl send. Any double delivery is refused by
-                // send's own in-flight guard.
-                onContextMenu={(event) => {
-                  if (!event.ctrlKey) return;
-                  event.preventDefault();
-                  if (!followUpDisabled) void send(followUpFor(true) === "steer" ? "steer" : "default");
-                }}
-                disabled={followUpDisabled}
-                aria-label={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : shownFollowUp === "steer" ? "Steer: send this into the current run now" : "Queue: send after this run"}
-                title={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : followUpTitle}
-              >
+              {props.queueing ? <>
                 <span className="follow-up-labels" aria-hidden="true">
                   <span className="follow-up-label" data-label="queue"><ListPlus size={14} /><span>Queue</span></span>
                   <span className="follow-up-label" data-label="steer"><CornerUpRight size={14} /><span>Steer</span></span>
                 </span>
                 {followUpMotion.burst > 0 && <span key={followUpMotion.burst} className="follow-up-burst" aria-hidden="true" />}
-              </button>
-              {props.onFollowUpDefaultChange && (
-                <button
-                  type="button"
-                  className="follow-up-swap"
-                  // Keep the caret in the draft so Enter still sends.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.onFollowUpDefaultChange?.(followUpOther)}
-                  aria-label={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default`}
-                  title={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default while a run is working · Hold ${ctrlKeyLabel} to use the other one for a single message`}
-                >
-                  <ArrowRightLeft size={13} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          ) : (
-            <button
-              type="button"
-              className={`send-button ${willQueue ? "queue-button" : ""}`}
-              data-ct-control="send"
-              onClick={() => void send("default")}
-              disabled={selectedWorkflow
-                ? !canLaunchWorkflow
-                : submitting || (!draft.trim() && !props.hasFeedback) || (props.running && !props.queueing)}
-              aria-label={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : willQueue ? "Queue: send after this run" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
-              title={selectedWorkflow ? `Run workflow ${selectedWorkflow.name}` : willQueue ? "Queue as the next turn" : props.running ? "Wait for the first turn to start" : props.hasFeedback ? "Send feedback and optional prompt" : "Send"}
-            >
-              {willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={18} aria-hidden="true" />}
+              </> : willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={18} aria-hidden="true" />}
             </button>
-          )}
+            {props.queueing && props.onFollowUpDefaultChange && (
+              <button
+                ref={swapButtonRef}
+                type="button"
+                className="follow-up-swap"
+                // Keep the caret in the draft so Enter still sends.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => props.onFollowUpDefaultChange?.(followUpOther)}
+                aria-label={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default`}
+                title={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default while a run is working · Hold ${ctrlKeyLabel} to use the other one for a single message`}
+              >
+                <ArrowRightLeft size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
