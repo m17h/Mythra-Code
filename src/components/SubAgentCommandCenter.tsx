@@ -10,6 +10,7 @@ import {
   providerDisplayName,
   type ChildAgentPolicy,
   type ChildAgentReadiness,
+  type SubagentModelHint,
 } from "../lib/childAgents";
 import {
   describePendingSubAgentWork,
@@ -66,6 +67,8 @@ export interface SubAgentCommandCenterProps {
   capturedPolicy: ChildAgentPolicy | null;
   mode: SubAgentPolicyMode;
   readiness: ChildAgentReadiness;
+  /** Default and suggested models per provider; OpenRouter joins only with chosen models. */
+  modelHints?: Partial<Record<Provider, SubagentModelHint>>;
   workers: SubAgentWorker[];
   /**
    * Another device's totals when `workers` may be a bounded page. Exact totals
@@ -428,7 +431,13 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
   const panelId = useId();
 
   const { policy, capturedPolicy, mode, readiness, workers, onChange } = props;
+  // The badge and safety state count every worker; the list shows only this
+  // turn's (live, or started or finished during it). Earlier unresolved work
+  // stays in Tools → Sub-agents.
   const counts = useMemo(() => summarizeSubAgentWorkers(workers), [workers]);
+  const listedWorkers = useMemo(() => workers.some((worker) => worker.earlierTurn) ? workers.filter((worker) => !worker.earlierTurn) : workers, [workers]);
+  const listedCounts = useMemo(() => listedWorkers === workers ? counts : summarizeSubAgentWorkers(listedWorkers), [counts, listedWorkers, workers]);
+  const earlierWaiting = workers.length > listedWorkers.length;
   useLayoutEffect(() => {
     const acceptedId = acceptedFocusRef.current;
     if (!acceptedId) return;
@@ -554,8 +563,8 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
   // The crew is built from every signed-in provider; the parent picks the
   // provider and model of each spawn from what the user asked for.
   const availableProviders = useMemo(
-    () => isChild ? [] : [...new Set(automaticChildAgentSettings(readiness, 1).targets.map((target) => target.provider))],
-    [isChild, readiness],
+    () => isChild ? [] : [...new Set(automaticChildAgentSettings(readiness, 1, props.modelHints).targets.map((target) => target.provider))],
+    [isChild, props.modelHints, readiness],
   );
   const dimmed = !delegationOn;
   const rosterReady = delegationOn && availableProviders.length > 0;
@@ -1291,16 +1300,17 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
             <div className="sa-activity-head">
               <h3 className="sa-section-heading">This turn</h3>
               <span className="sa-counts" role="status">
-                <span key={describeSubAgentActivity(counts)} className="sa-flash">{describeSubAgentActivity(counts)}</span>
+                <span key={describeSubAgentActivity(listedCounts)} className="sa-flash">{describeSubAgentActivity(listedCounts)}</span>
               </span>
             </div>
             {statusUnknown && <p className="sa-worker-error" role="status">{unknownWithoutConversation
               ? "Status is unconfirmed. Claude Code agents run inside the parent task, so check its activity and use its Stop button if they need to stop. Open other sub-agent conversations when available."
               : "Status is unconfirmed. Open the sub-agent conversation to inspect its current work, or use Stop to request a confirmed cutoff before changing this setup."}</p>}
             {(pendingCounts.questions ?? 0) > 0 && <p className="sa-attention-note">To request a reply, send guidance in this parent conversation. Use Send now while it runs, or Queue next to wait for its next turn.</p>}
-            {workers.length > 0 ? (
+            {earlierWaiting && <p className="sa-attention-note">Sub-agents from earlier turns are still waiting. Find them in Tools → Sub-agents.</p>}
+            {listedWorkers.length > 0 ? (
               <ul className="sa-worker-list">
-                {workers.map((worker, index) => {
+                {listedWorkers.map((worker, index) => {
                   const active = isSubAgentWorkerActive(worker.status);
                   const acting = workerAction?.workerId === worker.id;
                   // Native rows say what each agent was asked to do and which

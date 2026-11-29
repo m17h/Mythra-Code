@@ -1,0 +1,4 @@
+/* OpenRouter rows reuse the model guidance list, without a notes column. */
+.model-guidance-row.openrouter-subagent-row { grid-template-columns: minmax(0, 1fr) auto; }
+.openrouter-subagent-key { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px var(--s-2); color: var(--muted); font-size: var(--fs-meta); line-height: 1.4; }
+.openrouter-subagent-key > span { flex: 1 1 14rem; min-width: 0; }

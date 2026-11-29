@@ -35,6 +35,9 @@ export const isParityRead = (op: string): boolean => reads.has(op);
 const providers = new Set(["openai", "openrouter", "lmstudio", "claude", "cursor"]);
 const efforts = new Set(["low", "medium", "high", "xhigh", "max"]);
 const invalid = () => new HostReadError("unsupported", "This action is not valid.");
+/** Parents now start sub-agents by provider and model, so there is no approved
+ * destination to restart a stopped child on. */
+export const replaceRefusal = () => new HostReadError("unsupported", "Replacing a sub-agent isn't supported. Ask the parent in the conversation to start a new one instead.");
 export interface HostParityActions {
   /** One resource revision for this workspace/thread; changes with its state. */
   revision(context: TurnRunnerContext): string;
@@ -114,7 +117,8 @@ export function validateParityArgs(op: string, args: Record<string, unknown>): v
   if (op.startsWith("workflows.") && op !== "workflows.list") idArg(args.workflowId);
   if (op === "workflows.stop") idArg(args.runId);
   if (op.startsWith("agents.")) { idArg(args.agentId); idArg(args.target); }
-  if (op === "agents.replace") idArg(args.targetId);
+  // Kept on the wire so older viewers get a plain refusal, before anything is journaled or stopped.
+  if (op === "agents.replace") throw replaceRefusal();
   if (op === "actions.run") idArg(args.actionId);
   if (op === "projects.instructions.set" && (typeof args.prompt !== "string" || args.mode === undefined)) throw invalid();
 }

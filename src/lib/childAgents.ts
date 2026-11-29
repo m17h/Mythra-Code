@@ -16,8 +16,11 @@ import { autoCompactTokensError, storedAutoCompactTokens } from "./threadSubagen
 
 export const CHILD_AGENT_PROVIDERS: Provider[] = ["openai", "openrouter", "lmstudio", "claude", "cursor"];
 
-/** Mirrors the backend ceiling in `agents.rs`. */
-export const MAX_CHILD_AGENT_TARGETS = 24;
+/**
+ * Mirrors the backend ceiling in `agents.rs`: room for every provider's
+ * automatic slots plus slots carried over for unfinished children.
+ */
+export const MAX_CHILD_AGENT_TARGETS = 160;
 export const MAX_CHILD_AGENT_PRESETS = 12;
 /** Reusable model notes kept in Settings; a crew only ever sees its own. */
 export const MAX_SUBAGENT_MODEL_GUIDANCE = 40;
@@ -449,6 +452,16 @@ function sanitizeModelHints(stored: unknown[]): string[] {
   return hints;
 }
 
+/**
+ * The user's OpenRouter models for sub-agents: namespaced IDs only, deduped and
+ * bounded like any other suggestion list. Empty keeps OpenRouter out of the
+ * automatic crew.
+ */
+export function sanitizeSubagentOpenRouterModels(stored: unknown): string[] {
+  if (!Array.isArray(stored)) return [];
+  return sanitizeModelHints(stored).filter((model) => !childAgentModelIssue("openrouter", model));
+}
+
 /** What the app knows about one provider's models when it builds the crew. */
 export interface SubagentModelHint {
   /** The model a spawn uses when the parent names none. */
@@ -467,16 +480,22 @@ export function automaticChildAgentSettings(
   maxConcurrent: unknown,
   hints: Partial<Record<Provider, SubagentModelHint>> = {},
 ): ChildAgentSettings {
-  const ready = CHILD_AGENT_PROVIDERS.filter((provider) => !childAgentTargetIssue({
+  // OpenRouter bills per token, so it joins only with models the user chose.
+  const ready = CHILD_AGENT_PROVIDERS.filter((provider) => provider !== "openrouter"
+    || sanitizeSubagentOpenRouterModels(hints.openrouter?.models).length > 0).filter((provider) => !childAgentTargetIssue({
     id: provider, provider, model: "", label: "", description: "", enabled: true,
     reasoningMode: "agent", reasoningEffort: "medium", reasoningMaxEffort: "max", models: [],
   }, readiness));
   if (!ready.length) return { enabled: false, targets: [] };
-  const perProvider = Math.max(1, Math.min(safeSubagentConcurrency(maxConcurrent), Math.floor(MAX_CHILD_AGENT_TARGETS / ready.length)));
+  // Each provider can use the whole budget, so its slot pool never shrinks
+  // when another provider signs in.
+  const perProvider = safeSubagentConcurrency(maxConcurrent);
   const targets: ChildAgentTarget[] = [];
   for (const provider of ready) {
     const hint = hints[provider];
-    const models = sanitizeModelHints(hint?.models ?? []);
+    const models = provider === "openrouter"
+      ? sanitizeSubagentOpenRouterModels(hint?.models)
+      : sanitizeModelHints(hint?.models ?? []);
     const suggested = hint?.defaultModel?.trim() ?? "";
     // LM Studio has no provider default; its first loaded model stands in.
     const defaultModel = suggested && !suggested.startsWith("-") ? suggested.slice(0, 128)
@@ -492,11 +511,38 @@ export function automaticChildAgentSettings(
         reasoningMode: "agent",
         reasoningEffort: "medium",
         reasoningMaxEffort: "max",
-        models,
+        // The provider's suggestions ride on its first slot only; the rest
+        // stay small in every saved thread policy.
+        models: slot === 1 ? models : [],
       });
     }
   }
   return { enabled: true, targets };
+}
+
+/**
+ * Slots from a thread's earlier crew that unfinished children still need: a
+ * child keeps its own slot for follow-ups, so a recapture must not drop it
+ * while that child is working, awaiting review or awaiting sign-off. Only
+ * providers in the new crew keep slots; the slot becomes automatic, so the
+ * child may continue on its own model. Slots already in `crew` are skipped.
+ */
+export function heldChildAgentSlots(
+  crew: ChildAgentTarget[],
+  previous: ChildAgentTarget[],
+  links: Record<string, ChildAgentLink>,
+  rootThreadId: string,
+): ChildAgentTarget[] {
+  if (!rootThreadId) return [];
+  const ids = new Set(crew.map((target) => target.id));
+  const providers = new Set(crew.map((target) => target.provider));
+  const held = new Set(Object.values(links)
+    .filter((link) => link.rootThreadId === rootThreadId && link.childThreadId !== rootThreadId && !link.acceptedAt
+      && (link.signoff === "required" || !link.terminalStatus || link.activationPending === true))
+    .map((link) => link.targetId));
+  return previous
+    .filter((target) => target.enabled && held.has(target.id) && !ids.has(target.id) && providers.has(target.provider))
+    .map((target) => ({ ...target, reasoningMode: "agent" as const, reasoningMaxEffort: "max" as const, models: [] }));
 }
 
 /** Explicit unsupported or malformed preferences cannot launch provider defaults. */
@@ -880,12 +926,6 @@ export function sanitizeChildAgentPolicies(stored: unknown): Record<string, Chil
     const targets = sanitizeChildAgentSettings({ enabled: true, targets: entry.targets }).targets;
     const permission = entry.permission;
     const reasoningEffort = entry.reasoningEffort;
-    const pendingCandidate = entry.pendingRecapture && typeof entry.pendingRecapture === "object"
-      ? entry.pendingRecapture as Record<string, unknown>
-      : null;
-    const pendingTargets = pendingCandidate
-      ? sanitizeChildAgentSettings({ enabled: true, targets: pendingCandidate.targets }).targets
-      : [];
     result[sessionId] = {
       sessionId,
       rootThreadId: typeof entry.rootThreadId === "string" ? entry.rootThreadId : "",
@@ -908,13 +948,8 @@ export function sanitizeChildAgentPolicies(stored: unknown): Record<string, Chil
       collaborationV2: entry.collaborationV2 === true,
       targets,
       capturedAt: Number(entry.capturedAt) || 0,
-      ...(pendingCandidate && Array.isArray(pendingCandidate.targets) ? {
-        pendingRecapture: {
-          maxConcurrent: crewSafeConcurrency(pendingCandidate.maxConcurrent, { enabled: true, targets: pendingTargets }),
-          targets: pendingTargets,
-          approvedAt: Number(pendingCandidate.approvedAt) || 0,
-        },
-      } : {}),
+      // Staged crew edits predate automatic crews and are dropped: the next
+      // prompt captures the current providers and limit by itself.
     };
   }
   return result;
@@ -1040,8 +1075,8 @@ export function childAgentLinksAfterThreadDeletion(
 }
 
 /** One-line summary of the automatic crew, e.g. "3 providers ready". */
-export function describeAutomaticCrew(readiness: ChildAgentReadiness): string {
-  const providers = new Set(automaticChildAgentSettings(readiness, 1).targets.map((target) => target.provider)).size;
+export function describeAutomaticCrew(readiness: ChildAgentReadiness, hints?: Partial<Record<Provider, SubagentModelHint>>): string {
+  const providers = new Set(automaticChildAgentSettings(readiness, 1, hints).targets.map((target) => target.provider)).size;
   return providers ? `${providers} provider${providers === 1 ? "" : "s"} ready` : "No provider signed in";
 }
 

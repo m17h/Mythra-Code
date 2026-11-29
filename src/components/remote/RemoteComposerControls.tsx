@@ -59,8 +59,8 @@ export function RemoteComposerControls({ device, workspaceId, revision, onOpenTh
   const modelCatalogs = useMemo(() => Object.fromEntries((context?.providers ?? []).map((entry) => [entry.id,
     entry.models.map((model) => ({ id: model.id, name: model.name }))])) as ChildAgentModelCatalogs, [context?.providers]);
   const { workers, pending, act } = useRemoteWorkers(device, name, { workspaceId, threadId }, revision, running);
-  const workerAction = async (op: "agents.stop" | "agents.accept", id: string, extra?: Record<string, unknown>) => {
-    const message = await act(op, id, extra);
+  const workerAction = async (op: "agents.stop" | "agents.accept", id: string) => {
+    const message = await act(op, id);
     if (message) onNotice(message);
   };
   const change = (next: Partial<WireSubagents>) => onSettings({ subagents: { ...subagents, ...next } });

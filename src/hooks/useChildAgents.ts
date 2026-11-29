@@ -24,6 +24,7 @@ import {
   isOpenModelSlot,
   childAgentReasoningEffort,
   childAgentSlotActivationId,
+  childAgentTargetIssue,
   childLifecycle,
   childLifecycleForLink,
   childReviewPhase,
@@ -1741,6 +1742,10 @@ export function useChildAgents(context: ChildAgentContext): {
     if (!slotTarget || !slotTarget.enabled) {
       throw new Error(`\`${targetId}\` is not an approved destination for this thread.`);
     }
+    // The crew was captured at turn start; a provider signed out since then
+    // must not receive new work.
+    const readinessIssue = childAgentTargetIssue(slotTarget, ctx.readiness);
+    if (readinessIssue) throw new Error(`${readinessIssue} Nothing was started.`);
     const chosenModel = typeof request.arguments.model === "string" ? request.arguments.model.trim() : "";
     const target = isOpenModelSlot(slotTarget) && chosenModel ? { ...slotTarget, model: chosenModel } : slotTarget;
     if (isOpenModelSlot(slotTarget)) {
@@ -2873,6 +2878,8 @@ export function useChildAgents(context: ChildAgentContext): {
         : `This sub-agent's worker slot \`${link.targetId}\` is no longer in this thread's approved crew, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.`);
       return;
     }
+    const slotIssue = childAgentTargetIssue(slot, ctx.readiness);
+    if (slotIssue) return waitFor(`This sub-agent continues once its provider is ready again. ${slotIssue}`);
     const currentLinks = linksIncludingPending(ctx.links);
     const incompatible = incompatibleHeldSlotFor(policy, currentLinks);
     if (incompatible) return waitFor(`New sub-agent work must wait because ${incompatible}. Collect or stop that work before using the current crew.`);
@@ -2974,6 +2981,8 @@ export function useChildAgents(context: ChildAgentContext): {
       if (!liveSlot || !childAgentSlotAccepts(liveSlot, link)) {
         throw new FollowUpRefused("This sub-agent's approved worker slot was removed or changed while the follow-up was preparing. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.", "cancel");
       }
+      const liveIssue = childAgentTargetIssue(liveSlot, live.readiness);
+      if (liveIssue) throw new FollowUpRefused(`This sub-agent continues once its provider is ready again. ${liveIssue}`, "keep");
       if (!dispatched) {
         const liveLinks = linksIncludingPending(live.links);
         const incompatible = incompatibleHeldSlotFor(livePolicy, liveLinks);

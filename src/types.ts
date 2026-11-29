@@ -600,6 +600,12 @@ export interface AppSettings {
   childAgentPresets: ChildAgentPreset[];
   /** Global model notes for Mythra-managed parents. Absent in older settings. */
   subagentModelGuidance?: SubagentModelGuidance[];
+  /**
+   * OpenRouter model IDs Mythra Code sub-agents may use, chosen by the user.
+   * OpenRouter bills per token, so it is never offered to sub-agents unless
+   * this list has entries, and a spawn may only name one of them.
+   */
+  subagentOpenRouterModels?: string[];
   reasoningEffort: ReasoningEffort;
   ultra: boolean;
   serviceTier: string | null;

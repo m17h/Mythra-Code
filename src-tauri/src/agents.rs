@@ -140,7 +140,11 @@ const APP_ACTION_RELAY_TIMEOUT: Duration = Duration::from_secs(300);
 
 const MAX_PROMPT_BYTES: usize = 32_768;
 const MAX_TITLE_BYTES: usize = 200;
-const MAX_TARGETS: usize = 24;
+/// Room for every provider's automatic slots plus slots carried over for
+/// unfinished children; mirrors `MAX_CHILD_AGENT_TARGETS`.
+const MAX_TARGETS: usize = 160;
+/// Most user model notes one registration carries.
+const MAX_MODEL_NOTES: usize = 64;
 /// Hard ceiling on concurrent cross-provider children, mirroring the
 /// sub-agent maximum the composer already enforces.
 const MAX_CONCURRENT_CEILING: usize = 24;
@@ -206,6 +210,12 @@ fn open_crew(targets: &[ChildAgentTarget]) -> bool {
     !targets.is_empty() && targets.iter().all(ChildAgentTarget::open_model)
 }
 
+/// Providers billed per token, where an automatic slot runs only the models
+/// the user listed for sub-agents, never another ID the model makes up.
+fn strict_models(provider: &str) -> bool {
+    provider == "openrouter"
+}
+
 /// Most suggested model IDs one open slot may carry.
 const MAX_MODEL_HINTS: usize = 12;
 
@@ -239,9 +249,9 @@ fn captured_model_guidance(
     targets: &[ChildAgentTarget],
     guidance: &[ChildAgentModelGuidance],
 ) -> Result<Vec<ChildAgentModelGuidance>, String> {
-    if guidance.len() > MAX_TARGETS {
+    if guidance.len() > MAX_MODEL_NOTES {
         return Err(format!(
-            "A thread may carry at most {MAX_TARGETS} sub-agent model notes."
+            "A thread may carry at most {MAX_MODEL_NOTES} sub-agent model notes."
         ));
     }
     let mut seen = HashSet::new();
@@ -1589,7 +1599,9 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
                 .filter(|model| **model != entry.default_model)
                 .map(|model| format!("`{model}`"))
                 .collect::<Vec<_>>();
-            let suggested = if suggested.is_empty() {
+            let suggested = if strict_models(entry.provider) {
+                format!("; only these user-chosen models, and only when the user asks for OpenRouter or one of them by name: {}", suggested.join(", "))
+            } else if suggested.is_empty() {
                 String::new()
             } else {
                 format!("; also available: {}", suggested.join(", "))
@@ -1616,7 +1628,7 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
         "title": "Spawn a sub-agent",
         "description": format!(
             "Start a child agent on a provider and model you choose. When the user names sub-agents (a provider, a model or how many), spawn exactly those; otherwise choose what suits the task. \
-             The signed-in providers and their models are listed in the `provider` parameter; any other model ID that provider accepts also works. \
+             The signed-in providers and their models are listed in the `provider` parameter; any other model ID that provider accepts also works, except where a provider lists only user-chosen models. \
              At most {max_concurrent} child agent{child_plural} may run concurrently in total, and each provider has its own per-provider limit. A limit refusal starts nothing: wait for a child to finish (`{TOOL_COLLECT}`) and retry. \
              The child runs in the same workspace with the same permission policy and returns immediately with an id — use `{TOOL_COLLECT}` to wait for its result."
         ),
@@ -2338,6 +2350,16 @@ fn validate_open_spawn(
             return Err(format!("`{provider}` has no default model; name one with `model`."));
         }
         None => {}
+    }
+    if strict_models(provider) {
+        // Per-token providers run only the exact models the user chose.
+        let model = text("model").trim();
+        if !entry.models.contains(&model) {
+            let allowed = entry.models.iter().map(|model| format!("`{model}`")).collect::<Vec<_>>().join(", ");
+            return Err(format!(
+                "`{provider}` sub-agents may only use the models the user chose in Settings: {allowed}. Nothing was started."
+            ));
+        }
     }
     let prompt = text("prompt");
     if prompt.trim().is_empty() {
@@ -3365,10 +3387,15 @@ async fn dispatch_tool(
         }
         let mut slot = ChildSlot::of(target);
         if open {
-            // The slot records the model this child actually runs.
-            if let Some(model) = &requested_model {
-                slot.model = model.clone();
-            }
+            // The slot records the model this child actually runs: the one
+            // asked for, or the provider's default. A slot carried over from an
+            // earlier crew keeps its old model, so it is never the default.
+            let default = open_providers(&session.targets)
+                .iter()
+                .find(|entry| entry.provider == target.provider)
+                .map(|entry| entry.default_model.to_string())
+                .unwrap_or_default();
+            slot.model = requested_model.clone().unwrap_or(default);
         }
         runtime.reserve_slot(slot.clone());
         slot

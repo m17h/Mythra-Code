@@ -1659,8 +1659,10 @@ export function StudioDock(props: {
             actions={props.activeThread ? <HeaderAction icon={RefreshCw} label="Refresh prices" onClick={props.onRefreshUsage} /> : undefined}
             onClose={props.onClose}
           />
-          {props.activeThread && (() => {
-            const compactNow = <button type="button" className="usage-compact-now" onClick={props.onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns now to free context" : "This provider manages its own context compaction"}><Shrink size={13} aria-hidden="true" /> Compact context</button>;
+          {(props.activeThread || props.threadCompaction) && (() => {
+            // A new draft has nothing to compact yet, but its automatic window
+            // is chosen here before the first turn.
+            const compactNow = props.activeThread ? <button type="button" className="usage-compact-now" onClick={props.onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns now to free context" : "This provider manages its own context compaction"}><Shrink size={13} aria-hidden="true" /> Compact context</button> : undefined;
             return <div className="usage-context-controls">
               {props.threadCompaction ? <ThreadCompactionControl {...props.threadCompaction} action={compactNow} /> : compactNow}
             </div>;

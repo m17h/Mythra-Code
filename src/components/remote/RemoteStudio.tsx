@@ -294,7 +294,6 @@ const AREA_MARK: Partial<Record<GitChangeArea, string>> = { staged: "M ", unstag
 const PUBLISH_RECHECK_MS = 15_000;
 const MOST_DIFF_FILES = 40;
 const MOST_DIFF_CHARS = 256 * 1024;
-const NO_CREW: readonly { id: string; label?: string; enabled?: boolean }[] = [];
 const NO_LINKS = {};
 const NO_MANAGED_LINKS: OwnershipLinks = {};
 const NOT_HERE_YET = (what: string, name: string) => `${what} on ${name} isn't available from here yet.`;
@@ -646,27 +645,22 @@ function HostWorktrees({ device, name, target, revision, allowed, focusRequest, 
   </>;
 }
 
-function HostAgents({ device, name, target, revision, running, crew, onClose }: { device: string; name: string; target: StudioTarget; revision: string; running: boolean; crew: readonly { id: string; label?: string; enabled?: boolean }[]; onClose: () => void }) {
+function HostAgents({ device, name, target, revision, running, onClose }: { device: string; name: string; target: StudioTarget; revision: string; running: boolean; onClose: () => void }) {
   const threadScoped = Boolean(target.threadId);
   const { rows, act } = useRemoteWorkers(device, name, target, revision, running);
   const { data: mail, reload: reloadMail } = useHostData(threadScoped ? () => hostRead<WireResourceResult>(device, "mail.read", { ...target }) : null, panelKey(device, "mail.read", target));
   const [notice, setNotice] = useState("");
   const agents = useMemo<AgentRecord[]>(() => rows.map((worker) => ({ id: worker.id, prompt: worker.title, status: worker.status, ...(worker.provider ? { provider: worker.provider as Provider } : {}), ...(worker.model ? { model: worker.model } : {}),
     runtime: worker.kind === "native" ? workerRuntime(worker) : "codex", task: worker.task, progress: worker.progress, result: worker.result, canOpen: worker.canOpen, canStop: worker.canStop, canAccept: worker.canAccept })), [rows]);
-  const run = (op: "agents.stop" | "agents.accept" | "agents.replace", id: string, extra?: Record<string, unknown>) => { void act(op, id, extra).then((message) => { setNotice(message); reloadMail(); }); };
-  const replacements = crew.filter((entry) => entry.enabled !== false);
+  const run = (op: "agents.stop" | "agents.accept", id: string) => { void act(op, id).then((message) => { setNotice(message); reloadMail(); }); };
   const detail = (id: string) => {
     const messages = mail?.mailboxes?.find((entry) => entry.agentId === id)?.messages;
-    const worker = rows.find((entry) => entry.id === id);
     return <>
       {messages?.length ? <details><summary className="lm-summary"><ChevronRight size={12} aria-hidden="true" className="lm-chevron" />Messages</summary>{messages.map((message) => <div key={message.id}>
         <small>{message.direction === "toParent" ? `From this agent · ${message.kind}` : "To this agent"}</small>
         <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message.text}</p>
         {message.textTruncated && <small>Message preview shortened.</small>}
       </div>)}</details> : null}
-      {worker?.canStop && replacements.length > 0 && <details><summary className="lm-summary"><ChevronRight size={12} aria-hidden="true" className="lm-chevron" />Replace on another model</summary>{replacements.map((entry) => <button key={entry.id} type="button" className="secondary-button" onClick={() => {
-        void confirmDialog(`Stop “${worker.title}” on ${name} and restart its task with ${entry.label || entry.id}?`).then((confirmed) => { if (confirmed) run("agents.replace", id, { targetId: entry.id }); });
-      }}>{entry.label || entry.id}</button>)}</details>}
     </>;
   };
   return <>
@@ -842,7 +836,7 @@ export function RemoteStudio({ device, open, covered, rootRef, onResizeStart, on
       // Copy, merge and clean-up are gated by the host's Terminal permission.
       worktreeSection={target.threadId ? <HostWorktrees key={targetKey} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.terminal)}
         focusRequest={worktreeFocus} onFocusHandled={clearWorktreeFocus} onReview={() => { setChangesView("files"); onTab("changes"); }} onFiles={() => onTab("files")} /> : undefined} />}
-    {target && tab === "agents" && <HostAgents key={targetKey} device={device} name={name} target={target} revision={revision} running={threadBusy} crew={context?.execution?.subagents?.crew ?? NO_CREW} onClose={onClose} />}
+    {target && tab === "agents" && <HostAgents key={targetKey} device={device} name={name} target={target} revision={revision} running={threadBusy} onClose={onClose} />}
     {tab === "usage" && <HostUsage device={device} target={target} context={context} name={name} provider={threadProvider} title={threadTitle} busy={threadBusy} onClose={onClose} />}
     {tab === "actions" && <HostTools key="actions" section="actions" device={device} name={name} target={target} context={context} onOpenThread={(id) => selectRemoteThread(device, id)} onTab={onTab} onClose={onClose} />}
     {tab === "skills" && <HostTools key="skills" section="skills" device={device} name={name} target={target} context={context} onOpenThread={(id) => selectRemoteThread(device, id)} onTab={onTab} onClose={onClose} />}

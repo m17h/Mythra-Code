@@ -167,9 +167,16 @@ export function defaultChildAgentModelIssue(provider: Provider, catalogs: ChildA
 export function subagentModelHints(
   catalogs: ChildAgentModelCatalogs | undefined,
   favorites: ModelFavorites = {},
+  /** The user's chosen OpenRouter models; the only ones sub-agents may use. */
+  openRouterModels: string[] = [],
 ): Partial<Record<Provider, SubagentModelHint>> {
   const hints: Partial<Record<Provider, SubagentModelHint>> = {};
   for (const provider of CHILD_AGENT_PROVIDERS) {
+    if (provider === "openrouter") {
+      // Never suggested from the catalog: OpenRouter is opt-in per model.
+      hints.openrouter = { models: [...openRouterModels] };
+      continue;
+    }
     const listed = catalogFor(provider, catalogs)
       .filter((entry) => visibleModel(provider, entry, catalogs))
       .map((entry) => entry.id.trim())

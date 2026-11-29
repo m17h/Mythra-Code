@@ -22,6 +22,7 @@ import {
   type ChildAgentPolicy,
   type ChildAgentReadiness,
   type SubagentModelHint,
+  heldChildAgentSlots,
 } from "./childAgents";
 import type { AppSettings, PermissionMode, Provider, SubagentModelGuidance } from "../types";
 import { useTaskStore } from "./taskStore";
@@ -314,6 +315,12 @@ export interface ChildAgentBridgeInput {
   settingsProposalsEnabled?: boolean;
   /** Only an actual prompt may consume a thread-local staged crew edit. */
   promoteStagedEdits?: boolean;
+  /**
+   * Whether this prompt may move the thread onto the current automatic crew.
+   * False for an automatic parent continuation, which keeps the policy its
+   * parent run was authorized with. Omitted means true.
+   */
+  recaptureCrew?: boolean;
   newSessionId?: () => string;
   /** Trusted execution folder selected by the app, never by a model tool. */
   projectPath?: string;
@@ -649,13 +656,22 @@ async function ensureChildAgentBridgeOnce(
   // with the parent choosing a provider and model per spawn. A real prompt
   // moves a thread's frozen crew (including one a user built before crews
   // became automatic) onto the current automatic crew and parallel limit.
+  // Slots unfinished children still own are carried over, so a recapture
+  // never strands a child awaiting review or blocks new work behind it. An
+  // empty crew (no provider ready) is a real recapture: it revokes spawning
+  // like the off switch does, while the stored policy is kept for later.
   const automaticCrew = automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints);
   const automaticLimit = crewSafeConcurrency(input.settings.subagentMax);
-  const automaticRecapture = input.promoteStagedEdits && stored?.targets.length && automaticCrew.targets.length
-    && (JSON.stringify(stored.targets) !== JSON.stringify(automaticCrew.targets) || stored.maxConcurrent !== automaticLimit)
-    ? { maxConcurrent: automaticLimit, targets: automaticCrew.targets, approvedAt: Date.now() }
+  const recaptureAllowed = input.promoteStagedEdits === true && input.recaptureCrew !== false;
+  const recapturedTargets = recaptureAllowed && stored?.targets.length ? [
+    ...automaticCrew.targets,
+    ...heldChildAgentSlots(automaticCrew.targets, stored.targets, input.links, stored.rootThreadId || input.threadId || ""),
+  ] : [];
+  const automaticRecapture = recaptureAllowed && stored?.targets.length
+    && (JSON.stringify(stored.targets) !== JSON.stringify(recapturedTargets) || stored.maxConcurrent !== automaticLimit)
+    ? { maxConcurrent: automaticLimit, targets: recapturedTargets, approvedAt: Date.now() }
     : undefined;
-  const pending = input.promoteStagedEdits ? automaticRecapture : undefined;
+  const pending = automaticRecapture;
   const readyTargets = pending ? readyChildAgentTargets({ enabled: true, targets: pending.targets }, input.readiness) : [];
   const clearedRoster = Boolean(pending && !readyTargets.length);
   const recapture = pending && readyTargets.length ? { ...pending, targets: readyTargets } : undefined;
@@ -685,6 +701,8 @@ async function ensureChildAgentBridgeOnce(
   // over-privileged after the user tightens it.
   const existing = frozenExisting && input.promoteStagedEdits ? {
     ...frozenExisting,
+    // Staged crew edits no longer exist; a prompt retires any old marker.
+    pendingRecapture: undefined,
     permission: input.permission,
     reasoningEffort: input.reasoningEffort,
     systemPrompt: input.systemPrompt,

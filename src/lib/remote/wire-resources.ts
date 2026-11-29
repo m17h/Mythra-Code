@@ -9,6 +9,8 @@ export interface WireWorker {
   finishedAt?: number; targetId?: string; nativeRuntime?: "codex" | "claude";
   /** Composer badge inputs: a result the parent still has to handle, and questions it still has to answer. */
   pendingResult?: true; pendingQuestions?: number;
+  /** Settled before the parent's current turn. The composer leaves it to Tools → Sub-agents. Absent from older hosts. */
+  earlierTurn?: true;
 }
 export interface WireMailMessage { id: string; direction: "toParent" | "toChild"; kind: "question" | "update" | "guidance"; text: string; textTruncated?: boolean; state: string; createdAt: number; answeredAt?: number; closedAt?: number; settledAt?: number; uncertain?: boolean; replyTo?: string; via?: "steer" | "turn" | "read" }
 export interface WireMailbox { agentId: string; dropped: number; messages: WireMailMessage[]; truncated: boolean }

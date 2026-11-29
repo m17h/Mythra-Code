@@ -11,28 +11,40 @@ takes a `provider` and an optional `model`. The `provider` parameter lists each
 provider's default model, up to twelve suggested model IDs (the user's
 favorites first) and how many children it can run at once. Any other
 well-formed model ID is accepted too, and the provider itself decides whether it
-exists. OpenRouter has no default, so the parent must name a model there.
+exists. OpenRouter is the exception, because it bills per token: it is offered
+only with the models the user picks in Settings → Sub-agents, only those exact
+IDs are accepted, and the parent uses it only when the user asks for OpenRouter
+or one of those models. With no models picked, OpenRouter isn't offered.
 
 When the user names sub-agents in a message (a provider, a model or how many),
 the parent spawns exactly those. If one isn't available, it says so rather than
 substituting another. When the user names none, the parent may still spawn
 sub-agents when parallel work helps.
 
-Each provider gets enough worker slots to use the whole parallel limit, up to
-24 slots in total. The bridge assigns a free slot itself. A child keeps its
-slot and provider for follow-ups but not a fixed model. A real prompt moves a
-thread onto the current set of providers and parallel limit, including a thread
-that captured a hand-built crew before this change. Children still running on
-an old crew's slots block new spawns until they finish, as before.
+Each provider gets one worker slot per unit of the parallel limit, so its pool
+never shrinks when another provider signs in. The bridge assigns a free slot
+itself. A child keeps its slot and provider for follow-ups but not a fixed
+model, and follow-ups wait while its provider is signed out.
+
+A prompt the user sends moves a thread onto the current providers and parallel
+limit, including a thread that captured a hand-built crew before this change.
+Slots that unfinished children still own (working, awaiting review or awaiting
+sign-off) are carried over, so those children keep their follow-ups. When no
+provider is ready, spawning is revoked for that turn, as with the off switch.
+An automatic parent continuation never recaptures; it keeps the crew its run
+started with. Older staged crew edits are dropped.
 
 `propose_agent_settings` now only switches sub-agents on or off and changes the
 parallel limit. A `targets` list from an older client is ignored.
 
 The composer's Sub-agents button lists the children working on the current turn
-and those that finished during it. Earlier children whose results still await
-review or a reply stay listed too. It keeps the on/off switch and the choice
-between Mythra Code and the provider's native sub-agents. The parallel limit
-lives in Settings → Sub-agents. Crew presets and the Replace action are gone.
+and those that started or finished during it. Earlier children whose results
+still await review or a reply aren't listed there, but they still count toward
+its pending badge, and a note points to Tools → Sub-agents. The button keeps the
+on/off switch and the choice between Mythra Code and the provider's native
+sub-agents. The parallel limit lives in Settings → Sub-agents. Crew presets and
+the Replace action are gone, including on Remote LAN viewers, where a host
+refuses a replace request without stopping anything.
 
 ## V2 preview setting
 

@@ -75,6 +75,7 @@ Turn on **Sub-agents** in the composer, then ask for the ones you want in your m
 
 - The composer's **Sub-agents** button shows the sub-agents working on the current turn and the ones that finished during it. It also keeps the on/off switch and the choice between Mythra Code and the provider's native sub-agents.
 - Set how many run at once (up to **24**, counting only children) in **Settings → Sub-agents**.
+- OpenRouter is only used for sub-agents with the models you pick in **Settings → Sub-agents**, and only when you ask for OpenRouter or one of those models. It bills per token to your OpenRouter key.
 - You can see each child's work, and children can't start their own sub-agents.
 - Children follow the parent's permission mode through their own runtime.
 

@@ -55,7 +55,9 @@ import {
   sanitizeChildAgentPresets,
   sanitizeProjectSubagentOverrides,
   sanitizeSubagentModelGuidance,
+  sanitizeSubagentOpenRouterModels,
   MAX_SUBAGENT_MODEL_GUIDANCE,
+  MAX_SUBAGENT_MODEL_HINTS,
   type ChildAgentReadiness,
 } from "../lib/childAgents";
 import type { LocalSkill } from "../lib/skills";
@@ -63,6 +65,7 @@ import type { InstructionFileDescriptor } from "../lib/instructionFiles";
 import type { WorkflowDefinition, WorkflowRunRecord } from "../lib/workflows";
 import { SubagentPolicyEditor } from "./SubagentPolicyEditor";
 import { SubagentModelGuidanceEditor, subagentModelGuidanceDraftChanged, type SubagentModelGuidanceDraft } from "./SubagentModelGuidanceEditor";
+import { SubagentOpenRouterModels } from "./SubagentOpenRouterModels";
 import { CustomAgentsSettings, EMPTY_HARNESS_DRAFTS, McpServerSettings, QuickActionsSettings, type HarnessDrafts } from "./HarnessSettings";
 import { EmptyState, rovingChoiceKeyDown, SettingInfo, SettingsJumpList, Switch } from "./SettingsBits";
 import { WorkflowManager } from "./WorkflowManager";
@@ -249,6 +252,7 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "prompts.what-the-agent-receives", pane: "prompts", label: "What the agent receives", keywords: "preview combined layers" },
   { id: "memory.learned-preferences", pane: "memory", label: "Learned preferences", keywords: "learning history scope provider model" },
   { id: "agents.default-sub-agent-setup", pane: "agents", label: "Default sub-agent setup", keywords: "defaults concurrency parallel delegate" },
+  { id: "agents.openrouter-models", pane: "agents", label: "OpenRouter models for sub-agents", keywords: "openrouter sub-agent subagent model allow list pay per token billing cost" },
   { id: "agents.when-to-use-each-model", pane: "agents", label: "When to use each model", keywords: "model guidance notes parent preferences" },
   { id: "agents.automatic-follow-ups", pane: "agents", label: "Automatic follow-ups", keywords: "follow-up follow up followup limit unlimited continue resume review parent turns budget" },
   { id: "agents.archive-sub-agent-threads-automatically", pane: "agents", label: "Archive sub-agent threads automatically", keywords: "cleanup archive" },
@@ -411,6 +415,7 @@ function modelOptionsForProvider(provider: Provider, selectedModel: string, cata
 /** The Sub-agents pane's sections, in page order, for its jump list. */
 const SUBAGENT_SECTIONS = [
   { id: "subagents-defaults", label: "Defaults" },
+  { id: "subagents-openrouter", label: "OpenRouter models" },
   { id: "subagents-guidance", label: "Model guidance" },
   { id: "subagents-behavior", label: "Behavior" },
   { id: "subagents-custom", label: "Custom agents" },
@@ -1573,6 +1578,7 @@ export function SettingsModal({
       childAgents: normalizedSubagents.childAgents,
       childAgentPresets: sanitizeChildAgentPresets(local.childAgentPresets),
       subagentModelGuidance: sanitizeSubagentModelGuidance(local.subagentModelGuidance),
+      subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(local.subagentOpenRouterModels),
       subagentMax: normalizedSubagents.maxConcurrent,
       terminalTimeoutMinutes,
       parentFollowUpLimit: followUpLimit,
@@ -2593,6 +2599,36 @@ export function SettingsModal({
             </div>
 
             {policyNotice && <p className="subagent-applied-note" role="status"><Check size={13} aria-hidden="true" /> {policyNotice}</p>}
+
+            <div className="set-group" id="subagents-openrouter">
+              <div className="set-group-head">
+                <h4 tabIndex={-1}>OpenRouter models</h4>
+                <span className="set-group-note">{(local.subagentOpenRouterModels ?? []).length} of {MAX_SUBAGENT_MODEL_HINTS}</span>
+              </div>
+              <div className="set-card">
+                <div className="set-row">
+                  <div className="set-copy">
+                    <strong>OpenRouter models for sub-agents</strong>
+                    <small>Sub-agents use OpenRouter only with these models, billed per token to your OpenRouter key. <SettingInfo label="About OpenRouter for sub-agents">While this list is empty, OpenRouter isn&rsquo;t offered to sub-agents. A parent uses one of these models only when you ask for OpenRouter or name the model.</SettingInfo></small>
+                  </div>
+                </div>
+                <div className="set-body model-guidance-body">
+                  <SubagentOpenRouterModels
+                    value={local.subagentOpenRouterModels ?? []}
+                    catalog={openRouterModels}
+                    ready={childAgentReadiness.openRouterReady}
+                    favorites={favoriteModels(modelFavorites, "openrouter")}
+                    {...(onToggleModelFavorite ? { onToggleFavorite: (model: string) => onToggleModelFavorite("openrouter", model) } : {})}
+                    {...(onDiscoverOpenRouterModels ? { onSearch: onDiscoverOpenRouterModels } : {})}
+                    onOpenAccounts={() => {
+                      expandAccount("openrouter");
+                      setSettingsSection("models");
+                    }}
+                    onChange={(subagentOpenRouterModels) => setLocal((current) => ({ ...current, subagentOpenRouterModels }))}
+                  />
+                </div>
+              </div>
+            </div>
 
             <div className="set-group" id="subagents-guidance">
               <div className="set-group-head">
