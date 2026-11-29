@@ -40,6 +40,19 @@ impl Stamp {
         manifest::access(op, &grant).map_err(|_| work::refused("forbidden"))
     }
 }
+/// Rechecks a remote write's grant and runs its native side effect while the
+/// host core is held, as attachment writes do, so a grant revoked while the
+/// write waited (behind another save, for example) can't commit afterwards.
+/// `op` is named by the native command, never by the renderer.
+pub(crate) fn while_admitted<T>(app: &AppHandle, stamp: &Stamp, op: &str, write: impl FnOnce() -> T) -> Result<T, String> {
+    use tauri::Manager;
+    let state = app.try_state::<RemoteState>().ok_or_else(|| work::refused("host_unavailable"))?;
+    let core = state.inner.lock();
+    stamp.check(&core, op)?;
+    let result = write();
+    drop(core);
+    Ok(result)
+}
 fn failed() -> String {
     "MYTHRA_DELIVERY_UNCERTAIN: The other device couldn't confirm this saved change.".into()
 }

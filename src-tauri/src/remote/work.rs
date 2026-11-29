@@ -432,6 +432,23 @@ async fn execute(
         let mut check=settings.clone();check["opId"]=json!(id);check["opSeq"]=json!(seq);check["workspaceId"]=result.get("workspaceId").cloned().unwrap_or(json!("draft"));
         if super::manifest::validate("draft.settings.set",&check).is_ok(){safe["settings"]=settings.clone();}
     }}
+    // An instruction-file write's receipt: the project-relative file and the
+    // revision the native save confirmed, so the viewer needn't reread it.
+    if matches!(op, "projects.instructionFiles.save" | "projects.instructionFiles.create")
+        && safe.get("state").and_then(Value::as_str) == Some("accepted")
+    {
+        let path = result.get("instructionPath").and_then(Value::as_str)
+            .filter(|path| matches!(*path, "AGENTS.md" | "AGENTS.override.md" | "CLAUDE.md" | ".claude/CLAUDE.md" | "CLAUDE.local.md"));
+        let revision = result.get("instructionRevision").and_then(Value::as_str)
+            .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        let status = result.get("instructionStatus").and_then(Value::as_str)
+            .filter(|status| matches!(*status, "ready" | "empty"));
+        if let (Some(path), Some(revision), Some(status)) = (path, revision, status) {
+            safe["instructionPath"] = json!(path);
+            safe["instructionRevision"] = json!(revision);
+            safe["instructionStatus"] = json!(status);
+        }
+    }
     // Project registration is App-owned. If its durable adapter supplies the
     // explicit public projection, retain it for retries after folder expiry.
     if op == "projects.add" && safe.get("state").and_then(Value::as_str) == Some("accepted") {

@@ -15,6 +15,7 @@ pub(super) const READS: &[&str] = &[
     "workflows.read",
     "projects.settings.read",
     "projects.instructionFiles.read",
+    "projects.instructionFiles.readFile",
     "models.list",
     "models.refresh",
     "models.search",
@@ -544,6 +545,7 @@ pub(super) fn fields(op: &str) -> Option<(&'static [&'static str], bool)> {
         "git.status" => (&["workspaceId", "threadId", "limit"], false),
         "git.diff" => (&["workspaceId", "threadId", "changeId"], false),
         "folders.browse" => (&["folderId", "cursor", "limit"], false),
+        "projects.instructionFiles.readFile" => (&["workspaceId", "provider", "path"], false),
         name if READS.contains(&name) => (
             &[
                 "workspaceId",
@@ -726,9 +728,10 @@ pub(super) fn validate(op: &str, args: &Value) -> Result<bool, WireError> {
         let path = args.get("path").and_then(Value::as_str);
         let creatable = matches!(path, Some("AGENTS.md" | "CLAUDE.md" | "CLAUDE.local.md"));
         let editable = creatable || matches!(path, Some("AGENTS.override.md" | ".claude/CLAUDE.md"));
+        let read_file = op == "projects.instructionFiles.readFile";
         if !matches!(args.get("provider").and_then(Value::as_str), Some("codex" | "claude"))
             || !(if op == "projects.instructionFiles.create" { creatable } else { editable })
-            || !args.get("content").and_then(Value::as_str).is_some_and(|value| value.len() <= 128 * 1024)
+            || !read_file && !args.get("content").and_then(Value::as_str).is_some_and(|value| value.len() <= 128 * 1024)
             || (op == "projects.instructionFiles.save" && !args.get("expectedRevision").and_then(Value::as_str)
                 .is_some_and(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())))
         {

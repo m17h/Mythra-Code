@@ -7,7 +7,7 @@ import type { Project } from "../../../types";
 import { analyzeSkillPrompts, readLocalSkill, type LocalSkill } from "../../skills";
 import { sanitizeProjectRunCommand } from "../../projectRun";
 import { sanitizeProjectCheckCommand } from "../../projectChecks";
-import { readRemoteInstructionFiles, writeRemoteInstructionFile } from "./instructionFiles";
+import { readRemoteInstructionFile, readRemoteInstructionFiles, writeRemoteInstructionFile } from "./instructionFiles";
 import type { HostContextSources } from "./hostContext";
 import type { HostParityActions } from "./parityActions";
 import { invoke } from "@tauri-apps/api/core";
@@ -47,6 +47,7 @@ export function createHostEngineAdapters(sources: HostContextSources, fallback: 
       const result = (rows: WireParityRow[]) => ({ revision: fallback.revision(context), rows, truncated: rows.length > 200 });
       if (op === "run.status" || op === "checks.read" || op === "checks.status") return result(hostCommandRows(op === "run.status" ? "run" : "checks", context));
       if (op === "projects.instructionFiles.read") return result(await readRemoteInstructionFiles(context));
+      if (op === "projects.instructionFiles.readFile") return result(await readRemoteInstructionFile(args, context));
       if ((op === "queue.read" || op === "schedules.read") && context.activeThread) {
         const entries = storedQueuedTurnsForThread(context.activeThread.id);
         return result(entries.filter((entry) => op !== "schedules.read" || entry.deliverAt !== undefined).slice(0, 200).map((entry) => ({
@@ -238,7 +239,7 @@ export function createHostEngineAdapters(sources: HostContextSources, fallback: 
       }
       if (queueOps.has(op)) return queue.execute(op, args, operation);
       if (op === "projects.instructionFiles.save" || op === "projects.instructionFiles.create") {
-        return writeRemoteInstructionFile(op, args, operation.context, operation.assertAllowed);
+        return writeRemoteInstructionFile(op, args, operation.context, operation.assertAllowed, operationStamp(operation));
       }
       if (!projectOps.has(op)) return fallback.execute(op, args, operation);
       const workspaceId = operation.context.activeProject?.id;

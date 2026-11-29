@@ -1316,7 +1316,8 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
               { id: "export", label: "Export conversation", description: "Save as a Markdown file", icon: <Download size={14} />, onSelect: () => machineActions()?.exportTranscript() },
             ] : []),
           ]} />
-          {workspace && !workspace.isChat && remoteInstructionIO && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")} projectName={workspace.name} io={remoteInstructionIO} />}
+          {workspace && !workspace.isChat && remoteInstructionIO && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")} projectName={workspace.name} io={remoteInstructionIO}
+            viewOnlyReason={context?.capabilities.manageProjects ? undefined : `To edit these files here, open Settings → Connections → Devices on ${name} and turn on Work with all projects and Manage projects for this device.`} />}
         </div>}
         {studioToggle}
       </div>

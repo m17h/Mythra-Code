@@ -111,7 +111,9 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
   rows?: number;
   onSaved?: (file: InstructionFileDescriptor) => void;
   onStateChange?: (state: InstructionEditorState) => void;
-}>(function InstructionFileEditor({ file, io, visible, currentSource, defaultExpanded = false, label, placeholder, rows = 10, onSaved, onStateChange }, ref) {
+  /** View only: the file can be read but not edited or created here (the surface says why). */
+  viewOnly?: boolean;
+}>(function InstructionFileEditor({ file, io, visible, currentSource, defaultExpanded = false, label, placeholder, rows = 10, onSaved, onStateChange, viewOnly = false }, ref) {
   const [controller] = useState<EditorController>(() => {
     const key = controllerKey(io.key, file);
     const existing = editorControllers.get(key);
@@ -383,6 +385,7 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
   useImperativeHandle(ref, () => ({
     async append(text: string) {
       const state = session.current;
+      if (viewOnly) throw new Error("This file can't be edited here.");
       if (!state.base && !beginCreate()) throw new Error("This file can't be edited here.");
       if (state.requiresReload || state.reloading || state.confirming || state.phase === "conflict") {
         throw new Error("Resolve this file's save state first.");
@@ -498,7 +501,7 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
     if (file.status !== "missing" || !io.create) return null;
     return <div className="instruction-file-editor">
       <div className="instruction-file-actions">
-        <button type="button" className="secondary-button" disabled={!currentSource} onClick={() => {
+        <button type="button" className="secondary-button" disabled={!currentSource || viewOnly} onClick={() => {
           if (!beginCreate()) return;
           setExpanded(true);
           requestAnimationFrame(() => textareaRef.current?.focus());
@@ -518,11 +521,12 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
     : dirty ? "Waiting to save…"
     : view.creating ? "Type to create the file"
     : view.phase === "saved" ? <><Check size={13} /> Saved</>
+    : viewOnly ? "View only"
     : "";
-  const readOnly = view.reloading || view.confirming || view.requiresReload || !currentSource;
+  const readOnly = view.reloading || view.confirming || view.requiresReload || !currentSource || viewOnly;
   return <div className="instruction-file-editor">
     <div className="instruction-file-actions">
-      {!defaultExpanded && <button type="button" className="secondary-button" aria-expanded={expanded} aria-controls={editorId} onClick={() => setExpanded((current) => !current)}><Pencil size={12} /> {expanded ? "Hide" : "Edit"}</button>}
+      {!defaultExpanded && <button type="button" className="secondary-button" aria-expanded={expanded} aria-controls={editorId} onClick={() => setExpanded((current) => !current)}><Pencil size={12} /> {expanded ? "Hide" : viewOnly ? "View" : "Edit"}</button>}
       <span className={`instruction-save-status ${failed ? "failed" : ""}`} role="status">{status}</span>
     </div>
     {view.message && <p className="instruction-save-error" role="alert">{view.message}</p>}

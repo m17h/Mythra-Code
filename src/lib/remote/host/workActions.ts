@@ -18,7 +18,7 @@ import { currentGrant, HostReadError, idArg, objectArgs, requireThread, requireW
 import { stopThreadAndChildren, type StopActionSources } from "./stopActions";
 import { sameStop, sameStopLifetime, WorkTargets, type WorkTarget } from "./targetHandles";
 import type { RemoteStopSnapshot, RemoteTurnRunner, RemoteWorkAdapter } from "./workTypes";
-import { assertParityAuthority, executeParityMutation, isParityOperation, isParityRead, projectParityRead, validateParityArgs, type HostParityActions } from "./parityActions";
+import { assertParityAuthority, executeParityMutation, isInstructionFileOp, isParityOperation, isParityRead, projectParityRead, validateParityArgs, type HostParityActions } from "./parityActions";
 import { DraftTokens, type DraftToken } from "./draftTokens";
 import { parentRunHoldsThread } from "../../parentRun";
 import { isUncertainParentRun, parentRecoveryProvider, reconcileUncertainParentRun } from "../../parentRunRecovery";
@@ -337,7 +337,9 @@ export function createRemoteWork(options: RemoteWorkOptions): RemoteWorkAdapter 
       };
       assertAllowed();
       if (request.op === "discovery.settings.set") resolveDiscoverySettings(sources, hostDiscoveryPreferences(), args);
-      else if (args.provider !== undefined || args.model !== undefined || args.effort !== undefined) {
+      // Instruction-file ops name a file family ("codex" or "claude"), not a chat
+      // provider, and carry no model; their family and path were validated above.
+      else if (!isInstructionFileOp(request.op) && (args.provider !== undefined || args.model !== undefined || args.effort !== undefined)) {
         const provider = args.provider ?? ctx.effectiveSettings.provider;
         const model = args.model ?? ctx.effectiveSettings.model;
         const entry = sources.getProviderCatalog().find((p) => p.id === provider)?.models.find((m) => m.id === model);

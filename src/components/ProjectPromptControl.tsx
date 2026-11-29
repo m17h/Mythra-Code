@@ -46,6 +46,7 @@ export function ProjectPromptControl({
   align = "start",
   returnFocusTo,
   onStateLabel,
+  viewOnlyReason,
 }: {
   projectName: string;
   /** Discovery, reads and writes for this project's files. Keep it stable per project (memoize it). */
@@ -65,6 +66,8 @@ export function ProjectPromptControl({
   returnFocusTo?: () => HTMLElement | null | undefined;
   /** Reports the current state word ("None", "1 file", "2 files") for the menu that opens it. */
   onStateLabel?: (label: string) => void;
+  /** Set when the files can be read but not changed here, saying why. */
+  viewOnlyReason?: string;
 }) {
   const [open, setOpen] = useState(false);
   const { ref: panelRef, present } = usePopoverFade(open);
@@ -242,6 +245,7 @@ export function ProjectPromptControl({
         rows={8}
         onSaved={acceptSaved}
         onStateChange={(value) => recordEditorState(key, value)}
+        viewOnly={Boolean(viewOnlyReason)}
       />
     </div>;
   });
@@ -274,6 +278,7 @@ export function ProjectPromptControl({
             </button>
           </div>
 
+          {viewOnlyReason && <p className="project-instructions-note">{viewOnlyReason}</p>}
           {discoveryError && <p className="project-instructions-error" role="alert">{discoveryError}</p>}
           {files === null && !discoveryError && <p className="project-instructions-note" role="status"><PixelWorkingMark /> Looking for instruction files…</p>}
           <div className="project-instructions-files">{rows}</div>

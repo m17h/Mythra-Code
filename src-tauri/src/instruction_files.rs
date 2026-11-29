@@ -1786,11 +1786,13 @@ pub(super) async fn instruction_files_save_global(
 
 #[tauri::command]
 pub(super) async fn instruction_files_save_project(
+    app: AppHandle,
     project_path: String,
     provider: String,
     path: String,
     content: String,
     expected_revision: String,
+    remote_stamp: Option<crate::remote::commit::Stamp>,
 ) -> Result<InstructionFileDescriptor, String> {
     if content.len() > MAX_FILE_BYTES {
         return Err(SaveFailure::TooLarge.message(Scope::Project));
@@ -1800,8 +1802,16 @@ pub(super) async fn instruction_files_save_project(
         let provider = parse_provider(&provider)?;
         let location = Location::project(&project_path)?;
         let mut pinned = state.pin(&path);
-        let saved = save_editable_sync(&location, provider, &path, &content, &expected_revision, &mut pinned)
-            .map_err(|error| error.message(Scope::Project))?;
+        let save = |pinned: &mut Option<(String, String)>| {
+            save_editable_sync(&location, provider, &path, &content, &expected_revision, pinned)
+        };
+        // A remote device's save is admitted again here, after any wait for
+        // SAVE_STATE, and its grant can't be revoked until the file is written.
+        let saved = match remote_stamp.as_ref() {
+            Some(stamp) => crate::remote::commit::while_admitted(&app, stamp, "projects.instructionFiles.save", || save(&mut pinned))?,
+            None => save(&mut pinned),
+        }
+        .map_err(|error| error.message(Scope::Project))?;
         state.set_pin(&path, pinned);
         Ok::<_, String>(saved)
     })
@@ -1832,10 +1842,12 @@ pub(super) async fn instruction_files_create_global(
 
 #[tauri::command]
 pub(super) async fn instruction_files_create_project(
+    app: AppHandle,
     project_path: String,
     provider: String,
     path: String,
     content: String,
+    remote_stamp: Option<crate::remote::commit::Stamp>,
 ) -> Result<InstructionFileDescriptor, String> {
     if content.len() > MAX_FILE_BYTES {
         return Err(SaveFailure::TooLarge.message(Scope::Project));
@@ -1847,8 +1859,12 @@ pub(super) async fn instruction_files_create_project(
         let location = Location::project(&project_path)?;
         let leaf = project_create_leaf(&location, provider, Path::new(&path))
             .ok_or_else(|| "Only AGENTS.md, CLAUDE.md or CLAUDE.local.md can be created at the project root. Reload the instruction files and try again.".to_owned())?;
-        create_editable_sync(&location, provider, leaf, &content)
-            .map_err(|error| error.message(Scope::Project))
+        let create = || create_editable_sync(&location, provider, leaf, &content);
+        match remote_stamp.as_ref() {
+            Some(stamp) => crate::remote::commit::while_admitted(&app, stamp, "projects.instructionFiles.create", create)?,
+            None => create(),
+        }
+        .map_err(|error| error.message(Scope::Project))
     })
     .await
     .map_err(|_| save_uncertain(Scope::Project))?

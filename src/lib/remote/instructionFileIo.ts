@@ -1,6 +1,6 @@
 import type { InstructionFileDescriptor, ProjectInstructionFileIO } from "../instructionFiles";
 import { hostProjectWrite, hostRead, hostRows } from "./remoteActions";
-import type { WireInstructionFamily, WireInstructionFilePath, WireParityReadResult, WireParityRow } from "./wire";
+import type { RemoteWorkResult, WireInstructionFamily, WireInstructionFilePath, WireParityReadResult, WireParityRow } from "./wire";
 
 /**
  * Project instruction files on another device, in the same shape the local
@@ -43,13 +43,26 @@ const samePath = (file: InstructionFileDescriptor, provider: WireInstructionFami
 export function remoteInstructionFileIo(device: string, workspaceId: string, name = "the other device"): RemoteInstructionFileIo {
   const list = async () => hostRows(await hostRead<WireParityReadResult>(device, "projects.instructionFiles.read", { workspaceId }))
     .flatMap((row) => { const file = descriptor(row); return file ? [file] : []; });
+  // The exact file, even when discovery now picks another one (an emptied
+  // AGENTS.override.md beside AGENTS.md).
   const reread = async (provider: WireInstructionFamily, path: string): Promise<InstructionFileDescriptor> => {
-    const found = (await list()).find((file) => samePath(file, provider, path));
+    const rows = hostRows(await hostRead<WireParityReadResult>(device, "projects.instructionFiles.readFile", { workspaceId, provider, path }));
+    const found = rows.map(descriptor).find((file): file is InstructionFileDescriptor => Boolean(file && samePath(file, provider, path)));
     return found ?? { provider, scope: "project", importedBy: null, path, name: path.split("/").pop() || path, content: null, status: "missing", error: null, revision: null };
   };
-  const write = async (op: string, args: { provider: WireInstructionFamily; path: string; content: string; expectedRevision?: string }) => {
+  /** The host's receipt for this exact write, or a "saved, reload" outcome:
+   * an acknowledged write is never turned into an error by a second read. */
+  const write = async (op: string, args: { provider: WireInstructionFamily; path: string; content: string; expectedRevision?: string }): Promise<InstructionFileDescriptor> => {
     const outcome = await hostProjectWrite(device, name, workspaceId, op, { ...args, path: args.path as WireInstructionFilePath });
-    if (outcome.ok) return;
+    if (outcome.ok) {
+      const receipt = outcome.result as Partial<RemoteWorkResult> | undefined;
+      if (receipt?.instructionPath !== args.path || typeof receipt.instructionRevision !== "string"
+        || (receipt.instructionStatus !== "ready" && receipt.instructionStatus !== "empty")) {
+        throw new Error(`PROJECT_INSTRUCTION_SAVED_RELOAD: ${args.path} was saved on ${name}, but its new revision wasn't confirmed.`);
+      }
+      return { provider: args.provider, scope: "project", importedBy: null, path: args.path, name: args.path,
+        content: args.content, status: receipt.instructionStatus, error: null, revision: receipt.instructionRevision };
+    }
     if (outcome.code === "stale_target") {
       throw new Error(`PROJECT_INSTRUCTION_CONFLICT: ${args.path} changed on ${name}. Reload it before saving again.`);
     }
@@ -65,12 +78,10 @@ export function remoteInstructionFileIo(device: string, workspaceId: string, nam
     async save(file, content) {
       // Only a file read with a revision can be replaced; a missing one is created instead.
       if (!file.revision) throw new Error(`PROJECT_INSTRUCTION_CONFLICT: ${file.path} needs to be reloaded from ${name} before saving.`);
-      await write("projects.instructionFiles.save", { provider: file.provider, path: file.path, content, expectedRevision: file.revision });
-      return reread(file.provider, file.path);
+      return write("projects.instructionFiles.save", { provider: file.provider, path: file.path, content, expectedRevision: file.revision });
     },
     async create(provider, path, content) {
-      await write("projects.instructionFiles.create", { provider, path, content });
-      return reread(provider, path);
+      return write("projects.instructionFiles.create", { provider, path, content });
     },
   };
 }

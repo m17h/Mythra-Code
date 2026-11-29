@@ -138,6 +138,8 @@ export interface RemoteWorkResult {
   threadId?: string; turnId?: string; queuedTurnId?: string; messageId?: string; attemptId?: string;
   workspaceId?: string;
   workflowRunId?: string; editHandle?: string; processHandle?: string;
+  /** projects.instructionFiles.save|create: the saved file (project-relative) and its new revision. */
+  instructionPath?: string; instructionRevision?: string; instructionStatus?: "ready" | "empty";
   terminalId?: string; output?: string;
   draftHandle?: string; startTarget?: string; settings?: WireExecutionSettings;
   error?: RemoteWireError;
@@ -238,7 +240,7 @@ export interface WorkflowStartArgs { opId: string; opSeq: number; workspaceId: s
 
 /** Extended non-Studio parity operations. All mutations are journaled. */
 export type ParityReadOperation = "queue.read" | "schedules.read" | "workflows.list" | "workflows.read"
-  | "projects.settings.read" | "projects.instructionFiles.read" | "models.list" | "models.refresh" | "models.search"
+  | "projects.settings.read" | "projects.instructionFiles.read" | "projects.instructionFiles.readFile" | "models.list" | "models.refresh" | "models.search"
   | "skills.list" | "skills.read" | "skills.analyze" | "usage.account.read" | "usage.account.refresh"
   | "threads.search" | "threads.archived" | "parent.read" | "thread.handoff.read" | "run.status" | "checks.read" | "checks.status"
   | "discovery.run.status" | "discovery.check.status";
