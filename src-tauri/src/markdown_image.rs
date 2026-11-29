@@ -92,6 +92,54 @@ fn is_local_resolved(path: &Path) -> bool {
     }
 }
 
+/// Whether following the links along `path` would reach a network share or
+/// device. `canonicalize` opens each link's target, so a link (or junction)
+/// in the project that points at `\\host\share` must be caught before it.
+/// Links are checked by reading them, never by opening their targets.
+#[cfg(windows)]
+fn links_reach_network(path: &Path, depth: u8) -> bool {
+    use std::path::Prefix;
+    // Windows itself gives up after 63 links.
+    if depth > 63 {
+        return true;
+    }
+    let mut ancestor = PathBuf::new();
+    for component in path.components() {
+        ancestor.push(component.as_os_str());
+        if !matches!(component, Component::Normal(_)) {
+            continue;
+        }
+        let Ok(metadata) = std::fs::symlink_metadata(&ancestor) else {
+            // Missing: opening it fails later without leaving this computer.
+            return false;
+        };
+        if !metadata.file_type().is_symlink() {
+            continue;
+        }
+        let Ok(target) = std::fs::read_link(&ancestor) else {
+            return true;
+        };
+        let local = match target.components().next() {
+            Some(Component::Prefix(prefix)) => match prefix.kind() {
+                Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => !drive_is_remote(letter),
+                _ => false,
+            },
+            _ => !is_network_path(&target),
+        };
+        if !local {
+            return true;
+        }
+        let target = match ancestor.parent() {
+            Some(parent) if target.is_relative() => parent.join(&target),
+            _ => target,
+        };
+        if links_reach_network(&target, depth + 1) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Stays relative when joined to a folder: no drive, root or device prefix
 /// that would replace the folder (`C:x.png`, `\\host\x.png`).
 fn is_plain_relative(path: &Path) -> bool {
@@ -139,6 +187,16 @@ fn resolve_image_path(
 
 /// Follows links to the file that would be read, and checks where it is.
 async fn resolve_image_file(requested: &Path, confine: Option<&Path>) -> Result<PathBuf, String> {
+    #[cfg(windows)]
+    {
+        let path = requested.to_path_buf();
+        let network = tokio::task::spawn_blocking(move || links_reach_network(&path, 0))
+            .await
+            .unwrap_or(true);
+        if network {
+            return Err(NETWORK_PATH.into());
+        }
+    }
     let resolved = tokio::fs::canonicalize(requested)
         .await
         .map_err(|error| format!("Could not open the image: {error}"))?;
