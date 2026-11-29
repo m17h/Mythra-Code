@@ -1,26 +1,13 @@
-import { defaultChildAgentModel, defaultChildAgentModelIssue, defaultChildAgentModelNotice, modelOptionsFor, REASONING_OPTIONS, type ChildAgentModelCatalogs } from "./subAgentModelOptions";
+import { modelOptionsFor, REASONING_OPTIONS, type ChildAgentModelCatalogs } from "./subAgentModelOptions";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRightLeft, Check, ChevronDown, ChevronRight, Info, LoaderCircle, Lock, MessageCircleQuestion, Minus, Plus, Settings2, Square, SquareArrowOutUpRight, Trash2, UsersRound, X } from "lucide-react";
+import { AlertTriangle, Check, Info, LoaderCircle, Lock, MessageCircleQuestion, Minus, Plus, Settings2, Square, SquareArrowOutUpRight, UsersRound, X } from "lucide-react";
 import { ProviderLogo } from "./BrandLogos";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
 import type { ReasoningEffort } from "./ModelPowerControl";
 import {
-  CHILD_AGENT_PROVIDERS,
-  MAX_CHILD_AGENT_TARGETS,
-  SUGGESTED_CHILD_AGENT_TARGETS,
   MAX_SUBAGENT_CONCURRENCY,
-  childAgentAutoCompactIssue,
-  childAgentCrewSize,
-  childAgentModel,
-  childAgentTargetIssue,
-  crewSafeConcurrency,
-  MAX_CHILD_AGENT_PRESETS,
-  describeChildAgentReasoning,
+  automaticChildAgentSettings,
   providerDisplayName,
-  providerSignInIssue,
-  readyChildAgentTargets,
-  sanitizeProjectSubagentSettings,
-  uniqueChildAgentId,
   type ChildAgentPolicy,
   type ChildAgentReadiness,
 } from "../lib/childAgents";
@@ -33,36 +20,27 @@ import {
   type SubAgentPendingSummary,
   type SubAgentWorker,
 } from "../lib/subAgentActivity";
-import { favoriteModels, type ModelFavorites } from "../lib/modelFavorites";
 import { autoCompactTokensError, nativeSubagentVersionAtLeast } from "../lib/threadSubagentSettings";
 import { claudeCompactionModelKey, claudeNativeCompactionConflict, isClaudeDefaultModel } from "../lib/claude";
 import { frontierCompactionPricingEntries, type FrontierCompactionPricingEntry } from "../lib/frontierPricing";
 import { compactionPriceBoundary, compactionPricingEntry, describeCompactionPriceBoundary, modelCompactionWindows } from "../lib/modelCompactionPricing";
 import { subscribeUsage } from "../lib/usageLedger";
-import { useRosterFlip } from "../hooks/useRosterFlip";
-import type { ChildAgentPreset, ChildAgentTarget, NativeSubagentOptions, ProjectSubagentSettings, Provider } from "../types";
-import { Switch } from "./Switch";
-import { ThreadCompactionControl } from "./ThreadCompactionControl";
-import { useMenuKeyboard } from "../hooks/useMenuKeyboard";
+import type { NativeSubagentOptions, ProjectSubagentSettings, Provider } from "../types";
 import "./SubAgentCommandCenter.css";
 
 /**
  * The composer's sub-agent command center.
  *
- * A single toolbar control that opens a mini window over the composer: crew
- * size, the provider/model destinations a root agent may delegate to, the
- * reasoning authority each destination gets, and the live state of every child
- * currently working for this thread.
+ * A single toolbar control that opens a mini window over the composer: the
+ * sub-agent switch, the Mythra Code or provider-native system, and the
+ * sub-agents working for this thread's current turn (plus any whose result
+ * still waits on review). There is no crew to configure: the user names the
+ * sub-agents they want in their message, or the agent decides, and Mythra
+ * Code offers every signed-in provider.
  *
  * Three modes, and the differences are security boundaries rather than
- * conveniences — see {@link SubAgentPolicyMode}. What the panel shows is
- * always what the next turn would actually do: a thread that captured a roster
- * shows that roster, and the on/off state shown is the live one, because the
- * runtime re-reads it on every turn.
- *
- * The full Settings → Sub-agents screen remains the durable place to manage
- * destination names, descriptions, and per-project policies; this panel is the
- * daily-use surface and links there.
+ * conveniences — see {@link SubAgentPolicyMode}. The on/off state shown is the
+ * live one, because the runtime re-reads it on every turn.
  */
 
 /**
@@ -72,10 +50,9 @@ import "./SubAgentCommandCenter.css";
  *   has never run with cross-provider sub-agents available, edits the policy
  *   the next turn will capture, writing through to the global defaults or to
  *   the active project override.
- * - `captured` — this thread already owns a roster. It may edit that roster
- *   while the parent and all children are idle; the edit is staged atomically
- *   for the next message. While any work is active, the roster is read-only so
- *   a running plan cannot acquire different destinations mid-flight.
+ * - `captured` — this thread already owns a frozen policy. Its switch and
+ *   system can change while the parent and all children are idle and apply
+ *   from the next message; while any work is active they are read-only.
  * - `child` — this conversation is itself a sub-agent. It can never delegate,
  *   so nothing here is editable and nothing is offered.
  */
@@ -102,29 +79,21 @@ export interface SubAgentCommandCenterProps {
   scopeLabel: string;
   /** The active project already carries its own sub-agent override. */
   projectOverride: boolean;
-  /** User-created complete crew policies, managed in Settings. */
-  presets?: ChildAgentPreset[];
-  onSavePreset?: (name: string, policy: ProjectSubagentSettings) => void;
   onChange: (next: ProjectSubagentSettings) => void;
   onOpenSettings: () => void;
   onOpenAccounts?: () => void;
   onUnavailable?: (message: string) => void;
   /** Live provider catalogs used by the app's own model pickers. */
   modelCatalogs?: ChildAgentModelCatalogs;
-  /** Starred models, shared with the composer and Settings pickers. */
-  modelFavorites?: ModelFavorites;
-  onToggleModelFavorite?: (provider: Provider, model: string) => void;
   /** Open a child's own conversation, live or finished, in the main view. */
   onOpenWorker?: (worker: SubAgentWorker) => Promise<void>;
   /** Stop one live child without stopping its root conversation. */
   onStopWorker?: (worker: SubAgentWorker) => Promise<void>;
   /** Sign off a finished Mythra Code child on the user's behalf. */
   onAcceptWorker?: (worker: SubAgentWorker) => Promise<void>;
-  /** Stop one live child and ask the root to restart its task on a frozen destination. */
-  onReplaceWorker?: (worker: SubAgentWorker, targetId: string) => Promise<void>;
   /**
-   * Which system delegates for this thread. `mythra` is the cross-provider crew
-   * configured above; `native` hands delegation to the thread's own provider
+   * Which system delegates for this thread. `mythra` is Mythra Code's
+   * cross-provider sub-agents; `native` hands delegation to the thread's own provider
    * runtime. Independent of the on/off switch. Defaults to `mythra`.
    */
   engine?: SubAgentEngine;
@@ -164,8 +133,6 @@ export interface SubAgentCommandCenterProps {
    * of either sub-agent system. Omitted means the provider default.
    */
   autoCompactTokens?: number;
-  /** Omitted while the host has not wired the conversation window; the control then stays hidden. */
-  onAutoCompactTokensChange?: (tokens?: number) => void;
   /** Identity of the conversation this panel edits; a change closes the panel. */
   contextKey?: string;
 }
@@ -174,55 +141,8 @@ export type SubAgentEngine = "mythra" | "native";
 
 export type { ChildAgentModelOption as SubAgentModelOption } from "./subAgentModelOptions";
 
-/** Stable identity so a locked thread's empty roster never re-triggers memos. */
-const NO_TARGETS: ChildAgentTarget[] = [];
 const PANEL_EXIT_MS = 180;
 
-/** "Add ▾": one menu of providers instead of a row of chips (D7). */
-function AddSubAgentMenu({ providers, issueFor, onAdd }: {
-  providers: readonly Provider[];
-  /** Why a provider can't be added now (sign-in, missing model), or "". */
-  issueFor: (provider: Provider) => { blocking: string; note: string };
-  onAdd: (provider: Provider) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const keys = useMenuKeyboard({ open, setOpen, menuRef, triggerRef, initial: "first" });
-  // The list opens in flow inside a scrolling popover: bring it into view.
-  useEffect(() => { if (open) menuRef.current?.scrollIntoView({ block: "nearest" }); }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener("pointerdown", onPointer, true);
-    return () => document.removeEventListener("pointerdown", onPointer, true);
-  }, [open]);
-  // data-app-select-open: the command center leaves this Escape to the menu.
-  return <div className={`sa-add-menu${open ? " open" : ""}`} ref={rootRef} data-app-select-open={open ? "true" : undefined}>
-    <button ref={triggerRef} type="button" className="sa-add-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
-      onClick={() => setOpen((value) => !value)} onPointerDown={keys.onTriggerPointerDown} onKeyDown={keys.onTriggerKeyDown}>
-      <Plus size={12} aria-hidden="true" /><span>Add</span><ChevronDown size={12} aria-hidden="true" />
-    </button>
-    {open && <div ref={menuRef} id={menuId} className="sa-add-popup" role="menu" aria-label="Add a sub-agent" onKeyDown={(event) => {
-      // Escape closes this menu only: not the command center, not the run.
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }
-      keys.onMenuKeyDown(event);
-    }}>
-      {providers.map((provider) => {
-        const { blocking, note } = issueFor(provider);
-        const detail = blocking || note;
-        return <button key={provider} type="button" role="menuitem" tabIndex={-1} className={blocking ? "unavailable" : undefined}
-          aria-disabled={blocking ? true : undefined} title={detail || undefined}
-          onClick={() => keys.select(() => onAdd(provider))}>
-          <ProviderLogo provider={provider} size={13} />
-          <span><strong>{providerDisplayName(provider)}</strong>{detail && <small>{detail}</small>}</span>
-        </button>;
-      })}
-    </div>}
-  </div>;
-}
 const DEFAULT_NATIVE_MAX_CONCURRENT = 6;
 /** Layout px between the trigger and the panel; matches `calc(100% + 8px)`. */
 const PANEL_GAP = 8;
@@ -401,11 +321,6 @@ function compactionIssue(saved: number | undefined, unsupportedBy?: string): str
   return unsupportedBy ? `${unsupportedBy} has no compaction setting. Choose Provider default to clear the saved window.` : null;
 }
 
-/** Providers whose runtime exposes no configurable compaction window. */
-function compactionUnsupportedBy(provider: Provider | undefined): string | undefined {
-  return provider === "cursor" ? "Cursor" : undefined;
-}
-
 function compactionLabel(saved: number | undefined): string {
   if (saved === undefined) return "provider default";
   return autoCompactTokensError(saved) ? "an invalid saved value" : describeTokenWindow(saved);
@@ -483,44 +398,12 @@ function workerDetailsKey(worker: SubAgentWorker): string {
   return `${worker.id}\u0000${worker.createdAt}\u0000${worker.activationId ?? ""}\u0000${worker.manualAttemptId ?? ""}\u0000${worker.resultRevision ?? ""}`;
 }
 
-const REASONING_MODE_OPTIONS: AppSelectOption[] = [
-  { value: "inherit", label: "Inherit parent", detail: "Use the main agent's level" },
-  { value: "fixed", label: "You set the level", detail: "Always use one chosen level" },
-  { value: "agent", label: "Main agent decides", detail: "Let the root choose within a ceiling" },
-];
-
-function targetKey(target: ChildAgentTarget): string {
-  return target.id;
-}
-
-/** A destination named after its provider, deduped against the roster. */
-function newTargetFor(provider: Provider, existing: ChildAgentTarget[], model: string): ChildAgentTarget {
-  const id = uniqueChildAgentId(provider, existing);
-  return {
-    id,
-    provider,
-    model,
-    label: providerDisplayName(provider),
-    description: SUGGESTED_CHILD_AGENT_TARGETS.find((entry) => entry.provider === provider)?.description ?? "",
-    enabled: true,
-    reasoningMode: "inherit",
-    reasoningEffort: "medium",
-    reasoningMaxEffort: "high",
-  };
-}
-
 // Memoized: its props are stable, so app-shell renders skip this panel.
 export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: SubAgentCommandCenterProps) {
   const { onUnavailable } = props;
   const [open, setOpen] = useState(false);
   const [panelPresent, setPanelPresent] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [selectedPresetId, setSelectedPresetId] = useState("");
-  const [replaceWorkerId, setReplaceWorkerId] = useState<string | null>(null);
-  const [workerAction, setWorkerAction] = useState<{ workerId: string; kind: "stop" | "replace" | "open" | "accept" } | null>(null);
-  const [presetName, setPresetName] = useState("");
-  const [presetsOpen, setPresetsOpen] = useState(false);
-  const presetsId = useId();
+  const [workerAction, setWorkerAction] = useState<{ workerId: string; kind: "stop" | "open" | "accept" } | null>(null);
   const [workerActionError, setWorkerActionError] = useState<string | null>(null);
   const [compactInfoOpen, setCompactInfoOpen] = useState(false);
   const [workerDetailsOpen, setWorkerDetailsOpen] = useState<string | null>(null);
@@ -546,10 +429,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
 
   const { policy, capturedPolicy, mode, readiness, workers, onChange } = props;
   const counts = useMemo(() => summarizeSubAgentWorkers(workers), [workers]);
-  useEffect(() => {
-    if (replaceWorkerId && !workers.some((worker) => isSubAgentWorkerActive(worker.status)
-      && worker.review !== "accepted" && workerDetailsKey(worker) === replaceWorkerId)) setReplaceWorkerId(null);
-  }, [replaceWorkerId, workers]);
   useLayoutEffect(() => {
     const acceptedId = acceptedFocusRef.current;
     if (!acceptedId) return;
@@ -665,13 +544,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     }
     setNativeOptions({ model });
   };
-  // App resolves a captured thread's policy to its current or staged roster,
-  // so every edit operates on the exact draft the next message will promote.
-  const targets = useMemo(() => {
-    if (isChild) return NO_TARGETS;
-    if (captured && crewActive) return capturedPolicy?.targets ?? NO_TARGETS;
-    return policy.childAgents.targets;
-  }, [captured, capturedPolicy?.targets, crewActive, isChild, policy.childAgents.targets]);
   const maxConcurrent = captured && crewActive
     ? (capturedPolicy?.maxConcurrent ?? policy.maxConcurrent)
     : policy.maxConcurrent;
@@ -679,35 +551,17 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
   // It re-locks with the
   // rest of the controls while work is active.
   const delegationOn = !isChild && policy.enabled;
-  const hasRoster = !isChild && targets.length > 0;
-  const readyCount = useMemo(
-    () => readyChildAgentTargets({ enabled: true, targets }, readiness).length,
-    [readiness, targets],
+  // The crew is built from every signed-in provider; the parent picks the
+  // provider and model of each spawn from what the user asked for.
+  const availableProviders = useMemo(
+    () => isChild ? [] : [...new Set(automaticChildAgentSettings(readiness, 1).targets.map((target) => target.provider))],
+    [isChild, readiness],
   );
-  const enabledCount = targets.filter((target) => target.enabled).length;
-  // Each destination is one worker slot and the limit is a separate total
-  // budget. A crew of five slots with a limit of two is a legitimate
-  // configuration: at most two of the five run at a time, one task per slot.
-  const crewSize = childAgentCrewSize({ enabled: hasRoster, targets });
-  const crewCeiling = Math.max(1, enabledCount);
   const dimmed = !delegationOn;
-  const rosterReady = delegationOn && hasRoster && readyCount > 0;
-
-  // Everything that can move a tile: which one is open, who is in the roster,
-  // and the fields a destination's own settings add or remove from its editor.
-  const crewLayoutSignature = useMemo(() => [
-    expandedId ?? "",
-    native ? "native" : "mythra",
-    editable ? "edit" : "read",
-    targets.map((target) => `${target.id}:${target.provider}:${target.reasoningMode}`).join(","),
-  ].join("|"), [editable, expandedId, native, targets]);
-  const crewFlip = useRosterFlip(crewLayoutSignature);
-  // The panel is bottom-anchored, so the roster growing under it would jerk
-  // its top edge upward; the transition owns that height too.
+  const rosterReady = delegationOn && availableProviders.length > 0;
   const setPanelNode = useCallback((node: HTMLDivElement | null) => {
     panelRef.current = node;
-    crewFlip.surfaceRef(node);
-  }, [crewFlip]);
+  }, []);
 
   // The composer is not always at the bottom of the window (an empty thread
   // centres it), so the panel's height comes from the room actually left
@@ -790,13 +644,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     closeTimerRef.current = null;
   }, []);
 
-  // Expansion is pure state with no exit timer: the roster's own FLIP pass
-  // owns the movement, so the DOM is always in its settled layout and a second
-  // click never has to wait for a previous one to "finish".
-  const toggleExpandedTarget = useCallback((targetId: string) => {
-    setExpandedId((current) => (current === targetId ? null : targetId));
-  }, []);
-
   const show = useCallback(() => {
     clearCloseTimer();
     setPanelPresent(true);
@@ -810,8 +657,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
 
   const close = useCallback(() => {
     setOpen(false);
-    setExpandedId(null);
-    setReplaceWorkerId(null);
     setWorkerActionError(null);
     setCompactInfoOpen(false);
     setWorkerDetailsOpen(null);
@@ -829,11 +674,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
   }, [close]);
 
   useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
-
-  useEffect(() => {
-    if (!selectedPresetId || props.presets?.some((preset) => preset.id === selectedPresetId)) return;
-    setSelectedPresetId("");
-  }, [props.presets, selectedPresetId]);
 
   // A popover opened for one conversation must not remain open after the user
   // switches to another and accidentally stage an edit against the new crew.
@@ -891,7 +731,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     setWorkerAction({ workerId: worker.id, kind: "stop" });
     try {
       await props.onStopWorker(worker);
-      if (current()) setReplaceWorkerId(null);
     } catch (reason) {
       if (current()) setWorkerActionError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -924,31 +763,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
       if (current()) setWorkerAction(null);
     }
   }, [props, workerAction]);
-
-  const replaceWorker = useCallback(async (worker: SubAgentWorker, targetId: string) => {
-    if (!props.onReplaceWorker || workerAction) return;
-    if (!isSubAgentWorkerActive(worker.status) || worker.review === "accepted"
-      || replaceWorkerId !== workerDetailsKey(worker)
-      || !props.workers.some((current) => current.id === worker.id && isSubAgentWorkerActive(current.status)
-        && current.review !== "accepted" && workerDetailsKey(current) === workerDetailsKey(worker))) {
-      setReplaceWorkerId(null);
-      setWorkerActionError("This sub-agent finished or changed its assignment. Open its current activity before replacing it.");
-      return;
-    }
-    const contextKey = props.contextKey;
-    const epoch = ++workerActionEpochRef.current;
-    const current = () => actionContextRef.current === contextKey && workerActionEpochRef.current === epoch;
-    setWorkerActionError(null);
-    setWorkerAction({ workerId: worker.id, kind: "replace" });
-    try {
-      await props.onReplaceWorker(worker, targetId);
-      if (current()) setReplaceWorkerId(null);
-    } catch (reason) {
-      if (current()) setWorkerActionError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      if (current()) setWorkerAction(null);
-    }
-  }, [props, replaceWorkerId, workerAction]);
 
   useEffect(() => {
     if (!open) return;
@@ -999,70 +813,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     panel.addEventListener("keydown", onKeyDown);
     return () => panel.removeEventListener("keydown", onKeyDown);
   }, [open]);
-
-  const setTargets = useCallback((next: ChildAgentTarget[]) => {
-    const childAgents = { ...policy.childAgents, enabled: next.length > 0, targets: next };
-    onChange({
-      ...policy,
-      maxConcurrent: crewSafeConcurrency(policy.maxConcurrent, childAgents),
-      childAgents,
-    });
-  }, [onChange, policy]);
-
-  const updateTarget = useCallback((id: string, patch: Partial<ChildAgentTarget>) => {
-    setTargets(policy.childAgents.targets.map((target) => (target.id === id ? { ...target, ...patch } : target)));
-  }, [policy.childAgents.targets, setTargets]);
-
-  /** A worker's own window; Provider default removes the key rather than storing it empty. */
-  const setTargetCompaction = useCallback((id: string, value: string) => {
-    setTargets(policy.childAgents.targets.map((target) => {
-      if (target.id !== id) return target;
-      const { autoCompactTokens: _previous, ...rest } = target;
-      return value ? { ...rest, autoCompactTokens: Number(value) } : rest;
-    }));
-  }, [policy.childAgents.targets, setTargets]);
-
-  const addTarget = useCallback((provider: Provider) => {
-    const signInIssue = providerSignInIssue(provider, readiness);
-    if (signInIssue) { onUnavailable?.(signInIssue); return; }
-    const modelIssue = defaultChildAgentModelIssue(provider, props.modelCatalogs);
-    if (modelIssue) { onUnavailable?.(modelIssue); return; }
-    const model = defaultChildAgentModel(provider, props.modelCatalogs);
-    if (model === undefined) return;
-    const existing = policy.childAgents.targets;
-    if (existing.length >= MAX_CHILD_AGENT_TARGETS) return;
-    const modelNotice = defaultChildAgentModelNotice(provider, props.modelCatalogs);
-    if (modelNotice) onUnavailable?.(modelNotice);
-    const target = newTargetFor(provider, existing, model);
-    const nextTargets = [...existing, target];
-    const currentEnabledCrew = Math.max(1, existing.filter((entry) => entry.enabled).length);
-    const nextChildAgents = { enabled: true, targets: nextTargets };
-    // Grow only when the limit was following the crew size. If the user had
-    // deliberately chosen a smaller budget, adding another available
-    // destination must preserve that choice.
-    const requestedMax = policy.maxConcurrent === currentEnabledCrew
-      ? currentEnabledCrew + 1
-      : policy.maxConcurrent;
-    onChange({
-      ...policy,
-      // Adding a worker is a clear statement of intent; turning the switches on
-      // for the user avoids a destination that silently does nothing. The
-      // parallel limit is left alone: adding a destination adds a worker slot, and
-      // only a limit already tracking crew size grows with it.
-      enabled: true,
-      maxConcurrent: crewSafeConcurrency(requestedMax, nextChildAgents),
-      childAgents: nextChildAgents,
-    });
-    setExpandedId(target.id);
-  }, [onChange, policy, readiness, onUnavailable, props.modelCatalogs]);
-
-  const applyPreset = useCallback(() => {
-    const preset = props.presets?.find((entry) => entry.id === selectedPresetId);
-    const next = sanitizeProjectSubagentSettings(preset?.policy);
-    if (!next) return;
-    setExpandedId(null);
-    onChange(next);
-  }, [onChange, props.presets, selectedPresetId]);
 
   // OFF is the next-turn admission policy, not proof that an existing or
   // unexpectedly reported worker stopped. Keep both facts visible without
@@ -1122,9 +872,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
               ? "Sub-agent mode and limits are locked while this thread or a sub-agent is working."
             : native && delegationOn && nativeUnavailable
               ? `Native sub-agents can’t start. ${/[.!?]$/.test(nativeUnavailable) ? nativeUnavailable : `${nativeUnavailable}.`} Open to change the mode or what it needs.`
-            : captured
-              ? `${delegationOn ? "Sub-agents are on" : "Sub-agents are off"} for this thread. Open to edit them for its next message.`
-            : `${delegationOn ? "Sub-agents are on" : "Sub-agents are off"} for this thread. Open to manage them.`}
+            : `${delegationOn ? "Sub-agents are on" : "Sub-agents are off"} for this thread. Open to see this turn's sub-agents.`}
         onClick={() => (open ? dismiss() : show())}
       >
         {/* No viewBox on purpose: the rect is measured in real pixels, so the
@@ -1178,11 +926,9 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
               <small>
                 {isChild
                   ? "Sub-agent conversation"
-                  : captured && crewActive
-                    ? "Sub-agents locked while work is active"
-                    : captured
-                      ? "Editing this thread"
-                    : `Editing ${props.scopeLabel}`}
+                  : crewActive
+                    ? "Working on this turn"
+                    : `This turn in ${props.scopeLabel}`}
               </small>
             </span>
             <button type="button" className="sa-close" onClick={dismiss} aria-label="Close sub-agent command center" data-autofocus>
@@ -1194,8 +940,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
             <p className="sa-locked-note" id={lockNoteId}>
               <Lock size={12} aria-hidden="true" />
               <span>
-                Finish or stop the parent and every sub-agent before changing this setup.
-                {native ? "" : " The current run keeps the sub-agents it started with."}
+                Finish or stop the parent and every sub-agent before switching sub-agents off or changing the system.
               </span>
             </p>
           )}
@@ -1203,14 +948,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
           {mode === "open" && runLocked && (
             <p className="sa-locked-note" id={lockNoteId}>
               <Lock size={12} aria-hidden="true" />
-              <span>Mode, on/off and limits unlock once the parent and every sub-agent are idle.</span>
-            </p>
-          )}
-
-          {captured && !crewActive && (
-            <p className="sa-locked-note">
-              <ArrowRightLeft size={12} aria-hidden="true" />
-              <span>Sub-agent and limit changes stay in this thread and take effect together on its next message.</span>
+              <span>The system and on/off switch unlock once the parent and every sub-agent are idle.</span>
             </p>
           )}
 
@@ -1243,7 +981,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   <span className="sa-engine-mark" aria-hidden="true"><UsersRound size={13} /></span>
                   <span className="sa-engine-copy">
                     <strong>Mythra Code</strong>
-                    <small>Your crew, any provider</small>
+                    <small>Any signed-in provider</small>
                   </span>
                 </label>
                 <label
@@ -1303,23 +1041,13 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   aria-describedby={runLocked ? lockNoteId : undefined}
                   disabled={runLocked}
                   className={`toggle-switch ${policy.enabled ? "on" : ""}`}
-                  onClick={() => onChange({ ...policy, enabled: !policy.enabled, childAgents: { ...policy.childAgents, enabled: targets.length > 0 } })}
+                  onClick={() => onChange({ ...policy, enabled: !policy.enabled })}
                 >
                   <span />
                 </button>
               )}
             </div>
 
-            {!isChild && props.onAutoCompactTokensChange && (
-              <ThreadCompactionControl
-                value={props.autoCompactTokens}
-                provider={props.provider}
-                model={parentModel}
-                resolvedModel={props.provider && props.modelCatalogs?.[props.provider]?.find((entry) => entry.id === parentModel)?.resolvedModel}
-                locked={runLocked}
-                onChange={props.onAutoCompactTokensChange}
-              />
-            )}
 
             {native ? (
               <div className={`sa-native ${dimmed ? "muted" : ""}`}>
@@ -1331,10 +1059,10 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   )}
                   <span>
                     {nativeName && nativeOptionsShown
-                      ? `${nativeName} decides when to start agents and which roles they take; the options below set this thread's defaults. They stay on ${nativeName}; your Mythra Code crew is kept for when you switch back.`
+                      ? `${nativeName} decides when to start agents and which roles they take; the options below set this thread's defaults. They stay on ${nativeName}. Switch back to Mythra Code at any time.`
                       : nativeName
-                        ? `${nativeName} decides when to start agents and which of its models they use. They stay on ${nativeName}; your Mythra Code crew is kept for when you switch back.`
-                        : "The thread's provider decides when to start agents and which models they use. Your Mythra Code crew is kept for when you switch back."}
+                        ? `${nativeName} decides when to start agents and which of its models they use. They stay on ${nativeName}. Switch back to Mythra Code at any time.`
+                        : "The thread's provider decides when to start agents and which models they use. Switch back to Mythra Code at any time."}
                   </span>
                 </p>
 
@@ -1543,330 +1271,14 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   </p>
                 )}
               </div>
-            ) : (
-            <>
-            <div className={`sa-row ${dimmed ? "muted" : ""}`}>
-              <span className="sa-row-copy">
-                <strong>Max running at once</strong>
-                {/* The allowed range is the stepper's title and aria-valuemin/max,
-                    not a second visible number under the label. */}
-                {(!editable || runLocked) && <small>{isChild ? "A sub-agent works alone." : "Locked until the parent and every sub-agent are idle."}</small>}
-              </span>
-              {!editable || runLocked ? (
-                <span className="sa-readout">{maxConcurrent}</span>
-              ) : (
-                <div className="number-stepper" role="group" aria-label="Maximum concurrent sub-agents"
-                  title={crewSize > 0 ? `1 to ${crewCeiling}: at most one per enabled sub-agent (${enabledCount} enabled)` : `1 to ${MAX_SUBAGENT_CONCURRENCY}`}>
-                  <button
-                    type="button"
-                    aria-label="Fewer concurrent sub-agents"
-                    title="Fewer concurrent sub-agents"
-                    disabled={!policy.enabled || policy.maxConcurrent <= 1}
-                    onClick={() => onChange({ ...policy, maxConcurrent: Math.max(1, policy.maxConcurrent - 1) })}
-                  ><Minus size={12} /></button>
-                  <strong key={policy.maxConcurrent} className="sa-flash" role="spinbutton" tabIndex={policy.enabled ? 0 : -1}
-                    aria-label="Max running at once" aria-valuenow={policy.maxConcurrent} aria-valuemin={1} aria-valuemax={crewCeiling}
-                    aria-disabled={!policy.enabled || undefined}
-                    onKeyDown={(event) => {
-                      if (!policy.enabled) return;
-                      const next = event.key === "ArrowUp" || event.key === "ArrowRight" ? policy.maxConcurrent + 1
-                        : event.key === "ArrowDown" || event.key === "ArrowLeft" ? policy.maxConcurrent - 1
-                        : event.key === "Home" ? 1 : event.key === "End" ? crewCeiling : null;
-                      if (next === null) return;
-                      event.preventDefault();
-                      onChange({ ...policy, maxConcurrent: Math.min(crewCeiling, Math.max(1, next)) });
-                    }}>{policy.maxConcurrent}</strong>
-                  <button
-                    type="button"
-                    aria-label="More concurrent sub-agents"
-                    disabled={!policy.enabled || policy.maxConcurrent >= crewCeiling}
-                    onClick={() => onChange({ ...policy, maxConcurrent: Math.min(crewCeiling, policy.maxConcurrent + 1) })}
-                  ><Plus size={12} /></button>
-                </div>
-              )}
-            </div>
-
-            {editable && (
-              // Presets are a disclosure (G5): the quick popover stays about
-              // this thread, and saving or applying a crew is one click away.
-              <div className={`sa-presets ${presetsOpen ? "open" : ""}`}>
-                <button type="button" className="sa-presets-toggle" aria-expanded={presetsOpen} aria-controls={presetsId} onClick={() => setPresetsOpen((value) => !value)}>
-                  <ChevronRight size={12} aria-hidden="true" />
-                  <span>Presets</span>
-                  <small>{props.presets?.length ? `${props.presets.length} saved` : "None saved yet"}</small>
-                </button>
-                <div id={presetsId} className="sa-presets-body" hidden={!presetsOpen}>
-                  {props.presets?.length ? (
-                    <div className="sa-preset-row">
-                      <span>
-                        <strong>Apply a preset</strong>
-                        <small>Replaces the sub-agents above</small>
-                      </span>
-                      <div className="sa-preset-actions">
-                        <AppSelectMenu
-                          ariaLabel="Sub-agent preset"
-                          value={selectedPresetId}
-                          placeholder="Choose preset"
-                          options={props.presets.map((preset) => ({
-                            value: preset.id,
-                            label: preset.name,
-                            detail: `${preset.policy.childAgents.targets.length} configured · ${preset.policy.maxConcurrent} at a time`,
-                            icon: <UsersRound size={11} />,
-                          }))}
-                          onChange={setSelectedPresetId}
-                        />
-                        <button type="button" className="sa-apply-preset" disabled={!selectedPresetId} onClick={applyPreset}>Apply</button>
-                      </div>
-                    </div>
-                  ) : null}
-                  {props.onSavePreset && (
-                    <div className="sa-preset-row sa-preset-save">
-                      <input aria-label="New sub-agent preset name" placeholder="Save this setup as a preset…" maxLength={60} value={presetName} onChange={(event) => setPresetName(event.target.value)} />
-                      <button type="button" className="sa-manage-presets" disabled={!presetName.trim() || (props.presets?.length ?? 0) >= MAX_CHILD_AGENT_PRESETS} onClick={() => {
-                        props.onSavePreset?.(presetName.trim(), policy);
-                        setPresetName("");
-                      }}>Save</button>
-                    </div>
-                  )}
-                  <button type="button" className="sa-presets-manage" onClick={() => { close(); props.onOpenSettings(); }}>Manage presets in Settings</button>
-                </div>
-              </div>
-            )}
-            <div className={`sa-crew ${dimmed ? "muted" : ""}`}>
-              {/* Crew editing under its own heading, with one "Add ▾" menu. */}
-              <div className="sa-crew-toolbar">
-                <h3 className="sa-section-heading">Your sub-agents</h3>
-                {targets.length > 0 && <span>{targets.length} configured · {enabledCount === 0 ? "None switched on" : `${readyCount} ready`}</span>}
-                {editable && targets.length > 0 && <button
-                  type="button"
-                  className="sa-clear-all"
-                  onClick={() => {
-                    setExpandedId(null);
-                    setTargets([]);
-                  }}
-                ><Trash2 size={11} /> Clear all</button>}
-                {editable && targets.length < MAX_CHILD_AGENT_TARGETS && <AddSubAgentMenu providers={CHILD_AGENT_PROVIDERS}
-                  issueFor={(provider) => ({
-                    blocking: providerSignInIssue(provider, readiness) || defaultChildAgentModelIssue(provider, props.modelCatalogs) || "",
-                    note: defaultChildAgentModelNotice(provider, props.modelCatalogs) || "",
-                  })}
-                  onAdd={addTarget} />}
-              </div>
-              <div className="sa-crew-grid" ref={crewFlip.gridRef} role="list" aria-label="Configured sub-agents">
-                {targets.map((target) => {
-                  const issue = childAgentTargetIssue(target, readiness);
-                  const signInIssue = providerSignInIssue(target.provider, readiness);
-                  const expanded = expandedId === target.id && !signInIssue;
-                  const busy = workers.some((worker) => worker.targetId === target.id && isSubAgentWorkerActive(worker.status));
-                  const selectedModel = childAgentModel(target);
-                  const modelOptions = modelOptionsFor(target.provider, props.modelCatalogs, selectedModel);
-                  return (
-                    <div
-                      role="listitem"
-                      key={targetKey(target)}
-                      data-flip-key={targetKey(target)}
-                      className={`sa-tile ${target.provider} ${target.enabled ? "" : "off"} ${signInIssue ? "unavailable" : issue && target.enabled ? "issue" : ""} ${busy ? "busy" : ""} ${expanded ? "expanded" : ""}`}
-                    >
-                      <div className="sa-tile-head">
-                        <button
-                          type="button"
-                          className="sa-tile-face"
-                          aria-expanded={editable ? expanded : undefined}
-                          aria-label={editable ? `Configure ${target.label || target.id}` : undefined}
-                          disabled={!editable}
-                          aria-disabled={Boolean(signInIssue) || undefined}
-                          onClick={() => {
-                            if (signInIssue) { onUnavailable?.(signInIssue); return; }
-                            toggleExpandedTarget(target.id);
-                          }}
-                        >
-                          <span className="sa-avatar" aria-hidden="true">
-                            <ProviderLogo provider={target.provider} size={target.provider === "claude" ? 16 : 15} />
-                            <svg className="sa-avatar-trace" viewBox="0 0 34 34" focusable="false">
-                              <rect className="sa-avatar-trace-rail" x="1.5" y="1.5" width="31" height="31" rx="8" pathLength="100" />
-                              <rect className="sa-avatar-trace-runner" x="1.5" y="1.5" width="31" height="31" rx="8" pathLength="100" />
-                            </svg>
-                          </span>
-                          <span className="sa-tile-copy">
-                            <strong>{target.label || target.id}</strong>
-                            <small>{childAgentModel(target) || "provider default"}</small>
-                          </span>
-                        </button>
-                        {editable && (
-                          <Switch
-                            size="sm"
-                            checked={target.enabled}
-                            label={`Enable ${target.label || target.id}`}
-                            unavailable={Boolean(signInIssue)}
-                            onUnavailable={() => { if (signInIssue) onUnavailable?.(signInIssue); }}
-                            onChange={(next) => updateTarget(target.id, { enabled: next })}
-                          />
-                        )}
-                        {editable && signInIssue && (
-                          <button type="button" className="icon-button tiny subtle sa-unavailable-remove" aria-label={`Remove ${target.id}`} onClick={() => { setExpandedId(null); setTargets(targets.filter((entry) => entry.id !== target.id)); }}><X size={11} /></button>
-                        )}
-                      </div>
-                      {!editable && <span className="sa-tile-note">{describeChildAgentReasoning(target)}</span>}
-                      {issue && !signInIssue && target.enabled && (
-                        <p className="sa-tile-issue">
-                          <AlertTriangle size={11} aria-hidden="true" /> {issue.replaceAll("`", "")}{" "}
-                          {/* A compaction problem is fixed in this tile's own settings, not in accounts. */}
-                          {childAgentAutoCompactIssue(target)
-                            ? editable && <button type="button" onClick={() => setExpandedId(target.id)}>Compaction</button>
-                            : <button type="button" onClick={() => { close(); (props.onOpenAccounts ?? props.onOpenSettings)(); }}>Models &amp; accounts</button>}
-                        </p>
-                      )}
-                      {editable && !signInIssue && (
-                        <div className={`sa-tile-config-shell ${expanded ? "open" : ""}`} aria-hidden={!expanded || undefined} inert={!expanded ? true : undefined}>
-                          <div className="sa-tile-config">
-                          <div className="sa-config-field">
-                            <span>Provider</span>
-                            <AppSelectMenu
-                              portal
-                              ariaLabel={`Provider for ${target.id}`}
-                              value={target.provider}
-                              options={CHILD_AGENT_PROVIDERS.map((provider) => ({
-                                value: provider,
-                                disabled: provider !== target.provider && Boolean(providerSignInIssue(provider, readiness) || defaultChildAgentModelIssue(provider, props.modelCatalogs)),
-                                label: providerDisplayName(provider),
-                                detail: provider !== target.provider && (defaultChildAgentModelIssue(provider, props.modelCatalogs) || defaultChildAgentModelNotice(provider, props.modelCatalogs)) || (provider === "openai"
-                                  ? "ChatGPT plan or API key"
-                                  : provider === "claude"
-                                    ? "Claude Code · subscription or API key"
-                                    : provider === "cursor"
-                                      ? "Cursor subscription"
-                                      : provider === "lmstudio"
-                                        ? "Local LM Studio server"
-                                        : "API model routing"),
-                                icon: <ProviderLogo provider={provider} size={11} />,
-                              }))}
-                              onDisabledSelect={(value) => {
-                                const issue = providerSignInIssue(value as Provider, readiness) || defaultChildAgentModelIssue(value as Provider, props.modelCatalogs);
-                                if (issue) onUnavailable?.(issue);
-                              }}
-                              onChange={(value) => {
-                                const provider = value as Provider;
-                                if (provider === target.provider) return;
-                                const model = defaultChildAgentModel(provider, props.modelCatalogs);
-                                if (model === undefined) return;
-                                const modelNotice = defaultChildAgentModelNotice(provider, props.modelCatalogs);
-                                if (modelNotice) onUnavailable?.(modelNotice);
-                                updateTarget(target.id, {
-                                  provider,
-                                  model,
-                                  label: target.label === providerDisplayName(target.provider) ? providerDisplayName(provider) : target.label,
-                                });
-                              }}
-                            />
-                          </div>
-                          <div className="sa-config-field">
-                            <span>Model</span>
-                            <AppSelectMenu
-                              portal
-                              ariaLabel={`Model for ${target.id}`}
-                              value={selectedModel}
-                              options={modelOptions}
-                              selectedDisplay={{ label: selectedModel, detail: "Previously configured model" }}
-                              favorites={favoriteModels(props.modelFavorites ?? {}, target.provider)}
-                              {...(props.onToggleModelFavorite
-                                ? { onToggleFavorite: (model: string) => props.onToggleModelFavorite?.(target.provider, model) }
-                                : {})}
-                              placeholder={target.provider === "openrouter" ? "Choose an OpenRouter model" : target.provider === "lmstudio" ? "Choose an LM Studio model" : "Choose a model"}
-                              searchable={modelOptions.length > 8}
-                              emptyMessage={target.provider === "openrouter"
-                                ? "No OpenRouter models are available. Check the API key and refresh in Settings."
-                                : target.provider === "lmstudio"
-                                  ? "No LM Studio models are available. Start the server and refresh in Settings."
-                                : "No models are available for this provider."}
-                              onChange={(model) => updateTarget(target.id, { model })}
-                            />
-                          </div>
-                          <div className="sa-config-field">
-                            <span>Reasoning</span>
-                            <AppSelectMenu
-                              ariaLabel={`Reasoning control for ${target.id}`}
-                              value={target.reasoningMode}
-                              options={REASONING_MODE_OPTIONS}
-                              onChange={(reasoningMode) => updateTarget(target.id, { reasoningMode: reasoningMode as ChildAgentTarget["reasoningMode"] })}
-                            />
-                          </div>
-                          {target.reasoningMode === "fixed" && (
-                            <div className="sa-config-field">
-                              <span>Level</span>
-                              <AppSelectMenu
-                                ariaLabel={`Reasoning level for ${target.id}`}
-                                value={target.reasoningEffort}
-                                reasoningWarning
-                                reasoningScope={JSON.stringify(target)}
-                                options={REASONING_OPTIONS}
-                                onChange={(reasoningEffort) => updateTarget(target.id, { reasoningEffort: reasoningEffort as ChildAgentTarget["reasoningEffort"] })}
-                              />
-                            </div>
-                          )}
-                          {target.reasoningMode === "agent" && (
-                            <div className="sa-config-field">
-                              <span>Ceiling</span>
-                              <AppSelectMenu
-                                ariaLabel={`Maximum reasoning for ${target.id}`}
-                                value={target.reasoningMaxEffort}
-                                reasoningWarning
-                                reasoningScope={JSON.stringify(target)}
-                                options={REASONING_OPTIONS}
-                                onChange={(reasoningMaxEffort) => updateTarget(target.id, { reasoningMaxEffort: reasoningMaxEffort as ChildAgentTarget["reasoningMaxEffort"] })}
-                              />
-                            </div>
-                          )}
-                          <div className="sa-config-field">
-                            <span>Compaction</span>
-                            <AppSelectMenu
-                              portal
-                              ariaLabel={`Compaction for ${target.id}`}
-                              value={compactionValue(target.autoCompactTokens)}
-                              options={compactionChoices(
-                                target.autoCompactTokens,
-                                pricingFor(target.provider, childAgentModel(target)),
-                                compactionUnsupportedBy(target.provider) && `Not available for ${compactionUnsupportedBy(target.provider)}`,
-                              )}
-                              onChange={(value) => setTargetCompaction(target.id, value)}
-                            />
-                          </div>
-                          <p className="sa-tile-reasoning">{describeChildAgentReasoning(target)}</p>
-                          <p className="sa-tile-reasoning">
-                            {compactionIssue(target.autoCompactTokens, compactionUnsupportedBy(target.provider))
-                              ?? (target.autoCompactTokens === undefined
-                                ? "Compaction: provider default. It does not inherit this conversation's window."
-                                : `Compaction: its own ${describeTokenWindow(target.autoCompactTokens)} window.`)}
-                          </p>
-                          {!compactionUnsupportedBy(target.provider) && <p className="sa-tile-reasoning">{describeCompactionPriceBoundary(pricingFor(target.provider, childAgentModel(target)))}</p>}
-                          <button
-                            type="button"
-                            className="sa-tile-remove"
-                            aria-label={`Remove ${target.id}`}
-                            onClick={() => {
-                              setExpandedId(null);
-                              setTargets(policy.childAgents.targets.filter((entry) => entry.id !== target.id));
-                            }}
-                          ><Trash2 size={12} /> Remove</button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-              </div>
-
-              {targets.length === 0 && (
-                <p className="sa-empty">
-                  {isChild
-                    ? "A sub-agent cannot start sub-agents of its own."
-                    : captured
-                      ? "No sub-agents are configured for this task."
-                      : "Choose Add to give the model a sub-agent it can hand work to."}
-                </p>
-              )}
-            </div>
-            </>
+            ) : !isChild && (
+              // Mythra Code builds the crew from every signed-in provider; the
+              // user asks for sub-agents in their message, or the agent decides.
+              <p className={`sa-native-note sa-crew-hint ${dimmed ? "muted" : ""}`}>
+                {availableProviders.length
+                  ? `Name the sub-agents you want in your message, such as “use two Opus agents”, or let the agent decide. Available: ${availableProviders.map(providerDisplayName).join(", ")}. Up to ${maxConcurrent} at once.`
+                  : "Sign in to a provider in Models & accounts to use sub-agents."}
+              </p>
             )}
             {/* This conversation's own auto-compaction lives in Tools →
                 Usage, next to "Compact context" (G5): this popover is only
@@ -1877,7 +1289,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
             {showPending && <p className="sa-attention-note">{pendingDescription}</p>}
             {windowNote && <p className="sa-attention-note">{windowNote}</p>}
             <div className="sa-activity-head">
-              <h3 className="sa-section-heading">Live sub-agents</h3>
+              <h3 className="sa-section-heading">This turn</h3>
               <span className="sa-counts" role="status">
                 <span key={describeSubAgentActivity(counts)} className="sa-flash">{describeSubAgentActivity(counts)}</span>
               </span>
@@ -1890,7 +1302,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
               <ul className="sa-worker-list">
                 {workers.map((worker, index) => {
                   const active = isSubAgentWorkerActive(worker.status);
-                  const replacing = active && worker.review !== "accepted" && replaceWorkerId === workerDetailsKey(worker);
                   const acting = workerAction?.workerId === worker.id;
                   // Native rows say what each agent was asked to do and which
                   // model its provider actually reported, never the parent's.
@@ -1913,13 +1324,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                       nativeModel.requested && nativeModel.requested !== nativeModel.confirmed ? `${nativeModel.requested} · requested` : "",
                     ].filter(Boolean).join("\n")
                     : "";
-                  // Replacement restarts a task on a Mythra Code destination, so
-                  // only Mythra-owned children can be replaced. Native workers
-                  // say for themselves whether they can be opened or stopped
-                  // alone; a Claude Code agent only stops with its parent turn.
-                  const replacementTargets = worker.kind === "cross-provider"
-                    ? targets.filter((target) => target.enabled && !childAgentTargetIssue(target, readiness))
-                    : NO_TARGETS;
                   const canOpen = worker.canOpen !== false;
                   const canStop = worker.canStop !== false;
                   const awaitingReview = worker.review === "awaiting" && !active;
@@ -1930,7 +1334,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                     mail ? "has-mail" : "",
                   ].filter(Boolean).join(" ");
                   return (
-                    <li key={worker.id} className={`sa-worker ${worker.status} ${rowState} ${replacing ? "replacing" : ""}`}>
+                    <li key={worker.id} className={`sa-worker ${worker.status} ${rowState}`}>
                       <span className="sa-worker-orb" aria-hidden="true" />
                       <span className="sa-worker-copy">
                         <strong title={headline.length > 240 ? `${headline.slice(0, 240)}…` : headline}>{headline}</strong>
@@ -2008,21 +1412,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             Accept
                           </button>
                         )}
-                        {active && props.onReplaceWorker && replacementTargets.length > 0 && (
-                          <button
-                            type="button"
-                            className="sa-worker-action"
-                            aria-expanded={replacing}
-                            aria-label={`Replace ${worker.title}`}
-                            disabled={Boolean(workerAction)}
-                            onClick={() => {
-                              setWorkerActionError(null);
-                              setReplaceWorkerId(replacing ? null : workerDetailsKey(worker));
-                            }}
-                          >
-                            <ArrowRightLeft size={10} /> Replace
-                          </button>
-                        )}
                         {active && props.onStopWorker && canStop && (
                           <button
                             type="button"
@@ -2036,34 +1425,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                           </button>
                         )}
                       </span>
-
-                      {replacing && (
-                        <div className="sa-replace-picker" role="group" aria-label={`Replacement sub-agent for ${worker.title}`}>
-                          <span>
-                            <strong>Replace with</strong>
-                            <small>The root agent will restart the same task.</small>
-                          </span>
-                          <div>
-                            {replacementTargets.map((target) => (
-                              <button
-                                type="button"
-                                key={target.id}
-                                disabled={Boolean(workerAction)}
-                                aria-label={`Replace ${worker.title} with ${target.label || target.id}`}
-                                onClick={() => void replaceWorker(worker, target.id)}
-                              >
-                                {acting && workerAction?.kind === "replace"
-                                  ? <LoaderCircle className="spin" size={11} />
-                                  : <ProviderLogo provider={target.provider} size={11} />}
-                                <span><strong>{target.label || target.id}</strong><small>{childAgentModel(target) || "provider default"}{target.id === worker.targetId ? " · restart" : ""}</small></span>
-                              </button>
-                            ))}
-                            <button type="button" className="cancel" disabled={Boolean(workerAction)} onClick={() => setReplaceWorkerId(null)} aria-label="Cancel replacement">
-                              <X size={11} />
-                            </button>
-                          </div>
-                        </div>
-                      )}
 
                       {detailsOpen && (
                         <div className="sa-worker-details" id={detailsId}>
@@ -2103,13 +1464,11 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   );
                 })}
               </ul>
-            ) : native || !editable ? (
-              // The heading already says "No sub-agents yet"; only add a line
-              // when it tells the reader something new.
+            ) : !isChild ? (
               <p className="sa-empty">
                 {native
                   ? `Agents appear here when ${nativeName ?? "the provider"} starts them.`
-                  : "No sub-agents have run in this thread yet."}
+                  : "Sub-agents started this turn appear here."}
               </p>
             ) : null}
             {workerActionError && <p className="sa-worker-error" role="alert"><AlertTriangle size={11} /> {workerActionError}</p>}
@@ -2117,7 +1476,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
 
           <footer className="sa-footer">
             <button type="button" className="sa-advanced" onClick={() => { close(); props.onOpenSettings(); }}>
-              <Settings2 size={12} aria-hidden="true" /> Sub-agent defaults in Settings
+              <Settings2 size={12} aria-hidden="true" /> Sub-agent settings
             </button>
           </footer>
         </div>

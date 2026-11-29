@@ -86,7 +86,7 @@ import { configureTrayStatus, updateTrayStatus, useTrayStatusEnabled } from "./l
 import { chatFontCss, useCustomFontFaces, useCustomFonts } from "./lib/customFonts";
 import { forgetTurnContext } from "./lib/turnContextReceipts";
 import { SubAgentCommandCenter, type SubAgentPolicyMode } from "./components/SubAgentCommandCenter";
-import type { ChildAgentModelCatalogs } from "./components/subAgentModelOptions";
+import { subagentModelHints, type ChildAgentModelCatalogs } from "./components/subAgentModelOptions";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AuthRequiredModal, RuntimeSetupModal } from "./components/RuntimeModals";
 import type { AgentRecord, AttachmentRecord, McpView } from "./components/StudioDock";
@@ -239,13 +239,10 @@ import { sanitizePendingHandoff } from "./lib/providerHandoff";
 import { captureRootCutoff, stopWithChildren, waitForRootCutoff } from "./lib/stopWithChildren";
 import { deleteThreadTurnDurations } from "./lib/turnDurations";
 import {
-  uniqueChildAgentPresetId,
-  MAX_CHILD_AGENT_PRESETS,
   childAgentLinksAfterThreadDeletion,
-  childAgentModel,
   childAwaitsSignoff,
   childLifecycleForLink,
-  describeChildAgentRoster,
+  describeAutomaticCrew,
   childAgentPolicyForThread,
   crewSafeConcurrency,
   providerDisplayName,
@@ -264,7 +261,7 @@ import {
   type ChildAgentPolicy,
   type ChildAgentReadiness,
 } from "./lib/childAgents";
-import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSession, releaseChildAgentSessions, setSavedSubagentModelGuidance } from "./lib/childAgentSessions";
+import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSession, releaseChildAgentSessions, setSavedSubagentModelGuidance, setSubagentModelHints } from "./lib/childAgentSessions";
 import { cancelQueuedForChild, forgetChildMailbox, getChildMailbox, summarizeChildMailbox, useChildMailboxes } from "./lib/childAgentMailbox";
 import { forgetSubagentCapabilities, planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "./lib/threadCapabilities";
 import { boundedNativeText, canOwnNativeThread, ownershipRootIds, nativeAgentLinkFromThread, nativeAgentLinksAfterThreadDeletion, sanitizeNativeAgentLinks, type NativeAgentLink, type NativeAgentReadout, type OwnershipLinks } from "./lib/nativeAgentLinks";
@@ -1611,15 +1608,10 @@ export default function App() {
     return activeDelegationPolicy ? "captured" : "open";
   }, [activeDelegationPolicy, activeThreadIsChild, effectiveSettings.subagentEngine]);
   const childAgentSummary = useMemo(() => {
-    // The frozen roster is what a thread would delegate to, but only while the
-    // live switches still expose it — the runtime re-reads those every turn.
-    const roster = activeDelegationPolicy
-      ? { enabled: effectiveSettings.childAgents.enabled, targets: activeDelegationPolicy.targets }
-      : effectiveSettings.childAgents;
     if (!effectiveSettings.subagentsEnabled) return "Sub-agents off";
     if (effectiveSettings.subagentEngine === "native") return nativeUnavailableReason ?? `Native sub-agents · requested limit ${sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax)}`;
-    return describeChildAgentRoster(roster, childAgentReadiness);
-  }, [activeDelegationPolicy, childAgentReadiness, effectiveSettings.childAgents, effectiveSettings.nativeSubagentMax, effectiveSettings.subagentEngine, effectiveSettings.subagentsEnabled, nativeUnavailableReason]);
+    return describeAutomaticCrew(childAgentReadiness);
+  }, [childAgentReadiness, effectiveSettings.nativeSubagentMax, effectiveSettings.subagentEngine, effectiveSettings.subagentsEnabled, nativeUnavailableReason]);
   // The composer's command center edits this shape directly until a thread has
   // captured a crew of its own.
   const composerSubagentPolicy = useMemo(
@@ -1688,6 +1680,11 @@ export default function App() {
       detail: `${entry.publisher}${entry.trainedForToolUse ? " · tool use" : ""}`,
     })),
   }), [claudeModels, claudeModelsLoading, claudeModelsError, cursorModels, lmStudioModels, openRouterModels, runtimeModels, runtimeModelsLoading, runtimeModelsError]);
+
+  // The automatic crew tells a parent which models each provider offers. A
+  // real prompt reads these when it captures its crew.
+  const currentSubagentModelHints = useMemo(() => subagentModelHints(subAgentModelCatalogs, modelFavorites), [modelFavorites, subAgentModelCatalogs]);
+  setSubagentModelHints(currentSubagentModelHints);
 
   const nativeModelCatalogs = useMemo<ChildAgentModelCatalogs>(() => ({
     // Keep alias identity: a Default row can resolve to a selectable named model.
@@ -6596,14 +6593,6 @@ export default function App() {
     const transcription = sanitizeTranscriptionSettings(settings.transcription);
     return { provider: transcription.provider, model: transcriptionModelFor(transcription), onOpenSettings: openTranscriptionSettings };
   }, [openTranscriptionSettings, settings.transcription]);
-  const saveChildAgentPreset = useCallback((name: string, policy: ProjectSubagentSettings) => {
-    persistSettings((current) => {
-      if (current.childAgentPresets.length >= MAX_CHILD_AGENT_PRESETS) return current;
-      const preset = { id: uniqueChildAgentPresetId(name, current.childAgentPresets), name, policy };
-      return { ...current, childAgentPresets: sanitizeChildAgentPresets([...current.childAgentPresets, preset]) };
-    });
-  }, [persistSettings]);
-
   const visiblePendingFirstPrompt = pendingFirstPromptForView(pendingFirstPrompts, activeThreadId, activeWorkspace?.path, selectedFirstPrompt?.id);
   const visiblePendingThreadPrompt = activeThreadId ? pendingThreadPrompts[activeThreadId] : undefined;
   const visibleStartingPrompt = visiblePendingFirstPrompt ?? (visiblePendingThreadPrompt ? {
@@ -6992,59 +6981,6 @@ export default function App() {
     await acceptChildAgent(activeThreadId, worker.id, worker.reviewToken);
     setTransientStatus(`Accepted ${worker.title}`);
   }, [acceptChildAgent, activeThreadId, setTransientStatus]);
-
-  const replaceSubAgentWorker = useCallback(async (worker: SubAgentWorker, targetId: string) => {
-    if (!activeThreadId) throw new Error("Open the thread that owns this sub-agent before replacing it.");
-    const rootThreadId = activeThreadId;
-    const currentTaskState = useTaskStore.getState();
-    if (worker.kind === "cross-provider") {
-      const currentChild = childAgentLinksRef.current[worker.id];
-      const phase = currentChild ? childLifecycleForLink(currentChild, currentTaskState.statuses[worker.id] ?? "idle") : "unknown";
-      if (!currentChild || currentChild.rootThreadId !== rootThreadId || currentChild.acceptedAt
-        || !isSubAgentWorkerActive(workerStatusFromLifecycle(phase))
-        || currentChild.activationId !== worker.activationId || currentChild.createdAt !== worker.createdAt
-        || (currentChild.resultRevision ?? 0) !== (worker.resultRevision ?? 0)
-        || currentChild.manualAttemptId !== worker.manualAttemptId) {
-        throw new Error("This sub-agent's work settled or its assignment changed. Open its current activity before replacing it.");
-      }
-    } else {
-      const currentNative = nativeAgentLinksRef.current[worker.id];
-      if (!currentNative || currentNative.rootThreadId !== rootThreadId
-        || !isSubAgentWorkerActive(workerStatusFromAgentRecord(currentNative.status ?? "unknown"))
-        || !worker.activationId || !currentNative.activationId
-        || (currentNative.activationId !== worker.activationId && currentNative.activationAliasId !== worker.activationId)) {
-        throw new Error("This native sub-agent's work settled or its assignment changed. Open its current activity before replacing it.");
-      }
-    }
-    const rootTask = useTaskStore.getState().tasks[rootThreadId];
-    const rootTurnId = rootTask?.activeTurnId;
-    const rootRunStartedAt = rootTask?.agentRunStartedAt;
-    const cutoffIntent = rootCutoffIntentRef.current.get(rootThreadId) ?? 0;
-    const ownsIntent = () => (rootCutoffIntentRef.current.get(rootThreadId) ?? 0) === cutoffIntent
-      && !deletedThreadIdsRef.current.has(rootThreadId) && !archivingThreadIdsRef.current.has(rootThreadId)
-      && !archivedThreadsRef.current.some((record) => record.id === rootThreadId);
-    const policy = childAgentPolicyForThread(childAgentPolicies, rootThreadId);
-    const target = policy?.targets.find((entry) => entry.id === targetId);
-    if (!policy || !target) throw new Error("That replacement destination was not approved when this thread started.");
-
-    // Stop first so the old child releases its concurrency slot. The root
-    // performs the replacement spawn through its frozen bridge, which keeps
-    // the backend registry, depth limit, and collect/cancel tools authoritative.
-    await stopChildAgent(rootThreadId, worker.id);
-    const current = useTaskStore.getState();
-    if (!ownsIntent() || current.activeThreadId !== rootThreadId || current.tasks[rootThreadId]?.activeTurnId !== rootTurnId
-      || current.tasks[rootThreadId]?.agentRunStartedAt !== rootRunStartedAt) {
-      throw new Error("The old sub-agent was stopped. Its parent conversation or turn changed, so the replacement instruction was not sent.");
-    }
-    const delivered = await steerMessage([
-      "Mythra Code sub-agent control: replace the sub-agent I just stopped.",
-      `Use the approved \`${target.id}\` destination (${target.label || providerDisplayName(target.provider)} · ${childAgentModel(target) || "provider default"}).`,
-      `Restart the same delegated task: ${worker.title}`,
-      "Spawn a fresh child for that task; do not resume or reuse the stopped child id.",
-    ].join("\n"), { expectedThreadId: rootThreadId, expectedTurnId: rootTurnId, expectedRunStartedAt: rootRunStartedAt, deliveryGuard: ownsIntent });
-    if (!delivered) throw new Error("The old sub-agent was stopped, but the replacement instruction could not be delivered to the root agent.");
-    setTransientStatus(`Replacing ${worker.title}`);
-  }, [activeThreadId, childAgentPolicies, setTransientStatus, steerMessage, stopChildAgent]);
 
   /**
    * Stopping a conversation stops the work it started. Without this, pressing
@@ -7935,7 +7871,7 @@ export default function App() {
     { label: "Model", value: effectiveSettings.model || "provider default" },
     { label: "Reasoning", value: effectiveSettings.reasoningEffort },
     { label: "Sub-agents", value: effectiveSettings.subagentsEnabled ? effectiveSettings.subagentEngine === "native" ? `native · requested limit ${sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax)}` : `Mythra Code · max ${effectiveSettings.subagentMax}` : "off" },
-    { label: "Configured sub-agents", value: effectiveSettings.subagentsEnabled ? childAgentSummary : "off" },
+    { label: "Sub-agents", value: effectiveSettings.subagentsEnabled ? childAgentSummary : "off" },
     { label: "Skills", value: skillsFolder ? `${skills.filter((skill) => skill.enabled).length} enabled · local folder` : "no folder selected" },
     { label: "Permissions", value: permissionLabel(effectiveSettings.permission) },
     { label: "Service tier", value: effectiveSettings.serviceTier || "standard" },
@@ -11158,7 +11094,6 @@ export default function App() {
                       nativeReasoningEfforts={nativeReasoningEfforts}
                       nativeDefaultModel={effectiveSettings.model}
                       autoCompactTokens={effectiveSettings.autoCompactTokens}
-                      onAutoCompactTokensChange={!activeThread || activeWorkspace.isChat ? persistComposerAutoCompactTokens : undefined}
                       onNativeOptionsChange={persistComposerNativeOptions}
                       onEngineChange={persistComposerSubagentEngine}
                       onNativeMaxConcurrentChange={persistComposerNativeSubagentMax}
@@ -11171,18 +11106,13 @@ export default function App() {
                       parentActive={running || hasQueuedWork}
                       scopeLabel={activeThreadId ? "this thread" : "this new thread"}
                       projectOverride={false}
-                      presets={settings.childAgentPresets}
-                      onSavePreset={saveChildAgentPreset}
                       modelCatalogs={subAgentModelCatalogs}
-                      modelFavorites={modelFavorites}
-                      onToggleModelFavorite={toggleModelFavorite}
                       onChange={activeDelegationPolicy ? persistActiveThreadSubagentPolicy : persistComposerSubagentPolicy}
                       onOpenSettings={openAgentSettings}
                       onOpenAccounts={openAccountSettings}
                       onOpenWorker={openSubAgentWorker}
                       onStopWorker={stopSubAgentWorker}
                       onAcceptWorker={acceptSubAgentWorker}
-                      onReplaceWorker={replaceSubAgentWorker}
                     />
                     <AttachButton count={attachments.length} onClick={() => void addAttachment()} />
                   </>

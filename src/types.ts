@@ -400,6 +400,12 @@ export interface ChildAgentTarget {
   reasoningMaxEffort: ReasoningEffort;
   /** This worker's own compaction window; omitted means provider default. */
   autoCompactTokens?: number;
+  /**
+   * Present on an automatic worker slot, whose model the parent chooses for
+   * each spawn. Lists model IDs to suggest; `model` is the default. Absent on
+   * a legacy user-configured destination, whose model is fixed.
+   */
+  models?: string[];
 }
 
 export interface ChildAgentSettings {

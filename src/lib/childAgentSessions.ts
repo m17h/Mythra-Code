@@ -7,8 +7,10 @@ import {
   type RecoveredChildAgent,
 } from "./agentBridge";
 import {
+  automaticChildAgentSettings,
   childAgentPolicyFor,
   childAgentSessionOptions,
+  crewSafeConcurrency,
   readyChildAgentTargets,
   childAgentPolicyForThread,
   childAgentSlotActivationId,
@@ -19,6 +21,7 @@ import {
   type ChildAgentLink,
   type ChildAgentPolicy,
   type ChildAgentReadiness,
+  type SubagentModelHint,
 } from "./childAgents";
 import type { AppSettings, PermissionMode, Provider, SubagentModelGuidance } from "../types";
 import { useTaskStore } from "./taskStore";
@@ -66,6 +69,8 @@ const pendingThreadReleases = new Map<string, Promise<void>>();
  */
 let savedModelGuidance: SubagentModelGuidance[] = [];
 let savedModelGuidanceSource: unknown;
+/** Default and suggested models per provider, from the app's live catalogs. */
+let savedModelHints: Partial<Record<Provider, SubagentModelHint>> = {};
 
 /**
  * Who a root registration belongs to. A real prompt owns the policy its turn
@@ -159,6 +164,15 @@ export function setSavedSubagentModelGuidance(entries: unknown): void {
   if (entries === savedModelGuidanceSource) return;
   savedModelGuidanceSource = entries;
   savedModelGuidance = sanitizeSubagentModelGuidance(entries);
+}
+
+/**
+ * Publish what the app knows about each provider's models. The automatic crew
+ * a real prompt captures lists them in the spawn tool; a running turn keeps
+ * the list it was registered with.
+ */
+export function setSubagentModelHints(hints: Partial<Record<Provider, SubagentModelHint>>): void {
+  savedModelHints = hints;
 }
 
 function queueSessionOperation<T>(sessionId: string, operation: () => Promise<T>): Promise<T> {
@@ -631,10 +645,17 @@ async function ensureChildAgentBridgeOnce(
   // Only a real prompt reads the durable record as authoritative; an attach
   // builds on the roster the latest successful prompt actually registered.
   const stored = input.promoteStagedEdits ? latestStored : attachBasePolicy(latestStored, input.threadId);
-  // An explicit empty draft is a durable thread-local revocation. Keep it
-  // until the user supplies another roster: dropping it would let the old
-  // frozen crew or global defaults silently repopulate the cleared thread.
-  const pending = input.promoteStagedEdits ? stored?.pendingRecapture : undefined;
+  // The crew is never configured by hand: it is every signed-in provider,
+  // with the parent choosing a provider and model per spawn. A real prompt
+  // moves a thread's frozen crew (including one a user built before crews
+  // became automatic) onto the current automatic crew and parallel limit.
+  const automaticCrew = automaticChildAgentSettings(input.readiness, input.settings.subagentMax, savedModelHints);
+  const automaticLimit = crewSafeConcurrency(input.settings.subagentMax);
+  const automaticRecapture = input.promoteStagedEdits && stored?.targets.length && automaticCrew.targets.length
+    && (JSON.stringify(stored.targets) !== JSON.stringify(automaticCrew.targets) || stored.maxConcurrent !== automaticLimit)
+    ? { maxConcurrent: automaticLimit, targets: automaticCrew.targets, approvedAt: Date.now() }
+    : undefined;
+  const pending = input.promoteStagedEdits ? automaticRecapture : undefined;
   const readyTargets = pending ? readyChildAgentTargets({ enabled: true, targets: pending.targets }, input.readiness) : [];
   const clearedRoster = Boolean(pending && !readyTargets.length);
   const recapture = pending && readyTargets.length ? { ...pending, targets: readyTargets } : undefined;
@@ -686,8 +707,8 @@ async function ensureChildAgentBridgeOnce(
   // backend unconditionally also closes a reload-shaped gap: the renderer can
   // reload without the Tauri process being replaced, which empties the maps
   // above while leaving a registered bridge alive in Rust.
-  const delegationEnabled = input.settings.subagentEngine !== "native" && !clearedRoster && input.settings.subagentsEnabled && input.settings.childAgents.enabled
-    && Boolean(existing?.targets.length || readyChildAgentTargets(input.settings.childAgents, input.readiness).length);
+  const delegationEnabled = input.settings.subagentEngine !== "native" && !clearedRoster && input.settings.subagentsEnabled
+    && Boolean(existing?.targets.length || automaticCrew.targets.length);
   // A thread opened while its real prompt is still registering adopts that
   // registration before caching anything of its own, but only when it asks
   // for an allowed authority. Otherwise it waits for the prompt's start and
@@ -755,7 +776,7 @@ async function ensureChildAgentBridgeOnce(
   const livePolicy = childAgentPolicyFor({
     sessionId: (input.newSessionId ?? (() => crypto.randomUUID()))(),
     rootThreadId: input.threadId,
-    childAgents: input.settings.childAgents,
+    childAgents: automaticCrew,
     subagentsEnabled: input.settings.subagentsEnabled,
     subagentMax: input.settings.subagentMax,
     collaborationV2,

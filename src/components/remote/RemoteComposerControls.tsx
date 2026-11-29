@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ChildAgentPreset, ChildAgentTarget, ProjectSubagentSettings, Provider } from "../../types";
-import { hostRead } from "../../lib/remote/remoteActions";
-import type { WireResourceResult } from "../../lib/remote/wire-resources";
+import type { ChildAgentTarget, ProjectSubagentSettings, Provider } from "../../types";
 import type { ChildAgentReadiness } from "../../lib/childAgents";
 import type { HostContextResult, WireExecutionSettings, WireSubagents } from "../../lib/remote/wire";
 import { PermissionPicker } from "../PermissionPicker";
@@ -60,20 +58,8 @@ export function RemoteComposerControls({ device, workspaceId, revision, onOpenTh
   }, [subagents]);
   const modelCatalogs = useMemo(() => Object.fromEntries((context?.providers ?? []).map((entry) => [entry.id,
     entry.models.map((model) => ({ id: model.id, name: model.name }))])) as ChildAgentModelCatalogs, [context?.providers]);
-  // Saved presets belong to the other machine. Applying one is an ordinary crew change there.
-  const [presets, setPresets] = useState<ChildAgentPreset[]>([]);
-  useEffect(() => {
-    setPresets([]);
-    if (!workspaceId) return;
-    let current = true;
-    hostRead<WireResourceResult>(device, "agents.presets.read", { workspaceId }).then((result) => {
-      if (current) setPresets((result.presets ?? []).map((preset) => ({ id: preset.id, name: preset.name,
-        policy: { enabled: preset.subagents.enabled, maxConcurrent: preset.subagents.maxConcurrent, childAgents: { enabled: Boolean(preset.subagents.crew?.length), targets: (preset.subagents.crew ?? []) as ChildAgentTarget[] } } })));
-    }, () => undefined);
-    return () => { current = false; };
-  }, [device, workspaceId]);
   const { workers, pending, act } = useRemoteWorkers(device, name, { workspaceId, threadId }, revision, running);
-  const workerAction = async (op: "agents.stop" | "agents.accept" | "agents.replace", id: string, extra?: Record<string, unknown>) => {
+  const workerAction = async (op: "agents.stop" | "agents.accept", id: string, extra?: Record<string, unknown>) => {
     const message = await act(op, id, extra);
     if (message) onNotice(message);
   };
@@ -83,16 +69,16 @@ export function RemoteComposerControls({ device, workspaceId, revision, onOpenTh
       disabledReason={(mode) => mode === "full" && !fullAccess ? `Full access is turned off for this device on ${name}. Turn it on in Devices on that device.` : undefined} />
     <SubAgentCommandCenter policy={policy} engine={subagents.engine} provider={provider} nativeMaxConcurrent={subagents.maxConcurrent} nativeOptions={subagents.nativeOptions}
       autoCompactTokens={subagents.autoCompactTokens} nativeDefaultModel={context?.selected.model}
-      presets={presets} contextKey={threadId ?? `new:${scopeKey}`} capturedPolicy={null} mode="open" readiness={readiness} workers={workers} pendingSummary={pending} parentActive={running}
+      contextKey={threadId ?? `new:${scopeKey}`} capturedPolicy={null} mode="open" readiness={readiness} workers={workers} pendingSummary={pending} parentActive={running}
       onOpenWorker={async (worker) => onOpenThread(worker.id)} onStopWorker={(worker) => workerAction("agents.stop", worker.id)}
-      onAcceptWorker={(worker) => workerAction("agents.accept", worker.id)} onReplaceWorker={(worker, targetId) => workerAction("agents.replace", worker.id, { targetId })}
+      onAcceptWorker={(worker) => workerAction("agents.accept", worker.id)}
       scopeLabel={threadId ? "this thread" : "this new thread"} projectOverride={false} modelCatalogs={modelCatalogs} onUnavailable={onNotice} onOpenSettings={onOpenSettings}
       onEngineChange={(engine) => change({ engine })}
       onNativeMaxConcurrentChange={(maxConcurrent) => change({ maxConcurrent })}
       onNativeOptionsChange={(nativeOptions) => change({ nativeOptions: nativeOptions as WireSubagents["nativeOptions"] })}
-      onAutoCompactTokensChange={(autoCompactTokens) => change({ autoCompactTokens })}
       onChange={(next) => {
-        change({ enabled: next.enabled, maxConcurrent: next.maxConcurrent, crew: next.childAgents.targets as WireSubagents["crew"] });
+        // Providers and models are chosen per spawn; only the switch changes here.
+        change({ enabled: next.enabled });
       }} />
   </>;
 }

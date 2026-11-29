@@ -19,9 +19,11 @@ import {
   childAgentModel,
   childAgentPolicyForThread,
   childAgentAutoCompactIssue,
+  childAgentModelIssue,
+  childAgentSlotAccepts,
+  isOpenModelSlot,
   childAgentReasoningEffort,
   childAgentSlotActivationId,
-  childAgentTargetIssue,
   childLifecycle,
   childLifecycleForLink,
   childReviewPhase,
@@ -1629,7 +1631,7 @@ export function useChildAgents(context: ChildAgentContext): {
     const occupied = new Map<string, string>();
     const inspect = (slot: { targetId: string; provider: Provider; model: string }, holder: string): string | undefined => {
       const approved = policy.targets.find((entry) => entry.enabled && entry.id === slot.targetId);
-      if (!approved || approved.provider !== slot.provider || childAgentModel(approved) !== slot.model) {
+      if (!approved || !childAgentSlotAccepts(approved, slot)) {
         return `${holder} still holds worker slot \`${slot.targetId}\` outside the current approved crew`;
       }
       const previous = occupied.get(slot.targetId);
@@ -1732,10 +1734,18 @@ export function useChildAgents(context: ChildAgentContext): {
     // run's cutoff settles. It belongs to the stopped run, not new work.
     if (policy.collaborationV2 === true && rootRunStopped(rootThreadId, request.registrationId)) throw new Error("The user stopped this run, so no sub-agent was started.");
 
+    // The bridge names the worker slot it reserved. On an automatic slot the
+    // parent chose the model, which the bridge forwards as `model`.
     const targetId = String(request.arguments.target ?? "");
-    const target = policy.targets.find((entry) => entry.id === targetId);
-    if (!target || !target.enabled) {
+    const slotTarget = policy.targets.find((entry) => entry.id === targetId);
+    if (!slotTarget || !slotTarget.enabled) {
       throw new Error(`\`${targetId}\` is not an approved destination for this thread.`);
+    }
+    const chosenModel = typeof request.arguments.model === "string" ? request.arguments.model.trim() : "";
+    const target = isOpenModelSlot(slotTarget) && chosenModel ? { ...slotTarget, model: chosenModel } : slotTarget;
+    if (isOpenModelSlot(slotTarget)) {
+      const modelIssue = childAgentModelIssue(target.provider, childAgentModel(target));
+      if (modelIssue) throw new Error(`${modelIssue} Nothing was started.`);
     }
     const compactionError = childAgentAutoCompactIssue(target);
     if (compactionError) throw new Error(compactionError);
@@ -1775,8 +1785,9 @@ export function useChildAgents(context: ChildAgentContext): {
     // is visible only here and must not let a second child onto it.
     const slotHolder = slotHolderFor(policy.sessionId, target.id, currentLinks);
     if (slotHolder) {
-      throw new Error(
-        `Worker slot \`${target.id}\` is busy with ${slotHolder}; each destination runs at most one sub-agent at a time. Use a free slot or wait for that child to finish. Nothing was started.`,
+      throw new Error(isOpenModelSlot(slotTarget)
+        ? `A ${slotTarget.label || target.provider} sub-agent slot is busy with ${slotHolder}. Retry the spawn to use another free slot, or wait for that child to finish. Nothing was started.`
+        : `Worker slot \`${target.id}\` is busy with ${slotHolder}; each destination runs at most one sub-agent at a time. Use a free slot or wait for that child to finish. Nothing was started.`,
       );
     }
     const active = reservedChildCount(policy.sessionId, rootThreadId, currentLinks);
@@ -2856,7 +2867,7 @@ export function useChildAgents(context: ChildAgentContext): {
     // That slot must still be approved with the provider/model it started on;
     // otherwise a continued child could quietly run beyond the user's crew.
     const slot = policy.targets.find((entry) => entry.id === link.targetId && entry.enabled);
-    if (!slot || slot.provider !== link.provider || childAgentModel(slot) !== link.model) {
+    if (!slot || !childAgentSlotAccepts(slot, link)) {
       cancelQueuedForChild(childThreadId, slot
         ? `This sub-agent's worker slot \`${link.targetId}\` now runs a different provider or model than it started with, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.`
         : `This sub-agent's worker slot \`${link.targetId}\` is no longer in this thread's approved crew, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.`);
@@ -2960,7 +2971,7 @@ export function useChildAgents(context: ChildAgentContext): {
         throw new FollowUpRefused("The parent thread is unavailable or its sub-agent policy was switched off.", "cancel");
       }
       const liveSlot = livePolicy.targets.find((entry) => entry.id === link.targetId && entry.enabled);
-      if (!liveSlot || liveSlot.provider !== link.provider || childAgentModel(liveSlot) !== link.model) {
+      if (!liveSlot || !childAgentSlotAccepts(liveSlot, link)) {
         throw new FollowUpRefused("This sub-agent's approved worker slot was removed or changed while the follow-up was preparing. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.", "cancel");
       }
       if (!dispatched) {
@@ -3877,36 +3888,17 @@ export function useChildAgents(context: ChildAgentContext): {
     if (!policy?.rootThreadId) throw new Error("This thread is not attached to a project sub-agent policy.");
     const current = ctx.projectSubagentSettingsForThread(policy.rootThreadId);
     const proposedEnabled = typeof request.arguments.enabled === "boolean" ? request.arguments.enabled : current.enabled;
-    const rawTargets = Array.isArray(request.arguments.targets)
-      ? request.arguments.targets.map((target) => ({ ...(target as Record<string, unknown>), enabled: true }))
-      : current.childAgents.targets;
-    if (Array.isArray(request.arguments.targets)) {
-      for (const candidate of rawTargets) {
-        const error = childAgentAutoCompactIssue(candidate as unknown as import("../types").ChildAgentTarget);
-        if (error) throw new Error(error);
-      }
-    }
+    // Providers and models are chosen per spawn, so a proposal only switches
+    // sub-agents on or off and changes the parallel limit. A `targets` list
+    // from an older tool description is ignored.
     const next = sanitizeProjectSubagentSettings({
       // Older tool clients can still send the removed secondary switch.
       // Treat an explicit revocation as the single main switch being off.
       enabled: proposedEnabled && request.arguments.crossProviderEnabled !== false,
       maxConcurrent: request.arguments.maxConcurrent ?? current.maxConcurrent,
-      childAgents: { targets: rawTargets },
+      childAgents: current.childAgents,
     });
     if (!next) throw new Error("The proposed project sub-agent settings were invalid.");
-    // Only the destinations this proposal would actually switch on have to be
-    // usable. A project that keeps a signed-out destination parked and
-    // disabled must not block an unrelated change to the parallel limit.
-    const proposedCrew = next.childAgents.targets.filter((target) => target.enabled);
-    if (next.enabled && next.childAgents.enabled) {
-      for (const target of proposedCrew) {
-        const issue = childAgentTargetIssue(target, ctx.readiness);
-        if (issue) throw new Error(`The proposed \`${target.id}\` destination is not ready: ${issue}`);
-      }
-    }
-    if (next.enabled && next.childAgents.enabled && !proposedCrew.length) {
-      throw new Error("Enable at least one configured sub-agent, or propose `enabled: false` to switch sub-agents off.");
-    }
     // One project change can be in front of the user at a time. Without this a
     // model that re-proposes on every tool result would bury the approval it
     // is waiting for under its own retries.
@@ -3921,17 +3913,6 @@ export function useChildAgents(context: ChildAgentContext): {
     // Collapsing its whitespace keeps it a single explanatory line, so it
     // cannot be laid out to imitate the settings block below it.
     const reason = String(request.arguments.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
-    const crew = proposedCrew
-      .map((target) => {
-        const reasoning = target.reasoningMode === "fixed"
-          ? `fixed ${target.reasoningEffort}`
-          : target.reasoningMode === "agent"
-            ? `agent decides up to ${target.reasoningMaxEffort}`
-            : "inherits parent";
-        const compaction = target.autoCompactTokens === undefined ? "auto-compaction: provider default" : `auto-compaction: ${target.autoCompactTokens.toLocaleString("en-US")} tokens`;
-        return `${target.label || target.id}: ${target.provider} / ${childAgentModel(target) || "provider default"} / ${reasoning} / ${compaction}`;
-      })
-      .join("\n") || "No configured sub-agents";
     useTaskStore.getState().enqueueApproval({
       id: approvalId,
       method: "openkiwi/subagents/change",
@@ -3939,15 +3920,14 @@ export function useChildAgents(context: ChildAgentContext): {
       receivedAt: Date.now(),
       params: {
         title: "Update this project's sub-agents?",
-        reason: reason || "The agent requested a project sub-agent crew change.",
+        reason: reason || "The agent requested a project sub-agent change.",
         // Everything below the reason is written by Mythra Code from the
         // sanitized settings, so the model cannot dress up what it is asking
         // for — including how long the change lasts.
         command: [
-          "Scope: crew and limit saved for this project; spawning switch applies only to this thread, from your next message onward",
+          "Scope: limit saved for this project; spawning switch applies only to this thread, from your next message onward",
           `Sub-agents in this thread: ${next.enabled ? "on" : "off"}`,
           `Parallel limit: ${next.maxConcurrent}`,
-          crew,
         ].join("\n"),
         settings: next,
       },
@@ -3956,7 +3936,7 @@ export function useChildAgents(context: ChildAgentContext): {
       approved: false,
       status: "awaiting_user",
       proposalId: approvalId,
-      note: "Mythra Code is asking the user to approve this project change. Do not claim it was applied; continue only with the destinations already approved for this turn.",
+      note: "Mythra Code is asking the user to approve this project change. Do not claim it was applied; continue with this turn's current sub-agent settings.",
     };
   }, []);
 
@@ -3976,7 +3956,7 @@ export function useChildAgents(context: ChildAgentContext): {
       status: "completed",
     });
     if (!approved) {
-      note("Sub-agent change declined", "The configured crew, parallel limit, and this thread's spawning switch are unchanged.");
+      note("Sub-agent change declined", "The parallel limit and this thread's spawning switch are unchanged.");
       return;
     }
     const next = sanitizeProjectSubagentSettings(approval.params.settings);
@@ -3984,7 +3964,7 @@ export function useChildAgents(context: ChildAgentContext): {
     await contextRef.current.applyProjectSubagentSettings(approval.threadId, next);
     note(
       "Sub-agent settings updated",
-      "The current turn keeps the crew it started with. Your next message runs with the approved settings.",
+      "The current turn keeps the settings it started with. Your next message runs with the approved settings.",
     );
   }, []);
 

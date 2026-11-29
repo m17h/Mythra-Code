@@ -1,7 +1,8 @@
 import { ProviderLogo } from "./BrandLogos";
 import type { AppSelectOption } from "./AppSelectMenu";
 import type { Provider } from "../types";
-import { CHILD_AGENT_REASONING_EFFORTS } from "../lib/childAgents";
+import { CHILD_AGENT_PROVIDERS, CHILD_AGENT_REASONING_EFFORTS, MAX_SUBAGENT_MODEL_HINTS, type SubagentModelHint } from "../lib/childAgents";
+import type { ModelFavorites } from "../lib/modelFavorites";
 import { isClaudeDefaultModel } from "../lib/claude";
 
 export interface ChildAgentModelOption {
@@ -156,6 +157,29 @@ export function defaultChildAgentModelIssue(provider: Provider, catalogs: ChildA
   return catalogs?.[provider] === undefined
     ? `Load the ${family} model catalog before adding a sub-agent.`
     : "An available model could not be selected. Refresh models in Settings.";
+}
+
+/**
+ * What a parent is told about each provider's models when it chooses
+ * sub-agents: the default a spawn uses without a model, and model IDs to
+ * suggest, the user's favorites first. Suggestions are a hint, not a limit.
+ */
+export function subagentModelHints(
+  catalogs: ChildAgentModelCatalogs | undefined,
+  favorites: ModelFavorites = {},
+): Partial<Record<Provider, SubagentModelHint>> {
+  const hints: Partial<Record<Provider, SubagentModelHint>> = {};
+  for (const provider of CHILD_AGENT_PROVIDERS) {
+    const listed = catalogFor(provider, catalogs)
+      .filter((entry) => visibleModel(provider, entry, catalogs))
+      .map((entry) => entry.id.trim())
+      .filter(Boolean);
+    const preferred = (favorites[provider] ?? []).filter((model) => listed.includes(model));
+    const models = [...new Set([...preferred, ...listed])].slice(0, MAX_SUBAGENT_MODEL_HINTS);
+    const defaultModel = defaultChildAgentModel(provider, catalogs);
+    hints[provider] = { ...(defaultModel ? { defaultModel } : {}), models };
+  }
+  return hints;
 }
 
 export const REASONING_OPTIONS: AppSelectOption[] = CHILD_AGENT_REASONING_EFFORTS.map((effort) => ({

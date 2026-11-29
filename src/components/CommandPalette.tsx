@@ -82,7 +82,7 @@ const SETTINGS_PANES: Array<[SettingsSection, string, string]> = [
   ["voice", "Voice input", "dictation microphone transcription"],
   ["prompts", "Instructions", "system prompt agents.md claude.md"],
   ["memory", "Memory", "learning preferences"],
-  ["agents", "Sub-agents", "delegate crew presets"],
+  ["agents", "Sub-agents", "delegate crew"],
   ["skills", "Skills", "markdown skills"],
   ["tools", "MCP & language servers", "mcp servers language tools lsp"],
   ["workflows", "Workflows", "recipes quick actions"],

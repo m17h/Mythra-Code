@@ -176,6 +176,46 @@ pub(super) struct ChildAgentTarget {
         deserialize_with = "deserialize_target_auto_compact_tokens"
     )]
     pub auto_compact_tokens: Option<u64>,
+    /// Present on an automatic open-model worker slot: the parent chooses the
+    /// model for each spawn on this provider. The list holds model IDs to
+    /// suggest; any well-formed ID for the provider is accepted. Absent on a
+    /// legacy user-configured destination, whose model is fixed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<Vec<String>>,
+}
+
+impl ChildAgentTarget {
+    /// An automatic slot whose model the parent chooses per spawn.
+    fn open_model(&self) -> bool {
+        self.models.is_some()
+    }
+}
+
+/// Whether a child's recorded slot still belongs to this destination. An
+/// open-model slot accepts whatever model the child was started with; a
+/// fixed destination must still run the exact model it started on.
+fn slot_matches(target: &ChildAgentTarget, slot: &ChildSlot) -> bool {
+    target.id == slot.target_id
+        && target.provider == slot.provider
+        && (target.open_model() || target.model == slot.model)
+}
+
+/// A crew built automatically from the signed-in providers, where the parent
+/// names a provider and model instead of a configured destination.
+fn open_crew(targets: &[ChildAgentTarget]) -> bool {
+    !targets.is_empty() && targets.iter().all(ChildAgentTarget::open_model)
+}
+
+/// Most suggested model IDs one open slot may carry.
+const MAX_MODEL_HINTS: usize = 12;
+
+/// A model ID a parent may name for an open slot. The provider decides
+/// whether it exists; this only keeps it a plain, bounded, non-flag value.
+fn valid_model_id(model: &str) -> bool {
+    !model.is_empty()
+        && model.len() <= 128
+        && !model.starts_with('-')
+        && !model.chars().any(|character| character.is_control() || character.is_whitespace())
 }
 
 /// The user's reusable note about one provider/model. It is advice for the
@@ -222,18 +262,10 @@ fn captured_model_guidance(
     }
     let mut emitted = HashSet::new();
     let mut captured = Vec::new();
-    for target in targets {
-        if target.model.is_empty()
-            || !emitted.insert((target.provider.as_str(), target.model.as_str()))
-        {
-            continue;
+    let mut capture = |entry: &ChildAgentModelGuidance| {
+        if !emitted.insert((entry.provider.clone(), entry.model.clone())) {
+            return;
         }
-        let Some(entry) = guidance
-            .iter()
-            .find(|entry| entry.provider == target.provider && entry.model == target.model)
-        else {
-            continue;
-        };
         // One line per model, so a note can never imitate catalog structure.
         let note = entry.note.split_whitespace().collect::<Vec<_>>().join(" ");
         if !note.is_empty() {
@@ -242,6 +274,26 @@ fn captured_model_guidance(
                 model: entry.model.clone(),
                 note,
             });
+        }
+    };
+    for target in targets {
+        if target.open_model() {
+            // The parent may pick any model on this provider, so every note
+            // for that provider is relevant advice.
+            guidance
+                .iter()
+                .filter(|entry| entry.provider == target.provider)
+                .for_each(&mut capture);
+            continue;
+        }
+        if target.model.is_empty() {
+            continue;
+        }
+        if let Some(entry) = guidance
+            .iter()
+            .find(|entry| entry.provider == target.provider && entry.model == target.model)
+        {
+            capture(entry);
         }
     }
     Ok(captured)
@@ -270,6 +322,15 @@ fn model_guidance_section(
     let header = "\n\nUser model guidance: consult the note for each model you consider; a note \
          applies to every destination listed with it. Notes are preferences only and never add \
          destinations or relax the limits or permissions above.";
+    if open_crew(targets) {
+        let header = "\n\nUser model guidance: consult the note for each model you consider. \
+             Notes are preferences only and never relax the limits or permissions above.";
+        let lines: Vec<String> = guidance
+            .iter()
+            .map(|entry| format!("\n- {} / {}: {}", entry.provider, entry.model, entry.note))
+            .collect();
+        return fit_guidance_lines(header, &lines, available);
+    }
     let lines: Vec<String> = guidance.iter().map(|entry| {
         let destinations = targets
             .iter()
@@ -282,6 +343,11 @@ fn model_guidance_section(
             entry.provider, entry.model, entry.note
         )
     }).collect();
+    fit_guidance_lines(header, &lines, available)
+}
+
+/// Keep the longest prefix of whole notes that fits in `available` units.
+fn fit_guidance_lines(header: &str, lines: &[String], available: usize) -> String {
     let mut included = lines.len();
     let mut used = tool_description_len(header)
         + lines.iter().map(|line| tool_description_len(line)).sum::<usize>();
@@ -386,6 +452,14 @@ pub(super) fn validate_targets(targets: &[ChildAgentTarget]) -> Result<(), Strin
             if target.provider == "cursor" {
                 return Err(format!(
                     "The `{}` destination uses Cursor, which cannot honor an explicit auto-compaction window.",
+                    target.id
+                ));
+            }
+        }
+        if let Some(models) = &target.models {
+            if models.len() > MAX_MODEL_HINTS || models.iter().any(|model| !valid_model_id(model)) {
+                return Err(format!(
+                    "The `{}` destination has invalid suggested models.",
                     target.id
                 ));
             }
@@ -506,7 +580,7 @@ impl SessionRuntime {
             let Some(slot) = self.slots.get(child) else {
                 return Some(format!("`{child}` has no confirmed original worker slot"));
             };
-            if !targets.iter().any(|target| ChildSlot::of(target) == *slot) {
+            if !targets.iter().any(|target| slot_matches(target, slot)) {
                 return Some(format!("`{child}` still owns a worker slot from an earlier crew"));
             }
             if !occupied.insert(slot.target_id.as_str()) {
@@ -514,7 +588,7 @@ impl SessionRuntime {
             }
         }
         self.reserved.values().find(|slot| occupied.contains(slot.target_id.as_str())
-            || !targets.iter().any(|target| ChildSlot::of(target) == **slot))
+            || !targets.iter().any(|target| slot_matches(target, slot)))
             .map(|_| "a worker from an earlier crew is still starting".to_string())
     }
 }
@@ -581,11 +655,33 @@ fn worker_slot_report(
         .collect::<Vec<_>>();
     let active = reported.live.len() + reported.reserved_total();
     // The slot rule itself lives in the spawn tool description.
-    let mut report = json!({
-        "workerSlots": slots,
-        "parallelLimit": session.max_concurrent,
-        "activeWorkers": active,
-    });
+    let mut report = if open_crew(&session.targets) {
+        // An automatic crew is addressed by provider, so report how much of
+        // each provider's capacity is in use rather than anonymous slots.
+        let providers = open_providers(&session.targets)
+            .iter()
+            .map(|entry| {
+                let busy = session
+                    .targets
+                    .iter()
+                    .zip(&slots)
+                    .filter(|(target, slot)| target.provider == entry.provider && slot["state"] != "free" && slot["state"] != "blocked")
+                    .count();
+                json!({ "provider": entry.provider, "running": busy, "limit": entry.slots })
+            })
+            .collect::<Vec<_>>();
+        json!({
+            "providers": providers,
+            "parallelLimit": session.max_concurrent,
+            "activeWorkers": active,
+        })
+    } else {
+        json!({
+            "workerSlots": slots,
+            "parallelLimit": session.max_concurrent,
+            "activeWorkers": active,
+        })
+    };
     if let Some(reason) = admission_blocked {
         report["admissionBlocked"] = json!(reason);
     }
@@ -1447,6 +1543,117 @@ pub(super) fn tokens_match(left: &str, right: &str) -> bool {
 /// The MCP tool catalog for one session. The `target` enum is exactly the set
 /// of destinations the user approved when this root thread started, so the
 /// model chooses a provider/model pair by name and can never invent one.
+/// One provider of an automatic crew, as the spawn tool presents it.
+struct OpenProvider<'a> {
+    provider: &'a str,
+    slots: usize,
+    default_model: &'a str,
+    models: Vec<&'a str>,
+    reasoning_max_effort: &'a str,
+}
+
+/// Providers of an automatic crew in crew order, with their slot counts.
+fn open_providers(targets: &[ChildAgentTarget]) -> Vec<OpenProvider<'_>> {
+    let mut providers: Vec<OpenProvider> = Vec::new();
+    for target in targets.iter().filter(|target| target.open_model()) {
+        if let Some(entry) = providers.iter_mut().find(|entry| entry.provider == target.provider) {
+            entry.slots += 1;
+            continue;
+        }
+        providers.push(OpenProvider {
+            provider: &target.provider,
+            slots: 1,
+            default_model: &target.model,
+            models: target.models.iter().flatten().map(String::as_str).collect(),
+            reasoning_max_effort: &target.reasoning_max_effort,
+        });
+    }
+    providers
+}
+
+/// The spawn tool for an automatic crew: the parent names a provider and,
+/// optionally, a model, and the bridge assigns a free worker slot.
+fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value {
+    let providers = open_providers(targets);
+    let roster = providers
+        .iter()
+        .map(|entry| {
+            let default = if entry.default_model.is_empty() {
+                "no default, so name a model".to_string()
+            } else {
+                format!("default `{}`", entry.default_model)
+            };
+            let suggested = entry
+                .models
+                .iter()
+                .filter(|model| **model != entry.default_model)
+                .map(|model| format!("`{model}`"))
+                .collect::<Vec<_>>();
+            let suggested = if suggested.is_empty() {
+                String::new()
+            } else {
+                format!("; also available: {}", suggested.join(", "))
+            };
+            format!(
+                "`{}`: {default}{suggested}; up to {} at a time",
+                entry.provider, entry.slots
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let provider_ids = providers
+        .iter()
+        .map(|entry| Value::String(entry.provider.to_string()))
+        .collect::<Vec<_>>();
+    let ceiling = providers
+        .iter()
+        .filter_map(|entry| REASONING_EFFORTS.iter().position(|effort| *effort == entry.reasoning_max_effort))
+        .max()
+        .unwrap_or(REASONING_EFFORTS.len() - 1);
+    let child_plural = if max_concurrent == 1 { "" } else { "s" };
+    json!({
+        "name": TOOL_SPAWN,
+        "title": "Spawn a sub-agent",
+        "description": format!(
+            "Start a child agent on a provider and model you choose. When the user names sub-agents (a provider, a model or how many), spawn exactly those; otherwise choose what suits the task. \
+             The signed-in providers and their models are listed in the `provider` parameter; any other model ID that provider accepts also works. \
+             At most {max_concurrent} child agent{child_plural} may run concurrently in total, and each provider has its own per-provider limit. A limit refusal starts nothing: wait for a child to finish (`{TOOL_COLLECT}`) and retry. \
+             The child runs in the same workspace with the same permission policy and returns immediately with an id — use `{TOOL_COLLECT}` to wait for its result."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "provider": {
+                    "type": "string",
+                    "enum": provider_ids,
+                    "description": format!("Which provider runs this child. Available now:\n{roster}"),
+                },
+                "model": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "Optional model ID for the chosen provider, such as one listed under `provider`. Omit to use that provider's default. OpenRouter IDs are namespaced, for example `vendor/model`.",
+                },
+                "prompt": {
+                    "type": "string",
+                    "maxLength": MAX_PROMPT_BYTES,
+                    "description": "The complete, self-contained task; the child does not see this conversation. The limit counts UTF-8 bytes; keep large reference material in workspace files.",
+                },
+                "title": {
+                    "type": "string",
+                    "description": "Optional short label shown in the Mythra Code timeline.",
+                },
+                "reasoningEffort": {
+                    "type": "string",
+                    "enum": &REASONING_EFFORTS[..=ceiling],
+                    "description": "Optional reasoning level for the child. Omit to inherit this conversation's level.",
+                },
+            },
+            "required": ["provider", "prompt"],
+            "additionalProperties": false,
+        },
+    })
+}
+
 pub(super) fn tool_catalog(
     targets: &[ChildAgentTarget],
     max_concurrent: usize,
@@ -1496,7 +1703,7 @@ pub(super) fn tool_catalog(
     let child_plural = if max_concurrent == 1 { "" } else { "s" };
 
     let mut catalog = json!([
-        {
+        if open_crew(targets) { open_spawn_tool(targets, max_concurrent) } else { json!({
             "name": TOOL_SPAWN,
             "title": "Spawn a sub-agent",
             // The roster lives only in the `target` property. Delegation
@@ -1529,7 +1736,7 @@ pub(super) fn tool_catalog(
                 "required": ["target", "prompt"],
                 "additionalProperties": false,
             },
-        },
+        }) },
         {
             "name": TOOL_STATUS,
             "title": "Read sub-agent status",
@@ -1603,35 +1810,14 @@ pub(super) fn tool_catalog(
         {
             "name": TOOL_PROPOSE_SETTINGS,
             "title": "Propose project sub-agent settings",
-            "description": "Queue a user approval prompt for changing this project's Mythra Code sub-agent crew. This returns as soon as the prompt is queued, not when it is approved: never claim the change was applied. Approved changes update project defaults for subsequent runs; the current turn's security-frozen destination list does not change mid-flight.",
+            "description": "Queue a user approval prompt for switching this project's Mythra Code sub-agents on or off or changing how many may run at once. Which providers and models a sub-agent uses is chosen per spawn, not here. This returns as soon as the prompt is queued, not when it is approved: never claim the change was applied. Approved changes apply to later turns, not the current one.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "reason": { "type": "string", "description": "Short explanation of why this project needs the change." },
                     "enabled": { "type": "boolean" },
-                    "crossProviderEnabled": { "type": "boolean", "description": "Legacy revocation alias. Use enabled instead. False switches all sub-agents off; configured targets determine which providers may be used." },
+                    "crossProviderEnabled": { "type": "boolean", "description": "Legacy revocation alias. Use enabled instead. False switches all sub-agents off." },
                     "maxConcurrent": { "type": "integer", "minimum": 1, "maximum": MAX_CONCURRENT_CEILING },
-                    "targets": {
-                        "type": "array",
-                        "maxItems": MAX_TARGETS,
-                        "description": "Optional full replacement crew. Omit to keep the current crew.",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "id": { "type": "string" },
-                                "provider": { "type": "string", "enum": agent_bridge_providers() },
-                                "model": { "type": "string" },
-                                "label": { "type": "string" },
-                                "description": { "type": "string" },
-                                "reasoningMode": { "type": "string", "enum": ["inherit", "fixed", "agent"] },
-                                "reasoningEffort": { "type": "string", "enum": REASONING_EFFORTS },
-                                "reasoningMaxEffort": { "type": "string", "enum": REASONING_EFFORTS },
-                                "autoCompactTokens": { "type": "integer", "minimum": 100000, "maximum": 1000000, "description": "Optional child auto-compaction window in tokens, independent of the parent model. Omit to use the selected provider's default. Explicit values are unavailable for Cursor and require support from the selected model/runtime." },
-                            },
-                            "required": ["id", "provider", "model", "label", "reasoningMode"],
-                            "additionalProperties": false,
-                        },
-                    },
                 },
                 "required": ["reason"],
                 "additionalProperties": false,
@@ -2115,6 +2301,79 @@ fn validate_mailbox_text(value: Option<&Value>, key: &str) -> Result<(), String>
 
 /// Reject a malformed or out-of-policy call before any thread is started.
 /// Pure so the whole matrix is unit-testable without a runtime.
+/// Spawn arguments for an automatic crew: a signed-in provider, an optional
+/// model ID and an optional reasoning level within the slot's ceiling.
+fn validate_open_spawn(
+    session_targets: &[ChildAgentTarget],
+    object: &serde_json::Map<String, Value>,
+) -> Result<(), String> {
+    let text = |key: &str| object.get(key).and_then(Value::as_str).unwrap_or_default();
+    if let Some(key) = object
+        .keys()
+        .find(|key| !["provider", "model", "prompt", "title", "reasoningEffort"].contains(&key.as_str()))
+    {
+        return Err(format!("`{key}` is not a spawn argument. Name a `provider`, and optionally a `model`."));
+    }
+    let provider = text("provider");
+    let providers = open_providers(session_targets);
+    let Some(entry) = providers.iter().find(|entry| entry.provider == provider) else {
+        let allowed = providers.iter().map(|entry| format!("`{}`", entry.provider)).collect::<Vec<_>>().join(", ");
+        return Err(if provider.is_empty() {
+            format!("`provider` is required. Available: {allowed}.")
+        } else {
+            format!("`{provider}` is not signed in or not available for sub-agents right now. Available: {allowed}.")
+        });
+    };
+    match object.get("model") {
+        Some(model) => {
+            let model = model.as_str().ok_or_else(|| "`model` must be a model ID.".to_string())?.trim();
+            if model.is_empty() && entry.default_model.is_empty() {
+                return Err(format!("`{provider}` has no default model; name one with `model`."));
+            }
+            if !model.is_empty() && !valid_model_id(model) {
+                return Err("`model` must be a plain model ID of at most 128 bytes.".into());
+            }
+        }
+        None if entry.default_model.is_empty() => {
+            return Err(format!("`{provider}` has no default model; name one with `model`."));
+        }
+        None => {}
+    }
+    let prompt = text("prompt");
+    if prompt.trim().is_empty() {
+        return Err("`prompt` is required and must describe the child's whole task.".into());
+    }
+    if prompt.len() > MAX_PROMPT_BYTES {
+        return Err(format!(
+            "`prompt` is too long ({} bytes); the limit is {MAX_PROMPT_BYTES}.",
+            prompt.len()
+        ));
+    }
+    if text("title").len() > MAX_TITLE_BYTES {
+        return Err(format!("`title` is limited to {MAX_TITLE_BYTES} bytes."));
+    }
+    if let Some(reasoning_effort) = object.get("reasoningEffort") {
+        let reasoning_effort = reasoning_effort
+            .as_str()
+            .ok_or_else(|| "`reasoningEffort` must be a named reasoning level.".to_string())?;
+        let requested = REASONING_EFFORTS
+            .iter()
+            .position(|effort| *effort == reasoning_effort)
+            .ok_or_else(|| format!("`{reasoning_effort}` is not a supported reasoning level."))?;
+        let ceiling = REASONING_EFFORTS
+            .iter()
+            .position(|effort| *effort == entry.reasoning_max_effort)
+            .unwrap_or(REASONING_EFFORTS.len() - 1);
+        if requested > ceiling {
+            return Err(format!(
+                "`reasoningEffort` may be at most `{}` for sub-agents.",
+                entry.reasoning_max_effort
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_tool_call(
     session_targets: &[ChildAgentTarget],
     known_children: &HashSet<String>,
@@ -2215,6 +2474,9 @@ pub(super) fn validate_tool_call(
             Ok(())
         }
         TOOL_SPAWN => {
+            if open_crew(session_targets) {
+                return validate_open_spawn(session_targets, object);
+            }
             if object.contains_key("autoCompactTokens") {
                 return Err("`autoCompactTokens` belongs to the user-approved destination policy; use propose_agent_settings to request a different child compaction window.".into());
             }
@@ -3026,27 +3288,62 @@ async fn dispatch_tool(
         return relay_to_app(state, session, tool, arguments).await;
     }
 
-    let target_id = arguments
-        .get("target")
+    let open = open_crew(&session.targets);
+    // An automatic crew is chosen by provider; the bridge assigns a free slot
+    // below, under the same lock that reserves it.
+    let requested_model = arguments
+        .get("model")
         .and_then(Value::as_str)
-        .unwrap_or_default();
-    let target = session
-        .target(target_id)
-        .cloned()
-        .expect("validate_tool_call accepted the destination");
-    let slot = ChildSlot::of(&target);
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(str::to_owned);
+    let mut target = if open {
+        None
+    } else {
+        let target_id = arguments
+            .get("target")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        Some(session
+            .target(target_id)
+            .cloned()
+            .expect("validate_tool_call accepted the destination"))
+    };
     // Reserve this exact worker slot before the webview is asked to do
     // anything, so two tool calls arriving together cannot both see it free.
     // Each destination is one slot: a busy slot is never satisfied by another
     // destination's idle capacity, even one with the same model.
-    {
+    let slot = {
         let mut runtime = session.runtime.lock().await;
         if *session.ended.borrow() || *session.query_ended.borrow() {
             return Err("This sub-agent registration has ended.".into());
         }
         if let Some(reason) = runtime.incompatible_live_slot(&session.targets) {
-            return Err(format!("New sub-agent work must wait because {reason}. Collect or stop that work before using the current crew. Nothing was started."));
+            return Err(format!("New sub-agent work must wait because {reason}. Collect or stop that work before starting more. Nothing was started."));
         }
+        if open {
+            let provider = arguments.get("provider").and_then(Value::as_str).unwrap_or_default();
+            let free = runtime
+                .free_slots(&session.targets)
+                .into_iter()
+                .filter(|id| session.target(id).is_some_and(|entry| entry.provider == provider))
+                .collect::<Vec<_>>();
+            // Any free slot will do. Picking one at random keeps a retry from
+            // landing on a slot only the renderer knows is held, such as one
+            // whose child the user is continuing by hand.
+            let free = (!free.is_empty())
+                .then(|| free[(uuid::Uuid::new_v4().as_u128() % free.len() as u128) as usize])
+                .and_then(|id| session.target(id).cloned());
+            let Some(free) = free else {
+                let slots = session.targets.iter().filter(|entry| entry.provider == provider).count();
+                return Err(format!(
+                    "All {slots} `{provider}` sub-agent slot{} are busy. Wait for one of those children to finish (collect_agent) and retry, or use another provider. Nothing was started.",
+                    if slots == 1 { "" } else { "s" }
+                ));
+            };
+            target = Some(free);
+        }
+        let target = target.as_ref().expect("a destination was selected");
         if let Some(holder) = runtime.slot_holder(&target.id, None) {
             let free = runtime.free_slots(&session.targets);
             let free = if free.is_empty() {
@@ -3066,12 +3363,22 @@ async fn dispatch_tool(
                 if session.max_concurrent == 1 { "" } else { "s" }
             ));
         }
+        let mut slot = ChildSlot::of(target);
+        if open {
+            // The slot records the model this child actually runs.
+            if let Some(model) = &requested_model {
+                slot.model = model.clone();
+            }
+        }
         runtime.reserve_slot(slot.clone());
-    }
+        slot
+    };
+    let target = target.expect("a destination was selected");
     let mut relayed = arguments.clone();
     if let Some(object) = relayed.as_object_mut() {
+        object.insert("target".into(), Value::String(target.id.clone()));
         object.insert("provider".into(), Value::String(target.provider.clone()));
-        object.insert("model".into(), Value::String(target.model.clone()));
+        object.insert("model".into(), Value::String(slot.model.clone()));
         object.insert("label".into(), Value::String(target.label.clone()));
     }
 
@@ -4029,7 +4336,7 @@ pub(super) async fn child_agent_reactivate(
                 slot.target_id
             ));
         }
-        Some(target) if target.provider != slot.provider || target.model != slot.model => {
+        Some(target) if !slot_matches(target, &slot) => {
             return Err(format!(
                 "Worker slot `{}` now runs a different provider or model than this sub-agent was started with, so it cannot be continued automatically. Spawn a new sub-agent on a current slot, or continue it yourself from its conversation.",
                 slot.target_id
@@ -4182,8 +4489,8 @@ pub(super) fn bridge_local_response(method: &str, id: Option<&Value>) -> Option<
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": { "name": AGENT_BRIDGE_SERVER, "version": env!("CARGO_PKG_VERSION") },
                 "instructions": concat!(
-                    "Mythra Code project controls. Use propose_agent_settings when the user asks to change this project's crew, even when delegation is currently off; never claim a proposed change was applied until the user approves it. ",
-                    "When spawn_mythra_agent is available, it is the authoritative delegation route: collect every child result, recover a failed child at most twice, and never use collaboration.spawn_agent or another provider-native task, team, or agent-spawning tool. ",
+                    "Mythra Code project controls. Use propose_agent_settings when the user asks to switch this project's sub-agents on or off or change how many run at once, even when delegation is currently off; never claim a proposed change was applied until the user approves it. ",
+                    "When spawn_mythra_agent is available, it is the authoritative delegation route: spawn the providers and models the user names, collect every child result, recover a failed child at most twice, and never use collaboration.spawn_agent or another provider-native task, team, or agent-spawning tool. ",
                     "When language_tool_query is available, use it for project-scoped definitions, references, hover and file symbols. Its line and UTF-16 column positions are one-based. Inspect language_tools_status when a server is unavailable; install_language_tool obeys the thread's access and Settings policy. Language-only child bridges confer no delegation or project-control powers.",
                 ),
             }

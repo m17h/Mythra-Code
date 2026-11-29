@@ -377,26 +377,9 @@ export function childAgentTargetIssue(
   if (!CHILD_AGENT_PROVIDERS.includes(target.provider)) return "Unknown provider.";
   const compactionError = childAgentAutoCompactIssue(target);
   if (compactionError) return compactionError;
-  const model = childAgentModel(target);
-  if (target.provider === "openrouter" && !model.includes("/")) {
-    return "OpenRouter needs a fully qualified model, for example `x-ai/grok-4.5`.";
-  }
-  if (target.provider === "lmstudio" && !model) {
-    return "Choose a model available from the LM Studio server.";
-  }
-  // OpenAI, OpenRouter, and LM Studio all reach the same Codex runtime, and
-  // only the two local/routed providers use namespaced ids. A namespaced id
-  // under `openai` is therefore a real mis-route to the ChatGPT subscription,
-  // not a guess about which vendors exist.
-  if (target.provider === "openai" && model.includes("/")) {
-    return "That model is not addressable through the OpenAI provider.";
-  }
-  // Claude is the one destination whose model becomes a CLI argument value.
-  // The native bridge refuses a flag-shaped one (`validate_cli_value`), so the
-  // roster must not advertise a destination that the spawn path will reject.
-  if (target.provider === "claude" && model.startsWith("-")) {
-    return "That model identity cannot be passed to the Claude Code CLI.";
-  }
+  // An automatic slot's model is chosen per spawn and checked then.
+  const modelIssue = isOpenModelSlot(target) ? null : childAgentModelIssue(target.provider, childAgentModel(target));
+  if (modelIssue) return modelIssue;
   if (target.provider === "openai" || target.provider === "openrouter" || target.provider === "lmstudio") {
     if (!readiness.codexRuntimeAvailable) return "The OpenAI runtime is not installed.";
   }
@@ -406,6 +389,114 @@ export function childAgentTargetIssue(
   if (target.provider === "claude" && !readiness.claudeReady) return "Install Claude Code, then sign in or add an Anthropic API key first.";
   if (target.provider === "cursor" && !readiness.cursorReady) return "Install and sign in to Cursor Agent first.";
   return null;
+}
+
+/**
+ * Why a model identity cannot be started on a provider, or null. Judged only
+ * by what the spawn path can carry, never by a vendor's current spelling.
+ */
+export function childAgentModelIssue(provider: Provider, model: string): string | null {
+  if (provider === "openrouter" && !model.includes("/")) {
+    return "OpenRouter needs a fully qualified model, for example `x-ai/grok-4.5`.";
+  }
+  if (provider === "lmstudio" && !model) {
+    return "Choose a model available from the LM Studio server.";
+  }
+  // OpenAI, OpenRouter, and LM Studio all reach the same Codex runtime, and
+  // only the two local/routed providers use namespaced ids. A namespaced id
+  // under `openai` is therefore a real mis-route to the ChatGPT subscription,
+  // not a guess about which vendors exist.
+  if (provider === "openai" && model.includes("/")) {
+    return "That model is not addressable through the OpenAI provider.";
+  }
+  // Claude is the one destination whose model becomes a CLI argument value.
+  // The native bridge refuses a flag-shaped one (`validate_cli_value`), so the
+  // roster must not advertise a destination that the spawn path will reject.
+  if (provider === "claude" && model.startsWith("-")) {
+    return "That model identity cannot be passed to the Claude Code CLI.";
+  }
+  return null;
+}
+
+/** An automatic worker slot, whose model the parent chooses for each spawn. */
+export function isOpenModelSlot(target: Pick<ChildAgentTarget, "models"> | undefined): boolean {
+  return Array.isArray(target?.models);
+}
+
+/**
+ * Whether a child started on `slot` may keep using it. An automatic slot only
+ * fixes the provider; a legacy destination also fixes its exact model.
+ */
+export function childAgentSlotAccepts(
+  slot: ChildAgentTarget,
+  child: { provider: Provider; model: string },
+): boolean {
+  return slot.provider === child.provider && (isOpenModelSlot(slot) || childAgentModel(slot) === child.model);
+}
+
+/** Most suggested model IDs one automatic slot carries; mirrors `agents.rs`. */
+export const MAX_SUBAGENT_MODEL_HINTS = 12;
+
+function sanitizeModelHints(stored: unknown[]): string[] {
+  const hints: string[] = [];
+  for (const candidate of stored) {
+    if (hints.length >= MAX_SUBAGENT_MODEL_HINTS) break;
+    if (typeof candidate !== "string") continue;
+    const model = candidate.trim();
+    if (!model || model.length > 128 || model.startsWith("-") || /[\s\p{Cc}]/u.test(model) || hints.includes(model)) continue;
+    hints.push(model);
+  }
+  return hints;
+}
+
+/** What the app knows about one provider's models when it builds the crew. */
+export interface SubagentModelHint {
+  /** The model a spawn uses when the parent names none. */
+  defaultModel?: string;
+  /** Model IDs to suggest, most relevant first. */
+  models: string[];
+}
+
+/**
+ * The crew Mythra Code builds by itself: every signed-in provider, each with
+ * enough worker slots to use the whole parallel budget. The parent chooses
+ * the provider and model of each spawn, so nothing here is configured.
+ */
+export function automaticChildAgentSettings(
+  readiness: ChildAgentReadiness,
+  maxConcurrent: unknown,
+  hints: Partial<Record<Provider, SubagentModelHint>> = {},
+): ChildAgentSettings {
+  const ready = CHILD_AGENT_PROVIDERS.filter((provider) => !childAgentTargetIssue({
+    id: provider, provider, model: "", label: "", description: "", enabled: true,
+    reasoningMode: "agent", reasoningEffort: "medium", reasoningMaxEffort: "max", models: [],
+  }, readiness));
+  if (!ready.length) return { enabled: false, targets: [] };
+  const perProvider = Math.max(1, Math.min(safeSubagentConcurrency(maxConcurrent), Math.floor(MAX_CHILD_AGENT_TARGETS / ready.length)));
+  const targets: ChildAgentTarget[] = [];
+  for (const provider of ready) {
+    const hint = hints[provider];
+    const models = sanitizeModelHints(hint?.models ?? []);
+    const suggested = hint?.defaultModel?.trim() ?? "";
+    // LM Studio has no provider default; its first loaded model stands in.
+    const defaultModel = suggested && !suggested.startsWith("-") ? suggested.slice(0, 128)
+      : provider === "lmstudio" ? models[0] ?? "" : "";
+    for (let slot = 1; slot <= perProvider; slot += 1) {
+      targets.push({
+        id: `${provider}-${slot}`,
+        provider,
+        model: defaultModel,
+        label: providerDisplayName(provider),
+        description: "",
+        enabled: true,
+        reasoningMode: "agent",
+        reasoningEffort: "medium",
+        reasoningMaxEffort: "max",
+        models,
+      });
+    }
+  }
+  return { enabled: true, targets };
 }
 
 /** Explicit unsupported or malformed preferences cannot launch provider defaults. */
@@ -457,6 +548,7 @@ export function sanitizeChildAgentSettings(stored: unknown): ChildAgentSettings 
       reasoningEffort: isReasoningEffort(entry.reasoningEffort) ? entry.reasoningEffort : "medium",
       reasoningMaxEffort: isReasoningEffort(entry.reasoningMaxEffort) ? entry.reasoningMaxEffort : "high",
       ...(entry.autoCompactTokens !== undefined ? { autoCompactTokens: storedAutoCompactTokens(entry.autoCompactTokens) } : {}),
+      ...(Array.isArray(entry.models) ? { models: sanitizeModelHints(entry.models) } : {}),
     });
   }
   // The roster is the provider allow-list. A legacy cross-provider switch
@@ -528,6 +620,15 @@ export function modelGuidanceForTargets(
   const result: SubagentModelGuidance[] = [];
   for (const target of targets) {
     if (!target.enabled) continue;
+    if (isOpenModelSlot(target)) {
+      // Any model on this provider may be chosen, so all its notes apply.
+      for (const [key, note] of notes) {
+        if (note.provider !== target.provider || emitted.has(key)) continue;
+        emitted.add(key);
+        result.push({ ...note });
+      }
+      continue;
+    }
     const key = subagentModelGuidanceKey(target);
     if (emitted.has(key)) continue;
     emitted.add(key);
@@ -570,9 +671,10 @@ export function safeSubagentConcurrency(requested: unknown): number {
  * slot occupancy is enforced separately at admission; this clamp only keeps
  * the total from promising more parallelism than there are slots.
  */
-export function crewSafeConcurrency(requested: unknown, childAgents: ChildAgentSettings): number {
-  const enabledCrew = childAgents.targets.filter((target) => target.enabled).length;
-  return Math.min(safeSubagentConcurrency(requested), Math.max(1, enabledCrew));
+export function crewSafeConcurrency(requested: unknown, _childAgents?: ChildAgentSettings): number {
+  // The crew is built automatically with enough slots for the whole budget,
+  // so the user's limit is never clamped to a roster size.
+  return safeSubagentConcurrency(requested);
 }
 
 /** Sanitize an optional project-local policy; null means inherit global. */
@@ -745,6 +847,7 @@ export function childAgentSessionOptions(policy: ChildAgentPolicy, knownChildren
     reasoningEffort: ReasoningEffort;
     reasoningMaxEffort: ReasoningEffort;
     autoCompactTokens?: number;
+    models?: string[];
   }>;
 } {
   return {
@@ -762,6 +865,7 @@ export function childAgentSessionOptions(policy: ChildAgentPolicy, knownChildren
       reasoningEffort: target.reasoningEffort,
       reasoningMaxEffort: target.reasoningMaxEffort,
       ...(target.autoCompactTokens !== undefined ? { autoCompactTokens: target.autoCompactTokens } : {}),
+      ...(target.models ? { models: [...target.models] } : {}),
     })),
   };
 }
@@ -933,6 +1037,12 @@ export function childAgentLinksAfterThreadDeletion(
   const next = { ...links };
   delete next[deletedThreadId];
   return next;
+}
+
+/** One-line summary of the automatic crew, e.g. "3 providers ready". */
+export function describeAutomaticCrew(readiness: ChildAgentReadiness): string {
+  const providers = new Set(automaticChildAgentSettings(readiness, 1).targets.map((target) => target.provider)).size;
+  return providers ? `${providers} provider${providers === 1 ? "" : "s"} ready` : "No provider signed in";
 }
 
 /** One-line summary for the composer and settings, e.g. "3 destinations". */
