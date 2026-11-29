@@ -351,9 +351,17 @@ fn comment_end(bytes: &[u8], from: usize) -> usize {
     if rest.starts_with(b"->") {
         return from + 2;
     }
-    let close = find(bytes, from, b"-->").map(|at| at + 3);
-    let bang = find(bytes, from, b"--!>").map(|at| at + 4);
-    close.into_iter().chain(bang).min().unwrap_or(bytes.len())
+    // One pass to the first `-->` or `--!>`: searching for each terminator
+    // separately from every comment would rescan the rest of the document.
+    let mut at = from;
+    while let Some(dashes) = find(bytes, at, b"--") {
+        match bytes.get(dashes + 2) {
+            Some(b'>') => return dashes + 3,
+            Some(b'!') if bytes.get(dashes + 3) == Some(&b'>') => return dashes + 4,
+            _ => at = dashes + 1,
+        }
+    }
+    bytes.len()
 }
 
 /// Where the raw text of `name` (script, style, textarea…) that starts at

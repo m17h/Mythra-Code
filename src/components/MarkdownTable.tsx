@@ -67,10 +67,12 @@ function markdownText(node: ElementContent): string {
     case "br": return "<br>";
     case "a": {
       const href = typeof node.properties.href === "string" ? node.properties.href : "";
-      // A link labelled with its own address as plain text: an angle-bracket
-      // autolink keeps the address exact (a bare one can lose trailing punctuation).
+      // A link labelled with its own absolute address as plain text: an
+      // angle-bracket autolink keeps the address exact (a bare one can lose
+      // trailing punctuation). Relative paths aren't autolinks, so they keep
+      // the explicit form.
       const only = node.children.length === 1 ? node.children[0] : undefined;
-      if (href && only?.type === "text" && only.value === href && !/[\s<>]/.test(href)) return `<${href.replace(/\|/g, "\\|")}>`;
+      if (href && only?.type === "text" && only.value === href && /^[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*$/.test(href)) return `<${href.replace(/\|/g, "\\|")}>`;
       return href ? `[${inner()}](${href.replace(/\|/g, "\\|")})` : inner();
     }
     case "img": return `![${escapeMarkdown(String(node.properties.alt ?? ""))}](${String(node.properties.src ?? "").replace(/\|/g, "\\|")})`;
