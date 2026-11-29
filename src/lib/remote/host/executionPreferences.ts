@@ -42,14 +42,18 @@ export function validateExecutionSettings(value: unknown, sources?: HostContextS
   if (raw.isolated !== undefined) { if (typeof raw.isolated !== "boolean") throw invalid(); result.isolated = raw.isolated; }
   if (raw.subagents !== undefined) {
     const sub = objectArgs(raw.subagents);
-    if (Object.keys(sub).some((key) => !["enabled", "engine", "maxConcurrent", "autoCompactTokens", "nativeOptions", "crew"].includes(key))
+    const setAutomatic = sub.setAutomaticMaxConcurrent;
+    if (Object.keys(sub).some((key) => !["enabled", "engine", "maxConcurrent", "autoCompactTokens", "nativeOptions", "crew", "automaticLimit", "setAutomaticMaxConcurrent"].includes(key))
+      || setAutomatic !== undefined && setAutomatic !== null && (typeof setAutomatic !== "number" || !Number.isInteger(setAutomatic) || setAutomatic < 1 || setAutomatic > 24)
       || typeof sub.enabled !== "boolean" || sub.engine !== "mythra" && sub.engine !== "native"
       || typeof sub.maxConcurrent !== "number" || !Number.isInteger(sub.maxConcurrent) || sub.maxConcurrent < 1 || sub.maxConcurrent > 24
       || autoCompactTokensError(sub.autoCompactTokens) || !nativeSubagentOptionsAreValid(sub.nativeOptions)) throw invalid();
     result.subagents = { enabled: sub.enabled, engine: sub.engine, maxConcurrent: sub.maxConcurrent,
       ...(sub.autoCompactTokens !== undefined ? { autoCompactTokens: sub.autoCompactTokens as number } : {}),
       ...(sub.nativeOptions !== undefined ? { nativeOptions: sanitizeNativeSubagentOptions(sub.nativeOptions) as WireSubagents["nativeOptions"] } : {}),
-      ...(sub.crew !== undefined ? { crew: validCrew(sub.crew) } : {}) };
+      ...(sub.crew !== undefined ? { crew: validCrew(sub.crew) } : {}),
+      // `automaticLimit` is the host's own report echoed back; it is never trusted.
+      ...(setAutomatic !== undefined ? { setAutomaticMaxConcurrent: setAutomatic as number | null } : {}) };
   }
   if (sources && base) {
     const provider = result.provider ?? base.provider;
@@ -90,8 +94,11 @@ export function applyHostExecutionPreferences(settings: AppSettings, prefs?: Wir
   // roster, and in "My crews" mode the thread's picked crew (already resolved
   // into `childAgents` and its limit) is the only roster a turn may capture.
   const userCrew = sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews";
+  // `maxConcurrent` is the native limit (older viewers send nothing else), so
+  // only an explicit Automatic choice replaces the project or app default.
   return { ...settings, permission, ...(prefs.model ? { model: prefs.model } : {}), ...(prefs.effort ? { reasoningEffort: prefs.effort, ultra: false } : {}),
     ...(prefs.serviceTier !== undefined ? { serviceTier: nativeServiceTier(prefs.serviceTier) } : {}),
     ...(sub ? { subagentsEnabled: sub.enabled, subagentEngine: sub.engine, nativeSubagentMax: sub.maxConcurrent,
-      ...(userCrew ? {} : { subagentMax: sub.maxConcurrent }), nativeSubagentOptions: sub.nativeOptions, autoCompactTokens: sub.autoCompactTokens } : {}) };
+      ...(!userCrew && typeof sub.setAutomaticMaxConcurrent === "number" ? { subagentMax: sub.setAutomaticMaxConcurrent } : {}),
+      nativeSubagentOptions: sub.nativeOptions, autoCompactTokens: sub.autoCompactTokens } : {}) };
 }

@@ -62,7 +62,7 @@ import {
 import type { LocalSkill } from "../lib/skills";
 import { legacyProjectInstructionBlocks, type InstructionFileDescriptor } from "../lib/instructionFiles";
 import type { WorkflowDefinition, WorkflowRunRecord } from "../lib/workflows";
-import { SubagentPolicyEditor } from "./SubagentPolicyEditor";
+import { SubagentLimitStepper, SubagentPolicyEditor } from "./SubagentPolicyEditor";
 import { SubagentModelGuidanceEditor, subagentModelGuidanceDraftChanged, type SubagentModelGuidanceDraft } from "./SubagentModelGuidanceEditor";
 import { SubagentOpenRouterModels } from "./SubagentOpenRouterModels";
 import { CrewModeChoice, CrewSettingsEditor } from "./SubAgentCrews";
@@ -250,7 +250,7 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "prompts.global-instruction-files", pane: "prompts", label: "Global instruction files", keywords: "system prompt global codex claude agents.md agents.override.md claude.md edit create" },
   { id: "prompts.what-the-agent-receives", pane: "prompts", label: "What the agent receives", keywords: "project files claude.local.md imports memory layers" },
   { id: "memory.learned-preferences", pane: "memory", label: "Learned preferences", keywords: "learning history scope provider model" },
-  { id: "agents.default-sub-agent-setup", pane: "agents", label: "Default sub-agent setup", keywords: "defaults concurrency parallel delegate" },
+  { id: "agents.default-sub-agent-setup", pane: "agents", label: "Max running at once", keywords: "default sub-agent setup defaults concurrency parallel limit how many at once simultaneous delegate project override" },
   { id: "agents.crews", pane: "agents", label: "Sub-agent crews", keywords: "crew crews preset presets manual roster team members automatic choose pick" },
   { id: "agents.openrouter-models", pane: "agents", label: "OpenRouter models for sub-agents", keywords: "openrouter sub-agent subagent model allow list pay per token billing cost" },
   { id: "agents.when-to-use-each-model", pane: "agents", label: "When to use each model", keywords: "model guidance notes parent preferences" },
@@ -1389,15 +1389,39 @@ export function SettingsModal({
   const providerLogosId = useId();
   const [agentEditScope, setAgentEditScope] = useState("global");
   const editedAgentProject = localProjects.find((project) => project.id === agentEditScope);
-  const editedAgentPolicy = editedAgentProject?.overrides?.subagents ?? projectSubagentSettingsFromApp(local);
+  const appAgentPolicy = projectSubagentSettingsFromApp(local);
+  const editedAgentOverride = editedAgentProject?.overrides?.subagents;
+  // A project that follows the app's limit shows (and edits from) that limit.
+  const editedAgentPolicy = editedAgentOverride
+    ? editedAgentOverride.inheritLimit ? { ...editedAgentOverride, maxConcurrent: appAgentPolicy.maxConcurrent } : editedAgentOverride
+    : appAgentPolicy;
+  // The open project's own limit wins over the app default there, so the
+  // always-visible limit says so instead of looking ignored.
+  const activeAgentOverrideProject = localProjects.find((project) => project.id === activeProjectId
+    && project.overrides?.subagents && !project.overrides.subagents.inheritLimit);
   const updateAgentPolicy = (next: ReturnType<typeof projectSubagentSettingsFromApp>, scopeId: string) => {
     if (scopeId === "global") {
       setLocal((current) => ({ ...current, subagentsEnabled: next.enabled, subagentMax: next.maxConcurrent, childAgents: next.childAgents }));
       return;
     }
-    setLocalProjects((current) => current.map((project) => project.id === scopeId
-      ? { ...project, overrides: { ...(project.overrides ?? {}), subagents: next } }
+    setLocalProjects((current) => current.map((project) => {
+      if (project.id !== scopeId) return project;
+      const previous = project.overrides?.subagents;
+      // Changing only the project's switch keeps it on the app's limit; only
+      // a different number gives the project a limit of its own.
+      const { inheritLimit: _inherit, ...explicit } = next;
+      const inherits = (!previous || previous.inheritLimit === true) && next.maxConcurrent === appAgentPolicy.maxConcurrent;
+      return { ...project, overrides: { ...(project.overrides ?? {}), subagents: inherits ? { ...explicit, inheritLimit: true as const } : explicit } };
+    }));
+  };
+  /** Only the project's limit goes back to the app default; its switch stays. */
+  const resetProjectAgentLimit = (projectId: string) => {
+    const projectName = localProjects.find((project) => project.id === projectId)?.name;
+    if (!projectName) return;
+    setLocalProjects((current) => current.map((project) => project.id === projectId && project.overrides?.subagents
+      ? { ...project, overrides: { ...project.overrides, subagents: { ...project.overrides.subagents, inheritLimit: true as const } } }
       : project));
+    setPolicyNotice(`${projectName} now uses the default limit.`);
   };
   const clearProjectAgentPolicy = (projectId: string) => {
     const projectName = localProjects.find((project) => project.id === projectId)?.name;
@@ -1479,7 +1503,10 @@ export function SettingsModal({
       marked.classList.add("settings-row-highlight");
       // Arrive on the setting itself (its first control), not just near it,
       // and say where focus went. The search keeps its text for going back.
-      const control = marked.querySelector<HTMLElement>("input:not([type='hidden']):not(:disabled), textarea:not(:disabled), button:not(:disabled), [role='switch'], [tabindex='0']");
+      // A row can name its own landing control, so an info button that opens
+      // on focus is never the one picked.
+      const control = marked.querySelector<HTMLElement>("[data-settings-focus]:not(:disabled)")
+        ?? marked.querySelector<HTMLElement>("input:not([type='hidden']):not(:disabled), textarea:not(:disabled), button:not(:disabled), [role='switch'], [tabindex='0']");
       if (control) control.focus({ preventScroll: true });
       else {
         if (!marked.hasAttribute("tabindex")) marked.tabIndex = -1;
@@ -2559,10 +2586,32 @@ export function SettingsModal({
             <div className="set-group" id="subagents-defaults">
               <h4 tabIndex={-1}>Defaults</h4>
               <div className="set-card">
+                <div className="set-row" data-settings-row="agents.default-sub-agent-setup">
+                  <div className="set-copy">
+                    <strong>Max running at once</strong>
+                    <small>How many sub-agents may run at once in Automatic mode. To change it for one thread, use the Sub-agents menu in the composer. <SettingInfo label="How sub-agents are chosen">In Automatic mode, ask for the sub-agents you want in your message, such as &ldquo;use two Opus agents&rdquo;, or let the agent decide from every signed-in provider. In My crews mode, each crew sets its own limit. Every new thread starts with sub-agents off; existing thread opt-ins are kept.</SettingInfo></small>
+                  </div>
+                  <div className="set-control">
+                    <SubagentLimitStepper value={appAgentPolicy.maxConcurrent} label="app default"
+                      onChange={(maxConcurrent) => updateAgentPolicy({ ...appAgentPolicy, maxConcurrent }, "global")} />
+                  </div>
+                </div>
+                {activeAgentOverrideProject && (
+                  <div className="set-row">
+                    <div className="set-copy">
+                      <strong>{activeAgentOverrideProject.name} has its own limit: {activeAgentOverrideProject.overrides!.subagents!.maxConcurrent}</strong>
+                      <small>Threads in this project use it instead of the default above.</small>
+                    </div>
+                    <div className="set-control">
+                      <button type="button" className="secondary-button compact" onClick={() => { setAgentEditScope(activeAgentOverrideProject.id); setAgentDefaultsOpen(true); }}>Edit</button>
+                      <button type="button" className="secondary-button compact" onClick={() => resetProjectAgentLimit(activeAgentOverrideProject.id)}>Use default limit</button>
+                    </div>
+                  </div>
+                )}
                 <div className="set-row">
                   <div className="set-copy">
-                    <strong>Default sub-agent setup</strong>
-                    <small>How many sub-agents may run at once when you turn them on in a thread&rsquo;s composer. <SettingInfo label="How sub-agents are chosen">In Automatic mode, ask for the sub-agents you want in your message, such as &ldquo;use two Opus agents&rdquo;, or let the agent decide from every signed-in provider. In My crews mode, the agent uses only the crew you pick. Every new thread starts with sub-agents off; existing thread opt-ins are kept.</SettingInfo></small>
+                    <strong>More defaults</strong>
+                    <small>The sub-agent switch for older threads, and limits for single projects.</small>
                   </div>
                   <div className="set-control">
                     <button type="button" className="secondary-button" aria-expanded={agentDefaultsOpen} onClick={() => setAgentDefaultsOpen((open) => !open)}>{agentDefaultsOpen ? "Done editing" : "Edit defaults"}</button>
@@ -2577,7 +2626,7 @@ export function SettingsModal({
                 ...localProjects.map((project) => ({ value: project.id, label: project.name, detail: "This project only" })),
               ]} onChange={setAgentEditScope} />
             </div>
-            <SubagentPolicyEditor policy={editedAgentPolicy} disabled={false}
+            <SubagentPolicyEditor policy={editedAgentPolicy} disabled={false} scopeLabel={editedAgentProject ? editedAgentProject.name : "app default"}
               onChange={(policy) => updateAgentPolicy(policy, agentEditScope)} />
             {editedAgentProject?.overrides?.subagents && <button type="button" className="secondary-button" onClick={() => clearProjectAgentPolicy(editedAgentProject.id)}>Use app defaults for this project</button>}
             </div>}

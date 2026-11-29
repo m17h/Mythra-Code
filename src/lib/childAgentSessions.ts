@@ -371,6 +371,14 @@ export interface ChildAgentBridgeResult {
   captured: boolean;
   /** The roster stayed frozen, but a live execution setting changed. */
   policyUpdated?: boolean;
+  /**
+   * Set when `captured` moved an established session onto a new crew or
+   * limit: the durable policy it replaced. That session's accounting holds
+   * its live and unfinished children, so a capture that is never used must
+   * restore this policy, never end the session. See
+   * {@link releaseUnusedChildAgentBridge}.
+   */
+  replaces?: ChildAgentPolicy;
 }
 
 /**
@@ -893,12 +901,39 @@ async function ensureChildAgentBridgeOnce(
   const started = await startSession(policy, knownChildren, finishedChildren);
   const borrowed = promptOwnedResult(policy, started);
   if (borrowed) return borrowed;
+  const replaced = recapture ? (persistedStored?.sessionId === policy.sessionId ? persistedStored : stored) : undefined;
   return {
     policy,
     launch: started.launch,
     captured: !stored || Boolean(recapture),
     ...(policyUpdated ? { policyUpdated: true } : {}),
+    ...(replaced && replaced.sessionId === policy.sessionId ? { replaces: replaced } : {}),
   };
+}
+
+/**
+ * Undo a capture whose turn never started (a refused send, an abandoned
+ * thread open). A brand-new session is ended: nothing else points at it. An
+ * established session that this capture moved onto a new crew or limit is
+ * kept, because ending it would drop the accounting of children it still
+ * owns. Its new registration never reached a runtime, so nothing can spawn
+ * through it; the renderer goes back to the durable policy and the next
+ * prompt or attach registers again from there.
+ */
+export async function releaseUnusedChildAgentBridge(bridge: ChildAgentBridgeResult | null | undefined): Promise<void> {
+  if (!bridge?.captured) return;
+  const durable = bridge.replaces;
+  if (!durable || durable.sessionId !== bridge.policy.sessionId) {
+    await releaseChildAgentSession(bridge.policy.sessionId);
+    return;
+  }
+  const sessionId = durable.sessionId;
+  activePolicies.set(sessionId, durable);
+  launches.delete(sessionId);
+  launchContexts.delete(sessionId);
+  // Attaches fall back to durable storage rather than the unsent roster.
+  const committed = committedRegistrations.get(sessionId);
+  if (committed?.promptPolicy) committedRegistrations.set(sessionId, { guidance: committed.guidance });
 }
 
 /** Tear down every bridge session belonging to a thread. */

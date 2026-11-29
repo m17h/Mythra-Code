@@ -2,13 +2,16 @@ import type { HostHeaderSources } from "../hostSources";
 import { invoke } from "@tauri-apps/api/core";
 import { useTaskStore } from "../../taskStore";
 import { usageForThread } from "../../usageLedger";
-import type { HostContextResult, HostRequest, FilesSearchResult, WireEffort, WireHostProvider, WireHostUsage, WireProvider } from "../wire";
+import type { HostContextResult, HostRequest, FilesSearchResult, WireAutomaticLimit, WireEffort, WireHostProvider, WireHostUsage, WireProvider } from "../wire";
+import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import { sanitizeSubagentCrewMode } from "../../childAgents";
+import { threadOwnSubagentMax } from "../../threadSubagentSettings";
 import { remotePermission, resolveThreadExecutionContext, type ExecutionSources } from "./executionContext";
 import { currentGrant, HostReadError, idArg, normalizedHostPath, requireThread, requireWorkspace } from "./scope";
 import { publicCrew, wireServiceTier } from "./executionPreferences";
 import { hostDiscoveryPreferences } from "./discoverySettings";
 import type { LocalSkill } from "../../skills";
-import type { ChildAgentTarget } from "../../../types";
+import type { ChildAgentTarget, Project } from "../../../types";
 
 import type { HostResourceSources } from "./resources";
 
@@ -38,6 +41,8 @@ export interface HostContextSources extends ExecutionSources, HostResourceSource
   resolveArchivedThread?(threadId: string): { thread: import("../../../types").Thread; workspaceId: string } | null | Promise<{ thread: import("../../../types").Thread; workspaceId: string } | null>;
   /** True once archiving from another device has a native fence. */
   canArchiveThreads?(): boolean;
+  /** Whether the thread or any of its sub-agents is working, so its sub-agent setup is locked as on this device. */
+  isThreadSubagentSetupBusy?(threadId: string): boolean;
   /** Applies a crew change exactly as the local picker does. */
   stageThreadCrew?(threadId: string, next: { maxConcurrent: number; targets: ChildAgentTarget[] }, dryRun: boolean): "none" | "staged" | "busy" | "not-ready";
 }
@@ -61,6 +66,20 @@ function usage(threadId?: string): WireHostUsage | null {
     ...(typeof raw.contextTokens === "number" ? { contextTokens: number(raw.contextTokens) } : {}),
     ...(typeof raw.contextWindow === "number" ? { contextWindow: number(raw.contextWindow) } : {}) };
 }
+/**
+ * The Automatic-mode limit as this device's composer shows it: what the next
+ * message uses, where it comes from, and whether it may change right now.
+ */
+export function hostAutomaticLimit(sources: HostContextSources, ctx: TurnRunnerContext, workspace: Project, threadId: string | undefined, lastRun?: number): WireAutomaticLimit {
+  const value = ctx.effectiveSettings.subagentMax;
+  const own = threadOwnSubagentMax(sources.getThreadSubagents(), threadId);
+  const project = workspace.isChat ? undefined : workspace.overrides?.subagents;
+  const source: WireAutomaticLimit["source"] = own !== undefined ? "thread" : project && !project.inheritLimit ? "project" : "app";
+  const locked: WireAutomaticLimit["locked"] = ctx.activeThreadIsChild ? "child"
+    : sanitizeSubagentCrewMode(ctx.effectiveSettings.subagentCrewMode) === "crews" ? "crews"
+    : threadId && (ctx.running || sources.isThreadSubagentSetupBusy?.(threadId)) ? "busy" : undefined;
+  return { value, source, ...(lastRun !== undefined && lastRun !== value ? { lastRun } : {}), ...(locked ? { locked } : {}) };
+}
 export function hostContext(sources: HostContextSources, request: HostRequest, args: Record<string, unknown>): HostContextResult {
   const grant = currentGrant(sources, request.device, request.grant);
   const workspaceId = idArg(args.workspaceId), threadId = args.threadId === undefined ? undefined : idArg(args.threadId);
@@ -80,11 +99,13 @@ export function hostContext(sources: HostContextSources, request: HostRequest, a
   const capability = grant.capabilities as typeof grant.capabilities & { manageProjects?: boolean };
   const nativeEngine = ctx.effectiveSettings.subagentEngine === "native";
   const capturedCrew = threadId && !nativeEngine ? sources.getThreadCrew?.(threadId) : undefined;
+  const automaticLimit = hostAutomaticLimit(sources, ctx, workspace, threadId, capturedCrew?.maxConcurrent);
   const result: HostContextResult = { workspaceId, ...(threadId ? { threadId } : {}), providers: publicCatalog(sources),
     execution: { provider: ctx.effectiveSettings.provider, model: ctx.effectiveSettings.model, effort,
       permission: remotePermission(ctx.effectiveSettings.permission, grant), serviceTier: wireServiceTier(ctx.effectiveSettings.serviceTier),
       subagents: { enabled: ctx.effectiveSettings.subagentsEnabled, engine: ctx.effectiveSettings.subagentEngine === "native" ? "native" : "mythra",
-        maxConcurrent: capturedCrew?.maxConcurrent ?? ctx.effectiveSettings.nativeSubagentMax ?? 6, crew: publicCrew(capturedCrew?.targets ?? ctx.effectiveSettings.childAgents.targets) },
+        maxConcurrent: capturedCrew?.maxConcurrent ?? ctx.effectiveSettings.nativeSubagentMax ?? 6, crew: publicCrew(capturedCrew?.targets ?? ctx.effectiveSettings.childAgents.targets),
+        automaticLimit },
       ...(threadId ? { isolated: normalizedHostPath(sources.executionPathFor(threadId, workspace.path)) !== normalizedHostPath(workspace.path) } : {}),
       ...(() => {
         if (threadId) return {};

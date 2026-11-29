@@ -12,7 +12,7 @@ import type { HostRequest, RemoteOperationIdentity, RemoteRowOperation, RemoteWo
 import { approvalPolicy, isQuestion, remoteApprovalResponse, resolveExactApproval } from "./approvalActions";
 import { RemoteDeliveryJournal } from "./deliveryJournal";
 import { currentWorkGrant, remotePermission, resolveThreadExecutionContext, type ExecutionTarget } from "./executionContext";
-import { hostContext, searchHostFiles, wireEfforts, type HostContextSources } from "./hostContext";
+import { hostAutomaticLimit, hostContext, searchHostFiles, wireEfforts, type HostContextSources } from "./hostContext";
 import { remoteQuestionResponse, requestQuestions } from "./questionActions";
 import { currentGrant, HostReadError, idArg, objectArgs, requireThread, requireWorkspace, threadWorkspace, workspaceAllowed } from "./scope";
 import { stopThreadAndChildren, type StopActionSources } from "./stopActions";
@@ -497,6 +497,14 @@ export function createRemoteWork(options: RemoteWorkOptions): RemoteWorkAdapter 
         strictKeys(args, ["threadId", "model", "effort", "provider", "permission", "serviceTier", "subagents"]);
         const values = validateExecutionSettings(Object.fromEntries(Object.entries(args).filter(([key]) => ["model", "effort", "provider", "permission", "serviceTier", "subagents"].includes(key))), sources, ctx.effectiveSettings);
         if (!Object.keys(values).length) throw invalid();
+        // As on this device: the Automatic limit is the conversation's own,
+        // locked while it or a sub-agent works, and never a child's.
+        if (values.subagents?.setAutomaticMaxConcurrent !== undefined) {
+          const locked = hostAutomaticLimit(sources, ctx, ctx.activeWorkspace!, threadId!).locked;
+          if (locked === "child") throw new HostReadError("unsupported", "A sub-agent can't start sub-agents of its own.");
+          if (locked === "crews") throw new HostReadError("unsupported", "In My crews mode, each crew sets its own limit.");
+          if (locked === "busy") throw new HostReadError("busy", "Finish or stop the parent and every sub-agent before changing this setup.");
+        }
         // As on this device: a crew can't change under a run that captured it.
         if (values.subagents?.crew && (ctx.running || ctx.activeThread && useTaskStore.getState().parentRuns[ctx.activeThread.id])) throw new HostReadError("busy", "Finish or stop the parent and every sub-agent before changing this setup.");
         const nextCrew = values.subagents?.crew && values.subagents.engine === "mythra" ? { maxConcurrent: values.subagents.maxConcurrent, targets: values.subagents.crew as ChildAgentTarget[] } : undefined;

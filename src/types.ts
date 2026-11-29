@@ -460,6 +460,11 @@ export interface ThreadSubagentSettings {
   enabled: boolean;
   engine: SubagentEngine;
   nativeMaxConcurrent?: number;
+  /**
+   * This conversation's own limit on Mythra Code sub-agents running at once
+   * in Automatic mode. Absent means the project or app default.
+   */
+  maxConcurrent?: number;
   nativeOptions?: NativeSubagentOptions;
   /** This conversation's own compaction window, independent of delegation. */
   autoCompactTokens?: number;
@@ -492,6 +497,11 @@ export interface ProjectSubagentSettings {
   enabled: boolean;
   maxConcurrent: number;
   childAgents: ChildAgentSettings;
+  /**
+   * Stored project overrides only: the project keeps its own switch but
+   * follows the app's limit, and `maxConcurrent` is ignored.
+   */
+  inheritLimit?: true;
 }
 
 /** A reusable, user-named snapshot of a complete sub-agent crew policy. */

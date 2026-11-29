@@ -861,6 +861,7 @@ export function sanitizeProjectSubagentSettings(stored: unknown): ProjectSubagen
     enabled: value.enabled === true,
     maxConcurrent: crewSafeConcurrency(value.maxConcurrent, childAgents),
     childAgents,
+    ...(value.inheritLimit === true ? { inheritLimit: true as const } : {}),
   };
 }
 
@@ -920,7 +921,7 @@ export function settingsWithProjectSubagents(settings: AppSettings, stored: unkn
   return {
     ...settings,
     subagentsEnabled: project.enabled,
-    subagentMax: project.maxConcurrent,
+    subagentMax: project.inheritLimit ? settings.subagentMax : project.maxConcurrent,
     childAgents: project.childAgents,
   };
 }

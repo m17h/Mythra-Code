@@ -1,6 +1,6 @@
 import type { AppSettings, NativeSubagentOptions, Provider, SubagentEngine, ThreadSubagentSettings } from "../types";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
-import { conversationCrew, normalizeChildAgentId, sanitizeSubagentCrewEdit, sanitizeSubagentCrewMode, type ChildAgentReadiness } from "./childAgents";
+import { conversationCrew, normalizeChildAgentId, safeSubagentConcurrency, sanitizeSubagentCrewEdit, sanitizeSubagentCrewMode, type ChildAgentReadiness } from "./childAgents";
 import type { CodexRuntimeStatus } from "./codex";
 import { claudeNativeCompactionConflict, type ClaudeRuntimeStatus } from "./claude";
 
@@ -124,6 +124,7 @@ function normalizeThreadSetting(value: unknown): ThreadSubagentSettings | null {
     enabled: validEngine && stored.enabled && (stored.engine !== "native" || nativeSubagentOptionsAreValid(stored.nativeOptions)),
     engine: sanitizeSubagentEngine(stored.engine),
     nativeMaxConcurrent: sanitizeNativeSubagentMax(stored.nativeMaxConcurrent),
+    ...(stored.maxConcurrent !== undefined && stored.maxConcurrent !== null ? { maxConcurrent: safeSubagentConcurrency(stored.maxConcurrent) } : {}),
     ...(nativeOptions ? { nativeOptions } : {}),
     ...(stored.autoCompactTokens !== undefined ? { autoCompactTokens: storedAutoCompactTokens(stored.autoCompactTokens) } : {}),
   };
@@ -138,6 +139,15 @@ export function sanitizeThreadSubagentSettings(stored: unknown): Record<string, 
     // entry: only the latter is allowed to inherit the old global opt-in.
     return id ? [[id, setting ?? { ...DEFAULT_THREAD_SUBAGENT_SETTINGS }]] : [];
   }));
+}
+
+/** The limit a thread set for itself in Automatic mode, if any. */
+export function threadOwnSubagentMax(
+  policies: Record<string, ThreadSubagentSettings | boolean>,
+  threadId: string | null | undefined,
+): number | undefined {
+  if (!threadId || !Object.hasOwn(policies, threadId)) return undefined;
+  return normalizeThreadSetting(policies[threadId])?.maxConcurrent;
 }
 
 /** Fresh drafts keep the configured crew, but spawning requires a local opt-in. */
@@ -163,14 +173,15 @@ export function settingsForThreadSubagents(
     subagentCrewId: resolved.crewId,
     subagentCrewEdit: resolved.crewEdit,
     // In "My crews" mode the conversation's crew is the roster its next turn
-    // captures, in place of any project or app default.
+    // captures, in place of any project or app default. In Automatic mode the
+    // conversation's own limit, when it set one, replaces the default.
     ...(sanitizeSubagentCrewMode(settings.subagentCrewMode) === "crews" ? (() => {
       const crew = conversationCrew(settings.childAgentPresets ?? [], settings.defaultCrewId, resolved.crewId, resolved.crewEdit);
       return {
         subagentMax: crew.maxConcurrent,
         childAgents: { enabled: crew.targets.length > 0, targets: crew.targets },
       };
-    })() : {}),
+    })() : resolved.maxConcurrent !== undefined ? { subagentMax: safeSubagentConcurrency(resolved.maxConcurrent) } : {}),
   };
 }
 
