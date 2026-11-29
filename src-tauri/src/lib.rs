@@ -5600,18 +5600,42 @@ async fn cached_claude_model_compaction_support(
         .unwrap_or(false)
 }
 
-fn claude_system_prompt_arguments(system_prompt: &str, snapshot_supported: bool) -> Vec<String> {
-    let mut arguments = Vec::new();
+/// Windows caps a process's whole command line at 32,767 UTF-16 units. An
+/// inline prompt must leave room for the turn's other arguments (paths to the
+/// binary, project, plugins and MCP files), which stay well under the margin.
+const CLAUDE_WINDOWS_INLINE_PROMPT_LIMIT: usize = 24 * 1024;
+
+/// Upper bound of an argument's length once Windows quoting has escaped it.
+fn claude_windows_argument_length(value: &str) -> usize {
+    value.encode_utf16().count() + value.matches(['"', '\\']).count() + 2
+}
+
+/// `prompt_file` holds the same text as `system_prompt`, written to a private
+/// per-turn file. With it the prompt never reaches the command line.
+fn claude_system_prompt_arguments(
+    system_prompt: &str,
+    snapshot_supported: bool,
+    prompt_file: Option<&Path>,
+) -> Result<Vec<OsString>, String> {
+    let mut arguments: Vec<OsString> = Vec::new();
     if snapshot_supported {
         // Recent Claude Code restores the first recorded prompt on --resume,
         // ignoring even changed/removed append text until compaction. Re-render
         // authored instructions on first turns and resumes, including clears.
         arguments.extend(["--system-prompt-snapshot".into(), "off".into()]);
     }
-    if !system_prompt.trim().is_empty() {
-        arguments.extend(["--append-system-prompt".into(), system_prompt.into()]);
+    if system_prompt.trim().is_empty() {
+        return Ok(arguments);
     }
-    arguments
+    if let Some(file) = prompt_file {
+        arguments.extend(["--append-system-prompt-file".into(), file.as_os_str().to_owned()]);
+        return Ok(arguments);
+    }
+    if cfg!(windows) && claude_windows_argument_length(system_prompt) > CLAUDE_WINDOWS_INLINE_PROMPT_LIMIT {
+        return Err("Your instruction files are too long to pass to this Claude Code version on Windows. Update Claude Code to 2.1.257 or newer, which reads them from a file, or shorten CLAUDE.md and its imports.".into());
+    }
+    arguments.extend(["--append-system-prompt".into(), system_prompt.into()]);
+    Ok(arguments)
 }
 
 fn claude_prompt_snapshot_version_warning(version: Option<&str>) -> Option<&'static str> {
@@ -7296,10 +7320,20 @@ async fn claude_turn_start(
     } else {
         configure_claude_agents_disabled(&mut command);
     }
+    // A verified Claude Code (the 2.1.257 snapshot floor; the file flag is
+    // older) reads the prompt from a private per-turn file, so a long
+    // CLAUDE.md can't overflow the Windows command line. The file is removed
+    // when the turn ends (moved into the reader task below) or the app exits.
+    let system_prompt_file = if snapshot_supported && !options.system_prompt.trim().is_empty() {
+        Some(shared_mcp::claude_prompt_file(&app, &options.system_prompt)?)
+    } else {
+        None
+    };
     command.args(claude_system_prompt_arguments(
         &options.system_prompt,
         snapshot_supported,
-    ));
+        system_prompt_file.as_ref().map(|file| file.path()),
+    )?);
     if options.resume {
         command.arg(format!("--resume={}", options.thread_id));
     } else {
@@ -7535,8 +7569,9 @@ async fn claude_turn_start(
     let stdout_child = turn.child.clone();
     let stdout_runtime = turn.clone();
     tauri::async_runtime::spawn(async move {
-        // Held for the life of the turn, then the private file is removed.
+        // Held for the life of the turn, then the private files are removed.
         let _shared_mcp_config = shared_mcp_config;
+        let _system_prompt_file = system_prompt_file;
         let mut terminal_result = None;
         let mut root_assistant: Option<ClaudeRootAssistant> = None;
         // The root `end_turn` assistant (provider id, whole-message text)
@@ -10813,8 +10848,13 @@ pub fn run() {
                     local_skills_read,
                     instruction_files::instruction_files_discover_globals,
                     instruction_files::instruction_files_read_global,
-                    instruction_files::instruction_files_read_project,
                     instruction_files::instruction_files_save_global,
+                    instruction_files::instruction_files_create_global,
+                    instruction_files::instruction_files_read_for_turn,
+                    instruction_files::instruction_files_discover_project,
+                    instruction_files::instruction_files_read_project_file,
+                    instruction_files::instruction_files_save_project,
+                    instruction_files::instruction_files_create_project,
                     local_skills_mention_names,
                     local_skills_analyze_prompts,
                     local_skills_resolve_prompt,
@@ -11058,6 +11098,8 @@ pub fn run() {
             shutdown_claude_on_exit(app_handle);
             shutdown_cursor_on_exit(app_handle);
             shutdown_agent_bridges_on_exit(app_handle);
+            // Per-turn MCP configs and system prompt files of this process.
+            shared_mcp::remove_own(app_handle);
             shutdown_run_discoveries_on_exit(app_handle);
             remote::shutdown_on_exit(app_handle);
         }

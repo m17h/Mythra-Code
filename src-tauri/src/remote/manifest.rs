@@ -14,7 +14,8 @@ pub(super) const READS: &[&str] = &[
     "workflows.list",
     "workflows.read",
     "projects.settings.read",
-    "projects.instructions.read",
+    "projects.instructionFiles.read",
+    "projects.instructionFiles.readFile",
     "models.list",
     "models.refresh",
     "models.search",
@@ -59,10 +60,8 @@ pub(super) fn mutation(op: &str) -> bool {
             | "workflows.start"
             | "workflows.stop"
             | "projects.settings.set"
-            | "projects.instructions.set"
-            | "projects.profiles.save"
-            | "projects.profiles.delete"
-            | "projects.profiles.select"
+            | "projects.instructionFiles.save"
+            | "projects.instructionFiles.create"
             | "projects.run.set"
             | "projects.check.set"
             | "actions.run" | "review.start" | "git.suggestCommit" | "agents.accept" | "agents.replace"
@@ -395,51 +394,30 @@ pub(super) fn fields(op: &str) -> Option<(&'static [&'static str], bool)> {
             ],
             true,
         ),
-        "projects.instructions.set" => (
+        "projects.instructionFiles.save" => (
             &[
                 "workspaceId",
                 "threadId",
                 "opId",
                 "opSeq",
                 "revision",
-                "prompt",
-                "mode",
+                "provider",
+                "path",
+                "content",
+                "expectedRevision",
             ],
             true,
         ),
-        "projects.profiles.save" => (
+        "projects.instructionFiles.create" => (
             &[
                 "workspaceId",
                 "threadId",
                 "opId",
                 "opSeq",
                 "revision",
-                "profileId",
-                "name",
-                "prompt",
-                "mode",
-            ],
-            true,
-        ),
-        "projects.profiles.delete" => (
-            &[
-                "workspaceId",
-                "threadId",
-                "opId",
-                "opSeq",
-                "revision",
-                "profileId",
-            ],
-            true,
-        ),
-        "projects.profiles.select" => (
-            &[
-                "workspaceId",
-                "threadId",
-                "opId",
-                "opSeq",
-                "revision",
-                "profileId",
+                "provider",
+                "path",
+                "content",
             ],
             true,
         ),
@@ -567,6 +545,7 @@ pub(super) fn fields(op: &str) -> Option<(&'static [&'static str], bool)> {
         "git.status" => (&["workspaceId", "threadId", "limit"], false),
         "git.diff" => (&["workspaceId", "threadId", "changeId"], false),
         "folders.browse" => (&["folderId", "cursor", "limit"], false),
+        "projects.instructionFiles.readFile" => (&["workspaceId", "provider", "path"], false),
         name if READS.contains(&name) => (
             &[
                 "workspaceId",
@@ -603,10 +582,8 @@ pub(super) fn access(op: &str, grant: &DeviceGrant) -> Result<(), WireError> {
             | "projects.remove"
             | "folders.browse"
             | "projects.settings.set"
-            | "projects.instructions.set"
-            | "projects.profiles.save"
-            | "projects.profiles.delete"
-            | "projects.profiles.select"
+            | "projects.instructionFiles.save"
+            | "projects.instructionFiles.create"
             | "projects.run.set"
             | "projects.check.set"
     );
@@ -744,12 +721,29 @@ pub(super) fn validate(op: &str, args: &Value) -> Result<bool, WireError> {
             return Err(invalid());
         }
     }
-    if args.get("provider").is_some_and(|value| {
+    let instruction_file = op.starts_with("projects.instructionFiles.") && op != "projects.instructionFiles.read";
+    if instruction_file {
+        // Instruction files go by file family, and only the project's known
+        // instruction files can be named; the host resolves them in its folder.
+        let path = args.get("path").and_then(Value::as_str);
+        let creatable = matches!(path, Some("AGENTS.md" | "CLAUDE.md" | "CLAUDE.local.md"));
+        let editable = creatable || matches!(path, Some("AGENTS.override.md" | ".claude/CLAUDE.md"));
+        let read_file = op == "projects.instructionFiles.readFile";
+        if !matches!(args.get("provider").and_then(Value::as_str), Some("codex" | "claude"))
+            || !(if op == "projects.instructionFiles.create" { creatable } else { editable })
+            || !read_file && !args.get("content").and_then(Value::as_str).is_some_and(|value| value.len() <= 128 * 1024)
+            || (op == "projects.instructionFiles.save" && !args.get("expectedRevision").and_then(Value::as_str)
+                .is_some_and(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())))
+        {
+            return Err(invalid());
+        }
+    }
+    if (!instruction_file && args.get("provider").is_some_and(|value| {
         !matches!(
             value.as_str(),
             Some("openai" | "claude" | "cursor" | "openrouter" | "lmstudio")
         )
-    }) || args.get("effort").is_some_and(|value| {
+    })) || args.get("effort").is_some_and(|value| {
         !matches!(
             value.as_str(),
             Some("low" | "medium" | "high" | "xhigh" | "max")

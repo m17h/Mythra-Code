@@ -16,7 +16,7 @@ import type { ReasoningEffort } from "../components/ModelPowerControl";
 import type { ChildAgentTarget, ScheduleRunSettings, SkillDependencyReport, SkillReference, Thread, Turn } from "../types";
 import type { ResolvedSkillPrompts } from "./skills";
 import { appendCurrentLearnedPreferences } from "./currentLearnedPreferences";
-import { appendProjectInstructionContext, providerKeepsInstructionSnapshots } from "./projectInstructionContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "./instructionFileContext";
 import { startChildAgentSession, type ChildAgentBridgeLaunch, type ProjectBridgeContext } from "./agentBridge";
 import { ensureChildAgentBridge, registerChildProjectLaunch, releaseChildAgentSession } from "./childAgentSessions";
 import { useTaskStore } from "./taskStore";
@@ -39,11 +39,8 @@ export interface ChildRunContext {
   /** The root thread's execution folder — worktree path when isolated. */
   executionPath: string;
   additionalWorkspaceRoots: string[];
-  systemPrompt: string;
   /** Stable saved-project identity of the root; null means ordinary Chats. */
   projectId?: string | null;
-  projectInstructionsEnabled: boolean;
-  projectClaudeInstructionsEnabled?: boolean;
   reasoningEffort: ReasoningEffort;
   serviceTier: string | null;
   serviceName: string;
@@ -187,9 +184,8 @@ export function childRunSettings(target: ChildAgentTarget, context: ChildRunCont
     model: childAgentModel(target),
     lmStudioBaseUrl: context.lmStudioBaseUrl,
     permission: context.policy.permission,
-    systemPrompt: context.systemPrompt,
-    projectInstructionsEnabled: context.projectInstructionsEnabled === true,
-    projectClaudeInstructionsEnabled: context.projectClaudeInstructionsEnabled === true,
+    // Prepared per turn from the destination provider's instruction files.
+    systemPrompt: "",
     subagentsEnabled: false,
     subagentMax: 1,
     ...(target.autoCompactTokens !== undefined ? { autoCompactTokens: target.autoCompactTokens } : {}),
@@ -236,20 +232,21 @@ export async function startChildAgentTurn(
   };
   assertCanStart();
   const childSettings = childRunSettings(target, context);
-  // Generated parent assignments are literal input. Only inherited system
-  // instructions, rather than incidental @mentions in this text, select skills.
+  // Generated parent assignments are literal input: never resolve incidental
+  // @mentions in this text. The app system layer is empty (retired prompts).
   const resolved: ResolvedSkillPrompts = context.resolveSkillPrompts
-    ? await context.resolveSkillPrompts(prompt, context.systemPrompt, "")
-    : { prompt: await context.resolveSkillPrompt(prompt, ""), systemPrompt: context.systemPrompt };
+    ? await context.resolveSkillPrompts(prompt, "", "")
+    : { prompt: await context.resolveSkillPrompt(prompt, ""), systemPrompt: "" };
   // Resolution is asynchronous disk work, not permission to start after Stop
   // or root deletion. Check before creating any transcript/provider thread.
   assertCanStart();
-  const learnedSystemPrompt = await appendCurrentLearnedPreferences(resolved.systemPrompt, context.projectId ?? null, providerKeepsInstructionSnapshots(target.provider));
-  assertCanStart();
-  const projectSystemPrompt = await appendProjectInstructionContext(
-    learnedSystemPrompt, context.projectId ? context.executionPath : null, context, assertCanStart,
-    target.provider,
+  // The destination provider's own instruction files, read at the root's
+  // execution folder, then learned preferences.
+  const fileSystemPrompt = await appendInstructionFileContext(
+    resolved.systemPrompt, context.projectId ? context.executionPath : null, target.provider, assertCanStart,
   );
+  assertCanStart();
+  const projectSystemPrompt = await appendCurrentLearnedPreferences(fileSystemPrompt, context.projectId ?? null, providerKeepsInstructionSnapshots(target.provider));
   assertCanStart();
   const run = { ...childSettings, systemPrompt: projectSystemPrompt };
   const systemPrompt = withMythraCodeCompletionInstructions(projectSystemPrompt);
@@ -554,8 +551,9 @@ export interface ChildFollowUpResult {
  * Continue an existing child on its own provider conversation.
  *
  * Nothing here is chosen by the parent model: provider, model, reasoning and
- * compaction come from the child's frozen link, and permission/prompts from
- * the root's current policy — the same inheritance a fresh spawn gets. The
+ * compaction come from the child's frozen link, permission from the root's
+ * current policy and instructions from the provider's instruction files —
+ * the same inheritance a fresh spawn gets. The
  * child keeps its history; it never becomes a new or unrelated conversation.
  * The caller owns task-store status, slot accounting and every guard; this
  * function only performs the provider half and re-checks `assertCanStart`
@@ -587,9 +585,8 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     model: link.model,
     lmStudioBaseUrl: context.lmStudioBaseUrl,
     permission: policy.permission,
-    systemPrompt: policy.providerSystemPrompts?.[provider] ?? policy.systemPrompt,
-    projectInstructionsEnabled: policy.projectInstructionsEnabled === true,
-    projectClaudeInstructionsEnabled: policy.projectClaudeInstructionsEnabled === true,
+    // Prepared below from the provider's instruction files.
+    systemPrompt: "",
     subagentsEnabled: false,
     subagentMax: 1,
     ...(link.autoCompactTokens !== undefined ? { autoCompactTokens: link.autoCompactTokens } : {}),
@@ -599,17 +596,16 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
   };
   assertCanStart();
   // The parent's text is generated, not authored: never resolve skill
-  // mentions from it. Inherited system-channel skills still resolve.
+  // mentions from it. The app system layer is empty (retired prompts).
   const resolved = context.resolveSkillPrompts
-    ? await context.resolveSkillPrompts(prompt, run.systemPrompt, "")
-    : { prompt, systemPrompt: run.systemPrompt };
+    ? await context.resolveSkillPrompts(prompt, "", "")
+    : { prompt, systemPrompt: "" };
   assertCanStart();
-  const learned = await appendCurrentLearnedPreferences(resolved.systemPrompt, context.projectId, providerKeepsInstructionSnapshots(provider));
-  assertCanStart();
-  const projectSystemPrompt = await appendProjectInstructionContext(
-    learned, context.projectId ? context.executionPath : null, run, assertCanStart,
-    provider,
+  const withFiles = await appendInstructionFileContext(
+    resolved.systemPrompt, context.projectId ? context.executionPath : null, provider, assertCanStart,
   );
+  assertCanStart();
+  const projectSystemPrompt = await appendCurrentLearnedPreferences(withFiles, context.projectId, providerKeepsInstructionSnapshots(provider));
   assertCanStart();
   const bridge = await ensureChildAgentBridge({
     threadId,
@@ -624,9 +620,6 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     },
     permission: run.permission,
     provider,
-    systemPrompt: run.systemPrompt,
-    projectInstructionsEnabled: run.projectInstructionsEnabled,
-    projectClaudeInstructionsEnabled: run.projectClaudeInstructionsEnabled === true,
     reasoningEffort: link.reasoningEffort,
     serviceTier: policy.serviceTier,
     readiness: { codexRuntimeAvailable: true, openAiSignedIn: true, openRouterReady: true, claudeReady: true, cursorReady: true },

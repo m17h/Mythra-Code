@@ -1,8 +1,14 @@
-//! Explicit, bounded instruction-file imports. This does not reproduce native
-//! provider discovery: no ancestor/nested search, fallback-name configuration,
-//! imports, rules directories, or execution. Global instruction-file writes
-//! happen only through the explicit save command, bound to a fresh revision.
+//! Global and project instruction files (CLAUDE.md, AGENTS.md), read fresh for
+//! every turn and edited in place. Discovery covers each provider's global
+//! file and the project-root files only: no ancestor/nested search, rules
+//! directories or execution. CLAUDE `@path` imports are followed, confined to
+//! the home folder (global files) or the project folder (project files).
+//! Writes happen only through the explicit save/create commands, bound to a
+//! fresh revision or an exclusive create.
+mod imports;
+
 use std::{
+    collections::HashSet,
     env, fs,
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -12,19 +18,64 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
-const MAX_FILE_BYTES: usize = 32 * 1024;
-const MAX_PROJECT_BYTES: usize = 32 * 1024;
+const MAX_FILE_BYTES: usize = 128 * 1024;
+const MAX_TURN_BYTES: usize = 256 * 1024;
 const MAX_PATH_BYTES: usize = 32 * 1024;
 const MAX_ACL_BYTES: usize = 64 * 1024;
+const MAX_IMPORT_DEPTH: usize = 5;
+// Bounds the reads a file full of `@name/path`-like prose can trigger.
+const MAX_IMPORTS: usize = 64;
+const MAX_PINNED_OVERRIDES: usize = 32;
+const TOO_LARGE: &str =
+    "The instruction file exceeds the 128 KiB limit; no content was imported. Shorten it to 128 KiB or less.";
 
 struct SaveState {
     // Keep an explicitly edited override bound to itself after the user empties
     // it. Discovery may now prefer AGENTS.md, but saving must never switch files.
-    emptied_codex_override: Option<(String, String)>,
+    // Keyed by the selected path so global and project editors do not collide.
+    emptied_codex_overrides: Vec<(String, String)>,
 }
 
-static GLOBAL_SAVE_STATE: tokio::sync::Mutex<SaveState> =
-    tokio::sync::Mutex::const_new(SaveState { emptied_codex_override: None });
+impl SaveState {
+    fn pin(&self, path: &str) -> Option<(String, String)> {
+        self.emptied_codex_overrides.iter().find(|(selected, _)| selected == path).cloned()
+    }
+
+    fn set_pin(&mut self, path: &str, pin: Option<(String, String)>) {
+        self.emptied_codex_overrides.retain(|(selected, _)| selected != path);
+        if let Some(pin) = pin {
+            if self.emptied_codex_overrides.len() >= MAX_PINNED_OVERRIDES {
+                self.emptied_codex_overrides.remove(0);
+            }
+            self.emptied_codex_overrides.push(pin);
+        }
+    }
+}
+
+static SAVE_STATE: tokio::sync::Mutex<SaveState> =
+    tokio::sync::Mutex::const_new(SaveState { emptied_codex_overrides: Vec::new() });
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Global,
+    Project,
+}
+
+impl Scope {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Global => "global",
+            Self::Project => "project",
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::Global => "GLOBAL_INSTRUCTION",
+            Self::Project => "PROJECT_INSTRUCTION",
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +97,8 @@ pub(super) struct InstructionFileDescriptor {
     pub(super) provider: &'static str,
     pub(super) path: String,
     pub(super) name: String,
+    pub(super) scope: &'static str,
+    pub(super) imported_by: Option<String>,
     pub(super) content: Option<String>,
     pub(super) revision: Option<String>,
     pub(super) status: InstructionFileStatus,
@@ -80,7 +133,14 @@ impl ReadFailure {
     }
 }
 
-fn descriptor(provider: &'static str, path: &Path, global: bool) -> InstructionFileDescriptor {
+/// `root` names files relative to it: the project folder for project files,
+/// the home folder for files imported by a global file.
+fn descriptor(
+    provider: &'static str,
+    path: &Path,
+    scope: Scope,
+    root: Option<&Path>,
+) -> InstructionFileDescriptor {
     let filename = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -89,6 +149,10 @@ fn descriptor(provider: &'static str, path: &Path, global: bool) -> InstructionF
         } else {
             "CLAUDE.md"
         });
+    let relative = root
+        .and_then(|root| path.strip_prefix(root).ok())
+        .and_then(Path::to_str)
+        .filter(|relative| !relative.is_empty());
     let display = path.to_string_lossy();
     InstructionFileDescriptor {
         provider,
@@ -97,11 +161,14 @@ fn descriptor(provider: &'static str, path: &Path, global: bool) -> InstructionF
         } else {
             String::new()
         },
-        name: if global {
-            format!("Global {filename}")
-        } else {
-            filename.to_owned()
+        name: match (scope, relative) {
+            (Scope::Global, None) => format!("Global {filename}"),
+            (Scope::Global, Some(relative)) => format!("~/{relative}"),
+            (Scope::Project, Some(relative)) => relative.to_owned(),
+            (Scope::Project, None) => filename.to_owned(),
         },
+        scope: scope.as_str(),
+        imported_by: None,
         content: None,
         revision: None,
         status: InstructionFileStatus::Missing,
@@ -114,6 +181,18 @@ fn fail(mut item: InstructionFileDescriptor, failure: ReadFailure) -> Instructio
     item.revision = None;
     item.status = failure.status;
     item.error = Some(failure.message.to_owned());
+    item
+}
+
+fn ready(mut item: InstructionFileDescriptor, snapshot: FileSnapshot) -> InstructionFileDescriptor {
+    item.status = if snapshot.content.trim().is_empty() {
+        InstructionFileStatus::Empty
+    } else {
+        InstructionFileStatus::Ready
+    };
+    item.content = Some(snapshot.content);
+    item.revision = Some(snapshot.revision);
+    item.error = None;
     item
 }
 
@@ -198,10 +277,7 @@ fn read_handle_snapshot(file: &mut fs::File, resolved: &Path) -> Result<FileSnap
     let metadata = file.metadata().map_err(ReadFailure::from_io)?;
     ensure_regular(&metadata)?;
     if metadata.len() > MAX_FILE_BYTES as u64 {
-        return Err(ReadFailure::new(
-            InstructionFileStatus::TooLarge,
-            "The instruction file exceeds the 32 KiB limit; no content was imported.",
-        ));
+        return Err(ReadFailure::new(InstructionFileStatus::TooLarge, TOO_LARGE));
     }
     let identity = snapshot_identity(file, &metadata)?;
     file.seek(SeekFrom::Start(0)).map_err(ReadFailure::from_io)?;
@@ -216,10 +292,7 @@ fn read_handle_snapshot(file: &mut fs::File, resolved: &Path) -> Result<FileSnap
         }
     }
     if count > MAX_FILE_BYTES {
-        return Err(ReadFailure::new(
-            InstructionFileStatus::TooLarge,
-            "The instruction file exceeds the 32 KiB limit; no content was imported.",
-        ));
+        return Err(ReadFailure::new(InstructionFileStatus::TooLarge, TOO_LARGE));
     }
     bytes.truncate(count);
     let after = file.metadata().map_err(ReadFailure::from_io)?;
@@ -260,10 +333,7 @@ fn read_snapshot(path: &Path, root: Option<&Path>) -> Result<FileSnapshot, ReadF
     let metadata = fs::symlink_metadata(&resolved).map_err(ReadFailure::from_io)?;
     ensure_regular(&metadata)?;
     if metadata.len() > MAX_FILE_BYTES as u64 {
-        return Err(ReadFailure::new(
-            InstructionFileStatus::TooLarge,
-            "The instruction file exceeds the 32 KiB limit; no content was imported.",
-        ));
+        return Err(ReadFailure::new(InstructionFileStatus::TooLarge, TOO_LARGE));
     }
     let mut file = open_resolved_file(&resolved, root)?;
     read_handle_snapshot(&mut file, &resolved)
@@ -456,40 +526,51 @@ fn open_resolved_file(_path: &Path, _root: Option<&Path>) -> Result<fs::File, Re
 fn read_descriptor(
     provider: &'static str,
     path: &Path,
-    global: bool,
+    scope: Scope,
     root: Option<&Path>,
 ) -> InstructionFileDescriptor {
-    let mut item = descriptor(provider, path, global);
+    let item = descriptor(provider, path, scope, root);
     match read_snapshot(path, root) {
-        Ok(snapshot) => {
-            item.status = if snapshot.content.trim().is_empty() {
-                InstructionFileStatus::Empty
-            } else {
-                InstructionFileStatus::Ready
-            };
-            item.content = Some(snapshot.content);
-            item.revision = Some(snapshot.revision);
-            item
-        }
+        Ok(snapshot) => ready(item, snapshot),
         Err(error) => fail(item, error),
     }
 }
 
-fn read_codex(directory: &Path, global: bool, root: Option<&Path>) -> InstructionFileDescriptor {
-    let override_file = read_descriptor("codex", &directory.join("AGENTS.override.md"), global, root);
+fn read_codex(directory: &Path, scope: Scope, root: Option<&Path>) -> InstructionFileDescriptor {
+    let override_file = read_descriptor("codex", &directory.join("AGENTS.override.md"), scope, root);
     if !matches!(
         override_file.status,
         InstructionFileStatus::Missing | InstructionFileStatus::Empty
     ) {
         return override_file;
     }
-    let base = read_descriptor("codex", &directory.join("AGENTS.md"), global, root);
+    let base = read_descriptor("codex", &directory.join("AGENTS.md"), scope, root);
     if base.status == InstructionFileStatus::Missing
         && override_file.status == InstructionFileStatus::Empty
     {
         override_file
     } else {
         base
+    }
+}
+
+/// CLAUDE.md at the project root, falling back to `.claude/CLAUDE.md` only
+/// when the root file is missing.
+fn read_claude_project(root: &Path) -> InstructionFileDescriptor {
+    let preferred = read_descriptor("claude", &root.join("CLAUDE.md"), Scope::Project, Some(root));
+    if preferred.status != InstructionFileStatus::Missing {
+        return preferred;
+    }
+    let fallback = read_descriptor(
+        "claude",
+        &root.join(".claude").join("CLAUDE.md"),
+        Scope::Project,
+        Some(root),
+    );
+    if fallback.status == InstructionFileStatus::Missing {
+        preferred
+    } else {
+        fallback
     }
 }
 
@@ -527,108 +608,467 @@ fn config_directory(
     Ok(path)
 }
 
+fn parse_provider(provider: &str) -> Result<&'static str, String> {
+    match provider {
+        "codex" => Ok("codex"),
+        "claude" => Ok("claude"),
+        _ => Err("Unknown instruction-file provider.".to_owned()),
+    }
+}
+
+fn global_filename(provider: &str) -> &'static str {
+    if provider == "codex" {
+        "AGENTS.md"
+    } else {
+        "CLAUDE.md"
+    }
+}
+
+fn global_directory(provider: &str, home: Option<&Path>) -> Result<PathBuf, ReadFailure> {
+    if provider == "codex" {
+        config_directory("CODEX_HOME", ".codex", home)
+    } else {
+        config_directory("CLAUDE_CONFIG_DIR", ".claude", home)
+    }
+}
+
+/// The provider's effective global file, as its CLI would load it.
+fn read_global_main(provider: &'static str, home: Option<&Path>) -> InstructionFileDescriptor {
+    match global_directory(provider, home) {
+        Ok(directory) if provider == "codex" => read_codex(&directory, Scope::Global, None),
+        Ok(directory) => read_descriptor(provider, &directory.join("CLAUDE.md"), Scope::Global, None),
+        Err(error) => fail(
+            descriptor(provider, Path::new(global_filename(provider)), Scope::Global, None),
+            error,
+        ),
+    }
+}
+
 fn discover_globals_sync(app: &AppHandle) -> Vec<InstructionFileDescriptor> {
     // Tauri's home resolver handles native macOS/Windows home directories;
     // explicit provider environment directories do not depend on its success.
     let home = app.path().home_dir().ok();
-    [
-        ("codex", "CODEX_HOME", ".codex", "AGENTS.md"),
-        ("claude", "CLAUDE_CONFIG_DIR", ".claude", "CLAUDE.md"),
-    ]
-    .into_iter()
-    .map(|(provider, variable, default, filename)| {
-        match config_directory(variable, default, home.as_deref()) {
-            Ok(directory) if provider == "codex" => read_codex(&directory, true, None),
-            Ok(directory) => read_descriptor(provider, &directory.join(filename), true, None),
-            Err(error) => fail(descriptor(provider, Path::new(filename), true), error),
+    ["codex", "claude"]
+        .into_iter()
+        .map(|provider| read_global_main(provider, home.as_deref()))
+        .collect()
+}
+
+fn canonical_project_root(project_path: &str) -> Result<PathBuf, ReadFailure> {
+    let failure = |status| {
+        ReadFailure::new(
+            if status == InstructionFileStatus::Missing {
+                InstructionFileStatus::InvalidPath
+            } else {
+                status
+            },
+            "The selected project folder could not be opened safely. Check that it still exists, then try again.",
+        )
+    };
+    if project_path.len() > MAX_PATH_BYTES {
+        return Err(failure(InstructionFileStatus::InvalidPath));
+    }
+    let requested = Path::new(project_path);
+    check_path(requested).map_err(|error| failure(error.status))?;
+    let root = fs::canonicalize(requested).map_err(|error| failure(ReadFailure::from_io(error).status))?;
+    check_path(&root).map_err(|error| failure(error.status))?;
+    if !fs::metadata(&root).map_err(|error| failure(ReadFailure::from_io(error).status))?.is_dir() {
+        return Err(failure(InstructionFileStatus::InvalidPath));
+    }
+    Ok(root)
+}
+
+fn failed_project_files(
+    project_path: &str,
+    files: &[(&'static str, &str)],
+    error: &ReadFailure,
+) -> Vec<InstructionFileDescriptor> {
+    files
+        .iter()
+        .map(|(provider, filename)| {
+            fail(
+                descriptor(provider, &Path::new(project_path).join(filename), Scope::Project, None),
+                ReadFailure::new(error.status, error.message),
+            )
+        })
+        .collect()
+}
+
+fn discover_project_sync(project_path: &str) -> Vec<InstructionFileDescriptor> {
+    match canonical_project_root(project_path) {
+        Ok(root) => vec![
+            read_codex(&root, Scope::Project, Some(&root)),
+            read_claude_project(&root),
+            read_descriptor("claude", &root.join("CLAUDE.local.md"), Scope::Project, Some(&root)),
+        ],
+        Err(error) => failed_project_files(
+            project_path,
+            &[("codex", "AGENTS.md"), ("claude", "CLAUDE.md"), ("claude", "CLAUDE.local.md")],
+            &error,
+        ),
+    }
+}
+
+fn identity_key(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Files for one turn in prompt order: each main file directly followed by
+/// its imports (depth first), with one combined byte budget for the call.
+struct TurnFiles {
+    files: Vec<InstructionFileDescriptor>,
+    seen: HashSet<PathBuf>,
+    used: usize,
+    imports: usize,
+    home: Option<PathBuf>,
+}
+
+impl TurnFiles {
+    fn add_main(
+        &mut self,
+        item: InstructionFileDescriptor,
+        scope: Scope,
+        confine: Option<&Path>,
+        follow: bool,
+    ) {
+        // A file already loaded for this turn (for example one imported by the
+        // global file) is not sent twice.
+        if self.seen.insert(identity_key(Path::new(&item.path))) {
+            let mut item = item;
+            self.charge(&mut item);
+            self.push(item, scope, confine, 0, follow);
         }
-    })
-    .collect()
+    }
+
+    fn charge(&mut self, item: &mut InstructionFileDescriptor) {
+        let Some(length) = item.content.as_ref().map(String::len) else {
+            return;
+        };
+        if self.used + length <= MAX_TURN_BYTES {
+            self.used += length;
+            return;
+        }
+        item.content = None;
+        item.revision = None;
+        item.status = InstructionFileStatus::TooLarge;
+        item.error = Some(format!(
+            "Instruction files for one turn are limited to 256 KiB in total, and {} would exceed it, so it was not sent. Shorten it or the instruction files loaded before it.",
+            item.name
+        ));
+    }
+
+    /// `item` has already been charged against the turn's byte budget.
+    fn push(
+        &mut self,
+        item: InstructionFileDescriptor,
+        scope: Scope,
+        confine: Option<&Path>,
+        depth: usize,
+        follow: bool,
+    ) {
+        let tokens = match &item.content {
+            Some(content) if follow && depth < MAX_IMPORT_DEPTH => imports::import_tokens(content),
+            _ => Vec::new(),
+        };
+        let importer = PathBuf::from(&item.path);
+        self.files.push(item);
+        for token in tokens {
+            if self.imports >= MAX_IMPORTS {
+                return;
+            }
+            let Some(target) = imports::resolve_import(&token.path, &importer, self.home.as_deref()) else {
+                continue;
+            };
+            // A bare `@name` that names no file is a mention, not a failed import.
+            if token.needs_file && !fs::metadata(&target).is_ok_and(|metadata| metadata.is_file()) {
+                continue;
+            }
+            // Skips cycles and files already included anywhere in this turn.
+            let key = identity_key(&target);
+            if self.seen.contains(&key) {
+                continue;
+            }
+            self.imports += 1;
+            let mut child = match confine {
+                Some(root) => read_descriptor("claude", &target, scope, Some(root)),
+                None => fail(
+                    descriptor("claude", &target, scope, None),
+                    ReadFailure::new(
+                        InstructionFileStatus::InvalidPath,
+                        "The home folder could not be determined, so imports were not read.",
+                    ),
+                ),
+            };
+            if child.status == InstructionFileStatus::OutsideProject {
+                child.error = Some(match scope {
+                    Scope::Global => "Files imported by a global instruction file must be inside your home folder.",
+                    Scope::Project => "Files imported by a project instruction file must be inside the project folder.",
+                }.to_owned());
+            }
+            child.imported_by = Some(importer.to_string_lossy().into_owned());
+            self.charge(&mut child);
+            // Only a file that was read and fit the budget counts as included:
+            // a rejected or over-budget import (a global one pointing into a
+            // project outside home, say) must not stop that file from loading,
+            // or reporting its own error, in its own scope later.
+            if child.content.is_some() {
+                self.seen.insert(key);
+            }
+            self.push(child, scope, confine, depth + 1, true);
+        }
+    }
 }
 
-fn conflict() -> String {
-    "GLOBAL_INSTRUCTION_CONFLICT: The original instruction file or selected source changed. Reload it before saving; your draft has not been written.".to_owned()
-}
-
-fn save_error() -> String {
-    "The global instruction file could not be saved safely. Check its permissions and reload it before trying again.".to_owned()
-}
-
-fn saved_reload_error() -> String {
-    "GLOBAL_INSTRUCTION_SAVED_RELOAD: The file was saved, but its new revision could not be confirmed. Reload before making further edits.".to_owned()
-}
-
-fn read_global_sync(
+fn read_for_turn_sync(
     app: &AppHandle,
-    provider: &str,
-    selected_path: &str,
-    pinned: &mut Option<(String, String)>,
-) -> Result<InstructionFileDescriptor, String> {
-    let provider = match provider {
+    family: &str,
+    project_path: Option<&str>,
+    include_project: bool,
+) -> Result<Vec<InstructionFileDescriptor>, String> {
+    let provider = match family {
         "codex" => "codex",
         "claude" => "claude",
-        _ => return Err("Unknown global instruction-file provider.".to_owned()),
+        _ => return Err("Unknown instruction-file family.".to_owned()),
     };
-    let path = Path::new(selected_path);
-    check_path(path).map_err(|_| "The selected global instruction-file path is invalid.".to_owned())?;
+    let follow = provider == "claude";
     let home = app.path().home_dir().ok();
-    let (variable, default) = if provider == "codex" {
-        ("CODEX_HOME", ".codex")
-    } else {
-        ("CLAUDE_CONFIG_DIR", ".claude")
+    let home_root = home
+        .as_deref()
+        .and_then(|home| fs::canonicalize(home).ok())
+        .filter(|home| check_path(home).is_ok());
+    let mut turn = TurnFiles {
+        files: Vec::new(),
+        seen: HashSet::new(),
+        used: 0,
+        imports: 0,
+        home: home.clone(),
     };
-    let directory = config_directory(variable, default, home.as_deref())
-        .map_err(|_| "The configured global instruction directory could not be resolved.".to_owned())?;
-    let allowed = if provider == "codex" {
-        path == directory.join("AGENTS.md") || path == directory.join("AGENTS.override.md")
-    } else {
-        path == directory.join("CLAUDE.md")
+    turn.add_main(
+        read_global_main(provider, home.as_deref()),
+        Scope::Global,
+        home_root.as_deref(),
+        follow,
+    );
+    let Some(project_path) = project_path.filter(|path| include_project && !path.is_empty()) else {
+        return Ok(turn.files);
     };
-    if !allowed {
-        return Err("Only a configured provider's known global instruction file can be reloaded.".to_owned());
+    match canonical_project_root(project_path) {
+        Ok(root) if provider == "codex" => {
+            turn.add_main(read_codex(&root, Scope::Project, Some(&root)), Scope::Project, Some(&root), false);
+        }
+        Ok(root) => {
+            turn.add_main(read_claude_project(&root), Scope::Project, Some(&root), true);
+            turn.add_main(
+                read_descriptor("claude", &root.join("CLAUDE.local.md"), Scope::Project, Some(&root)),
+                Scope::Project,
+                Some(&root),
+                true,
+            );
+        }
+        Err(error) => {
+            turn.files.extend(failed_project_files(
+                project_path,
+                &[(provider, global_filename(provider))],
+                &error,
+            ));
+        }
     }
-    let snapshot = read_snapshot(path, None)
-        .map_err(|_| "The selected global instruction file could not be reloaded safely.".to_owned())?;
+    Ok(turn.files)
+}
+
+/// Where an editable file may live: a provider's global directory, or a
+/// canonical project root that also confines every read and write.
+struct Location {
+    scope: Scope,
+    directory: PathBuf,
+}
+
+impl Location {
+    fn global(app: &AppHandle, provider: &'static str) -> Result<Self, String> {
+        let home = app.path().home_dir().ok();
+        let directory = global_directory(provider, home.as_deref()).map_err(|_| {
+            "The global instruction folder could not be found. Check that your home folder is available and that CLAUDE_CONFIG_DIR or CODEX_HOME, if set, names a valid folder.".to_owned()
+        })?;
+        Ok(Self { scope: Scope::Global, directory })
+    }
+
+    fn project(project_path: &str) -> Result<Self, String> {
+        let directory = canonical_project_root(project_path).map_err(|error| error.message.to_owned())?;
+        Ok(Self { scope: Scope::Project, directory })
+    }
+
+    fn root(&self) -> Option<&Path> {
+        (self.scope == Scope::Project).then_some(self.directory.as_path())
+    }
+
+    fn describe(&self, provider: &'static str, path: &Path) -> InstructionFileDescriptor {
+        descriptor(provider, path, self.scope, self.root())
+    }
+
+    fn is_override(&self, provider: &str, path: &Path) -> bool {
+        provider == "codex" && path == self.directory.join("AGENTS.override.md")
+    }
+
+    fn allowed(&self, provider: &str, path: &Path) -> bool {
+        let directory = &self.directory;
+        match (provider, self.scope) {
+            ("codex", _) => path == directory.join("AGENTS.md") || self.is_override(provider, path),
+            (_, Scope::Global) => path == directory.join("CLAUDE.md"),
+            (_, Scope::Project) => {
+                path == directory.join("CLAUDE.md")
+                    || path == directory.join(".claude").join("CLAUDE.md")
+                    || path == directory.join("CLAUDE.local.md")
+            }
+        }
+    }
+
+    /// The file this path competes with for its provider's slot; saving is
+    /// only allowed while the selected path is still the effective one.
+    fn effective(&self, provider: &'static str, path: &Path) -> InstructionFileDescriptor {
+        let root = self.root();
+        if provider == "codex" {
+            read_codex(&self.directory, self.scope, root)
+        } else if self.scope == Scope::Project && path != self.directory.join("CLAUDE.local.md") {
+            read_claude_project(&self.directory)
+        } else {
+            read_descriptor(provider, path, self.scope, root)
+        }
+    }
+
+    /// Creating this file must not silently shadow, or be shadowed by, an
+    /// existing file that the provider prefers for the same slot.
+    fn creation_blocked(&self, provider: &'static str, leaf: &str) -> bool {
+        let root = self.root();
+        let present = |path: PathBuf| {
+            !matches!(
+                read_descriptor(provider, &path, self.scope, root).status,
+                InstructionFileStatus::Missing | InstructionFileStatus::Empty
+            )
+        };
+        if provider == "codex" {
+            present(self.directory.join("AGENTS.override.md"))
+        } else {
+            self.scope == Scope::Project
+                && leaf == "CLAUDE.md"
+                && read_descriptor(provider, &self.directory.join(".claude").join("CLAUDE.md"), self.scope, root).status
+                    != InstructionFileStatus::Missing
+        }
+    }
+}
+
+// Recovery and unsupported-platform failures arise only on some platforms.
+#[allow(dead_code)]
+enum SaveFailure {
+    Conflict,
+    Exists,
+    Failed,
+    SavedReload,
+    NotAllowed,
+    ReadOnly,
+    NotOwned,
+    TooLarge,
+    Unsupported,
+    RecoveryAt(PathBuf),
+    RecoveryUnknown,
+}
+
+impl SaveFailure {
+    fn message(self, scope: Scope) -> String {
+        let code = scope.code();
+        let noun = scope.as_str();
+        match self {
+            Self::Conflict => format!("{code}_CONFLICT: The original instruction file or selected source changed. Reload it before saving; your draft has not been written."),
+            Self::Exists => format!("{code}_CONFLICT: This instruction file already exists. Reload to edit it; your draft has not been written."),
+            Self::Failed => format!("The {noun} instruction file could not be saved safely. Check its permissions and reload it before trying again."),
+            Self::SavedReload => format!("{code}_SAVED_RELOAD: The file was saved, but its new revision could not be confirmed. Reload before making further edits."),
+            Self::NotAllowed => format!("Only the discovered {noun} instruction files can be edited. Reload the instruction files and try again."),
+            Self::ReadOnly => format!("The {noun} instruction file is read-only; its permissions were not changed. Make it writable, then reload and save again."),
+            Self::NotOwned => "This instruction file belongs to another user or has more than one hard link, so it cannot be edited safely here. Edit it outside the app or fix its ownership, then reload.".to_owned(),
+            Self::TooLarge => "Instruction files must be 128 KiB or smaller; nothing was written. Shorten the draft and save again.".to_owned(),
+            Self::Unsupported => "Safe instruction-file saving is unavailable on this platform.".to_owned(),
+            Self::RecoveryAt(backup) => format!("{code}_RECOVERY_REQUIRED: Saving failed. The original is preserved at {}. Reload before editing.", backup.display()),
+            Self::RecoveryUnknown => format!("{code}_RECOVERY_REQUIRED: Saving failed and the original file's location could not be confirmed. Reload and inspect retained backups before editing."),
+        }
+    }
+}
+
+fn save_uncertain(scope: Scope) -> String {
+    format!("{}_SAVE_UNCERTAIN: Saving could not be confirmed; the file may have changed. Reload before making further edits.", scope.code())
+}
+
+fn conflict() -> SaveFailure {
+    SaveFailure::Conflict
+}
+
+fn save_error() -> SaveFailure {
+    SaveFailure::Failed
+}
+
+fn saved_reload_error() -> SaveFailure {
+    SaveFailure::SavedReload
+}
+
+fn ensure_owned(metadata: &fs::Metadata) -> Result<(), SaveFailure> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if snapshot.metadata.uid() != unsafe { libc::geteuid() } || snapshot.metadata.nlink() != 1 {
-            return Err("Only instruction files owned by this user with a single file binding can be edited safely.".to_owned());
+        if metadata.uid() != unsafe { libc::geteuid() } || metadata.nlink() != 1 {
+            return Err(SaveFailure::NotOwned);
         }
     }
-    let empty = snapshot.content.trim().is_empty();
-    if provider == "codex" && path == directory.join("AGENTS.override.md") {
-        *pinned = if empty { Some((selected_path.to_owned(), snapshot.revision.clone())) } else { None };
-    }
-    let mut result = descriptor(provider, path, true);
-    result.status = if empty { InstructionFileStatus::Empty } else { InstructionFileStatus::Ready };
-    result.content = Some(snapshot.content);
-    result.revision = Some(snapshot.revision);
-    Ok(result)
+    #[cfg(not(unix))]
+    let _ = metadata;
+    Ok(())
 }
 
-fn validate_global_binding(
-    directory: &Path,
+fn read_editable_sync(
+    location: &Location,
+    provider: &'static str,
+    selected_path: &str,
+    pinned: &mut Option<(String, String)>,
+) -> Result<InstructionFileDescriptor, String> {
+    let noun = location.scope.as_str();
+    let path = Path::new(selected_path);
+    if check_path(path).is_err() || !location.allowed(provider, path) {
+        return Err(format!("Only a known {noun} instruction file can be reloaded. Reload the instruction files and try again."));
+    }
+    let snapshot = match read_snapshot(path, location.root()) {
+        Ok(snapshot) => snapshot,
+        // Deleted meanwhile: report it as discovery does, so the editor can
+        // offer Create instead of a failed reload.
+        Err(error) if error.status == InstructionFileStatus::Missing => {
+            if location.is_override(provider, path) {
+                *pinned = None;
+            }
+            return Ok(fail(location.describe(provider, path), error));
+        }
+        Err(error) => {
+            return Err(format!("The {noun} instruction file could not be reloaded safely. {}", error.message));
+        }
+    };
+    ensure_owned(&snapshot.metadata).map_err(|error| error.message(location.scope))?;
+    if location.is_override(provider, path) {
+        *pinned = snapshot
+            .content
+            .trim()
+            .is_empty()
+            .then(|| (selected_path.to_owned(), snapshot.revision.clone()));
+    }
+    Ok(ready(location.describe(provider, path), snapshot))
+}
+
+fn validate_binding(
+    location: &Location,
     provider: &'static str,
     path: &Path,
     expected_revision: &str,
     pinned: &Option<(String, String)>,
-) -> Result<FileSnapshot, String> {
-    let allowed = if provider == "codex" {
-        path == directory.join("AGENTS.md") || path == directory.join("AGENTS.override.md")
-    } else {
-        path == directory.join("CLAUDE.md")
-    };
-    if !allowed {
-        return Err("Only the selected provider's discovered global instruction file can be edited.".to_owned());
+) -> Result<FileSnapshot, SaveFailure> {
+    if !location.allowed(provider, path) {
+        return Err(SaveFailure::NotAllowed);
     }
-    let effective = if provider == "codex" {
-        read_codex(directory, true, None)
-    } else {
-        read_descriptor("claude", &directory.join("CLAUDE.md"), true, None)
-    };
-    let pinned_override = provider == "codex"
-        && path == directory.join("AGENTS.override.md")
+    let effective = location.effective(provider, path);
+    let pinned_override = location.is_override(provider, path)
         && pinned.as_ref().is_some_and(|(selected, revision)| {
             Path::new(selected) == path && revision == expected_revision
         });
@@ -638,54 +1078,36 @@ fn validate_global_binding(
     {
         return Err(conflict());
     }
-    let snapshot = read_snapshot(path, None).map_err(|_| conflict())?;
+    let snapshot = read_snapshot(path, location.root()).map_err(|_| conflict())?;
     if snapshot.revision != expected_revision {
         return Err(conflict());
     }
     if snapshot.metadata.permissions().readonly() {
-        return Err("The original global instruction file is read-only; its permissions were not changed.".to_owned());
+        return Err(SaveFailure::ReadOnly);
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if snapshot.metadata.uid() != unsafe { libc::geteuid() } || snapshot.metadata.nlink() != 1 {
-            return Err("Only instruction files owned by this user with a single file binding can be edited safely.".to_owned());
-        }
-    }
+    ensure_owned(&snapshot.metadata)?;
     Ok(snapshot)
 }
 
-fn save_global_sync(
-    app: &AppHandle,
-    provider: &str,
+fn save_editable_sync(
+    location: &Location,
+    provider: &'static str,
     selected_path: &str,
     content: &str,
     expected_revision: &str,
     pinned: &mut Option<(String, String)>,
-) -> Result<InstructionFileDescriptor, String> {
-    let provider = match provider {
-        "codex" => "codex",
-        "claude" => "claude",
-        _ => return Err("Unknown global instruction-file provider.".to_owned()),
-    };
+) -> Result<InstructionFileDescriptor, SaveFailure> {
     if content.len() > MAX_FILE_BYTES {
-        return Err("Global instruction files must be 32 KiB or smaller; the original file was not changed.".to_owned());
+        return Err(SaveFailure::TooLarge);
     }
     if expected_revision.len() != 64 || !expected_revision.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(conflict());
     }
     let path = Path::new(selected_path);
-    check_path(path).map_err(|_| "The selected global instruction-file path is invalid.".to_owned())?;
-    let home = app.path().home_dir().ok();
-    let (variable, default) = if provider == "codex" {
-        ("CODEX_HOME", ".codex")
-    } else {
-        ("CLAUDE_CONFIG_DIR", ".claude")
-    };
-    let directory = config_directory(variable, default, home.as_deref()).map_err(|_| save_error())?;
-    let snapshot = validate_global_binding(&directory, provider, path, expected_revision, pinned)?;
+    check_path(path).map_err(|_| SaveFailure::NotAllowed)?;
+    let snapshot = validate_binding(location, provider, path, expected_revision, pinned)?;
     let validate = || {
-        let current = validate_global_binding(&directory, provider, path, expected_revision, pinned)?;
+        let current = validate_binding(location, provider, path, expected_revision, pinned)?;
         if current.resolved != snapshot.resolved {
             return Err(conflict());
         }
@@ -695,37 +1117,71 @@ fn save_global_sync(
     // revision check catches observed external changes; non-cooperating writers
     // can still race the final check/replace. The async mutex serializes all
     // saves from this application, and retained parent handles prevent redirects.
-    let saved = atomic_replace_global(&snapshot, content.as_bytes(), validate)?;
+    let saved = atomic_replace(&snapshot, content.as_bytes(), validate)?;
     if saved.content != content {
         return Err(saved_reload_error());
     }
     // Retained file handles survive moved parents, replaced symlinks and later
-    // replacements. Confirm the configured provider path still names the saved
-    // snapshot before returning its revision as the editor's next save base.
-    let named = read_snapshot(path, None).map_err(|_| saved_reload_error())?;
+    // replacements. Confirm the selected path still names the saved snapshot
+    // (inside the project folder for project files) before returning its
+    // revision as the editor's next save base.
+    let named = read_snapshot(path, location.root()).map_err(|_| saved_reload_error())?;
     if named.resolved != saved.resolved || named.revision != saved.revision {
         return Err(saved_reload_error());
     }
-    if provider == "codex" && path == directory.join("AGENTS.override.md") {
-        *pinned = if saved.content.trim().is_empty() {
-            Some((selected_path.to_owned(), saved.revision.clone()))
-        } else {
-            None
-        };
+    if location.is_override(provider, path) {
+        *pinned = saved
+            .content
+            .trim()
+            .is_empty()
+            .then(|| (selected_path.to_owned(), saved.revision.clone()));
     }
-    let mut result = descriptor(provider, path, true);
-    result.status = if saved.content.trim().is_empty() {
-        InstructionFileStatus::Empty
+    Ok(ready(location.describe(provider, path), saved))
+}
+
+fn create_editable_sync(
+    location: &Location,
+    provider: &'static str,
+    leaf: &str,
+    content: &str,
+) -> Result<InstructionFileDescriptor, SaveFailure> {
+    if content.len() > MAX_FILE_BYTES {
+        return Err(SaveFailure::TooLarge);
+    }
+    if location.creation_blocked(provider, leaf) {
+        return Err(SaveFailure::Exists);
+    }
+    if location.scope == Scope::Global {
+        fs::create_dir_all(&location.directory).map_err(|_| save_error())?;
+    }
+    // Create through the canonical folder so every ancestor can be opened
+    // without following links; the project root is already canonical.
+    let directory = fs::canonicalize(&location.directory).map_err(|_| save_error())?;
+    check_path(&directory).map_err(|_| save_error())?;
+    if location.root().is_some_and(|root| root != directory) {
+        return Err(conflict());
+    }
+    create_exclusive(&directory.join(leaf), content.as_bytes())?;
+    let path = location.directory.join(leaf);
+    let created = read_snapshot(&path, location.root()).map_err(|_| saved_reload_error())?;
+    if created.content != content {
+        return Err(saved_reload_error());
+    }
+    Ok(ready(location.describe(provider, &path), created))
+}
+
+/// The file name a project create may target, or None for any other path.
+fn project_create_leaf(location: &Location, provider: &str, path: &Path) -> Option<&'static str> {
+    let leaves: &[&'static str] = if provider == "codex" {
+        &["AGENTS.md"]
     } else {
-        InstructionFileStatus::Ready
+        &["CLAUDE.md", "CLAUDE.local.md"]
     };
-    result.content = Some(saved.content);
-    result.revision = Some(saved.revision);
-    Ok(result)
+    leaves.iter().copied().find(|leaf| path == location.directory.join(leaf))
 }
 
 #[cfg(unix)]
-fn unix_save_parent(path: &Path) -> Result<(fs::File, std::ffi::CString), String> {
+fn unix_save_parent(path: &Path) -> Result<(fs::File, std::ffi::CString), SaveFailure> {
     use std::os::{fd::{AsRawFd, FromRawFd}, unix::{ffi::OsStrExt, fs::OpenOptionsExt}};
     let leaf = path.file_name().ok_or_else(save_error)?;
     let leaf = std::ffi::CString::new(leaf.as_bytes()).map_err(|_| save_error())?;
@@ -753,7 +1209,7 @@ fn unix_save_parent(path: &Path) -> Result<(fs::File, std::ffi::CString), String
 }
 
 #[cfg(unix)]
-struct UnixTemporaryFile<'a> {
+struct UnixCreatedFile<'a> {
     parent: &'a fs::File,
     name: std::ffi::CString,
     identity: (u64, u64),
@@ -761,7 +1217,7 @@ struct UnixTemporaryFile<'a> {
 }
 
 #[cfg(unix)]
-impl Drop for UnixTemporaryFile<'_> {
+impl Drop for UnixCreatedFile<'_> {
     fn drop(&mut self) {
         use std::os::fd::AsRawFd;
         if self.committed { return; }
@@ -770,7 +1226,7 @@ impl Drop for UnixTemporaryFile<'_> {
             libc::AT_SYMLINK_NOFOLLOW) } == 0
             && (info.st_dev as u64, info.st_ino as u64) == self.identity
         {
-            // Only unlink our newly created temporary file, never a raced-in
+            // Only unlink the file this save or create made, never a raced-in
             // replacement or the selected instruction file.
             unsafe { libc::unlinkat(self.parent.as_raw_fd(), self.name.as_ptr(), 0); }
         }
@@ -778,7 +1234,7 @@ impl Drop for UnixTemporaryFile<'_> {
 }
 
 #[cfg(unix)]
-fn preserve_unix_acl(original: &fs::File, temporary: &fs::File) -> Result<(), String> {
+fn preserve_unix_acl(original: &fs::File, temporary: &fs::File) -> Result<(), SaveFailure> {
     use std::os::fd::AsRawFd;
     #[cfg(target_os = "macos")]
     {
@@ -855,16 +1311,16 @@ fn preserve_unix_acl(original: &fs::File, temporary: &fs::File) -> Result<(), St
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (original, temporary);
-        Err("Preserving instruction-file access controls is unavailable on this platform.".to_owned())
+        Err(SaveFailure::Unsupported)
     }
 }
 
 #[cfg(unix)]
-fn atomic_replace_global(
+fn atomic_replace(
     snapshot: &FileSnapshot,
     bytes: &[u8],
-    validate: impl FnOnce() -> Result<(), String>,
-) -> Result<FileSnapshot, String> {
+    validate: impl FnOnce() -> Result<(), SaveFailure>,
+) -> Result<FileSnapshot, SaveFailure> {
     use std::os::{fd::{AsRawFd, FromRawFd}, unix::fs::MetadataExt};
     let (parent, leaf) = unix_save_parent(&snapshot.resolved)?;
     // A writable parent permits rename even when the file's own mode or ACL
@@ -883,7 +1339,7 @@ fn atomic_replace_global(
     if fd < 0 { return Err(save_error()); }
     let mut temp = unsafe { fs::File::from_raw_fd(fd) };
     let created = temp.metadata().map_err(|_| save_error())?;
-    let mut cleanup = UnixTemporaryFile {
+    let mut cleanup = UnixCreatedFile {
         parent: &parent,
         name: temp_name,
         identity: (created.dev(), created.ino()),
@@ -926,7 +1382,7 @@ fn atomic_replace_global(
 }
 
 #[cfg(windows)]
-fn preserve_windows_dacl(original: &fs::File, temporary: &fs::File) -> Result<(), String> {
+fn preserve_windows_dacl(original: &fs::File, temporary: &fs::File) -> Result<(), SaveFailure> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Security::{
         ACL, GetKernelObjectSecurity, GetSecurityDescriptorControl, GetSecurityDescriptorDacl,
@@ -942,7 +1398,7 @@ fn preserve_windows_dacl(original: &fs::File, temporary: &fs::File) -> Result<()
             owner: *mut std::ffi::c_void, group: *mut std::ffi::c_void,
             dacl: *const ACL, sacl: *const ACL) -> u32;
     }
-    fn read(file: &fs::File) -> Result<Vec<u32>, String> {
+    fn read(file: &fs::File) -> Result<Vec<u32>, SaveFailure> {
         let mut descriptor = vec![0u32; MAX_ACL_BYTES / 4];
         let mut required = 0;
         if unsafe { GetKernelObjectSecurity(file.as_raw_handle(), DACL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION,
@@ -951,7 +1407,7 @@ fn preserve_windows_dacl(original: &fs::File, temporary: &fs::File) -> Result<()
         { return Err(save_error()); }
         Ok(descriptor)
     }
-    fn parts(descriptor: &mut [u32]) -> Result<(bool, Vec<u8>, Vec<u8>, *mut ACL), String> {
+    fn parts(descriptor: &mut [u32]) -> Result<(bool, Vec<u8>, Vec<u8>, *mut ACL), SaveFailure> {
         let pointer = descriptor.as_mut_ptr().cast();
         let mut control = 0;
         let mut revision = 0;
@@ -1013,7 +1469,7 @@ fn preserve_windows_dacl(original: &fs::File, temporary: &fs::File) -> Result<()
 }
 
 #[cfg(windows)]
-fn windows_file_identity(file: &fs::File) -> Result<(u32, u32, u32, u32), String> {
+fn windows_file_identity(file: &fs::File) -> Result<(u32, u32, u32, u32), SaveFailure> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
@@ -1026,7 +1482,7 @@ fn windows_file_identity(file: &fs::File) -> Result<(u32, u32, u32, u32), String
 }
 
 #[cfg(windows)]
-fn windows_save_open(path: &Path) -> Result<fs::File, String> {
+fn windows_save_open(path: &Path) -> Result<fs::File, SaveFailure> {
     use std::os::windows::fs::OpenOptionsExt;
     let file = fs::OpenOptions::new().read(true).share_mode(5)
         .custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT)
@@ -1039,7 +1495,7 @@ fn windows_save_open(path: &Path) -> Result<fs::File, String> {
 }
 
 #[cfg(windows)]
-fn windows_save_parents(path: &Path) -> Result<Vec<fs::File>, String> {
+fn windows_save_parents(path: &Path) -> Result<Vec<fs::File>, SaveFailure> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT};
     let parent = path.parent().ok_or_else(save_error)?;
@@ -1066,19 +1522,20 @@ fn windows_named_identity(path: &Path) -> Option<(u32, u32, u32, u32)> {
 }
 
 #[cfg(windows)]
-struct WindowsTemporaryFile {
+struct WindowsCreatedFile {
     path: PathBuf,
     identity: (u32, u32, u32, u32),
     file: Option<fs::File>,
+    committed: bool,
 }
 
 #[cfg(windows)]
-impl Drop for WindowsTemporaryFile {
+impl Drop for WindowsCreatedFile {
     fn drop(&mut self) {
         // Release any writing handle first, including on write/sync errors, so
         // the identity check and cleanup are not defeated by our own sharing.
         drop(self.file.take());
-        if windows_named_identity(&self.path) == Some(self.identity) {
+        if !self.committed && windows_named_identity(&self.path) == Some(self.identity) {
             let _ = fs::remove_file(&self.path);
         }
     }
@@ -1091,11 +1548,11 @@ fn windows_wide(path: &Path) -> Vec<u16> {
 }
 
 #[cfg(windows)]
-fn atomic_replace_global(
+fn atomic_replace(
     snapshot: &FileSnapshot,
     bytes: &[u8],
-    validate: impl FnOnce() -> Result<(), String>,
-) -> Result<FileSnapshot, String> {
+    validate: impl FnOnce() -> Result<(), SaveFailure>,
+) -> Result<FileSnapshot, SaveFailure> {
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
     use windows_sys::Win32::Storage::FileSystem::{
@@ -1118,8 +1575,8 @@ fn atomic_replace_global(
         .open(&temp_path).map_err(|_| save_error())?;
     ensure_regular(&temp.metadata().map_err(|_| save_error())?).map_err(|_| save_error())?;
     let temporary_identity = windows_file_identity(&temp)?;
-    let mut cleanup = WindowsTemporaryFile {
-        path: temp_path.clone(), identity: temporary_identity, file: Some(temp),
+    let mut cleanup = WindowsCreatedFile {
+        path: temp_path.clone(), identity: temporary_identity, file: Some(temp), committed: false,
     };
     let temp = cleanup.file.as_mut().ok_or_else(save_error)?;
     preserve_windows_dacl(&original, temp)?;
@@ -1152,9 +1609,9 @@ fn atomic_replace_global(
         }
         if windows_named_identity(&snapshot.resolved) != Some(original_identity) {
             return Err(if windows_named_identity(&backup_path) == Some(original_identity) {
-                format!("GLOBAL_INSTRUCTION_RECOVERY_REQUIRED: Saving failed. The original is preserved at {}. Reload before editing.", backup_path.display())
+                SaveFailure::RecoveryAt(backup_path)
             } else {
-                "GLOBAL_INSTRUCTION_RECOVERY_REQUIRED: Saving failed and the original file's location could not be confirmed. Reload and inspect retained backups before editing.".to_owned()
+                SaveFailure::RecoveryUnknown
             });
         }
         return Err(save_error());
@@ -1172,101 +1629,74 @@ fn atomic_replace_global(
 }
 
 #[cfg(not(any(unix, windows)))]
-fn atomic_replace_global(
+fn atomic_replace(
     _snapshot: &FileSnapshot,
     _bytes: &[u8],
-    _validate: impl FnOnce() -> Result<(), String>,
-) -> Result<FileSnapshot, String> {
-    Err("Safe instruction-file saving is unavailable on this platform.".to_owned())
+    _validate: impl FnOnce() -> Result<(), SaveFailure>,
+) -> Result<FileSnapshot, SaveFailure> {
+    Err(SaveFailure::Unsupported)
 }
 
-fn read_project_sync(
-    project_path: &str,
-    agents_enabled: bool,
-    claude_enabled: bool,
-) -> Result<Vec<InstructionFileDescriptor>, String> {
-    if !agents_enabled && !claude_enabled {
-        return Ok(Vec::new());
-    }
-    if project_path.len() > MAX_PATH_BYTES {
-        return Err("The project-folder path exceeds the path limit.".to_owned());
-    }
-    let requested_root = Path::new(project_path);
-    let root = check_path(requested_root).and_then(|()| {
-        let root = fs::canonicalize(requested_root).map_err(ReadFailure::from_io)?;
-        check_path(&root)?;
-        if !fs::metadata(&root).map_err(ReadFailure::from_io)?.is_dir() {
-            return Err(ReadFailure::new(
-                InstructionFileStatus::InvalidPath,
-                "The selected project folder is not a directory.",
-            ));
-        }
-        Ok(root)
-    });
-    let root = match root {
-        Ok(root) => root,
-        Err(error) => {
-            return Ok([
-                ("codex", "AGENTS.md", agents_enabled),
-                ("claude", "CLAUDE.md", claude_enabled),
-            ]
-            .into_iter()
-            .filter(|(_, _, enabled)| *enabled)
-            .map(|(provider, filename, _)| {
-                fail(
-                    descriptor(provider, &requested_root.join(filename), false),
-                    ReadFailure::new(
-                        if error.status == InstructionFileStatus::Missing {
-                            InstructionFileStatus::InvalidPath
-                        } else {
-                            error.status
-                        },
-                        "The selected project folder could not be opened safely.",
-                    ),
-                )
-            })
-            .collect());
-        }
-    };
-    let mut files = Vec::with_capacity(2);
-    if agents_enabled {
-        files.push(read_codex(&root, false, Some(&root)));
-    }
-    if claude_enabled {
-        let preferred = read_descriptor("claude", &root.join("CLAUDE.md"), false, Some(&root));
-        files.push(if preferred.status == InstructionFileStatus::Missing {
-            let fallback = read_descriptor(
-                "claude",
-                &root.join(".claude/CLAUDE.md"),
-                false,
-                Some(&root),
-            );
-            if fallback.status == InstructionFileStatus::Missing {
-                preferred
-            } else {
-                fallback
-            }
+#[cfg(unix)]
+fn create_exclusive(path: &Path, bytes: &[u8]) -> Result<(), SaveFailure> {
+    use std::os::{fd::{AsRawFd, FromRawFd}, unix::fs::MetadataExt};
+    let (parent, leaf) = unix_save_parent(path)?;
+    // O_EXCL fails on any existing name, including a symlink, so the final
+    // component is never followed and an existing file is never truncated.
+    let fd = unsafe { libc::openat(parent.as_raw_fd(), leaf.as_ptr(),
+        libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC, 0o666) };
+    if fd < 0 {
+        return Err(if io::Error::last_os_error().raw_os_error() == Some(libc::EEXIST) {
+            SaveFailure::Exists
         } else {
-            preferred
+            save_error()
         });
     }
-    let combined_bytes: usize = files
-        .iter()
-        .filter(|file| file.status == InstructionFileStatus::Ready)
-        .filter_map(|file| file.content.as_ref())
-        .map(String::len)
-        .sum();
-    if combined_bytes > MAX_PROJECT_BYTES {
-        for item in &mut files {
-            if item.status == InstructionFileStatus::Ready {
-                item.content = None;
-                item.revision = None;
-                item.status = InstructionFileStatus::TooLarge;
-                item.error = Some("The selected project instruction files together exceed 32 KiB; no project content was imported. Disable one file or reduce their size.".to_owned());
-            }
-        }
+    let mut file = unsafe { fs::File::from_raw_fd(fd) };
+    let created = file.metadata().map_err(|_| save_error())?;
+    let mut cleanup = UnixCreatedFile {
+        parent: &parent,
+        name: leaf,
+        identity: (created.dev(), created.ino()),
+        committed: false,
+    };
+    file.write_all(bytes).and_then(|()| file.sync_all()).map_err(|_| save_error())?;
+    cleanup.committed = true;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn create_exclusive(path: &Path, bytes: &[u8]) -> Result<(), SaveFailure> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+    let _parents = windows_save_parents(path)?;
+    // CREATE_NEW fails on any existing name, including a reparse point, so the
+    // final component is never followed and an existing file is never touched.
+    let file = fs::OpenOptions::new().read(true).write(true).create_new(true).share_mode(7)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .map_err(|error| if error.kind() == io::ErrorKind::AlreadyExists {
+            SaveFailure::Exists
+        } else {
+            save_error()
+        })?;
+    let identity = windows_file_identity(&file)?;
+    let mut cleanup = WindowsCreatedFile {
+        path: path.to_path_buf(), identity, file: Some(file), committed: false,
+    };
+    let file = cleanup.file.as_mut().ok_or_else(save_error)?;
+    ensure_regular(&file.metadata().map_err(|_| save_error())?).map_err(|_| save_error())?;
+    if windows_handle_path(file).map_err(|_| save_error())? != path {
+        return Err(conflict());
     }
-    Ok(files)
+    file.write_all(bytes).and_then(|()| file.sync_all()).map_err(|_| save_error())?;
+    cleanup.committed = true;
+    Ok(())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn create_exclusive(_path: &Path, _bytes: &[u8]) -> Result<(), SaveFailure> {
+    Err(SaveFailure::Unsupported)
 }
 
 #[tauri::command]
@@ -1279,16 +1709,26 @@ pub(super) async fn instruction_files_discover_globals(
 }
 
 #[tauri::command]
-pub(super) async fn instruction_files_read_project(
-    project_path: String,
-    agents_enabled: bool,
-    claude_enabled: bool,
+pub(super) async fn instruction_files_read_for_turn(
+    app: AppHandle,
+    family: String,
+    project_path: Option<String>,
+    include_project: bool,
 ) -> Result<Vec<InstructionFileDescriptor>, String> {
     tokio::task::spawn_blocking(move || {
-        read_project_sync(&project_path, agents_enabled, claude_enabled)
+        read_for_turn_sync(&app, &family, project_path.as_deref(), include_project)
     })
     .await
-    .map_err(|_| "Could not finish reading project instruction files.".to_owned())?
+    .map_err(|_| "Could not finish reading instruction files.".to_owned())?
+}
+
+#[tauri::command]
+pub(super) async fn instruction_files_discover_project(
+    project_path: String,
+) -> Result<Vec<InstructionFileDescriptor>, String> {
+    tokio::task::spawn_blocking(move || discover_project_sync(&project_path))
+        .await
+        .map_err(|_| "Could not finish discovering project instruction files.".to_owned())
 }
 
 #[tauri::command]
@@ -1297,20 +1737,39 @@ pub(super) async fn instruction_files_read_global(
     provider: String,
     path: String,
 ) -> Result<InstructionFileDescriptor, String> {
-    let mut state = GLOBAL_SAVE_STATE.lock().await;
+    let mut state = SAVE_STATE.lock().await;
     tokio::task::spawn_blocking(move || {
         // Own serialization in the worker: cancelling the awaiting command
         // must not unlock a still-running filesystem operation. Acquire it
         // asynchronously first so waiting requests do not occupy workers.
-        let mut pinned = state.emptied_codex_override.clone();
-        let result = read_global_sync(&app, &provider, &path, &mut pinned);
-        if result.is_ok() {
-            state.emptied_codex_override = pinned;
-        }
-        result
+        let provider = parse_provider(&provider)?;
+        let location = Location::global(&app, provider)?;
+        let mut pinned = state.pin(&path);
+        let result = read_editable_sync(&location, provider, &path, &mut pinned)?;
+        state.set_pin(&path, pinned);
+        Ok(result)
     })
     .await
     .map_err(|_| "Could not finish reloading the global instruction file.".to_owned())?
+}
+
+#[tauri::command]
+pub(super) async fn instruction_files_read_project_file(
+    project_path: String,
+    provider: String,
+    path: String,
+) -> Result<InstructionFileDescriptor, String> {
+    let mut state = SAVE_STATE.lock().await;
+    tokio::task::spawn_blocking(move || {
+        let provider = parse_provider(&provider)?;
+        let location = Location::project(&project_path)?;
+        let mut pinned = state.pin(&path);
+        let result = read_editable_sync(&location, provider, &path, &mut pinned)?;
+        state.set_pin(&path, pinned);
+        Ok(result)
+    })
+    .await
+    .map_err(|_| "Could not finish reloading the project instruction file.".to_owned())?
 }
 
 #[tauri::command]
@@ -1324,15 +1783,104 @@ pub(super) async fn instruction_files_save_global(
     // Reject oversized payloads before they occupy a worker or wait behind a
     // save. The synchronous operation retains its own defensive size check.
     if content.len() > MAX_FILE_BYTES {
-        return Err("Global instruction files must be 32 KiB or smaller; the original file was not changed.".to_owned());
+        return Err(SaveFailure::TooLarge.message(Scope::Global));
     }
-    let mut state = GLOBAL_SAVE_STATE.lock().await;
+    let mut state = SAVE_STATE.lock().await;
     tokio::task::spawn_blocking(move || {
-        let mut pinned = state.emptied_codex_override.clone();
-        let saved = save_global_sync(&app, &provider, &path, &content, &expected_revision, &mut pinned)?;
-        state.emptied_codex_override = pinned;
+        let provider = parse_provider(&provider)?;
+        let location = Location::global(&app, provider)?;
+        let mut pinned = state.pin(&path);
+        let saved = save_editable_sync(&location, provider, &path, &content, &expected_revision, &mut pinned)
+            .map_err(|error| error.message(Scope::Global))?;
+        state.set_pin(&path, pinned);
         Ok::<_, String>(saved)
     })
     .await
-    .map_err(|_| "GLOBAL_INSTRUCTION_SAVE_UNCERTAIN: Saving could not be confirmed; the file may have changed. Reload before making further edits.".to_owned())?
+    .map_err(|_| save_uncertain(Scope::Global))?
+}
+
+#[tauri::command]
+pub(super) async fn instruction_files_save_project(
+    app: AppHandle,
+    project_path: String,
+    provider: String,
+    path: String,
+    content: String,
+    expected_revision: String,
+    remote_stamp: Option<crate::remote::commit::Stamp>,
+) -> Result<InstructionFileDescriptor, String> {
+    if content.len() > MAX_FILE_BYTES {
+        return Err(SaveFailure::TooLarge.message(Scope::Project));
+    }
+    let mut state = SAVE_STATE.lock().await;
+    tokio::task::spawn_blocking(move || {
+        let provider = parse_provider(&provider)?;
+        let location = Location::project(&project_path)?;
+        let mut pinned = state.pin(&path);
+        let save = |pinned: &mut Option<(String, String)>| {
+            save_editable_sync(&location, provider, &path, &content, &expected_revision, pinned)
+        };
+        // A remote device's save is admitted again here, after any wait for
+        // SAVE_STATE, and its grant can't be revoked until the file is written.
+        let saved = match remote_stamp.as_ref() {
+            Some(stamp) => crate::remote::commit::while_admitted(&app, stamp, "projects.instructionFiles.save", || save(&mut pinned))?,
+            None => save(&mut pinned),
+        }
+        .map_err(|error| error.message(Scope::Project))?;
+        state.set_pin(&path, pinned);
+        Ok::<_, String>(saved)
+    })
+    .await
+    .map_err(|_| save_uncertain(Scope::Project))?
+}
+
+#[tauri::command]
+pub(super) async fn instruction_files_create_global(
+    app: AppHandle,
+    provider: String,
+    content: String,
+) -> Result<InstructionFileDescriptor, String> {
+    if content.len() > MAX_FILE_BYTES {
+        return Err(SaveFailure::TooLarge.message(Scope::Global));
+    }
+    let _state = SAVE_STATE.lock().await;
+    tokio::task::spawn_blocking(move || {
+        let _state = _state;
+        let provider = parse_provider(&provider)?;
+        let location = Location::global(&app, provider)?;
+        create_editable_sync(&location, provider, global_filename(provider), &content)
+            .map_err(|error| error.message(Scope::Global))
+    })
+    .await
+    .map_err(|_| save_uncertain(Scope::Global))?
+}
+
+#[tauri::command]
+pub(super) async fn instruction_files_create_project(
+    app: AppHandle,
+    project_path: String,
+    provider: String,
+    path: String,
+    content: String,
+    remote_stamp: Option<crate::remote::commit::Stamp>,
+) -> Result<InstructionFileDescriptor, String> {
+    if content.len() > MAX_FILE_BYTES {
+        return Err(SaveFailure::TooLarge.message(Scope::Project));
+    }
+    let _state = SAVE_STATE.lock().await;
+    tokio::task::spawn_blocking(move || {
+        let _state = _state;
+        let provider = parse_provider(&provider)?;
+        let location = Location::project(&project_path)?;
+        let leaf = project_create_leaf(&location, provider, Path::new(&path))
+            .ok_or_else(|| "Only AGENTS.md, CLAUDE.md or CLAUDE.local.md can be created at the project root. Reload the instruction files and try again.".to_owned())?;
+        let create = || create_editable_sync(&location, provider, leaf, &content);
+        match remote_stamp.as_ref() {
+            Some(stamp) => crate::remote::commit::while_admitted(&app, stamp, "projects.instructionFiles.create", create)?,
+            None => create(),
+        }
+        .map_err(|error| error.message(Scope::Project))
+    })
+    .await
+    .map_err(|_| save_uncertain(Scope::Project))?
 }

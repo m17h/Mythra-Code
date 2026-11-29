@@ -4,7 +4,6 @@ import { settingsWithProjectSubagents, settingsWithoutChildDelegation } from "..
 import { isSubAgentThread } from "../../threadList";
 import { latestSolModel, modelForProvider, providerFromThread } from "../../threadProvider";
 import { settingsForThreadSubagents } from "../../threadSubagentSettings";
-import { resolveProviderSystemPrompt, resolveSystemPrompt } from "../../systemPrompt";
 import { DEFAULT_OPENAI_MODEL } from "../../appConfig";
 import { useTaskStore } from "../../taskStore";
 import type { RuntimeModel } from "../../../components/ModelPowerControl";
@@ -50,9 +49,6 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
   const defaults = project?.overrides?.defaults;
   const projectSettings = settingsWithProjectSubagents(defaults ? { ...app, provider: defaults.provider, model: defaults.model } : app, project?.overrides?.subagents);
   const provider: Provider = thread ? providerFromThread(thread, projectSettings.provider) : draft?.provider ?? projectSettings.provider;
-  const prompts = Object.fromEntries((["openai", "claude", "cursor", "openrouter", "lmstudio"] as Provider[]).map((entry) => [entry,
-    resolveSystemPrompt(resolveProviderSystemPrompt(projectSettings.systemPrompt, entry, projectSettings.codexSystemPrompt, projectSettings.claudeSystemPrompt), project?.overrides?.systemPrompt, project?.overrides?.systemPromptMode),
-  ])) as TurnRunnerContext["subscriptionSystemPrompts"];
   const remembered = thread ? sources.getThreadReasoning()[thread.id] : undefined;
   const rawEffort = remembered?.reasoningEffort ?? projectSettings.reasoningEffort;
   const effort = rawEffort === "ultra" ? "max" : rawEffort;
@@ -62,8 +58,8 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
   let settings: AppSettings = {
     ...settingsForThreadSubagents(projectSettings, thread?.id, sources.getThreadSubagents()),
     provider, model: modelForProvider(provider, model), reasoningEffort: effort, ultra: false,
-    systemPrompt: provider === "openai" || provider === "claude" ? prompts[provider]
-      : resolveSystemPrompt(projectSettings.systemPrompt, project?.overrides?.systemPrompt, project?.overrides?.systemPromptMode),
+    // Retired app prompts are never sent; the turn reads its instruction files.
+    systemPrompt: "",
     permission: grant ? remotePermission(projectSettings.permission, grant) : projectSettings.permission,
   };
   settings = applyHostExecutionPreferences(settings, thread ? getHostThreadPreferences(thread.id) : draft);
@@ -73,7 +69,7 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
   const task = thread ? useTaskStore.getState().tasks[thread.id] : undefined;
   return {
     ...base, activeThread: thread ?? null, activeWorkspace: workspace, activeProject: project,
-    effectiveSettings: settings, subscriptionSystemPrompts: prompts,
+    effectiveSettings: settings,
     activeThreadIsChild: Boolean(thread && isSubAgentThread(thread, sources.getOwnershipLinks())), running: task?.status === "running" || task?.status === "starting",
     workspaceGitInfo: sources.getWorkspaceGitInfo(workspace.id), worktreeBusy: sources.isWorktreeBusy(thread?.id),
     draftThreadIsolated: !thread && draft?.isolated === true, attachments: [], prepareAttachments: undefined,
@@ -85,7 +81,7 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
       setActiveThread: () => undefined, setAttachments: () => undefined, setStartingDraftTurn: () => undefined,
       setDraftThreadIsolated: () => undefined, setError: () => undefined, setStatus: () => undefined,
       setTransientStatus: () => undefined, setRuntimeSetupOpen: () => undefined, setAuthRequiredOpen: () => undefined,
-      openSettings: () => undefined, onSkillDependencyFailure: undefined,
+      openSettings: () => undefined,
     } : {}),
   };
 }

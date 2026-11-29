@@ -1,11 +1,10 @@
-import type { AppSettings, CustomAgentProfile, PermissionMode, ProjectCheckCommand, ProjectRunCommand, ScheduleRunSettings } from "../types";
+import type { CustomAgentProfile, PermissionMode, ProjectCheckCommand, ProjectRunCommand, ScheduleRunSettings } from "../types";
 import type { ChildAgentBridgeLaunch } from "./agentBridge";
 import type { JsonObject } from "./codex";
 import { MYTHRA_CODE_NATIVE_DELEGATION_POLICY, MYTHRA_CODE_NO_DELEGATION_POLICY, mythraCodeDeveloperInstructions, type CheckButtonPromptContext, type RunButtonPromptContext, type ThemeToolsPromptContext } from "./completionPrompt";
 import { RUN_COMMAND_TOOL } from "./projectRun";
 import { CHECK_COMMAND_TOOL } from "./projectChecks";
 import { APP_TOOLS, appToolsPromptState } from "./appTools/tools";
-import { resolveProviderSystemPrompt } from "./systemPrompt";
 import { DEFAULT_LM_STUDIO_BASE_URL } from "./appConfig";
 import { LM_STUDIO_RUNTIME_PROVIDER_ID, runtimeModelProviderId } from "./providerIds";
 import { nativeSubagentOptionsError, nativeSubagentVersionAtLeast, parentAutoCompactionUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions } from "./threadSubagentSettings";
@@ -78,7 +77,7 @@ export interface ThreadStartOptions {
   /** Non-interactive threads (scheduled runs) never issue approval requests,
    *  because nobody is guaranteed to be present to answer them. */
   interactive: boolean;
-  /** Managed turns send their current app prompt separately, without a sticky duplicate. */
+  /** Managed turns send their current instruction snapshot separately, without a sticky duplicate. */
   perTurnSystemPrompt?: boolean;
   additionalWorkspaceRoots?: string[];
   /**
@@ -329,7 +328,7 @@ export function threadResumeParams(
 }
 
 export interface TurnSystemPromptOptions {
-  /** Fully resolved current app/provider/project prompt. Empty explicitly clears it. */
+  /** Fully prepared current prompt (instruction files, skills, learned preferences). Empty explicitly clears it. */
   systemPrompt?: string;
   /** Actual thread/start or thread/resume response model when the run uses a default. */
   model?: string;
@@ -342,8 +341,9 @@ function objectValue(value: unknown): JsonObject {
 }
 
 /**
- * Current app instruction state, delivered in the developer channel supported
- * by Codex's per-turn experimental API. Loaded-thread resume does not replace
+ * Current instruction state (instruction files plus Mythra Code guidance),
+ * delivered in the developer channel supported by Codex's per-turn
+ * experimental API. Loaded-thread resume does not replace
  * base instructions. Prior overrides remain historical conversation items,
  * so every managed turn must carry its current snapshot, including clearing.
  */
@@ -360,8 +360,8 @@ export function withCurrentSystemPrompt(params: JsonObject, systemPrompt: string
     // actual app-server schema. Include the current app-owned guide here;
     // callers pass tool guidance only for their real active bridge surface.
     developerInstructions ?? mythraCodeDeveloperInstructions(false),
-    "Mythra Code current app system-prompt configuration for this turn. The latest such snapshot is authoritative for this app configuration: it supersedes earlier app system-prompt snapshots, resolved system-skill envelopes, and unresolved @skill selections from earlier app system prompts. Earlier snapshots can remain in conversation history; do not treat their removed skill selections as current requirements. User-message skills and instructions remain valid independently. Native permissions, delegation policy, and other non-app-system instructions remain in force.",
-    systemPrompt.trim() ? `Current effective app system prompt:\n${systemPrompt}` : "Current effective app system prompt: none. There is no additional app system prompt or system-selected skill for this turn.",
+    "Mythra Code current instruction snapshot for this turn. The latest such snapshot is authoritative: it supersedes earlier instruction snapshots (including earlier copies of global or project instruction files and earlier Mythra Code app system prompts), resolved system-skill envelopes, and unresolved @skill selections from earlier snapshots. Earlier snapshots can remain in conversation history; do not treat instructions or skill selections they no longer contain as current requirements. User-message skills and instructions remain valid independently. Native permissions, delegation policy, and other instructions outside this snapshot remain in force.",
+    systemPrompt.trim() ? `Current effective instructions (instruction files plus Mythra Code guidance):\n${systemPrompt}` : "Current effective instructions: none. No instruction file, learned preference or system-selected skill applies to this turn.",
   ].filter(Boolean).join("\n\n");
   return {
     ...params,
@@ -405,9 +405,7 @@ export function turnStartParams(
     instructions.developerInstructions ?? mythraCodeDeveloperInstructions(false, false, undefined, undefined, nativeCodexDelegation(run)));
 }
 
-export function scheduleRunSnapshot(
-  settings: ScheduleRunSettings & Partial<Pick<AppSettings, "codexSystemPrompt" | "claudeSystemPrompt">>,
-): ScheduleRunSettings {
+export function scheduleRunSnapshot(settings: ScheduleRunSettings): ScheduleRunSettings {
   const compactError = parentAutoCompactionUnavailableReason(settings.provider, settings.autoCompactTokens);
   if (compactError) throw new Error(compactError);
   const nativeOptionsError = nativeCodexDelegation(settings) ? nativeSubagentOptionsError(settings.provider, settings.nativeSubagentOptions) : null;
@@ -418,14 +416,8 @@ export function scheduleRunSnapshot(
     ...(settings.autoCompactTokens !== undefined ? { autoCompactTokens: settings.autoCompactTokens } : {}),
     lmStudioBaseUrl: normalizeLmStudioBaseUrl(settings.lmStudioBaseUrl),
     permission: settings.permission,
-    systemPrompt: resolveProviderSystemPrompt(
-      settings.systemPrompt,
-      settings.provider,
-      settings.codexSystemPrompt,
-      settings.claudeSystemPrompt,
-    ),
-    projectInstructionsEnabled: settings.projectInstructionsEnabled === true,
-    projectClaudeInstructionsEnabled: settings.projectClaudeInstructionsEnabled === true,
+    // No prompt text is captured: each run reads the instruction files fresh.
+    systemPrompt: "",
     subagentsEnabled: settings.subagentsEnabled,
     subagentMax: settings.subagentMax,
     subagentEngine: settings.subagentEngine,

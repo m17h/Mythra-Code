@@ -7,7 +7,7 @@ import type { LMStudioModel } from "../lib/lmStudio";
 import type { ResolvedSkillPrompts } from "../lib/skills";
 import { SkillDependencyError } from "../lib/skillDependencies";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
-import { appendProjectInstructionContext, providerKeepsInstructionSnapshots } from "../lib/projectInstructionContext";
+import { appendInstructionFileContext, providerKeepsInstructionSnapshots } from "../lib/instructionFileContext";
 import { safeErrorText } from "../lib/errors";
 import { localScheduleTimeZone, nextScheduledRunAt } from "../lib/schedules";
 import { planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "../lib/threadCapabilities";
@@ -271,12 +271,20 @@ export function useScheduler(deps: SchedulerDeps): void {
       assertCurrent();
       const compactionReason = parentAutoCompactionUnavailableReason(run.provider, run.autoCompactTokens);
       if (compactionReason) throw new Error(compactionReason);
+      // App-stored prompts are retired: a stored snapshot's prompt text is
+      // ignored, and the instruction files are read fresh below.
       const resolved: ResolvedSkillPrompts = current.resolveSkillPrompts
-        ? await current.resolveSkillPrompts(scheduled.prompt, run.systemPrompt)
-        : { prompt: await current.resolveSkillPrompt(scheduled.prompt), systemPrompt: run.systemPrompt };
+        ? await current.resolveSkillPrompts(scheduled.prompt, "")
+        : { prompt: await current.resolveSkillPrompt(scheduled.prompt), systemPrompt: "" };
       assertCurrent();
-      const systemPrompt = await appendCurrentLearnedPreferences(resolved.systemPrompt, scheduled.projectId, providerKeepsInstructionSnapshots(run.provider));
-      assertCurrent();
+      // Instruction files at the run's folder, then learned preferences.
+      const prepareSystemPrompt = async (folder: string, check: () => void) => {
+        const withFiles = await appendInstructionFileContext(
+          resolved.systemPrompt, scheduled.projectId === null ? null : folder, run.provider, check,
+        );
+        check();
+        return appendCurrentLearnedPreferences(withFiles, scheduled.projectId, providerKeepsInstructionSnapshots(run.provider));
+      };
       await current.ensureSkillRoots();
       assertCurrent();
       // Reserve reused threads before selected-file disk work so Stop still
@@ -286,18 +294,15 @@ export function useScheduler(deps: SchedulerDeps): void {
         startedThreadId = scheduled.lastThreadId;
         claimPreparation(scheduled.lastThreadId);
       }
-      let projectSystemPrompt = await appendProjectInstructionContext(
-        systemPrompt, scheduled.projectId === null ? null : executionPath, run, () => {
-          assertCurrent();
-          if (reuseThread && scheduled.lastThreadId) assertIdle(scheduled.lastThreadId, true);
-        },
-        run.provider,
-      );
+      let projectSystemPrompt = await prepareSystemPrompt(executionPath, () => {
+        assertCurrent();
+        if (reuseThread && scheduled.lastThreadId) assertIdle(scheduled.lastThreadId, true);
+      });
       assertCurrent();
       const providerPrompt = resolved.prompt;
       // Scheduled roots retain their off policy on every iteration, including
       // old snapshots that predate thread-local delegation authority.
-      const runtimeRun = { ...run, systemPrompt, subagentsEnabled: false, subagentEngine: "mythra" as const, nativeSubagentOptions: undefined };
+      const runtimeRun = { ...run, systemPrompt: "", subagentsEnabled: false, subagentEngine: "mythra" as const, nativeSubagentOptions: undefined };
       const modelContextWindow = run.provider === "lmstudio"
         ? current.lmStudioModels?.find((entry) => entry.id === run.model)?.maxContextLength
         : undefined;
@@ -313,10 +318,7 @@ export function useScheduler(deps: SchedulerDeps): void {
         // A missing isolated thread falls back to the logical project. Its
         // root files may differ from the worktree snapshot already read.
         if (priorExecutionPath !== executionPath) {
-          projectSystemPrompt = await appendProjectInstructionContext(
-            systemPrompt, scheduled.projectId === null ? null : executionPath, run, assertCurrent,
-            run.provider,
-          );
+          projectSystemPrompt = await prepareSystemPrompt(executionPath, assertCurrent);
           assertCurrent();
         }
         const instance = await runtimeInstanceId();

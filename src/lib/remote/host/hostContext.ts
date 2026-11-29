@@ -96,7 +96,6 @@ export function hostContext(sources: HostContextSources, request: HostRequest, a
       })() },
     selected: { provider: ctx.effectiveSettings.provider, model: text(ctx.effectiveSettings.model, 256), effort },
     ...(threadId ? { saved: { ...(savedModel ? { model: text(savedModel, 256) } : {}), ...(savedEffort ? { effort: savedEffort === "ultra" ? "max" : savedEffort } : {}) } } : {}),
-    projectPrompt: text(workspace.overrides?.systemPrompt, 65536), projectPromptMode: workspace.overrides?.systemPromptMode === "append" ? "append" : "replace",
     skills: rawSkills.slice(0, 256).map((s) => ({ id: text(s.name, 256), name: text(s.name, 256), description: text(s.description, 1024), enabled: s.enabled !== false })),
     workflows: rawWorkflows.slice(0, 128).map((w) => ({ id: text(w.id, 256), name: text(w.name, 256), description: text(w.description, 1024) })),
     ...(run ? { run: { command: text(run.command, 4000), ...(run.setupCommand ? { setupCommand: text(run.setupCommand, 4000) } : {}), ...(run.label ? { label: text(run.label, 80) } : {}) } } : {}),
@@ -104,7 +103,7 @@ export function hostContext(sources: HostContextSources, request: HostRequest, a
     discovery: { provider: discovery.provider, model: text(discovery.model, 256), effort: wireEfforts.has(discovery.effort as WireEffort) ? discovery.effort as WireEffort : "default", fast: discovery.fast },
     capabilities: { fullAccess: capability.fullAccess === true, gitWrite: capability.gitWrite === true,
       checkpointRestore: capability.checkpointRestore === true, terminal: capability.terminal === true, manageProjects: capability.manageProjects === true },
-    truncated: rawSkills.length > 256 || rawWorkflows.length > 128 || (workspace.overrides?.systemPrompt?.length ?? 0) > 65536 || sources.getProviderCatalog().some((p) => p.models.length > 128),
+    truncated: rawSkills.length > 256 || rawWorkflows.length > 128 || sources.getProviderCatalog().some((p) => p.models.length > 128),
   };
   while (new TextEncoder().encode(JSON.stringify(result)).byteLength > 768 * 1024) {
     result.truncated = true;
@@ -112,7 +111,6 @@ export function hostContext(sources: HostContextSources, request: HostRequest, a
     if (longest?.models.length) longest.models.pop();
     else if (result.skills.length) result.skills.pop();
     else if (result.workflows.length) result.workflows.pop();
-    else if (result.projectPrompt) result.projectPrompt = result.projectPrompt.slice(0, Math.floor(result.projectPrompt.length / 2));
     else throw new HostReadError("busy", "That's too much to load at once.");
   }
   return result;

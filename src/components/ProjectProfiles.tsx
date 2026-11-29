@@ -41,14 +41,6 @@ function partSummary(part: ProjectProfilePart, overrides: ProjectOverrides): str
       const look = [defaults.theme && "theme", defaults.effortSlider && "effort slider", defaults.chatFont && "chat font"].filter(Boolean);
       return `${providerDisplayName(defaults.provider)} · ${defaults.model}${look.length ? ` · own ${look.join(", ")}` : ""}`;
     }
-    case "instructions": {
-      const length = overrides.systemPrompt?.trim().length ?? 0;
-      const saved = overrides.systemPromptProfiles?.length ?? 0;
-      const text = length
-        ? `${length.toLocaleString()} characters, ${overrides.systemPromptMode === "append" ? "added after" : "replacing"} your app instructions`
-        : "No active text";
-      return saved ? `${text} · ${saved} saved ${saved === 1 ? "version" : "versions"}` : text;
-    }
     case "run": {
       const run = overrides.run;
       if (!run) return "";
@@ -108,7 +100,7 @@ export function ProjectProfiles({ projects, onProjects, onAppliedToActive, activ
       const path = await save({ title: "Export project profile", defaultPath: await join(await downloadDir(), fileName), filters: [{ name: "Project profile", extensions: ["json"] }] });
       if (!path) return;
       await exportTextFile(path, contents);
-      setStatus(`Exported ${project.name}. The file includes its instructions and any Run or Check commands, but not the folder path, threads or account details.`);
+      setStatus(`Exported ${project.name}. The file includes its settings and any Run or Check commands, but not the folder path, instruction files, threads or account details.`);
     } catch (error) {
       setStatus(friendlyError(error).replace(/Diagnostics/g, "Project profiles"));
     }

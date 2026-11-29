@@ -138,6 +138,8 @@ export interface RemoteWorkResult {
   threadId?: string; turnId?: string; queuedTurnId?: string; messageId?: string; attemptId?: string;
   workspaceId?: string;
   workflowRunId?: string; editHandle?: string; processHandle?: string;
+  /** projects.instructionFiles.save|create: the saved file (project-relative) and its new revision. */
+  instructionPath?: string; instructionRevision?: string; instructionStatus?: "ready" | "empty";
   terminalId?: string; output?: string;
   draftHandle?: string; startTarget?: string; settings?: WireExecutionSettings;
   error?: RemoteWireError;
@@ -176,7 +178,6 @@ export interface HostContextResult {
   workspaceId: string; threadId?: string; providers: WireHostProvider[];
   selected: { provider: WireProvider; model: string; effort: WireEffort };
   saved?: { model?: string; effort?: WireEffort };
-  projectPrompt: string; projectPromptMode: "append" | "replace";
   skills: WireHostSkill[]; workflows: WireHostWorkflow[];
   run?: { command: string; setupCommand?: string; label?: string };
   check?: { command: string }; usage: WireHostUsage | null;
@@ -239,7 +240,7 @@ export interface WorkflowStartArgs { opId: string; opSeq: number; workspaceId: s
 
 /** Extended non-Studio parity operations. All mutations are journaled. */
 export type ParityReadOperation = "queue.read" | "schedules.read" | "workflows.list" | "workflows.read"
-  | "projects.settings.read" | "projects.instructions.read" | "models.list" | "models.refresh" | "models.search"
+  | "projects.settings.read" | "projects.instructionFiles.read" | "projects.instructionFiles.readFile" | "models.list" | "models.refresh" | "models.search"
   | "skills.list" | "skills.read" | "skills.analyze" | "usage.account.read" | "usage.account.refresh"
   | "threads.search" | "threads.archived" | "parent.read" | "thread.handoff.read" | "run.status" | "checks.read" | "checks.status"
   | "discovery.run.status" | "discovery.check.status";
@@ -247,7 +248,7 @@ export type ParityMutationOperation = "queue.edit.begin" | "queue.edit.finish" |
   | "prompt.schedule" | "prompt.scheduleNew" | "schedules.edit" | "schedules.reschedule" | "schedules.release" | "schedules.remove"
   | "thread.pullRequest.set" | "thread.compact" | "thread.rollback" | "thread.handoff.prepare" | "thread.handoff.send" | "parent.continue" | "parent.dismiss"
   | "thread.archiveMany" | "thread.deleteMany" | "workflows.start" | "workflows.stop"
-  | "projects.settings.set" | "projects.instructions.set" | "projects.profiles.save" | "projects.profiles.delete" | "projects.profiles.select"
+  | "projects.settings.set" | "projects.instructionFiles.save" | "projects.instructionFiles.create"
   | "projects.run.set" | "projects.check.set" | "run.start" | "run.stop" | "checks.start" | "checks.stop"
   | "discovery.run.start" | "discovery.run.stop" | "discovery.check.start" | "discovery.check.stop" | "discovery.settings.set"
   | "checkpoint.accept" | "agents.stop" | "agents.accept" | "agents.replace" | "actions.run" | "review.start" | "git.suggestCommit";
@@ -263,6 +264,19 @@ export interface PromptScheduleNewArgs extends ParityMutationArgs { text: string
 export interface ProviderHandoffReadArgs extends ParityTarget { threadId: string; provider: WireProvider }
 export interface WorkflowStartArgs extends ParityMutationArgs { workflowId: string; variables?: Record<string, string>; userPrompt?: string }
 export interface WorkflowStopArgs extends ParityMutationArgs { workflowId: string; runId: string }
+/** Instruction-file family, the same `provider` the native commands take. */
+export type WireInstructionFamily = "codex" | "claude";
+/** Project-relative instruction file path; the host resolves it against the
+ * workspace's own folder. Host absolute paths never cross the wire. */
+export type WireInstructionFilePath = "AGENTS.md" | "AGENTS.override.md" | "CLAUDE.md" | ".claude/CLAUDE.md" | "CLAUDE.local.md";
+/** Revision-checked replace of an existing project instruction file. */
+export interface InstructionFileSaveArgs extends ParityMutationArgs {
+  provider: WireInstructionFamily; path: WireInstructionFilePath; content: string; expectedRevision: string;
+}
+/** Exclusive create of AGENTS.md, CLAUDE.md or CLAUDE.local.md. */
+export interface InstructionFileCreateArgs extends ParityMutationArgs {
+  provider: WireInstructionFamily; path: WireInstructionFilePath; content: string;
+}
 /** Shared allowlisted records for contextual controls, never raw persisted state. */
 export interface WireParityRow {
   id: string; name?: string; description?: string; text?: string; status?: string; handoffHandle?: string;
@@ -271,6 +285,9 @@ export interface WireParityRow {
   enabled?: boolean; pinned?: boolean; archived?: boolean; editing?: boolean;
   createdAt?: number; updatedAt?: number; deliverAt?: number; value?: number; limit?: number;
   command?: string; setupCommand?: string; prompt?: string; mode?: string;
+  /** projects.instructionFiles.read: family, project-relative path, file text
+   * (up to 128 KB) and the opaque revision a save must quote. */
+  family?: WireInstructionFamily; path?: string; content?: string; fileRevision?: string;
   variables?: { id: string; label: string; required: boolean; default?: string }[];
   steps?: { id: string; type: "agent" | "command" | "wait"; name: string; prompt?: string; command?: string; provider?: WireProvider; model?: string }[];
 }

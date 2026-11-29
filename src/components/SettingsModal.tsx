@@ -5,8 +5,6 @@ import { ChatFontSettings, chatFontName, chatFontOptions } from "./ChatFontPicke
 import { useCustomFontFaces, useCustomFonts } from "../lib/customFonts";
 import { isTauri } from "@tauri-apps/api/core";
 import { confirmDialog } from "../lib/confirmDialog";
-import { skillMentionRanges } from "../lib/skillMentions";
-import { mergePromptProfileDrafts } from "../lib/instructionFiles";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   BookOpenCheck,
@@ -42,7 +40,6 @@ import { DEFAULT_CURSOR_MODEL, DEFAULT_LM_STUDIO_BASE_URL, DEFAULT_OPENAI_MODEL,
 import { latestSolModel } from "../lib/threadProvider";
 import { resolveThreadTitleModel } from "../lib/threadTitles";
 import { formatGitError, friendlyError } from "../lib/errors";
-import { resolveProviderSystemPrompt } from "../lib/systemPrompt";
 import { isTopModalLayer, useModalFocus } from "../hooks/useModalFocus";
 import { rebasePersistedIntent } from "../hooks/usePersistedState";
 import { useSettingsSheetResize } from "../hooks/useSettingsSheetResize";
@@ -61,7 +58,7 @@ import {
   type ChildAgentReadiness,
 } from "../lib/childAgents";
 import type { LocalSkill } from "../lib/skills";
-import type { InstructionFileDescriptor } from "../lib/instructionFiles";
+import { legacyProjectInstructionBlocks, type InstructionFileDescriptor } from "../lib/instructionFiles";
 import type { WorkflowDefinition, WorkflowRunRecord } from "../lib/workflows";
 import { SubagentPolicyEditor } from "./SubagentPolicyEditor";
 import { SubagentModelGuidanceEditor, subagentModelGuidanceDraftChanged, type SubagentModelGuidanceDraft } from "./SubagentModelGuidanceEditor";
@@ -77,7 +74,7 @@ import { LOCAL_MACHINE, useActiveMachine } from "../lib/remote/activeMachine";
 import { localMachineLabel, useRemoteDevices } from "../lib/remote/devices";
 import type { PreferenceHistoryProgress } from "../hooks/usePreferenceLearning";
 import { SkillLibrary } from "./SkillLibrary";
-import { PromptsSettings, type PromptLayer } from "./PromptsSettings";
+import { PromptsSettings } from "./PromptsSettings";
 import { setPerformanceOverlayEnabled, usePerformanceOverlayEnabled } from "../lib/performanceOverlay";
 import { setTrayStatusEnabled, useTrayStatusEnabled } from "../lib/trayStatus";
 import { clearTurnContextReceipts, setTurnContextRecordingEnabled, useTurnContextReceiptCount, useTurnContextRecordingEnabled } from "../lib/turnContextReceipts";
@@ -247,9 +244,8 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "models.defaults-for-new-threads", pane: "models", label: "Defaults for new threads", keywords: "default provider model" },
   { id: "models.openai-speed", pane: "models", label: "OpenAI speed", keywords: "service tier fast priority standard" },
   { id: "models.warn-before-using-max-reasoning", pane: "models", label: "Warn before using Max reasoning", keywords: "reasoning effort warning" },
-  { id: "prompts.your-instructions", pane: "prompts", label: "Your instructions", keywords: "system prompt global codex claude profile" },
-  { id: "prompts.project-files", pane: "prompts", label: "Project files", keywords: "agents.md claude.md discovery" },
-  { id: "prompts.what-the-agent-receives", pane: "prompts", label: "What the agent receives", keywords: "preview combined layers" },
+  { id: "prompts.global-instruction-files", pane: "prompts", label: "Global instruction files", keywords: "system prompt global codex claude agents.md agents.override.md claude.md edit create" },
+  { id: "prompts.what-the-agent-receives", pane: "prompts", label: "What the agent receives", keywords: "project files claude.local.md imports memory layers" },
   { id: "memory.learned-preferences", pane: "memory", label: "Learned preferences", keywords: "learning history scope provider model" },
   { id: "agents.default-sub-agent-setup", pane: "agents", label: "Default sub-agent setup", keywords: "defaults concurrency parallel delegate" },
   { id: "agents.openrouter-models", pane: "agents", label: "OpenRouter models for sub-agents", keywords: "openrouter sub-agent subagent model allow list pay per token billing cost" },
@@ -296,6 +292,16 @@ function settingsNavMatches(item: { label: string; detail: string; keywords: str
 
 /** "general" used to be the appearance page. Links that still open it with an
  * onboarding appearance draft land on Appearance, where that draft is shown. */
+/**
+ * Retired prompt profiles can only be deleted here now. Keep incoming changes
+ * and drop only the profiles this modal deleted from its baseline.
+ */
+function mergeDeletedPromptProfiles(baseline: PromptProfile[], drafts: PromptProfile[], incoming: PromptProfile[]): PromptProfile[] {
+  const draftIds = new Set(drafts.map((profile) => profile.id));
+  const deleted = new Set(baseline.filter((profile) => !draftIds.has(profile.id)).map((profile) => profile.id));
+  return incoming.filter((profile) => !deleted.has(profile.id));
+}
+
 function resolveInitialSection(section: SettingsSection, draft?: OnboardingSettingsDraft): SettingsPane {
   return section === "general" && draft?.appearance ? "appearance" : section;
 }
@@ -515,8 +521,6 @@ export function useDeveloperRuntimeUpdater(
 export function SettingsModal({
   open,
   initialSection,
-  promptFocusRequest,
-  onPromptFocusHandled,
   initialDraft,
   appUpdater,
   developerRuntimeUpdater: injectedDeveloperRuntimeUpdater,
@@ -597,7 +601,6 @@ export function SettingsModal({
   activeProjectId = null,
   skillsFolder,
   skills,
-  onAnalyzeSkillDependencies,
   onAnalyzeSkill,
   openSkillRequest,
   onOpenSkillRequestConsumed,
@@ -641,8 +644,6 @@ export function SettingsModal({
 }: {
   open: boolean;
   initialSection: SettingsSection;
-  promptFocusRequest?: { target: "global" | "codex" | "claude"; name: string; nonce: number } | null;
-  onPromptFocusHandled?: (nonce: number) => void;
   initialDraft?: OnboardingSettingsDraft;
   appUpdater: AppUpdater;
   developerRuntimeUpdater?: DeveloperRuntimeUpdater;
@@ -805,11 +806,9 @@ export function SettingsModal({
   const [openAiBilling, setOpenAiBilling] = useState<"subscription" | "apiKey" | null>(null);
   const openAiAuthOperation = useProviderAuthOperation();
   const claudeAuthOperation = useProviderAuthOperation();
-  const analyzeGlobalPrompt = useCallback((text: string) => onAnalyzeSkillDependencies!("", text), [onAnalyzeSkillDependencies]);
-  const analyzeCodexPrompt = useCallback((text: string) => onAnalyzeSkillDependencies!("", resolveProviderSystemPrompt(local.systemPrompt, "openai", text, "")), [local.systemPrompt, onAnalyzeSkillDependencies]);
-  const analyzeClaudePrompt = useCallback((text: string) => onAnalyzeSkillDependencies!("", resolveProviderSystemPrompt(local.systemPrompt, "claude", "", text)), [local.systemPrompt, onAnalyzeSkillDependencies]);
   const [localProjects, setLocalProjects] = useState(projects);
   const [localProfiles, setLocalProfiles] = useState(profiles);
+  const legacyProjectNames = useMemo(() => localProjects.filter((project) => legacyProjectInstructionBlocks(project.overrides).length > 0).map((project) => project.name), [localProjects]);
   const [policyNotice, setPolicyNotice] = useState("");
   // The open model guidance entry, kept here so leaving the Sub-agents pane
   // does not drop it. Only its Save writes `local`.
@@ -839,12 +838,6 @@ export function SettingsModal({
   const [busy, setBusy] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsPane>(() => resolveInitialSection(initialSection, initialDraft));
   const [harnessDrafts, setHarnessDrafts] = useState<HarnessDrafts>(EMPTY_HARNESS_DRAFTS);
-  const globalPromptRef = useRef<HTMLTextAreaElement>(null);
-  const codexPromptRef = useRef<HTMLTextAreaElement>(null);
-  const claudePromptRef = useRef<HTMLTextAreaElement>(null);
-  const promptRefs = useMemo(() => ({ global: globalPromptRef, codex: codexPromptRef, claude: claudePromptRef }), []);
-  const promptAnalyzers = useMemo(() => ({ global: analyzeGlobalPrompt, codex: analyzeCodexPrompt, claude: analyzeClaudePrompt }), [analyzeClaudePrompt, analyzeCodexPrompt, analyzeGlobalPrompt]);
-  const [promptLayer, setPromptLayer] = useState<PromptLayer>("global");
   const performanceOverlay = usePerformanceOverlayEnabled();
   const trayStatus = useTrayStatusEnabled();
   const instructionRecording = useTurnContextRecordingEnabled();
@@ -1124,7 +1117,7 @@ export function SettingsModal({
     }
     if (profiles !== baseline.profiles) {
       if (committedRef.current && JSON.stringify(localProfiles) === committedRef.current.profiles) setLocalProfiles(profiles);
-      else setLocalProfiles((current) => mergePromptProfileDrafts(baseline.profiles, current, profiles));
+      else setLocalProfiles((current) => mergeDeletedPromptProfiles(baseline.profiles, current, profiles));
     }
     draftBaselineRef.current = { settings, projects, profiles };
   }, [activeProjectId, followUpLimitInvalid, initialDraft, initialSection, lmStudioModels, onChatFontPreview, onEffortSliderPreview, onThemePreview, onUiScalePreview, local, localProfiles, localProjects, open, projects, profiles, settings, terminalTimeoutMinutes, terminalTimeoutTyped]);
@@ -1205,24 +1198,6 @@ export function SettingsModal({
     observer?.observe(backdrop);
     return () => observer?.disconnect();
   }, [open, local.uiScale]);
-
-  // The modal's generic initial focus runs first; a repair link then brings
-  // the exact authored prompt into view and selects the failed @reference.
-  useEffect(() => {
-    if (!open || settingsSection !== "prompts" || !promptFocusRequest) return;
-    // Show the layer's tab first; this runs again once it is visible.
-    if (promptLayer !== promptFocusRequest.target) {
-      setPromptLayer(promptFocusRequest.target);
-      return;
-    }
-    const field = { global: globalPromptRef, codex: codexPromptRef, claude: claudePromptRef }[promptFocusRequest.target].current;
-    if (!field) return;
-    field.focus();
-    field.scrollIntoView?.({ block: "center" });
-    const mention = skillMentionRanges(field.value, [{ name: promptFocusRequest.name }])[0];
-    if (mention) field.setSelectionRange(mention.start, mention.end);
-    onPromptFocusHandled?.(promptFocusRequest.nonce);
-  }, [onPromptFocusHandled, open, promptFocusRequest, promptLayer, settingsSection]);
 
   const signIn = async () => {
     if (!runtimeStatus?.available) {
@@ -1603,7 +1578,7 @@ export function SettingsModal({
       });
     }
     const nextProjects = sanitizeProjectDefaultOverrides(sanitizeProjectSubagentOverrides(projectsToSave));
-    const nextProfiles = mergePromptProfileDrafts(draftBaselineRef.current.profiles, localProfiles, profiles);
+    const nextProfiles = mergeDeletedPromptProfiles(draftBaselineRef.current.profiles, localProfiles, profiles);
     const settingsJson = JSON.stringify(next);
     const projectsJson = JSON.stringify(nextProjects);
     const profilesJson = JSON.stringify(nextProfiles);
@@ -2266,15 +2241,11 @@ export function SettingsModal({
             <PromptsSettings
               active={settingsSection === "prompts"}
               visible={open}
-              layer={promptLayer}
-              onLayer={setPromptLayer}
               settings={local}
               onSettings={setLocal}
               profiles={localProfiles}
               onProfiles={setLocalProfiles}
-              skills={skills}
-              promptRefs={promptRefs}
-              analyze={onAnalyzeSkillDependencies ? promptAnalyzers : undefined}
+              legacyProjectNames={legacyProjectNames}
               globalInstructionFiles={globalInstructionFiles}
               globalInstructionDiscoveryBusy={globalInstructionDiscoveryBusy}
               globalInstructionDiscoveryError={globalInstructionDiscoveryError}

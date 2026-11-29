@@ -100,11 +100,6 @@ export function createHostParity(deps: HostParityDeps): HostParityActions {
           return respond(context, [{ id: project.id, name: project.name, description: project.path, ...(defaults ? { provider: defaults.provider as WireProvider, model: defaults.model } : {}),
             ...(project.overrides?.run?.command ? { command: project.overrides.run.command } : {}) }]);
         }
-        case "projects.instructions.read": {
-          const project = projectFor(context);
-          return respond(context, [{ id: project.id, prompt: project.overrides?.systemPrompt ?? "", mode: project.overrides?.systemPromptMode ?? "replace" },
-            ...(project.overrides?.systemPromptProfiles ?? []).map((profile) => ({ id: profile.id, name: profile.name, prompt: profile.prompt, mode: profile.mode }))]);
-        }
         case "skills.list": return respond(context, deps.getPublicSkills().map((skill) => ({ id: skill.name, name: skill.name, description: skill.description, enabled: skill.enabled !== false })));
         case "threads.archived": return respond(context, deps.getArchived(context.activeWorkspace?.id ?? "").map((entry) => ({
           id: entry.id, threadId: entry.id, name: entry.label, archived: true, updatedAt: entry.archivedAt, ...(entry.provider ? { provider: entry.provider as WireProvider } : {}),
@@ -183,13 +178,6 @@ export function createHostParity(deps: HostParityDeps): HostParityActions {
             ...(typeof args.provider === "string" && typeof args.model === "string" ? { overrides: { ...current.overrides,
               defaults: { ...current.overrides?.defaults, provider: args.provider as never, model: args.model } } } : {}),
           }));
-          return { state: "accepted" };
-        }
-        case "projects.instructions.set": {
-          const project = projectFor(context);
-          assertAllowed();
-          deps.updateProject(project.id, (current) => ({ ...current, overrides: { ...current.overrides,
-            systemPrompt: String(args.prompt ?? ""), systemPromptMode: args.mode === "append" ? "append" : "replace" } }));
           return { state: "accepted" };
         }
         case "projects.run.set": {

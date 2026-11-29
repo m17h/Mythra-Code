@@ -2,21 +2,21 @@ import type { ChildAgentTarget, Project, ProjectOverrides, ProjectSubagentSettin
 import { CHILD_AGENT_REASONING_EFFORTS, sanitizeProjectSubagentOverrides, sanitizeProjectSubagentSettings } from "./childAgents";
 import { sanitizeProjectCheckOverrides } from "./projectChecks";
 import { sanitizeProjectDefaultOverrides } from "./projectDefaults";
-import { MAX_PROJECT_PROFILE_PROMPT } from "./projectPromptProfiles";
 import { sanitizeProjectRunOverrides } from "./projectRun";
 import { autoCompactTokensError } from "./threadSubagentSettings";
 
 /**
  * A project profile is everything a project changes from the app defaults:
- * the same overrides Settings, Project instructions, Run, Check and the
- * sub-agent controls already store per project, grouped so they can be seen
- * together, copied to another project, or shared as a file.
+ * the same overrides Settings, Run, Check and the sub-agent controls already
+ * store per project, grouped so they can be seen together, copied to another
+ * project, or shared as a file. Project instructions live in the project's
+ * own CLAUDE.md / AGENTS.md files, so profiles no longer carry them; the
+ * retired app-stored project prompt is neither exported nor imported.
  */
-export type ProjectProfilePart = "defaults" | "instructions" | "run" | "check" | "subagents";
+export type ProjectProfilePart = "defaults" | "run" | "check" | "subagents";
 
 export const PROJECT_PROFILE_PARTS: ReadonlyArray<{ id: ProjectProfilePart; label: string }> = [
   { id: "defaults", label: "Provider, model and look" },
-  { id: "instructions", label: "Project instructions" },
   { id: "run", label: "Run button" },
   { id: "check", label: "Check button" },
   { id: "subagents", label: "Sub-agent settings" },
@@ -27,7 +27,6 @@ export const PROJECT_PROFILE_COMMAND_PARTS: ReadonlySet<ProjectProfilePart> = ne
 
 const PART_KEYS: Record<ProjectProfilePart, ReadonlyArray<keyof ProjectOverrides>> = {
   defaults: ["defaults"],
-  instructions: ["systemPrompt", "systemPromptMode", "systemPromptProfiles", "systemPromptProfileId"],
   run: ["run"],
   check: ["check"],
   subagents: ["subagents"],
@@ -74,9 +73,7 @@ export function projectProfileParts(overrides: ProjectOverrides | undefined): Pr
   if (!overrides) return [];
   return PROJECT_PROFILE_PARTS
     .map((part) => part.id)
-    .filter((part) => part === "instructions"
-      ? Boolean(overrides.systemPrompt?.trim() || overrides.systemPromptProfiles?.length)
-      : PART_KEYS[part].some((key) => overrides[key] !== undefined));
+    .filter((part) => PART_KEYS[part].some((key) => overrides[key] !== undefined));
 }
 
 /** The selected parts of a profile, and nothing else. */
@@ -115,8 +112,6 @@ export function sanitizeProjectProfile(value: unknown): ProjectOverrides {
   for (const keys of Object.values(PART_KEYS)) {
     for (const key of keys) if (raw[key] !== undefined) candidate[key] = raw[key];
   }
-  if (typeof candidate.systemPrompt !== "string" || candidate.systemPrompt.length > MAX_PROJECT_PROFILE_PROMPT) delete candidate.systemPrompt;
-  if (candidate.systemPromptMode !== "append" && candidate.systemPromptMode !== "replace") delete candidate.systemPromptMode;
   const subagents = importedSubagentPolicy(candidate.subagents);
   if (subagents) candidate.subagents = subagents;
   else delete candidate.subagents;
@@ -151,7 +146,7 @@ export function importProjectProfile(contents: string): ImportedProjectProfile {
   const settings = sanitizeProjectProfile(raw);
   const kept = new Set(projectProfileParts(settings));
   // Raw file values are not ProjectOverrides yet: count the supplied keys
-  // without calling typed methods such as systemPrompt.trim() on them.
+  // without calling typed methods on them.
   const dropped = PROJECT_PROFILE_PARTS.map((part) => part.id).filter((part) =>
     PART_KEYS[part].some((key) => Object.prototype.hasOwnProperty.call(raw, key)) && !kept.has(part));
   if (!kept.size) throw new Error(dropped.length ? "None of the settings in this profile could be used." : "This project profile has no settings.");

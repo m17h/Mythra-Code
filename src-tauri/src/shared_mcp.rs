@@ -273,11 +273,109 @@ fn private_root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(directory)
 }
 
-/// Remove this process identity's leftovers, as the sub-agent bridge does.
-pub(crate) fn purge_stale(app: &AppHandle) {
-    if let Ok(directory) = private_root(app) {
-        let _ = std::fs::remove_dir_all(&directory);
+/// The managed folder holding one private folder per app process.
+fn managed_root(app: &AppHandle) -> Option<PathBuf> {
+    crate::release_qa::app_data_dir(app).ok().map(|data| data.join("shared-mcp"))
+}
+
+/// A real folder, not a link to one (nor, on Windows, any reparse point), so
+/// removing it can't act on a folder somewhere else.
+fn real_directory(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return false;
+        }
     }
+    metadata.is_dir() && !metadata.file_type().is_symlink()
+}
+
+/// At startup: remove this process identity's leftovers, as the sub-agent
+/// bridge does, then, off the startup path, the folders of earlier app
+/// processes that have ended.
+pub(crate) fn purge_stale(app: &AppHandle) {
+    remove_own(app);
+    if let Some(root) = managed_root(app) {
+        std::thread::spawn(move || purge_ended_processes(&root));
+    }
+}
+
+/// At exit: this process's per-turn MCP configs and system prompt files.
+pub(crate) fn remove_own(app: &AppHandle) {
+    let Some(root) = managed_root(app).filter(|root| real_directory(root)) else {
+        return;
+    };
+    let own = root.join(std::process::id().to_string());
+    if real_directory(&own) {
+        let _ = std::fs::remove_dir_all(&own);
+    }
+}
+
+/// A force-quit skips both the per-turn destructors and the exit handler, so
+/// an old process's folder (with its prompt and MCP files) can survive. A
+/// folder is removed only when its process is confirmed to have ended; a
+/// running process (even one that reused the PID) or an unclear check keeps
+/// it for a later launch.
+fn purge_ended_processes(root: &Path) {
+    if !real_directory(root) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let own = std::process::id();
+    for entry in entries.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else {
+            continue;
+        };
+        let path = entry.path();
+        if pid != 0 && pid != own && real_directory(&path) && process_ended(pid) {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
+}
+
+/// Read-only existence probe. Never signals or opens another process for
+/// anything but querying whether it still runs.
+#[cfg(unix)]
+fn process_ended(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 checks existence only and never sends a signal.
+    pid > 0
+        && unsafe { libc::kill(pid, 0) } == -1
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+#[cfg(windows)]
+fn process_ended(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // GetExitCodeProcess reports STILL_ACTIVE (259) for a running process.
+    const STILL_ACTIVE: u32 = 259;
+    // SAFETY: a query-only handle, closed before returning.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            // No such process; access denied and other failures keep the folder.
+            return GetLastError() == ERROR_INVALID_PARAMETER;
+        }
+        let mut code = 0u32;
+        let ended = GetExitCodeProcess(handle, &mut code) != 0 && code != STILL_ACTIVE;
+        CloseHandle(handle);
+        ended
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn process_ended(_pid: u32) -> bool {
+    false
 }
 
 /// A private config file that is deleted when the turn that owns it ends.
@@ -323,6 +421,17 @@ pub(crate) fn claude_config_file(app: &AppHandle) -> Result<Option<PrivateConfig
     // `config` already owns the path, so a partial write is removed on error.
     write_private(config.path(), &claude_config(&servers).to_string())?;
     Ok(Some(config))
+}
+
+/// Writes one Claude turn's assembled system prompt (instruction files and
+/// Mythra Code's own instructions) for `--append-system-prompt-file`. Same
+/// private folder and lifetime as the turn's MCP file; never logged.
+pub(crate) fn claude_prompt_file(app: &AppHandle, prompt: &str) -> Result<PrivateConfig, String> {
+    let path = private_root(app)?.join(format!("{}.prompt.md", uuid::Uuid::new_v4()));
+    let file = PrivateConfig { path };
+    write_private(file.path(), prompt)
+        .map_err(|_| "Could not write this turn's system prompt to a private file.".to_string())?;
+    Ok(file)
 }
 
 /// Server names Cursor Agent already loads itself from `~/.cursor/mcp.json`

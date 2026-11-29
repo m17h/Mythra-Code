@@ -8,7 +8,7 @@ import type { HostMutationContext } from "./workActions";
 import type { RemoteTurnDelivery } from "./workTypes";
 import { HostReadError, idArg } from "./scope";
 
-const reads = new Set<string>(["queue.read", "schedules.read", "workflows.list", "workflows.read", "projects.settings.read", "projects.instructions.read",
+const reads = new Set<string>(["queue.read", "schedules.read", "workflows.list", "workflows.read", "projects.settings.read", "projects.instructionFiles.read", "projects.instructionFiles.readFile",
   "models.list", "models.refresh", "models.search", "skills.list", "skills.read", "skills.analyze", "usage.account.read", "usage.account.refresh",
   "threads.search", "threads.archived", "parent.read", "thread.handoff.read", "run.status", "checks.read", "checks.status", "discovery.run.status", "discovery.check.status"]);
 const writes: Record<string, readonly string[]> = {
@@ -23,8 +23,8 @@ const writes: Record<string, readonly string[]> = {
   "workflows.start": ["workflowId", "variables", "userPrompt", "digest"], "workflows.stop": ["workflowId", "runId"],
   "checkpoint.accept": ["checkpointId"], "agents.stop": ["agentId", "target"], "agents.accept": ["agentId", "target"], "agents.replace": ["agentId", "target", "targetId"],
   "actions.run": ["actionId"], "review.start": [], "git.suggestCommit": [],
-  "projects.settings.set": ["name", "provider", "model", "effort"], "projects.instructions.set": ["prompt", "mode"],
-  "projects.profiles.save": ["profileId", "name", "prompt", "mode"], "projects.profiles.delete": ["profileId"], "projects.profiles.select": ["profileId"],
+  "projects.settings.set": ["name", "provider", "model", "effort"],
+  "projects.instructionFiles.save": ["provider", "path", "content", "expectedRevision"], "projects.instructionFiles.create": ["provider", "path", "content"],
   "projects.run.set": ["command", "setupCommand", "label"], "projects.check.set": ["command"],
   "run.start": [], "run.stop": ["processHandle"], "checks.start": [], "checks.stop": ["processHandle"],
   "discovery.run.start": [], "discovery.run.stop": ["runId"], "discovery.check.start": [], "discovery.check.stop": ["runId"],
@@ -33,6 +33,17 @@ const writes: Record<string, readonly string[]> = {
 export const isParityOperation = (op: string): op is HostParityOperation => reads.has(op) || Object.hasOwn(writes, op);
 export const isParityRead = (op: string): boolean => reads.has(op);
 const providers = new Set(["openai", "openrouter", "lmstudio", "claude", "cursor"]);
+const instructionFamilies = new Set(["codex", "claude"]);
+/** Every project instruction file a remote device may read or write, by family. */
+export const REMOTE_INSTRUCTION_FILE_PATHS: Readonly<Record<string, readonly string[]>> = {
+  codex: ["AGENTS.md", "AGENTS.override.md"],
+  claude: ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"],
+};
+/** Native per-file write limit. */
+export const MAX_REMOTE_INSTRUCTION_FILE_BYTES = 128 * 1024;
+export const isInstructionFileOp = (op: string): boolean => op === "projects.instructionFiles.save" || op === "projects.instructionFiles.create";
+/** Ops that name one instruction file by family and project-relative path. */
+const namesInstructionFile = (op: string) => isInstructionFileOp(op) || op === "projects.instructionFiles.readFile";
 const efforts = new Set(["low", "medium", "high", "xhigh", "max"]);
 const invalid = () => new HostReadError("unsupported", "This action is not valid.");
 /** Parents now start sub-agents by provider and model, so there is no approved
@@ -50,11 +61,13 @@ export interface HostParityActions {
    */
   execute(op: HostParityOperation, args: Readonly<Record<string, unknown>>, operation: HostMutationContext & {
     delivery: RemoteTurnDelivery;
-  }): Promise<{ state: "accepted" | "queued"; threadId?: string; queuedTurnId?: string; workflowRunId?: string; editHandle?: string; processHandle?: string }>;
+  }): Promise<{ state: "accepted" | "queued"; threadId?: string; queuedTurnId?: string; workflowRunId?: string; editHandle?: string; processHandle?: string;
+    /** Instruction-file writes: the project-relative file and its confirmed revision. */
+    instructionPath?: string; instructionRevision?: string; instructionStatus?: "ready" | "empty" }>;
 }
 export function assertParityAuthority(op: string, grant: DeviceGrant): void {
   if (!grant.view || !isParityRead(op) && !grant.work) throw new HostReadError("forbidden", "This action requires Work access.");
-  const managing = op === "projects.settings.set" || op === "projects.instructions.set" || op.startsWith("projects.profiles.") || op === "projects.run.set" || op === "projects.check.set";
+  const managing = op === "projects.settings.set" || isInstructionFileOp(op) || op === "projects.run.set" || op === "projects.check.set";
   if (managing && (grant.scope.kind !== "all" || (grant.capabilities as { manageProjects?: boolean }).manageProjects !== true)) {
     throw new HostReadError("forbidden", "This needs Manage projects and access to all projects.");
   }
@@ -68,7 +81,7 @@ function string(value: unknown, maximum: number): string {
 }
 export function validateParityArgs(op: string, args: Record<string, unknown>): void {
   const common = ["workspaceId", "threadId"];
-  const allowed = reads.has(op) ? [...common, ...(op === "thread.handoff.read" ? ["provider"] : []), "query", "cursor", "limit", "workflowId", "skillId"]
+  const allowed = reads.has(op) ? [...common, ...(op === "thread.handoff.read" ? ["provider"] : []), ...(op === "projects.instructionFiles.readFile" ? ["provider", "path"] : []), "query", "cursor", "limit", "workflowId", "skillId"]
     : [...common, "opId", "opSeq", "revision", ...(writes[op] ?? [])];
   if (Object.keys(args).some((key) => !allowed.includes(key))) throw invalid();
   idArg(args.workspaceId);
@@ -80,7 +93,7 @@ export function validateParityArgs(op: string, args: Record<string, unknown>): v
   for (const key of ["text", "prompt", "userPrompt"]) if (args[key] !== undefined) string(args[key], 65536);
   for (const key of ["command", "setupCommand"]) if (args[key] !== undefined) string(args[key], 4000);
   for (const key of ["name", "label", "query", "model"]) if (args[key] !== undefined) string(args[key], 256);
-  if (args.provider !== undefined && !providers.has(String(args.provider))) throw invalid();
+  if (args.provider !== undefined && !(namesInstructionFile(op) ? instructionFamilies : providers).has(String(args.provider))) throw invalid();
   if (args.effort !== undefined && !efforts.has(String(args.effort))) throw invalid();
   if (args.mode !== undefined && args.mode !== "append" && args.mode !== "replace") throw invalid();
   if (args.cancel !== undefined && args.cancel !== true || args.confirmed !== undefined && args.confirmed !== true) throw invalid();
@@ -120,16 +133,26 @@ export function validateParityArgs(op: string, args: Record<string, unknown>): v
   // Kept on the wire so older viewers get a plain refusal, before anything is journaled or stopped.
   if (op === "agents.replace") throw replaceRefusal();
   if (op === "actions.run") idArg(args.actionId);
-  if (op === "projects.instructions.set" && (typeof args.prompt !== "string" || args.mode === undefined)) throw invalid();
+  if (op === "projects.instructionFiles.readFile" && !REMOTE_INSTRUCTION_FILE_PATHS[String(args.provider)]?.includes(String(args.path))) throw invalid();
+  if (isInstructionFileOp(op)) {
+    if (!REMOTE_INSTRUCTION_FILE_PATHS[String(args.provider)]?.includes(String(args.path))) throw invalid();
+    // Create targets mirror the native command: root AGENTS.md, CLAUDE.md, CLAUDE.local.md.
+    if (op === "projects.instructionFiles.create" && !["AGENTS.md", "CLAUDE.md", "CLAUDE.local.md"].includes(String(args.path))) throw invalid();
+    string(args.content, MAX_REMOTE_INSTRUCTION_FILE_BYTES);
+    if (op === "projects.instructionFiles.save" && !string(args.expectedRevision, 1024)) throw invalid();
+  }
 }
 /** Rebuild every public field, including nested workflow fields. No spreads of host records. */
 export function projectParityRead(raw: WireParityReadResult): WireParityReadResult {
   const rows: WireParityRow[] = [];
   for (const row of raw.rows.slice(0, 200)) {
     const next: WireParityRow = { id: idArg(row.id) };
-    for (const key of ["name", "description", "text", "status", "model", "threadId", "parentThreadId", "runId", "queueId", "command", "setupCommand", "prompt", "mode", "handoffHandle"] as const) {
+    for (const key of ["name", "description", "text", "status", "model", "threadId", "parentThreadId", "runId", "queueId", "command", "setupCommand", "prompt", "mode", "handoffHandle", "path", "fileRevision"] as const) {
       if (typeof row[key] === "string") next[key] = row[key]!.slice(0, key === "text" || key === "prompt" ? 65536 : key === "command" || key === "setupCommand" ? 4000 : 2048);
     }
+    // A file is sent whole or not at all: a truncated copy must never be saved back.
+    if (typeof row.content === "string" && new TextEncoder().encode(row.content).byteLength <= MAX_REMOTE_INSTRUCTION_FILE_BYTES) next.content = row.content;
+    if (row.family && instructionFamilies.has(row.family)) next.family = row.family;
     for (const key of ["enabled", "pinned", "archived", "editing"] as const) if (typeof row[key] === "boolean") next[key] = row[key];
     for (const key of ["createdAt", "updatedAt", "deliverAt", "value", "limit"] as const) if (typeof row[key] === "number" && Number.isFinite(row[key])) next[key] = row[key];
     if (row.provider && providers.has(row.provider)) next.provider = row.provider;
@@ -179,6 +202,8 @@ export async function executeParityMutation(op: HostParityOperation, args: Recor
     if (result?.state !== "accepted") throw new HostReadError("uncertain", "The other device's action couldn't be confirmed.");
     await flushPendingStateWrites();
     await delivery.accepted({ threadId: result?.threadId ?? threadId });
-    return { ...delivery.result(), ...(result?.workflowRunId ? { workflowRunId: idArg(result.workflowRunId) } : {}), ...(result?.editHandle ? { editHandle: idArg(result.editHandle) } : {}), ...(result?.processHandle ? { processHandle: idArg(result.processHandle) } : {}) };
+    return { ...delivery.result(), ...(result?.workflowRunId ? { workflowRunId: idArg(result.workflowRunId) } : {}), ...(result?.editHandle ? { editHandle: idArg(result.editHandle) } : {}), ...(result?.processHandle ? { processHandle: idArg(result.processHandle) } : {}),
+      ...(result?.instructionPath && result.instructionRevision && result.instructionStatus
+        ? { instructionPath: result.instructionPath, instructionRevision: result.instructionRevision, instructionStatus: result.instructionStatus } : {}) };
   } catch (reason) { await delivery.failure(reason); return delivery.result(); }
 }
