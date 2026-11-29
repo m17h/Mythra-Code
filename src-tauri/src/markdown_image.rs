@@ -6,8 +6,17 @@
 //! so the asset protocol scope stays limited to app data. Only files with an
 //! image extension whose contents also look like an image are read, and only
 //! up to a size cap; nothing is written or authorized for later use.
+//!
+//! Where a path may lead. Agents save screenshots in the project, a worktree,
+//! a temp folder or the home folder, so an absolute or `~/` path may name any
+//! local file, but the file it resolves to (links followed) must itself be
+//! an image by extension and by content. A relative path is confined to the
+//! project folder once links are resolved, so `..` or an in-project link
+//! cannot reach outside it. Network and device paths are refused before the
+//! filesystem is touched: on Windows even looking one up can sign in to the
+//! host it names.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use tauri::{ipc::Response, AppHandle};
 use tokio::io::AsyncReadExt;
@@ -39,25 +48,112 @@ fn looks_like_image(extension: &str, bytes: &[u8]) -> bool {
         || starts(&[0, 0, 1, 0])
 }
 
+const NETWORK_PATH: &str = "Images on network or device paths are not shown";
+
+/// `\\host\share`, `//host/share`, `\\?\…` and `\\.\…` paths, and on
+/// Windows any prefix other than a local drive letter.
+fn is_network_path(path: &Path) -> bool {
+    if matches!(path.as_os_str().as_encoded_bytes(), [b'\\' | b'/', b'\\' | b'/', ..]) {
+        return true;
+    }
+    #[cfg(windows)]
+    if let Some(Component::Prefix(prefix)) = path.components().next() {
+        return match prefix.kind() {
+            std::path::Prefix::Disk(letter) => drive_is_remote(letter),
+            _ => true,
+        };
+    }
+    false
+}
+
+/// A mapped network drive. Asks only for the drive's type, which Windows
+/// answers from the mapping without contacting the server.
+#[cfg(windows)]
+fn drive_is_remote(letter: u8) -> bool {
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    const DRIVE_REMOTE: u32 = 4;
+    let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
+    // SAFETY: `root` is a NUL-terminated UTF-16 string that outlives the call.
+    unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
+}
+
+/// A canonical path on a local disk. On Windows a mapped drive canonicalizes
+/// to its `\\?\UNC\…` share, which this refuses as well.
+fn is_local_resolved(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        matches!(path.components().next(), Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+    }
+    #[cfg(not(windows))]
+    {
+        !is_network_path(path)
+    }
+}
+
+/// Stays relative when joined to a folder: no drive, root or device prefix
+/// that would replace the folder (`C:x.png`, `\\host\x.png`).
+fn is_plain_relative(path: &Path) -> bool {
+    path.components()
+        .all(|component| matches!(component, Component::Normal(_) | Component::CurDir | Component::ParentDir))
+}
+
+/// The path to open, and for a relative path the folder it must stay inside.
 /// `~/…` is the home folder; a relative path needs the thread's folder.
-fn resolve_image_path(app: &AppHandle, path: &str, root: Option<&str>) -> Result<PathBuf, String> {
+fn resolve_image_path(
+    app: &AppHandle,
+    path: &str,
+    root: Option<&str>,
+) -> Result<(PathBuf, Option<PathBuf>), String> {
     let path = path.trim();
     if path.is_empty() || path.contains('\0') {
         return Err("The image path is empty".into());
     }
     if path == "~" || path.starts_with("~/") || path.starts_with("~\\") {
+        let rest = Path::new(path[1..].trim_start_matches(['/', '\\']));
+        if !is_plain_relative(rest) {
+            return Err("The image path is not valid".into());
+        }
         let home = crate::release_qa::home_dir(app)
             .map_err(|error| format!("Could not find the home folder: {error}"))?;
-        return Ok(home.join(path[1..].trim_start_matches(['/', '\\'])));
+        return Ok((home.join(rest), None));
     }
     let candidate = PathBuf::from(path);
+    if is_network_path(&candidate) {
+        return Err(NETWORK_PATH.into());
+    }
     if candidate.is_absolute() {
-        return Ok(candidate);
+        return Ok((candidate, None));
+    }
+    if !is_plain_relative(&candidate) {
+        return Err("The image path is not valid".into());
     }
     match root.map(str::trim).filter(|root| !root.is_empty()) {
-        Some(root) if Path::new(root).is_absolute() => Ok(Path::new(root).join(candidate)),
+        Some(root) if Path::new(root).is_absolute() => {
+            Ok((Path::new(root).join(&candidate), Some(PathBuf::from(root))))
+        }
         _ => Err("This relative image path has no project folder to be read from".into()),
     }
+}
+
+/// Follows links to the file that would be read, and checks where it is.
+async fn resolve_image_file(requested: &Path, confine: Option<&Path>) -> Result<PathBuf, String> {
+    let resolved = tokio::fs::canonicalize(requested)
+        .await
+        .map_err(|error| format!("Could not open the image: {error}"))?;
+    if !is_local_resolved(&resolved) {
+        return Err(NETWORK_PATH.into());
+    }
+    if let Some(root) = confine {
+        let root = tokio::fs::canonicalize(root)
+            .await
+            .map_err(|error| format!("Could not open the project folder: {error}"))?;
+        if !resolved.starts_with(&root) {
+            return Err("A relative image path must stay inside the project folder".into());
+        }
+    }
+    Ok(resolved)
 }
 
 fn validate_metadata(metadata: &std::fs::Metadata) -> Result<(), String> {
@@ -78,10 +174,12 @@ pub(crate) async fn read_markdown_image(
     path: String,
     root: Option<String>,
 ) -> Result<Response, String> {
-    let path = resolve_image_path(&app, &path, root.as_deref())?;
-    let extension = image_extension(&path).ok_or_else(|| {
-        "Only PNG, JPEG, GIF, WebP, SVG, AVIF, BMP and ICO images can be shown".to_string()
-    })?;
+    const UNSUPPORTED: &str = "Only PNG, JPEG, GIF, WebP, SVG, AVIF, BMP and ICO images can be shown";
+    let (requested, confine) = resolve_image_path(&app, &path, root.as_deref())?;
+    image_extension(&requested).ok_or(UNSUPPORTED)?;
+    let path = resolve_image_file(&requested, confine.as_deref()).await?;
+    // A link named like an image must also lead to one.
+    let extension = image_extension(&path).ok_or(UNSUPPORTED)?;
     // Reject special files before opening them (a pipe could otherwise wait
     // indefinitely), then check the opened file as well.
     let metadata = tokio::fs::metadata(&path)

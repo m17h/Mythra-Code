@@ -19,6 +19,10 @@ export type MarkdownImageSource =
 const INLINE_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)[;,]/i;
 const WINDOWS_ABSOLUTE = /^(?:[a-z]:[\\/]|\\\\)/i;
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
+/** `\\host\share`, `//host/share` and Windows device paths. Refused here and
+ * natively: looking one up can make Windows sign in to that host. */
+const NETWORK_PATH = /^[\\/]{2}/;
+const NETWORK_REFUSED: MarkdownImageSource = { kind: "unsupported", reason: "Images on network or device paths are not shown." };
 
 /** Markdown percent-encodes spaces and non-ASCII characters in destinations;
  * a file name is the decoded text. */
@@ -47,9 +51,11 @@ export function classifyMarkdownImageSource(raw: string | undefined): MarkdownIm
   if (INLINE_IMAGE.test(src)) return { kind: "inline", url: src };
   if (/^file:/i.test(src)) {
     const path = fileUrlPath(src);
-    return path ? { kind: "file", path, relative: false } : { kind: "unsupported", reason: "The file address is not valid." };
+    if (!path) return { kind: "unsupported", reason: "The file address is not valid." };
+    return NETWORK_PATH.test(path) ? NETWORK_REFUSED : { kind: "file", path, relative: false };
   }
   const path = decodePath(src);
+  if (NETWORK_PATH.test(path)) return NETWORK_REFUSED;
   if (path.startsWith("/") || path === "~" || /^~[\\/]/.test(path) || WINDOWS_ABSOLUTE.test(path)) return { kind: "file", path, relative: false };
   if (/^http:\/\//i.test(src)) return { kind: "unsupported", reason: "Only secure (https) web images are shown." };
   if (SCHEME.test(src)) return { kind: "unsupported", reason: "This kind of image address can't be shown." };
