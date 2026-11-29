@@ -134,6 +134,8 @@ export interface UseThreadPullRequestOptions {
   checkArchiveAllowed?: (threadId: string) => string | null;
   archiveThread?: (threadId: string) => Promise<void>;
   onChanged?: () => void;
+  /** A user's attach or create just linked this pull request. */
+  onLinked?: (threadId: string, pullRequest: PullRequest) => void;
   backend?: PullRequestBackend;
 }
 
@@ -168,22 +170,49 @@ export function useSessionThreadPullRequest(options: UseThreadPullRequestOptions
     linksRef.current = next;
     setValue(next);
   }, []);
-  // Once per thread: removing one here shouldn't bring it straight back.
-  const seeded = useRef(new Set<string>());
+  // The other machine owns the list. Each answer it gives reconciles this
+  // session against the one before: links it dropped go, links it gained are
+  // read in. A link removed here stays out while the host still lists it (the
+  // removal is on its way), and one added here stays until the host has it.
+  const hostLists = useRef(new Map<string, Set<string>>());
   const { threadId, cwd, backend } = options;
-  const savedKey = saved?.map((target) => `${target.repository}#${target.number}`).join("\n") ?? "";
+  const savedKey = saved ? saved.slice(0, MAX_THREAD_PULL_REQUESTS).map(targetKey).join("\n") : null;
   const savedRef = useRef(saved);
   savedRef.current = saved;
   useEffect(() => {
-    const targets = savedRef.current?.slice(0, MAX_THREAD_PULL_REQUESTS) ?? [];
-    if (!threadId || !targets.length || !cwd || !backend || seeded.current.has(threadId) || threadPullRequestLinks(linksRef.current[threadId]).length) return;
-    seeded.current.add(threadId);
-    void Promise.allSettled(targets.map((target) => backend.view(cwd, target.repository, target.number))).then((results) => {
-      const snapshots = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
-      if (!snapshots.length) { seeded.current.delete(threadId); return; }
-      if (threadPullRequestLinks(linksRef.current[threadId]).length) return;
+    const targets = savedRef.current?.slice(0, MAX_THREAD_PULL_REQUESTS);
+    if (!threadId || !targets || !cwd || !backend) return;
+    const next = new Set(targets.map(targetKey));
+    const previous = hostLists.current.get(threadId) ?? new Set<string>();
+    hostLists.current.set(threadId, next);
+    const dropped = new Set([...previous].filter((key) => !next.has(key)));
+    if (dropped.size) {
+      setLinks((current) => {
+        const list = threadPullRequestLinks(current[threadId]);
+        const kept = list.filter((link) => !dropped.has(targetKey(link)));
+        return kept.length === list.length ? current : withThreadLinks(current, threadId, kept);
+      });
+    }
+    const local = new Set(threadPullRequestLinks(linksRef.current[threadId]).map(targetKey));
+    const gained = targets.filter((target) => !previous.has(targetKey(target)) && !local.has(targetKey(target)));
+    if (!gained.length) return;
+    void Promise.allSettled(gained.map((target) => backend.view(cwd, target.repository, target.number))).then((results) => {
+      const latest = hostLists.current.get(threadId);
       const attachedAt = Date.now();
-      setLinks((current) => withThreadLinks(current, threadId, snapshots.map((snapshot) => linkForPullRequest(snapshot, attachedAt))));
+      const read: ThreadPullRequestLink[] = [];
+      results.forEach((result, index) => {
+        const key = targetKey(gained[index]);
+        // A failed read is tried again on the host's next answer.
+        if (result.status !== "fulfilled") latest?.delete(key);
+        // Only while the host still lists it.
+        else if (latest?.has(key)) read.push(linkForPullRequest(result.value, attachedAt));
+      });
+      if (!read.length) return;
+      setLinks((current) => {
+        const list = threadPullRequestLinks(current[threadId]);
+        const missing = read.filter((link) => !list.some((entry) => samePullRequestTarget(entry, link)));
+        return missing.length ? withThreadLinks(current, threadId, [...list, ...missing]) : current;
+      });
     });
   }, [backend, cwd, savedKey, setLinks, threadId]);
   return usePullRequestWorkflow(options, [links, setLinks, linksRef] as PullRequestLinks);
@@ -193,6 +222,7 @@ function withThreadLinks(current: StoredLinks, threadId: string, links: readonly
   return withThreadPullRequestLinks(current, threadId, links.slice(0, MAX_THREAD_PULL_REQUESTS));
 }
 const describeTarget = (target: PullRequestTarget) => `#${target.number}`;
+const targetKey = (target: PullRequestTarget) => `${target.repository.toLowerCase()}#${target.number}`;
 
 function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [storedLinks, setLinks, linksRef]: PullRequestLinks) {
   const optionsRef = useRef(options);
@@ -505,6 +535,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [storedLin
       const pullRequest = await cachedPullRequest(nativeCwd, parsed.repository, parsed.number, true, backend());
       if (persistLink(snapshot.threadId, pullRequest, revision)) {
         setNoticeState({ scope: uiScope, value: existing.length ? `Linked pull request #${pullRequest.number} as well.` : `Attached pull request #${pullRequest.number}.` });
+        optionsRef.current.onLinked?.(snapshot.threadId, pullRequest);
         snapshot.onChanged?.();
         return { pullRequest, alreadyLinked: false };
       }
@@ -582,6 +613,7 @@ function usePullRequestWorkflow(options: UseThreadPullRequestOptions, [storedLin
       const pullRequest = await backend().create(cwd, capturedRepository, { ...input });
       result = pullRequest;
       if (!persistLink(id, pullRequest, revision)) return;
+      optionsRef.current.onLinked?.(id, pullRequest);
       const creationOutcome = "creationOutcome" in pullRequest ? pullRequest.creationOutcome : "created";
       const stacked = stackedOn && pullRequest.baseRefName === stackedOn.snapshot.headRefName ? `, stacked on #${stackedOn.number}` : "";
       const notice = creationOutcome === "existing"
