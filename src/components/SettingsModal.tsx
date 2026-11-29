@@ -178,7 +178,7 @@ const SETTINGS_NAV: ReadonlyArray<{ group: string; items: ReadonlyArray<Settings
     items: [
       { id: "agents", label: "Sub-agents", icon: SETTINGS_PANE_ICONS["agents"], detail: "How agents split work across helper agents.", keywords: "sub-agent subagent child agent delegate parallel concurrency preset presets archive cleanup crew mythra v2 preview conversation steering review model guidance notes follow-up custom agents specialist" },
       { id: "skills", label: "Skills", icon: SETTINGS_PANE_ICONS["skills"], detail: "Markdown skills in a local folder that models can call by name.", keywords: "skill skills markdown folder library import capability" },
-      { id: "tools", label: "MCP & language servers", icon: SETTINGS_PANE_ICONS["tools"], detail: "Local MCP servers and language tools.", keywords: "mcp tool tools server servers stdio model context protocol integration workspace language languages lsp install automatic setup" },
+      { id: "tools", label: "MCP & language servers", icon: SETTINGS_PANE_ICONS["tools"], detail: "MCP servers for every provider, and language tools.", keywords: "mcp tool tools server servers stdio http claude cursor codex model context protocol integration workspace language languages lsp install automatic setup" },
     ],
   },
   {

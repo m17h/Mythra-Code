@@ -64,6 +64,7 @@ mod provider_auth;
 mod release_qa;
 mod remote;
 mod run_discovery;
+mod shared_mcp;
 mod skills;
 mod spelling;
 mod instruction_files;
@@ -7318,9 +7319,11 @@ async fn claude_turn_start(
     {
         command.args(["--plugin-dir", plugin_path]);
     }
-    // The bridge is passed by path, never inline: a `--mcp-config` JSON string
-    // would put the delegation configuration into this process's argv, which
-    // every other local process can read.
+    // MCP configs are passed by path, never inline: a `--mcp-config` JSON
+    // string would put the delegation configuration (and any server's tokens)
+    // into this process's argv, which every other local process can read.
+    // Under --strict-mcp-config these files are the only MCP servers loaded.
+    let mut mcp_configs: Vec<std::ffi::OsString> = Vec::new();
     if let Some(bridge_config) = options.child_agent_bridge_config.as_deref() {
         if !child_agent_bridge_config_registered(&agent_state, bridge_config).await {
             return Err("The sub-agent bridge configuration is no longer active.".into());
@@ -7330,8 +7333,27 @@ async fn claude_turn_start(
                 return Err(reason.into());
             }
         }
-        // Under --strict-mcp-config this bridge is the only MCP server loaded.
-        command.args(["--mcp-config", bridge_config]);
+        // A separate file: the bridge's own config is verified byte-for-byte
+        // against its registration (agents::verified_live_bridge).
+        mcp_configs.push(bridge_config.into());
+    }
+    // Servers from Settings › MCP servers apply to Claude too, in a private
+    // per-turn file deleted when the turn ends (moved into the reader task
+    // below). Read-only turns start without them: Mythra Code can't know
+    // which third-party tools have side effects.
+    let shared_mcp_config = if options.permission == "read-only" {
+        None
+    } else {
+        shared_mcp::claude_config_file(&app).unwrap_or_else(|error| {
+            eprintln!("mythra.mcp: {error} Shared MCP servers skipped for this Claude turn.");
+            None
+        })
+    };
+    if let Some(file) = shared_mcp_config.as_ref() {
+        mcp_configs.push(file.path().as_os_str().to_owned());
+    }
+    if !mcp_configs.is_empty() {
+        command.arg("--mcp-config").args(&mcp_configs);
     }
     let mut directories = HashSet::new();
     for attachment in options
@@ -7507,6 +7529,8 @@ async fn claude_turn_start(
     let stdout_child = turn.child.clone();
     let stdout_runtime = turn.clone();
     tauri::async_runtime::spawn(async move {
+        // Held for the life of the turn, then the private file is removed.
+        let _shared_mcp_config = shared_mcp_config;
         let mut terminal_result = None;
         let mut root_assistant: Option<ClaudeRootAssistant> = None;
         // The root `end_turn` assistant (provider id, whole-message text)
@@ -10582,6 +10606,7 @@ pub fn run() {
             // listening, so anything on disk at startup is debris from a
             // previous run and must not outlive it.
             purge_stale_agent_bridges(app.handle());
+            shared_mcp::purge_stale(app.handle());
             for window_config in startup_windows.iter().filter(|window| window.create) {
                 let builder =
                     match tauri::WebviewWindowBuilder::from_config(app.handle(), window_config) {
@@ -10818,6 +10843,7 @@ pub fn run() {
                     preference_learning::preference_learning_save,
                     preference_learning::preference_learning_forget,
                     language_tools_snapshot,
+                    shared_mcp::mcp_shared_servers,
                     language_tools_refresh,
                     language_tools_set_auto_install,
                     language_tools_install,

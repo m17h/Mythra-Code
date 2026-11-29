@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Plus, Trash2 } from "lucide-react";
 import type { CustomAgentProfile, ProjectAction } from "../types";
 import { rpc } from "../lib/codex";
@@ -18,6 +19,11 @@ import { Switch } from "./SettingsBits";
  */
 
 export interface McpServerView { name: string; status: string; tools: number }
+
+/** How the backend shares a configured server (`mcp_shared_servers`). */
+type SharedMcpStatus = { name: string; scope: "all" | "codex" | "off"; reason?: string };
+
+const CODEX_ADDED_REASON = "Codex added this server itself (for example from a plugin), so only Codex threads can use it.";
 
 export type HarnessDrafts = {
   agentName: string;
@@ -130,6 +136,22 @@ export function McpServerSettings({ mcpServers = [], onMcpChanged, onSignIn, dra
   const command = drafts.mcpCommand;
   const status = drafts.mcpStatus;
   const setStatus = (mcpStatus: string) => onDrafts((current) => ({ ...current, mcpStatus }));
+  // Which servers Claude and Cursor also receive; null until known (or
+  // outside the desktop app), when no row is marked.
+  const [shared, setShared] = useState<Map<string, SharedMcpStatus> | null>(null);
+  useEffect(() => {
+    let current = true;
+    invoke<SharedMcpStatus[]>("mcp_shared_servers")
+      .then((list) => { if (current) setShared(new Map(list.map((entry) => [entry.name, entry]))); })
+      .catch(() => { if (current) setShared(null); });
+    return () => { current = false; };
+  }, [mcpServers]);
+  const codexOnlyReason = (name: string) => {
+    if (!shared) return undefined;
+    const entry = shared.get(name);
+    if (!entry) return CODEX_ADDED_REASON;
+    return entry.scope === "codex" ? entry.reason ?? CODEX_ADDED_REASON : undefined;
+  };
   const ready = Boolean(name.trim() && command.trim()) && !saving;
   const add = () => {
     if (!ready) return;
@@ -147,11 +169,13 @@ export function McpServerSettings({ mcpServers = [], onMcpChanged, onSignIn, dra
   };
   return <section className="set-group mcp-server-settings" id="tools-mcp">
     <div className="set-group-head"><h4 tabIndex={-1}>MCP servers</h4></div>
-    <p>Local servers that give agents extra tools.</p>
+    <p>Servers that give agents extra tools in Codex, Claude and Cursor threads, sub-agents included. Claude and Cursor start Read-only threads without them.</p>
     <div className="set-card">
-      {mcpServers.map((server) => (
+      {mcpServers.map((server) => {
+        const codexOnly = codexOnlyReason(server.name);
+        return (
         <div className="set-row harness-row" key={server.name}>
-          <div className="set-copy"><strong>{server.name}</strong><small>{server.tools} tool{server.tools === 1 ? "" : "s"}</small></div>
+          <div className="set-copy"><strong>{server.name}</strong><small title={codexOnly}>{server.tools} tool{server.tools === 1 ? "" : "s"}{codexOnly ? " · Codex only" : ""}</small></div>
           <div className="set-control">
             <span className={`provider-status${mcpServerConnected(server.status) ? " on" : ""}`}>{mcpStatusLabel(server.status)}</span>
             {(server.status === "notLoggedIn" || server.status === "needsAuth") && onSignIn && <button type="button" className="secondary-button" onClick={onSignIn} title="Finish signing in from Tools → Skills & MCP">Sign in</button>}
@@ -175,7 +199,8 @@ export function McpServerSettings({ mcpServers = [], onMcpChanged, onSignIn, dra
             ><Trash2 size={13} /></button>
           </div>
         </div>
-      ))}
+        );
+      })}
       <div className="set-body harness-create two">
         <div className="harness-field">
           <label className="field-label" htmlFor={`${id}-name`}><span>Name</span></label>
