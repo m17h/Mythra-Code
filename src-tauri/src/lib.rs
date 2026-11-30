@@ -3479,26 +3479,20 @@ const MYTHRA_CODE_NATIVE_DELEGATION_POLICY: &str = "Provider-native task, team, 
 fn managed_runtime_config(openrouter_base_url: &str) -> Vec<(&'static str, &'static str, String)> {
     let base_url = serde_json::to_string(openrouter_base_url)
         .unwrap_or_else(|_| format!("\"{OPENROUTER_DEFAULT_BASE_URL}\""));
-    let native_delegation_policy = serde_json::to_string(MYTHRA_CODE_NATIVE_DELEGATION_POLICY)
-        .expect("static native delegation policy must encode as a TOML string");
     let mut managed = vec![
         ("", "cli_auth_credentials_store", "\"keyring\"".into()),
         ("", "project_doc_max_bytes", "0".into()),
-        // Codex also keys native team delegation off a host-level mode. This
-        // prevents that injected team role from competing with the exact,
-        // user-approved Mythra Code MCP destination roster.
-        (
-            "",
-            "multi_agent_mode",
-            format!("{{ custom = {native_delegation_policy} }}"),
-        ),
-        // Off is authoritative only with agents disabled and both native
-        // feature flags disabled. The small legacy limits are compatibility
-        // defaults, not the mechanism that prevents native spawning.
+        // Mythra Code turns on default_mode_request_user_input for OpenAI
+        // threads. Codex still marks it under development and would warn
+        // about it at the top of every new thread.
+        ("", "suppress_unstable_features_warning", "true".into()),
+        // Off is authoritative with agents disabled and multi_agent_v2
+        // disabled; every thread start also pins both flags (see
+        // enforce_codex_delegation_config). The small legacy limits are
+        // compatibility defaults, not the mechanism that prevents spawning.
         ("agents", "max_threads", "1".into()),
         ("agents", "max_depth", "1".into()),
         ("agents", "enabled", "false".into()),
-        ("features", "multi_agent", "false".into()),
         ("features", "multi_agent_v2", "false".into()),
         ("model_providers.openrouter", "base_url", base_url),
     ];
@@ -3516,6 +3510,45 @@ fn managed_runtime_config(openrouter_base_url: &str) -> Vec<(&'static str, &'sta
     managed
 }
 
+/// Keys earlier versions wrote to the runtime config.toml that current Codex
+/// reports as warnings at the top of every new thread, as `(section, key)`.
+/// `multi_agent_mode` is no longer read at all, and `[features].multi_agent`
+/// is deprecated in favor of `[agents].enabled`. Per-thread settings still
+/// pin `features.multi_agent` and send `multi_agent_mode` to runtimes that
+/// read it, so removing them here changes no behavior.
+const RETIRED_RUNTIME_CONFIG_KEYS: &[(&str, &str)] = &[
+    ("", "multi_agent_mode"),
+    ("features", "multi_agent"),
+];
+
+/// Removes each retired single-line `key = value` from its `[section]`.
+fn remove_retired_config_keys(lines: &mut Vec<String>, retired: &[(&str, &str)]) -> bool {
+    let mut changed = false;
+    for (section, key) in retired {
+        let mut current = String::new();
+        let mut index = 0;
+        while index < lines.len() {
+            let trimmed = lines[index].trim();
+            if trimmed.starts_with('[') {
+                current = trimmed.trim_start_matches('[').trim_end_matches(']').trim().to_string();
+                index += 1;
+                continue;
+            }
+            let matches = current == *section
+                && trimmed
+                    .split_once('=')
+                    .is_some_and(|(name, _)| name.trim() == *key);
+            if matches {
+                lines.remove(index);
+                changed = true;
+            } else {
+                index += 1;
+            }
+        }
+    }
+    changed
+}
+
 /// Line-based TOML reconcile: re-asserts each managed `key = value` inside
 /// its `[section]` while preserving every other line. Deliberately does not
 /// pull in a TOML crate — the managed keys are all scalars in header-based
@@ -3523,7 +3556,7 @@ fn managed_runtime_config(openrouter_base_url: &str) -> Vec<(&'static str, &'sta
 /// already matches.
 fn reconcile_config_toml(existing: &str, managed: &[(&str, &str, String)]) -> Option<String> {
     let mut lines: Vec<String> = existing.lines().map(str::to_string).collect();
-    let mut changed = false;
+    let mut changed = remove_retired_config_keys(&mut lines, RETIRED_RUNTIME_CONFIG_KEYS);
 
     for (section, key, value) in managed {
         let desired = format!("{key} = {value}");
@@ -3626,10 +3659,6 @@ async fn write_runtime_config(
         None => {
             let base_url_toml = serde_json::to_string(base_url)
                 .map_err(|error| format!("Could not encode the OpenRouter base URL: {error}"))?;
-            let native_delegation_policy =
-                serde_json::to_string(MYTHRA_CODE_NATIVE_DELEGATION_POLICY).map_err(|error| {
-                    format!("Could not encode the native delegation policy: {error}")
-                })?;
             // See managed_runtime_config for why Windows pins this feature.
             let secret_auth_storage = if cfg!(windows) {
                 "\nsecret_auth_storage = true"
@@ -3642,7 +3671,7 @@ model_provider = "openai"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 developer_instructions = ""
-multi_agent_mode = {{ custom = {native_delegation_policy} }}
+suppress_unstable_features_warning = true
 
 [agents]
 max_threads = 1
@@ -3650,7 +3679,6 @@ max_depth = 1
 enabled = false
 
 [features]
-multi_agent = false
 multi_agent_v2 = false{secret_auth_storage}
 
 [model_providers.openrouter]

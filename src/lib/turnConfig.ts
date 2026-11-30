@@ -139,6 +139,15 @@ export const THEME_BRIDGE_TOOL_NAMES = [
  */
 export const CODEX_MCP_TOOL_APPROVAL_MINIMUM_VERSION = "0.167.0";
 
+/**
+ * Codex 0.172 no longer reads `multi_agent_mode` and reports it as an
+ * unrecognized setting at the top of every new thread. Older or unknown
+ * runtimes still receive the hint, so their behavior is unchanged.
+ */
+export function codexReadsMultiAgentMode(version: string | null | undefined): boolean {
+  return !nativeSubagentVersionAtLeast(version, [0, 172, 0]);
+}
+
 export function codexSupportsMcpToolApproval(version: string | null | undefined): boolean {
   return nativeSubagentVersionAtLeast(version, [0, 167, 0]);
 }
@@ -203,12 +212,14 @@ export function threadRuntimeConfig(run: ScheduleRunSettings, options: Partial<P
     // would duplicate them and could read unrelated parent/global instructions.
     project_doc_max_bytes: 0,
     project_doc_fallback_filenames: [],
-    // Older runtimes use this mode hint. Current V2 ignores it, but replacing
-    // the app baseline also avoids retaining its native-disabled custom text.
-    // A thread without spawn_mythra_agent (children, plain chats) still pins
-    // the custom mode, with a one-line policy instead of the spawn guidance.
-    multi_agent_mode: nativeDelegation ? "explicitRequestOnly"
-      : { custom: mythraDelegation ? MYTHRA_CODE_NATIVE_DELEGATION_POLICY : MYTHRA_CODE_NO_DELEGATION_POLICY },
+    // Older runtimes use this mode hint; 0.172 and newer reject it as an
+    // unknown key, so it is only sent where it is still read. A thread
+    // without spawn_mythra_agent (children, plain chats) pins the custom
+    // mode with a one-line policy instead of the spawn guidance.
+    ...(codexReadsMultiAgentMode(options.codexVersion) ? {
+      multi_agent_mode: nativeDelegation ? "explicitRequestOnly"
+        : { custom: mythraDelegation ? MYTHRA_CODE_NATIVE_DELEGATION_POLICY : MYTHRA_CODE_NO_DELEGATION_POLICY },
+    } : {}),
     developer_instructions: mythraCodeDeveloperInstructions(mythraDelegation, mythraSettings, runButtonContext(options), checkButtonContext(options), nativeDelegation, collaborationV2, false, themeToolsContext(options)),
     model_reasoning_effort: run.ultra ? "ultra" : run.reasoningEffort,
     ...(run.autoCompactTokens !== undefined ? {
@@ -223,8 +234,9 @@ export function threadRuntimeConfig(run: ScheduleRunSettings, options: Partial<P
     agents: {
       enabled: nativeDelegation,
       // Native and Mythra budgets are independent settings and never active
-      // together. Override the old alias as well as the canonical V2 limit.
-      max_threads: nativeDelegation ? nativeMax : 1,
+      // together. Only the canonical name: Codex treats `max_threads` as an
+      // alias of it, so sending both is a duplicate field and Codex rejects
+      // the whole block with a warning.
       max_concurrent_threads_per_session: nativeDelegation ? nativeMax : 1,
       // V1 compatibility only; V2 owns its descendants and ignores this cap.
       max_depth: 1,
@@ -232,6 +244,9 @@ export function threadRuntimeConfig(run: ScheduleRunSettings, options: Partial<P
       ...(nativeOptions?.reasoningEffort ? { default_subagent_reasoning_effort: nativeOptions.reasoningEffort } : {}),
       ...(!nativeDelegation ? customAgentConfig(options.customAgents ?? []) : {}),
     },
+    // default_mode_request_user_input is still marked under development, and
+    // Codex would otherwise warn about it at the top of every new thread.
+    ...(run.provider === "openai" ? { suppress_unstable_features_warning: true } : {}),
     features: {
       ...(run.provider === "openai" ? { default_mode_request_user_input: options.interactive !== false } : {}),
       multi_agent: nativeDelegation,
