@@ -107,15 +107,19 @@ export function recordBackgroundUsage(value: unknown): boolean {
   // Helpers run without a transcript (Claude --no-session-persistence, Codex
   // --ephemeral, or plain HTTP), so the Usage page's index never sees them.
   // Record each accepted execution in its own dated store for that page.
-  if (accepted && usage) {
-    const cacheRead = Math.min(usage.inputTokens, usage.cachedInputTokens);
-    const cacheWrite = Math.min(Math.max(0, usage.inputTokens - cacheRead), usage.cacheWriteInputTokens ?? 0);
-    const cacheWrite1h = Math.min(cacheWrite, usage.cacheWrite1hInputTokens ?? 0);
+  // Only OpenRouter's `usage.cost` is a charge (Claude's total_cost_usd is its
+  // own estimate). It is stored on this execution's own row, so it covers
+  // exactly these tokens; a charge with no token counts is still recorded.
+  const cost = event.provider === "openrouter" ? event.reportedCost : null;
+  if (accepted && (usage || cost !== null)) {
+    const cacheRead = usage ? Math.min(usage.inputTokens, usage.cachedInputTokens) : 0;
+    const cacheWrite = usage ? Math.min(Math.max(0, usage.inputTokens - cacheRead), usage.cacheWriteInputTokens ?? 0) : 0;
+    const cacheWrite1h = usage ? Math.min(cacheWrite, usage.cacheWrite1hInputTokens ?? 0) : 0;
     recordBackgroundUsageRow({
       provider: event.provider, model: event.provider === "claude" ? claudeCanonicalModel(event.model) : event.model,
-      tier: normalizedServiceTier(event.serviceTier ?? undefined) ?? "",
-      uncachedInput: Math.max(0, usage.inputTokens - cacheRead - cacheWrite), cacheRead, cacheWrite5m: cacheWrite - cacheWrite1h, cacheWrite1h,
-      output: usage.outputTokens, reasoningOutput: Math.min(usage.outputTokens, usage.reasoningOutputTokens),
+      tier: normalizedServiceTier(event.serviceTier ?? undefined) ?? "", cost,
+      uncachedInput: usage ? Math.max(0, usage.inputTokens - cacheRead - cacheWrite) : 0, cacheRead, cacheWrite5m: cacheWrite - cacheWrite1h, cacheWrite1h,
+      output: usage?.outputTokens ?? 0, reasoningOutput: usage ? Math.min(usage.outputTokens, usage.reasoningOutputTokens) : 0,
     });
   }
   return accepted;

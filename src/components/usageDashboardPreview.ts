@@ -1,7 +1,7 @@
 import type { TokenUsageView } from "./StudioDock";
-import type { AccountUsageView } from "../lib/providerUsage";
+import type { UsagePageLimit } from "../lib/providerUsage";
 import type { UsageIndexProgress, UsageIndexRow, UsageIndexStatus } from "../lib/usageIndex";
-import type { BackgroundUsageRow } from "../lib/usageBackground";
+import type { BackgroundUsageRow, OpenRouterReceiptRow } from "../lib/usageBackground";
 import { pricingForModel, type UsageAmounts, type UsageProvider } from "../lib/usageLedger";
 import { addUsageToAmounts, emptyComponentAmounts, localDayKey, shiftDayKey, type UsageBucket, type UsageComponentAmounts } from "../lib/usageHistory";
 import { combineUsageDetail, componentCost, summarizeUsageBuckets, type UsageDetail, type UsageRange } from "../lib/usageSummary";
@@ -117,8 +117,14 @@ export interface UsagePageSource {
   history: () => Iterable<UsageBucket>;
   /** Mythra's background-helper buckets, which no transcript holds. */
   background: () => Iterable<BackgroundUsageRow>;
+  /** OpenRouter's reported charges for chat, dated (relay receipts). */
+  receipts: () => Iterable<OpenRouterReceiptRow>;
+  /** Start of the time relay charges are kept for; null when not tracked. */
+  receiptsKeptFrom: () => number | null;
+  /** All-time OpenRouter charges, including ones recorded before dating. */
+  reported: () => { cost: number; requests: number };
   /** Preview plan limits; the live page takes them from the app. */
-  limits?: Array<{ provider: "openai" | "claude"; view: AccountUsageView }>;
+  limits?: UsagePageLimit[];
 }
 
 /** Deterministic noise in [0, 1). */
@@ -189,9 +195,9 @@ function previewBackground(now: number): BackgroundUsageRow[] {
     const at = Math.floor((now - daysAgo * dayMs - noise(daysAgo) * 8 * 3_600_000) / 900_000) * 900_000;
     const requests = 2 + Math.floor(noise(daysAgo * 1.7) * 6);
     rows.push({ at, provider: "claude", model: "claude-haiku-4-5", tier: "", uncachedInput: 1_400 * requests, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0,
-      output: 40 * requests, reasoningOutput: 0, requests });
+      output: 40 * requests, reasoningOutput: 0, requests, cost: null });
     if (daysAgo % 9 === 0) rows.push({ at, provider: "openai", model: "gpt-5.6-luna", tier: "", uncachedInput: 38_000, cacheRead: 120_000, cacheWrite5m: 0, cacheWrite1h: 0,
-      output: 2_400, reasoningOutput: 1_100, requests: 1 });
+      output: 2_400, reasoningOutput: 1_100, requests: 1, cost: null });
   }
   return rows;
 }
@@ -221,13 +227,29 @@ function previewLimits(now: number): UsagePageSource["limits"] {
       windows: [window("5h", 64, 2 * 3_600_000 + 10 * 60_000), window("Weekly", 31, 4 * 86_400_000), window("Weekly Opus", 12, 4 * 86_400_000)] } },
     { provider: "openai", view: { label: "OpenAI subscription", summary: "", updatedAt: now - 300_000,
       windows: [window("5h", 18, 4 * 3_600_000), window("Weekly", 58, 2 * 86_400_000 + 5 * 3_600_000)] } },
+    { provider: "openrouter", view: { label: "OpenRouter credits", summary: "$37.42 credits left" } },
   ];
+}
+
+/** Charges for most recent Kimi requests (a few cents each), with one in the
+ * neighbouring bucket and one with no logged request, as the relay sees them. */
+function previewReceipts(rows: UsageIndexRow[]): OpenRouterReceiptRow[] {
+  const receipts: OpenRouterReceiptRow[] = [];
+  const kimi = rows.filter((row) => row.model === "moonshotai/kimi-k3");
+  kimi.slice(-40).forEach((row, index) => {
+    const requests = index % 5 === 0 ? Math.max(1, row.requests - 1) : row.requests;
+    receipts.push({ at: row.hour + (index % 7 === 0 ? 900_000 : 0), cost: requests * 0.021, requests });
+  });
+  const last = kimi.at(-1);
+  if (last) receipts.push({ at: last.hour - 3 * 3_600_000, cost: 0.034, requests: 1 });
+  return receipts;
 }
 
 export function previewUsagePageSource(now = Date.now()): UsagePageSource {
   const rows = previewRows(now);
   const history = previewCursorHistory(now);
   const background = previewBackground(now);
+  const receipts = previewReceipts(rows);
   const files = 1_634;
   let status: UsageIndexStatus = {
     state: "idle", filesDone: files, filesTotal: files, lastScanAt: now - 4 * 60_000,
@@ -261,6 +283,10 @@ export function previewUsagePageSource(now = Date.now()): UsagePageSource {
     onProgress: (handler) => { listeners.add(handler); return Promise.resolve(() => { listeners.delete(handler); }); },
     history: () => history,
     background: () => background,
+    receipts: () => receipts,
+    receiptsKeptFrom: () => null,
+    // Dated charges plus some captured before dating began.
+    reported: () => receipts.reduce((sum, row) => ({ cost: sum.cost + row.cost, requests: sum.requests + row.requests }), { cost: 1.18, requests: 52 }),
     limits: previewLimits(now),
   };
 }

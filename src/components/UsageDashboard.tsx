@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalS
 import { ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
-  formatEstimatedCost, getUsageRevision, modelPricingCatalogRevision, openRouterReportedCost,
+  formatEstimatedCost, getUsageRevision, modelPricingCatalogRevision, openRouterPricingState, openRouterReportedCost,
   pricingForModel, pricingForServiceTier, pricingRefreshStatus, subscribeUsage, usageTotals, type ModelPricing, type UsageProvider,
 } from "../lib/usageLedger";
 import { officialPricingStatus, type OfficialPricingSource, type OfficialPricingStatus } from "../lib/officialPricing";
@@ -829,6 +829,16 @@ function catalogSourceState(status: ReturnType<typeof pricingRefreshStatus>, rev
   return published ? { tone: "ok", text: `Fallback · published ${published}` } : { tone: "idle", text: "Fallback · not downloaded yet" };
 }
 
+/** OpenRouter's rates are saved after each read, so a failed refresh falls
+ * back to them; the text says which rates are in use. */
+function openRouterSourceState(error: string): SourceState {
+  const state = openRouterPricingState();
+  const saved = state.newestAsOf ? new Date(`${state.newestAsOf}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null;
+  if (error) return { tone: "warn", text: state.rates && saved ? `Couldn’t refresh · saved rates from ${saved} in use` : "Couldn’t refresh · no saved rates yet" };
+  if (state.liveAt) return { tone: "ok", text: "Live model rates" };
+  return state.rates && saved ? { tone: "ok", text: `Saved rates from ${saved}` } : { tone: "idle", text: "Not read yet" };
+}
+
 function SourceRow({ label, tone, text, detail }: SourceState & { label: string }) {
   return <li className={`usage-pricing-source ${tone}`}>
     <span className="usage-pricing-dot" aria-hidden="true" />
@@ -872,7 +882,7 @@ export function PricingStatus({ onRefreshPricing, openRouterPricingError, explan
         <ul className="usage-pricing-sources" aria-label="Rate sources">
           {states.map(({ status, state }) => <SourceRow key={status.source} label={OFFICIAL_LABELS[status.source]} {...state} />)}
           <SourceRow label="Mythra catalog" {...catalog} />
-          {openRouterPricingError !== undefined && <SourceRow label="OpenRouter" tone={openRouterPricingError ? "warn" : "ok"} text={openRouterPricingError ? "Couldn’t refresh · saved rates in use" : "Live model rates"} />}
+          {openRouterPricingError !== undefined && <SourceRow label="OpenRouter" {...openRouterSourceState(openRouterPricingError)} />}
         </ul>
         {!explanation && <><h6>What estimates include</h6>
         <ul className="usage-pricing-notes">
@@ -880,7 +890,7 @@ export function PricingStatus({ onRefreshPricing, openRouterPricingError, explan
           <li>Where a provider lists no separate cache rate, those tokens are priced as input. When OpenAI reports a cache-write total, estimates use the published 30-minute rate where available. Claude’s reported 1-hour cache writes use the 1-hour rate. Usage recorded before this app read Claude’s split used the 5-minute rate.</li>
           <li>Cursor models are priced at Cursor’s listed rate only when the model name matches exactly. Auto isn’t priced because Cursor doesn’t report where it routed. Missing cache metrics are Unknown, not zero. Cursor’s Teams and Enterprise token rate is not added.</li>
           <li>A past rate is supported only if the pricing page showed it both before and after that time, with no more than two days between checks, or if the Mythra catalog gives the date and time it took effect. Two matching reads cannot rule out a change and reversal between them. A rate first seen after the usage is never applied to it. Usage without a known model and time can’t be repriced. That includes usage from before dated tracking, and days before this app recorded rates that mix priced and unpriced usage.</li>
-          <li>OpenRouter charges come from cost receipts captured by this app. Earlier requests, interrupted responses without a receipt, and activity in other apps are not included. This is not an invoice.</li>
+          <li>OpenRouter charges are the <code>usage.cost</code> OpenRouter returns with each response to Mythra’s chats (through its relay) and background helpers. They aren’t added to the estimates above. Requests from before Mythra captured charges, responses that ended without one, and OpenRouter use in other apps aren’t included. This is not an invoice.</li>
         </ul></>}
         <div className="usage-dashboard-sources">
           {(Object.keys(OFFICIAL_URLS) as OfficialPricingSource[]).map((source) => <button key={source} type="button" className="secondary-button" onClick={() => void openUrl(OFFICIAL_URLS[source])}><ExternalLink size={12} />{OFFICIAL_LINKS[source]}</button>)}

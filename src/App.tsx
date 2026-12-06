@@ -226,7 +226,7 @@ import { instructionFilesAuditLabel } from "./lib/instructionFileContext";
 import { setAutoLoadWebImages } from "./components/MarkdownImage";
 import { SkillDependencyError } from "./lib/skillDependencies";
 import { skillMentionRanges } from "./lib/skillMentions";
-import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeUsageDisplay, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows } from "./lib/providerUsage";
+import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeUsageDisplay, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows, type UsagePageLimit } from "./lib/providerUsage";
 import { UsagePopover } from "./components/UsagePopover";
 import { contextUsagePercent } from "./lib/contextUsage";
 import { mythraCodeDeveloperInstructions } from "./lib/completionPrompt";
@@ -2228,7 +2228,7 @@ export default function App() {
     const claudeOwned = claudeUsageSnapshot?.accountKey === claudeAccountKey ? claudeUsageSnapshot : null;
     const openAiCurrent = currentAccountUsageSnapshot(openAiOwned, openAiAccountKey, now);
     const claudeCurrent = currentAccountUsageSnapshot(claudeOwned, claudeAccountKey, now);
-    return (["claude", "openai"] as const).flatMap((provider) => {
+    const subscriptions = (["claude", "openai"] as const).flatMap((provider): UsagePageLimit[] => {
       const view = providerAccountUsage(provider, {
         openAiRateLimits: openAiCurrent?.limits ?? null, openAiRateLimitsRead: Boolean(openAiCurrent), openAiUpdatedAt: openAiOwned?.updatedAt,
         openAiConnected: account?.type === "chatgpt", openAiApiKey: openAiBilling === "apiKey", openAiApiKeyReady: account?.type === "apiKey",
@@ -2238,7 +2238,13 @@ export default function App() {
       // Only accounts with live windows; sign-in prompts belong to Settings.
       return view.windows?.length ? [{ provider, view }] : [];
     });
-  }, [usagePageOpen, account?.type, claudeAccountKey, claudeStatus, claudeUsageSnapshot, cursorStatus, lmStudioReady, openAiAccountKey, openAiBilling, openAiUsageSnapshot, openRouterReady, settings.usageDisplay, usageSnapshotClock]);
+    // OpenRouter is pay as you go: its card shows the credit balance (or the
+    // key's spending limit) whenever a key is configured.
+    const openRouter: UsagePageLimit[] = openRouterReady ? [{ provider: "openrouter", view: providerAccountUsage("openrouter", {
+      openAiRateLimits: null, claudeStatus, openRouterReady, openRouterCredits, openRouterCreditsRead, openRouterCreditsError, now,
+    }) }] : [];
+    return [...subscriptions, ...openRouter];
+  }, [usagePageOpen, account?.type, claudeAccountKey, claudeStatus, claudeUsageSnapshot, cursorStatus, lmStudioReady, openAiAccountKey, openAiBilling, openAiUsageSnapshot, openRouterCredits, openRouterCreditsError, openRouterCreditsRead, openRouterReady, settings.usageDisplay, usageSnapshotClock]);
   const headerUsageView = useMemo(() => providerHeaderUsage(effectiveSettings.provider, accountUsageView, {
     selectedWindow: effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? headerUsageWindows[effectiveSettings.provider] : undefined,
     openRouterReady,
@@ -3926,11 +3932,24 @@ export default function App() {
     hasLastReading: Boolean(openAiUsageSnapshot?.updatedAt && Date.now() - openAiUsageSnapshot.updatedAt <= USAGE_SNAPSHOT_MAX_AGE_MS),
     providerVersion: runtimeStatus?.version,
   });
+  // The OpenRouter card's balance, when OpenRouter isn't the chat provider
+  // (the scheduler above reads it when it is).
+  const requestUsagePageOpenRouter = useUsageRefresh({
+    key: "openrouter",
+    enabled: usagePageOpen && openRouterReady && activeUsageProvider !== "openrouter",
+    refresh: refreshOpenRouterCredits,
+  });
   const refreshUsagePageLimits = useCallback(() => {
     requestUsageRefresh();
     requestUsagePageClaude();
     requestUsagePageOpenAi();
-  }, [requestUsageRefresh, requestUsagePageClaude, requestUsagePageOpenAi]);
+    requestUsagePageOpenRouter();
+  }, [requestUsageRefresh, requestUsagePageClaude, requestUsagePageOpenAi, requestUsagePageOpenRouter]);
+  // The card's "Try again": `force` skips the burst floor and the failure
+  // backoff, but a read already in flight still absorbs it.
+  const retryOpenRouterCredits = useCallback(() => {
+    (activeUsageProvider === "openrouter" ? requestUsageRefresh : requestUsagePageOpenRouter)({ force: true });
+  }, [activeUsageProvider, requestUsageRefresh, requestUsagePageOpenRouter]);
 
   const prepareLocalSkills = useCallback(
     async (folder: string, files: LocalSkillFile[], aliases: Record<string, string>, disabled: string[], removed: string[], scanSequence: number) => {
@@ -11365,7 +11384,7 @@ export default function App() {
             onShowSidebar={showSidebar} onManageDevices={() => openSettings("devices")} />
         </ErrorBoundary>}
         {usagePageOpen && <ErrorBoundary label="usage" retryable={false} overlay onDismiss={closeUsagePage}><Suspense fallback={null}>
-          <UsagePage onClose={closeUsagePage} limits={usagePageLimits} onRefreshLimits={refreshUsagePageLimits}
+          <UsagePage onClose={closeUsagePage} limits={usagePageLimits} onRefreshLimits={refreshUsagePageLimits} onRetryOpenRouterCredits={retryOpenRouterCredits}
             onRefreshPricing={refreshUsagePricing} openRouterPricingError={openRouterModelsError}
             leading={!sidebarShown ? <ShowSidebarButton tucked={sidebarTucked} onShow={showSidebar} /> : undefined} />
         </Suspense></ErrorBoundary>}
