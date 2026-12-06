@@ -3,6 +3,7 @@ import type { Provider } from "../types";
 import { flushPendingStateWrites, hasPendingStateWrites, loadStored, readStoredRaw, storedRevision, storeValue } from "./storage";
 import type { UsageHistoryDelta } from "./usageHistory";
 import { cacheUnknownTokens, mergedUsageEvidence, normalizedServiceTier } from "./usageEvidence";
+import { flushBackgroundUsageRows } from "./usageBackground";
 
 export const USAGE_LEDGER_KEY = "kiwi.usageLedger";
 export const USAGE_HISTORY_KEY = "kiwi.usageHistory";
@@ -162,6 +163,13 @@ export interface PricingRefreshStatus {
 let pricingStatus: PricingRefreshStatus = { checking: false };
 export function pricingRefreshStatus(): PricingRefreshStatus { return pricingStatus; }
 let openRouterPrices = new Map<string, ModelPricing>();
+/** Bumped when OpenRouter's live rates change; part of `pricingRevision`. */
+let openRouterPricesRevision = 0;
+/** Rates only: OpenRouter entries are dated the day they were read. */
+function sameOpenRouterRate(left: ModelPricing, right: ModelPricing): boolean {
+  return left.inputPerMillion === right.inputPerMillion && left.outputPerMillion === right.outputPerMillion
+    && left.cachedInputPerMillion === right.cachedInputPerMillion && left.cacheWriteInputPerMillion === right.cacheWriteInputPerMillion;
+}
 export function updateOpenRouterPricing(models: Array<{ id: string; pricing?: { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string } }>): void {
   const next = new Map<string, ModelPricing>();
   const rate = (value: unknown): number | undefined => {
@@ -178,7 +186,16 @@ export function updateOpenRouterPricing(models: Array<{ id: string; pricing?: { 
       source: "OpenRouter", asOf: new Date().toISOString().slice(0, 10),
     });
   }
-  if (next.size) openRouterPrices = next;
+  if (!next.size) return;
+  const changed = next.size !== openRouterPrices.size
+    || [...next].some(([id, pricing]) => { const previous = openRouterPrices.get(id); return !previous || !sameOpenRouterRate(previous, pricing); });
+  openRouterPrices = next;
+  // Rate readers (the Usage page, the active thread's estimate) key to
+  // `pricingRevision`; tell them a rate changed.
+  if (changed) {
+    openRouterPricesRevision += 1;
+    notifyUsage();
+  }
 }
 
 function tokenCount(value: unknown): number {
@@ -391,7 +408,7 @@ export function modelPricingCatalogRevision(): string {
 
 /** Changes whenever any rate source does, so the active thread re-reads its rate. */
 export function pricingRevision(): string {
-  return `${modelPricingCatalogRevision()}|${storedCatalog(OFFICIAL_PRICING_KEY)?.updatedAt ?? ""}|${[...cursorModelNames.values()].join("\n")}`;
+  return `${modelPricingCatalogRevision()}|${storedCatalog(OFFICIAL_PRICING_KEY)?.updatedAt ?? ""}|or${openRouterPricesRevision}|${[...cursorModelNames.values()].join("\n")}`;
 }
 
 /** Enforce the byte limit while receiving the document, before buffering its
@@ -519,6 +536,8 @@ export function updateCursorModelNames(models: Array<{ id: string; name: string 
   cursorModelNames = next;
   // Names only matter as evidence once a Cursor page read has been stored.
   if (changed && Object.keys(storedCatalog(OFFICIAL_PRICING_KEY)?.models ?? {}).some((key) => key.startsWith("cursor:"))) requestUsageRepricing();
+  // `pricingRevision` includes the names; let rate readers re-read.
+  if (changed) notifyUsage();
 }
 
 function asPricing(entry: ModelPricingCatalogEntry | undefined, origin: ModelPricing["origin"]): ModelPricing | undefined {
@@ -887,6 +906,7 @@ function recordHistory(delta: UsageHistoryDelta): void {
  * acknowledge independently, so an interrupted save can leave them out of sync.
  */
 export function flushUsageLedger(): void {
+  flushBackgroundUsageRows();
   if (ledgerDirty && cachedLedger) {
     if (persistTimer) {
       clearTimeout(persistTimer);

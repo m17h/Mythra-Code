@@ -73,6 +73,7 @@ mod spelling;
 mod instruction_files;
 mod startup_guard;
 mod transcription;
+mod usage_index;
 mod live_transcription;
 mod workspace_folder;
 mod theme_preview;
@@ -10776,6 +10777,10 @@ pub fn run() {
                     cursor_login,
                     cursor_models,
                     pricing_sources::fetch_pricing_document,
+                    usage_index::usage_index_scan,
+                    usage_index::usage_index_status,
+                    usage_index::usage_index_query,
+                    usage_index::usage_index_rebuild,
                     github_status,
                     github_login,
                     github_repo_status,

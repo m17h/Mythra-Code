@@ -10,6 +10,9 @@ export interface AppShortcutContext {
   running: boolean;
   /** Off unless explicitly enabled, including callers without a saved value. */
   escapeStopsRun?: boolean;
+  /** The full-window Usage page covers the chat; Escape closes it first. */
+  usagePageOpen?: boolean;
+  closeUsagePage?: () => void;
   /** Whether the Tools panel dock is currently open and can be toggled. */
   workspaceOpen: boolean;
   workspaceAvailable: boolean;
@@ -170,6 +173,14 @@ export function useAppShortcuts(context: AppShortcutContext): void {
         }
       }
       if (event.key === "Escape" && !isEditableShortcutTarget(event.target)) {
+        // The Usage page is on top of everything here, so it takes Escape
+        // before a run stops or the Tools panel closes. Its own menus and
+        // fields handle the key first and prevent it.
+        if (current.usagePageOpen && current.closeUsagePage) {
+          event.preventDefault();
+          current.closeUsagePage();
+          return;
+        }
         // When enabled, stopping takes priority over dismissing the Tools panel dock.
         // Disabling this shortcut leaves Escape available to transient surfaces.
         if (current.running && current.escapeStopsRun === true) {

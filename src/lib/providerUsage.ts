@@ -20,6 +20,8 @@ export interface AccountUsageWindowView {
   resetLabel: string;
   /** Unix seconds; resolved once when reading the provider, never from display copy. */
   resetsAt?: number | null;
+  /** Consumed share 0–100, whichever direction `percent` is shown in. */
+  usedPercent?: number;
 }
 
 export interface ProviderHeaderUsageView {
@@ -369,6 +371,7 @@ function accountUsageWindows(
       percentLabel: usagePercentLabel(window.usedPercent, mode),
       resetLabel: compactResetLabel(reset),
       resetsAt: window.resetsAt,
+      usedPercent: Math.round(clampUsedPercent(window.usedPercent)),
     };
   });
 }
@@ -590,5 +593,69 @@ export function providerAccountUsage(
       : options.openAiConnected
         ? "Live usage is temporarily unavailable"
         : "Sign in to view live limits",
+  };
+}
+
+/** A window's length from its label ("5h", "Weekly Opus", "Codex 7d"), or null. */
+export function usageWindowLengthMs(label: string): number | null {
+  const text = label.toLowerCase();
+  const count = (pattern: RegExp) => { const match = pattern.exec(text); return match ? Number(match[1]) : null; };
+  const hours = count(/\b(\d+)\s*h\b/);
+  if (hours) return hours * 3_600_000;
+  const weeks = count(/\b(\d+)\s*w\b/);
+  if (weeks) return weeks * 7 * 86_400_000;
+  if (/\bweekly\b|\bweek\b/.test(text)) return 7 * 86_400_000;
+  const days = count(/\b(\d+)\s*d\b/);
+  if (days) return days * 86_400_000;
+  if (/\bdaily\b/.test(text)) return 86_400_000;
+  const minutes = count(/\b(\d+)\s*m\b/);
+  if (minutes) return minutes * 60_000;
+  return null;
+}
+
+export type UsagePaceStatus = "ahead" | "on" | "under";
+
+export interface UsageWindowPace {
+  usedPercent: number;
+  /** Share of the window's time still to run, 0–100. */
+  timeLeftPercent: number;
+  /** Where the bar would stand at an even pace, in the bar's own direction. */
+  markerPercent: number;
+  status: UsagePaceStatus;
+  label: string;
+  description: string;
+}
+
+/** Consumed share for a window view, including views from older hosts. */
+export function windowUsedPercent(window: AccountUsageWindowView): number | null {
+  if (typeof window.usedPercent === "number" && Number.isFinite(window.usedPercent)) return clampUsedPercent(window.usedPercent);
+  const match = /(\d+(?:\.\d+)?)%\s*(used|left)/i.exec(window.percentLabel);
+  if (!match) return null;
+  const value = clampUsedPercent(Number(match[1]));
+  return match[2].toLowerCase() === "used" ? value : 100 - value;
+}
+
+/**
+ * How spending compares with an even pace through the window: the share used
+ * against the share of time gone. Needs the reset time and a window length
+ * the label names; otherwise there is no pace to show.
+ */
+export function usageWindowPace(window: AccountUsageWindowView, now = Date.now()): UsageWindowPace | null {
+  const length = usageWindowLengthMs(window.label);
+  const used = windowUsedPercent(window);
+  if (!length || used === null || typeof window.resetsAt !== "number" || !Number.isFinite(window.resetsAt) || window.resetsAt <= 0) return null;
+  const reset = window.resetsAt * 1000;
+  if (reset <= now || reset - now > length * 1.05) return null;
+  const elapsed = Math.min(100, Math.max(0, (1 - (reset - now) / length) * 100));
+  const timeLeftPercent = 100 - elapsed;
+  // The bar fills with the share left (default) or used; match its direction.
+  const showsUsed = /used/i.test(window.percentLabel);
+  const difference = used - elapsed;
+  const status: UsagePaceStatus = difference > 5 ? "ahead" : difference < -5 ? "under" : "on";
+  return {
+    usedPercent: used, timeLeftPercent, markerPercent: showsUsed ? elapsed : timeLeftPercent, status,
+    label: status === "ahead" ? "Ahead of pace" : status === "under" ? "Under pace" : "On pace",
+    description: status === "ahead" ? "Spending faster than the window elapses"
+      : status === "under" ? "Headroom left for the rest of the window" : "On pace with the window",
   };
 }

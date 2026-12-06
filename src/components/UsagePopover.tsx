@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Clock3, Gauge, X } from "lucide-react";
-import { hasUsageCountdown, selectedUsageWindow, usageFreshnessText, usageResetText, type AccountUsageView, type ProviderHeaderUsageView } from "../lib/providerUsage";
+import { hasUsageCountdown, selectedUsageWindow, usageFreshnessText, usageResetText, usageWindowPace, type AccountUsageView, type ProviderHeaderUsageView } from "../lib/providerUsage";
+import { UsagePaceNote, UsagePaceTrack } from "./UsagePace";
 import "./UsagePopover.css";
 import { usePopoverFade } from "../hooks/usePopoverFade";
 
@@ -43,7 +44,8 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
     : readStatus;
   // Both the countdown and the reading age are minute-resolution, so the clock
   // only runs when one of them is actually on screen.
-  const ticking = open && (Boolean(usage.updatedAt) || windows.some(hasUsageCountdown));
+  const paces = windows.map((window) => usageWindowPace(window, now));
+  const ticking = open && (Boolean(usage.updatedAt) || windows.some(hasUsageCountdown) || paces.some(Boolean));
   useEffect(() => {
     if (!ticking) return;
     const refresh = () => { if (!document.hidden) setNow(Date.now()); };
@@ -145,10 +147,9 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
           {windows.map((window, index) => <li key={`${window.label}-${index}`} className="usage-popover-window">
             <span className="usage-popover-window-body">
               <span className="usage-popover-window-heading"><strong>{window.label}</strong><b>{window.percentLabel}</b></span>
-              <span className="usage-popover-track" role="progressbar" aria-label={`${window.label} quota`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.percent} aria-valuetext={window.percentLabel}>
-                <span style={{ width: `${window.percent}%` }} />
-              </span>
+              <UsagePaceTrack className="usage-popover-track" label={window.label} percent={window.percent} percentLabel={window.percentLabel} pace={paces[index]} />
               <small><Clock3 size={12} aria-hidden="true" />{usageResetText(window, now)}</small>
+              <UsagePaceNote pace={paces[index]} />
             </span>
           </li>)}
         </ul> : <p className="usage-popover-empty">{usage.summary}</p>}

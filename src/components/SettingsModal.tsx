@@ -85,7 +85,6 @@ import { flushPendingStateWrites } from "../lib/storage";
 import type { McpView } from "./StudioDock";
 import { parseGitHubCloneTarget, type GitHubAccountStatus } from "../lib/github";
 import { joinPath } from "../lib/paths";
-import { UsageDashboard } from "./UsageDashboard";
 import { FrontierPricingSettings } from "./FrontierPricingSettings";
 import { TranscriptionSettings } from "./TranscriptionSettings";
 import type {
@@ -558,9 +557,8 @@ export function SettingsModal({
   githubBusy = false,
   githubLoginPending = false,
   githubSignInError = "",
-  onRefreshUsagePricing,
   onRefreshAvailableModels,
-  openRouterPricingError,
+  onOpenUsage,
   onClose,
   onSave,
   onBeforeSave,
@@ -688,9 +686,9 @@ export function SettingsModal({
   githubBusy?: boolean;
   githubLoginPending?: boolean;
   githubSignInError?: string;
-  onRefreshUsagePricing?: () => Promise<void>;
   onRefreshAvailableModels?: () => Promise<void>;
-  openRouterPricingError?: string;
+  /** Opens the full Usage page (Settings closes first). */
+  onOpenUsage?: () => void;
   onClose: () => void;
   onSave: (settings: AppSettings) => void;
   /** Reject a stale workflow draft before persisting any settings sections. */
@@ -2426,7 +2424,18 @@ export function SettingsModal({
           {settingsSection === "usage" && <>
             {/* Opus R6 D4 / Sol M08: the pane leads with usage; how live
                 quotas read is a display preference, so it sits below. */}
-            {open && <UsageDashboard onRefreshPricing={onRefreshUsagePricing} openRouterPricingError={openRouterPricingError} />}
+            <section className="set-group">
+              <h4>Usage</h4>
+              <div className="set-card"><div className="set-row">
+                <div className="set-copy">
+                  <strong>Tokens, estimated cost and limits</strong>
+                  <small>Every Claude Code and Codex session on this device, all time or any date range, with plan limits and model prices.</small>
+                </div>
+                <div className="set-control">
+                  <button type="button" className="secondary-button" disabled={!onOpenUsage} onClick={onOpenUsage}><Gauge size={14} aria-hidden="true" />Open Usage</button>
+                </div>
+              </div></div>
+            </section>
             <UsageDisplaySettings value={local.usageDisplay} onChange={(usageDisplay) => setLocal({ ...local, usageDisplay })} />
           </>}
 

@@ -45,6 +45,8 @@ export const DURABLE_STORAGE_KEYS = [
   "kiwi.usageHistory",
   "kiwi.modelPricingCatalog",
   "kiwi.officialModelPricing",
+  "kiwi.usagePriceOverrides",
+  "kiwi.usageBackground",
   "kiwi.paneSizes",
   "kiwi.sidebarSplitRatio",
   "kiwi.queuedTurns",

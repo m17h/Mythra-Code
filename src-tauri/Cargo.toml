@@ -33,6 +33,7 @@ cookie = "=0.18.1"
 getrandom = "0.3"
 futures-util = "0.3"
 keyring = "4.1.5"
+memchr = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
 ring = "0.17"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "stream"] }
@@ -55,6 +56,8 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["c
 toml = "0.9"
 uuid = { version = "1", features = ["v4", "serde"] }
 unicode-segmentation = "1.13.3"
+# Codex compresses finished rollouts as .jsonl.zst; the usage index reads them.
+zstd = { version = "0.13", default-features = false }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "2.10.1"
