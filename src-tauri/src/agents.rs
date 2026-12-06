@@ -1614,7 +1614,7 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
                 .map(|model| format!("`{model}`"))
                 .collect::<Vec<_>>();
             let suggested = if strict_models(entry.provider) {
-                format!("; only these user-chosen models, and only when the user asks for OpenRouter or one of them by name; Mythra Code also asks the user to allow paid models in this conversation: {}", suggested.join(", "))
+                format!("; only these user-chosen models, and only when the user asks for OpenRouter or one of them by name; Mythra Code also asks the user to allow any model whose ID does not end in `:free` in this conversation: {}", suggested.join(", "))
             } else if suggested.is_empty() {
                 String::new()
             } else {

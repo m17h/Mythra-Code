@@ -2957,6 +2957,7 @@ async fn execute_http_discovery(
         guard,
         options,
         chat_completion_body(options, &messages),
+        Some(OPENROUTER_AFFORDABLE_MAX_TOKENS_DISCOVERY),
         NativeTask::Discovery,
         if options.purpose == DiscoveryPurpose::Checks {
             parse_check_provider_output
@@ -2972,6 +2973,7 @@ async fn execute_http_request<T>(
     guard: &DiscoveryGuard,
     options: &RunDiscoveryOptions,
     body: Value,
+    affordable_max_tokens: Option<u64>,
     task: NativeTask,
     parse: fn(&[u8]) -> Result<T, String>,
 ) -> Result<T, String> {
@@ -3003,21 +3005,58 @@ async fn execute_http_request<T>(
         )
     };
     let usage = HelperUsageGuard::new(app, options, task, guard.request.clone());
-    let mut builder = client.post(url).bearer_auth(token).json(&body);
-    if options.provider == "openrouter" {
-        builder = builder
-            .header("X-Title", MYTHRA_CODE_TITLE)
-            .header("HTTP-Referer", MYTHRA_CODE_SITE_URL);
+    let openrouter = options.provider == "openrouter";
+    let request = |body: &Value| {
+        let builder = client.post(&url).bearer_auth(&token).json(body);
+        if openrouter {
+            builder
+                .header("X-Title", MYTHRA_CODE_TITLE)
+                .header("HTTP-Referer", MYTHRA_CODE_SITE_URL)
+        } else {
+            builder
+        }
+    };
+    let result =
+        send_http_request_with_usage(provider, action, &guard.request, request(&body), parse, Some(&usage))
+            .await;
+    // OpenRouter refuses (HTTP 402) a request whose whole `max_tokens` the
+    // key's remaining credits can't cover, even if the answer would be short.
+    // Retry once with the smaller cap these helpers used before, so a
+    // low-balance key keeps working as it did.
+    let Some(smaller) = affordable_max_tokens.filter(|_| openrouter) else {
+        return result;
+    };
+    match result {
+        Err(error)
+            if openrouter_max_tokens_unaffordable(&error)
+                && body.get("max_tokens").and_then(Value::as_u64).is_some_and(|cap| cap > smaller) =>
+        {
+            let mut retry = body;
+            retry["max_tokens"] = json!(smaller);
+            send_http_request_with_usage(provider, action, &guard.request, request(&retry), parse, Some(&usage))
+                .await
+                .map_err(|error| {
+                    if openrouter_max_tokens_unaffordable(&error) {
+                        format!("OpenRouter could not {action}: your OpenRouter credits can't cover this request, even with a smaller output limit ({smaller} tokens). Add credits on openrouter.ai or choose a cheaper model.")
+                    } else {
+                        error
+                    }
+                })
+        }
+        result => result,
     }
-    send_http_request_with_usage(
-        provider,
-        action,
-        &guard.request,
-        builder,
-        parse,
-        Some(&usage),
-    )
-    .await
+}
+
+/// Whether a helper request failed because OpenRouter's 402 said the key's
+/// credits can't cover the requested `max_tokens` ("This request requires
+/// more credits, or fewer max_tokens. You requested up to N tokens, but can
+/// only afford M."). Other 402s (no credits at all) aren't retried.
+fn openrouter_max_tokens_unaffordable(error: &str) -> bool {
+    if !error.contains("(HTTP 402") {
+        return false;
+    }
+    let error = error.to_ascii_lowercase();
+    error.contains("max_tokens") || error.contains("can only afford")
 }
 
 fn chat_completion_body(options: &RunDiscoveryOptions, messages: &[Value]) -> Value {
@@ -3032,7 +3071,7 @@ fn chat_completion_body(options: &RunDiscoveryOptions, messages: &[Value]) -> Va
     });
     if options.provider == "openrouter" {
         // The user's chosen effort, or the model's own default.
-        apply_openrouter_reasoning(&mut body, options, None, OPENROUTER_DISCOVERY_MAX_TOKENS);
+        apply_openrouter_reasoning(&mut body, options, OPENROUTER_DISCOVERY_MAX_TOKENS);
     } else if options.provider == "lmstudio" && options.effort != "default" {
         body["reasoning_effort"] = Value::String(options.effort.clone());
     }
@@ -3047,26 +3086,28 @@ const OPENROUTER_PREFERENCES_MAX_TOKENS: u64 = 8_192;
 /// Large enough for Anthropic's 1,024-token minimum reasoning budget plus a title.
 const OPENROUTER_TITLE_MAX_TOKENS: u64 = 2_048;
 
+/// The `max_tokens` OpenRouter helpers sent before their caps were raised,
+/// retried once when OpenRouter says the key can't afford the larger cap.
+const OPENROUTER_AFFORDABLE_MAX_TOKENS_DISCOVERY: u64 = 4_096;
+const OPENROUTER_AFFORDABLE_MAX_TOKENS_PREFERENCES: u64 = 4_096;
+const OPENROUTER_AFFORDABLE_MAX_TOKENS_TITLE: u64 = 512;
+
 /// Sets the output budget and OpenRouter's `reasoning` object (OpenRouter
-/// documents `reasoning.effort`, not a top-level `reasoning_effort`). The
-/// user's effort wins; `fallback` applies when it is "default". Reasoning is
-/// excluded from the response: helpers read only the answer.
-fn apply_openrouter_reasoning(
-    body: &mut Value,
-    options: &RunDiscoveryOptions,
-    fallback: Option<&'static str>,
-    max_tokens: u64,
-) {
+/// documents `reasoning.effort`, not a top-level `reasoning_effort`). Only an
+/// effort the user chose is sent; otherwise the model's own default applies,
+/// so a model that lists only some effort levels is never asked for another.
+/// Reasoning is excluded from the response: helpers read only the answer.
+fn apply_openrouter_reasoning(body: &mut Value, options: &RunDiscoveryOptions, max_tokens: u64) {
     body["max_tokens"] = json!(max_tokens);
     let chosen = match options.effort.as_str() {
-        "default" => fallback,
         "ultra" => Some("max"),
         effort @ ("max" | "xhigh" | "high" | "medium" | "low" | "minimal" | "none") => Some(effort),
-        _ => fallback,
+        _ => None,
     };
-    if let Some(effort) = chosen {
-        body["reasoning"] = json!({ "effort": effort, "exclude": true });
-    }
+    body["reasoning"] = match chosen {
+        Some(effort) => json!({ "effort": effort, "exclude": true }),
+        None => json!({ "exclude": true }),
+    };
 }
 
 /// The chat-completions body for a single-prompt helper (title, preferences).
@@ -3083,8 +3124,8 @@ fn helper_completion_body(
         "max_tokens": lmstudio_max_tokens
     });
     if options.provider == "openrouter" {
-        // A short structured answer: low effort unless the user chose one.
-        apply_openrouter_reasoning(&mut body, options, Some("low"), openrouter_max_tokens);
+        // The user's chosen effort, or the model's own default.
+        apply_openrouter_reasoning(&mut body, options, openrouter_max_tokens);
     }
     body
 }
@@ -3768,6 +3809,7 @@ pub(crate) async fn analyze_user_preferences(
             &guard,
             &options,
             body,
+            Some(OPENROUTER_AFFORDABLE_MAX_TOKENS_PREFERENCES),
             NativeTask::Preferences,
             parse_preferences,
         )
@@ -3971,6 +4013,7 @@ pub(crate) async fn generate_thread_title(
             &guard,
             &options,
             body,
+            Some(OPENROUTER_AFFORDABLE_MAX_TOKENS_TITLE),
             NativeTask::Title,
             parse_thread_title,
         )

@@ -3,7 +3,6 @@ import { canOwnThread } from "./nativeAgentLinks";
 import type { TaskStatus } from "./taskStore";
 import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentCrewEdit, SubagentCrewMode, SubagentModelGuidance } from "../types";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
-import type { OpenRouterModel } from "./openRouterCatalog";
 import { autoCompactTokensError, storedAutoCompactTokens } from "./threadSubagentSettings";
 
 /**
@@ -493,41 +492,26 @@ export function apiKeyBilledProvider(provider: Provider, readiness: ChildAgentRe
     || provider === "claude" && readiness.claudeApiKey === true;
 }
 
-function zeroPrice(value: unknown): boolean {
-  if (typeof value !== "string" && typeof value !== "number") return false;
-  if (typeof value === "string" && !value.trim()) return false;
-  return Number(value) === 0;
-}
-
 /**
- * Whether an OpenRouter model costs nothing per token: a `:free` variant, or a
- * catalog entry whose prompt and completion prices are both zero (and that
- * charges nothing per request). A model the catalog does not list, or prices
- * oddly (OpenRouter's router models carry negative prices), counts as paid.
+ * Whether an OpenRouter model is one of OpenRouter's `:free` variants, which
+ * never bill the key. Only the slug counts: a catalog price of zero is a
+ * snapshot that can change while the app is open, so every other model,
+ * zero-priced or not, needs the user's allowance before it runs.
  */
-export function openRouterModelIsFree(model: string, catalog: readonly OpenRouterModel[] | undefined): boolean {
-  const id = model.trim();
-  if (!id) return false;
-  if (id.toLowerCase().endsWith(":free")) return true;
-  const pricing = catalog?.find((entry) => entry.id === id)?.pricing as Record<string, unknown> | undefined;
-  if (!pricing || !zeroPrice(pricing.prompt) || !zeroPrice(pricing.completion)) return false;
-  return pricing.request === undefined || zeroPrice(pricing.request);
+export function openRouterModelIsFree(model: string): boolean {
+  return model.trim().toLowerCase().endsWith(":free");
 }
 
 /**
  * Whether a sub-agent turn on this provider and model would spend the user's
  * money per token on a key they added: OpenAI or Anthropic on an API key, or
- * any OpenRouter model that is not free. Such turns start only after the user
- * allows them in that thread. The renderer's view; dispatch re-reads natively.
+ * any OpenRouter model that is not a `:free` variant. Such turns start only
+ * after the user allows them in that thread. The renderer's view; dispatch
+ * re-reads natively.
  */
-export function childAgentTurnBillsApiKey(
-  provider: Provider,
-  model: string,
-  readiness: ChildAgentReadiness,
-  openRouterModels: readonly OpenRouterModel[] | undefined,
-): boolean {
+export function childAgentTurnBillsApiKey(provider: Provider, model: string, readiness: ChildAgentReadiness): boolean {
   return apiKeyBilledProvider(provider, readiness)
-    || provider === "openrouter" && !openRouterModelIsFree(model, openRouterModels);
+    || provider === "openrouter" && !openRouterModelIsFree(model);
 }
 
 /**

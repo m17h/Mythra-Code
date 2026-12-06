@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { formatShortcut } from "../lib/shortcuts";
 import { orderSettingsResults, searchWords } from "../lib/searchMatch";
-import { checkOpenRouterKey, exportDiagnostics, recentAuditRows, rpc, saveLmStudioKey, saveOpenRouterKey, type AuditRow, type CodexRuntimeStatus, type OpenRouterKeyCheck } from "../lib/codex";
+import { checkOpenRouterKey, exportDiagnostics, hasOpenRouterKey, recentAuditRows, rpc, saveLmStudioKey, saveOpenRouterKey, type AuditRow, type CodexRuntimeStatus, type OpenRouterKeyCheck } from "../lib/codex";
 import { cancelClaudeLogin, isClaudeDefaultModel, isClaudeModelSuperseded, visibleClaudeModels, type ClaudeRuntimeStatus } from "../lib/claude";
 import { claudeUsesApiKey, codexAccountReady } from "../lib/providerAuth";
 import { ClaudeBillingPanel, OpenAiApiKeyPanel, useProviderAuthOperation } from "./ProviderApiKeyPanel";
@@ -1307,20 +1307,32 @@ export function SettingsModal({
 
   const storeKey = async () => {
     if (!apiKey.trim()) return;
+    const hadKey = openRouterReady;
     setBusy(true);
+    // The previous key's answer (or a check still in flight for it) no longer
+    // describes the saved key.
+    openRouterCheckSerial.current += 1;
+    setOpenRouterKeyCheck("checking");
+    let saved = false;
     try {
       await saveOpenRouterKey(apiKey);
+      saved = true;
       setApiKey("");
-      onOpenRouterChange(true);
-      // Saved either way; a typo or revoked key shows as rejected, and being
-      // offline only as unverified. A first key is checked by the effect
-      // that watches `openRouterReady`.
-      if (openRouterReady) verifyOpenRouterKey();
     } catch (reason) {
       onError(friendlyError(reason));
     } finally {
       setBusy(false);
     }
+    // The native save writes the key before it restarts the runtime, so a
+    // failed restart can still leave the new key saved (and a failed write the
+    // old one). Check whichever key is saved now.
+    const present = saved || await hasOpenRouterKey().catch(() => hadKey);
+    onOpenRouterChange(present);
+    // A typo or revoked key shows as rejected, and being offline only as
+    // unverified. A first key is checked by the effect that watches
+    // `openRouterReady`.
+    if (present && hadKey) verifyOpenRouterKey();
+    else if (!present) setOpenRouterKeyCheck(null);
   };
 
   const storeLmStudioToken = async (remove = false) => {
@@ -2720,7 +2732,7 @@ export function SettingsModal({
                 <div className="set-row">
                   <div className="set-copy">
                     <strong>OpenRouter models for sub-agents</strong>
-                    <small>Sub-agents use OpenRouter only with these models, billed per token to your OpenRouter key. <SettingInfo label="About OpenRouter for sub-agents">While this list is empty, OpenRouter isn&rsquo;t offered to sub-agents. A parent uses one of these models only when you ask for OpenRouter or name the model. The first time a paid model would run in a thread, Mythra Code asks you to allow it; free models never ask.</SettingInfo></small>
+                    <small>Sub-agents use OpenRouter only with these models, billed per token to your OpenRouter key. <SettingInfo label="About OpenRouter for sub-agents">While this list is empty, OpenRouter isn&rsquo;t offered to sub-agents. A parent uses one of these models only when you ask for OpenRouter or name the model. The first time one of them would run in a thread, Mythra Code asks you to allow it, unless it&rsquo;s one of OpenRouter&rsquo;s free models (ending in <code>:free</code>).</SettingInfo></small>
                   </div>
                 </div>
                 <div className="set-body model-guidance-body">
