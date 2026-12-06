@@ -493,6 +493,28 @@ export function apiKeyBilledProvider(provider: Provider, readiness: ChildAgentRe
 }
 
 /**
+ * Whether an OpenRouter model is one of OpenRouter's `:free` variants, which
+ * never bill the key. Only the slug counts: a catalog price of zero is a
+ * snapshot that can change while the app is open, so every other model,
+ * zero-priced or not, needs the user's allowance before it runs.
+ */
+export function openRouterModelIsFree(model: string): boolean {
+  return model.trim().toLowerCase().endsWith(":free");
+}
+
+/**
+ * Whether a sub-agent turn on this provider and model would spend the user's
+ * money per token on a key they added: OpenAI or Anthropic on an API key, or
+ * any OpenRouter model that is not a `:free` variant. Such turns start only
+ * after the user allows them in that thread. The renderer's view; dispatch
+ * re-reads natively.
+ */
+export function childAgentTurnBillsApiKey(provider: Provider, model: string, readiness: ChildAgentReadiness): boolean {
+  return apiKeyBilledProvider(provider, readiness)
+    || provider === "openrouter" && !openRouterModelIsFree(model);
+}
+
+/**
  * Why an OpenRouter model may not run now, or null. Checked against the
  * user's current list at every dispatch, not the list a crew captured, so a
  * model removed in Settings stops costing money straight away.

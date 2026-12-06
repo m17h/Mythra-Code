@@ -101,6 +101,19 @@ export async function hasOpenRouterKey(): Promise<boolean> {
   return invoke<boolean>("has_openrouter_key");
 }
 
+/** What OpenRouter said about the saved key; `unverified` when it couldn't be asked. */
+export type OpenRouterKeyCheck = "missing" | "valid" | "invalid" | "unverified";
+
+/** Asks OpenRouter whether the saved key works. Never rejects. */
+export async function checkOpenRouterKey(): Promise<OpenRouterKeyCheck> {
+  try {
+    const result = await invoke<unknown>("openrouter_key_check");
+    return result === "missing" || result === "valid" || result === "invalid" ? result : "unverified";
+  } catch {
+    return "unverified";
+  }
+}
+
 export interface OpenRouterCreditBalance {
   remaining: number;
   used: number | null;

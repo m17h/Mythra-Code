@@ -506,6 +506,11 @@ pub(crate) struct ProviderBillingChoices {
     /// (possibly a credential store write its caller stopped waiting for).
     openai_changing: bool,
     claude_changing: bool,
+    /// Advances whenever the OpenRouter key is saved, replaced or removed.
+    /// Paid OpenRouter sub-agent allowances count only under it.
+    openrouter_generation: u64,
+    /// An OpenRouter key change is in progress.
+    openrouter_changing: bool,
 }
 
 /// One provider's choice and billing generation, read under a shared
@@ -530,6 +535,7 @@ fn billing_snapshot(app: &AppHandle, provider: ApiKeyProvider) -> Option<(Option
 pub(crate) async fn provider_billing_choices(app: AppHandle) -> ProviderBillingChoices {
     let openai = billing_snapshot(&app, ApiKeyProvider::Openai);
     let claude = billing_snapshot(&app, ApiKeyProvider::Anthropic);
+    let (openrouter_generation, openrouter_changing) = crate::openrouter_key_billing_snapshot();
     ProviderBillingChoices {
         openai_billing: openai.and_then(|(choice, _)| choice),
         claude_billing: claude.and_then(|(choice, _)| choice),
@@ -537,6 +543,8 @@ pub(crate) async fn provider_billing_choices(app: AppHandle) -> ProviderBillingC
         claude_generation: claude.map_or_else(|| billing_generation(ApiKeyProvider::Anthropic), |(_, generation)| generation),
         openai_changing: openai.is_none(),
         claude_changing: claude.is_none(),
+        openrouter_generation,
+        openrouter_changing,
     }
 }
 
