@@ -1,14 +1,165 @@
-//! Request-body adjustments for the OpenRouter loopback relay.
+//! Request bodies for the OpenRouter loopback relay: bounded buffering,
+//! adjustments, and an upload whose progress the relay can see.
 //!
 //! The relay re-serializes a request only when it actually changes something,
 //! and then through an order-preserving JSON tree: `serde_json::Value` sorts
 //! object keys (the crate's `preserve_order` feature is off and would change
 //! key order for every JSON user in the app), which would alphabetize tool
 //! parameter properties and every other object the model sees.
+use axum::{
+    body::{Body, Bytes},
+    http::{header, HeaderMap},
+};
+use futures_util::{Stream, StreamExt};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use std::collections::HashSet;
 use std::fmt;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
+use tokio::{
+    sync::{OwnedSemaphorePermit, Semaphore},
+    time::{timeout, Duration, Instant},
+};
+
+/// OpenRouter requests are buffered once so their bodies can be adjusted.
+/// Images and long histories easily pass axum's 2 MiB default; this cap only
+/// keeps a runaway local client from exhausting memory. (LM Studio requests
+/// are streamed through unchanged and never buffered.)
+pub(crate) const RELAY_MAX_REQUEST_BYTES: usize = 512 * 1024 * 1024;
+/// Approximate peak memory per buffered body byte: the received bytes, the
+/// order-preserving JSON tree, and the re-serialized copy. The received bytes
+/// are released before serializing, so this is an estimate with headroom.
+const BUFFER_FACTOR: usize = 3;
+/// The budget is counted in KiB so it fits a semaphore's `u32` requests.
+const BUDGET_UNIT: usize = 1024;
+/// Shared by every in-flight OpenRouter request; one request at the cap fits.
+const BUDGET_UNITS: usize = RELAY_MAX_REQUEST_BYTES * BUFFER_FACTOR / BUDGET_UNIT;
+/// How long a request that declares its length waits for budget before it is
+/// refused (with a 503, which Codex retries with backoff).
+const BUDGET_WAIT: Duration = Duration::from_secs(60);
+/// Upload chunk size, so the relay can see the upload making progress.
+const UPLOAD_CHUNK_BYTES: usize = 64 * 1024;
+
+pub(crate) fn request_budget() -> Semaphore {
+    Semaphore::new(BUDGET_UNITS)
+}
+
+fn budget_units(bytes: usize, factor: usize) -> u32 {
+    u32::try_from(bytes.saturating_mul(factor).div_ceil(BUDGET_UNIT).max(1)).unwrap_or(u32::MAX)
+}
+
+pub(crate) enum BodyRefusal {
+    TooLarge,
+    /// The shared budget is spent by other in-flight requests.
+    Busy,
+    Unreadable,
+}
+
+/// Reads a request body while holding its share of the relay's memory budget.
+/// A declared length reserves its whole share up front (waiting up to
+/// `BUDGET_WAIT`); a body without one reserves as it arrives and is refused
+/// as soon as the budget runs out, so no request holds part of the budget
+/// while waiting for more.
+pub(crate) async fn read_budgeted_body(
+    budget: &Arc<Semaphore>,
+    headers: &HeaderMap,
+    body: Body,
+) -> Result<(Bytes, OwnedSemaphorePermit), BodyRefusal> {
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<usize>().ok());
+    if declared.is_some_and(|length| length > RELAY_MAX_REQUEST_BYTES) {
+        return Err(BodyRefusal::TooLarge);
+    }
+    let mut permit = match declared {
+        Some(length) => timeout(
+            BUDGET_WAIT,
+            budget
+                .clone()
+                .acquire_many_owned(budget_units(length, BUFFER_FACTOR)),
+        )
+        .await
+        .map_err(|_| BodyRefusal::Busy)?
+        .map_err(|_| BodyRefusal::Busy)?,
+        None => budget
+            .clone()
+            .try_acquire_many_owned(1)
+            .map_err(|_| BodyRefusal::Busy)?,
+    };
+    let mut buffer = Vec::with_capacity(declared.unwrap_or(0));
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| BodyRefusal::Unreadable)?;
+        if buffer.len() + chunk.len() > RELAY_MAX_REQUEST_BYTES {
+            return Err(BodyRefusal::TooLarge);
+        }
+        let needed = budget_units(buffer.len() + chunk.len(), BUFFER_FACTOR) as usize;
+        if needed > permit.num_permits() {
+            let more = u32::try_from(needed - permit.num_permits()).unwrap_or(u32::MAX);
+            let extra = budget
+                .clone()
+                .try_acquire_many_owned(more)
+                .map_err(|_| BodyRefusal::Busy)?;
+            permit.merge(extra);
+        }
+        buffer.extend_from_slice(&chunk);
+    }
+    Ok((Bytes::from(buffer), permit))
+}
+
+/// When the upload last made progress: the connection accepted a chunk.
+pub(crate) struct UploadProgress {
+    start: Instant,
+    last_millis: AtomicU64,
+}
+
+impl UploadProgress {
+    pub(crate) fn new() -> Self {
+        Self {
+            start: Instant::now(),
+            last_millis: AtomicU64::new(0),
+        }
+    }
+
+    fn mark(&self) {
+        let elapsed = u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.last_millis.store(elapsed, Ordering::Relaxed);
+    }
+
+    pub(crate) fn last(&self) -> Instant {
+        self.start + Duration::from_millis(self.last_millis.load(Ordering::Relaxed))
+    }
+}
+
+/// The body as zero-copy chunks. Each chunk the connection asks for marks
+/// progress (the previous one was accepted). Only the final body's share of
+/// the budget is kept, and it is released once the upload ends or is dropped.
+pub(crate) fn upload_stream(
+    body: Bytes,
+    mut permit: OwnedSemaphorePermit,
+    progress: Arc<UploadProgress>,
+) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Send + 'static {
+    let keep = budget_units(body.len(), 1) as usize;
+    if permit.num_permits() > keep {
+        drop(permit.split(permit.num_permits() - keep));
+    }
+    futures_util::stream::unfold(
+        (body, Some(permit), progress),
+        |(mut rest, mut permit, progress)| async move {
+            progress.mark();
+            if rest.is_empty() {
+                drop(permit.take());
+                return None;
+            }
+            let chunk = rest.split_to(rest.len().min(UPLOAD_CHUNK_BYTES));
+            Some((Ok(chunk), (rest, permit, progress)))
+        },
+    )
+}
 
 /// JSON that keeps object members in their original order.
 #[derive(Debug, Clone, PartialEq)]
@@ -272,10 +423,14 @@ fn normalize_reasoning_effort(body: &mut Json) -> bool {
     true
 }
 
-/// Applies the relay's request adjustments. Returns `None` when the body is
-/// not JSON or nothing changed, so the original bytes are forwarded as-is.
-pub(crate) fn prepare_openrouter_body(body: &[u8]) -> Option<Vec<u8>> {
-    let mut json: Json = serde_json::from_slice(body).ok()?;
+/// Applies the relay's request adjustments. A body that is not JSON, or that
+/// needs no change, is returned as-is. Otherwise the received bytes are
+/// released before the adjusted copy is written, so at most the tree and one
+/// copy of the body are held at a time. `None` only if serializing failed.
+pub(crate) fn prepare_openrouter_body(body: Bytes) -> Option<Bytes> {
+    let Ok(mut json) = serde_json::from_slice::<Json>(&body) else {
+        return Some(body);
+    };
     let mut changed = sanitize_json_schema(&mut json) > 0;
     if matches!(json, Json::Object(_)) {
         // Codex's installation, session and sandbox details; OpenRouter does
@@ -306,7 +461,11 @@ pub(crate) fn prepare_openrouter_body(body: &[u8]) -> Option<Vec<u8>> {
         changed |= normalize_reasoning_effort(&mut json);
     }
     if !changed {
-        return None;
+        return Some(body);
     }
-    serde_json::to_vec(&json).ok()
+    let capacity = body.len();
+    drop(body);
+    let mut adjusted = Vec::with_capacity(capacity);
+    serde_json::to_writer(&mut adjusted, &json).ok()?;
+    Some(Bytes::from(adjusted))
 }

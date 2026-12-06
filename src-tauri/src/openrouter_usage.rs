@@ -6,7 +6,8 @@
 //! final `response.completed` echoes the whole output, so it can be many
 //! megabytes. Events up to `MAX_FULL_EVENT_BYTES` are parsed whole; a larger
 //! one keeps only its head and a rolling tail, and the receipt is recovered by
-//! scanning those (`id` sits near the start, `usage` after the output).
+//! reading those by structure (`response.id` sits near the start, `usage`
+//! after the output).
 use serde_json::Value;
 
 const MAX_FULL_EVENT_BYTES: usize = 8 * 1024 * 1024;
@@ -255,20 +256,185 @@ fn receipt(id: &str, cost: f64) -> Option<Value> {
     Some(serde_json::json!({ "id": id, "cost": cost }))
 }
 
-/// Receipt from an event too large to parse whole: the event type and id are
-/// read from its head, and the last `usage` object from its tail.
+/// Receipt from an event too large to parse whole. Both ends are read by
+/// structure, never by the first or last matching key: the id must be
+/// `response.id` (or, for a Chat Completions body, the top-level `id`), and
+/// the usage object must close at the matching depth, so an output item's own
+/// `id` or `usage` is never taken for the receipt's. Anything ambiguous
+/// yields no receipt rather than a wrong one.
 fn scan_receipt(head: &[u8], tail: &[u8]) -> Option<Value> {
-    if let Some(kind) = string_field(head, b"type") {
-        if kind.starts_with("response.") && !is_final_event(&kind) {
+    let fields = head_fields(head);
+    if let Some(kind) = &fields.kind {
+        if kind.starts_with("response.") && !is_final_event(kind) {
             return None;
         }
     }
-    let id = string_field(head, b"id")?;
-    let usage_at = memchr::memmem::rfind(tail, b"\"usage\"")?;
-    let after = skip_colon(tail, usage_at + b"\"usage\"".len())?;
-    let object = balanced_object(&tail[after..])?;
-    let usage: Value = serde_json::from_slice(object).ok()?;
+    // A Responses event nests the response one level down; a Chat
+    // Completions body is the response itself.
+    let (id, depth) = match (fields.response_id, fields.top_id) {
+        (Some(id), _) => (id, 2),
+        (None, Some(id)) if !fields.has_response && fields.kind.is_none() => (id, 1),
+        _ => return None,
+    };
+    let usage = tail_usage(tail, depth)?;
     receipt(&id, usage.get("cost")?.as_f64()?)
+}
+
+#[derive(Default)]
+struct HeadFields {
+    kind: Option<String>,
+    top_id: Option<String>,
+    response_id: Option<String>,
+    has_response: bool,
+}
+
+struct Frame {
+    object: bool,
+    /// In an object: the next string is a key.
+    expect_key: bool,
+    key: Option<String>,
+}
+
+/// Reads the top-level `type` and `id`, and `response.id`, from the start
+/// of a JSON document, tracking where each value sits. Stops at the end of
+/// the head, so a field the head cuts off is simply absent.
+fn head_fields(head: &[u8]) -> HeadFields {
+    let mut fields = HeadFields::default();
+    let mut stack: Vec<Frame> = Vec::new();
+    let mut index = 0;
+    while index < head.len() {
+        match head[index] {
+            b'{' | b'[' => {
+                if stack.len() == 1 && stack[0].key.as_deref() == Some("response") {
+                    fields.has_response = true;
+                }
+                stack.push(Frame {
+                    object: head[index] == b'{',
+                    expect_key: head[index] == b'{',
+                    key: None,
+                });
+            }
+            b'}' | b']' => {
+                stack.pop();
+                if stack.is_empty() {
+                    break;
+                }
+            }
+            b',' => {
+                if let Some(frame) = stack.last_mut() {
+                    frame.expect_key = frame.object;
+                }
+            }
+            b':' => {
+                if let Some(frame) = stack.last_mut() {
+                    frame.expect_key = false;
+                }
+            }
+            b'"' => {
+                let Some(end) = string_end(head, index) else {
+                    break;
+                };
+                let text = || serde_json::from_slice::<String>(&head[index..=end]).ok();
+                let depth = stack.len();
+                let in_response = stack.first().and_then(|frame| frame.key.as_deref()) == Some("response");
+                match stack.last_mut() {
+                    Some(frame) if frame.object && frame.expect_key => frame.key = text(),
+                    Some(frame) if frame.object => {
+                        let key = frame.key.as_deref();
+                        if depth == 1 {
+                            match key {
+                                Some("type") if fields.kind.is_none() => fields.kind = text(),
+                                Some("id") if fields.top_id.is_none() => fields.top_id = text(),
+                                _ => {}
+                            }
+                        } else if depth == 2
+                            && key == Some("id")
+                            && in_response
+                            && fields.response_id.is_none()
+                        {
+                            fields.response_id = text();
+                        }
+                    }
+                    _ => {}
+                }
+                index = end;
+            }
+            _ => {}
+        }
+        if fields.response_id.is_some() && fields.kind.is_some() {
+            break;
+        }
+        index += 1;
+    }
+    if stack.len() == 1 && stack[0].key.as_deref() == Some("response") {
+        fields.has_response = true;
+    }
+    fields
+}
+
+/// The last `"usage": {...}` member in the tail whose object is followed by
+/// exactly `depth` closing brackets before the document ends, i.e. the usage
+/// of the response itself rather than of anything nested inside it.
+fn tail_usage(tail: &[u8], depth: usize) -> Option<Value> {
+    let mut search_end = tail.len();
+    while let Some(at) = memchr::memmem::rfind(&tail[..search_end], b"\"usage\"") {
+        search_end = at;
+        if escaped_quote(tail, at) {
+            continue;
+        }
+        let Some(after) = skip_colon(tail, at + b"\"usage\"".len()) else {
+            continue;
+        };
+        let Some(object) = balanced_object(&tail[after..]) else {
+            continue;
+        };
+        if closes_document(&tail[after + object.len()..], depth) {
+            return serde_json::from_slice(object).ok();
+        }
+    }
+    None
+}
+
+/// A quote preceded by an odd number of backslashes is inside a string.
+fn escaped_quote(bytes: &[u8], quote: usize) -> bool {
+    bytes[..quote]
+        .iter()
+        .rev()
+        .take_while(|&&byte| byte == b'\\')
+        .count()
+        % 2
+        == 1
+}
+
+/// Whether `rest` (structural JSON following a value) closes exactly the
+/// `depth` containers enclosing that value and then ends.
+fn closes_document(rest: &[u8], depth: usize) -> bool {
+    let mut level = depth as isize;
+    let mut index = 0;
+    while index < rest.len() {
+        match rest[index] {
+            b'"' => match string_end(rest, index) {
+                Some(end) => index = end,
+                None => return false,
+            },
+            b'{' | b'[' => {
+                if level == 0 {
+                    return false;
+                }
+                level += 1;
+            }
+            b'}' | b']' => {
+                level -= 1;
+                if level < 0 {
+                    return false;
+                }
+            }
+            byte if level == 0 && !byte.is_ascii_whitespace() => return false,
+            _ => {}
+        }
+        index += 1;
+    }
+    level == 0
 }
 
 fn skip_whitespace(bytes: &[u8], mut index: usize) -> usize {
@@ -281,28 +447,6 @@ fn skip_whitespace(bytes: &[u8], mut index: usize) -> usize {
 fn skip_colon(bytes: &[u8], index: usize) -> Option<usize> {
     let index = skip_whitespace(bytes, index);
     (bytes.get(index) == Some(&b':')).then(|| skip_whitespace(bytes, index + 1))
-}
-
-/// The first `"name": "value"` string member found in `bytes`.
-fn string_field(bytes: &[u8], name: &[u8]) -> Option<String> {
-    let mut key = Vec::with_capacity(name.len() + 2);
-    key.push(b'"');
-    key.extend_from_slice(name);
-    key.push(b'"');
-    let mut from = 0;
-    while let Some(offset) = memchr::memmem::find(&bytes[from..], &key) {
-        let after_key = from + offset + key.len();
-        from = after_key;
-        let Some(start) = skip_colon(bytes, after_key) else {
-            continue;
-        };
-        if bytes.get(start) != Some(&b'"') {
-            continue;
-        }
-        let end = string_end(bytes, start)?;
-        return serde_json::from_slice::<String>(&bytes[start..=end]).ok();
-    }
-    None
 }
 
 /// Index of the closing quote of the JSON string that opens at `start`.

@@ -14,7 +14,7 @@ use std::{
 };
 
 use axum::{
-    body::{Body, Bytes},
+    body::Body,
     extract::State as AxumState,
     http::{header, Response, StatusCode},
     routing::any,
@@ -2979,8 +2979,26 @@ impl AppServer {
 /// the immediate runtime restart cannot pick up an older in-flight result.
 struct KeyringReadSlot(StdMutex<Option<Arc<KeyringReadSession>>>);
 
+/// The outcome of one credential lookup. `Unavailable` (the store timed out,
+/// failed, or a save superseded the read) must never be cached as `Missing`.
+#[derive(Clone, Debug, PartialEq)]
+enum KeyLookup {
+    Found(String),
+    Missing,
+    Unavailable,
+}
+
+impl KeyLookup {
+    fn found(self) -> Option<String> {
+        match self {
+            KeyLookup::Found(value) => Some(value),
+            KeyLookup::Missing | KeyLookup::Unavailable => None,
+        }
+    }
+}
+
 struct KeyringReadSession {
-    result: watch::Receiver<Option<Option<String>>>,
+    result: watch::Receiver<Option<KeyLookup>>,
     invalidated: AtomicBool,
     blocked_origin: Option<Weak<KeyringReadSession>>,
     saved_override: bool,
@@ -2990,6 +3008,10 @@ fn publish_saved_key(
     slot: &'static KeyringReadSlot,
     value: Option<String>,
 ) -> Arc<KeyringReadSession> {
+    let value = match value {
+        Some(value) => KeyLookup::Found(value),
+        None => KeyLookup::Missing,
+    };
     let (_sender, result) = watch::channel(Some(value));
     let mut current = slot
         .0
@@ -3062,9 +3084,9 @@ async fn bounded_keyring_read<F>(
     slot: &'static KeyringReadSlot,
     limit: Duration,
     read: F,
-) -> Option<String>
+) -> KeyLookup
 where
-    F: FnOnce() -> Option<String> + Send + 'static,
+    F: FnOnce() -> KeyLookup + Send + 'static,
 {
     // macOS Keychain can block indefinitely in SecKeychainFindGenericPassword.
     // A timed-out spawn_blocking task cannot be stopped. Keep its session
@@ -3104,45 +3126,59 @@ where
             if let Some(value) = result.borrow().clone() {
                 return value;
             }
-            result.changed().await.ok()?;
+            if result.changed().await.is_err() {
+                return KeyLookup::Unavailable;
+            }
         }
     })
     .await
-    .ok()
-    .flatten();
+    .unwrap_or(KeyLookup::Unavailable);
     if session.invalidated.load(Ordering::Acquire) {
-        None
+        KeyLookup::Unavailable
     } else {
         value
     }
 }
 
-async fn openrouter_key() -> Option<String> {
+/// Only a confirmed absence is `Missing`; any other store error is
+/// `Unavailable`, so a busy or locked store never reads as "no key".
+fn read_keyring_secret(account: &'static str) -> KeyLookup {
+    let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, account) else {
+        return KeyLookup::Unavailable;
+    };
+    match entry.get_password() {
+        Ok(value) if !value.trim().is_empty() => KeyLookup::Found(value),
+        Ok(_) | Err(keyring::Error::NoEntry) => KeyLookup::Missing,
+        Err(_) => KeyLookup::Unavailable,
+    }
+}
+
+async fn openrouter_key_lookup() -> KeyLookup {
     if release_qa::active() {
-        return None;
+        return KeyLookup::Missing;
     }
     bounded_keyring_read(&OPENROUTER_KEY_READ, KEYRING_READ_TIMEOUT, || {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, OPENROUTER_ACCOUNT).ok()?;
-        entry
-            .get_password()
-            .ok()
-            .filter(|value| !value.trim().is_empty())
+        read_keyring_secret(OPENROUTER_ACCOUNT)
     })
     .await
 }
 
-async fn lmstudio_key() -> Option<String> {
+async fn lmstudio_key_lookup() -> KeyLookup {
     if release_qa::active() {
-        return None;
+        return KeyLookup::Missing;
     }
     bounded_keyring_read(&LMSTUDIO_KEY_READ, KEYRING_READ_TIMEOUT, || {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, LMSTUDIO_ACCOUNT).ok()?;
-        entry
-            .get_password()
-            .ok()
-            .filter(|value| !value.trim().is_empty())
+        read_keyring_secret(LMSTUDIO_ACCOUNT)
     })
     .await
+}
+
+async fn openrouter_key() -> Option<String> {
+    openrouter_key_lookup().await.found()
+}
+
+async fn lmstudio_key() -> Option<String> {
+    lmstudio_key_lookup().await.found()
 }
 
 
@@ -3229,63 +3265,126 @@ const LMSTUDIO_ENV_PLACEHOLDER: &str = "lm-studio";
 const LMSTUDIO_ENV_KEY: &str = "LMSTUDIO_API_KEY";
 /// Sent as OpenRouter's app attribution when the caller supplies none.
 const MYTHRA_CODE_APP_URL: &str = "https://github.com/m17h/Mythra-Code";
-/// Requests are buffered once so OpenRouter bodies can be adjusted. Images
-/// and long histories easily pass axum's 2 MiB default; this cap only keeps
-/// a runaway local client from exhausting memory.
-const RELAY_MAX_REQUEST_BYTES: usize = 512 * 1024 * 1024;
-/// No bytes from OpenRouter for this long (keep-alive comments count) fails
-/// the request instead of hanging the turn. Applies while waiting for the
-/// response headers and between body reads.
+/// The LM Studio server Mythra Code uses when Settings names none.
+const DEFAULT_LMSTUDIO_BASE_URL: &str = "http://127.0.0.1:1234/v1";
+/// No progress for this long fails an OpenRouter request instead of hanging
+/// the turn. Progress is any upload chunk the connection accepts, the
+/// response headers, or any response bytes (keep-alive comments count), so
+/// a large upload on a slow connection is never cut off while it is still
+/// moving. Codex applies its own stream idle timeout (`stream_idle_timeout_ms`,
+/// 300 s by default) between complete SSE events, which keep-alive comments
+/// do not reset; that limit is Codex's and the relay leaves it unchanged.
 const OPENROUTER_RELAY_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
-/// How long a confirmed-absent (or unreadable) LM Studio token is reused
-/// before the OS credential store is asked again.
+/// How long a confirmed-absent LM Studio token is reused before the OS
+/// credential store is asked again. A read that timed out or failed is not
+/// cached.
 const LMSTUDIO_KEY_RECHECK: Duration = Duration::from_secs(60);
 const MAX_LMSTUDIO_UPSTREAMS: usize = 64;
 
 #[derive(Default)]
-struct RelayKeyCache {
-    value: Option<String>,
-    checked_at: Option<Instant>,
+struct LmStudioKeyCache {
+    found: Option<String>,
+    missing_at: Option<Instant>,
 }
 
 struct ProviderRelayState {
     app: AppHandle,
-    /// OpenRouter: bounded idle reads.
+    /// OpenRouter: idle-bounded by the relay itself (see
+    /// `OPENROUTER_RELAY_IDLE_TIMEOUT`).
     client: reqwest::Client,
     /// LM Studio: a local model can take minutes to process a long prompt
     /// before its first byte, so only a closed connection ends a request.
     local_client: reqwest::Client,
-    openrouter_key: Mutex<RelayKeyCache>,
-    lmstudio_key: Mutex<RelayKeyCache>,
+    /// Found keys only; a missing or unreadable key is asked for again.
+    openrouter_key: StdMutex<Option<String>>,
+    lmstudio_key: StdMutex<LmStudioKeyCache>,
     /// LM Studio base URLs registered by thread start/resume/fork, by id.
     lmstudio_upstreams: StdMutex<HashMap<String, reqwest::Url>>,
+    /// Memory shared by every buffered OpenRouter request.
+    request_budget: Arc<tokio::sync::Semaphore>,
     path_token: String,
 }
 
 impl ProviderRelayState {
     /// Read lazily, so a slow first credential-store read at startup cannot
-    /// leave the runtime without OpenRouter until a restart. A missing key is
-    /// read again on the next request; a found one is kept for this relay
-    /// (saving or removing the key restarts the runtime and its relay).
-    async fn openrouter_key(&self) -> Option<String> {
-        let mut cache = self.openrouter_key.lock().await;
-        if cache.value.is_none() {
-            cache.value = openrouter_key().await;
+    /// leave the runtime without OpenRouter until a restart. A found key is
+    /// kept for this relay (saving or removing the key restarts the runtime
+    /// and its relay). No lock is held while reading: concurrent requests
+    /// join the one in-flight OS read instead of queueing behind each other.
+    async fn openrouter_key(&self) -> KeyLookup {
+        let cached = self
+            .openrouter_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(key) = cached {
+            return KeyLookup::Found(key);
         }
-        cache.value.clone()
+        let lookup = openrouter_key_lookup().await;
+        if let KeyLookup::Found(key) = &lookup {
+            *self
+                .openrouter_key
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(key.clone());
+        }
+        lookup
     }
 
+    /// The saved LM Studio token. Only a confirmed absence is remembered (for
+    /// `LMSTUDIO_KEY_RECHECK`); a timed-out read is asked again next time.
     async fn lmstudio_key(&self) -> Option<String> {
-        let mut cache = self.lmstudio_key.lock().await;
-        let fresh = cache
-            .checked_at
-            .is_some_and(|checked| checked.elapsed() < LMSTUDIO_KEY_RECHECK);
-        if cache.value.is_none() && !fresh {
-            cache.value = lmstudio_key().await;
-            cache.checked_at = Some(Instant::now());
+        {
+            let cache = self
+                .lmstudio_key
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(key) = &cache.found {
+                return Some(key.clone());
+            }
+            if cache
+                .missing_at
+                .is_some_and(|at| at.elapsed() < LMSTUDIO_KEY_RECHECK)
+            {
+                return None;
+            }
         }
-        cache.value.clone()
+        let lookup = lmstudio_key_lookup().await;
+        let mut cache = self
+            .lmstudio_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match lookup {
+            KeyLookup::Found(key) => {
+                cache.found = Some(key.clone());
+                cache.missing_at = None;
+                Some(key)
+            }
+            KeyLookup::Missing => {
+                cache.missing_at = Some(Instant::now());
+                None
+            }
+            KeyLookup::Unavailable => None,
+        }
     }
+}
+
+/// The LM Studio server the user configured in Settings, read from Mythra
+/// Code's own saved settings, never from a request. Only this origin receives
+/// the saved LM Studio token.
+async fn configured_lmstudio_base_url(app: &AppHandle) -> Option<reqwest::Url> {
+    let settings = state_read(app.clone(), "kiwi.settings".into()).await.ok()?;
+    let configured = settings
+        .as_ref()
+        .and_then(|settings| settings.get("lmStudioBaseUrl"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(DEFAULT_LMSTUDIO_BASE_URL);
+    normalize_lmstudio_base_url(configured).ok()
+}
+
+fn same_origin(left: &reqwest::Url, right: &reqwest::Url) -> bool {
+    left.origin() == right.origin()
 }
 
 /// The loopback relay that holds the OpenRouter and LM Studio credentials
@@ -3298,12 +3397,18 @@ struct ProviderRelay {
 }
 
 impl ProviderRelay {
-    /// The relay base URL Codex should use for an LM Studio server.
-    fn lmstudio_base_url(&self, upstream: &str) -> Option<String> {
+    /// The relay base URL Codex should use for an LM Studio server. Only the
+    /// server configured in Settings is relayed (and so receives the saved
+    /// token); any other URL is left for Codex to reach directly with the
+    /// placeholder token.
+    fn lmstudio_base_url(&self, upstream: &str, configured: Option<&reqwest::Url>) -> Option<String> {
         if upstream.starts_with(&self.base_url) {
             return None; // Already relayed.
         }
         let upstream = normalize_lmstudio_base_url(upstream).ok()?;
+        if !configured.is_some_and(|configured| same_origin(configured, &upstream)) {
+            return None;
+        }
         let mut upstreams = self
             .state
             .lmstudio_upstreams
@@ -3363,10 +3468,14 @@ fn object_entry<'a>(
         .expect("entry was replaced with an object")
 }
 
-/// Points this thread's OpenRouter provider, and every LM Studio provider
-/// (identified by its `LMSTUDIO_API_KEY` env key), at the relay, which adds
-/// the real credentials.
-fn inject_provider_relay_config(params: &mut Value, relay: Option<&ProviderRelay>) {
+/// Points this thread's OpenRouter provider, and each LM Studio provider
+/// (identified by its `LMSTUDIO_API_KEY` env key) whose server is the one
+/// configured in Settings, at the relay, which adds the real credentials.
+fn inject_provider_relay_config(
+    params: &mut Value,
+    relay: Option<&ProviderRelay>,
+    configured_lmstudio: Option<&reqwest::Url>,
+) {
     let Some(relay) = relay else { return };
     let Some(params) = params.as_object_mut() else {
         return;
@@ -3386,7 +3495,7 @@ fn inject_provider_relay_config(params: &mut Value, relay: Option<&ProviderRelay
             let relayed = provider
                 .get("base_url")
                 .and_then(Value::as_str)
-                .and_then(|upstream| relay.lmstudio_base_url(upstream));
+                .and_then(|upstream| relay.lmstudio_base_url(upstream, configured_lmstudio));
             if let Some(relayed) = relayed {
                 provider.insert("base_url".into(), Value::String(relayed));
             }
@@ -3401,8 +3510,86 @@ fn inject_provider_relay_config(params: &mut Value, relay: Option<&ProviderRelay
         .insert("base_url".into(), Value::String(relay.base_url.clone()));
 }
 
+/// OpenRouter receives only these request headers (plus the bearer token and
+/// app attribution): Codex's session and installation headers stay local.
 const RELAY_FORWARDED_HEADERS: [header::HeaderName; 3] =
     [header::ACCEPT, header::CONTENT_TYPE, header::USER_AGENT];
+
+/// LM Studio receives what Codex would have sent it directly, including any
+/// headers configured for the provider (`http_headers`, `env_http_headers`),
+/// except hop-by-hop headers, the relay's host, and credentials: the relay
+/// sets the bearer token itself.
+fn lmstudio_forwarded_headers(headers: &header::HeaderMap) -> header::HeaderMap {
+    let connection_listed: HashSet<String> = headers
+        .get_all(header::CONNECTION)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(|name| name.trim().to_ascii_lowercase())
+        .filter(|name| !name.is_empty())
+        .collect();
+    let mut forwarded = header::HeaderMap::new();
+    for (name, value) in headers {
+        let skip = matches!(
+            name.as_str(),
+            "host"
+                | "authorization"
+                | "proxy-authorization"
+                | "connection"
+                | "keep-alive"
+                | "proxy-connection"
+                | "te"
+                | "trailer"
+                | "transfer-encoding"
+                | "upgrade"
+                | "expect"
+        ) || connection_listed.contains(name.as_str());
+        if !skip {
+            forwarded.append(name.clone(), value.clone());
+        }
+    }
+    forwarded
+}
+
+/// Follows a redirect only within the origin the request was sent to, so an
+/// upstream cannot bounce a request (its body or credentials) elsewhere. A
+/// redirect that is not followed is returned to Codex as-is; Codex only
+/// holds placeholder credentials.
+fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let same = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| same_origin(first, attempt.url()));
+        if same && attempt.previous().len() < 5 {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
+/// Waits for the response headers, failing only after `idle` without upload
+/// progress (or, once the upload is done, without the headers).
+async fn send_with_idle_limit(
+    request: reqwest::RequestBuilder,
+    progress: &openrouter_relay::UploadProgress,
+    idle: Duration,
+) -> Result<reqwest::Response, Option<reqwest::Error>> {
+    let send = request.send();
+    tokio::pin!(send);
+    loop {
+        let deadline = progress.last() + idle;
+        tokio::select! {
+            result = &mut send => return result.map_err(Some),
+            _ = tokio::time::sleep_until(deadline) => {
+                if progress.last() + idle <= Instant::now() {
+                    return Err(None);
+                }
+            }
+        }
+    }
+}
 
 async fn proxy_provider_request(
     AxumState(state): AxumState<Arc<ProviderRelayState>>,
@@ -3418,15 +3605,6 @@ async fn proxy_provider_request(
     if !relay_path.is_empty() && !relay_path.starts_with('/') {
         return proxy_response(StatusCode::NOT_FOUND, "Not found");
     }
-    let body = match axum::body::to_bytes(body, RELAY_MAX_REQUEST_BYTES).await {
-        Ok(body) => body,
-        Err(_) => {
-            return proxy_response(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "This request is larger than Mythra Code's provider relay accepts.",
-            )
-        }
-    };
 
     if let Some(rest) = relay_path.strip_prefix("/lmstudio/") {
         let (id, upstream_path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
@@ -3439,6 +3617,15 @@ async fn proxy_provider_request(
         let Some(mut upstream_url) = upstream else {
             return proxy_response(StatusCode::NOT_FOUND, "Not found");
         };
+        // Checked again per request: Settings may have moved to another
+        // server since this thread registered.
+        let configured = configured_lmstudio_base_url(&state.app).await;
+        let token = if configured.is_some_and(|configured| same_origin(&configured, &upstream_url)) {
+            state.lmstudio_key().await
+        } else {
+            None
+        };
+        let token = token.unwrap_or_else(|| LMSTUDIO_ENV_PLACEHOLDER.into());
         let path = format!(
             "{}{}",
             upstream_url.path().trim_end_matches('/'),
@@ -3446,22 +3633,16 @@ async fn proxy_provider_request(
         );
         upstream_url.set_path(&path);
         upstream_url.set_query(uri.query());
-        let token = state
-            .lmstudio_key()
-            .await
-            .unwrap_or_else(|| LMSTUDIO_ENV_PLACEHOLDER.into());
-        let mut request = state
+        // The body is streamed through unchanged, so it is never held here
+        // and needs no size cap; `content-length` is forwarded with it.
+        let request = state
             .local_client
             .request(method, upstream_url)
+            .headers(lmstudio_forwarded_headers(&headers))
             .bearer_auth(token)
-            .body(body);
-        for name in RELAY_FORWARDED_HEADERS {
-            if let Some(value) = headers.get(&name) {
-                request = request.header(name, value);
-            }
-        }
+            .body(reqwest::Body::wrap_stream(body.into_data_stream()));
         return match request.send().await {
-            Ok(upstream) => relay_response(upstream, None),
+            Ok(upstream) => relay_response(upstream, None, None),
             Err(error) => proxy_response(
                 StatusCode::BAD_GATEWAY,
                 format!("Could not reach LM Studio: {}", error.without_url()),
@@ -3469,10 +3650,49 @@ async fn proxy_provider_request(
         };
     }
 
-    let Some(api_key) = state.openrouter_key().await else {
+    let api_key = match state.openrouter_key().await {
+        KeyLookup::Found(key) => key,
+        KeyLookup::Missing => {
+            return proxy_response(
+                StatusCode::UNAUTHORIZED,
+                "Mythra Code has no OpenRouter API key. Add it in Settings.",
+            )
+        }
+        KeyLookup::Unavailable => {
+            return proxy_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Mythra Code could not read your OpenRouter API key because the OS credential store did not answer in time. Try again.",
+            )
+        }
+    };
+    let (body, permit) = match openrouter_relay::read_budgeted_body(
+        &state.request_budget,
+        &headers,
+        body,
+    )
+    .await
+    {
+        Ok(read) => read,
+        Err(openrouter_relay::BodyRefusal::TooLarge) => {
+            return proxy_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "This request is larger than Mythra Code's provider relay accepts.",
+            )
+        }
+        Err(openrouter_relay::BodyRefusal::Busy) => {
+            return proxy_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Mythra Code's provider relay is already holding as much request data as it allows. Try again when other requests finish.",
+            )
+        }
+        Err(openrouter_relay::BodyRefusal::Unreadable) => {
+            return proxy_response(StatusCode::BAD_REQUEST, "Could not read the request body.")
+        }
+    };
+    let Some(body) = openrouter_relay::prepare_openrouter_body(body) else {
         return proxy_response(
-            StatusCode::UNAUTHORIZED,
-            "Mythra Code could not read your OpenRouter API key. Add it in Settings, or try again if your credential store was busy.",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Mythra Code could not prepare this request for OpenRouter.",
         );
     };
     let mut upstream_url = format!(
@@ -3483,15 +3703,22 @@ async fn proxy_provider_request(
         upstream_url.push('?');
         upstream_url.push_str(query);
     }
-    let body = match openrouter_relay::prepare_openrouter_body(&body) {
-        Some(prepared) => Bytes::from(prepared),
-        None => body,
-    };
+    let progress = Arc::new(openrouter_relay::UploadProgress::new());
     let mut request = state
         .client
         .request(method, upstream_url)
-        .bearer_auth(&api_key)
-        .body(body);
+        .bearer_auth(&api_key);
+    if !body.is_empty() {
+        // Sent in chunks so upload progress is visible; the length keeps it
+        // from becoming a chunked upload.
+        request = request
+            .header(header::CONTENT_LENGTH, body.len())
+            .body(reqwest::Body::wrap_stream(openrouter_relay::upload_stream(
+                body,
+                permit,
+                progress.clone(),
+            )));
+    }
     for name in RELAY_FORWARDED_HEADERS {
         if let Some(value) = headers.get(&name) {
             request = request.header(name, value);
@@ -3509,13 +3736,14 @@ async fn proxy_provider_request(
         };
     }
 
-    let upstream = match request.send().await {
+    let upstream = match send_with_idle_limit(request, &progress, OPENROUTER_RELAY_IDLE_TIMEOUT).await {
         Ok(response) => response,
         Err(error) => {
-            let reason = if error.is_timeout() {
-                "OpenRouter did not respond in time.".to_string()
-            } else {
-                format!("Could not reach OpenRouter: {}", error.without_url())
+            let reason = match error {
+                Some(error) if !error.is_timeout() => {
+                    format!("Could not reach OpenRouter: {}", error.without_url())
+                }
+                _ => "OpenRouter did not respond in time.".to_string(),
             };
             return proxy_response(StatusCode::BAD_GATEWAY, reason);
         }
@@ -3535,7 +3763,7 @@ async fn proxy_provider_request(
             state.app.clone(),
         )
     });
-    relay_response(upstream, observer)
+    relay_response(upstream, observer, Some(OPENROUTER_RELAY_IDLE_TIMEOUT))
 }
 
 fn emit_openrouter_receipt(app: &AppHandle, receipt: Value) {
@@ -3551,9 +3779,11 @@ fn emit_openrouter_receipt(app: &AppHandle, receipt: Value) {
 /// cancellation. With the default `half_close(false)` hyper also notices a
 /// disconnect while the request is still waiting for response headers and
 /// drops this handler's future, which cancels the pending upstream request.
+/// With `idle`, a body that sends nothing for that long ends with an error.
 fn relay_response(
     upstream: reqwest::Response,
     observer: Option<(openrouter_usage::ReceiptObserver, AppHandle)>,
+    idle: Option<Duration>,
 ) -> Response<Body> {
     let mut response = Response::builder().status(upstream.status());
     for (name, value) in upstream.headers() {
@@ -3566,11 +3796,26 @@ fn relay_response(
     }
     let stream = futures_util::stream::unfold(
         (Box::pin(upstream.bytes_stream()), observer, false),
-        |(mut stream, mut observer, done)| async move {
+        move |(mut stream, mut observer, done)| async move {
             if done {
                 return None;
             }
-            match futures_util::StreamExt::next(&mut stream).await {
+            let next = match idle {
+                Some(limit) => match timeout(limit, futures_util::StreamExt::next(&mut stream)).await {
+                    Ok(next) => next,
+                    Err(_) => {
+                        return Some((
+                            Err(std::io::Error::new(
+                                std::io::ErrorKind::TimedOut,
+                                format!("The provider sent nothing for {} seconds.", limit.as_secs()),
+                            )),
+                            (stream, observer, true),
+                        ))
+                    }
+                },
+                None => futures_util::StreamExt::next(&mut stream).await,
+            };
+            match next {
                 Some(Ok(bytes)) => {
                     if let Some((receipts, app)) = observer.as_mut() {
                         if let Some(receipt) = receipts.push(&bytes) {
@@ -3579,8 +3824,8 @@ fn relay_response(
                     }
                     Some((Ok(bytes), (stream, observer, false)))
                 }
-                // Includes the idle read timeout. No URL: it would only name
-                // the upstream, never the relay, but stays out of logs anyway.
+                // No URL: it would only name the upstream, never the relay,
+                // but stays out of logs anyway.
                 Some(Err(error)) => Some((
                     Err(std::io::Error::other(error.without_url())),
                     (stream, observer, true),
@@ -3612,22 +3857,27 @@ async fn start_provider_relay(app: AppHandle) -> Result<ProviderRelay, String> {
         .local_addr()
         .map_err(|error| format!("Could not read the provider relay address: {error}"))?;
     let path_token = random_hex_token()?;
+    // No reqwest read timeout: its timer starts at dispatch and would cut off
+    // a large upload that is still making progress. The relay applies its
+    // own idle limit instead.
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
-        .read_timeout(OPENROUTER_RELAY_IDLE_TIMEOUT)
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|error| format!("Could not create the OpenRouter relay client: {error}"))?;
     let local_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|error| format!("Could not create the LM Studio relay client: {error}"))?;
     let state = Arc::new(ProviderRelayState {
         app,
         client,
         local_client,
-        openrouter_key: Mutex::new(RelayKeyCache::default()),
-        lmstudio_key: Mutex::new(RelayKeyCache::default()),
+        openrouter_key: StdMutex::new(None),
+        lmstudio_key: StdMutex::new(LmStudioKeyCache::default()),
         lmstudio_upstreams: StdMutex::new(HashMap::new()),
+        request_budget: Arc::new(openrouter_relay::request_budget()),
         path_token: path_token.clone(),
     });
     // Warm both credentials without holding up the runtime's startup.
@@ -10211,7 +10461,15 @@ async fn codex_rpc(
         method.as_str(),
         "thread/start" | "thread/resume" | "thread/fork"
     ) {
-        inject_provider_relay_config(&mut params, server.provider_relay.as_ref());
+        let configured_lmstudio = match server.provider_relay.as_ref() {
+            Some(_) => configured_lmstudio_base_url(&app).await,
+            None => None,
+        };
+        inject_provider_relay_config(
+            &mut params,
+            server.provider_relay.as_ref(),
+            configured_lmstudio.as_ref(),
+        );
     }
     // Only a retryable read can be re-sent, so only it keeps a copy (turn and
     // config payloads can be large).
