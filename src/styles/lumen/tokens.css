@@ -497,7 +497,7 @@ html[data-platform="windows"] .app-shell[data-theme][data-color-scheme="dark"] {
    --lm-inset-well       recessed output wells (workflow step logs)
    --diff-*              added / removed line ink, wash, marks and the line-number gutter
    --syntax-*            code token colours for diffs and code blocks (AA on code + tints)
-   --chart-1 / --chart-2 the two data series in Usage charts */
+   --chart-1 … --chart-6 Usage chart series, in a fixed CVD-checked order (adjacent pairs) */
 .app-shell[data-theme][data-color-scheme] {
   --lm-clear: rgba(0, 0, 0, 0);
   --lm-knob: #e6e6e9;
@@ -530,6 +530,7 @@ html[data-platform="windows"] .app-shell[data-theme][data-color-scheme="dark"] {
   --syntax-tag: #7fd4c6; --syntax-attr: #c4a7f7; --syntax-property: #a9c4ea;
   --syntax-punct: #9a9ba3; --syntax-operator: #b4b5bc; --syntax-heading: #82c9f2;
   --chart-1: #3987e5; --chart-2: #d95926;
+  --chart-3: #199e70; --chart-4: #c98500; --chart-5: #d55181; --chart-6: #0ca30c;
 }
 .app-shell[data-theme][data-color-scheme="light"] {
   --lm-knob: #ffffff;
@@ -547,6 +548,7 @@ html[data-platform="windows"] .app-shell[data-theme][data-color-scheme="dark"] {
   --syntax-tag: #0d6b66; --syntax-attr: #7438b0; --syntax-property: #24508a;
   --syntax-punct: #555c66; --syntax-operator: #4a5059; --syntax-heading: #0a5ca0;
   --chart-1: #2a78d6; --chart-2: #eb6834;
+  --chart-3: #1baf7a; --chart-4: #eda100; --chart-5: #e87ba4; --chart-6: #008300;
 }
 .app-shell[data-theme="atari"][data-color-scheme] { --chart-1: #8e3b32; --chart-2: #977030; }
 /* Synthwave's own code colours: neon pink keywords, cyan calls, violet

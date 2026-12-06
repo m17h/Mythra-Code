@@ -1,0 +1,14 @@
+/* Limit meter with an even-pace tick (header popover and Usage page). */
+.usage-pace-track { position: relative; display: block; height: 6px; border-radius: var(--r-pill); background: var(--line-strong); }
+.usage-pace-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent); }
+.usage-pace-marker { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 2px var(--menu-surface, var(--panel-2)); }
+.usage-pace-note { display: inline-flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: var(--fs-meta); line-height: 1.45; }
+.usage-pace-note strong { color: var(--text); font-weight: 500; }
+.usage-pace-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); transform: translateY(-1px); }
+.usage-pace-note[data-pace="ahead"] .usage-pace-dot { background: var(--red); }
+.usage-pace-note[data-pace="on"] .usage-pace-dot { background: var(--accent); }
+.usage-pace-note[data-pace="under"] .usage-pace-dot { background: var(--green, var(--accent)); }
+@media (forced-colors: active) {
+  .usage-pace-fill { background: Highlight; }
+  .usage-pace-marker { background: CanvasText; box-shadow: none; }
+}

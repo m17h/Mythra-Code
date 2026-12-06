@@ -18,8 +18,7 @@
 .usage-popover-window-heading { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; font-size: var(--fs-ui); }
 .usage-popover-window-heading strong { font-weight: 500; overflow-wrap: anywhere; }
 .usage-popover-window-heading b { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
-.usage-popover-track { display: block; height: 4px; overflow: hidden; border-radius: var(--r-pill, 999px); background: var(--line-strong); }
-.usage-popover-track > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.usage-popover .usage-popover-track { height: 4px; }
 .usage-popover-window-body > small { display: flex; align-items: flex-start; gap: 5px; color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.45; overflow-wrap: anywhere; }
 .usage-popover-window-body > small > svg { flex: 0 0 auto; margin-top: 2px; }
 .usage-popover-note, .usage-popover-empty { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
