@@ -117,8 +117,10 @@ export interface UsagePageSource {
   history: () => Iterable<UsageBucket>;
   /** Mythra's background-helper buckets, which no transcript holds. */
   background: () => Iterable<BackgroundUsageRow>;
-  /** OpenRouter's reported charges, dated (relay and helper receipts). */
+  /** OpenRouter's reported charges for chat, dated (relay receipts). */
   receipts: () => Iterable<OpenRouterReceiptRow>;
+  /** Start of the time relay charges are kept for; null when not tracked. */
+  receiptsKeptFrom: () => number | null;
   /** All-time OpenRouter charges, including ones recorded before dating. */
   reported: () => { cost: number; requests: number };
   /** Preview plan limits; the live page takes them from the app. */
@@ -193,9 +195,9 @@ function previewBackground(now: number): BackgroundUsageRow[] {
     const at = Math.floor((now - daysAgo * dayMs - noise(daysAgo) * 8 * 3_600_000) / 900_000) * 900_000;
     const requests = 2 + Math.floor(noise(daysAgo * 1.7) * 6);
     rows.push({ at, provider: "claude", model: "claude-haiku-4-5", tier: "", uncachedInput: 1_400 * requests, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0,
-      output: 40 * requests, reasoningOutput: 0, requests });
+      output: 40 * requests, reasoningOutput: 0, requests, cost: null });
     if (daysAgo % 9 === 0) rows.push({ at, provider: "openai", model: "gpt-5.6-luna", tier: "", uncachedInput: 38_000, cacheRead: 120_000, cacheWrite5m: 0, cacheWrite1h: 0,
-      output: 2_400, reasoningOutput: 1_100, requests: 1 });
+      output: 2_400, reasoningOutput: 1_100, requests: 1, cost: null });
   }
   return rows;
 }
@@ -236,10 +238,10 @@ function previewReceipts(rows: UsageIndexRow[]): OpenRouterReceiptRow[] {
   const kimi = rows.filter((row) => row.model === "moonshotai/kimi-k3");
   kimi.slice(-40).forEach((row, index) => {
     const requests = index % 5 === 0 ? Math.max(1, row.requests - 1) : row.requests;
-    receipts.push({ at: row.hour + (index % 7 === 0 ? 900_000 : 0), source: "chat", model: "", tier: "", cost: requests * 0.021, requests });
+    receipts.push({ at: row.hour + (index % 7 === 0 ? 900_000 : 0), cost: requests * 0.021, requests });
   });
   const last = kimi.at(-1);
-  if (last) receipts.push({ at: last.hour - 3 * 3_600_000, source: "chat", model: "", tier: "", cost: 0.034, requests: 1 });
+  if (last) receipts.push({ at: last.hour - 3 * 3_600_000, cost: 0.034, requests: 1 });
   return receipts;
 }
 
@@ -282,6 +284,7 @@ export function previewUsagePageSource(now = Date.now()): UsagePageSource {
     history: () => history,
     background: () => background,
     receipts: () => receipts,
+    receiptsKeptFrom: () => null,
     // Dated charges plus some captured before dating began.
     reported: () => receipts.reduce((sum, row) => ({ cost: sum.cost + row.cost, requests: sum.requests + row.requests }), { cost: 1.18, requests: 52 }),
     limits: previewLimits(now),

@@ -74,6 +74,7 @@
 .usage-page-balance { display: grid; gap: 4px; }
 .usage-page-balance strong { font-size: var(--fs-ui); font-weight: 600; font-variant-numeric: tabular-nums; }
 .usage-page-balance small { color: var(--muted); font-size: var(--fs-meta); line-height: 1.4; }
+.usage-page-balance > button { justify-self: start; }
 
 /* Range, filters. */
 .usage-page-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }

@@ -1868,7 +1868,7 @@ export function recordOpenRouterCharge(id: unknown, cost: unknown): void {
     };
   });
   // The aggregate above is undated; the Usage page needs each charge's time.
-  if (accepted) recordOpenRouterReceipt({ source: "chat", cost });
+  if (accepted) recordOpenRouterReceipt({ cost });
 }
 
 export function openRouterReportedCost(): { cost: number; requests: number } {

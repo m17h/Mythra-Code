@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { ArrowLeft, ChevronRight, Clock3, RefreshCw, RotateCcw } from "lucide-react";
 import { getUsageRevision, OPENROUTER_ENDPOINT_RATE_NOTE, openRouterReportedCost, pricingRevision, subscribeUsage, type ModelPricing } from "../lib/usageLedger";
 import {
-  backgroundUsageRevision, backgroundUsageRows, openRouterReceiptRows, openRouterReceiptsRevision, subscribeBackgroundUsageRows, subscribeOpenRouterReceipts,
+  backgroundUsageRevision, backgroundUsageRows, openRouterReceiptRows, openRouterReceiptsKeptFrom, openRouterReceiptsRevision, subscribeBackgroundUsageRows, subscribeOpenRouterReceipts,
 } from "../lib/usageBackground";
 import { localDayKey, retainedUsageHistory, shiftDayKey, isDayKey } from "../lib/usageHistory";
 import { onUsageIndexProgress, queryUsageIndex, rebuildUsageIndex, scanUsageIndex, usageIndexStatus, EMPTY_USAGE_INDEX_STATUS, type UsageIndexRow, type UsageIndexStatus } from "../lib/usageIndex";
@@ -10,7 +10,7 @@ import {
   clearUsagePriceOverride, setUsagePriceOverride, subscribeUsagePriceOverrides, usagePriceOverrides, usagePriceOverridesRevision, type UsagePriceOverride,
 } from "../lib/usagePriceOverrides";
 import {
-  aggregateUsage, autoGrain, backgroundSourceRows, cacheHitRate, finishUsageReport, historySourceRows, indexSourceRows, inputTokens, MAX_CHART_PERIODS,
+  aggregateUsage, autoGrain, backgroundSourceRows, cacheHitRate, CHARGE_PAIRING_MARGIN_MS, finishUsageReport, historySourceRows, indexSourceRows, inputTokens, MAX_CHART_PERIODS,
   modelDisplayName, periodCount, periodGrid, priceRows, pricedSpan, providerLabel, providerSlot, resolveRate, tierLabel, withOpenRouterCharges,
   type ReportGroup, type ReportModel, type ResolvedRate, type UsageAmounts, type UsageReport, type UsageReportGrain,
 } from "../lib/usageReport";
@@ -120,7 +120,7 @@ function rangeTitle(fromMs: number, toMs: number): string {
 const LIVE_SOURCE: UsagePageSource = {
   scan: scanUsageIndex, status: usageIndexStatus, query: queryUsageIndex, rebuild: rebuildUsageIndex,
   onProgress: onUsageIndexProgress, history: () => retainedUsageHistory().buckets, background: backgroundUsageRows,
-  receipts: openRouterReceiptRows, reported: openRouterReportedCost,
+  receipts: openRouterReceiptRows, receiptsKeptFrom: openRouterReceiptsKeptFrom, reported: openRouterReportedCost,
 };
 
 /** Development only: `VITE_PREVIEW_USAGE_DASHBOARD=1` shows synthetic usage. */
@@ -318,7 +318,9 @@ function ScanStatus({ status, error, now, onRescan, onRebuild, preview }: {
   </div>;
 }
 
-function LimitsSection({ limits, now, reported }: { limits: UsagePageLimit[]; now: number; reported: { cost: number; requests: number } }) {
+function LimitsSection({ limits, now, reported, onRetryCredits }: {
+  limits: UsagePageLimit[]; now: number; reported: { cost: number; requests: number }; onRetryCredits?: () => void;
+}) {
   if (!limits.length) return null;
   return <section className="usage-page-limits" aria-label="Plan limits and balances">
     {limits.map(({ provider, view }) => <div key={provider} className="usage-page-card usage-page-limit-card">
@@ -328,6 +330,9 @@ function LimitsSection({ limits, now, reported }: { limits: UsagePageLimit[]; no
       </header>
       {provider === "openrouter" ? <div className="usage-page-balance">
         <strong>{view.summary}</strong>
+        {view.retryable && onRetryCredits && <button type="button" className="secondary-button usage-page-small-button" onClick={onRetryCredits}>
+          <RefreshCw size={13} aria-hidden="true" />Try again
+        </button>}
         <small>{reported.requests
           ? `OpenRouter has reported ${usd(reported.cost)} in charges for ${whole(reported.requests)} ${reported.requests === 1 ? "request" : "requests"} Mythra sent, all time.`
           : "No OpenRouter charges reported to Mythra yet."}</small>
@@ -371,7 +376,8 @@ function costCell(amounts: UsageAmounts, strong = false): ReactNode {
   if (!amounts.pricedTokens && !amounts.billedRequests) return <span className="usage-page-muted">Unpriced</span>;
   const value = strong ? <strong>{usd(amounts.cost)}</strong> : usd(amounts.cost);
   if (!amounts.billedRequests) return value;
-  return <>{value}<small>{amounts.billedCost >= amounts.cost - 1e-9 ? "billed by OpenRouter" : `incl. ${usd(amounts.billedCost)} billed`}</small></>;
+  return <>{value}<small>{amounts.approximateCost > 0 ? `approximate · incl. ${usd(amounts.billedCost)} billed`
+    : amounts.billedCost >= amounts.cost - 1e-9 ? "billed by OpenRouter" : `incl. ${usd(amounts.billedCost)} billed`}</small></>;
 }
 
 function ModelsTable({ models, totalCost }: { models: ReportModel[]; totalCost: number }) {
@@ -542,11 +548,13 @@ export interface UsagePageProps {
   leading?: ReactNode;
   limits: UsagePageLimit[];
   onRefreshLimits?: () => void;
+  /** Reads the OpenRouter balance again now, after a failed read. */
+  onRetryOpenRouterCredits?: () => void;
   onRefreshPricing?: () => Promise<void>;
   openRouterPricingError?: string;
 }
 
-export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimits, onRefreshPricing, openRouterPricingError }: UsagePageProps) {
+export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimits, onRetryOpenRouterCredits, onRefreshPricing, openRouterPricingError }: UsagePageProps) {
   const [source] = useState<UsagePageSource>(() => (PREVIEW_ENABLED ? previewUsagePageSource() : LIVE_SOURCE));
   const preview = Boolean(source.preview);
   const now = useMinuteClock();
@@ -559,7 +567,10 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
   const [editingPrice, setEditingPrice] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const range = useMemo(() => rangeFor(preset, today, custom), [preset, today, custom]);
-  const { status, rows, error, queryFailed, rebuild, rescan, retry } = useUsageIndex(source, range.fromMs, range.toMs);
+  // Read a little past the range so OpenRouter charges near its edges pair
+  // with the same requests whatever the range; rows outside it are dropped.
+  const { status, rows, error, queryFailed, rebuild, rescan, retry } = useUsageIndex(source,
+    range.fromMs === null ? null : range.fromMs - CHARGE_PAIRING_MARGIN_MS, range.toMs === null ? null : range.toMs + CHARGE_PAIRING_MARGIN_MS);
 
   // Escape is routed by the app's shortcut layer (useAppShortcuts), which
   // gives this page priority once its own menus and fields have had the key.
@@ -575,17 +586,23 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
   const backgroundRevision = useSyncExternalStore(subscribeBackgroundUsageRows, backgroundUsageRevision, backgroundUsageRevision);
   const overridesRevision = useSyncExternalStore(subscribeUsagePriceOverrides, usagePriceOverridesRevision, usagePriceOverridesRevision);
   const receiptsRevision = useSyncExternalStore(subscribeOpenRouterReceipts, openRouterReceiptsRevision, openRouterReceiptsRevision);
-  // OpenRouter's charges replace estimates for the requests they pair with:
-  // relay charges with Mythra's index rows, helper charges with helper rows.
-  const pricedIndex = useMemo(() => priceRows(withOpenRouterCharges(indexSourceRows(rows ?? []), source.receipts(), "chat", range.fromMs, range.toMs), usagePriceOverrides()),
+  // OpenRouter's relay charges replace estimates for the Mythra index rows
+  // they pair with; helper charges are already on their own helper rows.
+  const pricedIndex = useMemo(() => {
+    const overrides = usagePriceOverrides();
+    return priceRows(withOpenRouterCharges(indexSourceRows(rows ?? []), source.receipts(), {
+      fromMs: range.fromMs, toMs: range.toMs, keptFrom: source.receiptsKeptFrom(),
+      pricingOf: (row) => resolveRate(row.provider, row.model, row.tier, overrides).pricing,
+    }), overrides);
+  },
   // eslint-disable-next-line react-hooks/exhaustive-deps
     [source, rows, range.fromMs, range.toMs, ratesRevision, overridesRevision, receiptsRevision]);
   const pricedExtra = useMemo(() => priceRows([
     ...historySourceRows(source.history(), range.fromMs, range.toMs),
-    ...withOpenRouterCharges(backgroundSourceRows(source.background(), range.fromMs, range.toMs), source.receipts(), "helper", range.fromMs, range.toMs),
+    ...backgroundSourceRows(source.background(), range.fromMs, range.toMs),
   ], usagePriceOverrides()),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [source, range.fromMs, range.toMs, usageRevision, backgroundRevision, ratesRevision, overridesRevision, receiptsRevision]);
+  [source, range.fromMs, range.toMs, usageRevision, backgroundRevision, ratesRevision, overridesRevision]);
   // All-time OpenRouter charges, dated or not, for the balance card.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const reported = useMemo(() => source.reported(), [source, usageRevision, receiptsRevision]);
@@ -629,6 +646,9 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
   const scopeLabel = preset === "all" ? (span.earliest ? `All time · since ${new Date(span.earliest).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : "All time")
     : rangeTitle(chartFrom, Math.min(chartTo, preset === "custom" && range.toMs ? range.toMs : chartTo));
   const pricedShare = totals.total ? totals.pricedTokens / totals.total : 0;
+  // Mythra OpenRouter requests older than the relay charges Mythra keeps.
+  const chargesNotKept = Math.round(totals.chargesNotKeptRequests);
+  const chargesKeptFrom = new Date(source.receiptsKeptFrom() ?? 0).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   const hitRate = cacheHitRate(totals);
   const loading = rows === null && !queryFailed;
   const empty = !loading && totals.total === 0 && totals.requests === 0;
@@ -669,7 +689,7 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
           {preview && <p className="usage-page-preview" role="note">Development preview — synthetic usage, not your data.</p>}
         </div>
 
-        <LimitsSection limits={limits} now={now} reported={reported} />
+        <LimitsSection limits={limits} now={now} reported={reported} onRetryCredits={onRetryOpenRouterCredits} />
 
         <div className="usage-page-toolbar">
           <Segmented label="Date range" options={PRESETS} value={preset} onChange={setPreset} />
@@ -710,6 +730,10 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
               {report.matchedTokens > 0 && `${compact(report.matchedTokens)} tokens are priced with a closely matching model’s rate, such as a vendor’s direct rate for a model used through OpenRouter. `}
               Past usage uses today’s rates.
             </p>}
+            {(totals.approximateCost > 0 || chargesNotKept > 0) && <p className="usage-page-caption">
+              {totals.approximateCost > 0 && `${usd(totals.approximateCost)} of the cost is approximate: OpenRouter charged only some of the requests Mythra sent in the same 15 minutes, and its charges can’t be matched to single requests, so they’re combined with the estimate for the rest. `}
+              {chargesNotKept > 0 && `${whole(chargesNotKept)} OpenRouter ${chargesNotKept === 1 ? "request" : "requests"} from before ${chargesKeptFrom} ${chargesNotKept === 1 ? "shows an estimate" : "show estimates"}: Mythra keeps OpenRouter’s charges from that date on.`}
+            </p>}
 
             <div className="usage-page-grid two">
               <Card title={`Cost by provider`} note={`Estimated · per ${grainName}`} className="usage-page-chart-card"
@@ -720,7 +744,7 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
                   <table className="usage-page-table">
                     <caption className="sr-only">Estimated cost and tokens per {grainName}</caption>
                     <thead><tr><th scope="col">{GRAINS.find((item) => item.id === grain)!.label}</th>{providerSeries.map((series) => <th key={series.id} scope="col">{series.label}</th>)}<th scope="col">Total</th></tr></thead>
-                    <tbody>{report.periods.filter((period) => period.amounts.total > 0).reverse().map((period) => <tr key={period.start}>
+                    <tbody>{report.periods.filter((period) => period.amounts.total > 0 || period.amounts.requests > 0).reverse().map((period) => <tr key={period.start}>
                       <th scope="row">{periodLabels(period.start, grain).long}</th>
                       {providerSeries.map((series) => <td key={series.id}>{usd(period.byProvider.get(series.id)?.cost ?? 0)}</td>)}
                       <td><strong>{usd(period.amounts.cost)}</strong><small>{compact(period.amounts.total)} tokens</small></td>

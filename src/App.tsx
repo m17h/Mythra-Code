@@ -3932,13 +3932,24 @@ export default function App() {
     hasLastReading: Boolean(openAiUsageSnapshot?.updatedAt && Date.now() - openAiUsageSnapshot.updatedAt <= USAGE_SNAPSHOT_MAX_AGE_MS),
     providerVersion: runtimeStatus?.version,
   });
+  // The OpenRouter card's balance, when OpenRouter isn't the chat provider
+  // (the scheduler above reads it when it is).
+  const requestUsagePageOpenRouter = useUsageRefresh({
+    key: "openrouter",
+    enabled: usagePageOpen && openRouterReady && activeUsageProvider !== "openrouter",
+    refresh: refreshOpenRouterCredits,
+  });
   const refreshUsagePageLimits = useCallback(() => {
     requestUsageRefresh();
     requestUsagePageClaude();
     requestUsagePageOpenAi();
-    // The OpenRouter card's balance is read when the page opens.
-    if (openRouterReady && activeUsageProvider !== "openrouter") void refreshOpenRouterCredits();
-  }, [requestUsageRefresh, requestUsagePageClaude, requestUsagePageOpenAi, openRouterReady, activeUsageProvider, refreshOpenRouterCredits]);
+    requestUsagePageOpenRouter();
+  }, [requestUsageRefresh, requestUsagePageClaude, requestUsagePageOpenAi, requestUsagePageOpenRouter]);
+  // The card's "Try again": `force` skips the burst floor and the failure
+  // backoff, but a read already in flight still absorbs it.
+  const retryOpenRouterCredits = useCallback(() => {
+    (activeUsageProvider === "openrouter" ? requestUsageRefresh : requestUsagePageOpenRouter)({ force: true });
+  }, [activeUsageProvider, requestUsageRefresh, requestUsagePageOpenRouter]);
 
   const prepareLocalSkills = useCallback(
     async (folder: string, files: LocalSkillFile[], aliases: Record<string, string>, disabled: string[], removed: string[], scanSequence: number) => {
@@ -11373,7 +11384,7 @@ export default function App() {
             onShowSidebar={showSidebar} onManageDevices={() => openSettings("devices")} />
         </ErrorBoundary>}
         {usagePageOpen && <ErrorBoundary label="usage" retryable={false} overlay onDismiss={closeUsagePage}><Suspense fallback={null}>
-          <UsagePage onClose={closeUsagePage} limits={usagePageLimits} onRefreshLimits={refreshUsagePageLimits}
+          <UsagePage onClose={closeUsagePage} limits={usagePageLimits} onRefreshLimits={refreshUsagePageLimits} onRetryOpenRouterCredits={retryOpenRouterCredits}
             onRefreshPricing={refreshUsagePricing} openRouterPricingError={openRouterModelsError}
             leading={!sidebarShown ? <ShowSidebarButton tucked={sidebarTucked} onShow={showSidebar} /> : undefined} />
         </Suspense></ErrorBoundary>}

@@ -10,6 +10,8 @@ export interface AccountUsageView {
   windows?: AccountUsageWindowView[];
   /** Wall-clock time of the last provider-confirmed reading. */
   updatedAt?: number;
+  /** The last read failed and another may succeed (OpenRouter credits). */
+  retryable?: boolean;
 }
 
 /** One card in the Usage page's limits row: a subscription's live windows,
@@ -565,13 +567,13 @@ export function providerAccountUsage(
       };
     }
     if (options.openRouterCreditsRead) {
+      const noBalance = options.openRouterCreditsError?.toLowerCase().includes("does not expose");
       return {
         label: "OpenRouter credits",
         summary: options.openRouterReady
-          ? options.openRouterCreditsError?.toLowerCase().includes("does not expose")
-            ? "This API key exposes no balance or spending limit"
-            : "Credits are temporarily unavailable · try refreshing usage"
+          ? noBalance ? "This API key exposes no balance or spending limit" : "Credits are temporarily unavailable"
           : "Add an OpenRouter API key to track credits",
+        ...(options.openRouterReady && !noBalance ? { retryable: true } : {}),
       };
     }
     return {
