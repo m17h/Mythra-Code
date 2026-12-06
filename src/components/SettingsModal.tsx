@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { formatShortcut } from "../lib/shortcuts";
 import { orderSettingsResults, searchWords } from "../lib/searchMatch";
-import { exportDiagnostics, recentAuditRows, rpc, saveLmStudioKey, saveOpenRouterKey, type AuditRow, type CodexRuntimeStatus } from "../lib/codex";
+import { checkOpenRouterKey, exportDiagnostics, recentAuditRows, rpc, saveLmStudioKey, saveOpenRouterKey, type AuditRow, type CodexRuntimeStatus, type OpenRouterKeyCheck } from "../lib/codex";
 import { cancelClaudeLogin, isClaudeDefaultModel, isClaudeModelSuperseded, visibleClaudeModels, type ClaudeRuntimeStatus } from "../lib/claude";
 import { claudeUsesApiKey, codexAccountReady } from "../lib/providerAuth";
 import { ClaudeBillingPanel, OpenAiApiKeyPanel, useProviderAuthOperation } from "./ProviderApiKeyPanel";
@@ -837,6 +837,31 @@ export function SettingsModal({
   const maxReasoningWarningId = useId();
   const automaticGitInitializationId = useId();
   const [apiKey, setApiKey] = useState("");
+  /** What OpenRouter said about the saved key; null until asked. */
+  const [openRouterKeyCheck, setOpenRouterKeyCheck] = useState<OpenRouterKeyCheck | "checking" | null>(null);
+  const openRouterCheckSerial = useRef(0);
+  const verifyOpenRouterKey = useCallback(() => {
+    const serial = ++openRouterCheckSerial.current;
+    setOpenRouterKeyCheck("checking");
+    void checkOpenRouterKey().then((result) => {
+      if (openRouterCheckSerial.current === serial) setOpenRouterKeyCheck(result);
+    });
+  }, []);
+  // Ask once each time Settings opens with a key saved, so a revoked key
+  // doesn't keep looking connected.
+  useEffect(() => {
+    if (!open || !openRouterReady) {
+      openRouterCheckSerial.current += 1;
+      setOpenRouterKeyCheck(null);
+      return;
+    }
+    verifyOpenRouterKey();
+  }, [open, openRouterReady, verifyOpenRouterKey]);
+  const openRouterKeyNote = openRouterKeyCheck === "checking" ? "Saved on this device · checking with OpenRouter…"
+    : openRouterKeyCheck === "valid" ? "Saved securely on this device · OpenRouter accepted it"
+      : openRouterKeyCheck === "invalid" ? "OpenRouter rejected this key. It may be mistyped, revoked or disabled; paste a new one below."
+        : openRouterKeyCheck === "unverified" || openRouterKeyCheck === "missing" ? "Saved on this device · couldn’t reach OpenRouter to verify it"
+          : "Saved securely on this device";
   const [lmStudioToken, setLmStudioToken] = useState("");
   const [lmStudioConnectionMessage, setLmStudioConnectionMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1287,6 +1312,10 @@ export function SettingsModal({
       await saveOpenRouterKey(apiKey);
       setApiKey("");
       onOpenRouterChange(true);
+      // Saved either way; a typo or revoked key shows as rejected, and being
+      // offline only as unverified. A first key is checked by the effect
+      // that watches `openRouterReady`.
+      if (openRouterReady) verifyOpenRouterKey();
     } catch (reason) {
       onError(friendlyError(reason));
     } finally {
@@ -1740,8 +1769,15 @@ export function SettingsModal({
       name: "OpenRouter",
       detail: "Pay-as-you-go API key",
       logo: <span className="provider-logo openrouter"><OpenRouterLogo size={18} /></span>,
-      status: <span className={`provider-status ${openRouterReady ? "on" : ""}`}>{openRouterReady ? "Connected" : "No key"}</span>,
-      action: openRouterReady ? null : <button type="button" className="secondary-button" onClick={() => expandAccount("openrouter")}>Add key</button>,
+      status: <span className={`provider-status ${!openRouterReady ? "" : openRouterKeyCheck === "invalid" ? "warn" : openRouterKeyCheck === "valid" || openRouterKeyCheck === null ? "on" : ""}`} title={openRouterReady ? openRouterKeyNote : undefined} aria-live="polite">
+        {openRouterReady && openRouterKeyCheck === "checking" && <LoaderCircle className="spin" size={12} aria-hidden="true" />}
+        {!openRouterReady ? "No key" : openRouterKeyCheck === "checking" ? "Checking…" : openRouterKeyCheck === "invalid" ? "Key rejected" : openRouterKeyCheck === "unverified" || openRouterKeyCheck === "missing" ? "Couldn’t verify" : "Connected"}
+      </span>,
+      action: !openRouterReady
+        ? <button type="button" className="secondary-button" onClick={() => expandAccount("openrouter")}>Add key</button>
+        : openRouterKeyCheck === "invalid"
+          ? <button type="button" className="secondary-button" onClick={() => expandAccount("openrouter")}>Replace key</button>
+          : null,
     },
     {
       id: "lmstudio",
@@ -1777,7 +1813,10 @@ export function SettingsModal({
             ) : provider === "openrouter" ? (
               <div className="credential-panel stacked" data-settings-row="openrouter-key">
                 <div className="credential-status">
-                  <div><strong>OpenRouter API key</strong><small>{openRouterReady ? "Saved securely on this device" : "No key saved"}</small></div>
+                  <div><strong>OpenRouter API key</strong><small>{openRouterReady ? openRouterKeyNote : "No key saved"}</small></div>
+                  {openRouterReady && openRouterKeyCheck !== "checking" && (
+                    <button type="button" className="icon-button" onClick={verifyOpenRouterKey} title="Check the OpenRouter key again" aria-label="Check the OpenRouter key again"><RotateCcw size={14} /></button>
+                  )}
                 </div>
                 <div className="key-input-row">
                   <input type="password" aria-label="OpenRouter API key" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-or-v1-…" />
@@ -2681,7 +2720,7 @@ export function SettingsModal({
                 <div className="set-row">
                   <div className="set-copy">
                     <strong>OpenRouter models for sub-agents</strong>
-                    <small>Sub-agents use OpenRouter only with these models, billed per token to your OpenRouter key. <SettingInfo label="About OpenRouter for sub-agents">While this list is empty, OpenRouter isn&rsquo;t offered to sub-agents. A parent uses one of these models only when you ask for OpenRouter or name the model.</SettingInfo></small>
+                    <small>Sub-agents use OpenRouter only with these models, billed per token to your OpenRouter key. <SettingInfo label="About OpenRouter for sub-agents">While this list is empty, OpenRouter isn&rsquo;t offered to sub-agents. A parent uses one of these models only when you ask for OpenRouter or name the model. The first time a paid model would run in a thread, Mythra Code asks you to allow it; free models never ask.</SettingInfo></small>
                   </div>
                 </div>
                 <div className="set-body model-guidance-body">

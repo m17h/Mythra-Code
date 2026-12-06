@@ -27,6 +27,8 @@ import {
   childAgentTargetIssue,
   openRouterModelAllowedIssue,
   apiKeyBilledProvider,
+  childAgentTurnBillsApiKey,
+  openRouterModelIsFree,
   crewConcurrency,
   providerDisplayName,
   childLifecycle,
@@ -944,12 +946,21 @@ function apiBillingKey(rootThreadId: string, provider: Provider): string {
   return `${rootThreadId}\u0000${provider}`;
 }
 
-function apiBillingAuthProvider(provider: Provider): "openai" | "anthropic" | null {
-  return provider === "openai" ? "openai" : provider === "claude" ? "anthropic" : null;
+function apiBillingAuthProvider(provider: Provider): "openai" | "anthropic" | "openrouter" | null {
+  return provider === "openai" ? "openai" : provider === "claude" ? "anthropic" : provider === "openrouter" ? "openrouter" : null;
 }
 
 function apiBillingKeyName(provider: Provider): string {
-  return provider === "claude" ? "Anthropic API key" : "OpenAI API key";
+  return provider === "claude" ? "Anthropic API key" : provider === "openrouter" ? "OpenRouter API key" : "OpenAI API key";
+}
+
+/**
+ * The model a billed turn runs and the OpenRouter catalog to price it with.
+ * OpenRouter bills per model: free models never need the user's approval.
+ */
+interface BillingSubject {
+  model: string;
+  openRouterModels?: readonly OpenRouterModel[];
 }
 
 /**
@@ -1006,18 +1017,34 @@ function apiBillingAllowed(allowed: ReadonlyMap<string, number>, rootThreadId: s
  * key change in progress (here or natively) refuses; an unreadable saved
  * choice falls back to the renderer's status (native launches refuse an
  * unreadable choice themselves).
+ *
+ * OpenRouter always bills the user's OpenRouter key, so it counts for every
+ * model that is not free; its generation advances on each key change.
  */
-async function providerBillsApiKey(provider: Provider, readiness: () => ChildAgentReadiness): Promise<{ billsApiKey: boolean; generation: number }> {
+async function providerBillsApiKey(provider: Provider, readiness: () => ChildAgentReadiness, subject: BillingSubject): Promise<{ billsApiKey: boolean; generation: number }> {
   const auth = apiBillingAuthProvider(provider);
   if (!auth) return { billsApiKey: false, generation: 0 };
+  // A free OpenRouter model costs nothing whatever key is saved.
+  if (provider === "openrouter" && openRouterModelIsFree(subject.model, subject.openRouterModels)) {
+    return { billsApiKey: false, generation: lastNativeBillingGenerations.get(provider) ?? 0 };
+  }
   const name = providerDisplayName(provider);
-  const changing = () => new Error(`${name} billing or credentials are changing in Settings, so nothing was started. Try again once that change finishes.`);
+  const changing = () => new Error(provider === "openrouter"
+    ? "The OpenRouter API key is changing in Settings, so nothing was started. Try again once that change finishes."
+    : `${name} billing or credentials are changing in Settings, so nothing was started. Try again once that change finishes.`);
   if (providerAuthChanging(auth)) throw changing();
   let choices;
   try {
     choices = await getProviderBillingChoices();
   } catch {
     throw new Error(`Mythra Code couldn't read how ${name} is billed, so nothing was started. Try again in a moment.`);
+  }
+  if (provider === "openrouter") {
+    const generation = choices.openrouterGeneration;
+    if (typeof generation !== "number") throw new Error(`Mythra Code couldn't read how ${name} is billed, so nothing was started. Try again in a moment.`);
+    lastNativeBillingGenerations.set(provider, generation);
+    if (providerAuthChanging(auth) || choices.openrouterChanging) throw changing();
+    return { billsApiKey: true, generation };
   }
   const openai = provider === "openai";
   const generation = openai ? choices.openaiGeneration : choices.claudeGeneration;
@@ -1045,6 +1072,9 @@ function beginApiBillingLease(provider: Provider): () => void {
 /** For sub-agent turns that cannot wait for the user's answer. */
 function apiBillingNotAllowedReason(provider: Provider, action: "started" | "continued"): string {
   const name = providerDisplayName(provider);
+  if (provider === "openrouter") {
+    return `This OpenRouter model is paid and bills the user's OpenRouter API key, and the user has not allowed paid OpenRouter sub-agents in this thread (an allowance lasts until Mythra Code restarts or the OpenRouter API key changes in Settings), so this sub-agent was not ${action}. Send it the message again with send_agent_message (or spawn again) to show the user the approval card, or ask the user how to continue.`;
+  }
   return `${name} is set to bill the user's ${apiBillingKeyName(provider)}, and the user has not allowed API-billed ${name} sub-agents in this thread (an allowance lasts until Mythra Code restarts or the billing choice or API key changes in Settings), so this sub-agent was not ${action}. Send it the message again with send_agent_message (or spawn again) to show the user the approval card, or ask the user how to continue.`;
 }
 
@@ -1890,11 +1920,12 @@ export function useChildAgents(context: ChildAgentContext): {
    * gets, and nothing is started or sent. Used wherever the parent's tool call
    * can wait for the answer (spawn, send_agent_message).
    */
-  const requireApiBillingApproval = useCallback(async (rootThreadId: string, provider: Provider, request: ChildAgentRequest, action: "start" | "continue" = "start"): Promise<void> => {
+  const requireApiBillingApproval = useCallback(async (rootThreadId: string, provider: Provider, request: ChildAgentRequest, subject: BillingSubject, action: "start" | "continue" = "start"): Promise<void> => {
     const readiness = () => contextRef.current.readiness;
     const key = apiBillingKey(rootThreadId, provider);
     const name = providerDisplayName(provider);
     const keyName = apiBillingKeyName(provider);
+    const openRouter = provider === "openrouter";
     const again = action === "continue" ? "Send the message again with send_agent_message" : "Spawn again";
     // Stop (and archive or delete) advances this synchronously, before it
     // revokes the bridge registration natively.
@@ -1905,13 +1936,17 @@ export function useChildAgents(context: ChildAgentContext): {
       const current = childAgentRegistrationForSession(waiter.sessionId);
       return current !== undefined && current !== waiter.registrationId;
     };
-    const refusalError = (outcome: "declined" | "expired") => new Error(outcome === "declined"
-      ? `The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`
-      : `The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
+    const refusalError = (outcome: "declined" | "expired") => new Error(openRouter
+      ? outcome === "declined"
+        ? `The user did not allow paid OpenRouter sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry a paid OpenRouter model. Ask the user how they want to continue: another provider, a free OpenRouter model, or doing the work yourself.`
+        : `The user didn't answer the approval card for paid OpenRouter sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`
+      : outcome === "declined"
+        ? `The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`
+        : `The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
     for (;;) {
       // The native generation is read before any card is shown; the answer
       // counts only while it still holds.
-      const before = await providerBillsApiKey(provider, readiness);
+      const before = await providerBillsApiKey(provider, readiness, subject);
       if (!before.billsApiKey) return;
       if (apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, provider, before.generation)) return;
       let pending = apiBillingPendingRef.current.get(key);
@@ -1945,19 +1980,33 @@ export function useChildAgents(context: ChildAgentContext): {
         const retired = () => [...waiters].every(registrationRetired);
         const stale = () => entry.superseded
           || (stopGenerationRef.current.get(rootThreadId) ?? 0) !== stopGeneration || retired();
+        const verb = action === "continue" ? "continue" : "start";
+        const model = subject.model.trim();
         const settled = requestAppToolApproval({
           id: approvalId,
           threadId: rootThreadId,
-          title: `Allow ${name} sub-agents billed to your API key?`,
-          reason: `The agent wants to ${action === "continue" ? "continue" : "start"} a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
-          command: [
-            `Provider: ${name}`,
-            `Billing: your ${keyName}, per token`,
-            "Allowing applies to this thread only, until Mythra Code restarts or you change this provider's billing or API key in Settings.",
-          ].join("\n"),
+          ...(openRouter ? {
+            title: "Allow paid OpenRouter sub-agents?",
+            reason: `The agent wants to ${verb} an OpenRouter sub-agent on ${model ? `\`${model}\`` : "a model"}, which isn't free. OpenRouter bills your ${keyName} for every token it uses.`,
+            command: [
+              "Provider: OpenRouter",
+              ...(model ? [`Model: ${model}`] : []),
+              `Billing: your ${keyName}, per token`,
+              "Allowing covers the paid OpenRouter models you chose for sub-agents, in this thread only, until Mythra Code restarts or you change your OpenRouter API key in Settings. Free models never ask.",
+            ].join("\n"),
+            remoteSummary: "Waiting for approval on the host to use paid OpenRouter sub-agents.",
+          } : {
+            title: `Allow ${name} sub-agents billed to your API key?`,
+            reason: `The agent wants to ${verb} a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
+            command: [
+              `Provider: ${name}`,
+              `Billing: your ${keyName}, per token`,
+              "Allowing applies to this thread only, until Mythra Code restarts or you change this provider's billing or API key in Settings.",
+            ].join("\n"),
+            remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
+          }),
           acceptLabel: "Allow in this thread",
           declineLabel: "Don't allow",
-          remoteSummary: `Waiting for approval on the host to use API-billed ${name} sub-agents.`,
           stale,
         }, API_BILLING_APPROVAL_TIMEOUT_MS).then((outcome) => ({ outcome, generation }));
         // The shared card only reports the answer. It never stores a grant:
@@ -2002,7 +2051,7 @@ export function useChildAgents(context: ChildAgentContext): {
         // Re-read natively: a change that committed while the card was open
         // (even a credential store write whose Settings request already gave
         // up) makes the answer stale. A change still in progress refuses too.
-        const after = await providerBillsApiKey(provider, readiness);
+        const after = await providerBillsApiKey(provider, readiness, subject);
         // No await from here to the save: Stop or a registration rotation
         // during the reads above is seen now, so a grant is never saved for a
         // request that was retired after it was checked active.
@@ -2011,7 +2060,9 @@ export function useChildAgents(context: ChildAgentContext): {
           // the answer was, it was about the old choice: this request never
           // runs. A fresh request reads the new choice (subscription passes
           // straight through; an API key shows a new card).
-          throw new Error(`${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
+          throw new Error(openRouter
+            ? `The OpenRouter API key changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again for a paid model.`
+            : `${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
         }
         if (outcome === "approved") {
           const currentStopGeneration = stopGenerationRef.current.get(rootThreadId) ?? 0;
@@ -2069,9 +2120,11 @@ export function useChildAgents(context: ChildAgentContext): {
       ? openRouterModelAllowedIssue(target.provider, childAgentModel(target), ctx.subagentOpenRouterModels)
       : null;
     if (allowedIssue) throw new Error(`${allowedIssue} Nothing was started.`);
-    // A provider on the user's API key is blocked until the user allows it in
-    // this thread. The card is the app's own; the model cannot answer it.
-    await requireApiBillingApproval(rootThreadId, target.provider, request);
+    // A provider on the user's API key (or a paid OpenRouter model) is blocked
+    // until the user allows it in this thread. The card is the app's own; the
+    // model cannot answer it.
+    const billingSubject = (): BillingSubject => ({ model: childAgentModel(target), openRouterModels: contextRef.current.openRouterModels });
+    await requireApiBillingApproval(rootThreadId, target.provider, request, billingSubject());
     // The card can stay open for minutes; slot and limit checks read live state.
     const liveLinks = linksIncludingPending(contextRef.current.links);
     const compactionError = childAgentAutoCompactIssue(target);
@@ -2219,7 +2272,7 @@ export function useChildAgents(context: ChildAgentContext): {
           // A model removed in Settings while the start was preparing.
           || isOpenModelSlot(slotTarget) && Boolean(openRouterModelAllowedIssue(target.provider, childAgentModel(target), contextRef.current.subagentOpenRouterModels))
           // Billing switched to an API key while the start was preparing.
-          || (savedApiKeyBilling || apiKeyBilledProvider(target.provider, contextRef.current.readiness))
+          || (savedApiKeyBilling || childAgentTurnBillsApiKey(target.provider, childAgentModel(target), contextRef.current.readiness, contextRef.current.openRouterModels))
             && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, target.provider,
               dispatchBillingGeneration ?? lastNativeBillingGenerations.get(target.provider))
           || executionTargetChanged(),
@@ -2232,7 +2285,7 @@ export function useChildAgents(context: ChildAgentContext): {
         // read now is what the start bills. Slow setup above never holds it.
         claimDispatch: async (childThreadId) => {
           finishBillingLease ??= beginApiBillingLease(target.provider);
-          const billing = await providerBillsApiKey(target.provider, () => contextRef.current.readiness);
+          const billing = await providerBillsApiKey(target.provider, () => contextRef.current.readiness, billingSubject());
           savedApiKeyBilling = billing.billsApiKey;
           dispatchBillingGeneration = billing.generation;
           // Authoritative: the allowance must carry the generation native
@@ -3225,7 +3278,7 @@ export function useChildAgents(context: ChildAgentContext): {
     }
     // An automatic follow-up cannot wait for the user's answer. Only
     // send_agent_message shows the card; the saved choice is re-read below.
-    if (apiKeyBilledProvider(link.provider, ctx.readiness) && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, link.provider)) {
+    if (childAgentTurnBillsApiKey(link.provider, link.model, ctx.readiness, ctx.openRouterModels) && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, link.provider)) {
       cancelQueuedForChild(childThreadId, apiBillingNotAllowedReason(link.provider, "continued"));
       return;
     }
@@ -3343,7 +3396,7 @@ export function useChildAgents(context: ChildAgentContext): {
       if (liveIssue) throw new FollowUpRefused(`This sub-agent continues once its provider is ready again. ${liveIssue}`, "keep");
       // Billing switched to an API key (or the allowance lapsed) while the
       // follow-up was preparing.
-      if (!dispatched && (savedApiKeyBilling || apiKeyBilledProvider(link.provider, live.readiness))
+      if (!dispatched && (savedApiKeyBilling || childAgentTurnBillsApiKey(link.provider, link.model, live.readiness, live.openRouterModels))
         && !apiBillingAllowed(apiBillingAllowedRef.current, rootThreadId, link.provider,
           dispatchBillingGeneration ?? lastNativeBillingGenerations.get(link.provider))) {
         throw new FollowUpRefused(apiBillingNotAllowedReason(link.provider, "continued"), "cancel");
@@ -3491,7 +3544,8 @@ export function useChildAgents(context: ChildAgentContext): {
         beforeDispatch: async () => {
           try {
             finishBillingLease ??= beginApiBillingLease(link.provider);
-            const billing = await providerBillsApiKey(link.provider, () => contextRef.current.readiness);
+            const billing = await providerBillsApiKey(link.provider, () => contextRef.current.readiness,
+              { model: link.model, openRouterModels: contextRef.current.openRouterModels });
             savedApiKeyBilling = billing.billsApiKey;
             // `assertCanStart`, which runs right after, compares the
             // allowance with this fresh native generation.
@@ -3918,7 +3972,8 @@ export function useChildAgents(context: ChildAgentContext): {
     // API key that waits for the user's answer here, before anything is
     // queued; a running child only receives guidance inside its current turn.
     if (!isChildActive(taskStatusOf(childId)) && recovery !== "running") {
-      await requireApiBillingApproval(link.rootThreadId, link.provider, request, "continue");
+      await requireApiBillingApproval(link.rootThreadId, link.provider, request,
+        { model: link.model, openRouterModels: contextRef.current.openRouterModels }, "continue");
       // The card can stay open for minutes: revalidate this exact relay
       // request before anything is queued for the child.
       if (!await isChildAgentRequestActive(request)) throw new Error("This message belongs to a retired bridge registration. Nothing was sent.");

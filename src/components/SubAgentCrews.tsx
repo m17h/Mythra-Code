@@ -210,7 +210,7 @@ export function CrewMemberList(props: MemberListProps) {
                     <span className="crew-member-flags">
                       {signIn && <span className="crew-flag warn" title={signIn}><AlertTriangle size={10} aria-hidden="true" /> Not signed in</span>}
                       {apiBilled && <span className="crew-flag cost" title="This provider bills your API key. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
-                      {member.provider === "openrouter" && <span className="crew-flag cost" title="OpenRouter bills your OpenRouter key per token."><CreditCard size={10} aria-hidden="true" /> Per token</span>}
+                      {member.provider === "openrouter" && <span className="crew-flag cost" title="OpenRouter bills your OpenRouter key per token. The first time the agent uses a paid model in a thread, Mythra Code asks you to allow it; free models never ask."><CreditCard size={10} aria-hidden="true" /> Per token · asks first</span>}
                     </span>
                   )}
                 </span>
@@ -328,7 +328,7 @@ function AddMemberMenu({ readiness, modelCatalogs, onAdd, onUnavailable }: {
                   <span>
                     <strong>{providerDisplayName(provider)}</strong>
                     <small>{issue || (apiBilled ? "Your API key · asks before starting"
-                      : provider === "openrouter" ? "Per token · your OpenRouter key"
+                      : provider === "openrouter" ? "Per token · asks before paid models"
                         : provider === "lmstudio" ? "Local model on this computer"
                           : "Your subscription")}</small>
                   </span>

@@ -10545,6 +10545,35 @@ async fn codex_respond(
     response
 }
 
+/// Committed OpenRouter key saves and removals since launch. Paid OpenRouter
+/// sub-agent allowances are valid only under the generation they were given
+/// in (see `provider_auth::provider_billing_choices`), so a new or removed key
+/// always needs a new answer.
+static OPENROUTER_KEY_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// OpenRouter key changes in progress; nothing billed is admitted meanwhile.
+static OPENROUTER_KEY_CHANGES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The OpenRouter key generation, and whether a key change is in progress.
+pub(crate) fn openrouter_key_billing_snapshot() -> (u64, bool) {
+    let changing = OPENROUTER_KEY_CHANGES.load(Ordering::Acquire) > 0;
+    (OPENROUTER_KEY_GENERATION.load(Ordering::Acquire), changing)
+}
+
+struct OpenRouterKeyChange;
+
+impl OpenRouterKeyChange {
+    fn begin() -> Self {
+        OPENROUTER_KEY_CHANGES.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for OpenRouterKeyChange {
+    fn drop(&mut self) {
+        OPENROUTER_KEY_CHANGES.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 #[tauri::command]
 async fn save_openrouter_key(
     app: AppHandle,
@@ -10552,9 +10581,12 @@ async fn save_openrouter_key(
     api_key: String,
 ) -> Result<(), String> {
     let _restart_guard = state.lifecycle.begin_generic_restart()?;
+    // Held through the runtime restart, so no paid start is admitted while
+    // the old key may still be in use.
+    let _key_change = OpenRouterKeyChange::begin();
     let trimmed = api_key.trim().to_string();
     let saved_key = (!trimmed.is_empty()).then(|| trimmed.clone());
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+    let written = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let entry = keyring::Entry::new(KEYRING_SERVICE, OPENROUTER_ACCOUNT)
             .map_err(|error| format!("Could not open the OS credential store: {error}"))?;
         if trimmed.is_empty() {
@@ -10568,8 +10600,11 @@ async fn save_openrouter_key(
                 .map_err(|error| format!("Could not save the OpenRouter key: {error}"))
         }
     })
-    .await
-    .map_err(|error| format!("Credential task failed: {error}"))??;
+    .await;
+    // Even a failed credential store write may have changed the stored key,
+    // so any answer given under the previous key no longer counts.
+    OPENROUTER_KEY_GENERATION.fetch_add(1, Ordering::AcqRel);
+    written.map_err(|error| format!("Credential task failed: {error}"))??;
 
     let published = publish_saved_key(&OPENROUTER_KEY_READ, saved_key);
 
@@ -10625,6 +10660,57 @@ const OPENROUTER_MODELS_URL: &str = "https://openrouter.ai/api/v1/models";
 const OPENROUTER_USER_MODELS_URL: &str = "https://openrouter.ai/api/v1/models/user";
 const OPENROUTER_CREDITS_URL: &str = "https://openrouter.ai/api/v1/credits";
 const OPENROUTER_KEY_URL: &str = "https://openrouter.ai/api/v1/key";
+/// Sent as `HTTP-Referer` with Mythra Code's own OpenRouter requests, beside
+/// `X-Title`, so OpenRouter attributes them to the app.
+pub(crate) const MYTHRA_CODE_SITE_URL: &str = "https://github.com/m17h/Mythra-Code";
+pub(crate) const MYTHRA_CODE_TITLE: &str = "Mythra Code";
+
+/// What OpenRouter said about the saved key.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum OpenRouterKeyCheck {
+    /// No key is saved.
+    Missing,
+    /// OpenRouter accepted the key.
+    Valid,
+    /// OpenRouter rejected the key (unknown, revoked or disabled).
+    Invalid,
+    /// OpenRouter could not be reached, or answered with something else.
+    Unverified,
+}
+
+/// Asks OpenRouter whether the saved key works (`GET /key`). Never fails:
+/// being offline is `unverified`, not an error, so saving is never blocked.
+#[tauri::command]
+async fn openrouter_key_check() -> OpenRouterKeyCheck {
+    let Some(key) = openrouter_key().await else {
+        return OpenRouterKeyCheck::Missing;
+    };
+    let Ok(client) = openrouter_client() else {
+        return OpenRouterKeyCheck::Unverified;
+    };
+    let Ok(response) = client
+        .get(OPENROUTER_KEY_URL)
+        .header("X-Title", MYTHRA_CODE_TITLE)
+        .header("HTTP-Referer", MYTHRA_CODE_SITE_URL)
+        .bearer_auth(key)
+        .send()
+        .await
+    else {
+        return OpenRouterKeyCheck::Unverified;
+    };
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        return OpenRouterKeyCheck::Invalid;
+    }
+    if !status.is_success() {
+        return OpenRouterKeyCheck::Unverified;
+    }
+    match response.json::<Value>().await {
+        Ok(value) if value.get("data").is_some_and(Value::is_object) => OpenRouterKeyCheck::Valid,
+        _ => OpenRouterKeyCheck::Unverified,
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -11358,6 +11444,7 @@ pub fn run() {
                     markdown_image::read_markdown_image,
                     persist_image_attachment,
                     has_openrouter_key,
+                    openrouter_key_check,
                     openrouter_credits,
                     has_lmstudio_key,
                     list_openrouter_models,

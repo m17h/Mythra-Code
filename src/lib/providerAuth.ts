@@ -142,6 +142,13 @@ export interface ProviderBillingChoices {
   /** A billing or key change holds that provider's native admission now. */
   openaiChanging: boolean;
   claudeChanging: boolean;
+  /**
+   * Advances at each OpenRouter key save, replacement or removal (even one
+   * whose credential store write failed); starts over at each launch.
+   */
+  openrouterGeneration: number;
+  /** An OpenRouter key change is in progress natively. */
+  openrouterChanging: boolean;
 }
 
 /**
