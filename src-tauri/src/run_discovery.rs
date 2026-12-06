@@ -29,7 +29,7 @@ use super::{
     kill_managed_process_tree, lmstudio_key,
     managed_identity_for, normalize_lmstudio_base_url, openrouter_key, resolve_claude_binary,
     resolve_codex_runtime, runtime_path, ManagedProcessIdentity,
-    RuntimeState, MYTHRA_CODE_NATIVE_DELEGATION_POLICY, MYTHRA_CODE_SITE_URL, MYTHRA_CODE_TITLE,
+    RuntimeState, MYTHRA_CODE_NATIVE_DELEGATION_POLICY, MYTHRA_CODE_APP_URL, MYTHRA_CODE_TITLE,
     OPENROUTER_DEFAULT_BASE_URL,
 };
 
@@ -3011,7 +3011,7 @@ async fn execute_http_request<T>(
         if openrouter {
             builder
                 .header("X-Title", MYTHRA_CODE_TITLE)
-                .header("HTTP-Referer", MYTHRA_CODE_SITE_URL)
+                .header("HTTP-Referer", MYTHRA_CODE_APP_URL)
         } else {
             builder
         }

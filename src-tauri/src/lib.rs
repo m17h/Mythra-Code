@@ -3263,8 +3263,11 @@ const OPENROUTER_ENV_PLACEHOLDER: &str = "mythra-code-relay";
 /// LM Studio's conventional value for a server without authentication.
 const LMSTUDIO_ENV_PLACEHOLDER: &str = "lm-studio";
 const LMSTUDIO_ENV_KEY: &str = "LMSTUDIO_API_KEY";
-/// Sent as OpenRouter's app attribution when the caller supplies none.
-const MYTHRA_CODE_APP_URL: &str = "https://github.com/m17h/Mythra-Code";
+/// OpenRouter app attribution: sent as `HTTP-Referer` and `X-Title` with
+/// Mythra Code's own OpenRouter requests, and by the relay when the caller
+/// supplies none.
+pub(crate) const MYTHRA_CODE_APP_URL: &str = "https://github.com/m17h/Mythra-Code";
+pub(crate) const MYTHRA_CODE_TITLE: &str = "Mythra Code";
 /// The LM Studio server Mythra Code uses when Settings names none.
 const DEFAULT_LMSTUDIO_BASE_URL: &str = "http://127.0.0.1:1234/v1";
 /// No progress for this long fails an OpenRouter request instead of hanging
@@ -3727,7 +3730,7 @@ async fn proxy_provider_request(
     // OpenRouter app attribution, unless the caller set its own.
     for (name, default) in [
         ("http-referer", MYTHRA_CODE_APP_URL),
-        ("x-title", "Mythra Code"),
+        ("x-title", MYTHRA_CODE_TITLE),
     ] {
         let name = header::HeaderName::from_static(name);
         request = match headers.get(&name) {
@@ -10660,10 +10663,6 @@ const OPENROUTER_MODELS_URL: &str = "https://openrouter.ai/api/v1/models";
 const OPENROUTER_USER_MODELS_URL: &str = "https://openrouter.ai/api/v1/models/user";
 const OPENROUTER_CREDITS_URL: &str = "https://openrouter.ai/api/v1/credits";
 const OPENROUTER_KEY_URL: &str = "https://openrouter.ai/api/v1/key";
-/// Sent as `HTTP-Referer` with Mythra Code's own OpenRouter requests, beside
-/// `X-Title`, so OpenRouter attributes them to the app.
-pub(crate) const MYTHRA_CODE_SITE_URL: &str = "https://github.com/m17h/Mythra-Code";
-pub(crate) const MYTHRA_CODE_TITLE: &str = "Mythra Code";
 
 /// What OpenRouter said about the saved key.
 #[derive(Debug, Serialize)]
@@ -10692,7 +10691,7 @@ async fn openrouter_key_check() -> OpenRouterKeyCheck {
     let Ok(response) = client
         .get(OPENROUTER_KEY_URL)
         .header("X-Title", MYTHRA_CODE_TITLE)
-        .header("HTTP-Referer", MYTHRA_CODE_SITE_URL)
+        .header("HTTP-Referer", MYTHRA_CODE_APP_URL)
         .bearer_auth(key)
         .send()
         .await
