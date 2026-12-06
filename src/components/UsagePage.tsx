@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, Clock3, RefreshCw, RotateCcw } from "lucide-react";
-import { getUsageRevision, pricingRevision, subscribeUsage, type ModelPricing } from "../lib/usageLedger";
-import { backgroundUsageRevision, backgroundUsageRows, subscribeBackgroundUsageRows } from "../lib/usageBackground";
+import { getUsageRevision, OPENROUTER_ENDPOINT_RATE_NOTE, openRouterReportedCost, pricingRevision, subscribeUsage, type ModelPricing } from "../lib/usageLedger";
+import {
+  backgroundUsageRevision, backgroundUsageRows, openRouterReceiptRows, openRouterReceiptsRevision, subscribeBackgroundUsageRows, subscribeOpenRouterReceipts,
+} from "../lib/usageBackground";
 import { localDayKey, retainedUsageHistory, shiftDayKey, isDayKey } from "../lib/usageHistory";
 import { onUsageIndexProgress, queryUsageIndex, rebuildUsageIndex, scanUsageIndex, usageIndexStatus, EMPTY_USAGE_INDEX_STATUS, type UsageIndexRow, type UsageIndexStatus } from "../lib/usageIndex";
 import {
@@ -9,10 +11,10 @@ import {
 } from "../lib/usagePriceOverrides";
 import {
   aggregateUsage, autoGrain, backgroundSourceRows, cacheHitRate, finishUsageReport, historySourceRows, indexSourceRows, inputTokens, MAX_CHART_PERIODS,
-  modelDisplayName, periodCount, periodGrid, priceRows, pricedSpan, providerLabel, providerSlot, resolveRate, tierLabel,
+  modelDisplayName, periodCount, periodGrid, priceRows, pricedSpan, providerLabel, providerSlot, resolveRate, tierLabel, withOpenRouterCharges,
   type ReportGroup, type ReportModel, type ResolvedRate, type UsageAmounts, type UsageReport, type UsageReportGrain,
 } from "../lib/usageReport";
-import { usageResetText, usageWindowPace, type AccountUsageView } from "../lib/providerUsage";
+import { usageResetText, usageWindowPace, type UsagePageLimit } from "../lib/providerUsage";
 import { isTauri } from "@tauri-apps/api/core";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { PixelWorkingMark } from "./PixelWorkingMark";
@@ -118,6 +120,7 @@ function rangeTitle(fromMs: number, toMs: number): string {
 const LIVE_SOURCE: UsagePageSource = {
   scan: scanUsageIndex, status: usageIndexStatus, query: queryUsageIndex, rebuild: rebuildUsageIndex,
   onProgress: onUsageIndexProgress, history: () => retainedUsageHistory().buckets, background: backgroundUsageRows,
+  receipts: openRouterReceiptRows, reported: openRouterReportedCost,
 };
 
 /** Development only: `VITE_PREVIEW_USAGE_DASHBOARD=1` shows synthetic usage. */
@@ -315,15 +318,20 @@ function ScanStatus({ status, error, now, onRescan, onRebuild, preview }: {
   </div>;
 }
 
-function LimitsSection({ limits, now }: { limits: Array<{ provider: "openai" | "claude"; view: AccountUsageView }>; now: number }) {
+function LimitsSection({ limits, now, reported }: { limits: UsagePageLimit[]; now: number; reported: { cost: number; requests: number } }) {
   if (!limits.length) return null;
-  return <section className="usage-page-limits" aria-label="Plan limits">
+  return <section className="usage-page-limits" aria-label="Plan limits and balances">
     {limits.map(({ provider, view }) => <div key={provider} className="usage-page-card usage-page-limit-card">
       <header className="usage-page-card-head">
-        <div><h3>{provider === "claude" ? "Claude Code" : "OpenAI Codex"}</h3><p>{view.planLabel ?? view.label}</p></div>
+        <div><h3>{provider === "claude" ? "Claude Code" : provider === "openrouter" ? "OpenRouter" : "OpenAI Codex"}</h3><p>{view.planLabel ?? view.label}</p></div>
         {view.updatedAt && <span className="usage-page-limit-age"><Clock3 size={12} aria-hidden="true" />{when(view.updatedAt, now)}</span>}
       </header>
-      {view.windows?.length ? <ul className="usage-page-limit-list">
+      {provider === "openrouter" ? <div className="usage-page-balance">
+        <strong>{view.summary}</strong>
+        <small>{reported.requests
+          ? `OpenRouter has reported ${usd(reported.cost)} in charges for ${whole(reported.requests)} ${reported.requests === 1 ? "request" : "requests"} Mythra sent, all time.`
+          : "No OpenRouter charges reported to Mythra yet."}</small>
+      </div> : view.windows?.length ? <ul className="usage-page-limit-list">
         {view.windows.map((window, index) => {
           const pace = usageWindowPace(window, now);
           return <li key={`${window.label}-${index}`}>
@@ -337,15 +345,33 @@ function LimitsSection({ limits, now }: { limits: Array<{ provider: "openai" | "
   </section>;
 }
 
+/** How a borrowed rate stands in, for labels: "priced as …". */
+function matchedText(rate: ResolvedRate): string {
+  if (!rate.matchedModel) return "";
+  const name = modelDisplayName(rate.matchedModel);
+  if (rate.fallback === "variant-base") return `${name} on OpenRouter (estimate)`;
+  if (rate.fallback === "first-party") return `${name} at ${rate.pricing?.source ?? "the vendor"}’s direct rate (estimate)`;
+  return name;
+}
+
 function rateOrigin(rate: ResolvedRate): string {
   if (rate.kind === "custom") return "Custom price";
   if (rate.kind === "local") return "Local model · no API cost";
+  if (rate.kind === "free") return "Free variant · no charge";
   if (rate.kind === "none" || !rate.pricing) return rate.reason ?? "No published rate";
   const pricing: ModelPricing = rate.pricing;
-  const origin = pricing.source === "OpenRouter" ? "OpenRouter live rate"
+  const origin = pricing.source === "OpenRouter" ? pricing.note === OPENROUTER_ENDPOINT_RATE_NOTE ? "OpenRouter endpoint rate" : "OpenRouter model list"
     : pricing.origin === "official" ? `${pricing.source} pricing page` : pricing.origin === "catalog" ? "Mythra catalog" : "Bundled rate";
-  const matched = rate.matchedModel ? `${modelDisplayName(rate.matchedModel)} rate · ` : "";
+  const matched = rate.matchedModel ? `Priced as ${matchedText(rate)} · ` : "";
   return `${matched}${origin}${pricing.asOf && /^\d{4}-/.test(pricing.asOf) ? `, ${pricing.asOf}` : ""}`;
+}
+
+/** Cost cell: OpenRouter's charge where it reported one, else the estimate. */
+function costCell(amounts: UsageAmounts, strong = false): ReactNode {
+  if (!amounts.pricedTokens && !amounts.billedRequests) return <span className="usage-page-muted">Unpriced</span>;
+  const value = strong ? <strong>{usd(amounts.cost)}</strong> : usd(amounts.cost);
+  if (!amounts.billedRequests) return value;
+  return <>{value}<small>{amounts.billedCost >= amounts.cost - 1e-9 ? "billed by OpenRouter" : `incl. ${usd(amounts.billedCost)} billed`}</small></>;
 }
 
 function ModelsTable({ models, totalCost }: { models: ReportModel[]; totalCost: number }) {
@@ -366,14 +392,14 @@ function ModelsTable({ models, totalCost }: { models: ReportModel[]; totalCost: 
             <span>{modelDisplayName(model.model)}{model.tier !== "standard" && <em className="usage-page-tag">{tierLabel(model.tier)}</em>}
               {rate.kind === "custom" && <em className="usage-page-tag">Custom</em>}</span>
           </span>
-          <small>{providerLabel(model.provider)} · {whole(amounts.requests)} requests{rate.kind === "matched" && rate.matchedModel ? ` · priced as ${modelDisplayName(rate.matchedModel)}` : ""}</small>
+          <small>{providerLabel(model.provider)} · {whole(amounts.requests)} requests{rate.kind === "matched" && rate.matchedModel ? ` · priced as ${matchedText(rate)}` : ""}{rate.kind === "free" ? " · free variant" : ""}</small>
         </th>
         <td className="usage-page-optional">{compact(amounts.uncachedInput)}</td>
         <td className="usage-page-optional">{compact(amounts.cacheRead)}</td>
         <td className="usage-page-optional">{compact(amounts.cacheWrite)}</td>
         <td className="usage-page-optional">{compact(amounts.output)}</td>
         <td><strong>{compact(amounts.total)}</strong></td>
-        <td>{amounts.pricedTokens ? <strong>{usd(amounts.cost)}</strong> : <span className="usage-page-muted">Unpriced</span>}</td>
+        <td>{costCell(amounts, true)}</td>
         <td className="usage-page-share-col"><span className="usage-page-share-cell"><span className="usage-page-share-bar" aria-hidden="true"><span className={`slot-${providerSlot(model.provider)}`} style={{ width: `${totalCost > 0 ? amounts.cost / totalCost * 100 : 0}%` }} /></span><small>{share(amounts.cost, totalCost)}</small></span></td>
       </tr>;
     })}</tbody>
@@ -391,7 +417,7 @@ function GroupTable({ groups, total, firstColumn, slotOf }: { groups: ReportGrou
         <th scope="row"><span className="usage-page-model-name"><span className={`usage-swatch slot-${slot}`} aria-hidden="true" /><span>{item.label}</span></span></th>
         <td>{compact(item.amounts.requests)}</td>
         <td>{compact(item.amounts.total)}</td>
-        <td>{item.amounts.pricedTokens ? usd(item.amounts.cost) : <span className="usage-page-muted">Unpriced</span>}</td>
+        <td>{costCell(item.amounts)}</td>
         <td className="usage-page-share-col"><span className="usage-page-share-cell"><span className="usage-page-share-bar" aria-hidden="true"><span className={`slot-${slot}`} style={{ width: `${total.cost > 0 ? item.amounts.cost / total.cost * 100 : 0}%` }} /></span><small>{share(item.amounts.cost, total.cost)}</small></span></td>
       </tr>;
     })}</tbody>
@@ -492,17 +518,18 @@ const TOKEN_PARTS = [
 const TIER_SLOTS: Record<string, number> = { standard: 1, fast: 2, flex: 3, batch: 4 };
 
 /** How this page prices usage; replaces the dashboard's ledger-based notes,
- * which describe rates frozen at recording time and OpenRouter receipts. */
+ * which describe rates frozen at recording time. */
 const PRICING_EXPLANATION = <>
-  <p>Costs on this page are API-equivalent estimates, not your bill. Each model is priced at its latest known rate — from the provider’s pricing page, the Mythra catalog, the rates bundled with this build, or OpenRouter’s live model list — and that one rate is applied to every date in the range, including usage from before the rate took effect.</p>
+  <p>Costs on this page are API-equivalent estimates, not your bill, except where OpenRouter reported its charge. Each model is priced at its latest known rate — from the provider’s pricing page, the Mythra catalog, the rates bundled with this build, or OpenRouter’s model list (the last rates read are saved, so they still apply offline) — and that one rate is applied to every date in the range, including usage from before the rate took effect.</p>
   <h6>How rates are chosen</h6>
   <ul className="usage-pricing-notes">
     <li>A custom price you set replaces the automatic rate for that model and service tier on every date. Reset to automatic removes it.</li>
-    <li>A model with no rate of its own can be priced at the rate of the model its id names, such as OpenRouter’s <code>anthropic/claude-…</code> at Anthropic’s rate. Those models are marked “priced as …”. Variants like OpenRouter’s <code>:free</code> or <code>:nitro</code> are priced only from their own rate; otherwise they stay unpriced.</li>
+    <li>A model with no rate of its own can be priced at the rate of the model its id names, such as OpenRouter’s <code>anthropic/claude-…</code> at Anthropic’s direct rate. Those models are marked “priced as …”. OpenRouter’s <code>:free</code> variants cost nothing. Other variants, like <code>:nitro</code> or <code>:online</code>, use their own rate when OpenRouter lists one, otherwise OpenRouter’s rate for the base model, as an estimate: they can cost more (<code>:online</code> adds web search).</li>
     <li>Each service tier needs its own published rate. A tier without one stays unpriced rather than being estimated with a multiplier.</li>
     <li>Where a provider lists no separate cache rate, cache reads and writes are priced as input. Claude’s 1-hour cache writes use the 1-hour rate (twice input when none is listed).</li>
     <li>Cursor Auto isn’t priced because Cursor doesn’t report which model served it. LM Studio runs locally and costs nothing.</li>
-    <li>OpenRouter costs here come from token counts at the current rate, not from OpenRouter’s charges. Its activity page has what you were actually billed.</li>
+    <li>When OpenRouter reports what a response cost, that charge replaces the estimate. Mythra records these for its own OpenRouter chats and background helpers, from when it began dating them. Charges without a matching logged request still count, as cost only. OpenRouter use in other apps, and earlier Mythra requests, are estimated from tokens. OpenRouter’s activity page has your actual bill.</li>
+    <li>Codex logs record cache writes as zero when OpenRouter doesn’t report them, so a cache write by a Claude model through OpenRouter can be estimated at the input rate. OpenRouter’s reported charge, where there is one, is unaffected.</li>
   </ul>
 </>;
 
@@ -513,7 +540,7 @@ export interface UsagePageProps {
   onClose: () => void;
   /** Rendered before the title, e.g. the show-sidebar button. */
   leading?: ReactNode;
-  limits: Array<{ provider: "openai" | "claude"; view: AccountUsageView }>;
+  limits: UsagePageLimit[];
   onRefreshLimits?: () => void;
   onRefreshPricing?: () => Promise<void>;
   openRouterPricingError?: string;
@@ -547,15 +574,21 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
   const usageRevision = useSyncExternalStore(subscribeUsage, getUsageRevision, getUsageRevision);
   const backgroundRevision = useSyncExternalStore(subscribeBackgroundUsageRows, backgroundUsageRevision, backgroundUsageRevision);
   const overridesRevision = useSyncExternalStore(subscribeUsagePriceOverrides, usagePriceOverridesRevision, usagePriceOverridesRevision);
-  const pricedIndex = useMemo(() => priceRows(indexSourceRows(rows ?? []), usagePriceOverrides()),
+  const receiptsRevision = useSyncExternalStore(subscribeOpenRouterReceipts, openRouterReceiptsRevision, openRouterReceiptsRevision);
+  // OpenRouter's charges replace estimates for the requests they pair with:
+  // relay charges with Mythra's index rows, helper charges with helper rows.
+  const pricedIndex = useMemo(() => priceRows(withOpenRouterCharges(indexSourceRows(rows ?? []), source.receipts(), "chat", range.fromMs, range.toMs), usagePriceOverrides()),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, ratesRevision, overridesRevision]);
+    [source, rows, range.fromMs, range.toMs, ratesRevision, overridesRevision, receiptsRevision]);
   const pricedExtra = useMemo(() => priceRows([
     ...historySourceRows(source.history(), range.fromMs, range.toMs),
-    ...backgroundSourceRows(source.background(), range.fromMs, range.toMs),
+    ...withOpenRouterCharges(backgroundSourceRows(source.background(), range.fromMs, range.toMs), source.receipts(), "helper", range.fromMs, range.toMs),
   ], usagePriceOverrides()),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [source, range.fromMs, range.toMs, usageRevision, backgroundRevision, ratesRevision, overridesRevision]);
+  [source, range.fromMs, range.toMs, usageRevision, backgroundRevision, ratesRevision, overridesRevision, receiptsRevision]);
+  // All-time OpenRouter charges, dated or not, for the balance card.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reported = useMemo(() => source.reported(), [source, usageRevision, receiptsRevision]);
   const span = useMemo(() => pricedSpan([pricedIndex, pricedExtra]), [pricedIndex, pricedExtra]);
 
   const chartFrom = range.fromMs ?? span.earliest ?? dayStart(shiftDayKey(today, -29));
@@ -632,11 +665,11 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
     <div className="usage-page-scroll">
       <div className="usage-page-body">
         <div className="usage-page-intro">
-          <p>Every Claude Code and Codex session on this device — Mythra, T3 Code, the terminal and other apps — plus Mythra’s background helpers, like thread titles, and Cursor usage recorded by Mythra. Costs are API-equivalent <strong>estimates</strong>, not your bill.</p>
+          <p>Every Claude Code and Codex session on this device — Mythra, T3 Code, the terminal and other apps — plus Mythra’s background helpers, like thread titles, and Cursor usage recorded by Mythra. Costs are API-equivalent <strong>estimates</strong>, not your bill, except for the OpenRouter charges Mythra captured.</p>
           {preview && <p className="usage-page-preview" role="note">Development preview — synthetic usage, not your data.</p>}
         </div>
 
-        <LimitsSection limits={limits} now={now} />
+        <LimitsSection limits={limits} now={now} reported={reported} />
 
         <div className="usage-page-toolbar">
           <Segmented label="Date range" options={PRESETS} value={preset} onChange={setPreset} />
@@ -665,7 +698,8 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
           : <>
             <div className="usage-page-stats" role="group" aria-label={`Summary · ${scopeLabel}`}>
               <Stat label="API cost" badge="Estimate" value={usd(totals.cost)}
-                detail={pricedShare >= 0.9995 ? "All usage priced" : `${share(totals.pricedTokens, totals.total)} of tokens priced`} />
+                detail={<>{pricedShare >= 0.9995 || !totals.total ? "All usage priced" : `${share(totals.pricedTokens, totals.total)} of tokens priced`}
+                  {totals.billedRequests > 0 && ` · ${usd(totals.billedCost)} billed by OpenRouter`}</>} />
               <Stat label="Tokens" value={compact(totals.total)} detail={`${compact(inputTokens(totals))} in · ${compact(totals.output)} out`} />
               <Stat label="Requests" value={compact(totals.requests)} detail={totals.requests ? `${compact(totals.total / totals.requests)} tokens per request` : undefined} />
               <Stat label="Cache hit rate" value={hitRate === null ? "—" : `${Math.round(hitRate * 100)}%`} detail={`${compact(totals.cacheRead)} tokens read from cache`} />
@@ -673,7 +707,7 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
             </div>
             {(report.unpriced.length > 0 || report.matchedTokens > 0) && <p className="usage-page-caption">
               {report.unpriced.length > 0 && `${compact(totals.unpricedTokens)} tokens have no known price and aren’t in the cost. `}
-              {report.matchedTokens > 0 && `${compact(report.matchedTokens)} tokens are priced with a closely matching model’s rate. `}
+              {report.matchedTokens > 0 && `${compact(report.matchedTokens)} tokens are priced with a closely matching model’s rate, such as a vendor’s direct rate for a model used through OpenRouter. `}
               Past usage uses today’s rates.
             </p>}
 
@@ -718,9 +752,10 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
                     detail: part.id === "cacheWrite" && totals.cacheWrite1h ? `${compact(totals.cacheWrite1h)} to the 1-hour cache`
                       : part.id === "output" && totals.reasoningOutput ? `${compact(totals.reasoningOutput)} reasoning` : undefined }))} />
               </Card>
-              <Card title="Cost by type" note="Estimate">
+              <Card title="Cost by type" note={totals.billedCost > 0 ? "Estimate, plus OpenRouter’s charges, which aren’t split by type" : "Estimate"}>
                 <ShareList caption="Cost by type" total={totals.cost} format={usd}
-                  rows={TOKEN_PARTS.map((part) => ({ id: part.id, label: part.label, value: totals[part.cost], slot: part.slot }))} />
+                  rows={[...TOKEN_PARTS.map((part) => ({ id: part.id, label: part.label, value: totals[part.cost], slot: part.slot })),
+                    ...(totals.billedCost > 0 ? [{ id: "billed", label: "Billed by OpenRouter", value: totals.billedCost, slot: 5 }] : [])]} />
               </Card>
               <Card title="Cost by speed" note="Service tier the provider reported">
                 <ShareList caption="Cost by speed" total={totals.cost} format={usd}

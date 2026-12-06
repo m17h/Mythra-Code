@@ -3,7 +3,7 @@ import type { Provider } from "../types";
 import { flushPendingStateWrites, hasPendingStateWrites, loadStored, readStoredRaw, storedRevision, storeValue } from "./storage";
 import type { UsageHistoryDelta } from "./usageHistory";
 import { cacheUnknownTokens, mergedUsageEvidence, normalizedServiceTier } from "./usageEvidence";
-import { flushBackgroundUsageRows } from "./usageBackground";
+import { flushBackgroundUsageRows, recordOpenRouterReceipt } from "./usageBackground";
 
 export const USAGE_LEDGER_KEY = "kiwi.usageLedger";
 export const USAGE_HISTORY_KEY = "kiwi.usageHistory";
@@ -162,40 +162,154 @@ export interface PricingRefreshStatus {
 }
 let pricingStatus: PricingRefreshStatus = { checking: false };
 export function pricingRefreshStatus(): PricingRefreshStatus { return pricingStatus; }
-let openRouterPrices = new Map<string, ModelPricing>();
-/** Bumped when OpenRouter's live rates change; part of `pricingRevision`. */
+/**
+ * OpenRouter's per-model rates, as last read from its model list or a typed
+ * slug's endpoints. They are saved, so usage that arrives before this
+ * session's catalog read, or after a failed one, is still priced, and a
+ * model OpenRouter later drops keeps its last known rate for past usage.
+ */
+export const OPENROUTER_PRICING_KEY = "kiwi.openRouterPricing";
+const MAX_OPENROUTER_RATES = 3_000;
+/** `note` of a rate taken from a typed slug's endpoints, not the model list. */
+export const OPENROUTER_ENDPOINT_RATE_NOTE = "Cheapest listed endpoint";
+type OpenRouterRateInput = { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string };
+interface StoredOpenRouterRate { input: number; output: number; cacheRead?: number; cacheWrite?: number; asOf: string; via?: "endpoints" }
+interface StoredOpenRouterRates { schemaVersion: 1; models: Record<string, StoredOpenRouterRate> }
+let openRouterTable: { revision: number; raw: string | null; prices: Map<string, ModelPricing> } | null = null;
+/** When this session last read OpenRouter's full model list. */
+let openRouterLiveAt: number | undefined;
+/** Bumped when OpenRouter's rates change; part of `pricingRevision`. */
 let openRouterPricesRevision = 0;
 /** Rates only: OpenRouter entries are dated the day they were read. */
 function sameOpenRouterRate(left: ModelPricing, right: ModelPricing): boolean {
   return left.inputPerMillion === right.inputPerMillion && left.outputPerMillion === right.outputPerMillion
     && left.cachedInputPerMillion === right.cachedInputPerMillion && left.cacheWriteInputPerMillion === right.cacheWriteInputPerMillion;
 }
-export function updateOpenRouterPricing(models: Array<{ id: string; pricing?: { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string } }>): void {
-  const next = new Map<string, ModelPricing>();
+
+function parseOpenRouterRates(value: unknown): Map<string, ModelPricing> {
+  const prices = new Map<string, ModelPricing>();
+  const stored = value && typeof value === "object" && !Array.isArray(value) ? value as Partial<StoredOpenRouterRates> : null;
+  if (stored?.schemaVersion !== 1 || !stored.models || typeof stored.models !== "object" || Array.isArray(stored.models)) return prices;
+  for (const [id, entry] of Object.entries(stored.models).slice(0, MAX_OPENROUTER_RATES)) {
+    if (!id || id.length > 200 || !entry || typeof entry !== "object") continue;
+    const input = finiteRate(entry.input);
+    const output = finiteRate(entry.output);
+    const cacheRead = entry.cacheRead === undefined ? undefined : finiteRate(entry.cacheRead);
+    const cacheWrite = entry.cacheWrite === undefined ? undefined : finiteRate(entry.cacheWrite);
+    if (input === undefined || output === undefined || !isCalendarDate(entry.asOf)
+      || (entry.cacheRead !== undefined && cacheRead === undefined) || (entry.cacheWrite !== undefined && cacheWrite === undefined)) continue;
+    prices.set(id, {
+      inputPerMillion: input, outputPerMillion: output, cachedInputPerMillion: cacheRead, cacheWriteInputPerMillion: cacheWrite,
+      source: "OpenRouter", asOf: entry.asOf, ...(entry.via === "endpoints" ? { note: OPENROUTER_ENDPOINT_RATE_NOTE } : {}),
+    });
+  }
+  return prices;
+}
+
+/** The saved table, re-read when storage changes under it (native hydration,
+ * another window), the way `storedCatalog` is. */
+function openRouterRates(): Map<string, ModelPricing> {
+  const revision = storedRevision(OPENROUTER_PRICING_KEY);
+  if (openRouterTable && openRouterTable.revision === revision) return openRouterTable.prices;
+  const raw = readStoredRaw(OPENROUTER_PRICING_KEY);
+  if (openRouterTable && raw === openRouterTable.raw) {
+    openRouterTable.revision = revision;
+    return openRouterTable.prices;
+  }
+  if (openRouterTable) openRouterPricesRevision += 1;
+  openRouterTable = { revision, raw, prices: parseOpenRouterRates(loadStored<unknown>(OPENROUTER_PRICING_KEY, null)) };
+  return openRouterTable.prices;
+}
+
+function saveOpenRouterRates(prices: Map<string, ModelPricing>): void {
+  // Past the cap, the rates read longest ago go first.
+  const entries = [...prices].sort((left, right) => (right[1].asOf > left[1].asOf ? 1 : right[1].asOf < left[1].asOf ? -1 : 0)).slice(0, MAX_OPENROUTER_RATES);
+  const models: Record<string, StoredOpenRouterRate> = {};
+  for (const [id, pricing] of entries) {
+    models[id] = {
+      input: pricing.inputPerMillion, output: pricing.outputPerMillion,
+      ...(pricing.cachedInputPerMillion !== undefined ? { cacheRead: pricing.cachedInputPerMillion } : {}),
+      ...(pricing.cacheWriteInputPerMillion !== undefined ? { cacheWrite: pricing.cacheWriteInputPerMillion } : {}),
+      asOf: pricing.asOf, ...(pricing.note === OPENROUTER_ENDPOINT_RATE_NOTE ? { via: "endpoints" as const } : {}),
+    };
+  }
+  const raw = storeValue<StoredOpenRouterRates>(OPENROUTER_PRICING_KEY, { schemaVersion: 1, models });
+  openRouterTable = { revision: storedRevision(OPENROUTER_PRICING_KEY), raw, prices: parseOpenRouterRates(JSON.parse(raw)) };
+}
+
+function openRouterRate(pricing: OpenRouterRateInput | undefined, asOf: string, endpoint = false): ModelPricing | undefined {
   const rate = (value: unknown): number | undefined => {
     if (typeof value !== "string" || !value.trim()) return undefined;
     return finiteRate(Number(value) * 1_000_000);
   };
-  for (const model of models) {
-    const inputPerMillion = rate(model.pricing?.prompt);
-    const outputPerMillion = rate(model.pricing?.completion);
-    if (inputPerMillion === undefined || outputPerMillion === undefined) continue;
-    next.set(model.id, { inputPerMillion, outputPerMillion,
-      cachedInputPerMillion: rate(model.pricing?.input_cache_read),
-      cacheWriteInputPerMillion: rate(model.pricing?.input_cache_write),
-      source: "OpenRouter", asOf: new Date().toISOString().slice(0, 10),
-    });
-  }
+  const inputPerMillion = rate(pricing?.prompt);
+  const outputPerMillion = rate(pricing?.completion);
+  if (inputPerMillion === undefined || outputPerMillion === undefined) return undefined;
+  return { inputPerMillion, outputPerMillion,
+    cachedInputPerMillion: rate(pricing?.input_cache_read),
+    cacheWriteInputPerMillion: rate(pricing?.input_cache_write),
+    source: "OpenRouter", asOf, ...(endpoint ? { note: OPENROUTER_ENDPOINT_RATE_NOTE } : {}),
+  };
+}
+
+function mergeOpenRouterRates(next: Map<string, ModelPricing>, keepExisting: boolean): void {
   if (!next.size) return;
-  const changed = next.size !== openRouterPrices.size
-    || [...next].some(([id, pricing]) => { const previous = openRouterPrices.get(id); return !previous || !sameOpenRouterRate(previous, pricing); });
-  openRouterPrices = next;
+  const current = openRouterRates();
+  const merged = new Map(current);
+  let changed = false;
+  let redated = false;
+  for (const [id, pricing] of next) {
+    const previous = current.get(id);
+    // A model-list rate is never replaced by one derived from endpoints.
+    if (keepExisting && previous && previous.note !== OPENROUTER_ENDPOINT_RATE_NOTE) continue;
+    if (!previous || !sameOpenRouterRate(previous, pricing)) changed = true;
+    else if (previous.asOf !== pricing.asOf || previous.note !== pricing.note) redated = true;
+    merged.set(id, pricing);
+  }
+  if (!changed && !redated) return;
+  saveOpenRouterRates(merged);
   // Rate readers (the Usage page, the active thread's estimate) key to
   // `pricingRevision`; tell them a rate changed.
-  if (changed) {
-    openRouterPricesRevision += 1;
-    notifyUsage();
+  openRouterPricesRevision += 1;
+  if (changed) notifyUsage();
+}
+
+/** A full read of OpenRouter's model list. Models it no longer lists keep
+ * their last known rate, which past usage of them still needs. */
+export function updateOpenRouterPricing(models: Array<{ id: string; pricing?: OpenRouterRateInput }>): void {
+  const asOf = new Date().toISOString().slice(0, 10);
+  const next = new Map<string, ModelPricing>();
+  for (const model of models) {
+    const pricing = openRouterRate(model.pricing, asOf);
+    if (pricing) next.set(model.id, pricing);
   }
+  if (!next.size) return;
+  openRouterLiveAt = Date.now();
+  mergeOpenRouterRates(next, false);
+}
+
+/** A typed slug's rate from `/models/{slug}/endpoints`, which lists a price
+ * per endpoint rather than one per model. OpenRouter routes to the cheapest
+ * stable endpoint by default, so the cheapest is the estimate; a rate from the
+ * model list always wins over it. */
+export function recordOpenRouterEndpointPricing(id: string, endpoints: unknown): void {
+  if (!id || id.length > 200 || !Array.isArray(endpoints)) return;
+  const asOf = new Date().toISOString().slice(0, 10);
+  let best: ModelPricing | undefined;
+  for (const endpoint of endpoints) {
+    const pricing = endpoint && typeof endpoint === "object" ? openRouterRate((endpoint as { pricing?: OpenRouterRateInput }).pricing, asOf, true) : undefined;
+    if (pricing && (!best || pricing.inputPerMillion + pricing.outputPerMillion < best.inputPerMillion + best.outputPerMillion)) best = pricing;
+  }
+  if (best) mergeOpenRouterRates(new Map([[id, best]]), true);
+}
+
+/** For the pricing status: how many OpenRouter rates are saved, when the
+ * newest was read, and whether this session read the live model list. */
+export function openRouterPricingState(): { rates: number; newestAsOf?: string; liveAt?: number } {
+  const rates = openRouterRates();
+  let newestAsOf: string | undefined;
+  for (const pricing of rates.values()) if (!newestAsOf || pricing.asOf > newestAsOf) newestAsOf = pricing.asOf;
+  return { rates: rates.size, ...(newestAsOf ? { newestAsOf } : {}), ...(openRouterLiveAt ? { liveAt: openRouterLiveAt } : {}) };
 }
 
 function tokenCount(value: unknown): number {
@@ -408,6 +522,7 @@ export function modelPricingCatalogRevision(): string {
 
 /** Changes whenever any rate source does, so the active thread re-reads its rate. */
 export function pricingRevision(): string {
+  openRouterRates(); // Notice saved rates that changed under this module.
   return `${modelPricingCatalogRevision()}|${storedCatalog(OFFICIAL_PRICING_KEY)?.updatedAt ?? ""}|or${openRouterPricesRevision}|${[...cursorModelNames.values()].join("\n")}`;
 }
 
@@ -965,7 +1080,8 @@ export function resetUsageLedgerCache(): void {
   ledgerDirty = false;
   catalogCache.clear();
   pricingStatus = { checking: false };
-  openRouterPrices = new Map();
+  openRouterTable = null;
+  openRouterLiveAt = undefined;
   cursorModelNames = new Map();
   pendingHistory = [];
   repricingQueued = false;
@@ -1543,7 +1659,7 @@ export function pricingForModel(provider: Provider, model: string, at = new Date
   // Internal sentinel for a Claude result that could not safely be assigned to
   // any model; even a coincidentally named catalog entry must not price it.
   if (provider === "claude" && model === "unattributed") return undefined;
-  if (provider === "openrouter") return openRouterPrices.get(model);
+  if (provider === "openrouter") return openRouterRates().get(model);
   if (provider === "cursor") return cursorPricing(model);
   if (provider === "claude") model = claudeCanonicalModel(model);
   const bundled = bundledPricing(provider, model);
@@ -1741,11 +1857,18 @@ export function recordOpenRouterCharge(id: unknown, cost: unknown): void {
   // One bounded aggregate, not an ever-growing record for every model call.
   // These are live HTTP receipts (never history replay); retain recent ids as
   // protection against duplicate event subscriptions and renderer reloads.
-  upsert("openrouter:captured-charges", (record) => record.eventIds?.includes(id) ? record : {
-    ...record, kind: "openrouter-charge", provider: "openrouter",
-    reportedCost: (record.reportedCost ?? 0) + cost, reportedRequests: (record.reportedRequests ?? 0) + 1,
-    eventIds: [...(record.eventIds ?? []), id].slice(-MAX_RECEIPT_IDS), updatedAt: Date.now(),
+  let accepted = false;
+  upsert("openrouter:captured-charges", (record) => {
+    if (record.eventIds?.includes(id)) return record;
+    accepted = true;
+    return {
+      ...record, kind: "openrouter-charge", provider: "openrouter",
+      reportedCost: (record.reportedCost ?? 0) + cost, reportedRequests: (record.reportedRequests ?? 0) + 1,
+      eventIds: [...(record.eventIds ?? []), id].slice(-MAX_RECEIPT_IDS), updatedAt: Date.now(),
+    };
   });
+  // The aggregate above is undated; the Usage page needs each charge's time.
+  if (accepted) recordOpenRouterReceipt({ source: "chat", cost });
 }
 
 export function openRouterReportedCost(): { cost: number; requests: number } {

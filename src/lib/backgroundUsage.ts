@@ -2,7 +2,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { TokenUsageView } from "../components/StudioDock";
 import type { Provider } from "../types";
 import { claudeCanonicalModel, recordAuxiliaryUsage } from "./usageLedger";
-import { recordBackgroundUsageRow } from "./usageBackground";
+import { recordBackgroundUsageRow, recordOpenRouterReceipt } from "./usageBackground";
 import { normalizedServiceTier } from "./usageEvidence";
 
 export const BACKGROUND_USAGE_EVENT = "background-helper-usage";
@@ -107,13 +107,21 @@ export function recordBackgroundUsage(value: unknown): boolean {
   // Helpers run without a transcript (Claude --no-session-persistence, Codex
   // --ephemeral, or plain HTTP), so the Usage page's index never sees them.
   // Record each accepted execution in its own dated store for that page.
+  // One timestamp keeps the tokens and OpenRouter's charge in the same bucket.
+  const at = Date.now();
+  const model = event.provider === "claude" ? claudeCanonicalModel(event.model) : event.model;
+  const tier = normalizedServiceTier(event.serviceTier ?? undefined) ?? "";
+  // Only OpenRouter's `usage.cost` is a charge; Claude's total_cost_usd is its
+  // own estimate. A charge with no token counts is still recorded.
+  if (accepted && event.provider === "openrouter" && event.reportedCost !== null) {
+    recordOpenRouterReceipt({ at, source: "helper", model, tier, cost: event.reportedCost });
+  }
   if (accepted && usage) {
     const cacheRead = Math.min(usage.inputTokens, usage.cachedInputTokens);
     const cacheWrite = Math.min(Math.max(0, usage.inputTokens - cacheRead), usage.cacheWriteInputTokens ?? 0);
     const cacheWrite1h = Math.min(cacheWrite, usage.cacheWrite1hInputTokens ?? 0);
     recordBackgroundUsageRow({
-      provider: event.provider, model: event.provider === "claude" ? claudeCanonicalModel(event.model) : event.model,
-      tier: normalizedServiceTier(event.serviceTier ?? undefined) ?? "",
+      at, provider: event.provider, model, tier,
       uncachedInput: Math.max(0, usage.inputTokens - cacheRead - cacheWrite), cacheRead, cacheWrite5m: cacheWrite - cacheWrite1h, cacheWrite1h,
       output: usage.outputTokens, reasoningOutput: Math.min(usage.outputTokens, usage.reasoningOutputTokens),
     });

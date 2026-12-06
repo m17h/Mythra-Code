@@ -126,7 +126,111 @@ export function subscribeBackgroundUsageRows(listener: () => void): () => void {
 
 /** Writes a pending change now (before the app exits). */
 export function flushBackgroundUsageRows(): void {
+  if (receiptTimer) {
+    clearTimeout(receiptTimer);
+    persistReceipts();
+  }
   if (!persistTimer) return;
   clearTimeout(persistTimer);
   persist();
+}
+
+// ---------------------------------------------------------------------------
+// OpenRouter charges
+
+/**
+ * What OpenRouter said each response cost (`usage.cost`), dated in the same
+ * 15-minute UTC buckets, so the Usage page can show the charge instead of an
+ * estimate. Two sources, kept apart because they pair with different rows:
+ * - "chat": receipts from Mythra's OpenRouter relay. They carry no model, so
+ *   the page pairs them with Mythra's OpenRouter rows in the usage index by
+ *   time alone.
+ * - "helper": background helpers that call OpenRouter directly. They use the
+ *   same bucket, model and tier as the helper's `kiwi.usageBackground` row.
+ * Dating began with this store; earlier receipts survive only as the ledger's
+ * undated all-time total.
+ */
+export const USAGE_RECEIPTS_KEY = "kiwi.usageReceipts";
+
+export interface OpenRouterReceiptRow {
+  /** Epoch ms: start of the 15-minute UTC bucket. */
+  at: number;
+  source: "chat" | "helper";
+  /** Empty for relay receipts, which don't name the model. */
+  model: string;
+  tier: string;
+  /** USD OpenRouter reported for these requests. */
+  cost: number;
+  requests: number;
+}
+
+type PersistedReceipt = [at: number, source: "chat" | "helper", model: string, tier: string, cost: number, requests: number];
+interface PersistedReceipts { schemaVersion: 1; rows: PersistedReceipt[] }
+
+const receiptListeners = new Set<() => void>();
+let receipts: Map<string, OpenRouterReceiptRow> | null = null;
+let receiptRevision = 0;
+let receiptTimer: ReturnType<typeof setTimeout> | null = null;
+const receiptKey = (row: Pick<OpenRouterReceiptRow, "at" | "source" | "model" | "tier">) => `${row.at}\0${row.source}\0${row.model}\0${row.tier}`;
+
+function parseReceipts(raw: unknown): Map<string, OpenRouterReceiptRow> {
+  const result = new Map<string, OpenRouterReceiptRow>();
+  const value = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Partial<PersistedReceipts> : null;
+  if (value?.schemaVersion !== 1 || !Array.isArray(value.rows)) return result;
+  for (const entry of value.rows.slice(-MAX_ROWS)) {
+    if (!Array.isArray(entry) || entry.length !== 6) continue;
+    const [at, source, model, tier, cost, requests] = entry as unknown[];
+    if (count(at) === null || (at as number) % BUCKET_MS !== 0 || (source !== "chat" && source !== "helper")
+      || typeof model !== "string" || model.length > 200 || typeof tier !== "string" || tier.length > 32
+      || count(cost) === null || count(requests) === null || !(requests as number)) continue;
+    const row: OpenRouterReceiptRow = { at: at as number, source, model, tier, cost: cost as number, requests: requests as number };
+    const key = receiptKey(row);
+    const existing = result.get(key);
+    if (existing) { existing.cost += row.cost; existing.requests += row.requests; } else result.set(key, row);
+  }
+  return result;
+}
+
+function receiptState(): Map<string, OpenRouterReceiptRow> {
+  receipts ??= parseReceipts(loadStored<unknown>(USAGE_RECEIPTS_KEY, null));
+  return receipts;
+}
+
+function persistReceipts(): void {
+  receiptTimer = null;
+  const current = receiptState();
+  const ordered = [...current.values()].sort((left, right) => left.at - right.at);
+  for (const row of ordered.slice(0, Math.max(0, ordered.length - MAX_ROWS))) current.delete(receiptKey(row));
+  storeValue<PersistedReceipts>(USAGE_RECEIPTS_KEY, {
+    schemaVersion: 1,
+    rows: ordered.slice(-MAX_ROWS).map((row) => [row.at, row.source, row.model, row.tier, row.cost, row.requests]),
+  });
+}
+
+/** Adds one response's OpenRouter charge. Callers deduplicate receipts. */
+export function recordOpenRouterReceipt(entry: { at?: number; source: "chat" | "helper"; model?: string; tier?: string; cost: number }): void {
+  if (!Number.isFinite(entry.cost) || entry.cost < 0) return;
+  const row: OpenRouterReceiptRow = {
+    at: Math.floor((entry.at ?? Date.now()) / BUCKET_MS) * BUCKET_MS, source: entry.source,
+    model: (entry.model ?? "").trim().slice(0, 200), tier: (entry.tier ?? "").slice(0, 32), cost: entry.cost, requests: 1,
+  };
+  const current = receiptState();
+  const key = receiptKey(row);
+  const existing = current.get(key);
+  if (existing) { existing.cost += row.cost; existing.requests += 1; } else current.set(key, row);
+  receiptRevision += 1;
+  if (!receiptTimer) receiptTimer = setTimeout(persistReceipts, PERSIST_DELAY_MS);
+  for (const listener of receiptListeners) listener();
+}
+
+/** Every dated OpenRouter receipt bucket, in no particular order. */
+export function openRouterReceiptRows(): Iterable<OpenRouterReceiptRow> {
+  return receiptState().values();
+}
+
+export function openRouterReceiptsRevision(): number { return receiptRevision; }
+
+export function subscribeOpenRouterReceipts(listener: () => void): () => void {
+  receiptListeners.add(listener);
+  return () => { receiptListeners.delete(listener); };
 }

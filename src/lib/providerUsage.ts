@@ -12,6 +12,13 @@ export interface AccountUsageView {
   updatedAt?: number;
 }
 
+/** One card in the Usage page's limits row: a subscription's live windows,
+ * or OpenRouter's credit balance. */
+export interface UsagePageLimit {
+  provider: "openai" | "claude" | "openrouter";
+  view: AccountUsageView;
+}
+
 /** Presentation-ready quota data kept structured for an at-a-glance card. */
 export interface AccountUsageWindowView {
   label: string;

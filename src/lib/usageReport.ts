@@ -1,6 +1,6 @@
 import type { Provider } from "../types";
 import { claudeCanonicalModel, pricingForModel, pricingForServiceTier, withClaudeHourCacheRate, type ModelPricing } from "./usageLedger";
-import type { BackgroundUsageRow } from "./usageBackground";
+import type { BackgroundUsageRow, OpenRouterReceiptRow } from "./usageBackground";
 import type { UsageBucket } from "./usageHistory";
 import type { UsageIndexRow } from "./usageIndex";
 import { normalizedPriceTier, priceKey, type UsagePriceOverride, type UsagePriceOverrides } from "./usagePriceOverrides";
@@ -23,10 +23,15 @@ export { priceKey };
  *   preference learning) run with `--no-session-persistence`, `--ephemeral`
  *   or over HTTP and leave no transcript. They are recorded separately in
  *   `kiwi.usageBackground` (since that store began) and added from there.
+ *   That includes OpenRouter and LM Studio helpers, which call those APIs
+ *   directly rather than through Codex.
  * - Cursor has no transcript here, so its dated `kiwi.usageHistory` day
  *   buckets are added (helpers included; its background rows are skipped).
  *   Other history buckets mix chat and helper tokens and are left out, as is
  *   "unknown"-provider history and undated legacy ledger totals.
+ * - OpenRouter's own charges (`kiwi.usageReceipts`) replace the estimate for
+ *   the requests they pair with (`withOpenRouterCharges`). They never add
+ *   tokens; a charge with no matching request is shown on its own.
  */
 
 /** The provider ids the index covers; `usageHistory` adds only the rest. */
@@ -50,6 +55,9 @@ export interface UsageSourceRow {
   reasoningOutput: number;
   requests: number;
   sessions: number;
+  /** USD OpenRouter reported for `billedRequests` of this row's requests. */
+  billedCost?: number;
+  billedRequests?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -135,7 +143,7 @@ export function modelDisplayName(model: string): string {
 // ---------------------------------------------------------------------------
 // Pricing
 
-export type RateKind = "automatic" | "matched" | "custom" | "local" | "none";
+export type RateKind = "automatic" | "matched" | "custom" | "local" | "free" | "none";
 
 export interface ResolvedRate {
   /** Override key for this model and tier (`priceKey`). */
@@ -144,6 +152,10 @@ export interface ResolvedRate {
   pricing?: ModelPricing;
   /** Set when the rate is another id's (an alias or a vendor-prefixed name). */
   matchedModel?: string;
+  /** How a borrowed rate stands in: OpenRouter's rate for the base model of a
+   * variant (`:nitro`, `:online` …), or the vendor's direct (first-party)
+   * rate for a model OpenRouter or another gateway served. Both are estimates. */
+  fallback?: "variant-base" | "first-party";
   /** Why there is no rate. */
   reason?: string;
 }
@@ -152,19 +164,30 @@ const normalizedTier = normalizedPriceTier;
 
 const KNOWN_PRICING_PROVIDERS = new Set<Provider>(["openai", "claude", "openrouter", "cursor"]);
 
-/** Where a model's rate can be looked up: its own provider's exact id first,
- * then the vendor its id names (OpenRouter's `anthropic/claude-…`, an unknown
- * Codex provider serving `gpt-…`). A variant suffix (OpenRouter's `:free`,
- * `:nitro`, `:floor`, `:online`, …) changes what a request costs, and none is
- * known to bill at the base model's rate, so a variant is priced only by its
- * own exact rate and otherwise stays unpriced. */
-function candidates(provider: string, model: string): Array<{ provider: Provider; model: string }> {
-  const list: Array<{ provider: Provider; model: string }> = [];
+/** OpenRouter's `author/slug:variant`. */
+const OPENROUTER_VARIANT = /^([^\s/:]+\/[^\s:]+):([a-z0-9][a-z0-9-]*)$/i;
+
+type Candidate = { provider: Provider; model: string; fallback?: ResolvedRate["fallback"] };
+
+/** Where a model's rate can be looked up, closest first: its own provider's
+ * exact id; for an OpenRouter variant (`:nitro`, `:floor`, `:online` …),
+ * OpenRouter's own rate for the base slug; then the vendor its id names at
+ * that vendor's direct rate (OpenRouter's `anthropic/claude-…`, an unknown
+ * Codex provider serving `gpt-…`). A variant can cost more than its base
+ * (`:online` adds web search), so those are estimates. `:free` is handled by
+ * the caller. Colon ids from other providers (a local `qwen3:30b`) are only
+ * priced exactly. */
+function candidates(provider: string, model: string): Candidate[] {
+  const list: Candidate[] = [];
   if (KNOWN_PRICING_PROVIDERS.has(provider as Provider)) list.push({ provider: provider as Provider, model });
-  const [vendor, name] = model.includes("/") ? [model.slice(0, model.indexOf("/")).toLowerCase(), model.slice(model.indexOf("/") + 1)] : ["", model];
+  const variant = provider === "openrouter" ? OPENROUTER_VARIANT.exec(model) : null;
+  const base = variant ? variant[1] : model;
+  const [vendor, name] = base.includes("/") ? [base.slice(0, base.indexOf("/")).toLowerCase(), base.slice(base.indexOf("/") + 1)] : ["", base];
   if (name.includes(":")) return list;
-  if (vendor === "anthropic" || /^claude-/.test(name)) list.push({ provider: "claude", model: claudeCanonicalModel(name.replace(/(\d)\.(\d)/g, "$1-$2")) });
-  if (vendor === "openai" || /^(gpt-|o\d)/.test(name)) list.push({ provider: "openai", model: name });
+  if (variant) list.push({ provider: "openrouter", model: base, fallback: "variant-base" });
+  const direct = (target: Provider, id: string) => list.push({ provider: target, model: id, ...(target !== provider ? { fallback: "first-party" as const } : {}) });
+  if (vendor === "anthropic" || /^claude-/.test(name)) direct("claude", claudeCanonicalModel(name.replace(/(\d)\.(\d)/g, "$1-$2")));
+  if (vendor === "openai" || /^(gpt-|o\d)/.test(name)) direct("openai", name);
   return list;
 }
 
@@ -202,9 +225,15 @@ export function resolveRate(provider: string, model: string, rawTier: string, ov
   if (model === "unattributed" || model === "<synthetic>") return { key, kind: "none", reason: "Model not attributable" };
   if (provider === "cursor" && model.trim().toLowerCase() === "auto") return { key, kind: "none", reason: "Auto doesn’t report which model served it" };
   const options = candidates(provider, model);
-  for (const [index, candidate] of options.entries()) {
+  const exact = options[0]?.provider === provider && options[0].model === model ? lookup(options[0].provider, model, tier) : undefined;
+  if (exact) return { key, kind: "automatic", pricing: exact };
+  // OpenRouter's free variants bill nothing, listed or not.
+  if (provider === "openrouter" && OPENROUTER_VARIANT.exec(model)?.[2].toLowerCase() === "free") {
+    return { key, kind: "free", pricing: { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0, cacheWriteInputPerMillion: 0, source: "OpenRouter", asOf: "free" } };
+  }
+  for (const candidate of options) {
     const pricing = lookup(candidate.provider, candidate.model, tier);
-    if (pricing) return { key, kind: index === 0 && candidate.model === model && candidate.provider === provider ? "automatic" : "matched", pricing, ...(index > 0 || candidate.model !== model ? { matchedModel: candidate.model } : {}) };
+    if (pricing) return { key, kind: "matched", pricing, matchedModel: candidate.model, ...(candidate.fallback ? { fallback: candidate.fallback } : {}) };
   }
   if (tier !== "standard" && options.some((candidate) => lookup(candidate.provider, candidate.model, "standard"))) {
     return { key, kind: "none", reason: `No ${tierLabel(tier)} rate published for this model` };
@@ -236,12 +265,16 @@ export interface UsageAmounts {
   unpricedTokens: number;
   /** What cache reads saved against the uncached input rate. */
   cacheSavings: number;
+  /** The part of `cost` OpenRouter reported, for `billedRequests` requests. */
+  billedCost: number;
+  billedRequests: number;
 }
 
 export function emptyAmounts(): UsageAmounts {
   return {
     uncachedInput: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, output: 0, reasoningOutput: 0, total: 0, requests: 0, sessionHours: 0,
     cost: 0, inputCost: 0, cacheReadCost: 0, cacheWriteCost: 0, outputCost: 0, pricedTokens: 0, unpricedTokens: 0, cacheSavings: 0,
+    billedCost: 0, billedRequests: 0,
   };
 }
 
@@ -261,6 +294,10 @@ export function cacheHitRate(amounts: UsageAmounts): number | null {
   return input > 0 ? amounts.cacheRead / input : null;
 }
 
+/** Tokens priced at `pricing`, except the share of requests OpenRouter
+ * billed: those take its charge, and the estimate covers only the rest. A
+ * charge with no tokens (a response whose usage never reached a log) is
+ * cost only. */
 function amountsFor(row: UsageSourceRow, pricing: ModelPricing | undefined): UsageAmounts {
   const cacheWrite = row.cacheWrite5m + row.cacheWrite1h;
   const total = row.uncachedInput + row.cacheRead + cacheWrite + row.output;
@@ -268,19 +305,26 @@ function amountsFor(row: UsageSourceRow, pricing: ModelPricing | undefined): Usa
     ...emptyAmounts(), uncachedInput: row.uncachedInput, cacheRead: row.cacheRead, cacheWrite, cacheWrite1h: row.cacheWrite1h,
     output: row.output, reasoningOutput: Math.min(row.output, row.reasoningOutput), total, requests: row.requests, sessionHours: row.sessions,
   };
+  const billedRequests = Math.max(0, Math.min(row.requests, row.billedRequests ?? 0));
+  const covered = row.requests > 0 ? billedRequests / row.requests : 0;
+  amounts.billedRequests = billedRequests;
+  amounts.billedCost = billedRequests > 0 ? Math.max(0, row.billedCost ?? 0) : 0;
   if (!pricing) {
-    amounts.unpricedTokens = total;
+    amounts.cost = amounts.billedCost;
+    amounts.pricedTokens = total * covered;
+    amounts.unpricedTokens = total - amounts.pricedTokens;
     return amounts;
   }
+  const estimated = 1 - covered;
   const input = pricing.inputPerMillion;
   const read = pricing.cachedInputPerMillion ?? input;
   const write = pricing.cacheWriteInputPerMillion ?? input;
   const hour = pricing.cacheWrite1hInputPerMillion ?? write;
-  amounts.inputCost = row.uncachedInput * input / 1e6;
-  amounts.cacheReadCost = row.cacheRead * read / 1e6;
-  amounts.cacheWriteCost = (row.cacheWrite5m * write + row.cacheWrite1h * hour) / 1e6;
-  amounts.outputCost = row.output * pricing.outputPerMillion / 1e6;
-  amounts.cost = amounts.inputCost + amounts.cacheReadCost + amounts.cacheWriteCost + amounts.outputCost;
+  amounts.inputCost = estimated * row.uncachedInput * input / 1e6;
+  amounts.cacheReadCost = estimated * row.cacheRead * read / 1e6;
+  amounts.cacheWriteCost = estimated * (row.cacheWrite5m * write + row.cacheWrite1h * hour) / 1e6;
+  amounts.outputCost = estimated * row.output * pricing.outputPerMillion / 1e6;
+  amounts.cost = amounts.inputCost + amounts.cacheReadCost + amounts.cacheWriteCost + amounts.outputCost + amounts.billedCost;
   amounts.cacheSavings = Math.max(0, row.cacheRead * (input - read) / 1e6);
   amounts.pricedTokens = total;
   return amounts;
@@ -331,6 +375,78 @@ export function backgroundSourceRows(rows: Iterable<BackgroundUsageRow>, fromMs:
       at: row.at, provider, model: row.model, client: "mythra", tier: row.tier,
       uncachedInput: row.uncachedInput, cacheRead: row.cacheRead, cacheWrite5m: row.cacheWrite5m, cacheWrite1h: row.cacheWrite1h,
       output: row.output, reasoningOutput: row.reasoningOutput, requests: row.requests, sessions: 0,
+    });
+  }
+  return result;
+}
+
+const BUCKET_MS = 900_000;
+
+/**
+ * Pairs OpenRouter's reported charges with the requests they paid for, so
+ * those requests show the charge instead of an estimate and nothing counts
+ * twice. `rows` are index rows (source "chat") or background rows ("helper").
+ *
+ * - Helper charges share their execution's bucket, model and tier exactly.
+ * - Relay charges name no model, so they pair with Mythra's OpenRouter index
+ *   rows by 15-minute bucket, one charge per request. A charge is timed on
+ *   arrival and the log line when written, so one left over may pair with a
+ *   request in the neighbouring bucket. Within a bucket the charges are
+ *   averaged and shared out by request count: totals are exact, a split
+ *   between two models used in the same 15 minutes is approximate.
+ * - A charge with no request left to pair (its usage never reached a log) is
+ *   added as a cost-only row. A request with no charge keeps its estimate.
+ */
+export function withOpenRouterCharges(rows: UsageSourceRow[], receipts: Iterable<OpenRouterReceiptRow>, source: "chat" | "helper", fromMs: number | null, toMs: number | null): UsageSourceRow[] {
+  const chat = source === "chat";
+  const slotKey = (at: number, model: string, tier: string) => (chat ? String(at) : `${at}\0${model}\0${tier}`);
+  const slots = new Map<string, { indices: number[]; requests: number; open: number; billedRequests: number; billedCost: number }>();
+  rows.forEach((row, index) => {
+    if (row.provider !== "openrouter" || !(row.requests > 0)) return;
+    if (chat && normalizeClient(row.client).id !== "mythra") return;
+    const key = slotKey(row.at, row.model, row.tier);
+    let slot = slots.get(key);
+    if (!slot) { slot = { indices: [], requests: 0, open: 0, billedRequests: 0, billedCost: 0 }; slots.set(key, slot); }
+    slot.indices.push(index);
+    slot.requests += row.requests;
+    slot.open += row.requests;
+  });
+  const pending: Array<OpenRouterReceiptRow & { open: number }> = [];
+  for (const receipt of receipts) {
+    if (receipt.source !== source || !(receipt.requests > 0)) continue;
+    if ((fromMs !== null && receipt.at < fromMs) || (toMs !== null && receipt.at >= toMs)) continue;
+    pending.push({ ...receipt, open: receipt.requests });
+  }
+  if (!pending.length) return rows;
+  const pair = (item: OpenRouterReceiptRow & { open: number }, key: string) => {
+    const slot = slots.get(key);
+    const count = slot ? Math.min(item.open, slot.open) : 0;
+    if (!slot || count <= 0) return;
+    slot.open -= count;
+    item.open -= count;
+    slot.billedRequests += count;
+    slot.billedCost += item.cost * count / item.requests;
+  };
+  for (const item of pending) pair(item, slotKey(item.at, item.model, item.tier));
+  if (chat) for (const item of pending) {
+    if (item.open) pair(item, String(item.at - BUCKET_MS));
+    if (item.open) pair(item, String(item.at + BUCKET_MS));
+  }
+  const result = rows.slice();
+  for (const slot of slots.values()) {
+    if (!slot.billedRequests) continue;
+    for (const index of slot.indices) {
+      const row = rows[index];
+      const share = row.requests / slot.requests;
+      result[index] = { ...row, billedRequests: slot.billedRequests * share, billedCost: slot.billedCost * share };
+    }
+  }
+  for (const item of pending) {
+    if (item.open <= 0) continue;
+    result.push({
+      at: item.at, provider: "openrouter", model: item.model, client: "mythra", tier: item.tier,
+      uncachedInput: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, output: 0, reasoningOutput: 0,
+      requests: item.open, sessions: 0, billedCost: item.cost * item.open / item.requests, billedRequests: item.open,
     });
   }
   return result;

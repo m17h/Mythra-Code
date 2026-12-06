@@ -1,4 +1,5 @@
 import { fetchOpenRouterModel, listOpenRouterModels } from "./codex";
+import { recordOpenRouterEndpointPricing } from "./usageLedger";
 
 export interface OpenRouterModel {
   id: string;
@@ -144,8 +145,13 @@ export async function resolveOpenRouterSlug(slug: string): Promise<OpenRouterSlu
   const trimmed = slug.trim();
   if (!looksLikeModelSlug(trimmed)) return null;
   try {
-    const model = parseOpenRouterSlugResponse(await fetchOpenRouterModel<unknown>(trimmed));
-    if (model) return { model, verified: true };
+    const payload = await fetchOpenRouterModel<unknown>(trimmed);
+    const model = parseOpenRouterSlugResponse(payload);
+    if (model) {
+      // Endpoints carry the price, so keep it for the Usage page's estimates.
+      recordOpenRouterEndpointPricing(model.id, ((payload as { data?: { endpoints?: unknown } } | null)?.data)?.endpoints);
+      return { model, verified: true };
+    }
   } catch {
     // Fall through to the unverified entry below.
   }
