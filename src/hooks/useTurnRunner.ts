@@ -78,6 +78,7 @@ import { normalizedProjectPath } from "../lib/paths";
 import { isPullRequestMutationRunning } from "../lib/pullRequestOperations";
 import { unsupportedImageReason } from "../lib/attachments";
 import type { ResolvedSkillPrompts } from "../lib/skills";
+import { definitelyNotDispatched } from "../lib/childRun";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
 import { beginTurnContextReceipt, createTurnContextReceipt, turnContextRecordingGeneration, type TurnContextReceipt } from "../lib/turnContextReceipts";
 import { appendInstructionFileContext, providerKeepsInstructionSnapshots, reportSkippedInstructionFiles } from "../lib/instructionFileContext";
@@ -2010,7 +2011,11 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         // A snapshot for a prompt that was never dispatched is this attempt's
         // alone, even when a newer turn owns the task: the discard removes it
         // by its id and clears the thread's active pointer only if it is ours.
-        if ((ownsFailure || !explicitDispatched) && ownedCheckpointId) discardRunCheckpoint(failedThreadId, ownedCheckpointId);
+        // That includes a start that reached the native call and was refused
+        // there before any prompt was written (the native disposition says
+        // so); an uncertain or accepted start returned above.
+        const neverDispatched = !explicitDispatched || definitelyNotDispatched(reason);
+        if ((ownsFailure || neverDispatched) && ownedCheckpointId) discardRunCheckpoint(failedThreadId, ownedCheckpointId);
         if (pendingStart) pendingTurnStartsRef.current.finish(failedThreadId, pendingStart);
         if (ownsFailure && sentMessageId) useTaskStore.getState().removeMessage(failedThreadId, sentMessageId);
         if (ownsFailure && coordinationResume) {
