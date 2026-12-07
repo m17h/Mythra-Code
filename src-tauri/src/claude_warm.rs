@@ -81,24 +81,26 @@ const HANDOFF_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) enum Account {
     /// API-key billing: the key itself is part of the launch key.
     ApiKey,
-    /// A subscription sign-in: the email and organization the CLI reported.
-    Subscription { email: String, organization: String },
+    /// A subscription sign-in: whatever the CLI reported of its email and
+    /// organization (at least one), trimmed and lowercased. Partial evidence
+    /// is kept, so a reported email is compared even when no organization was.
+    Subscription { email: Option<String>, organization: Option<String> },
     /// Unreported or unverified: continuity cannot be established.
     #[default]
     Unknown,
 }
 
+fn identity_part(value: Option<&str>) -> Option<String> {
+    value.map(str::trim).filter(|value| !value.is_empty()).map(str::to_lowercase)
+}
+
 impl Account {
-    /// A subscription identity, or `Unknown` unless both parts are reported.
+    /// A subscription identity from whatever was reported, or `Unknown` when
+    /// neither the email nor the organization was.
     pub(crate) fn subscription(email: Option<&str>, organization: Option<&str>) -> Self {
-        let email = email.map(str::trim).filter(|email| !email.is_empty());
-        let organization = organization.map(str::trim).filter(|organization| !organization.is_empty());
-        match (email, organization) {
-            (Some(email), Some(organization)) => Self::Subscription {
-                email: email.to_lowercase(),
-                organization: organization.to_string(),
-            },
-            _ => Self::Unknown,
+        match (identity_part(email), identity_part(organization)) {
+            (None, None) => Self::Unknown,
+            (email, organization) => Self::Subscription { email, organization },
         }
     }
 
@@ -111,9 +113,43 @@ impl Account {
         Self::subscription(field("email"), field("organization"))
     }
 
-    /// Two bindings name the same credential. `Unknown` matches nothing.
+    /// The reported email, if any.
+    pub(crate) fn email(&self) -> Option<&str> {
+        match self {
+            Self::Subscription { email, .. } => email.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Two bindings name the same credential: both the API key, or the same
+    /// fully reported subscription (email and organization). Partial or
+    /// unknown identities match nothing, so they are never reused.
     pub(crate) fn same_as(&self, other: &Account) -> bool {
-        !matches!(self, Self::Unknown) && self == other
+        match (self, other) {
+            (Self::ApiKey, Self::ApiKey) => true,
+            (
+                Self::Subscription { email: Some(email), organization: Some(organization) },
+                Self::Subscription { email: Some(other_email), organization: Some(other_organization) },
+            ) => email == other_email && organization == other_organization,
+            _ => false,
+        }
+    }
+
+    /// Whether a process bound to this account could ever be reused.
+    pub(crate) fn reusable(&self) -> bool {
+        self.same_as(self)
+    }
+
+    /// Two subscription identities that disagree on any part both reported.
+    pub(crate) fn conflicts_with(&self, other: &Account) -> bool {
+        let differs = |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if a != b);
+        match (self, other) {
+            (
+                Self::Subscription { email, organization },
+                Self::Subscription { email: other_email, organization: other_organization },
+            ) => differs(email, other_email) || differs(organization, other_organization),
+            _ => false,
+        }
     }
 }
 
@@ -894,9 +930,28 @@ mod tests {
         let initialized = json!({"email": "A@Example.com ", "organization": "Org A", "subscriptionType": "Claude Ultra"});
         assert_eq!(Account::from_initialize(false, Some(&initialized)), Account::subscription(Some("a@example.com"), Some("Org A")));
         assert_eq!(Account::from_initialize(false, Some(&json!({"subscriptionType": "max"}))), Account::Unknown);
-        assert_eq!(Account::from_initialize(false, Some(&json!({"email": "a@example.com"}))), Account::Unknown);
+        // Partial evidence is kept, normalized, so it can still be compared.
+        let email_only = Account::from_initialize(false, Some(&json!({"email": " A@example.COM"})));
+        assert_eq!(email_only, Account::Subscription { email: Some("a@example.com".into()), organization: None });
+        assert_eq!(Account::from_initialize(false, Some(&json!({"email": "  ", "organization": ""}))), Account::Unknown);
         assert_eq!(Account::from_initialize(false, None), Account::Unknown);
         assert_eq!(Account::from_initialize(true, None), Account::ApiKey);
+    }
+
+    #[test]
+    fn partial_identities_conflict_on_any_reported_part_but_are_never_reused() {
+        let full = Account::subscription(Some("a@example.com"), Some("Org A"));
+        let email_only = Account::subscription(Some(" A@Example.com "), None);
+        let other_email = Account::subscription(Some("b@example.com"), None);
+        let other_org = Account::subscription(None, Some("Org B"));
+        assert!(!full.conflicts_with(&email_only) && !email_only.conflicts_with(&full));
+        assert!(full.conflicts_with(&other_email) && other_email.conflicts_with(&full));
+        assert!(full.conflicts_with(&other_org));
+        assert!(!email_only.conflicts_with(&other_org));
+        assert!(!full.conflicts_with(&Account::Unknown) && !Account::Unknown.conflicts_with(&full));
+        assert!(full.reusable() && Account::ApiKey.reusable());
+        assert!(!email_only.reusable() && !other_org.reusable() && !Account::Unknown.reusable());
+        assert!(!email_only.same_as(&email_only));
     }
 
     #[test]

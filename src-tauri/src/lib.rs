@@ -1403,8 +1403,10 @@ struct ClaudeState {
     terminal_receipts: Arc<StdMutex<ClaudeTerminalReceipts>>,
     starts: NativeStartRegistry,
     authenticated: AtomicBool,
-    /// Advances only at sign-in, which can change credentials outside this
-    /// process; a check spanning one cannot authorize turns.
+    /// Advances at sign-in, which can change credentials outside this
+    /// process (a check spanning one cannot authorize turns), and whenever a
+    /// check publishes a different account (a turn authorized while the
+    /// previous one was shown cannot proceed).
     auth_check_generation: StdMutex<u64>,
     /// Ordinary checks run one at a time so one cannot cancel another's
     /// (for example a turn's own check) merely by starting.
@@ -1849,6 +1851,10 @@ struct ClaudeTurnOptions {
     /// First-token diagnostics: the renderer's id for this timed attempt.
     #[serde(default)]
     ttft_attempt: Option<String>,
+    /// The subscription email Models & accounts showed when this message was
+    /// sent. When present, the turn runs only on that account.
+    #[serde(default)]
+    shown_account_email: Option<String>,
 }
 
 fn default_interactive() -> bool {
@@ -6282,7 +6288,15 @@ pub(crate) fn claude_auth_generation(app: &AppHandle) -> u64 {
 /// the account it reported itself, and must not serve turns for another.
 fn publish_claude_auth_check(app: &AppHandle, checked_generation: u64, authenticated: bool, account: claude_warm::Account) -> bool {
     let Some(state) = app.try_state::<ClaudeState>() else { return true; };
-    let generation = state.auth_check_generation.lock()
+    publish_claude_auth_state(&state, checked_generation, authenticated, account)
+}
+
+/// The state half of `publish_claude_auth_check`. A different account also
+/// advances the auth generation, under the same lock, so every start
+/// authorized while the previous account was shown is refused, whichever
+/// account its later reads would see.
+fn publish_claude_auth_state(state: &ClaudeState, checked_generation: u64, authenticated: bool, account: claude_warm::Account) -> bool {
+    let mut generation = state.auth_check_generation.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if *generation != checked_generation {
         return false;
@@ -6295,6 +6309,9 @@ fn publish_claude_auth_check(app: &AppHandle, checked_generation: u64, authentic
         *shown = account;
         changed
     };
+    if changed {
+        *generation = generation.wrapping_add(1);
+    }
     drop(generation);
     if changed {
         claude_warm::retire_all(&state.warm);
@@ -6369,21 +6386,17 @@ enum ClaudeAccountVerdict {
 }
 
 /// Compares the subscription account a process reported with the verified
-/// account shown now and the one shown when its turn was authorized. Only two
-/// known, different accounts refuse it.
+/// account shown now and the one shown when its turn was authorized. Any
+/// part (email or organization) both sides reported and that differs refuses
+/// it; a part only one side reported cannot be compared.
 fn claude_reported_account_verdict(
     shown: &claude_warm::Account,
     authorized: &claude_warm::Account,
     reported: &claude_warm::Account,
 ) -> ClaudeAccountVerdict {
-    let differs = |known: &claude_warm::Account| {
-        matches!(known, claude_warm::Account::Subscription { .. })
-            && matches!(reported, claude_warm::Account::Subscription { .. })
-            && known != reported
-    };
-    if differs(shown) {
+    if reported.conflicts_with(shown) {
         ClaudeAccountVerdict::Switched
-    } else if differs(authorized) {
+    } else if reported.conflicts_with(authorized) {
         ClaudeAccountVerdict::Changed
     } else {
         ClaudeAccountVerdict::Admit
@@ -6406,6 +6419,48 @@ fn claude_shown_account(state: &ClaudeState) -> claude_warm::Account {
     let _generation = state.auth_check_generation.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     state.shown_account.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+
+/// What Models & accounts had verified at one instant: the auth generation,
+/// the verdict and the account, read together under the generation lock
+/// publication holds. Publishing another account advances the generation, so
+/// a turn holding this snapshot can never proceed on an account published
+/// after it.
+#[derive(Clone, Debug)]
+struct ClaudeAuthorization {
+    generation: u64,
+    authenticated: bool,
+    account: claude_warm::Account,
+}
+
+fn claude_authorization(state: &ClaudeState) -> ClaudeAuthorization {
+    let generation = state.auth_check_generation.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    ClaudeAuthorization {
+        generation: *generation,
+        authenticated: state.authenticated.load(Ordering::Acquire),
+        account: state.shown_account.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone(),
+    }
+}
+
+/// The renderer sends the email Models & accounts showed when the message was
+/// sent. A subscription turn whose verified account has another email, or
+/// none, is refused: it would run on an account the user was not shown.
+fn claude_shown_email_admits(
+    billing: provider_auth::ClaudeBilling,
+    authorized: &claude_warm::Account,
+    shown_email: Option<&str>,
+) -> Result<(), String> {
+    if billing != provider_auth::ClaudeBilling::Subscription {
+        return Ok(());
+    }
+    let Some(shown) = claude_warm::Account::subscription(shown_email, None).email().map(str::to_owned) else {
+        return Ok(());
+    };
+    if authorized.email() != Some(shown.as_str()) {
+        return Err(CLAUDE_ACCOUNT_CHANGED.into());
+    }
+    Ok(())
 }
 
 /// A turn authorizes once, then may wait on setup before spawning. Refuse to
@@ -7966,8 +8021,10 @@ async fn claude_turn_start(
     if let Some(owner)=local_owner.as_ref(){owner.track_start("claude",&options.thread_id,&turn_id,options.start_request_id.as_deref())?;}
     let binary = resolve_claude_binary(&app).await?;
     start.assert_current()?;
-    let authorized_generation = claude_auth_generation(&app);
-    if !state.authenticated.load(Ordering::Acquire) {
+    // One snapshot of what was verified: generation, verdict and account
+    // together. Every later check compares against it, never a fresh read.
+    let mut authorization = claude_authorization(&state);
+    if !authorization.authenticated {
         let auth = read_claude_runtime_status(&app).await;
         if !auth.logged_in {
             if !auth.auth_verified {
@@ -7978,12 +8035,20 @@ async fn claude_turn_start(
             }
             return Err("Sign in to Claude Code before sending a message.".into());
         }
+        // The check published its verdict (advancing the generation if the
+        // account changed); authorize against exactly what it left.
+        authorization = claude_authorization(&state);
+        if !authorization.authenticated {
+            return Err("Claude Code could not verify your account. Check the connection before sending a message.".into());
+        }
     }
+    let authorized_generation = authorization.generation;
     // Read after the authorization generation: a billing or key change
     // publishes before it advances the generation, so a start holding the
     // old choice is refused at spawn by `claude_auth_admits`.
     let api_key = provider_auth::claude_turn_api_key(&app).await?;
     let selected_billing = provider_auth::claude_billing(&app)?;
+    claude_shown_email_admits(selected_billing, &authorization.account, options.shown_account_email.as_deref())?;
     if options.cwd.trim().is_empty() || !Path::new(&options.cwd).is_dir() {
         return Err("Choose a valid project folder before starting this Claude thread.".into());
     }
@@ -8136,17 +8201,17 @@ async fn claude_turn_start(
         .text("billing", &format!("{selected_billing:?}"))
         .optional("api-key", api_key.as_deref());
     // The credential this turn may run on: the API key (part of the key
-    // above), or the subscription account Models & accounts verified and
-    // shows. A warm process must have reported exactly that account itself.
-    let wanted_account = || match selected_billing {
-        provider_auth::ClaudeBilling::ApiKey => claude_warm::Account::ApiKey,
-        provider_auth::ClaudeBilling::Subscription => claude_shown_account(&state),
-    };
+    // above), or the subscription account Models & accounts verified when
+    // this turn was authorized. A warm process must have reported exactly
+    // that account itself.
     let launch = claude_warm::LaunchIdentity {
         key: launch_key.finish(),
         add_dirs: add_dirs.clone(),
         auth_generation: authorized_generation,
-        account: wanted_account(),
+        account: match selected_billing {
+            provider_auth::ClaudeBilling::ApiKey => claude_warm::Account::ApiKey,
+            provider_auth::ClaudeBilling::Subscription => authorization.account.clone(),
+        },
     };
     // Remote and workflow-owned turns always start and end their own process.
     let warm_eligible = remote_permit.is_none() && local_owner.is_none();
@@ -8842,7 +8907,7 @@ async fn claude_turn_start(
                 // prompts we send and states each result's own usage: a later
                 // turn depends on both. A process whose account is unknown
                 // could never be reused, so it is not kept either.
-                let keep = warm_launch.as_ref().is_some_and(|launch| launch.account != claude_warm::Account::Unknown)
+                let keep = warm_launch.as_ref().is_some_and(|launch| launch.account.reusable())
                     && message.get("subtype").and_then(Value::as_str) == Some("success")
                     && message.get("is_error").and_then(Value::as_bool) == Some(false)
                     && turn_boundary.lifecycle_seen
@@ -12830,6 +12895,47 @@ mod claude_adopted_turn_tests {
         // No verified identity yet, or none reported: as before.
         assert_eq!(verdict(&Account::Unknown, &Account::Unknown, &b), ClaudeAccountVerdict::Admit);
         assert_eq!(verdict(&a, &a, &Account::Unknown), ClaudeAccountVerdict::Admit);
+        // Partial evidence still refuses a conflicting part: an email
+        // reported without an organization, or a verified email-only account.
+        let b_email_only = Account::subscription(Some("B@example.com "), None);
+        let a_email_only = Account::subscription(Some(" a@EXAMPLE.com"), None);
+        assert_eq!(verdict(&a, &a, &b_email_only), ClaudeAccountVerdict::Switched);
+        assert_eq!(verdict(&a_email_only, &a_email_only, &b), ClaudeAccountVerdict::Switched);
+        assert_eq!(verdict(&a, &a, &Account::subscription(None, Some("Other Org"))), ClaudeAccountVerdict::Switched);
+        // Case and spacing alone never refuse.
+        assert_eq!(verdict(&a, &a_email_only, &a_email_only), ClaudeAccountVerdict::Admit);
+    }
+
+    #[test]
+    fn a_start_authorized_on_one_account_never_proceeds_on_another() {
+        use claude_warm::Account;
+        let state = ClaudeState::default();
+        let a = Account::subscription(Some("a@example.com"), Some("Org"));
+        let b = Account::subscription(Some("b@example.com"), Some("Org"));
+        let generation = *state.auth_check_generation.lock().unwrap();
+        assert!(publish_claude_auth_state(&state, generation, true, a.clone()));
+        // The send is authorized while A is shown.
+        let authorized = claude_authorization(&state);
+        assert!(authorized.authenticated);
+        assert_eq!(authorized.account, a);
+        // A refresh publishes B during preparation, under the generation it
+        // started with: the generation advances with the account.
+        assert!(publish_claude_auth_state(&state, authorized.generation, true, b.clone()));
+        assert_ne!(claude_authorization(&state).generation, authorized.generation);
+        assert!(claude_auth_admits(&state, authorized.generation).is_err());
+        let subscription = provider_auth::ClaudeBilling::Subscription;
+        assert!(claude_dispatch_admits(&state, authorized.generation, subscription, &b).is_err());
+        assert!(claude_dispatch_admits(&state, authorized.generation, subscription, &a).is_err());
+        // Republishing the same account does not disturb a start.
+        let current = claude_authorization(&state);
+        assert!(publish_claude_auth_state(&state, current.generation, true, b.clone()));
+        assert!(claude_auth_admits(&state, current.generation).is_ok());
+        // The email the app showed must be the one authorized.
+        assert!(claude_shown_email_admits(subscription, &b, Some(" B@Example.com")).is_ok());
+        assert!(claude_shown_email_admits(subscription, &b, Some("a@example.com")).is_err());
+        assert!(claude_shown_email_admits(subscription, &Account::Unknown, Some("a@example.com")).is_err());
+        assert!(claude_shown_email_admits(subscription, &b, None).is_ok());
+        assert!(claude_shown_email_admits(provider_auth::ClaudeBilling::ApiKey, &Account::ApiKey, Some("a@example.com")).is_ok());
     }
 
     #[test]
