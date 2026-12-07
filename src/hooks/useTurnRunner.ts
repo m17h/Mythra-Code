@@ -1436,23 +1436,32 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         assertCanStart();
         if (!confirmed) throw new CancelledTurnStart("Cancelled the shared-folder turn start");
       }
-      if (ctx.prepareAttachments) {
-        const prepared = await ctx.prepareAttachments();
+      // Attachment copies and skill scans are independent reads: run them
+      // together, then honor Stop and report failures in the original order.
+      const attachmentsReady = ctx.prepareAttachments?.();
+      // Skill scans can wait on disk or startup preparation. They are part of
+      // starting a turn, so expose Stop before awaiting them and honor it
+      // before creating any workspace, bridge, or provider process.
+      const skillsReady = ctx.resolveSkillPrompts
+        ? ctx.resolveSkillPrompts(text, "", ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText)
+        : resolveSkillPrompt(text, ctx.skillInvocationText);
+      // Whichever is not awaited first must not surface as an unhandled rejection.
+      attachmentsReady?.catch(() => undefined);
+      Promise.resolve(skillsReady).catch(() => undefined);
+      if (attachmentsReady) {
+        const prepared = await attachmentsReady;
         assertCanStart();
         if (!prepared) throw new CancelledTurnStart("The thread's execution folder changed while attachments were prepared");
         sentAttachments = prepared;
       }
       timing.mark("attachments_ready");
-      // Skill scans can wait on disk or startup preparation. They are part of
-      // starting a turn, so expose Stop before awaiting them and honor it
-      // before creating any workspace, bridge, or provider process.
-      if (ctx.resolveSkillPrompts) {
-        const resolved = await ctx.resolveSkillPrompts(text, "", ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText);
-        providerText = resolved.prompt;
-        resolvedSystemPrompt = resolved.systemPrompt;
-        userSkillMetadata = { skillReferences: ctx.resolveSkillMentions === false ? [] : resolved.skillReferences, skillsFolder: resolved.skillsFolder, skillDependencies: resolved.skillDependencies };
+      const skills = await skillsReady;
+      if (typeof skills !== "string") {
+        providerText = skills.prompt;
+        resolvedSystemPrompt = skills.systemPrompt;
+        userSkillMetadata = { skillReferences: ctx.resolveSkillMentions === false ? [] : skills.skillReferences, skillsFolder: skills.skillsFolder, skillDependencies: skills.skillDependencies };
       } else {
-        providerText = await resolveSkillPrompt(text, ctx.skillInvocationText);
+        providerText = skills;
         userSkillMetadata = ctx.resolveSkillMentions === false ? { skillReferences: [] } : ctx.getSkillReferences?.(text, ctx.skillInvocationText) ?? {};
       }
       const instructionsWithSkills = resolvedSystemPrompt;
