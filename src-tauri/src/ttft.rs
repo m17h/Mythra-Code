@@ -403,16 +403,27 @@ const OPENAI_MODELS: &[&str] = &[
     "gpt-5.5", "gpt-5.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-sol", "gpt-6-luna", "gpt-6-astra",
 ];
 
-/// Whether `value` is exactly a public model id the app knows: a Claude id or
-/// alias the app's Claude model resolver accepts (for example `opus[1m]` or
-/// `claude-opus-5-5`), or one of `OPENAI_MODELS`. Anything else, including an
-/// id that only looks public such as `gpt-client-acme`, is not.
+/// Public Claude model ids and aliases the app knows. Exact matches only, with
+/// an optional `[1m]` context suffix; dated or otherwise extended spellings
+/// are not public enough to write verbatim.
+const CLAUDE_MODELS: &[&str] = &[
+    "opus", "sonnet", "haiku", "fable",
+    "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
+    "claude-sonnet-4-5", "claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5",
+    "claude-haiku-4-5", "claude-haiku-5-5", "claude-fable-5", "claude-fable-5-1",
+];
+
+/// Whether `value` is exactly a public model id the app knows: one of
+/// `CLAUDE_MODELS` (optionally with `[1m]`) or `OPENAI_MODELS`. Anything else,
+/// including an id that only looks public such as `gpt-client-acme` or a
+/// date-suffixed Claude spelling, is not.
 fn public_model(value: &str) -> bool {
     if value.is_empty() || value.len() > 64 || value.trim() != value {
         return false;
     }
     let lower = value.to_ascii_lowercase();
-    OPENAI_MODELS.contains(&lower.as_str()) || crate::claude_compaction_model_key(&lower).is_some()
+    let claude = lower.strip_suffix("[1m]").unwrap_or(&lower);
+    OPENAI_MODELS.contains(&lower.as_str()) || CLAUDE_MODELS.contains(&claude)
 }
 
 /// A model id, the one open-ended value. Known public ids are written as is;
@@ -642,7 +653,7 @@ mod tests {
         let salt = [7u8; 32];
         for model in [
             "team/private/model.gguf", "my-finetune", "/Users/me/models/x", "llama-3-8b.gguf", "qwen/../../x", "acme/gpt-5",
-            "gpt-client-acme", "claude-opus-5-5-acme", "gpt-5.6-sol-internal", "o3", "openai/gpt-oss-20b:free", " gpt-5.5",
+            "gpt-client-acme", "claude-opus-5-5-acme", "claude-opus-5-5-12345678", "gpt-5.6-sol-internal", "o3", "openai/gpt-oss-20b:free", " gpt-5.5",
         ] {
             assert_eq!(identifier(Some(model.into()), None), json!("other"), "{model}");
             let hashed = identifier(Some(model.into()), Some(&salt));
