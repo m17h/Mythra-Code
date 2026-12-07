@@ -1060,6 +1060,33 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     let sentAttachments = [...attachments];
     let preparedExecutionPath: string | undefined;
     let ownedCheckpointId: string | undefined;
+    // The run checkpoint starts as soon as its thread and folder are known
+    // and runs alongside the preparation that cannot touch project files.
+    // It is always joined before the prompt is dispatched, so the snapshot
+    // still precedes anything the model can do.
+    let runCheckpoint: { threadId: string; path: string; result: Promise<string | undefined> } | undefined;
+    const startRunCheckpoint = (threadId: string, path: string) => {
+      if (runCheckpoint) return;
+      timing.mark("checkpoint_started");
+      const result = beginRunCheckpoint(threadId, path, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model);
+      const started = { threadId, path, result };
+      runCheckpoint = started;
+      // Only a snapshot this turn keeps counts as done: a folder without
+      // checkpoints, a failed snapshot or a discarded stale one records none.
+      result.then((id) => { if (id && runCheckpoint === started) timing.mark("checkpoint_done"); }, () => undefined);
+    };
+    const joinRunCheckpoint = async (threadId: string, path: string) => {
+      if (runCheckpoint && (runCheckpoint.threadId !== threadId || normalizedProjectPath(runCheckpoint.path) !== normalizedProjectPath(path))) {
+        // Started for a folder this turn no longer runs in.
+        const stale = runCheckpoint;
+        runCheckpoint = undefined;
+        const staleId = await stale.result.catch(() => undefined);
+        if (staleId) discardRunCheckpoint(stale.threadId, staleId);
+      }
+      startRunCheckpoint(threadId, path);
+      ownedCheckpointId = await runCheckpoint!.result;
+      timing.mark("checkpoint_joined");
+    };
     const assertCanStart = () => {
       if (ctx.remoteDelivery) ctx.remoteDelivery.assertAllowed();
       const ownedThreadId = startedThreadId ?? startingThreadId;
@@ -1267,7 +1294,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       useTaskStore.getState().setTaskStatus(thread.id, "starting");
       if (!pendingStart) pendingStart = pendingTurnStartsRef.current.begin(thread.id);
       if (!activeThread && !deferredDelivery) showPendingPrompt(thread.id);
-      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+      // The snapshot runs alongside hydration and the transcript save (app
+      // data only) and is joined before anything is dispatched.
+      if (!initializeNewThreadGit) startRunCheckpoint(thread.id, executionPath);
       assertCanStart();
       // Persist the owned thread/prior history before dispatch, not the new
       // optimistic prompt. A Stop or failed save must not leave undelivered
@@ -1278,10 +1307,14 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       await strategy.prepareTurn(thread, updatedThread);
       timing.mark("transcript_saved");
       assertCanStart();
+      if (!initializeNewThreadGit) {
+        await joinRunCheckpoint(thread.id, executionPath);
+        assertCanStart();
+      }
       if (initializeNewThreadGit) {
         await ctx.prepareNewThreadGit?.(thread.id, activeWorkspace, true);
         assertCanStart();
-        ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+        await joinRunCheckpoint(thread.id, executionPath);
         assertCanStart();
       }
       // Only the transient acknowledgement exists while preparation awaits.
@@ -1362,6 +1395,13 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     };
 
     try {
+      // A follow-up already knows its thread and folder: snapshot it now,
+      // alongside skills, instructions, bridge and transcript preparation.
+      // Not while a shared-folder confirmation is pending, which can wait on
+      // the user while another thread edits the folder.
+      if (!ctx.remoteDelivery && activeThread && !initializeNewThreadGit && !needsSharedFolderConfirmation) {
+        startRunCheckpoint(activeThread.id, executionPathFor(activeThread.id, activeWorkspace.path));
+      }
       if (!ctx.remoteDelivery && !ctx.localOwnerHandle && ctx.trackNativeOwners && effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine !== "native") {
         const localOwnerRunId = crypto.randomUUID();
         const localOwnerHandle = await openLocalEngineOwner(activeWorkspace.id, localOwnerRunId, "start", activeThread?.id);
@@ -1764,12 +1804,12 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       useTaskStore.getState().setTaskStatus(threadId, "starting");
       if (!pendingStart) pendingStart = pendingTurnStartsRef.current.begin(threadId);
       if (!activeThread && !deferredDelivery) showPendingPrompt(threadId);
-      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+      if (!initializeNewThreadGit) await joinRunCheckpoint(threadId, executionPath);
       assertCanStart();
       if (initializeNewThreadGit) {
         await ctx.prepareNewThreadGit?.(threadId, activeWorkspace, true);
         assertCanStart();
-        ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+        await joinRunCheckpoint(threadId, executionPath);
         assertCanStart();
       }
       // The real message and its skill provenance enter the task only once
@@ -1852,6 +1892,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       return true;
     } catch (reason) {
       if (!providerAccepted) timing.fail(reason, reason instanceof CancelledTurnStart);
+      // A snapshot still in flight belongs to this failed start; settle it
+      // so the cleanup below can discard it.
+      if (runCheckpoint && ownedCheckpointId === undefined) ownedCheckpointId = await runCheckpoint.result.catch(() => undefined);
       if (ctx.remoteDelivery) {
         if (!providerAccepted && !explicitDispatched) {
           try { await remotePreparation?.discard(); }
@@ -1931,7 +1974,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       if (failedThreadId) {
         // Re-evaluate after cleanup awaits: a newer turn may now own the task.
         const ownsFailure = ownsAttemptNow();
-        if (ownsFailure && ownedCheckpointId) discardRunCheckpoint(failedThreadId, ownedCheckpointId);
+        // A snapshot for a prompt that was never dispatched is this attempt's
+        // alone (the discard is id-guarded), even when a newer turn owns the task.
+        if ((ownsFailure || !explicitDispatched) && ownedCheckpointId) discardRunCheckpoint(failedThreadId, ownedCheckpointId);
         if (pendingStart) pendingTurnStartsRef.current.finish(failedThreadId, pendingStart);
         if (ownsFailure && sentMessageId) useTaskStore.getState().removeMessage(failedThreadId, sentMessageId);
         if (ownsFailure && coordinationResume) {
