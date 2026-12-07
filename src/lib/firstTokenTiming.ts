@@ -18,7 +18,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTaskStore, type TaskStatus, type ThreadTaskState } from "./taskStore";
 
 const SEND_CLAIM_WINDOW_MS = 2_000;
-/** After the turn ends, wait this long for a first paint that is still due. */
+/** After the turn ends, wait this long for a first paint (text, thinking or
+ * activity) that is still due. */
 const PAINT_GRACE_MS = 3_000;
 /** An idle report while this turn is still open waits this long for the
  * turn's own terminal outcome before it is taken as the end. */
@@ -260,7 +261,9 @@ function settle(live: LiveRecord, outcome: TurnTimingOutcome, at = now()): void 
   live.completedAt = at;
   live.record.marks.turn_completed = at;
   live.record.outcome = outcome;
-  if (live.record.marks.first_text_painted !== undefined || live.record.marks.first_text_received === undefined) {
+  // A turn that ends with no reply text can still have its thinking or first
+  // activity paint in flight; each due paint gets the same grace.
+  if (!paintsDue(live)) {
     write(live, outcome);
   } else {
     setTimeout(() => write(live, live.record.outcome ?? "unknown"), PAINT_GRACE_MS);
@@ -376,6 +379,14 @@ const PAINT_EVIDENCE: Record<PaintMark, string> = {
   first_activity_painted: "first_event_received",
 };
 
+/** Paints a completed turn waits for, up to `PAINT_GRACE_MS`, once their input has arrived. */
+const GRACE_PAINTS: readonly PaintMark[] = ["first_text_painted", "first_thinking_painted", "first_activity_painted"];
+
+function paintsDue(live: LiveRecord): boolean {
+  const marks = live.record.marks;
+  return GRACE_PAINTS.some((name) => marks[name] === undefined && marks[PAINT_EVIDENCE[name]] !== undefined);
+}
+
 /** The visible thread's waiting record, while `name` is still to be marked. */
 function paintPending(name: PaintMark): LiveRecord | undefined {
   if (!byThread.size) return undefined;
@@ -389,7 +400,7 @@ function schedulePaint(live: LiveRecord, name: PaintMark): void {
   live.paintScheduled.add(name);
   requestAnimationFrame(() => setTimeout(() => safely(() => {
     if (live.record.marks[name] === undefined) live.record.marks[name] = now();
-    if (name === "first_text_painted" && live.completedAt !== undefined) write(live, live.record.outcome ?? "unknown");
+    if (live.completedAt !== undefined && !paintsDue(live)) write(live, live.record.outcome ?? "unknown");
   }), 0));
 }
 
