@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     env,
     ffi::OsString,
     fs,
@@ -1403,7 +1403,11 @@ struct ClaudeState {
     usage_probes: StdMutex<ClaudeUsageProbes>,
     prompt_snapshot_support: Mutex<Option<ClaudePromptSnapshotSupport>>,
     /// Idle processes kept open for their thread's next turn (claude_warm).
-    warm: claude_warm::SharedPool,
+    warm: claude_warm::SharedPool<ClaudeTurn>,
+    /// The Claude subscription account the last current check verified and
+    /// Models & accounts shows. A warm process is reused only while it is
+    /// the account that process itself reported.
+    shown_account: StdMutex<claude_warm::Account>,
 }
 
 /// Read-only snapshots are deliberately bounded and keyed by exact turn. An
@@ -1621,11 +1625,13 @@ struct ClaudeTurn {
     /// Steering and background work that must finish before a root `result`
     /// may end this turn (see `ClaudeTurnProgress`).
     progress: StdMutex<ClaudeTurnProgress>,
+    /// Whether this turn still owns its process, or parked it in the warm
+    /// pool (claude_warm) for a later turn. Parking and Stop decide under
+    /// this lock, so a Stop either cuts the process off or retires it.
+    ownership: StdMutex<claude_warm::Ownership>,
+    warm: claude_warm::SharedPool<ClaudeTurn>,
     /// First-token diagnostics for the attempt this turn serves.
     ttft: ttft::Attempt,
-    /// This finished turn handed its still-running process to the warm pool
-    /// (claude_warm), so a later turn may own it: this one never stops it.
-    released: AtomicBool,
 }
 
 /// Morgan (2026-11-01): steering Claude while native sub-agents worked felt
@@ -1648,6 +1654,9 @@ struct ClaudeTurnProgress {
     /// means queued (or awaiting acknowledgement); true means already read.
     steers: HashMap<String, bool>,
     last_steer_written: Option<Instant>,
+    /// Every steered message UUID this turn wrote, kept after it is answered:
+    /// a result for one of them belongs to this turn.
+    written_steers: HashSet<String>,
     delivery_requested: HashSet<String>,
     /// Outstanding native background agents that can resume the parent.
     background_tasks: usize,
@@ -1931,8 +1940,10 @@ impl ClaudeTurn {
     }
 
     async fn shutdown(&self) -> Result<(), String> {
-        // A completed turn whose process was kept warm no longer owns it.
-        if self.released.load(Ordering::Acquire) {
+        // A completed turn whose process was kept warm no longer owns it:
+        // the stop retires it from the pool instead (unless a later turn has
+        // already adopted it, which this stop must not touch).
+        if !claude_warm::begin_stop(&self.ownership, &self.warm, &self.thread_id) {
             self.alive.store(false, Ordering::Release);
             return Ok(());
         }
@@ -1980,7 +1991,8 @@ impl ClaudeTurn {
     /// reserves the open turn before its result or sees a closed pipe.
     /// Returns None while the result is held. Otherwise the input is taken
     /// from this turn: closed, or, when `keep` is asked and nothing (a Stop,
-    /// a background task) rules it out, returned open for the warm pool.
+    /// a background task) rules it out, returned open for the warm pool,
+    /// which `claude_warm::park` then confirms under the ownership lock.
     async fn close_input_unless_held(&self, keep: bool) -> Option<Option<ChildStdin>> {
         // Keep draining stdout while another input frame is backpressured.
         let Ok(mut input) = self.stdin.try_lock() else { return None; };
@@ -1992,12 +2004,7 @@ impl ClaudeTurn {
             keep && !progress.stop_requested && progress.background_any == 0
         };
         let stdin = input.take();
-        if keep && stdin.is_some() {
-            self.released.store(true, Ordering::Release);
-            Some(stdin)
-        } else {
-            Some(None)
-        }
+        Some(stdin.filter(|_| keep))
     }
 
     async fn close_held_input_if_expired(&self, quiet: Duration) -> bool {
@@ -2018,6 +2025,7 @@ impl ClaudeTurn {
                 return Err("MYTHRA_NOT_DISPATCHED: This Claude turn is stopping.".into());
             }
             progress.steers.insert(steer_id.to_string(), false);
+            progress.written_steers.insert(steer_id.to_string());
             progress.last_steer_written = Some(Instant::now());
         }
         let stdin = input.as_mut().unwrap();
@@ -2358,7 +2366,7 @@ async fn write_claude_startup_input<R: tokio::io::AsyncBufRead + Unpin>(
     admit_input: impl FnOnce() -> Result<(), String>,
     lines: &mut tokio::io::Lines<R>,
     deadline: Instant,
-) -> Result<ClaudeEarlyOutput, ClaudeStartupInputError> {
+) -> Result<(ClaudeEarlyOutput, Option<Value>), ClaudeStartupInputError> {
     enum Progress {
         Written(Result<Result<(), ClaudeStartupInputError>, tokio::time::error::Elapsed>),
         Read(std::io::Result<Option<String>>),
@@ -2392,6 +2400,9 @@ async fn write_claude_startup_input<R: tokio::io::AsyncBufRead + Unpin>(
     tokio::pin!(writes);
     let mut early = ClaudeEarlyOutput::new();
     let mut early_bytes = 0usize;
+    // The account the confirmed answer reported, which a warm process stays
+    // bound to (claude_warm::Account).
+    let mut initialized_account = None;
     loop {
         // EOF and read errors end the drain; the reader reports them in turn.
         let draining = early_bytes < CLAUDE_STARTUP_OUTPUT_BYTES
@@ -2402,7 +2413,7 @@ async fn write_claude_startup_input<R: tokio::io::AsyncBufRead + Unpin>(
             line = lines.next_line(), if draining => Progress::Read(line),
         };
         match progress {
-            Progress::Written(Ok(Ok(()))) => return Ok(early),
+            Progress::Written(Ok(Ok(()))) => return Ok((early, initialized_account)),
             Progress::Written(Ok(Err(error))) => return Err(error),
             Progress::Written(Err(_)) => {
                 return Err(if initialized_sender.is_some() {
@@ -2417,6 +2428,9 @@ async fn write_claude_startup_input<R: tokio::io::AsyncBufRead + Unpin>(
                     if initialized_sender.is_some() {
                         if let Ok(message) = serde_json::from_str::<Value>(text) {
                             if let Some(verdict) = claude_initialize_answer(&message, &initialize_id, billing) {
+                                if verdict.is_ok() {
+                                    initialized_account = message.pointer("/response/response/account").cloned();
+                                }
                                 if let Some(sender) = initialized_sender.take() { let _ = sender.send(verdict); }
                             }
                         }
@@ -2437,6 +2451,13 @@ struct ClaudeTurnBoundary {
     prompt_id: String,
     prompt_started: bool,
     prompt_queued: bool,
+    /// The process served an earlier turn (claude_warm). Nothing it writes
+    /// before starting this prompt belongs to this turn, and only results
+    /// for prompts this turn wrote can end it.
+    adopted: bool,
+    /// The CLI reported this prompt's lifecycle, so it correlates its output
+    /// with the prompts we send: a precondition for keeping it warm.
+    lifecycle_seen: bool,
 }
 
 impl ClaudeTurnBoundary {
@@ -2448,7 +2469,29 @@ impl ClaudeTurnBoundary {
             // acknowledges that prompt's lifecycle.
             prompt_started: !resumed,
             prompt_queued: false,
+            adopted: false,
+            lifecycle_seen: false,
         }
+    }
+
+    /// A turn whose prompt was handed to a kept process.
+    fn adopted(prompt_id: String) -> Self {
+        Self { adopted: true, ..Self::new(prompt_id, true) }
+    }
+
+    /// Work a kept process started before this turn's prompt: no turn owns
+    /// it, so it must never be shown, counted or billed as this turn's.
+    fn foreign(&self, message: &Value) -> bool {
+        let own_lifecycle = message.get("type").and_then(Value::as_str) == Some("command_lifecycle")
+            && message.get("command_uuid").and_then(Value::as_str) == Some(&self.prompt_id);
+        self.adopted && !self.prompt_started && !own_lifecycle && claude_warm::idle_message_is_activity(message)
+    }
+
+    /// Whether a result answers a prompt this turn wrote (its own or one of
+    /// its steers); None when the result names no prompt.
+    fn owns_result(&self, message: &Value, steers: &HashSet<String>) -> Option<bool> {
+        let id = message.get("user_message_uuid").and_then(Value::as_str)?;
+        Some(id == self.prompt_id || steers.contains(id))
     }
 
     fn ends_turn(&mut self, message: &Value) -> bool {
@@ -2456,6 +2499,7 @@ impl ClaudeTurnBoundary {
         if kind == Some("command_lifecycle")
             && message.get("command_uuid").and_then(Value::as_str) == Some(&self.prompt_id)
         {
+            self.lifecycle_seen = true;
             match message.get("state").and_then(Value::as_str) {
                 Some("queued") => self.prompt_queued = true,
                 Some("started" | "completed") => {
@@ -6181,6 +6225,7 @@ fn invalidate_claude_auth(app: &AppHandle) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     *generation = generation.wrapping_add(1);
     state.authenticated.store(false, Ordering::Release);
+    *state.shown_account.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = claude_warm::Account::Unknown;
     drop(generation);
     // Warm processes confirmed their billing under the old credentials.
     claude_warm::retire_all(&state.warm);
@@ -6203,7 +6248,11 @@ pub(crate) fn claude_auth_generation(app: &AppHandle) -> u64 {
     generation
 }
 
-fn publish_claude_auth_check(app: &AppHandle, checked_generation: u64, authenticated: bool) -> bool {
+/// Publishes a check's verdict and the account it verified (Unknown unless
+/// it verified a subscription sign-in or an API key). A different account
+/// than the one shown before retires every warm process: each is bound to
+/// the account it reported itself, and must not serve turns for another.
+fn publish_claude_auth_check(app: &AppHandle, checked_generation: u64, authenticated: bool, account: claude_warm::Account) -> bool {
     let Some(state) = app.try_state::<ClaudeState>() else { return true; };
     let generation = state.auth_check_generation.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -6211,7 +6260,25 @@ fn publish_claude_auth_check(app: &AppHandle, checked_generation: u64, authentic
         return false;
     }
     state.authenticated.store(authenticated, Ordering::Release);
+    let account = if authenticated { account } else { claude_warm::Account::Unknown };
+    let changed = {
+        let mut shown = state.shown_account.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let changed = *shown != account;
+        *shown = account;
+        changed
+    };
+    drop(generation);
+    if changed {
+        claude_warm::retire_all(&state.warm);
+    }
     true
+}
+
+/// The account Models & accounts currently shows as verified.
+fn claude_shown_account(state: &ClaudeState) -> claude_warm::Account {
+    let _generation = state.auth_check_generation.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.shown_account.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
 }
 
 /// A turn authorizes once, then may wait on setup before spawning. Refuse to
@@ -6670,7 +6737,7 @@ async fn probe_claude_runtime_status(app: &AppHandle, auth_generation: u64) -> C
         Ok(path) => path,
         Err(error) => {
             // A check that cannot run cannot keep authorizing turns.
-            publish_claude_auth_check(app, auth_generation, false);
+            publish_claude_auth_check(app, auth_generation, false, claude_warm::Account::Unknown);
             return ClaudeRuntimeStatus {
                 available: false,
                 path: None,
@@ -6691,7 +6758,7 @@ async fn probe_claude_runtime_status(app: &AppHandle, auth_generation: u64) -> C
         Err(error) => {
             // An unreadable choice is unverified, not signed out, and
             // authorizes no turns until it is chosen again.
-            publish_claude_auth_check(app, auth_generation, false);
+            publish_claude_auth_check(app, auth_generation, false, claude_warm::Account::Unknown);
             return ClaudeRuntimeStatus {
                 available: true,
                 version: claude_runtime_version(&path, false).await,
@@ -6735,7 +6802,7 @@ async fn probe_claude_runtime_status(app: &AppHandle, auth_generation: u64) -> C
             billing: Some(billing),
             warning,
         };
-        if !publish_claude_auth_check(app, auth_generation, status.auth_verified && status.logged_in) {
+        if !publish_claude_auth_check(app, auth_generation, status.auth_verified && status.logged_in, claude_warm::Account::ApiKey) {
             status.auth_verified = false;
             status.logged_in = false;
             let message = "Claude's billing or API key changed during this check. Check the connection again.";
@@ -6790,7 +6857,11 @@ async fn probe_claude_runtime_status(app: &AppHandle, auth_generation: u64) -> C
         billing: Some(billing),
         warning,
     };
-    if !publish_claude_auth_check(app, auth_generation, status.auth_verified && status.logged_in) {
+    let account = claude_warm::Account::subscription(
+        status.email.as_deref(),
+        auth.as_ref().and_then(|value| value.get("orgName")).and_then(Value::as_str),
+    );
+    if !publish_claude_auth_check(app, auth_generation, status.auth_verified && status.logged_in, account) {
         status.auth_verified = false;
         status.logged_in = false;
         status.auth_method = None;
@@ -7875,16 +7946,16 @@ async fn claude_turn_start(
     } else {
         shared_mcp::claude_config_text(&app)
     };
-    let mut add_dirs: Vec<PathBuf> = Vec::new();
+    // Canonical folder grants (attachment_add_dir canonicalizes). A warm
+    // process is reused only with exactly the same set.
+    let mut add_dirs: BTreeSet<PathBuf> = BTreeSet::new();
     for attachment in options
         .attachments
         .iter()
         .filter(|attachment| attachment.kind != "image")
     {
         if let Some(parent) = attachment_add_dir(Path::new(&attachment.path)) {
-            if !add_dirs.contains(&parent) {
-                add_dirs.push(parent);
-            }
+            add_dirs.insert(parent);
         }
     }
 
@@ -7929,93 +8000,146 @@ async fn claude_turn_start(
         .optional("shared-mcp", shared_mcp_text.as_deref())
         .text("billing", &format!("{selected_billing:?}"))
         .optional("api-key", api_key.as_deref());
+    // The credential this turn may run on: the API key (part of the key
+    // above), or the subscription account Models & accounts verified and
+    // shows. A warm process must have reported exactly that account itself.
+    let wanted_account = || match selected_billing {
+        provider_auth::ClaudeBilling::ApiKey => claude_warm::Account::ApiKey,
+        provider_auth::ClaudeBilling::Subscription => claude_shown_account(&state),
+    };
     let launch = claude_warm::LaunchIdentity {
         key: launch_key.finish(),
         add_dirs: add_dirs.clone(),
         auth_generation: authorized_generation,
+        account: wanted_account(),
     };
     // Remote and workflow-owned turns always start and end their own process.
     let warm_eligible = remote_permit.is_none() && local_owner.is_none();
-    let mut previous = claude_warm::take(&state.warm, &options.thread_id);
-    if let Some(process) = previous.take_if(|process| {
-        warm_eligible && options.resume && process.launch.reusable_for(&launch)
-    }) {
-        let claude_warm::WarmProcess { stdin, child, pid, native_background_enabled: warm_background, handoff, exited, .. } = process;
-        let (adoption, adopted) = oneshot::channel();
-        if handoff.send(claude_warm::Claim { turn: adopted }).is_ok() {
-            // Billing was confirmed when this process opened, under the same
-            // auth generation; any change since then would have retired it.
-            ttft_attempt.detail("process_reused", json!(true));
-            claude_auth_admits(&state, authorized_generation)?;
+    // A thread has at most one registered process. An idle one this turn can
+    // use is handed the prompt; any other is retired, and a fresh process may
+    // resume the session only once it has been reaped.
+    let mut waits = 0;
+    loop {
+        let wanted = (warm_eligible && options.resume).then_some(&launch);
+        let reuse = match claude_warm::take(&state.warm, &options.thread_id, wanted) {
+            claude_warm::Take::Fresh => break,
+            claude_warm::Take::Uncertain(error) => {
+                safe_not_dispatched = true;
+                return Err(format!("The previous Claude Code process for this thread could not be confirmed stopped ({error}). Stop the thread, then send the message again."));
+            }
+            claude_warm::Take::Wait => {
+                waits += 1;
+                if waits > 3 || !claude_warm::settle(&state.warm, &options.thread_id, claude_warm::RETIRE_WAIT).await {
+                    safe_not_dispatched = true;
+                    return Err("The previous Claude Code process for this thread is still saving. Send the message again in a moment.".into());
+                }
+                continue;
+            }
+            claude_warm::Take::Reuse(reuse) => reuse,
+        };
+        // Dropping `reuse` (any early return below) retires the process.
+        ttft_attempt.detail("process_reused", json!(true));
+        let admits = |account: &claude_warm::Account| -> Result<(), String> {
             start.assert_current()?;
-            process_requested = true;
-            let turn = Arc::new(ClaudeTurn {
-                thread_id: options.thread_id.clone(),
-                turn_id: turn_id.clone(),
-                start_request_id: options.start_request_id.clone(),
-                stdin: Mutex::new(Some(stdin)),
-                child,
-                pid,
-                alive: Arc::new(AtomicBool::new(true)),
-                input_ready: AtomicBool::new(false),
-                cutoff_uncertain: AtomicBool::new(false),
-                tree_cutoff_confirmed: AtomicBool::new(false),
-                cutoff_error: StdMutex::new(None),
-                control_requests: Mutex::new(HashSet::new()),
-                remote_requests: Mutex::new(HashMap::new()),
-                remote_start: None,
-                local_owner: None,
-                remote_permission: options.permission.clone(),
-                control_response: Mutex::new(()),
-                context_summary_supported: AtomicBool::new(false),
-                context_probe: Mutex::new(()),
-                context_pending: StdMutex::new(None),
-                progress: StdMutex::new(ClaudeTurnProgress { native_background_enabled: warm_background, ..ClaudeTurnProgress::default() }),
-                released: AtomicBool::new(false),
-                ttft: ttft_attempt.clone(),
-            });
-            // On any refusal below the turn (holding the process's input) is
-            // dropped with `adoption`, so the reader retires the process.
-            if !claim_turn_slot(&state.turns, &options.thread_id, &turn, |existing| {
-                existing.alive.load(Ordering::Acquire) || existing.cutoff_uncertain.load(Ordering::Acquire)
-            })
-            .await
-            {
-                safe_not_dispatched = true;
-                return Err("Claude is already working in this thread".into());
+            // Billing was confirmed when this process opened, under the same
+            // auth generation; any in-app change since then retired it.
+            claude_auth_admits(&state, authorized_generation)?;
+            if !account.same_as(&wanted_account()) {
+                return Err("Claude's account changed before this message was sent. Check the connection, then send it again.".to_string());
             }
-            if let Err(error) = start.assert_current().and_then(|()| claude_auth_admits(&state, authorized_generation)) {
+            Ok(())
+        };
+        if let Err(error) = admits(&reuse.account) {
+            safe_not_dispatched = true;
+            return Err(error);
+        }
+        let turn = Arc::new(ClaudeTurn {
+            thread_id: options.thread_id.clone(),
+            turn_id: turn_id.clone(),
+            start_request_id: options.start_request_id.clone(),
+            // The reader installs the input once the prompt is written.
+            stdin: Mutex::new(None),
+            child: reuse.child.clone(),
+            pid: reuse.pid,
+            alive: Arc::new(AtomicBool::new(true)),
+            input_ready: AtomicBool::new(false),
+            cutoff_uncertain: AtomicBool::new(false),
+            tree_cutoff_confirmed: AtomicBool::new(false),
+            cutoff_error: StdMutex::new(None),
+            control_requests: Mutex::new(HashSet::new()),
+            remote_requests: Mutex::new(HashMap::new()),
+            remote_start: None,
+            local_owner: None,
+            remote_permission: options.permission.clone(),
+            control_response: Mutex::new(()),
+            context_summary_supported: AtomicBool::new(false),
+            context_probe: Mutex::new(()),
+            context_pending: StdMutex::new(None),
+            progress: StdMutex::new(ClaudeTurnProgress { native_background_enabled: reuse.native_background_enabled, ..ClaudeTurnProgress::default() }),
+            ownership: StdMutex::new(claude_warm::Ownership::Owned),
+            warm: state.warm.clone(),
+            ttft: ttft_attempt.clone(),
+        });
+        if !claim_turn_slot(&state.turns, &options.thread_id, &turn, |existing| {
+            existing.alive.load(Ordering::Acquire) || existing.cutoff_uncertain.load(Ordering::Acquire)
+        })
+        .await
+        {
+            safe_not_dispatched = true;
+            return Err("Claude is already working in this thread".into());
+        }
+        if let Err(error) = admits(&reuse.account) {
+            turn.alive.store(false, Ordering::Release);
+            remove_claude_turn_if_current(&state.turns, &options.thread_id, &turn).await;
+            safe_not_dispatched = true;
+            return Err(error);
+        }
+        // From here the turn owns the process: a Stop cuts it off.
+        process_requested = true;
+        let (reply, replied) = oneshot::channel();
+        let claim = claude_warm::Claim { turn: turn.clone(), prompt: user_message.clone(), prompt_id: prompt_id.clone(), reply };
+        let outcome = if reuse.handoff.send(claim).is_ok() {
+            // The reader bounds its write and its cutoff; this bound only
+            // covers a reader that stopped answering.
+            match timeout(claude_warm::HANDOFF_WRITE_TIMEOUT + Duration::from_secs(15), replied).await {
+                Ok(Ok(outcome)) => Some(outcome),
+                _ => None,
+            }
+        } else {
+            // The reader was already gone: nothing was written.
+            Some(Err(claude_warm::Handoff::Refused))
+        };
+        match outcome {
+            Some(Ok(())) => {
+                return Ok(ClaudeTurnStarted { turn_id });
+            }
+            Some(Err(claude_warm::Handoff::Refused)) => {
+                // It did work while idle and is being stopped; nothing was
+                // written. Start fresh once it has been reaped.
+                turn.alive.store(false, Ordering::Release);
                 remove_claude_turn_if_current(&state.turns, &options.thread_id, &turn).await;
-                safe_not_dispatched = true;
-                return Err(error);
+                ttft_attempt.detail("process_reused", json!(false));
+                continue;
             }
-            if let Err(error) = turn.write(&user_message).await {
-                if let Err(cutoff) = turn.shutdown().await {
+            Some(Err(claude_warm::Handoff::Failed { error, cutoff })) => {
+                if let Err(cutoff) = cutoff {
                     start.record_cutoff_error(&cutoff);
                     return Err(format!("{error} Claude cleanup could not confirm cutoff: {cutoff}"));
                 }
                 remove_claude_turn_if_current(&state.turns, &options.thread_id, &turn).await;
                 return Err(error);
             }
-            ttft_attempt.mark("prompt_written");
-            turn.input_ready.store(true, Ordering::Release);
-            if adoption.send(claude_warm::Adoption { runtime: turn.clone(), prompt_id }).is_err() {
-                // Nothing is left to read this turn's output.
-                let _ = turn.shutdown().await;
+            None => {
+                // The reader stopped answering: cut the process off here.
+                let error = "MYTHRA_DELIVERY_UNCERTAIN: Claude Code stopped while receiving this message.";
+                if let Err(cutoff) = turn.shutdown().await {
+                    start.record_cutoff_error(&cutoff);
+                    return Err(format!("{error} Claude cleanup could not confirm cutoff: {cutoff}"));
+                }
                 remove_claude_turn_if_current(&state.turns, &options.thread_id, &turn).await;
-                return Err("MYTHRA_DELIVERY_UNCERTAIN: Claude Code stopped while receiving this message.".into());
+                return Err(error.into());
             }
-            return Ok(ClaudeTurnStarted { turn_id });
         }
-        // Its reader already finished, so the process is ending by itself.
-        drop(stdin);
-        let mut exited = exited;
-        let _ = timeout(Duration::from_secs(12), async { while exited.changed().await.is_ok() {} }).await;
-    }
-    // A process kept for another launch must have saved and exited before a
-    // fresh process resumes the same session.
-    if let Some(process) = previous {
-        claude_warm::retire_and_wait(process).await;
     }
     ttft_attempt.detail("process_reused", json!(false));
 
@@ -8171,8 +8295,9 @@ async fn claude_turn_start(
         context_probe: Mutex::new(()),
         context_pending: StdMutex::new(None),
         progress: StdMutex::new(ClaudeTurnProgress { native_background_enabled, ..ClaudeTurnProgress::default() }),
+        ownership: StdMutex::new(claude_warm::Ownership::Owned),
+        warm: state.warm.clone(),
         ttft: ttft_attempt,
-        released: AtomicBool::new(false),
     });
     if !claim_turn_slot(&state.turns, &options.thread_id, &turn, |existing| {
         existing.alive.load(Ordering::Acquire) || existing.cutoff_uncertain.load(Ordering::Acquire)
@@ -8213,7 +8338,7 @@ async fn claude_turn_start(
         "request_id": uuid::Uuid::new_v4().to_string(),
         "request": { "subtype": "initialize" }
     });
-    let mut early_output = match write_claude_startup_input(
+    let (mut early_output, initialized_account) = match write_claude_startup_input(
         &turn,
         &[&initialize],
         &user_message,
@@ -8226,7 +8351,7 @@ async fn claude_turn_start(
     )
     .await
     {
-        Ok(early_output) => early_output,
+        Ok(started) => started,
         Err(failure) => {
             let cutoff = turn.shutdown().await;
             let (error, not_sent) = match failure {
@@ -8280,7 +8405,14 @@ async fn claude_turn_start(
     let mut stdout_runtime = turn.clone();
     // After a clean turn the process is kept open, idle, for the thread's
     // next turn (claude_warm). This task then reads that turn's output too.
-    let warm_launch = warm_eligible.then_some(launch);
+    // It stays bound to the account its own initialize answer reported.
+    let warm_launch = warm_eligible.then(|| claude_warm::LaunchIdentity {
+        account: claude_warm::Account::from_initialize(
+            selected_billing == provider_auth::ClaudeBilling::ApiKey,
+            initialized_account.as_ref(),
+        ),
+        ..launch
+    });
     let warm_pool = state.warm.clone();
     let (exited_sender, exited_receiver) = watch::channel(());
     tauri::async_runtime::spawn(async move {
@@ -8431,6 +8563,22 @@ async fn claude_turn_start(
                 .await;
                 continue;
             };
+            if turn_boundary.foreign(&message) {
+                // A kept process started other work before this turn's
+                // prompt. None of it is shown or counted as this turn's: the
+                // process is stopped and the turn ends with an error.
+                flush_deltas(&mut delta_buffer, &stdout_app);
+                stderr_lines.lock().await.push_line("Claude Code started other work before this message, so it was stopped before answering. Send the message again.");
+                if let Err(error) = stdout_runtime.shutdown().await {
+                    stderr_lines.lock().await.push_line(&format!("Claude Code could not be confirmed stopped: {error}"));
+                }
+                reader_failed = true;
+                break 'reader;
+            }
+            if message.get("type").and_then(Value::as_str) == Some("result") {
+                // Usage must be this result's own, never the process total.
+                claude_warm::normalize_result_usage(&mut message);
+            }
             if message.get("type").and_then(Value::as_str) == Some("system")
                 && message.get("subtype").and_then(Value::as_str) == Some("init")
             {
@@ -8478,7 +8626,18 @@ async fn claude_turn_start(
                 continue;
             }
             flush_deltas(&mut delta_buffer, &stdout_app);
-            let ends_turn = turn_boundary.ends_turn(&message);
+            let mut ends_turn = turn_boundary.ends_turn(&message);
+            // Who a result answers: this turn's prompt, one of its steers, or
+            // (on a kept process) something no turn of ours wrote.
+            let result_owner = if message.get("type").and_then(Value::as_str) == Some("result") {
+                let steers = stdout_runtime.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).written_steers.clone();
+                turn_boundary.owns_result(&message, &steers)
+            } else {
+                None
+            };
+            if turn_boundary.adopted && result_owner == Some(false) {
+                ends_turn = false;
+            }
             if message.get("type").and_then(Value::as_str) == Some("result") && !ends_turn {
                 // This result belongs to restored work, not the queued prompt.
                 // Do not forward it to the UI's terminal-result handler either.
@@ -8505,10 +8664,17 @@ async fn claude_turn_start(
                 terminal_assistant = None;
             }
             if ends_turn {
-                // Only a clean, successful answer leaves its process warm.
-                let keep = warm_launch.is_some()
+                // Only a clean, successful answer leaves its process warm, and
+                // only from a CLI that ties its lifecycle and results to the
+                // prompts we send and states each result's own usage: a later
+                // turn depends on both. A process whose account is unknown
+                // could never be reused, so it is not kept either.
+                let keep = warm_launch.as_ref().is_some_and(|launch| launch.account != claude_warm::Account::Unknown)
                     && message.get("subtype").and_then(Value::as_str) == Some("success")
-                    && message.get("is_error").and_then(Value::as_bool) == Some(false);
+                    && message.get("is_error").and_then(Value::as_bool) == Some(false)
+                    && turn_boundary.lifecycle_seen
+                    && result_owner == Some(true)
+                    && message.get("model_usage_since_last_result").is_some_and(Value::is_object);
                 let Some(input) = stdout_runtime.close_input_unless_held(keep).await else {
                     // A steer is still queued, or background sub-agents are still
                     // working and will resume the parent when they report back.
@@ -8608,56 +8774,106 @@ async fn claude_turn_start(
         }
         stdout_runtime.finish_context_request();
         flush_deltas(&mut delta_buffer, &stdout_app);
-        if let (Some(input), Some(launch)) = (parked_input.take(), warm_launch.as_ref()) {
-            // A clean result with the process kept open: the turn completes
-            // now, exactly as it would at exit, and the process waits idle.
+        // A clean result with the process kept open: park it before the slot
+        // is released, so a follow-up the renderer starts on completion finds
+        // it rather than racing it. Parking is refused once a Stop has begun.
+        let parked = match (parked_input.take(), warm_launch.as_ref()) {
+            (Some(input), Some(launch)) => {
+                let native_background = stdout_runtime.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).native_background_enabled;
+                claude_warm::park(&stdout_runtime.ownership, &warm_pool, &stdout_thread, claude_warm::Offer {
+                    launch: launch.clone(),
+                    child: stdout_child.clone(),
+                    pid: stdout_runtime.pid,
+                    native_background_enabled: native_background,
+                    exited: exited_receiver.clone(),
+                })
+                .map(|(serial, claims)| (input, serial, claims))
+            }
+            // Dropping the input closes it: the process saves and exits.
+            _ => None,
+        };
+        if let Some((mut input, serial, claims)) = parked {
+            // The turn completes now, exactly as it would at exit, and the
+            // process waits idle.
             let Some(mut message) = terminal_result.take() else { unreachable!("a kept turn ends at its result") };
             let (terminal_assistant_id, terminal_assistant_text) = terminal_assistant.take().unwrap_or_default();
             claude_attach_terminal_assistant(&mut message, &terminal_assistant_id, &terminal_assistant_text);
-            let native_background = stdout_runtime.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).native_background_enabled;
-            let (handoff, claims) = oneshot::channel();
-            // Kept before the slot is released, so a follow-up the renderer
-            // starts on completion finds this process rather than racing it.
-            let serial = claude_warm::park(&warm_pool, &stdout_thread, claude_warm::WarmProcess::new(
-                launch.clone(), input, stdout_child.clone(), stdout_runtime.pid,
-                native_background, handoff, exited_receiver.clone(),
-            ));
             record_claude_terminal_receipt(&receipts, &stdout_thread, &stdout_turn, &message);
             stdout_runtime.alive.store(false, Ordering::Release);
             remove_claude_turn_if_current(&turns, &stdout_thread, &stdout_runtime).await;
             emit_claude_event(&stdout_app, &stdout_thread, &stdout_turn, message).await;
-            match claude_warm::wait(&warm_pool, &stdout_thread, serial, claims, &mut lines).await {
-                claude_warm::Parked::Adopted(adoption) => {
-                    stdout_turn = adoption.runtime.turn_id.clone();
-                    stdout_runtime = adoption.runtime;
-                    *ttft_current.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = stdout_runtime.ttft.clone();
-                    // Output is attributed to the new prompt only once the CLI
-                    // reports starting it.
-                    turn_boundary = ClaudeTurnBoundary::new(adoption.prompt_id, true);
-                    stderr_lines.lock().await.clear();
-                    continue 'process;
-                }
-                parked => {
-                    // Retired, idle too long or ended: its input is closed and
-                    // it exits by itself. One that started work without a turn
-                    // is stopped at once.
-                    let grace = if matches!(parked, claude_warm::Parked::Activity) {
-                        eprintln!("mythra.claude: an idle Claude Code process started work without a turn and was stopped.");
-                        Duration::ZERO
-                    } else {
-                        CLAUDE_RESULT_EXIT_GRACE
-                    };
-                    let mut child = stdout_child.lock().await;
-                    if let Err(error) = reap_claude_process(&mut child, lines.get_mut(), grace, &stdout_runtime.tree_cutoff_confirmed, &stdout_runtime.cutoff_error).await {
-                        eprintln!("mythra.claude: an idle Claude Code process could not be confirmed stopped: {error}");
+            let grace = match claude_warm::wait(&warm_pool, &stdout_thread, serial, claims, &mut lines).await {
+                claude_warm::Parked::Claimed(claim) => {
+                    let claude_warm::Claim { turn: next, prompt, prompt_id, reply } = claim;
+                    // Written here, while stdout is still drained, within a
+                    // deadline: a CLI that stops reading cannot wedge the start.
+                    let line = format!("{prompt}\n");
+                    let (written, drained) = claude_warm::write_while_draining(
+                        &mut input, line.as_bytes(), &mut lines,
+                        Instant::now() + claude_warm::HANDOFF_WRITE_TIMEOUT,
+                    ).await;
+                    match written {
+                        Ok(()) => {
+                            next.ttft.mark("prompt_written");
+                            *next.stdin.lock().await = Some(input);
+                            next.input_ready.store(true, Ordering::Release);
+                            claude_warm::adopted(&warm_pool, &stdout_thread, serial);
+                            // A starter that gave up stops `next` itself.
+                            let _ = reply.send(Ok(()));
+                            stdout_turn = next.turn_id.clone();
+                            stdout_runtime = next;
+                            *ttft_current.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = stdout_runtime.ttft.clone();
+                            // Output is attributed to the new prompt only once
+                            // the CLI reports starting it, and only results for
+                            // prompts this turn wrote can end it.
+                            turn_boundary = ClaudeTurnBoundary::adopted(prompt_id);
+                            early_output = drained;
+                            stderr_lines.lock().await.clear();
+                            continue 'process;
+                        }
+                        Err(error) => {
+                            drop(input);
+                            claude_warm::retiring(&warm_pool, &stdout_thread, serial);
+                            let cutoff = next.shutdown().await;
+                            let _ = reply.send(Err(claude_warm::Handoff::Failed { error, cutoff: cutoff.clone() }));
+                            claude_warm::finished(&warm_pool, &stdout_thread, serial, cutoff);
+                            if timeout(Duration::from_secs(1), &mut stderr_task).await.is_err() {
+                                stderr_task.abort();
+                            }
+                            return;
+                        }
                     }
-                    drop(child);
-                    if timeout(Duration::from_secs(1), &mut stderr_task).await.is_err() {
-                        stderr_task.abort();
-                    }
-                    return;
                 }
+                claude_warm::Parked::Dirty(claim) => {
+                    // It started work by itself before the claim arrived:
+                    // nothing is written, and it is stopped at once.
+                    claude_warm::retiring(&warm_pool, &stdout_thread, serial);
+                    let _ = claim.reply.send(Err(claude_warm::Handoff::Refused));
+                    eprintln!("mythra.claude: an idle Claude Code process started work without a turn and was stopped.");
+                    Duration::ZERO
+                }
+                claude_warm::Parked::Activity => {
+                    eprintln!("mythra.claude: an idle Claude Code process started work without a turn and was stopped.");
+                    Duration::ZERO
+                }
+                // Retired, idle too long or ended: its input is closed and it
+                // exits by itself.
+                claude_warm::Parked::Retired | claude_warm::Parked::Exited => CLAUDE_RESULT_EXIT_GRACE,
+            };
+            drop(input);
+            // It stays registered (retiring) until reaped, so a fresh resume
+            // of the session waits for it.
+            let mut child = stdout_child.lock().await;
+            let reaped = reap_claude_process(&mut child, lines.get_mut(), grace, &stdout_runtime.tree_cutoff_confirmed, &stdout_runtime.cutoff_error).await;
+            drop(child);
+            if let Err(error) = reaped.as_ref() {
+                eprintln!("mythra.claude: an idle Claude Code process could not be confirmed stopped: {error}");
             }
+            claude_warm::finished(&warm_pool, &stdout_thread, serial, reaped.map(|_| ()));
+            if timeout(Duration::from_secs(1), &mut stderr_task).await.is_err() {
+                stderr_task.abort();
+            }
+            return;
         }
         let saw_result = terminal_result.is_some();
         let exit_result = if let Some(exit) = observed_exit {
@@ -8919,6 +9135,7 @@ async fn claude_turn_kill(state: State<'_, ClaudeState>, thread_id: String, expe
     // A force-stop leaves the thread with no Claude process at all.
     claude_warm::retire_thread(&state.warm, &thread_id);
     if let Some(turn) = turn {
+        // A turn that parked its process retires it here instead.
         turn.shutdown().await?;
         remove_claude_turn_if_current(&state.turns, &thread_id, &turn).await;
     }
@@ -8933,7 +9150,9 @@ async fn claude_turn_kill(state: State<'_, ClaudeState>, thread_id: String, expe
             remove_claude_turn_if_current(&state.turns, &thread_id, &turn).await;
         }
     }
-    Ok(())
+    // An idle or retiring process is awaited until reaped, or cut off again
+    // if its earlier cutoff was unconfirmed.
+    claude_warm::stop_thread(&state.warm, &thread_id).await
 }
 
 #[tauri::command]
@@ -12113,7 +12332,7 @@ pub(crate) async fn remote_native_dispatch(app:&AppHandle,target:&remote::work::
             let mut input=turn.stdin.lock().await;let stdin=input.as_mut().ok_or_else(stale)?;
             {let mut progress=turn.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if progress.stop_requested||!turn.alive.load(Ordering::Acquire){return Err(stale());}
-            progress.steers.insert(id.clone(),false);progress.last_steer_written=Some(Instant::now());}
+            progress.steers.insert(id.clone(),false);progress.written_steers.insert(id.clone());progress.last_steer_written=Some(Instant::now());}
             let bytes=format!("{message}\n");timeout(Duration::from_secs(10),permit.write_claimed(||{if !turn.alive.load(Ordering::Acquire)||turn.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).stop_requested{return Err(stale());}Ok(())},async{stdin.write_all(bytes.as_bytes()).await.map_err(|_|"MYTHRA_DELIVERY_UNCERTAIN: Claude input write failed.".to_string())?;stdin.flush().await.map_err(|_|"MYTHRA_DELIVERY_UNCERTAIN: Claude input flush failed.".to_string())})).await.map_err(|_|"MYTHRA_DELIVERY_UNCERTAIN: Claude input timed out.".to_string())??;return Ok(json!(id));
         }
         if !["approval_answer","question_answer"].contains(&action){return Err(remote::work::refused("unsupported"));}
@@ -12367,4 +12586,42 @@ mod remote_agent_cutoff_tests{
  fn acknowledged_interrupt_is_not_ended_and_a_new_activation_invalidates_replacement(){
   let mut state=RuntimeLifecycleState::default();state.native_agent_parents.insert("child".into(),"parent".into());state.native_agent_operations.insert("child".into(),"activation".into());state.native_agent_operation_ids.insert(("child".into(),"activation".into()));state.remote_turn_owners.insert("child".into(),"turn".into());let proof=json!({"child":"child","parent":"parent","activation":"activation","runtimeOwner":"codex:instance"});assert!(!remote_agent_cutoff_allowed(&state,"instance",&proof));state.remote_turn_owners.remove("child");assert!(remote_agent_cutoff_allowed(&state,"instance",&proof));state.starting_turns.insert("child".into());assert!(!remote_agent_cutoff_allowed(&state,"instance",&proof));state.starting_turns.clear();state.native_agent_operations.insert("child".into(),"newer".into());assert!(!remote_agent_cutoff_allowed(&state,"instance",&proof));assert!(!remote_agent_cutoff_allowed(&state,"replacement-server",&proof));
  }
+}
+#[cfg(test)]
+mod claude_adopted_turn_tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_process_attributes_nothing_before_the_prompt_starts() {
+        let mut boundary = ClaudeTurnBoundary::adopted("p".into());
+        let lifecycle = |id: &str, state: &str| json!({"type":"command_lifecycle","command_uuid":id,"state":state});
+        // Late idle status and the earlier prompt's completion are harmless.
+        assert!(!boundary.foreign(&lifecycle("old", "completed")));
+        assert!(!boundary.foreign(&json!({"type":"rate_limit_event"})));
+        // Work for anything else before ours starts is foreign.
+        assert!(boundary.foreign(&json!({"type":"stream_event","event":{"type":"content_block_delta"}})));
+        assert!(boundary.foreign(&json!({"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"x"})));
+        assert!(boundary.foreign(&lifecycle("other", "started")));
+        // Our own lifecycle is not; once it starts, output is this turn's.
+        assert!(!boundary.foreign(&lifecycle("p", "queued")));
+        boundary.ends_turn(&lifecycle("p", "queued"));
+        assert!(boundary.foreign(&json!({"type":"assistant"})));
+        assert!(!boundary.foreign(&lifecycle("p", "started")));
+        boundary.ends_turn(&lifecycle("p", "started"));
+        assert!(boundary.lifecycle_seen);
+        assert!(!boundary.foreign(&json!({"type":"stream_event","event":{"type":"content_block_delta"}})));
+        // A fresh process's boundary never calls output foreign.
+        assert!(!ClaudeTurnBoundary::new("p".into(), true).foreign(&json!({"type":"assistant"})));
+    }
+
+    #[test]
+    fn results_are_matched_to_the_prompts_a_turn_wrote() {
+        let boundary = ClaudeTurnBoundary::adopted("p".into());
+        let steers = HashSet::from(["s".to_string()]);
+        let result = |id: Option<&str>| json!({"type":"result","user_message_uuid":id});
+        assert_eq!(boundary.owns_result(&result(Some("p")), &steers), Some(true));
+        assert_eq!(boundary.owns_result(&result(Some("s")), &steers), Some(true));
+        assert_eq!(boundary.owns_result(&result(Some("x")), &steers), Some(false));
+        assert_eq!(boundary.owns_result(&json!({"type":"result"}), &steers), None);
+    }
 }

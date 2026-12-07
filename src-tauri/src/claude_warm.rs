@@ -1,60 +1,132 @@
 //! Warm Claude Code processes. A stream-json Claude Code process accepts any
 //! number of user messages, so after a turn ends cleanly its process is kept
-//! open, idle, and the thread's next turn writes its prompt to it instead of
+//! open, idle, and the thread's next turn hands its prompt to it instead of
 //! spawning, initializing and confirming billing again.
 //!
 //! A process is only reused by a turn with exactly the same launch: binary,
 //! home, folder, model, effort, permission, prompt, plugins, MCP servers,
-//! sub-agent settings and billing (key, selection and Claude auth
-//! generation). Anything else retires it and the turn spawns fresh, as
-//! before. Billing is confirmed once, when the process is opened; an in-app
-//! sign-in, key or billing change retires every warm process
-//! (`invalidate_claude_auth`). A credential change made outside the app
-//! while a process is open cannot be detected, the same limit a long turn
-//! already has.
+//! sub-agent settings, attachment folders and billing (key, selection and
+//! Claude auth generation). A subscription process is also bound to the
+//! account its own `initialize` answer reported, and is reused only while
+//! that is the account Models & accounts last verified and shows; when the
+//! app sees a different account (or cannot tell) every idle process is
+//! retired and turns start fresh. Anything else retires it and the turn
+//! spawns fresh, as before.
+//!
+//! Ownership. Each process has exactly one owner at a time: the turn that
+//! runs it, or (while idle) the pool entry. The stdout reader parks the
+//! process under its turn's ownership lock, so a Stop either cuts the turn's
+//! process off or finds it parked and retires it; it can never miss it. A
+//! process stays registered here until its reader has reaped it (or recorded
+//! that its cutoff could not be confirmed), so a fresh `--resume` of the same
+//! session never runs beside a retiring process.
+//!
+//! Handoff. A turn claims the idle entry and sends its prompt to the reader,
+//! which writes it while still draining stdout, within a deadline, and only
+//! when the process produced no work while idle. The adopted turn then
+//! attributes nothing to its prompt until the CLI reports starting it (any
+//! other work before that stops the process and fails the turn), and
+//! accepts only results for prompts it wrote. Only a CLI that reports that
+//! lifecycle, names each result's prompt and states each result's own usage
+//! is kept warm at all.
+//!
+//! A credential change made outside the app while a turn or an idle process
+//! runs is detected only when Models & accounts checks the account again;
+//! until then the app still shows the account that process verified.
 //!
 //! Idle processes are bounded in time (`IDLE`) and number (`LIMIT`), and are
 //! retired when their conversation is deleted and killed at app exit. An
 //! idle process that starts work on its own (for example a background task
 //! notification) is killed: nothing may be billed without a turn.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, Mutex as StdMutex, PoisonError},
     time::Duration,
 };
 use tokio::{
-    io::AsyncBufRead,
-    process::{Child, ChildStdin},
+    io::{AsyncBufRead, AsyncWrite, AsyncWriteExt},
+    process::Child,
     sync::{oneshot, watch, Mutex},
-    time::{timeout, Instant},
+    time::{sleep_until, timeout, Instant},
 };
 
 /// How long an idle process is kept for its thread's next turn.
 pub(crate) const IDLE: Duration = Duration::from_secs(10 * 60);
 /// The most idle processes kept at once; the longest-idle one is retired.
 pub(crate) const LIMIT: usize = 3;
-/// A retired process normally exits within a second of its input closing.
-const RETIRE_WAIT: Duration = Duration::from_secs(12);
+/// How long a start waits for its thread's retiring process to be reaped.
+/// The reader allows a closed process its result grace, then kills it.
+pub(crate) const RETIRE_WAIT: Duration = Duration::from_secs(20);
+/// How long the reader may take to write a handed-over prompt. Stdout is
+/// drained meanwhile, so only a CLI that stops reading its input reaches it.
+pub(crate) const HANDOFF_WRITE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Stdout kept while a handed-over prompt is written. Past this the drain
+/// pauses, without discarding anything, and the write deadline applies.
+const HANDOFF_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 
-/// What a process was launched with. Only a turn with the same key, the same
-/// Claude auth generation and no attachment folder outside the process's
-/// `--add-dir` list may reuse it.
-#[derive(Clone, PartialEq, Eq)]
+/// The credential a process is bound to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Account {
+    /// API-key billing: the key itself is part of the launch key.
+    ApiKey,
+    /// A subscription sign-in: the email and organization the CLI reported.
+    Subscription { email: String, organization: String },
+    /// Unreported or unverified: continuity cannot be established.
+    #[default]
+    Unknown,
+}
+
+impl Account {
+    /// A subscription identity, or `Unknown` unless both parts are reported.
+    pub(crate) fn subscription(email: Option<&str>, organization: Option<&str>) -> Self {
+        let email = email.map(str::trim).filter(|email| !email.is_empty());
+        let organization = organization.map(str::trim).filter(|organization| !organization.is_empty());
+        match (email, organization) {
+            (Some(email), Some(organization)) => Self::Subscription {
+                email: email.to_lowercase(),
+                organization: organization.to_string(),
+            },
+            _ => Self::Unknown,
+        }
+    }
+
+    /// The account a process's own `initialize` answer reported.
+    pub(crate) fn from_initialize(api_key: bool, account: Option<&Value>) -> Self {
+        if api_key {
+            return Self::ApiKey;
+        }
+        let field = |name: &str| account.and_then(|account| account.get(name)).and_then(Value::as_str);
+        Self::subscription(field("email"), field("organization"))
+    }
+
+    /// Two bindings name the same credential. `Unknown` matches nothing.
+    pub(crate) fn same_as(&self, other: &Account) -> bool {
+        !matches!(self, Self::Unknown) && self == other
+    }
+}
+
+/// What a process was launched with. Only a turn with the same key, Claude
+/// auth generation, account and attachment folders may reuse it.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct LaunchIdentity {
     pub(crate) key: [u8; 32],
-    pub(crate) add_dirs: Vec<PathBuf>,
+    /// Canonical `--add-dir` grants. Equal sets only: a process granted an
+    /// extra folder for an earlier attachment must not serve a turn without it.
+    pub(crate) add_dirs: BTreeSet<PathBuf>,
     pub(crate) auth_generation: u64,
+    pub(crate) account: Account,
 }
 
 impl LaunchIdentity {
     pub(crate) fn reusable_for(&self, wanted: &LaunchIdentity) -> bool {
         self.key == wanted.key
             && self.auth_generation == wanted.auth_generation
-            && wanted.add_dirs.iter().all(|dir| self.add_dirs.contains(dir))
+            && self.add_dirs == wanted.add_dirs
+            && self.account.same_as(&wanted.account)
     }
 }
 
@@ -94,122 +166,342 @@ impl LaunchKey {
     }
 }
 
-/// A turn adopting a warm process first claims its reader, which then stops
-/// reading until `turn` resolves: with the adopting turn once its prompt is
-/// written, or with an error (the start failed) to retire the process.
-pub(crate) struct Claim {
-    pub(crate) turn: oneshot::Receiver<Adoption>,
-}
-
-pub(crate) struct Adoption {
-    pub(crate) runtime: Arc<crate::ClaudeTurn>,
+/// A turn handing its prompt to an idle process's reader.
+pub(crate) struct Claim<T> {
+    pub(crate) turn: Arc<T>,
+    pub(crate) prompt: Value,
     pub(crate) prompt_id: String,
+    pub(crate) reply: oneshot::Sender<Result<(), Handoff>>,
 }
 
-/// An idle process waiting for its thread's next turn. Dropping it closes the
-/// process's input, which ends it; its reader then reaps it.
-pub(crate) struct WarmProcess {
+/// Why a handoff did not deliver the prompt.
+#[derive(Debug)]
+pub(crate) enum Handoff {
+    /// The process did work while idle; nothing was written. It is being
+    /// stopped, and the turn should start a fresh process.
+    Refused,
+    /// Writing the prompt failed or timed out; the process was cut off, with
+    /// `cutoff` reporting whether that was confirmed.
+    Failed { error: String, cutoff: Result<(), String> },
+}
+
+/// Who may stop a turn's process. Parking and Stop both decide under this
+/// lock, so a Stop can never find the process neither owned nor parked.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) enum Ownership {
+    #[default]
+    Owned,
+    /// Kept idle in the pool under `serial`; the pool entry owns it now.
+    Parked { serial: u64 },
+    /// A stop began: the turn cuts its process off, and it is never parked.
+    Stopping,
+}
+
+enum State<T> {
+    Parked { launch: LaunchIdentity, handoff: oneshot::Sender<Claim<T>>, parked_at: Instant },
+    /// A turn is handing its prompt over.
+    Claimed,
+    /// Its input is closed (or it is being killed) and it is not yet reaped.
+    Retiring,
+    /// Its reader could not confirm the cutoff.
+    Uncertain(String),
+}
+
+struct Entry<T> {
     serial: u64,
-    pub(crate) launch: LaunchIdentity,
-    pub(crate) stdin: ChildStdin,
-    pub(crate) child: Arc<Mutex<Child>>,
-    pub(crate) pid: Option<u32>,
-    pub(crate) native_background_enabled: bool,
-    pub(crate) handoff: oneshot::Sender<Claim>,
-    /// Closed when the process's reader has finished, after it was reaped.
-    pub(crate) exited: watch::Receiver<()>,
-    parked_at: Instant,
+    pid: Option<u32>,
+    child: Arc<Mutex<Child>>,
+    /// Changes (closes) when the reader has finished, after reaping.
+    exited: watch::Receiver<()>,
+    native_background_enabled: bool,
+    state: State<T>,
 }
 
-impl WarmProcess {
-    pub(crate) fn new(
-        launch: LaunchIdentity,
-        stdin: ChildStdin,
-        child: Arc<Mutex<Child>>,
-        pid: Option<u32>,
-        native_background_enabled: bool,
-        handoff: oneshot::Sender<Claim>,
-        exited: watch::Receiver<()>,
-    ) -> Self {
-        Self { serial: 0, launch, stdin, child, pid, native_background_enabled, handoff, exited, parked_at: Instant::now() }
+pub(crate) struct Pool<T> {
+    entries: HashMap<String, Entry<T>>,
+    serial: u64,
+}
+
+impl<T> Default for Pool<T> {
+    fn default() -> Self {
+        Self { entries: HashMap::new(), serial: 0 }
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Pool {
-    processes: HashMap<String, WarmProcess>,
-    serial: u64,
-}
+pub(crate) type SharedPool<T> = Arc<StdMutex<Pool<T>>>;
 
-pub(crate) type SharedPool = Arc<StdMutex<Pool>>;
-
-fn lock(pool: &SharedPool) -> std::sync::MutexGuard<'_, Pool> {
+fn lock<T>(pool: &SharedPool<T>) -> std::sync::MutexGuard<'_, Pool<T>> {
     pool.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Keeps `process` for `thread`'s next turn and returns its serial. A process
-/// already kept for the thread, and the longest-idle ones past `LIMIT`, are
-/// retired.
-pub(crate) fn park(pool: &SharedPool, thread: &str, mut process: WarmProcess) -> u64 {
+/// A finished turn's process offered for its thread's next turn.
+pub(crate) struct Offer {
+    pub(crate) launch: LaunchIdentity,
+    pub(crate) child: Arc<Mutex<Child>>,
+    pub(crate) pid: Option<u32>,
+    pub(crate) native_background_enabled: bool,
+    pub(crate) exited: watch::Receiver<()>,
+}
+
+/// Parks the turn's process for its thread's next turn, unless a stop has
+/// begun or the thread already has a registered process. Returns the entry
+/// serial and the receiver the reader waits on. The longest-idle processes
+/// past `LIMIT` are retired.
+pub(crate) fn park<T>(
+    ownership: &StdMutex<Ownership>,
+    pool: &SharedPool<T>,
+    thread: &str,
+    offer: Offer,
+) -> Option<(u64, oneshot::Receiver<Claim<T>>)> {
+    let mut ownership = ownership.lock().unwrap_or_else(PoisonError::into_inner);
+    if *ownership != Ownership::Owned {
+        return None;
+    }
     let mut retired = Vec::new();
-    let serial = {
+    let (serial, claims) = {
         let mut pool = lock(pool);
-        pool.serial += 1;
-        process.serial = pool.serial;
-        process.parked_at = Instant::now();
-        retired.extend(pool.processes.remove(thread));
-        while pool.processes.len() >= LIMIT {
-            let Some(oldest) = pool.processes.iter().min_by_key(|(_, process)| process.parked_at).map(|(thread, _)| thread.clone()) else { break };
-            retired.extend(pool.processes.remove(&oldest));
+        if pool.entries.contains_key(thread) {
+            return None;
         }
-        pool.processes.insert(thread.to_string(), process);
-        pool.serial
+        loop {
+            let parked = pool.entries.iter().filter(|(_, entry)| matches!(entry.state, State::Parked { .. }));
+            if parked.clone().count() < LIMIT {
+                break;
+            }
+            let Some(oldest) = parked
+                .min_by_key(|(_, entry)| match &entry.state { State::Parked { parked_at, .. } => *parked_at, _ => Instant::now() })
+                .map(|(thread, _)| thread.clone())
+            else { break };
+            if let Some(entry) = pool.entries.get_mut(&oldest) {
+                retired.push(std::mem::replace(&mut entry.state, State::Retiring));
+            }
+        }
+        pool.serial += 1;
+        let serial = pool.serial;
+        let (handoff, claims) = oneshot::channel();
+        pool.entries.insert(thread.to_string(), Entry {
+            serial,
+            pid: offer.pid,
+            child: offer.child,
+            exited: offer.exited,
+            native_background_enabled: offer.native_background_enabled,
+            state: State::Parked { launch: offer.launch, handoff, parked_at: Instant::now() },
+        });
+        (serial, claims)
     };
+    *ownership = Ownership::Parked { serial };
+    drop(ownership);
+    // Dropping a parked state's handoff tells its reader to retire it.
     drop(retired);
-    serial
+    Some((serial, claims))
 }
 
-/// Takes the thread's idle process, if any. The caller adopts or retires it.
-pub(crate) fn take(pool: &SharedPool, thread: &str) -> Option<WarmProcess> {
-    lock(pool).processes.remove(thread)
-}
-
-fn remove_if_current(pool: &SharedPool, thread: &str, serial: u64) -> Option<WarmProcess> {
-    let mut pool = lock(pool);
-    if pool.processes.get(thread).is_some_and(|process| process.serial == serial) {
-        pool.processes.remove(thread)
-    } else {
-        None
+/// Begins a stop of a turn's process. True when the turn still owns it and
+/// must cut it off itself; false when it was parked (it is now retiring,
+/// unless a later turn has already claimed it, which a stop of the finished
+/// turn must not touch).
+pub(crate) fn begin_stop<T>(ownership: &StdMutex<Ownership>, pool: &SharedPool<T>, thread: &str) -> bool {
+    let mut ownership = ownership.lock().unwrap_or_else(PoisonError::into_inner);
+    match *ownership {
+        Ownership::Owned | Ownership::Stopping => {
+            *ownership = Ownership::Stopping;
+            true
+        }
+        Ownership::Parked { serial } => {
+            drop(ownership);
+            retire_if_parked(pool, thread, serial);
+            false
+        }
     }
 }
 
-pub(crate) fn retire_thread(pool: &SharedPool, thread: &str) {
-    let retired = take(pool, thread);
-    drop(retired);
+/// A claimed idle process, handed to a starting turn.
+pub(crate) struct Reuse<T> {
+    pub(crate) handoff: oneshot::Sender<Claim<T>>,
+    pub(crate) child: Arc<Mutex<Child>>,
+    pub(crate) pid: Option<u32>,
+    pub(crate) native_background_enabled: bool,
+    pub(crate) account: Account,
 }
 
-pub(crate) fn retire_all(pool: &SharedPool) {
-    let retired: Vec<_> = lock(pool).processes.drain().map(|(_, process)| process).collect();
-    drop(retired);
+pub(crate) enum Take<T> {
+    /// No process is registered for the thread: spawn one.
+    Fresh,
+    /// The thread's idle process may serve this turn.
+    Reuse(Reuse<T>),
+    /// The thread's process is retiring (or being handed over); `settle`,
+    /// then take again.
+    Wait,
+    /// The thread's process could not be confirmed stopped.
+    Uncertain(String),
 }
 
-/// Retires `process` and waits (bounded) until its reader has reaped it, so a
-/// fresh `--resume` of the same session cannot race its final save.
-pub(crate) async fn retire_and_wait(process: WarmProcess) {
-    let mut exited = process.exited.clone();
-    drop(process);
-    let _ = timeout(RETIRE_WAIT, async { while exited.changed().await.is_ok() {} }).await;
+/// What a starting turn finds for its thread. `wanted` is None for a turn
+/// that must have its own process. An idle process it cannot reuse is
+/// retired, and the turn waits for it.
+pub(crate) fn take<T>(pool: &SharedPool<T>, thread: &str, wanted: Option<&LaunchIdentity>) -> Take<T> {
+    let mut pool = lock(pool);
+    let Some(entry) = pool.entries.get_mut(thread) else { return Take::Fresh };
+    if entry.exited.has_changed().is_err() && !matches!(entry.state, State::Uncertain(_)) {
+        // Its reader ended without deregistering it, so nothing confirmed
+        // that it was reaped. Force Stop cuts it off again.
+        let previous = std::mem::replace(&mut entry.state, State::Uncertain("Its output reader stopped unexpectedly.".into()));
+        drop(pool);
+        drop(previous);
+        return Take::Uncertain("Its output reader stopped unexpectedly.".into());
+    }
+    let reusable = match &entry.state {
+        State::Parked { launch, .. } => wanted.is_some_and(|wanted| launch.reusable_for(wanted)),
+        State::Uncertain(error) => return Take::Uncertain(error.clone()),
+        State::Claimed | State::Retiring => return Take::Wait,
+    };
+    let next = if reusable { State::Claimed } else { State::Retiring };
+    let State::Parked { handoff, launch, .. } = std::mem::replace(&mut entry.state, next) else { unreachable!() };
+    if !reusable {
+        drop(pool);
+        drop(handoff);
+        return Take::Wait;
+    }
+    Take::Reuse(Reuse {
+        handoff,
+        child: entry.child.clone(),
+        pid: entry.pid,
+        native_background_enabled: entry.native_background_enabled,
+        account: launch.account,
+    })
 }
 
-/// At app exit: stop every idle process tree at once.
-pub(crate) fn kill_all(pool: &SharedPool) {
-    let retired: Vec<_> = lock(pool).processes.drain().map(|(_, process)| process).collect();
-    for process in retired {
-        if let Some(pid) = process.pid {
-            let _ = crate::kill_process_tree(pid);
+/// Waits (bounded) until the thread's process is no longer retiring or being
+/// handed over: reaped and deregistered, adopted, or known to be uncertain.
+/// False when it is still in flight at `limit`.
+pub(crate) async fn settle<T>(pool: &SharedPool<T>, thread: &str, limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    loop {
+        let settled = lock(pool).entries.get(thread).is_none_or(|entry| {
+            matches!(entry.state, State::Parked { .. } | State::Uncertain(_)) || entry.exited.has_changed().is_err()
+        });
+        if settled {
+            return true;
         }
-        if let Ok(mut child) = process.child.try_lock() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+/// Parked to retiring. True when it was parked under `serial`.
+pub(crate) fn retire_if_parked<T>(pool: &SharedPool<T>, thread: &str, serial: u64) -> bool {
+    let mut pool = lock(pool);
+    let Some(entry) = pool.entries.get_mut(thread).filter(|entry| entry.serial == serial) else { return false };
+    if !matches!(entry.state, State::Parked { .. }) {
+        return false;
+    }
+    let previous = std::mem::replace(&mut entry.state, State::Retiring);
+    drop(pool);
+    drop(previous);
+    true
+}
+
+/// A claimed (or parked) process is being stopped instead of adopted.
+pub(crate) fn retiring<T>(pool: &SharedPool<T>, thread: &str, serial: u64) {
+    let mut pool = lock(pool);
+    let Some(entry) = pool.entries.get_mut(thread).filter(|entry| entry.serial == serial) else { return };
+    if matches!(entry.state, State::Parked { .. } | State::Claimed) {
+        let previous = std::mem::replace(&mut entry.state, State::Retiring);
+        drop(pool);
+        drop(previous);
+    }
+}
+
+/// The handed-over prompt was written: the adopting turn owns the process.
+pub(crate) fn adopted<T>(pool: &SharedPool<T>, thread: &str, serial: u64) {
+    let mut pool = lock(pool);
+    if pool.entries.get(thread).is_some_and(|entry| entry.serial == serial) {
+        pool.entries.remove(thread);
+    }
+}
+
+/// The reader has reaped its process (or failed to confirm its cutoff).
+pub(crate) fn finished<T>(pool: &SharedPool<T>, thread: &str, serial: u64, cutoff: Result<(), String>) {
+    let mut pool = lock(pool);
+    let Some(entry) = pool.entries.get_mut(thread).filter(|entry| entry.serial == serial) else { return };
+    match cutoff {
+        Ok(()) => {
+            pool.entries.remove(thread);
+        }
+        Err(error) => entry.state = State::Uncertain(error),
+    }
+}
+
+pub(crate) fn retire_all<T>(pool: &SharedPool<T>) {
+    let retired: Vec<_> = {
+        let mut pool = lock(pool);
+        pool.entries
+            .values_mut()
+            .filter(|entry| matches!(entry.state, State::Parked { .. }))
+            .map(|entry| std::mem::replace(&mut entry.state, State::Retiring))
+            .collect()
+    };
+    drop(retired);
+}
+
+pub(crate) fn retire_thread<T>(pool: &SharedPool<T>, thread: &str) {
+    let serial = lock(pool).entries.get(thread).map(|entry| entry.serial);
+    if let Some(serial) = serial {
+        retire_if_parked(pool, thread, serial);
+    }
+}
+
+/// Force Stop: leaves the thread with no registered process. A parked one is
+/// retired and awaited; one whose cutoff was unconfirmed is cut off again.
+pub(crate) async fn stop_thread<T>(pool: &SharedPool<T>, thread: &str) -> Result<(), String> {
+    retire_thread(pool, thread);
+    if !settle(pool, thread, RETIRE_WAIT).await {
+        return Err("The previous Claude Code process for this thread is still stopping. Try again in a moment.".into());
+    }
+    let entry = {
+        let pool = lock(pool);
+        pool.entries.get(thread).map(|entry| (
+            entry.serial, entry.child.clone(), entry.pid,
+            matches!(entry.state, State::Uncertain(_)) || entry.exited.has_changed().is_err(),
+        ))
+    };
+    // Gone, or (only if a later turn parked it meanwhile) idle again.
+    let Some((serial, child, pid, true)) = entry else { return Ok(()) };
+    // Its reader has finished, so the child is free to inspect.
+    let mut child = child.lock().await;
+    let confirmed = match child.try_wait() {
+        Ok(None) => {
+            let tree = pid.map(crate::kill_process_tree).unwrap_or(Ok(()));
             let _ = child.start_kill();
+            let reaped = matches!(timeout(Duration::from_secs(2), child.wait()).await, Ok(Ok(_)));
+            tree.is_ok() && reaped
+        }
+        Ok(Some(_)) => crate::reaped_provider_tree_confirmed(pid, &std::sync::atomic::AtomicBool::new(false)),
+        Err(_) => false,
+    };
+    drop(child);
+    if !confirmed {
+        return Err("The previous Claude Code process for this thread could not be confirmed stopped.".into());
+    }
+    finished(pool, thread, serial, Ok(()));
+    Ok(())
+}
+
+/// At app exit: stop every registered process tree that is not yet reaped.
+pub(crate) fn kill_all<T>(pool: &SharedPool<T>) {
+    let entries: Vec<_> = lock(pool).entries.drain().map(|(_, entry)| entry).collect();
+    for entry in entries {
+        // A reader holding the child is reaping it; its input is closed and
+        // the child is killed on drop. Never signal a possibly reaped pid.
+        if let Ok(mut child) = entry.child.try_lock() {
+            if matches!(child.try_wait(), Ok(None)) {
+                if let Some(pid) = entry.pid {
+                    let _ = crate::kill_process_tree(pid);
+                }
+                let _ = child.start_kill();
+            }
         }
     }
 }
@@ -217,8 +509,7 @@ pub(crate) fn kill_all(pool: &SharedPool) {
 /// Output that means an idle process started work by itself. The lifecycle
 /// completion of the last prompt, rate-limit notices and similar status can
 /// follow a result and are ignored.
-pub(crate) fn idle_line_is_activity(line: &str) -> bool {
-    let Ok(message) = serde_json::from_str::<Value>(line) else { return false };
+pub(crate) fn idle_message_is_activity(message: &Value) -> bool {
     let field = |name: &str| message.get(name).and_then(Value::as_str);
     match field("type") {
         Some("stream_event" | "assistant" | "user" | "result" | "control_request") => true,
@@ -232,11 +523,18 @@ pub(crate) fn idle_line_is_activity(line: &str) -> bool {
     }
 }
 
-pub(crate) enum Parked {
-    /// A turn adopted the process; its prompt has been written.
-    Adopted(Adoption),
-    /// Retired (idle timeout, eviction, invalidation) or the adopting start
-    /// failed; its input is closed and it should exit by itself.
+pub(crate) fn idle_line_is_activity(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|message| idle_message_is_activity(&message))
+}
+
+pub(crate) enum Parked<T> {
+    /// A turn is handing its prompt over to a clean idle process.
+    Claimed(Claim<T>),
+    /// A turn claimed the process after it had already started work by
+    /// itself: refuse the claim and kill the process.
+    Dirty(Claim<T>),
+    /// Retired (idle timeout, eviction, invalidation, Stop); its input should
+    /// be closed so it exits by itself.
     Retired,
     /// It started work without a turn; it must be killed.
     Activity,
@@ -244,49 +542,188 @@ pub(crate) enum Parked {
     Exited,
 }
 
-/// Waits while the process is parked: for a turn to adopt it, for it to be
-/// retired, or for its idle time to run out. Idle output is drained.
-pub(crate) async fn wait<R: AsyncBufRead + Unpin>(
-    pool: &SharedPool,
+/// Waits while the process is parked: for a turn to claim it, for it to be
+/// retired, or for its idle time to run out. Idle output is drained; any
+/// work started meanwhile retires the process, or, if a turn has already
+/// claimed it, makes that claim refused.
+pub(crate) async fn wait<T, R: AsyncBufRead + Unpin>(
+    pool: &SharedPool<T>,
     thread: &str,
     serial: u64,
-    mut handoff: oneshot::Receiver<Claim>,
+    mut handoff: oneshot::Receiver<Claim<T>>,
     lines: &mut tokio::io::Lines<R>,
-) -> Parked {
+) -> Parked<T> {
     let deadline = Instant::now() + IDLE;
-    let claim = loop {
+    let mut timing = true;
+    let mut dirty: Option<Parked<T>> = None;
+    loop {
         tokio::select! {
-            claim = &mut handoff => break claim.ok(),
-            line = lines.next_line() => {
+            claim = &mut handoff => return match (claim, dirty) {
+                (Ok(claim), None) => Parked::Claimed(claim),
+                (Ok(claim), Some(_)) => Parked::Dirty(claim),
+                (Err(_), Some(reason)) => reason,
+                (Err(_), None) => Parked::Retired,
+            },
+            line = lines.next_line(), if dirty.is_none() => {
                 let reason = match line {
                     Ok(Some(text)) if !idle_line_is_activity(&text) => continue,
                     Ok(Some(_)) => Parked::Activity,
                     _ => Parked::Exited,
                 };
-                if remove_if_current(pool, thread, serial).is_some() {
+                if retire_if_parked(pool, thread, serial) {
                     return reason;
                 }
-                // A turn (or a retirement) already took it from the pool.
-                break (&mut handoff).await.ok();
+                // A turn has claimed it (or it was retired): the handoff decides.
+                dirty = Some(reason);
             }
-            _ = tokio::time::sleep_until(deadline) => {
-                if remove_if_current(pool, thread, serial).is_some() {
+            _ = sleep_until(deadline), if timing => {
+                if retire_if_parked(pool, thread, serial) {
                     return Parked::Retired;
                 }
-                break (&mut handoff).await.ok();
+                timing = false;
             }
         }
-    };
-    let Some(claim) = claim else { return Parked::Retired };
-    match claim.turn.await {
-        Ok(adoption) => Parked::Adopted(adoption),
-        Err(_) => Parked::Retired,
     }
+}
+
+/// Stdout read results, in order, while a handed-over prompt was written.
+pub(crate) type Drained = VecDeque<std::io::Result<Option<String>>>;
+
+/// Writes `line` to `stdin` while reading `lines`, so a CLI whose full stdout
+/// pipe stops it reading its input cannot wedge the write. Everything read
+/// is returned, unprocessed and in order. Fails at `deadline`.
+pub(crate) async fn write_while_draining<W, R>(
+    stdin: &mut W,
+    line: &[u8],
+    lines: &mut tokio::io::Lines<R>,
+    deadline: Instant,
+) -> (Result<(), String>, Drained)
+where
+    W: AsyncWrite + Unpin,
+    R: AsyncBufRead + Unpin,
+{
+    let mut drained = Drained::new();
+    let mut bytes = 0usize;
+    let write = async {
+        stdin.write_all(line).await?;
+        stdin.flush().await
+    };
+    tokio::pin!(write);
+    loop {
+        // EOF and read errors end the drain; the reader reports them in turn.
+        let draining = bytes < HANDOFF_OUTPUT_BYTES && drained.back().is_none_or(|last| matches!(last, Ok(Some(_))));
+        tokio::select! {
+            biased;
+            written = &mut write => {
+                let written = written.map_err(|error| format!("MYTHRA_DELIVERY_UNCERTAIN: Could not confirm Claude Code input write: {error}"));
+                return (written, drained);
+            }
+            line = lines.next_line(), if draining => {
+                if let Ok(Some(text)) = &line {
+                    bytes = bytes.saturating_add(text.len());
+                }
+                drained.push_back(line);
+            }
+            _ = sleep_until(deadline) => {
+                return (Err("MYTHRA_DELIVERY_UNCERTAIN: Claude Code did not accept this message in time.".into()), drained);
+            }
+        }
+    }
+}
+
+/// On some Claude Code engine paths a result's `usage` is the process's
+/// cumulative total (the sum of its `modelUsage`), so the second prompt on a
+/// kept process would count the first again. `model_usage_since_last_result`
+/// states exactly the calls since the previous result. When `usage` equals
+/// the cumulative sum but not that per-result sum, both `usage` and
+/// `modelUsage` are restated from it. Otherwise nothing changes.
+pub(crate) fn normalize_result_usage(message: &mut Value) -> bool {
+    const FIELDS: [(&str, &str); 4] = [
+        ("input_tokens", "inputTokens"),
+        ("output_tokens", "outputTokens"),
+        ("cache_read_input_tokens", "cacheReadInputTokens"),
+        ("cache_creation_input_tokens", "cacheCreationInputTokens"),
+    ];
+    fn sum(models: &Map<String, Value>, field: &str) -> Option<u64> {
+        models.values().map(|model| model.get(field).and_then(Value::as_u64)).sum()
+    }
+    fn optional_sum(models: &Map<String, Value>, field: &str) -> Option<u64> {
+        models.values().map(|model| model.get(field).map_or(Some(0), Value::as_u64)).sum()
+    }
+    let (Some(since), Some(all), Some(usage)) = (
+        message.get("model_usage_since_last_result").and_then(Value::as_object),
+        message.get("modelUsage").and_then(Value::as_object),
+        message.get("usage").and_then(Value::as_object),
+    ) else {
+        return false;
+    };
+    let reported: Option<Vec<u64>> = FIELDS.iter().map(|(field, _)| usage.get(*field).and_then(Value::as_u64)).collect();
+    let cumulative: Option<Vec<u64>> = FIELDS.iter().map(|(_, field)| sum(all, field)).collect();
+    let per_result: Option<Vec<u64>> = FIELDS.iter().map(|(_, field)| sum(since, field)).collect();
+    let (Some(reported), Some(cumulative), Some(per_result)) = (reported, cumulative, per_result) else {
+        return false;
+    };
+    if reported != cumulative || reported == per_result {
+        return false;
+    }
+    let since = since.clone();
+    let written = per_result[3];
+    let written_1h = optional_sum(&since, "cacheCreationEphemeral1hInputTokens").unwrap_or(0).min(written);
+    let written_5m = written - written_1h;
+    let thinking = optional_sum(&since, "thinkingTokens").unwrap_or(0);
+    let searches = optional_sum(&since, "webSearchRequests").unwrap_or(0);
+    let Some(usage) = message.get_mut("usage").and_then(Value::as_object_mut) else { return false };
+    for ((field, _), value) in FIELDS.iter().zip(per_result) {
+        usage.insert((*field).to_string(), value.into());
+    }
+    usage.insert("cache_creation".into(), serde_json::json!({
+        "ephemeral_5m_input_tokens": written_5m,
+        "ephemeral_1h_input_tokens": written_1h,
+    }));
+    usage.insert("output_tokens_details".into(), serde_json::json!({ "thinking_tokens": thinking }));
+    if let Some(tools) = usage.get_mut("server_tool_use").and_then(Value::as_object_mut) {
+        tools.insert("web_search_requests".into(), searches.into());
+    }
+    // Iterations, if any, describe the cumulative figure.
+    usage.remove("iterations");
+    message["modelUsage"] = Value::Object(since);
+    message["openkiwi_usage_restated"] = Value::Bool(true);
+    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+    struct Turn;
+
+    fn spawn_child() -> Child {
+        #[cfg(unix)]
+        let mut command = tokio::process::Command::new("sleep");
+        #[cfg(unix)]
+        command.arg("30");
+        #[cfg(windows)]
+        let mut command = tokio::process::Command::new("cmd");
+        #[cfg(windows)]
+        command.args(["/C", "ping -n 30 127.0.0.1 > NUL"]);
+        command.kill_on_drop(true).spawn().expect("test child")
+    }
+
+    fn launch(key: u8) -> LaunchIdentity {
+        LaunchIdentity {
+            key: [key; 32],
+            add_dirs: BTreeSet::new(),
+            auth_generation: 1,
+            account: Account::subscription(Some("a@example.com"), Some("Org A")),
+        }
+    }
+
+    fn offer(launch: LaunchIdentity) -> (Offer, watch::Sender<()>) {
+        let (exited_sender, exited) = watch::channel(());
+        (Offer { launch, child: Arc::new(Mutex::new(spawn_child())), pid: None, native_background_enabled: false, exited }, exited_sender)
+    }
 
     #[test]
     fn idle_output_after_a_result_is_not_activity() {
@@ -306,13 +743,33 @@ mod tests {
     }
 
     #[test]
-    fn reuse_needs_the_same_launch_and_known_folders() {
-        let process = LaunchIdentity { key: [1; 32], add_dirs: vec![PathBuf::from("/a"), PathBuf::from("/b")], auth_generation: 4 };
-        let same = LaunchIdentity { add_dirs: vec![PathBuf::from("/b")], ..process.clone() };
-        assert!(process.reusable_for(&same));
-        assert!(!process.reusable_for(&LaunchIdentity { add_dirs: vec![PathBuf::from("/c")], ..process.clone() }));
+    fn reuse_needs_the_same_launch_folders_and_account() {
+        let mut process = launch(1);
+        process.add_dirs = BTreeSet::from([PathBuf::from("/a"), PathBuf::from("/b")]);
+        assert!(process.reusable_for(&process.clone()));
+        // An extra grant from an earlier attachment is not carried over.
+        assert!(!process.reusable_for(&LaunchIdentity { add_dirs: BTreeSet::from([PathBuf::from("/b")]), ..process.clone() }));
+        assert!(!process.reusable_for(&LaunchIdentity { add_dirs: BTreeSet::new(), ..process.clone() }));
         assert!(!process.reusable_for(&LaunchIdentity { auth_generation: 5, ..process.clone() }));
         assert!(!process.reusable_for(&LaunchIdentity { key: [2; 32], ..process.clone() }));
+        // Another account, or one that cannot be established, is never reused.
+        assert!(!process.reusable_for(&LaunchIdentity { account: Account::subscription(Some("b@example.com"), Some("Org A")), ..process.clone() }));
+        assert!(!process.reusable_for(&LaunchIdentity { account: Account::subscription(Some("a@example.com"), Some("Org B")), ..process.clone() }));
+        assert!(!process.reusable_for(&LaunchIdentity { account: Account::Unknown, ..process.clone() }));
+        let unknown = LaunchIdentity { account: Account::Unknown, ..process.clone() };
+        assert!(!unknown.reusable_for(&unknown));
+        let api = LaunchIdentity { account: Account::ApiKey, ..process.clone() };
+        assert!(api.reusable_for(&api));
+    }
+
+    #[test]
+    fn accounts_come_from_reported_email_and_organization() {
+        let initialized = json!({"email": "A@Example.com ", "organization": "Org A", "subscriptionType": "Claude Ultra"});
+        assert_eq!(Account::from_initialize(false, Some(&initialized)), Account::subscription(Some("a@example.com"), Some("Org A")));
+        assert_eq!(Account::from_initialize(false, Some(&json!({"subscriptionType": "max"}))), Account::Unknown);
+        assert_eq!(Account::from_initialize(false, Some(&json!({"email": "a@example.com"}))), Account::Unknown);
+        assert_eq!(Account::from_initialize(false, None), Account::Unknown);
+        assert_eq!(Account::from_initialize(true, None), Account::ApiKey);
     }
 
     #[test]
@@ -321,5 +778,194 @@ mod tests {
         let b = LaunchKey::new().text("model", "a").text("effort", "bc").finish();
         assert_ne!(a, b);
         assert_ne!(LaunchKey::new().optional("x", None).finish(), LaunchKey::new().optional("x", Some("none")).finish());
+    }
+
+    #[tokio::test]
+    async fn a_stop_during_parking_is_never_missed() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        // Stop first: the turn cuts its process off and it is never parked.
+        let ownership = StdMutex::new(Ownership::Owned);
+        assert!(begin_stop(&ownership, &pool, "t"));
+        let (first, _first_exit) = offer(launch(1));
+        assert!(park(&ownership, &pool, "t", first).is_none());
+        assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Fresh));
+        // Parked first: the stop retires it, and it stays registered.
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (second, _second_exit) = offer(launch(1));
+        let (serial, mut claims) = park(&ownership, &pool, "t", second).expect("parked");
+        assert_eq!(*ownership.lock().unwrap(), Ownership::Parked { serial });
+        assert!(!begin_stop(&ownership, &pool, "t"));
+        assert!(claims.try_recv().is_err_and(|error| error == oneshot::error::TryRecvError::Closed));
+        assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Wait));
+    }
+
+    #[tokio::test]
+    async fn a_retiring_process_stays_registered_until_reaped() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, exit) = offer(launch(1));
+        let (serial, _claims) = park(&ownership, &pool, "t", process).expect("parked");
+        // A different launch retires it; a fresh resume must wait.
+        assert!(matches!(take(&pool, "t", Some(&launch(2))), Take::Wait));
+        assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Wait));
+        assert!(!settle(&pool, "t", Duration::from_millis(60)).await);
+        // The reader reaps it, deregisters it, then finishes.
+        finished(&pool, "t", serial, Ok(()));
+        drop(exit);
+        assert!(settle(&pool, "t", Duration::from_millis(60)).await);
+        assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Fresh));
+        // An unconfirmed cutoff keeps refusing starts.
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, _exit) = offer(launch(1));
+        let (serial, _claims) = park(&ownership, &pool, "t", process).expect("parked");
+        assert!(retire_if_parked(&pool, "t", serial));
+        finished(&pool, "t", serial, Err("unconfirmed".into()));
+        assert!(matches!(take(&pool, "t", None), Take::Uncertain(_)));
+    }
+
+    #[tokio::test]
+    async fn eviction_retires_but_keeps_the_oldest_registered() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let mut kept = Vec::new();
+        for index in 0..=LIMIT {
+            let ownership = StdMutex::new(Ownership::Owned);
+            let (process, exit) = offer(launch(1));
+            let (_, claims) = park(&ownership, &pool, &format!("t{index}"), process).expect("parked");
+            kept.push((claims, exit));
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        assert!(kept[0].0.try_recv().is_err_and(|error| error == oneshot::error::TryRecvError::Closed));
+        assert!(matches!(take(&pool, "t0", Some(&launch(1))), Take::Wait));
+        assert!(matches!(take(&pool, &format!("t{LIMIT}"), Some(&launch(1))), Take::Reuse(_)));
+    }
+
+    #[tokio::test]
+    async fn idle_work_before_a_claim_refuses_the_handoff() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, _exit) = offer(launch(1));
+        let (serial, claims) = park(&ownership, &pool, "t", process).expect("parked");
+        // The starter claims it before the reader sees the work it started.
+        let Take::Reuse(reuse) = take(&pool, "t", Some(&launch(1))) else { panic!("reusable") };
+        let output = b"{\"type\":\"stream_event\",\"event\":{\"type\":\"message_start\"}}\n".as_slice();
+        let mut lines = BufReader::new(output).lines();
+        let (reply, _replied) = oneshot::channel();
+        let waiting = tokio::spawn({
+            let pool = pool.clone();
+            async move { matches!(wait(&pool, "t", serial, claims, &mut lines).await, Parked::Dirty(_)) }
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(reuse.handoff.send(Claim { turn: Arc::new(Turn), prompt: json!({}), prompt_id: "p".into(), reply }).is_ok());
+        assert!(waiting.await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_clean_claim_is_handed_over_and_idle_status_is_dropped() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, _exit) = offer(launch(1));
+        let (serial, claims) = park(&ownership, &pool, "t", process).expect("parked");
+        // The process stays open and only reports its last prompt complete.
+        let (mut cli_out, app_in) = tokio::io::duplex(1024);
+        cli_out.write_all(b"{\"type\":\"command_lifecycle\",\"state\":\"completed\",\"command_uuid\":\"old\"}\n").await.unwrap();
+        let mut lines = BufReader::new(app_in).lines();
+        let Take::Reuse(reuse) = take(&pool, "t", Some(&launch(1))) else { panic!("reusable") };
+        let (reply, _replied) = oneshot::channel();
+        assert!(reuse.handoff.send(Claim { turn: Arc::new(Turn), prompt: json!({}), prompt_id: "p".into(), reply }).is_ok());
+        assert!(matches!(wait(&pool, "t", serial, claims, &mut lines).await, Parked::Claimed(_)));
+        // Claimed, it can no longer be retired by a stop of the finished turn.
+        assert!(!retire_if_parked(&pool, "t", serial));
+        adopted(&pool, "t", serial);
+        assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Fresh));
+        drop(cli_out);
+    }
+
+    #[tokio::test]
+    async fn a_reader_that_vanished_leaves_its_process_uncertain() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, exit) = offer(launch(1));
+        let (_serial, claims) = park(&ownership, &pool, "t", process).expect("parked");
+        drop(claims);
+        drop(exit);
+        assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Uncertain(_)));
+        // Force Stop cuts the still-running child off and deregisters it.
+        assert!(stop_thread(&pool, "t").await.is_ok());
+        assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Fresh));
+    }
+
+    #[tokio::test]
+    async fn the_handoff_write_keeps_draining_and_has_a_deadline() {
+        // The CLI writes more than a pipe holds before it reads its input.
+        let (mut cli_out, app_in) = tokio::io::duplex(64);
+        let (mut app_out, mut cli_in) = tokio::io::duplex(64);
+        let cli = tokio::spawn(async move {
+            for index in 0..200 {
+                cli_out.write_all(format!("{{\"type\":\"rate_limit_event\",\"n\":{index}}}\n").as_bytes()).await.unwrap();
+            }
+            let mut received = vec![0; 4096];
+            cli_in.read_exact(&mut received).await.unwrap();
+            (cli_out, cli_in)
+        });
+        let mut lines = BufReader::new(app_in).lines();
+        let prompt = vec![b'x'; 4096];
+        let (written, drained) = write_while_draining(&mut app_out, &prompt, &mut lines, Instant::now() + Duration::from_secs(5)).await;
+        assert!(written.is_ok());
+        assert_eq!(drained.len(), 200);
+        let _keep = cli.await.unwrap();
+        // A CLI that never reads its input fails the write at the deadline.
+        let (stalled_out, _stalled_in) = tokio::io::duplex(8);
+        let (_unused, app_in) = tokio::io::duplex(8);
+        let mut stalled_out = stalled_out;
+        let mut lines = BufReader::new(app_in).lines();
+        let (written, _) = write_while_draining(&mut stalled_out, &prompt, &mut lines, Instant::now() + Duration::from_millis(50)).await;
+        assert!(written.is_err());
+    }
+
+    #[test]
+    fn cumulative_result_usage_is_restated_per_result() {
+        let model = |input: u64, output: u64, read: u64, written: u64| json!({
+            "inputTokens": input, "outputTokens": output, "cacheReadInputTokens": read,
+            "cacheCreationInputTokens": written, "cacheCreationEphemeral1hInputTokens": written,
+            "cacheCreationEphemeral5mInputTokens": 0, "thinkingTokens": 0, "webSearchRequests": 0,
+        });
+        // The cumulative engine path: usage is the sum of modelUsage.
+        let mut cumulative = json!({
+            "type": "result",
+            "usage": {"input_tokens": 4, "output_tokens": 6, "cache_read_input_tokens": 4143, "cache_creation_input_tokens": 3723,
+                      "server_tool_use": {"web_search_requests": 0}, "service_tier": "standard"},
+            "modelUsage": {"claude-haiku-5-5": model(4, 6, 4143, 3723)},
+            "model_usage_since_last_result": {"claude-haiku-5-5": model(2, 3, 3494, 458)},
+        });
+        assert!(normalize_result_usage(&mut cumulative));
+        assert_eq!(cumulative["usage"]["input_tokens"], 2);
+        assert_eq!(cumulative["usage"]["output_tokens"], 3);
+        assert_eq!(cumulative["usage"]["cache_read_input_tokens"], 3494);
+        assert_eq!(cumulative["usage"]["cache_creation_input_tokens"], 458);
+        assert_eq!(cumulative["usage"]["cache_creation"]["ephemeral_1h_input_tokens"], 458);
+        assert_eq!(cumulative["usage"]["service_tier"], "standard");
+        assert_eq!(cumulative["modelUsage"], cumulative["model_usage_since_last_result"]);
+        // Observed with Claude Code 2.1.331: usage is already this turn's.
+        let mut per_turn = json!({
+            "type": "result",
+            "usage": {"input_tokens": 2, "output_tokens": 3, "cache_read_input_tokens": 3494, "cache_creation_input_tokens": 458},
+            "modelUsage": {"claude-haiku-5-5": model(4, 6, 4143, 3723)},
+            "model_usage_since_last_result": {"claude-haiku-5-5": model(2, 3, 3494, 458)},
+        });
+        let before = per_turn.clone();
+        assert!(!normalize_result_usage(&mut per_turn));
+        assert_eq!(per_turn, before);
+        // A first result, where all three agree, and older CLIs are untouched.
+        let mut first = json!({
+            "usage": {"input_tokens": 2, "output_tokens": 3, "cache_read_input_tokens": 649, "cache_creation_input_tokens": 3265},
+            "modelUsage": {"m": model(2, 3, 649, 3265)},
+            "model_usage_since_last_result": {"m": model(2, 3, 649, 3265)},
+        });
+        assert!(!normalize_result_usage(&mut first));
+        let mut older = json!({
+            "usage": {"input_tokens": 4, "output_tokens": 6, "cache_read_input_tokens": 1, "cache_creation_input_tokens": 1},
+            "modelUsage": {"m": model(4, 6, 1, 1)},
+        });
+        assert!(!normalize_result_usage(&mut older));
     }
 }
