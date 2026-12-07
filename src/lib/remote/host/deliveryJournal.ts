@@ -147,6 +147,10 @@ export class RemoteDeliveryJournal implements RemoteTurnDelivery {
     this.assertAllowed();
     this.dispatched = true;
   }
+  /** The provider was never called after `beforeDispatch` (for example the
+   * skills library changed during it), so the next `failure` records a
+   * definitive rejection rather than an uncertain delivery. */
+  refusedBeforeProvider(): void { this.dispatched = false; }
   async accepted(info: Partial<RemoteDispatchInfo>): Promise<void> {
     markRemotePromptDelivered(this, info); settleRemotePromptPreparation(this);
     this.outcome = { ...this.outcome, state: "accepted", ...(info.threadId ? { threadId: info.threadId } : {}), ...(info.turnId ? { turnId: info.turnId } : {}) };

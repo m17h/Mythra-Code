@@ -25,6 +25,9 @@ export interface RemoteTurnDelivery {
   queued(threadId: string, queuedTurnId: string): Promise<void>;
   bindThread(threadId: string): Promise<void>;
   beforeDispatch(info: RemoteDispatchInfo): Promise<void>;
+  /** After `beforeDispatch`, the start was refused before any provider call:
+   * a following `failure` is recorded as a definitive rejection. */
+  refusedBeforeProvider?(): void;
   accepted(info: Partial<RemoteDispatchInfo>): Promise<void>;
   uncertain(info?: Partial<RemoteDispatchInfo>): Promise<void>;
   rejected(code?: string): Promise<void>;

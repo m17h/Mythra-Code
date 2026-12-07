@@ -1280,10 +1280,11 @@ export function routeClaudeEvent(
     if (streamType === "content_block_delta") {
       const delta = object(stream.delta);
       if (delta.type === "text_delta") {
-        noteAssistantText(threadId);
+        const rowId = currentStream(threadId, turnId).id;
+        noteAssistantText(threadId, rowId);
         store.queueAssistantDelta(
           threadId,
-          currentStream(threadId, turnId).id,
+          rowId,
           text(delta.text),
           turnId,
         );

@@ -15,11 +15,14 @@
  * here may throw into, or wait inside, a turn.
  */
 import { invoke } from "@tauri-apps/api/core";
-import { useTaskStore, type TaskStatus } from "./taskStore";
+import { useTaskStore, type TaskStatus, type ThreadTaskState } from "./taskStore";
 
 const SEND_CLAIM_WINDOW_MS = 2_000;
 /** After the turn ends, wait this long for a first paint that is still due. */
 const PAINT_GRACE_MS = 3_000;
+/** An idle report while this turn is still open waits this long for the
+ * turn's own terminal outcome before it is taken as the end. */
+const IDLE_SETTLE_MS = 10_000;
 /** A record that never sees its turn end is written anyway. */
 const RECORD_TIMEOUT_MS = 15 * 60_000;
 /** Waiting records beyond this many are written early, oldest first. */
@@ -58,6 +61,13 @@ interface LiveRecord {
   /** Only hashed by the native writer into `projectKey`. */
   projectPath?: string;
   sawActive: boolean;
+  /** The provider turn this record started, once the store names it. */
+  turnId?: string;
+  /** Rows that received this turn's assistant text; only they can paint it. */
+  textRows: Set<string>;
+  /** When an idle report arrived while this turn was still open. */
+  idleAt?: number;
+  idleTimer?: ReturnType<typeof setTimeout>;
   completedAt?: number;
   written: boolean;
   paintScheduled: Set<string>;
@@ -93,7 +103,7 @@ export function beginTurnTiming(details: Pick<TurnTimingRecord, "provider" | "mo
     marks: { send: composer ?? entered, turn_runner_entered: entered },
     details: {},
   };
-  return new TurnTiming({ record, projectPath, sawActive: false, written: false, paintScheduled: new Set() });
+  return new TurnTiming({ record, projectPath, sawActive: false, textRows: new Set(), written: false, paintScheduled: new Set() });
 }
 
 function newAttemptId(): string {
@@ -130,11 +140,24 @@ export class TurnTiming {
     return this.live.record.id;
   }
 
-  mark(name: string): void {
+  /** `at` records a moment observed earlier, published only now. */
+  mark(name: string, at?: number): void {
     safely(() => {
       const marks = this.live.record.marks;
-      if (marks[name] === undefined) marks[name] = now();
+      if (marks[name] === undefined) marks[name] = at ?? now();
       if (name === "native_returned") checkSettled(this.live);
+    });
+  }
+
+  /**
+   * The provider turn this record started, as its start returned it. Called
+   * before `native_returned`, so terminal evidence that arrived before the
+   * response (a fast turn's `turn/started` and idle report) is matched to
+   * this turn and its own outcome is awaited.
+   */
+  turn(turnId: string): void {
+    safely(() => {
+      if (!this.live.written && this.live.turnId === undefined && turnId.trim()) this.live.turnId = turnId;
     });
   }
 
@@ -180,26 +203,65 @@ function watchStore(): void {
   if (unsubscribeStore) return;
   unsubscribeStore = useTaskStore.subscribe((state) => safely(() => {
     for (const live of byThread.values()) {
-      const status = live.record.threadId ? state.tasks[live.record.threadId]?.status : undefined;
-      observeStatus(live, status);
+      observeTask(live, live.record.threadId ? state.tasks[live.record.threadId] : undefined);
     }
   }));
 }
 
-function observeStatus(live: LiveRecord, status: TaskStatus | undefined): void {
-  if (live.written || live.completedAt !== undefined || live.record.marks.frontend_prepared === undefined) return;
+function observeTask(live: LiveRecord, task: ThreadTaskState | undefined): void {
+  const marks = live.record.marks;
+  if (live.written || live.completedAt !== undefined || marks.frontend_prepared === undefined) return;
+  const status = task?.status;
+  const started = marks.native_returned !== undefined;
   if (status === "running" || status === "starting") {
-    if (live.record.marks.native_returned !== undefined) live.sawActive = true;
+    if (!started) return;
+    // A newer turn is active after an idle report: that report was this
+    // turn's end after all.
+    if (live.idleAt !== undefined && live.turnId && task?.activeTurnId && task.activeTurnId !== live.turnId) {
+      settle(live, "idle", live.idleAt);
+      return;
+    }
+    live.sawActive = true;
+    clearIdle(live);
+    if (task?.activeTurnId) live.turnId = task.activeTurnId;
     return;
   }
   // Before the start returned, a terminal status can only be the previous
   // turn's; a very short turn can also finish before its start returns.
-  if (!live.sawActive && live.record.marks.native_returned === undefined) return;
-  live.completedAt = now();
-  live.record.marks.turn_completed = live.completedAt;
-  live.record.outcome = status ?? "unknown";
+  if (!live.sawActive && !started) return;
+  if (status === "idle" && live.turnId) {
+    // Codex can report the thread idle before its turn/completed. The owned
+    // turn's own terminal evidence decides the outcome; until it arrives the
+    // record (and any paint still due) keeps waiting, within a bound.
+    if (task?.activeTurnId !== live.turnId && task?.lastCompletedTurnId === live.turnId && task.lastCompletedTurnStatus) {
+      settle(live, task.lastCompletedTurnStatus);
+    } else if (task?.activeTurnId === live.turnId) {
+      if (live.idleAt === undefined) {
+        live.idleAt = now();
+        live.idleTimer = setTimeout(() => safely(() => { if (live.idleAt !== undefined) settle(live, "idle", live.idleAt); }), IDLE_SETTLE_MS);
+      }
+    } else {
+      settle(live, "idle", live.idleAt);
+    }
+    return;
+  }
+  settle(live, status ?? "unknown");
+}
+
+function clearIdle(live: LiveRecord): void {
+  live.idleAt = undefined;
+  if (live.idleTimer) clearTimeout(live.idleTimer);
+  live.idleTimer = undefined;
+}
+
+function settle(live: LiveRecord, outcome: TurnTimingOutcome, at = now()): void {
+  if (live.written || live.completedAt !== undefined) return;
+  clearIdle(live);
+  live.completedAt = at;
+  live.record.marks.turn_completed = at;
+  live.record.outcome = outcome;
   if (live.record.marks.first_text_painted !== undefined || live.record.marks.first_text_received === undefined) {
-    write(live, live.record.outcome);
+    write(live, outcome);
   } else {
     setTimeout(() => write(live, live.record.outcome ?? "unknown"), PAINT_GRACE_MS);
   }
@@ -208,13 +270,14 @@ function observeStatus(live: LiveRecord, status: TaskStatus | undefined): void {
 function checkSettled(live: LiveRecord): void {
   const threadId = live.record.threadId;
   if (!threadId) return;
-  observeStatus(live, useTaskStore.getState().tasks[threadId]?.status);
+  observeTask(live, useTaskStore.getState().tasks[threadId]);
 }
 
 function write(live: LiveRecord, outcome: TurnTimingOutcome): void {
   if (live.written) return;
   live.written = true;
   if (live.timer) clearTimeout(live.timer);
+  clearIdle(live);
   const record = live.record;
   record.outcome = outcome;
   if (record.threadId && byThread.get(record.threadId) === live) byThread.delete(record.threadId);
@@ -236,27 +299,29 @@ export function noteProviderEvent(threadId: string): void {
   }
 }
 
-/** Called when the renderer handler receives root assistant text. */
-export function noteAssistantText(threadId: string): void {
+/** Called when the renderer handler receives root assistant text for the
+ * message row `messageId`. */
+export function noteAssistantText(threadId: string, messageId: string): void {
   if (!byThread.size) return;
   const live = byThread.get(threadId);
-  if (live && live.record.marks.first_text_received === undefined && live.record.marks.frontend_prepared !== undefined) {
-    live.record.marks.first_text_received = now();
-  }
+  if (!live || live.written || live.record.marks.frontend_prepared === undefined) return;
+  if (live.record.marks.first_text_received === undefined) live.record.marks.first_text_received = now();
+  live.textRows.add(messageId);
 }
 
 /**
  * Called after assistant text is committed to the DOM. The first one for the
  * visible thread's waiting record is marked once the frame holding it has
- * been painted (the next task after its animation frame). While a run is
- * live, the streaming reply sits inside the collapsed activity line, so in
- * practice this is when the reply first becomes readable.
+ * been painted (the next task after its animation frame). The reply a live
+ * run is writing streams into chat, so this is when it first becomes
+ * readable. Only a row that received this turn's text counts: an older
+ * reply remounting (scrolling, switching back) is not this turn's paint.
  */
-export function noteAssistantTextRendered(element: HTMLElement | null): void {
+export function noteAssistantTextRendered(element: HTMLElement | null, messageId?: string): void {
   // Streaming re-renders call this on every update: only a waiting mark for
   // the visible thread's turn may read the DOM.
   const live = paintPending("first_text_painted");
-  if (!live || !element) return;
+  if (!live || !element || !messageId || !live.textRows.has(messageId)) return;
   safely(() => {
     if (element.textContent?.trim()) schedulePaint(live, "first_text_painted");
   });

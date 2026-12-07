@@ -500,7 +500,7 @@ export function routeCodexEvent(event: CodexEvent, ctx: CodexEventContext): void
     return;
   }
   if (method === "item/agentMessage/delta") {
-    noteAssistantText(eventThreadId);
+    noteAssistantText(eventThreadId, String(params.itemId));
     useTaskStore.getState().queueAssistantDelta(eventThreadId, String(params.itemId), String(params.delta ?? ""), typeof params.turnId === "string" ? params.turnId : undefined);
     return;
   }

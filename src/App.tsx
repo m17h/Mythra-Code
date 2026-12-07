@@ -1243,6 +1243,38 @@ export default function App() {
   skillLibraryPreferencesRef.current = { folder: skillsFolder, aliases: skillAliases, disabled: disabledSkillPaths, removed: removedSkillPaths };
   const skillRuntimeRootRef = useRef("");
   const skillRuntimeClearFailedRef = useRef(false);
+  // The skill roots the current Codex app-server last confirmed. A restarted
+  // server has a new instance and starts without them; a failed or
+  // in-flight update leaves this empty so the next turn sets them again.
+  const appliedSkillRootsRef = useRef<{ instance: string; roots: string } | null>(null);
+  // Updates still on their way. While any is, the record above cannot say
+  // which roots the server ended up with, so nothing may skip an update.
+  const skillRootUpdatesRef = useRef({ started: 0, pending: 0 });
+  /**
+   * Sends `skills/extraRoots/set`. With `expectedRuntimeInstance` the bridge
+   * refuses the update unless that app-server process receives it, so the
+   * record names the process that holds the roots. Without it the instance
+   * is read first: if the server restarts in between, the stale instance
+   * recorded here only causes one more update later.
+   */
+  const setSkillExtraRoots = useCallback(async (extraRoots: string[], expectedRuntimeInstance?: string) => {
+    const updates = skillRootUpdatesRef.current;
+    const sequence = ++updates.started;
+    updates.pending += 1;
+    appliedSkillRootsRef.current = null;
+    try {
+      const instance = expectedRuntimeInstance ?? await runtimeInstanceId().catch(() => null);
+      await rpc("skills/extraRoots/set", expectedRuntimeInstance ? { extraRoots, expectedRuntimeInstance } : { extraRoots });
+      // Only the newest update may record its roots; an older one finishing
+      // later may have overwritten them on the server.
+      appliedSkillRootsRef.current = instance && sequence === updates.started ? { instance, roots: JSON.stringify(extraRoots) } : null;
+    } catch (reason) {
+      appliedSkillRootsRef.current = null;
+      throw reason;
+    } finally {
+      updates.pending -= 1;
+    }
+  }, []);
   const skillFilesRef = useRef<LocalSkillFile[]>([]);
   const skillScanSequenceRef = useRef(0);
   const skillsRefreshCountsRef = useRef(new Map<string, number>());
@@ -3966,7 +3998,7 @@ export default function App() {
           preparedSkillsSignatureRef.current = "";
           if (runtimeStatus?.available) {
             try {
-              await rpc("skills/extraRoots/set", { extraRoots: [] });
+              await setSkillExtraRoots([]);
               skillRuntimeClearFailedRef.current = false;
             } catch (reason) {
               skillRuntimeClearFailedRef.current = true;
@@ -3982,7 +4014,7 @@ export default function App() {
           const runtimeRoot = await syncLocalSkills(folder, resolved);
           if (superseded()) return resolved;
           if (runtimeStatus?.available) {
-            await rpc("skills/extraRoots/set", { extraRoots: [runtimeRoot] });
+            await setSkillExtraRoots([runtimeRoot]);
             if (superseded()) return resolved;
           }
           skillRuntimeRootRef.current = runtimeRoot;
@@ -4004,7 +4036,7 @@ export default function App() {
             preparedSkillsSignatureRef.current = "";
             if (runtimeStatus?.available) {
               try {
-                await rpc("skills/extraRoots/set", { extraRoots: [] });
+                await setSkillExtraRoots([]);
                 skillRuntimeClearFailedRef.current = false;
               } catch {
                 // The old provider root may still be attached. Block all
@@ -4020,7 +4052,7 @@ export default function App() {
       skillPrepareQueueRef.current = prepared.then(() => undefined, () => undefined);
       return prepared;
     },
-    [runtimeStatus?.available],
+    [runtimeStatus?.available, setSkillExtraRoots],
   );
 
   const refreshLocalSkills = useCallback(
@@ -4184,6 +4216,28 @@ export default function App() {
     return resolved;
   }, []);
 
+  /**
+   * Everything a resolved prompt depends on: the selected library and its
+   * contents, what was prepared for the provider, and the runtime root.
+   */
+  const skillLibraryToken = useCallback(() => {
+    const selected = selectedSkillsRef.current;
+    return JSON.stringify([
+      skillRuntimeSignature(selected.folder, selected.skills),
+      preparedSkillsFolderRef.current,
+      preparedSkillsSignatureRef.current,
+      skillRuntimeRootRef.current,
+      skillRuntimeClearFailedRef.current,
+    ]);
+  }, []);
+  /** Records the library a result was resolved against, read synchronously
+   * where the result is final, so a caller that holds it while other work
+   * finishes can tell whether it still applies. */
+  const withLibraryCheck = useCallback(<T extends object>(result: T): T & { isCurrent: () => boolean } => {
+    const token = skillLibraryToken();
+    return { ...result, isCurrent: () => skillLibraryToken() === token };
+  }, [skillLibraryToken]);
+
   const resolveSkillPrompts = useCallback(async (message: string, systemPrompt: string, mentionSource?: string) => {
     if (skillRuntimeClearFailedRef.current) throw new Error("Mythra Code could not clear the previous skills runtime. Refresh the Skills library and try again.");
     const selected = selectedSkillsRef.current;
@@ -4218,7 +4272,10 @@ export default function App() {
           throw new Error("Mythra Code could not load the selected skills folder. Refresh the Skills library and try again.");
         }
       } else if (preparedSkillsFolderRef.current !== selected.folder) {
-        return resolveSelectedSkillPrompts(message, systemPrompt, "", [], mentionSource);
+        // Decided on the library as it is now; record that one.
+        const token = skillLibraryToken();
+        const unprepared = await resolveSelectedSkillPrompts(message, systemPrompt, "", [], mentionSource);
+        return { ...unprepared, isCurrent: () => skillLibraryToken() === token };
       }
     }
     const librarySignature = skillRuntimeSignature(selected.folder, available);
@@ -4241,13 +4298,13 @@ export default function App() {
       throw new Error("The skills library changed while preparing this prompt. Please send it again.");
     }
     const names = new Set(skillMentionRanges(mentionSource ?? message, available).map((range) => range.skill.name));
-    return {
+    return withLibraryCheck({
       ...resolved,
       skillsFolder: selected.folder,
       skillReferences: skillMentionRanges(message, available.filter((skill) => names.has(skill.name)))
         .map(({ start, end, skill }) => ({ start, end, name: skill.name, path: skill.path })),
-    };
-  }, []);
+    });
+  }, [skillLibraryToken, withLibraryCheck]);
 
   // Previews use the same bounded native graph as delivery, but do not load a
   // provider or change a saved prompt. Delivery always validates afresh.
@@ -4330,17 +4387,35 @@ export default function App() {
     [refreshLocalSkills, runtimeStatus?.available],
   );
 
-  const ensureSkillRoots = useCallback(async () => {
+  /**
+   * Makes sure the app-server holds the current skill roots. A caller that
+   * will dispatch to a known process passes its instance: the update is then
+   * fenced to that process, and the skip only trusts a record for it.
+   */
+  const ensureSkillRoots = useCallback(async (expectedRuntimeInstance?: string) => {
     if (!runtimeStatus?.available) return;
     const root = skillRuntimeRootRef.current;
+    const roots = root ? [root] : [];
+    // Every turn calls this; the app-server keeps its roots until it restarts.
+    const applied = appliedSkillRootsRef.current;
+    if (applied && skillRootUpdatesRef.current.pending === 0 && !skillRuntimeClearFailedRef.current
+      && applied.roots === JSON.stringify(roots)
+      && applied.instance === (expectedRuntimeInstance ?? await runtimeInstanceId().catch(() => null))
+      // Re-check after the read: an update may have started meanwhile.
+      && appliedSkillRootsRef.current === applied && skillRootUpdatesRef.current.pending === 0) return;
     try {
-      await rpc("skills/extraRoots/set", { extraRoots: root ? [root] : [] });
+      await setSkillExtraRoots(roots, expectedRuntimeInstance);
       skillRuntimeClearFailedRef.current = false;
     } catch (reason) {
-      skillRuntimeClearFailedRef.current = true;
+      // A fenced update the bridge refused before sending (the expected
+      // process is gone) changed nothing anywhere; the turn that asked for
+      // it fails, and the next one updates whichever process then serves.
+      const refused = Boolean(expectedRuntimeInstance)
+        && String(reason instanceof Error ? reason.message : reason).includes("MYTHRA_NOT_DISPATCHED:");
+      if (!refused) skillRuntimeClearFailedRef.current = true;
       throw reason;
     }
-  }, [runtimeStatus?.available]);
+  }, [runtimeStatus?.available, setSkillExtraRoots]);
 
   const executeCommand = useCallback(
     async (command: string[], cwd: string, additionalWritableRoots: string[] = []) => {

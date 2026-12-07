@@ -78,6 +78,7 @@ import { normalizedProjectPath } from "../lib/paths";
 import { isPullRequestMutationRunning } from "../lib/pullRequestOperations";
 import { unsupportedImageReason } from "../lib/attachments";
 import type { ResolvedSkillPrompts } from "../lib/skills";
+import { definitelyNotDispatched } from "../lib/childRun";
 import { appendCurrentLearnedPreferences } from "../lib/currentLearnedPreferences";
 import { beginTurnContextReceipt, createTurnContextReceipt, turnContextRecordingGeneration, type TurnContextReceipt } from "../lib/turnContextReceipts";
 import { appendInstructionFileContext, providerKeepsInstructionSnapshots, reportSkippedInstructionFiles } from "../lib/instructionFileContext";
@@ -155,6 +156,15 @@ function isUnavailableSteerError(reason: unknown): boolean {
     /Claude turn is finishing|Cursor already finished this turn/i,
     /no active turn|active turn is still starting|expected turn(?: id)?.*(?:does not match|mismatch)/i,
   ].some((pattern) => pattern.test(raw));
+}
+
+/** Two resolutions of one prompt that would send and record the same thing. */
+function sameSkillResolution(left: ResolvedSkillPrompts, right: ResolvedSkillPrompts): boolean {
+  return left.prompt === right.prompt
+    && left.systemPrompt === right.systemPrompt
+    && left.skillsFolder === right.skillsFolder
+    && JSON.stringify(left.skillReferences ?? []) === JSON.stringify(right.skillReferences ?? [])
+    && JSON.stringify(left.skillDependencies ?? null) === JSON.stringify(right.skillDependencies ?? null);
 }
 
 /** Inspect the native disposition before friendly wording can hide a timeout. */
@@ -450,7 +460,8 @@ export interface TurnRunnerContext {
   beginRunCheckpoint: (threadId: string, workspacePath: string, prompt: string, provider: Provider, model: string) => Promise<string | undefined>;
   discardRunCheckpoint: (threadId: string, expectedCheckpointId?: string) => void;
   refreshLocalSkills: () => Promise<unknown>;
-  ensureSkillRoots: () => Promise<void>;
+  /** With an instance, the update is fenced to that app-server process. */
+  ensureSkillRoots: (expectedRuntimeInstance?: string) => Promise<void>;
   scheduleClaudeThreadSave: (threadId: string) => void;
   scheduleCursorThreadSave: (threadId: string) => void;
   setThreads: Dispatch<SetStateAction<Thread[]>>;
@@ -1060,6 +1071,72 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     let sentAttachments = [...attachments];
     let preparedExecutionPath: string | undefined;
     let ownedCheckpointId: string | undefined;
+    // The skill resolution the prompt was built from, while it can go stale.
+    let resolvedSkills: { result: ResolvedSkillPrompts; mentionSource: string | undefined } | undefined;
+    /**
+     * Right before dispatch: if the skills library changed after the prompt
+     * was resolved (a refresh during bridge, runtime or checkpoint
+     * preparation), resolve it again. The prompt already built is sent only
+     * if that fresh resolution is identical; otherwise the start is refused
+     * before anything reaches the provider. Returns whether it re-resolved.
+     */
+    const confirmSkillsCurrent = async (): Promise<boolean> => {
+      if (!resolvedSkills || resolvedSkills.result.isCurrent?.() !== false || !ctx.resolveSkillPrompts) return false;
+      const fresh = await ctx.resolveSkillPrompts(text, "", resolvedSkills.mentionSource);
+      assertCanStart();
+      if (!sameSkillResolution(resolvedSkills.result, fresh)) {
+        throw new Error("The skills library changed while preparing this prompt. Please send it again.");
+      }
+      resolvedSkills = { ...resolvedSkills, result: fresh };
+      return true;
+    };
+    /**
+     * After the last await before dispatch (root publication, a remote
+     * `beforeDispatch`): a library change during it leaves the prompt built
+     * from the old library, so the start is refused. Synchronous, so nothing
+     * can change between this check and the dispatch itself. No provider call
+     * was made, so a remote delivery records a definitive rejection.
+     */
+    const assertSkillsStillCurrent = () => {
+      if (resolvedSkills?.result.isCurrent?.() === false) {
+        ctx.remoteDelivery?.refusedBeforeProvider?.();
+        throw new Error("The skills library changed while preparing this prompt. Please send it again.");
+      }
+    };
+    // The run checkpoint starts as soon as its thread and folder are known
+    // and runs alongside the preparation that cannot touch project files.
+    // It is always joined before the prompt is dispatched, so the snapshot
+    // still precedes anything the model can do.
+    type RunCheckpointAttempt = { threadId: string; path: string; result: Promise<string | undefined>; capturedAt?: number };
+    let runCheckpoint: RunCheckpointAttempt | undefined;
+    const startRunCheckpoint = (threadId: string, path: string) => {
+      if (runCheckpoint) return;
+      timing.mark("checkpoint_started");
+      const result = beginRunCheckpoint(threadId, path, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model);
+      const started: RunCheckpointAttempt = { threadId, path, result };
+      runCheckpoint = started;
+      // The capture time is kept here and becomes `checkpoint_done` only once
+      // the provider accepts the prompt (see publishRetainedCheckpoint).
+      result.then((id) => { if (id) started.capturedAt = Date.now(); }, () => undefined);
+    };
+    // Only a snapshot this turn keeps counts as done: a folder without
+    // checkpoints, a failed snapshot, a stale folder's snapshot, or one a
+    // cancelled or refused start discards records none.
+    const publishRetainedCheckpoint = () => {
+      if (ownedCheckpointId && runCheckpoint?.capturedAt !== undefined) timing.mark("checkpoint_done", runCheckpoint.capturedAt);
+    };
+    const joinRunCheckpoint = async (threadId: string, path: string) => {
+      if (runCheckpoint && (runCheckpoint.threadId !== threadId || normalizedProjectPath(runCheckpoint.path) !== normalizedProjectPath(path))) {
+        // Started for a folder this turn no longer runs in.
+        const stale = runCheckpoint;
+        runCheckpoint = undefined;
+        const staleId = await stale.result.catch(() => undefined);
+        if (staleId) discardRunCheckpoint(stale.threadId, staleId);
+      }
+      startRunCheckpoint(threadId, path);
+      ownedCheckpointId = await runCheckpoint!.result;
+      timing.mark("checkpoint_joined");
+    };
     const assertCanStart = () => {
       if (ctx.remoteDelivery) ctx.remoteDelivery.assertAllowed();
       const ownedThreadId = startedThreadId ?? startingThreadId;
@@ -1267,7 +1344,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       useTaskStore.getState().setTaskStatus(thread.id, "starting");
       if (!pendingStart) pendingStart = pendingTurnStartsRef.current.begin(thread.id);
       if (!activeThread && !deferredDelivery) showPendingPrompt(thread.id);
-      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+      // The snapshot runs alongside hydration and the transcript save (app
+      // data only) and is joined before anything is dispatched.
+      if (!initializeNewThreadGit) startRunCheckpoint(thread.id, executionPath);
       assertCanStart();
       // Persist the owned thread/prior history before dispatch, not the new
       // optimistic prompt. A Stop or failed save must not leave undelivered
@@ -1278,12 +1357,17 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       await strategy.prepareTurn(thread, updatedThread);
       timing.mark("transcript_saved");
       assertCanStart();
+      if (!initializeNewThreadGit) {
+        await joinRunCheckpoint(thread.id, executionPath);
+        assertCanStart();
+      }
       if (initializeNewThreadGit) {
         await ctx.prepareNewThreadGit?.(thread.id, activeWorkspace, true);
         assertCanStart();
-        ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+        await joinRunCheckpoint(thread.id, executionPath);
         assertCanStart();
       }
+      await confirmSkillsCurrent();
       // Only the transient acknowledgement exists while preparation awaits.
       // Install provenance with the real row at the dispatch boundary.
       sentMessageId = submissionMessageId;
@@ -1308,15 +1392,20 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       if (ctx.remoteDelivery) await ctx.remoteDelivery.beforeDispatch({ threadId: thread.id, messageId: sentMessageId,
         provider, startRequestId: nativeStart.startRequestId, permission: effectiveSettings.permission });
       assertCanStart();
+      assertSkillsStillCurrent();
       explicitDispatched = true;
       timing.mark("frontend_prepared");
       const result = await strategy.startTurn(thread);
+      // Bound before `native_returned`: a short turn's terminal events can
+      // arrive before the start's response.
+      if (typeof result?.turnId === "string" && !result.superseded) timing.turn(result.turnId);
       timing.mark("native_returned");
       if (typeof result?.turnId !== "string" || !result.turnId.trim()) {
         throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The provider accepted the start without returning its turn identifier.");
       }
       if (localStartRequestsRef.current.get(thread.id) === nativeStart) nativeStart.turnId = result.turnId;
       providerAccepted = true;
+      publishRetainedCheckpoint();
       if (ctx.remoteDelivery) {
         await ctx.remoteDelivery.accepted({ threadId: thread.id, turnId: result.turnId, messageId: sentMessageId });
         await remotePreparation?.bind(thread.id);
@@ -1362,6 +1451,13 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     };
 
     try {
+      // A follow-up already knows its thread and folder: snapshot it now,
+      // alongside skills, instructions, bridge and transcript preparation.
+      // Not while a shared-folder confirmation is pending, which can wait on
+      // the user while another thread edits the folder.
+      if (!ctx.remoteDelivery && activeThread && !initializeNewThreadGit && !needsSharedFolderConfirmation) {
+        startRunCheckpoint(activeThread.id, executionPathFor(activeThread.id, activeWorkspace.path));
+      }
       if (!ctx.remoteDelivery && !ctx.localOwnerHandle && ctx.trackNativeOwners && effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine !== "native") {
         const localOwnerRunId = crypto.randomUUID();
         const localOwnerHandle = await openLocalEngineOwner(activeWorkspace.id, localOwnerRunId, "start", activeThread?.id);
@@ -1396,23 +1492,41 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         assertCanStart();
         if (!confirmed) throw new CancelledTurnStart("Cancelled the shared-folder turn start");
       }
-      if (ctx.prepareAttachments) {
-        const prepared = await ctx.prepareAttachments();
+      // Attachment copies and skill scans are independent reads: run them
+      // together, then honor Stop and report failures in the original order.
+      const attachmentsReady = ctx.prepareAttachments?.();
+      // Skill scans can wait on disk or startup preparation. They are part of
+      // starting a turn, so expose Stop before awaiting them and honor it
+      // before creating any workspace, bridge, or provider process.
+      const skillsReady = ctx.resolveSkillPrompts
+        ? ctx.resolveSkillPrompts(text, "", ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText)
+        : resolveSkillPrompt(text, ctx.skillInvocationText);
+      // Whichever is not awaited first must not surface as an unhandled rejection.
+      attachmentsReady?.catch(() => undefined);
+      Promise.resolve(skillsReady).catch(() => undefined);
+      if (attachmentsReady) {
+        const prepared = await attachmentsReady;
         assertCanStart();
         if (!prepared) throw new CancelledTurnStart("The thread's execution folder changed while attachments were prepared");
         sentAttachments = prepared;
       }
       timing.mark("attachments_ready");
-      // Skill scans can wait on disk or startup preparation. They are part of
-      // starting a turn, so expose Stop before awaiting them and honor it
-      // before creating any workspace, bridge, or provider process.
-      if (ctx.resolveSkillPrompts) {
-        const resolved = await ctx.resolveSkillPrompts(text, "", ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText);
-        providerText = resolved.prompt;
-        resolvedSystemPrompt = resolved.systemPrompt;
-        userSkillMetadata = { skillReferences: ctx.resolveSkillMentions === false ? [] : resolved.skillReferences, skillsFolder: resolved.skillsFolder, skillDependencies: resolved.skillDependencies };
+      let skills = await skillsReady;
+      // Resolution may have finished while attachments were still copying.
+      // If the skills library changed since, that result may describe skills
+      // the runtime no longer holds: resolve again now, as the sequential
+      // order did.
+      if (typeof skills !== "string" && skills.isCurrent?.() === false && ctx.resolveSkillPrompts) {
+        skills = await ctx.resolveSkillPrompts(text, "", ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText);
+        assertCanStart();
+      }
+      if (typeof skills !== "string") {
+        resolvedSkills = { result: skills, mentionSource: ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText };
+        providerText = skills.prompt;
+        resolvedSystemPrompt = skills.systemPrompt;
+        userSkillMetadata = { skillReferences: ctx.resolveSkillMentions === false ? [] : skills.skillReferences, skillsFolder: skills.skillsFolder, skillDependencies: skills.skillDependencies };
       } else {
-        providerText = await resolveSkillPrompt(text, ctx.skillInvocationText);
+        providerText = skills;
         userSkillMetadata = ctx.resolveSkillMentions === false ? { skillReferences: [] } : ctx.getSkillReferences?.(text, ctx.skillInvocationText) ?? {};
       }
       const instructionsWithSkills = resolvedSystemPrompt;
@@ -1734,6 +1848,12 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       }
 
       assertCanStart();
+      // The roots set above went to whichever process served that request; a
+      // crash or capability restart since then may have replaced it. Confirm
+      // them on the process this turn is dispatched to, fenced to it exactly
+      // like turn/start below, so neither can reach a process without them.
+      await ensureSkillRoots(runtimeInstance);
+      assertCanStart();
 
       if (activeThread?.id === threadId) {
         const updatedThread = { ...activeThread, updatedAt: Math.floor(Date.now() / 1000) };
@@ -1764,12 +1884,18 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       useTaskStore.getState().setTaskStatus(threadId, "starting");
       if (!pendingStart) pendingStart = pendingTurnStartsRef.current.begin(threadId);
       if (!activeThread && !deferredDelivery) showPendingPrompt(threadId);
-      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+      if (!initializeNewThreadGit) await joinRunCheckpoint(threadId, executionPath);
       assertCanStart();
       if (initializeNewThreadGit) {
         await ctx.prepareNewThreadGit?.(threadId, activeWorkspace, true);
         assertCanStart();
-        ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
+        await joinRunCheckpoint(threadId, executionPath);
+        assertCanStart();
+      }
+      // A re-resolution may follow a new runtime root: confirm the roots on
+      // this turn's process again (a no-op when they are unchanged).
+      if (await confirmSkillsCurrent()) {
+        await ensureSkillRoots(runtimeInstance);
         assertCanStart();
       }
       // The real message and its skill provenance enter the task only once
@@ -1809,14 +1935,19 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
           startRequestId: localStartRequestId, permission: effectiveSettings.permission });
         assertCanStart();
       }
+      assertSkillsStillCurrent();
       explicitDispatched = true;
       timing.mark("frontend_prepared");
       const result = await rpc<{ turn: Turn }>("turn/start", { ...params, ttftAttempt: timing.attempt });
+      // Bound before `native_returned`: `turn/started` and the thread's idle
+      // report can both arrive before the start's response.
+      if (typeof result?.turn?.id === "string") timing.turn(result.turn.id);
       timing.mark("native_returned");
       if (typeof result?.turn?.id !== "string" || !result.turn.id.trim()) {
         throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The runtime accepted the start without returning its turn identifier.");
       }
       providerAccepted = true;
+      publishRetainedCheckpoint();
       if (ctx.remoteDelivery) {
         await ctx.remoteDelivery.accepted({ threadId, turnId: result.turn.id, messageId: sentMessageId });
       }
@@ -1852,6 +1983,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       return true;
     } catch (reason) {
       if (!providerAccepted) timing.fail(reason, reason instanceof CancelledTurnStart);
+      // A snapshot still in flight belongs to this failed start; settle it
+      // so the cleanup below can discard it.
+      if (runCheckpoint && ownedCheckpointId === undefined) ownedCheckpointId = await runCheckpoint.result.catch(() => undefined);
       if (ctx.remoteDelivery) {
         if (!providerAccepted && !explicitDispatched) {
           try { await remotePreparation?.discard(); }
@@ -1931,7 +2065,14 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       if (failedThreadId) {
         // Re-evaluate after cleanup awaits: a newer turn may now own the task.
         const ownsFailure = ownsAttemptNow();
-        if (ownsFailure && ownedCheckpointId) discardRunCheckpoint(failedThreadId, ownedCheckpointId);
+        // A snapshot for a prompt that was never dispatched is this attempt's
+        // alone, even when a newer turn owns the task: the discard removes it
+        // by its id and clears the thread's active pointer only if it is ours.
+        // That includes a start that reached the native call and was refused
+        // there before any prompt was written (the native disposition says
+        // so); an uncertain or accepted start returned above.
+        const neverDispatched = !explicitDispatched || definitelyNotDispatched(reason);
+        if ((ownsFailure || neverDispatched) && ownedCheckpointId) discardRunCheckpoint(failedThreadId, ownedCheckpointId);
         if (pendingStart) pendingTurnStartsRef.current.finish(failedThreadId, pendingStart);
         if (ownsFailure && sentMessageId) useTaskStore.getState().removeMessage(failedThreadId, sentMessageId);
         if (ownsFailure && coordinationResume) {

@@ -178,6 +178,24 @@ function addAnswers(messages: AssistantEntry[], answers: Set<CompactWorkEntry>):
   if (last && !last.value.phase && !last.value.streaming) answers.add(last);
 }
 
+/**
+ * The reply a live run is writing right now, shown in chat while it streams.
+ * Only the run's newest entry qualifies, and only while it is meaningful
+ * assistant text of the active turn that the provider has not marked as
+ * commentary. Once anything follows it (a tool, a warning, more text) it is
+ * no longer the newest entry and folds back into the run's work history,
+ * exactly where the settled presentation keeps interim text. Claude streams
+ * carry no phase while they arrive, so this is the only way its reply can be
+ * read before the turn ends. Presentation only; the settled answer is still
+ * chosen by `segmentAnswers` from completed turn evidence.
+ */
+export function liveAnswerEntry(segment: readonly CompactWorkEntry[], activeTurnId?: string): AssistantEntry | undefined {
+  const last = segment.at(-1);
+  if (!last || !assistantText(last) || last.value.phase === "commentary") return undefined;
+  if (activeTurnId ? last.value.turnId !== activeTurnId : Boolean(last.value.turnStatus && last.value.turnStatus !== "inProgress")) return undefined;
+  return last;
+}
+
 function settledLegacyStatus(value: ChatMessage | Activity): boolean {
   return value.turnStatus !== "inProgress" && value.turnStatus !== "failed" && value.turnStatus !== "interrupted";
 }
@@ -312,8 +330,10 @@ function isolateImportantActivities(entries: readonly CompactWorkEntry[]): Compa
 }
 
 /**
- * Presentation only: never modifies or discards transcript data. All routine
- * assistant text, including a native final channel, waits for turn completion.
+ * Presentation only: never modifies or discards transcript data. Routine
+ * assistant text waits for turn completion, except the reply a live run is
+ * writing right now (`liveAnswerEntry`), which stays in chat only while it is
+ * the run's newest entry.
  * Questions and warning activities remain actionable while work can continue.
  * Interrupted or failed output stays in one history disclosure, including
  * unfinished answers. Each logical run has at most one disclosure, placed at
@@ -360,11 +380,23 @@ export function compactActivityPresentation(
     const completionUnconfirmed = state === "unknown" && outcome === "partial";
     const output: CompactPresentationEntry[] = [];
     let work: Extract<CompactPresentationEntry, { kind: "work" }> | undefined;
+    // An owned run that went idle before its terminal event (Codex can report
+    // idle first; a remote host can deliver the two in separate updates)
+    // keeps the reply it was showing: folding it now and showing it again on
+    // completion would make a visible answer vanish and reappear. It still
+    // folds on failure or interruption (terminal evidence) or once later
+    // work follows it.
+    const ownedRun = active || unconfirmed;
+    const liveAnswer = ownedRun ? liveAnswerEntry(segment, options.activeTurnId) : undefined;
+    // An explicit final channel is the answer wherever it sits; later
+    // bookkeeping items must not fold it away while the turn finishes.
+    const liveFinal = (entry: CompactWorkEntry) => ownedRun && assistantText(entry) && entry.value.phase === "final"
+      && (!options.activeTurnId || entry.value.turnId === options.activeTurnId);
     for (const entry of segment) {
       // A failed or stopped run keeps its questions and warnings with the
       // failure in details; they can no longer be acted on.
       const visible = entry.kind === "message"
-        ? entry.value.role === "user" || answers.has(entry) || (!stopped && Boolean(entry.value.questions?.length))
+        ? entry.value.role === "user" || answers.has(entry) || entry === liveAnswer || liveFinal(entry) || (!stopped && Boolean(entry.value.questions?.length))
         : !stopped && values(entry).some((value) => importantActivity(value as Activity));
       if (visible) output.push(entry);
       else {
