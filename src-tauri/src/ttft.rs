@@ -175,6 +175,17 @@ fn valid_attempt(attempt: &str) -> bool {
     (1..=64).contains(&attempt.len()) && attempt.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
+/// The written attempt id must be a UUID: random, so it says nothing about
+/// the user. Other attempt keys may still time a turn but are not written.
+fn is_uuid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => *byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
 fn record_mark(entry: &mut Entry, name: &'static str, at: f64) {
     if NATIVE_MARKS.contains(&name) {
         entry.marks.entry(name.to_owned()).or_insert_with(|| rounded(at));
@@ -386,16 +397,54 @@ struct TurnDetails {
     automatic: Option<bool>,
 }
 
-/// A model id, the one open-ended value. Values that look like paths or
-/// prose are replaced with "other".
-fn identifier(value: Option<String>) -> Value {
+/// Vendor prefixes a public model id may carry (OpenRouter style).
+const MODEL_VENDORS: &[&str] = &[
+    "anthropic", "openai", "google", "x-ai", "meta-llama", "mistralai", "deepseek", "qwen", "moonshotai", "z-ai", "cohere",
+    "microsoft", "amazon", "nvidia",
+];
+/// Public model families. A model id is written as is only when, after an
+/// optional vendor prefix, it is one of these or starts with one followed by
+/// a version-like separator.
+const MODEL_FAMILIES: &[&str] = &[
+    "claude", "opus", "sonnet", "haiku", "fable", "default", "gpt", "chatgpt", "codex", "o1", "o3", "o4", "gemini", "gemma",
+    "grok", "composer", "auto", "cursor", "llama", "mistral", "mixtral", "codestral", "devstral", "deepseek", "qwen", "kimi",
+    "glm", "command", "phi",
+];
+
+/// Whether `value` is a known public model id (for example `claude-opus-4-1`,
+/// `gpt-5.5`, `opus[1m]` or `openai/gpt-oss-20b:free`). Paths, file names and
+/// anything outside the known families are not.
+fn public_model(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    if lower.is_empty() || lower.len() > 64 || [".gguf", ".bin", ".safetensors"].iter().any(|suffix| lower.ends_with(suffix)) {
+        return false;
+    }
+    let base = match lower.split_once('/') {
+        Some((vendor, rest)) if MODEL_VENDORS.contains(&vendor) => rest,
+        Some(_) => return false,
+        None => lower.as_str(),
+    };
+    if base.is_empty() || base.contains("..") || !base.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.:[]".contains(&byte)) {
+        return false;
+    }
+    MODEL_FAMILIES.iter().any(|family| {
+        base.strip_prefix(family)
+            .is_some_and(|rest| rest.is_empty() || matches!(rest.as_bytes()[0], b'-' | b'.' | b':' | b'[' | b'0'..=b'9'))
+    })
+}
+
+/// A model id, the one open-ended value. Known public ids are written as is;
+/// anything else (a local model's path or name, a private deployment) is
+/// written only as a salted key, or as "other" without a salt.
+fn identifier(value: Option<String>, salt: Option<&[u8; 32]>) -> Value {
     let Some(value) = value else { return Value::Null };
-    let bytes = value.as_bytes();
-    let plain = (1..=96).contains(&bytes.len())
-        && !matches!(bytes[0], b'/' | b'~' | b'.')
-        && bytes.get(1) != Some(&b':')
-        && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || b"-_.:@+/[]".contains(byte));
-    json!(if plain { value } else { "other".to_owned() })
+    if public_model(&value) {
+        return json!(value);
+    }
+    match salt {
+        Some(salt) if !value.is_empty() => json!(format!("hash:{}", salted_key(salt, "model", &value))),
+        _ => json!("other"),
+    }
 }
 
 fn one_of(value: Option<String>, allowed: &[&str]) -> Value {
@@ -447,7 +496,7 @@ fn record_line(record: TurnRecord, native: Option<Entry>, context: Context<'_>) 
         }
     }
     let mut object = Map::new();
-    object.insert("id".into(), json!(valid_attempt(&record.id).then_some(record.id)));
+    object.insert("id".into(), json!(is_uuid(&record.id).then_some(record.id)));
     if let Some(salt) = context.salt {
         let key = |kind: &str, value: Option<&str>| value.filter(|value| !value.is_empty()).map(|value| salted_key(salt, kind, value));
         object.insert("threadKey".into(), json!(key("thread", record.thread_id.as_deref())));
@@ -455,7 +504,7 @@ fn record_line(record: TurnRecord, native: Option<Entry>, context: Context<'_>) 
         object.insert("projectKey".into(), json!(key("project", project)));
     }
     object.insert("provider".into(), one_of(record.provider, PROVIDERS));
-    object.insert("model".into(), identifier(record.model));
+    object.insert("model".into(), identifier(record.model, context.salt));
     object.insert("effort".into(), one_of(record.effort, EFFORTS));
     object.insert("permission".into(), one_of(record.permission, PERMISSIONS));
     object.insert("newThread".into(), json!(record.new_thread));
@@ -601,6 +650,25 @@ mod tests {
         assert!(written.get("nativeProvider").is_none());
         assert!(written.get("someKey").is_none());
         assert!(written.get("claudeResume").is_none());
+    }
+
+    #[test]
+    fn only_public_model_ids_and_uuid_attempts_are_written_as_is() {
+        for model in ["claude-opus-4-1", "claude-fable-5", "opus[1m]", "gpt-5.5", "o3", "o4-mini", "auto", "openai/gpt-oss-20b:free", "Qwen2.5-7B-Instruct"] {
+            assert_eq!(identifier(Some(model.into()), None), json!(model), "{model}");
+        }
+        let salt = [7u8; 32];
+        for model in ["team/private/model.gguf", "my-finetune", "/Users/me/models/x", "llama-3-8b.gguf", "qwen/../../x", "acme/gpt-5"] {
+            assert_eq!(identifier(Some(model.into()), None), json!("other"), "{model}");
+            let hashed = identifier(Some(model.into()), Some(&salt));
+            let hashed = hashed.as_str().unwrap();
+            assert!(hashed.starts_with("hash:") && !hashed.contains(model), "{model} -> {hashed}");
+        }
+        let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        assert_eq!(line(record(json!({"id": uuid})), None)["id"], json!(uuid));
+        for id in ["a-1", "someUserText", "0f8fad5b-d9cb-469f-a165-70867728950", "0f8fad5bxd9cb-469f-a165-70867728950e"] {
+            assert_eq!(line(record(json!({"id": id})), None)["id"], Value::Null, "{id}");
+        }
     }
 
     #[test]
