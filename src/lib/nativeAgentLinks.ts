@@ -103,6 +103,18 @@ export function canOwnNativeThread(links: OwnershipLinks, parentThreadId: string
   return true;
 }
 
+/** The top of a thread's durable ownership chain (the thread itself when it
+ * has no owner). Children work in this thread's folder. */
+export function ownershipTopId(links: OwnershipLinks, threadId: string): string {
+  const seen = new Set([threadId]);
+  let current = threadId;
+  for (let next = links[current]?.rootThreadId; next && !seen.has(next); next = links[current]?.rootThreadId) {
+    seen.add(next);
+    current = next;
+  }
+  return current;
+}
+
 export function nativeDescendantIds(links: OwnershipLinks, rootThreadId: string): string[] {
   const descendants = new Set<string>();
   const parents = [rootThreadId];

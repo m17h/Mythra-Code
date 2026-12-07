@@ -11,6 +11,7 @@ import { ConversationSearchBar } from "../ConversationSearchBar";
 import { ProjectPromptControl } from "../ProjectPromptControl";
 import { ProjectRunControl } from "../ProjectRunControl";
 import { AppActionMenu } from "../AppActionMenu";
+import { ComposerCaption } from "../AppChrome";
 import { SubAgentParentGroup } from "../SubAgentParentGroup";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "../Composer";
 import { ThreadTitle } from "../ThreadTitle";
@@ -348,8 +349,8 @@ function threadPresence(thread: WireThread, timeline: RemoteTimeline | undefined
     unread: Boolean(thread.unread) };
 }
 
-function RemoteThreadRow({ device, name, thread, workspaceName, timeline, selected, active, scale, canWork, onOpen, onError, onCopyPath }: {
-  device: string; name: string; thread: WireThread; workspaceName: string; timeline: RemoteTimeline | undefined;
+function RemoteThreadRow({ device, name, thread, timeline, selected, active, scale, canWork, onOpen, onError, onCopyPath }: {
+  device: string; name: string; thread: WireThread; timeline: RemoteTimeline | undefined;
   selected: boolean; active: boolean; scale: number; canWork: boolean;
   onOpen: () => void; onError: (message: string) => void; onCopyPath: () => void;
 }) {
@@ -369,7 +370,7 @@ function RemoteThreadRow({ device, name, thread, workspaceName, timeline, select
     {renaming ? <div className="thread-rename-row">
       <MessageSquare size={14} />
       <ThreadRenameInput initial={title} onCancel={() => setRenaming(false)} onCommit={(next) => { setRenaming(false); run("thread.rename", { name: next }); }} />
-    </div> : <ThreadInboxCard active={active} threadId={thread.id} title={title} workspaceName={workspaceName} directory={workspaceName}
+    </div> : <ThreadInboxCard active={active} threadId={thread.id} title={title}
       provider={thread.provider} providerName={providerDisplayName(thread.provider)} pinned={Boolean(thread.pinned)}
       scheduledPromptCount={thread.scheduled} presence={threadPresence(thread, timeline)} onOpen={onOpen} />}
     <RowMenu label={`Options for ${title}`} scale={scale} items={() => [
@@ -539,7 +540,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
   };
   // A new thread you started typing and left, kept until it's sent or cleared.
   const savedDraft = workspace && !composing && kind !== "subagents" ? draftFor(newThreadDraftKey(device, newThreadTargetFor(workspace.id))).trim().slice(0, 140) : "";
-  const threadRow = (thread: WireThread) => <RemoteThreadRow key={thread.id} device={device} name={name} thread={thread} workspaceName={workspace?.name ?? name}
+  const threadRow = (thread: WireThread) => <RemoteThreadRow key={thread.id} device={device} name={name} thread={thread}
     timeline={remote?.timelines.get(thread.id)} selected={!composing && remote?.threadId === thread.id} active={active} scale={scale} canWork={canWork}
     onError={setError} onCopyPath={() => { if (remote?.workspaceId) copyProjectPath(remote.workspaceId); }}
     onOpen={() => openThread(thread.id)} />;
@@ -1457,10 +1458,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           </>}
         />
       </ErrorBoundary>
-      <div className="composer-caption">
-        <span className="composer-disclaimer">Running on {name}. Mythra Code can make mistakes. Review commands and changes before shipping.</span>
-        {contextPercent !== null && <span className={`context-meter ${contextPercent > 80 ? "warn" : ""}`}>Context {contextPercent}% used</span>}
-      </div>
+      <ComposerCaption contextPercent={contextPercent} />
     </section>
     {workflowDialog}
     {viewingSkill && <RemoteSkillViewer device={device} name={name} skillName={viewingSkill} target={parityTarget} skills={context?.skills} onClose={() => setViewingSkill(null)} />}

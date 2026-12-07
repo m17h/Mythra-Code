@@ -80,7 +80,7 @@ export const UI_MAP: UiMap = {
     {
       name: "Composer",
       selector: ".composer-zone",
-      where: "The strip at the foot of the chat side; .composer is the rounded input card in it, .composer-caption the small print under it.",
+      where: "The strip at the foot of the chat side; .composer is the rounded input card in it, .composer-caption the context meter under it (only once a conversation has one).",
       contains: "The text field, provider/model/reasoning controls, Attach and the send button (.send-button).",
       tokens: "Card --panel, edge --line-strong, focused edge --accent-line, shadow --lm-composer-shadow; send uses --lm-fill/--on-accent.",
       backdrop: "The zone is clear on see-through themes; the card itself is solid.",
@@ -148,6 +148,7 @@ export const UI_MAP: UiMap = {
   selectors: [
     { selector: ".thread-card", what: "A thread row in the left navigator (positioned and clipped: a good ::after host for hover washes)." },
     { selector: ".thread-row-wrap.active > .thread-card", what: "The selected thread row (fill --lm-press)." },
+    { selector: ".thread-card-workspace", what: "A thread row's branch line (ink --muted-2). With .thread-card-drift the thread last worked on another branch than the project folder is on now (ink --orange softened toward --muted-2); keep it readable and distinct from plain meta." },
     { selector: ".workspace-row", what: "A project row (Chats and each project) in the left navigator." },
     { selector: ".message.user .message-body", what: "The user's message bubble (fill --bubble; positioned, so ::after with inset: 0 and border-radius: inherit works)." },
     { selector: ".message.assistant .rich-markdown", what: "The assistant's prose (ink --lm-reading-ink)." },

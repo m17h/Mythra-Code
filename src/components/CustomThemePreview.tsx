@@ -19,7 +19,7 @@
 import "./CustomThemePreview.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, CalendarClock, ChevronDown, Circle, Folder, Gauge, GitPullRequest, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowUp, CalendarClock, ChevronDown, Circle, Folder, Gauge, GitBranch, GitPullRequest, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
 import { ProviderLogo } from "./BrandLogos";
 import { MythraMark } from "./MythraMark";
 import { ThemeEffectsLayer } from "./ThemeEffectsLayer";
@@ -182,11 +182,12 @@ export function CustomThemePreview({ id, spec, revision = 0, animate, customCssE
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
 const PROJECTS = ["harbor-app", "ledger-api", "field-notes"];
-const THREADS: Array<{ title: string; active?: boolean }> = [
+/** `branch`: a thread last worked on another branch than the folder's `main`. */
+const THREADS: Array<{ title: string; active?: boolean; branch?: string }> = [
   { title: "Polish the settings page", active: true },
   { title: "Fix flaky checkout test" },
   { title: "Add a dark mode toggle" },
-  { title: "Speed up product search" },
+  { title: "Speed up product search", branch: "search-speed" },
   { title: "Write release notes for 2.4" },
 ];
 
@@ -261,10 +262,9 @@ function ReplicaSidebar() {
               {THREADS.map((thread) => (
                 <div key={thread.title} className={`thread-row-wrap${thread.active ? " active" : ""}`}>
                   <Row className="thread-card provider-openai">
-                    <span className="thread-card-context"><span className="thread-card-workspace"><Folder size={11} /><span>{PROJECTS[0]}</span></span></span>
+                    <span className="thread-card-context"><span className={`thread-card-workspace${thread.branch ? " thread-card-drift" : ""}`}><GitBranch size={11} /><span>{thread.branch ?? "main"}</span></span></span>
                     <span className="thread-title thread-card-title" data-state="settled"><span className="thread-title-text">{thread.title}</span></span>
                     <span className="thread-card-meta">
-                      <span className="thread-card-directory">code/{PROJECTS[0]}</span>
                       <span className="thread-card-provider openai"><ProviderLogo provider="openai" size={13} /></span>
                     </span>
                   </Row>
@@ -385,7 +385,6 @@ function ReplicaMain() {
               </div>
             </div>
           </div>
-          <div className="composer-caption">Mythra Code can make mistakes. Review commands and changes before shipping.</div>
         </section>
       </div>
     </main>

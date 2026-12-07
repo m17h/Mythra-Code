@@ -276,9 +276,10 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 
 /* ---- Thread rows ----
    Two-line source-list rows, as in Mail or Notes: the title and its badges on
-   the first line, the folder (or branch) and the live status on the second.
-   The card's three DOM groups are laid onto a grid; the compact directory
-   path is dropped from view (it is still the workspace label's tooltip). */
+   the first line, the thread's Git branch and the live status on the second.
+   The card's three DOM groups are laid onto a grid. A thread with no known
+   branch and no status has an empty second line, which collapses (:empty in
+   styles.css), so its title sits centred in the row. */
 .app-shell[data-theme][data-color-scheme] .thread-list { gap: 1px; padding: 0 0 12px; }
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .thread-card {
@@ -301,7 +302,6 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 .app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-meta { grid-row: 1; grid-column: 2; gap: 5px; min-height: 0; }
 .app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-context { grid-row: 2; grid-column: 1 / -1; min-height: 15px; }
 .app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-via { grid-row: 3; grid-column: 1 / -1; }
-.app-shell[data-theme][data-color-scheme] .thread-card-directory { display: none; }
 .app-shell[data-theme][data-color-scheme] .thread-card:hover {
   color: var(--ink-2);
   background: var(--lm-hover);
@@ -571,11 +571,17 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap:not(.archived) > .row-menu { top: 6px; right: 5px; transform: none; }
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap:hover > .thread-card .thread-card-meta,
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap:focus-within > .thread-card .thread-card-meta { visibility: visible; }
-/* Second line: the folder (or branch) gives way before the status does, so
+/* Second line: the branch name gives way before the status does, so
    "Working 12s" or "Needs approval" is never cut, down to the 230px sidebar.
    The mark is the dot-matrix PixelWorkingMark in the status ink. */
 .app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-context { gap: 8px; }
 .app-shell[data-theme][data-color-scheme] .thread-card-context > .thread-card-workspace { flex: 0 1 auto; }
+/* A shared thread whose last turn ended on another branch than the project
+   folder is on now: the branch reads in the warning ink, softened toward the
+   row meta so it informs without alarming. Both inks keep AA on every
+   theme's sidebar and selected fill, so the mix does too. */
+.app-shell[data-theme][data-color-scheme] .thread-card-workspace.thread-card-drift,
+.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-workspace.thread-card-drift { color: color-mix(in srgb, var(--orange) 78%, var(--muted-2)); }
 .app-shell[data-theme][data-color-scheme] .thread-card-context > .thread-card-status { flex: 0 0 auto; min-width: max-content; margin-left: auto; line-height: 15px; }
 .app-shell[data-theme][data-color-scheme] .thread-card-status .thread-card-working-mark { color: inherit; }
 .app-shell[data-theme][data-color-scheme] .thread-card-duration[hidden] { display: none; }

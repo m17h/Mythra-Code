@@ -12,6 +12,7 @@ export const DURABLE_STORAGE_KEYS = [
   "kiwi.headerUsageWindows",
   "kiwi.threadProjects",
   "kiwi.threadWorktrees",
+  "kiwi.threadBranches",
   "kiwi.threadPullRequests",
   "kiwi.gitAutoPublish",
   "kiwi.knownThreads",
