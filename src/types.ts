@@ -301,6 +301,9 @@ export interface Activity {
   workType?: "research" | "files" | "commands";
   title: string;
   detail?: string;
+  /** Remote viewer only: the host's excerpt of the newest thinking text of a
+   * reasoning row whose `detail` arrived shortened. The live line reads it. */
+  thought?: string;
   status?: string;
   /** Loading outcomes remain independent of the surrounding turn outcome. */
   skillUsage?: SkillUsage[];

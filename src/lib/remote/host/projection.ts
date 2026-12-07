@@ -8,6 +8,14 @@ export function boundedText(value: unknown, limit = 2048): string {
   if (typeof value !== "string") return "";
   return value.length <= limit ? value : `${value.slice(0, limit)}\n[Truncated on remote viewer]`;
 }
+/** Longest latest-thought excerpt sent for a shortened reasoning row. */
+const THOUGHT_EXCERPT_CHARS = 1024;
+/** The last `limit` characters of `value`, never starting inside a surrogate pair. */
+function textTail(value: string, limit: number): string {
+  const tail = value.slice(-limit);
+  const first = tail.charCodeAt(0);
+  return first >= 0xdc00 && first <= 0xdfff ? tail.slice(1) : tail;
+}
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 function terminal(value: unknown): WireTurnStatus | null {
   return value === "inProgress" || value === "completed" || value === "interrupted" || value === "failed" ? value : null;
@@ -68,6 +76,9 @@ export function projectActivity(activity: Activity, order: number): WireActivity
     turnId: activity.turnId ? boundedText(activity.turnId, 256) : null, turnStatus: terminal(activity.turnStatus),
   };
   if (title !== activity.title || detail !== activity.detail) result.truncated = true;
+  // The shortened detail keeps the start of a long thought; the live line
+  // needs its end. Project a bounded excerpt from the original text.
+  if (activity.kind === "reasoning" && detail !== activity.detail && activity.detail) result.thought = textTail(activity.detail, THOUGHT_EXCERPT_CHARS);
   if (activity.workType === "research" || activity.workType === "files" || activity.workType === "commands") result.workType = activity.workType;
   if (finite(activity.turnDurationMs)) result.turnDurationMs = activity.turnDurationMs;
   if (finite(activity.itemCount)) result.itemCount = activity.itemCount;

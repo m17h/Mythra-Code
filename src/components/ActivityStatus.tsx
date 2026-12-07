@@ -64,7 +64,8 @@ export function describeLiveActivity(
   if (activity) {
     if (activity.kind === "compaction") return { category: "compaction", label: "Compacting context", playful: false };
     if (activity.kind === "agent" && !activity.workType) return { category: "agents", label: "Coordinating agents", playful: false };
-    if (activity.kind === "reasoning") return { category: "thinking", label: "Thinking", playful: !activity.detail, detail: liveThought(activity.detail) };
+    // A remote host's shortened thought carries its own newest text.
+    if (activity.kind === "reasoning") return { category: "thinking", label: "Thinking", playful: !activity.detail, detail: liveThought(activity.thought ?? activity.detail) };
     return { category: latest.category, label: LIVE_VERBS[latest.category] ?? latest.label, playful: false, detail: liveDetail(activity) };
   }
   const last = entries.at(-1);
