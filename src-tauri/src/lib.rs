@@ -7178,11 +7178,12 @@ async fn claude_user_message(
     }))
 }
 
-/// A root-conversation (not sub-agent) assistant text delta.
+/// A non-empty root-conversation (not sub-agent) assistant text delta.
 fn claude_root_text_delta(message: &Value) -> bool {
     message.get("parent_tool_use_id").is_none_or(Value::is_null)
         && message.pointer("/event/type").and_then(Value::as_str) == Some("content_block_delta")
         && message.pointer("/event/delta/type").and_then(Value::as_str) == Some("text_delta")
+        && message.pointer("/event/delta/text").and_then(Value::as_str).is_some_and(|text| !text.is_empty())
 }
 
 fn claude_effort(value: &str) -> &str {
@@ -8225,7 +8226,11 @@ async fn claude_turn_start(
                 if claude_reopens_turn(&message) {
                     terminal_assistant = None;
                 }
-                if !ttft_first_text && claude_root_text_delta(&message) {
+                // The turn's first answer text is emitted at once instead of
+                // waiting out the batch tick (as the Codex reader does);
+                // everything after it is batched as before.
+                let first_text = !ttft_first_text && claude_root_text_delta(&message);
+                if first_text {
                     ttft_first_text = true;
                     stdout_runtime.ttft.mark("first_text_from_cli");
                 }
@@ -8236,7 +8241,7 @@ async fn claude_turn_start(
                 });
                 // Ready lines win the deadline race during a continuous
                 // stream, so the flush thresholds are checked after each append.
-                if delta_buffer.push(event, line.len(), Instant::now()) {
+                if delta_buffer.push(event, line.len(), Instant::now()) || first_text {
                     flush_deltas(&mut delta_buffer, &stdout_app);
                 }
                 continue;
