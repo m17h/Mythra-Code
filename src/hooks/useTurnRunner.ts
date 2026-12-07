@@ -1984,7 +1984,8 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         // Re-evaluate after cleanup awaits: a newer turn may now own the task.
         const ownsFailure = ownsAttemptNow();
         // A snapshot for a prompt that was never dispatched is this attempt's
-        // alone (the discard is id-guarded), even when a newer turn owns the task.
+        // alone, even when a newer turn owns the task: the discard removes it
+        // by its id and clears the thread's active pointer only if it is ours.
         if ((ownsFailure || !explicitDispatched) && ownedCheckpointId) discardRunCheckpoint(failedThreadId, ownedCheckpointId);
         if (pendingStart) pendingTurnStartsRef.current.finish(failedThreadId, pendingStart);
         if (ownsFailure && sentMessageId) useTaskStore.getState().removeMessage(failedThreadId, sentMessageId);

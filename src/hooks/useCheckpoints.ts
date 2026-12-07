@@ -341,12 +341,20 @@ export function useCheckpoints(context: CheckpointsContext) {
     if (preparingId && (expectedCheckpointId === undefined || expectedCheckpointId === preparingId)) {
       preparingRunCheckpointsRef.current.delete(threadId);
     }
-    const id = activeRunCheckpointsRef.current.get(threadId);
-    if (!id || (expectedCheckpointId !== undefined && id !== expectedCheckpointId)) return;
-    activeRunCheckpointsRef.current.delete(threadId);
+    const activeId = activeRunCheckpointsRef.current.get(threadId);
+    const ownsActive = Boolean(activeId) && (expectedCheckpointId === undefined || activeId === expectedCheckpointId);
+    // Only the active pointer depends on ownership. A named snapshot that a
+    // newer attempt has already displaced is still removed by its own id, so
+    // its record and private ref never outlive the failed attempt.
+    if (ownsActive) activeRunCheckpointsRef.current.delete(threadId);
+    const id = ownsActive ? activeId : expectedCheckpointId;
+    if (!id) return;
     checkpointPredecessorTurnsRef.current.delete(id);
     const checkpoint = checkpointsRef.current.find((entry) => entry.id === id);
     if (checkpoint?.remotePrepared) return;
+    // A displaced snapshot is removed only while it is still an unfinished
+    // run snapshot; a completed checkpoint is history, not this attempt's.
+    if (!ownsActive && checkpoint?.status !== "running") return;
     persistCheckpoints((current) => current.filter((entry) => entry.id !== id));
     if (checkpoint?.workspacePath) {
       void runCheckpointProjectOperation(
