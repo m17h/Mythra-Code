@@ -158,6 +158,15 @@ function isUnavailableSteerError(reason: unknown): boolean {
   ].some((pattern) => pattern.test(raw));
 }
 
+/** Two resolutions of one prompt that would send and record the same thing. */
+function sameSkillResolution(left: ResolvedSkillPrompts, right: ResolvedSkillPrompts): boolean {
+  return left.prompt === right.prompt
+    && left.systemPrompt === right.systemPrompt
+    && left.skillsFolder === right.skillsFolder
+    && JSON.stringify(left.skillReferences ?? []) === JSON.stringify(right.skillReferences ?? [])
+    && JSON.stringify(left.skillDependencies ?? null) === JSON.stringify(right.skillDependencies ?? null);
+}
+
 /** Inspect the native disposition before friendly wording can hide a timeout. */
 function deliveryIsUncertain(reason: unknown): boolean {
   return /^(?:Error:\s*)?MYTHRA_DELIVERY_UNCERTAIN:/.test(safeErrorText(reason));
@@ -1062,6 +1071,25 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     let sentAttachments = [...attachments];
     let preparedExecutionPath: string | undefined;
     let ownedCheckpointId: string | undefined;
+    // The skill resolution the prompt was built from, while it can go stale.
+    let resolvedSkills: { result: ResolvedSkillPrompts; mentionSource: string | undefined } | undefined;
+    /**
+     * Right before dispatch: if the skills library changed after the prompt
+     * was resolved (a refresh during bridge, runtime or checkpoint
+     * preparation), resolve it again. The prompt already built is sent only
+     * if that fresh resolution is identical; otherwise the start is refused
+     * before anything reaches the provider. Returns whether it re-resolved.
+     */
+    const confirmSkillsCurrent = async (): Promise<boolean> => {
+      if (!resolvedSkills || resolvedSkills.result.isCurrent?.() !== false || !ctx.resolveSkillPrompts) return false;
+      const fresh = await ctx.resolveSkillPrompts(text, "", resolvedSkills.mentionSource);
+      assertCanStart();
+      if (!sameSkillResolution(resolvedSkills.result, fresh)) {
+        throw new Error("The skills library changed while preparing this prompt. Please send it again.");
+      }
+      resolvedSkills = { ...resolvedSkills, result: fresh };
+      return true;
+    };
     // The run checkpoint starts as soon as its thread and folder are known
     // and runs alongside the preparation that cannot touch project files.
     // It is always joined before the prompt is dispatched, so the snapshot
@@ -1326,6 +1354,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         await joinRunCheckpoint(thread.id, executionPath);
         assertCanStart();
       }
+      await confirmSkillsCurrent();
       // Only the transient acknowledgement exists while preparation awaits.
       // Install provenance with the real row at the dispatch boundary.
       sentMessageId = submissionMessageId;
@@ -1475,6 +1504,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         assertCanStart();
       }
       if (typeof skills !== "string") {
+        resolvedSkills = { result: skills, mentionSource: ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText };
         providerText = skills.prompt;
         resolvedSystemPrompt = skills.systemPrompt;
         userSkillMetadata = { skillReferences: ctx.resolveSkillMentions === false ? [] : skills.skillReferences, skillsFolder: skills.skillsFolder, skillDependencies: skills.skillDependencies };
@@ -1843,6 +1873,12 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         await ctx.prepareNewThreadGit?.(threadId, activeWorkspace, true);
         assertCanStart();
         await joinRunCheckpoint(threadId, executionPath);
+        assertCanStart();
+      }
+      // A re-resolution may follow a new runtime root: confirm the roots on
+      // this turn's process again (a no-op when they are unchanged).
+      if (await confirmSkillsCurrent()) {
+        await ensureSkillRoots(runtimeInstance);
         assertCanStart();
       }
       // The real message and its skill provenance enter the task only once
