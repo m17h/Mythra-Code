@@ -1618,6 +1618,8 @@ struct ClaudeTurn {
     /// Steering and background work that must finish before a root `result`
     /// may end this turn (see `ClaudeTurnProgress`).
     progress: StdMutex<ClaudeTurnProgress>,
+    /// First-token diagnostics for the attempt this turn serves.
+    ttft: ttft::Attempt,
 }
 
 /// Morgan (2026-11-01): steering Claude while native sub-agents worked felt
@@ -2342,14 +2344,14 @@ async fn write_claude_startup_input<R: tokio::io::AsyncBufRead + Unpin>(
             turn.write(message).await
                 .map_err(|_| ClaudeStartupInputError::Refused(ClaudeStartRefusal::Exited))?;
         }
-        ttft::mark(&turn.thread_id, "initialize_sent");
+        turn.ttft.mark("initialize_sent");
         initialized_receiver.await
             .map_err(|_| ClaudeStartupInputError::Refused(ClaudeStartRefusal::Exited))?
             .map_err(ClaudeStartupInputError::Refused)?;
-        ttft::mark(&turn.thread_id, "initialize_answered");
+        turn.ttft.mark("initialize_answered");
         admit_input().map_err(ClaudeStartupInputError::NotSent)?;
         turn.write(input).await.map_err(ClaudeStartupInputError::Failed)?;
-        ttft::mark(&turn.thread_id, "prompt_written");
+        turn.ttft.mark("prompt_written");
         turn.input_ready.store(true, Ordering::Release);
         Ok(())
     });
@@ -7663,7 +7665,9 @@ async fn claude_turn_start(
     agent_state: State<'_, ChildAgentState>,
     mut options: ClaudeTurnOptions,
 ) -> Result<ClaudeTurnStarted, String> {
-    ttft::begin(&options.thread_id, options.ttft_attempt.as_deref(), "claude");
+    // Marked by attempt, never by thread: a refused start cannot take the
+    // marks of a turn already running in this thread.
+    let ttft_attempt = ttft::begin(options.ttft_attempt.as_deref(), "claude");
     let mut local_owner=remote::owners::LocalPermit::prepare(&app,options.local_owner_handle.take())?;
     if local_owner.is_some()&&options.remote_delivery.is_some(){return Err(remote::work::refused("invalid"));}
     let mut remote_permit=if let Some(meta)=options.remote_delivery.take(){Some(remote::work::prepare_native(&app,meta,"claude_prompt",Some(&options.permission),None).await?)}else{None};
@@ -7812,7 +7816,7 @@ async fn claude_turn_start(
         snapshot_supported,
         system_prompt_file.as_ref().map(|file| file.path()),
     )?);
-    ttft::detail(&options.thread_id, "claudeResume", json!(options.resume));
+    ttft_attempt.detail("claudeResume", json!(options.resume));
     if options.resume {
         command.arg(format!("--resume={}", options.thread_id));
     } else {
@@ -7826,13 +7830,13 @@ async fn claude_turn_start(
     // Language plugins are explicitly supplied because Claude's user/project
     // settings are intentionally isolated. Optional setup must never prevent
     // a normal turn from starting when a dependency is unavailable.
-    ttft::mark(&options.thread_id, "language_tools_started");
+    ttft_attempt.mark("language_tools_started");
     if let Ok(Some(plugin_path)) =
         language_tools::prepare_project(&app, &options.cwd, false, &options.permission).await
     {
         command.arg("--plugin-dir").arg(plugin_path);
     }
-    ttft::mark(&options.thread_id, "language_tools_done");
+    ttft_attempt.mark("language_tools_done");
     if let Some(plugin_path) = options
         .skills_plugin_path
         .as_deref()
@@ -7902,7 +7906,7 @@ async fn claude_turn_start(
     process_requested = true;
     let mut spawn=||command.spawn().map_err(|error| { safe_not_dispatched=true; format!("Could not start Claude Code: {error}") });
     let mut child=if let Some(permit)=remote_permit.as_ref(){permit.verify_preparation_root(&options.cwd)?;permit.check_spawn(spawn)?}else if let Some(owner)=local_owner.as_ref(){owner.spawn(spawn)?}else{spawn()?};
-    ttft::mark(&options.thread_id, "process_spawned");
+    ttft_attempt.mark("process_spawned");
     let pid = child.id();
     let stdin = child
         .stdin
@@ -7939,6 +7943,7 @@ async fn claude_turn_start(
         context_probe: Mutex::new(()),
         context_pending: StdMutex::new(None),
         progress: StdMutex::new(ClaudeTurnProgress { native_background_enabled, ..ClaudeTurnProgress::default() }),
+        ttft: ttft_attempt,
     });
     if !claim_turn_slot(&state.turns, &options.thread_id, &turn, |existing| {
         existing.alive.load(Ordering::Acquire) || existing.cutoff_uncertain.load(Ordering::Acquire)
@@ -8077,13 +8082,13 @@ async fn claude_turn_start(
         let mut provisional_result = false;
         // First-token diagnostics: the first line read after the prompt was
         // written, the first root text delta, and the emit that carried it.
-        let ttft_thread = stdout_thread.clone();
+        let ttft_attempt = stdout_runtime.ttft.clone();
         let mut ttft_first_line = false;
         let mut ttft_first_text = false;
         let flush_deltas = move |buffer: &mut ProviderDeltaBatch, app: &AppHandle| {
             if let Some(batch) = buffer.take() {
                 provider_journal::emit_provider_event(app, "claude-events", batch);
-                ttft::mark_after(&ttft_thread, "first_text_emitted", "first_text_from_cli");
+                ttft_attempt.mark_after("first_text_emitted", "first_text_from_cli");
             }
         };
 
@@ -8169,7 +8174,7 @@ async fn claude_turn_start(
             };
             if !from_startup && !ttft_first_line {
                 ttft_first_line = true;
-                ttft::mark(&stdout_thread, "first_cli_event");
+                stdout_runtime.ttft.mark("first_cli_event");
             }
             let Ok(mut message) = serde_json::from_str::<Value>(&line) else {
                 flush_deltas(&mut delta_buffer, &stdout_app);
@@ -8217,7 +8222,7 @@ async fn claude_turn_start(
                 }
                 if !ttft_first_text && claude_root_text_delta(&message) {
                     ttft_first_text = true;
-                    ttft::mark(&stdout_thread, "first_text_from_cli");
+                    stdout_runtime.ttft.mark("first_text_from_cli");
                 }
                 let event = json!({
                     "threadId": stdout_thread,
@@ -10361,9 +10366,7 @@ async fn codex_rpc(
     let ttft_thread = (method == "turn/start")
         .then(|| params.get("threadId").and_then(Value::as_str).map(str::to_owned))
         .flatten();
-    if let Some(thread) = ttft_thread.as_deref() {
-        ttft::begin(thread, ttft_attempt.as_ref().and_then(Value::as_str), "codex");
-    }
+    let ttft_attempt = ttft_thread.as_ref().map(|_| ttft::begin(ttft_attempt.as_ref().and_then(Value::as_str), "codex"));
     let remote_delivery=params.as_object_mut().and_then(|object|object.remove("remoteDelivery")).filter(|value|!value.is_null()).map(serde_json::from_value::<remote::work::RemoteDelivery>).transpose().map_err(|_|remote::work::refused("invalid"))?;
     if remote_delivery.is_some()&&!matches!(method.as_str(),"thread/start"|"thread/resume"|"turn/start"|"command/exec"|"thread/name/set"|"thread/archive"|"thread/unarchive"|"thread/delete"|"thread/fork"|"thread/compact/start"|"thread/rollback"){return Err(remote::work::refused("unsupported"));}
     let local_owner=params.as_object_mut().and_then(|p|p.remove("localOwnerHandle")).filter(|v|!v.is_null()).map(|v|v.as_str().map(str::to_owned).ok_or_else(||remote::work::refused("invalid"))).transpose()?;
@@ -10531,9 +10534,12 @@ async fn codex_rpc(
     // config payloads can be large).
     let retryable = RETRYABLE_METHODS.contains(&method.as_str());
     let retry_params = retryable.then(|| params.clone());
-    if let Some(thread) = ttft_thread.as_deref() {
-        ttft::mark(thread, "prompt_written");
-    }
+    // App-server events name only the thread, so the thread points at this
+    // attempt while its start is sent, and back if the start is refused.
+    let ttft_binding = ttft_thread.as_deref().zip(ttft_attempt.as_ref()).map(|(thread, attempt)| {
+        attempt.mark("prompt_written");
+        ttft::bind(thread, attempt)
+    });
     let result = match server.request_with_owner(&method, params, remote_delivery,local_owner).await {
         Ok(result) => Ok(result),
         Err(error) if !server.is_alive() => {
@@ -10553,8 +10559,11 @@ async fn codex_rpc(
         }
         Err(error) => Err(error),
     };
-    if let Some(thread) = ttft_thread.as_deref() {
-        ttft::mark(thread, "turn_start_acked");
+    if let Some(attempt) = ttft_attempt.as_ref() {
+        attempt.mark("turn_start_acked");
+    }
+    if let (Some(binding), Err(_)) = (ttft_binding, result.as_ref()) {
+        binding.rollback();
     }
     result.map(|mut value| {
         if method == "account/read" {

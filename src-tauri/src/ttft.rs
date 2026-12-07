@@ -5,8 +5,16 @@
 //! a fixed size.
 //!
 //! The written line has a fixed, allowlisted shape: no paths, prompts, error
-//! text or other free-form values. Projects and threads appear only as short
+//! text or other free-form values. Mark names, error codes, native details and
+//! their values come from fixed lists, and the names native code records are
+//! never taken from the renderer. Projects and threads appear only as short
 //! salted hashes, so turns can be grouped without saying what they were.
+//!
+//! Native code that knows its attempt (a Claude turn and its process reader)
+//! marks it directly through an `Attempt`. Code that only knows the thread
+//! (app-server events) marks through the thread's pointer, which a start
+//! installs only once it is being sent (`bind`) and removes again if it is
+//! refused, so a refused start never takes a running turn's marks.
 //!
 //! Every timestamp is wall-clock epoch milliseconds, the same clock the
 //! renderer reads with `Date.now()`, so native and renderer marks compare
@@ -20,7 +28,7 @@ use std::{
     fs::{self, OpenOptions},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager};
@@ -41,6 +49,80 @@ const MAX_MARKS: usize = 64;
 const ENTRY_TTL: Duration = Duration::from_secs(30 * 60);
 const MAX_ENTRIES: usize = 64;
 
+/// Mark names only native code records. A renderer value under one of these
+/// names is dropped, never merged.
+const NATIVE_MARKS: &[&str] = &[
+    "native_received",
+    "language_tools_started",
+    "language_tools_done",
+    "process_spawned",
+    "initialize_sent",
+    "initialize_answered",
+    "prompt_written",
+    "turn_start_acked",
+    "first_cli_event",
+    "first_text_from_cli",
+    "first_thinking_from_cli",
+    "first_text_emitted",
+];
+
+/// Mark names the renderer may send (including the later first-paint marks).
+const RENDERER_MARKS: &[&str] = &[
+    "send",
+    "turn_runner_entered",
+    "thread_ready",
+    "thread_started",
+    "thread_resumed",
+    "thread_hydrated",
+    "checkpoint_started",
+    "checkpoint_joined",
+    "checkpoint_done",
+    "transcript_saved",
+    "attachments_ready",
+    "skills_resolved",
+    "skills_refreshed",
+    "skill_roots_ready",
+    "instructions_loaded",
+    "learned_preferences_loaded",
+    "language_tools_checked",
+    "bridge_ready",
+    "parent_run_ready",
+    "runtime_state_read",
+    "frontend_prepared",
+    "native_returned",
+    "first_event_received",
+    "first_text_received",
+    "first_thinking_received",
+    "first_text_painted",
+    "first_thinking_painted",
+    "first_activity_painted",
+    "writing_status_painted",
+    "turn_completed",
+];
+
+/// The renderer's stable failure codes (`TurnTimingErrorCode`).
+const ERROR_CODES: &[&str] = &["cancelled", "delivery_uncertain", "not_dispatched", "remote_rejected", "start_failed"];
+const OUTCOMES: &[&str] = &["idle", "starting", "running", "completed", "interrupted", "error", "failed", "timeout", "unknown"];
+const SEND_SOURCES: &[&str] = &["composer", "programmatic"];
+const PROVIDERS: &[&str] = &["openai", "openrouter", "lmstudio", "claude", "cursor"];
+const EFFORTS: &[&str] = &["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+const PERMISSIONS: &[&str] = &["read-only", "ask", "full"];
+const SUBAGENTS: &[&str] = &["off", "mythra", "native"];
+
+/// What a native detail may hold.
+enum DetailKind {
+    Flag,
+    OneOf(&'static [&'static str]),
+}
+
+/// The native details that are written, and their allowed values.
+const NATIVE_DETAILS: &[(&str, DetailKind)] = &[
+    ("nativeProvider", DetailKind::OneOf(&["claude", "codex"])),
+    ("claudeResume", DetailKind::Flag),
+    ("languageToolsCached", DetailKind::Flag),
+    ("process_reused", DetailKind::Flag),
+];
+
 struct Entry {
     began: Instant,
     marks: Map<String, Value>,
@@ -51,8 +133,8 @@ struct Entry {
 struct Records {
     /// Native marks by the renderer's attempt id.
     attempts: HashMap<String, Entry>,
-    /// The attempt each thread is currently timing. Native code that only
-    /// knows the thread (process output, app-server events) records here.
+    /// The attempt each thread is currently timing, for native code that only
+    /// knows the thread. Installed by `bind`.
     current: HashMap<String, String>,
 }
 
@@ -93,61 +175,123 @@ fn valid_attempt(attempt: &str) -> bool {
     (1..=64).contains(&attempt.len()) && attempt.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
-/// Starts the native record for a timed turn on `thread_id` and records
-/// `native_received`. A start without an attempt id (child agents, untimed
-/// callers) only stops the thread's earlier attempt from collecting marks.
-pub(crate) fn begin(thread_id: &str, attempt: Option<&str>, provider: &str) {
+fn record_mark(entry: &mut Entry, name: &'static str, at: f64) {
+    if NATIVE_MARKS.contains(&name) {
+        entry.marks.entry(name.to_owned()).or_insert_with(|| rounded(at));
+    }
+}
+
+/// One timed attempt's native record, for code that knows which attempt it
+/// serves. An untimed attempt (child agents, callers without an attempt id)
+/// records nothing.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Attempt(Option<Arc<str>>);
+
+impl Attempt {
+    fn with_entry(&self, work: impl FnOnce(&mut Entry)) {
+        let Some(attempt) = self.0.as_deref() else { return };
+        if let Some(entry) = records().attempts.get_mut(attempt) {
+            work(entry);
+        }
+    }
+
+    /// Records the native mark `name` once for this attempt.
+    pub(crate) fn mark(&self, name: &'static str) {
+        let at = now_ms();
+        self.with_entry(|entry| record_mark(entry, name, at));
+    }
+
+    /// Like `mark`, but only once `after` has been recorded for this attempt.
+    pub(crate) fn mark_after(&self, name: &'static str, after: &'static str) {
+        let at = now_ms();
+        self.with_entry(|entry| {
+            if entry.marks.contains_key(after) {
+                record_mark(entry, name, at);
+            }
+        });
+    }
+
+    /// Attaches a native detail. Only allowlisted keys and values are written.
+    pub(crate) fn detail(&self, key: &'static str, value: Value) {
+        self.with_entry(|entry| {
+            entry.details.insert(key.to_owned(), value);
+        });
+    }
+}
+
+/// Starts the native record for a timed attempt and records
+/// `native_received`. Nothing is recorded by thread until `bind`.
+pub(crate) fn begin(attempt: Option<&str>, provider: &'static str) -> Attempt {
     let at = now_ms();
     let mut guard = records();
     let Records { attempts, current } = &mut *guard;
     attempts.retain(|_, entry| entry.began.elapsed() < ENTRY_TTL);
-    current.remove(thread_id);
     let Some(attempt) = attempt.filter(|attempt| valid_attempt(attempt)) else {
         current.retain(|_, attempt| attempts.contains_key(attempt));
-        return;
+        return Attempt::default();
     };
     if attempts.len() >= MAX_ENTRIES {
         if let Some(oldest) = attempts.iter().min_by_key(|(_, entry)| entry.began).map(|(key, _)| key.clone()) {
             attempts.remove(&oldest);
         }
     }
+    current.retain(|_, attempt| attempts.contains_key(attempt));
     let mut marks = Map::new();
     marks.insert("native_received".into(), rounded(at));
     let mut details = Map::new();
     details.insert("nativeProvider".into(), json!(provider));
     attempts.insert(attempt.to_owned(), Entry { began: Instant::now(), marks, details });
-    current.retain(|_, attempt| attempts.contains_key(attempt));
-    current.insert(thread_id.to_owned(), attempt.to_owned());
+    Attempt(Some(Arc::from(attempt)))
 }
 
-/// Records `name` once for the thread's current attempt. Later calls, and
-/// calls for a thread that is not being timed, are ignored.
-pub(crate) fn mark(thread_id: &str, name: &str) {
-    let at = now_ms();
-    if let Some(entry) = records().current_mut(thread_id) {
-        entry.marks.entry(name.to_owned()).or_insert_with(|| rounded(at));
+/// A thread's pointer to the attempt it times, installed by `bind`.
+pub(crate) struct Binding {
+    thread_id: String,
+    attempt: Option<Arc<str>>,
+    previous: Option<String>,
+}
+
+impl Binding {
+    /// The start was refused: the thread goes back to timing its earlier
+    /// attempt, unless it has been rebound since.
+    pub(crate) fn rollback(self) {
+        let mut guard = records();
+        let Records { attempts, current } = &mut *guard;
+        if current.get(&self.thread_id).map(String::as_str) != self.attempt.as_deref() {
+            return;
+        }
+        match self.previous.filter(|previous| attempts.contains_key(previous)) {
+            Some(previous) => current.insert(self.thread_id, previous),
+            None => current.remove(&self.thread_id),
+        };
     }
 }
 
-/// Like `mark`, but only once `after` has been recorded for this attempt.
-pub(crate) fn mark_after(thread_id: &str, name: &str, after: &str) {
+/// Points `thread_id`'s thread-keyed marks at `attempt` (an untimed attempt
+/// clears the pointer). Bind a start only as it is sent, and `rollback` the
+/// binding if the start is refused.
+pub(crate) fn bind(thread_id: &str, attempt: &Attempt) -> Binding {
+    let mut guard = records();
+    let previous = match attempt.0.as_deref() {
+        Some(attempt) => guard.current.insert(thread_id.to_owned(), attempt.to_owned()),
+        None => guard.current.remove(thread_id),
+    };
+    Binding { thread_id: thread_id.to_owned(), attempt: attempt.0.clone(), previous }
+}
+
+/// Records the native mark `name` once for the thread's bound attempt, only
+/// once `after` has been recorded for it. Calls for a thread that is not
+/// being timed are ignored.
+pub(crate) fn mark_after(thread_id: &str, name: &'static str, after: &'static str) {
     let at = now_ms();
     if let Some(entry) = records().current_mut(thread_id) {
         if entry.marks.contains_key(after) {
-            entry.marks.entry(name.to_owned()).or_insert_with(|| rounded(at));
+            record_mark(entry, name, at);
         }
     }
 }
 
-/// Attaches a native detail (for example whether language tools were cached).
-/// Only booleans, numbers and short identifier strings are ever written.
-pub(crate) fn detail(thread_id: &str, key: &str, value: Value) {
-    if let Some(entry) = records().current_mut(thread_id) {
-        entry.details.insert(key.to_owned(), value);
-    }
-}
-
-/// Removes an attempt's native marks, and the thread's pointer to it.
+/// Removes an attempt's native marks, and any thread's pointer to it.
 fn take(attempt: &str) -> Option<Entry> {
     let mut guard = records();
     let Records { attempts, current } = &mut *guard;
@@ -242,8 +386,8 @@ struct TurnDetails {
     automatic: Option<bool>,
 }
 
-/// An identifier-like value (provider, model, effort, permission). Values that
-/// look like paths or prose are replaced with "other".
+/// A model id, the one open-ended value. Values that look like paths or
+/// prose are replaced with "other".
 fn identifier(value: Option<String>) -> Value {
     let Some(value) = value else { return Value::Null };
     let bytes = value.as_bytes();
@@ -262,19 +406,18 @@ fn one_of(value: Option<String>, allowed: &[&str]) -> Value {
     }
 }
 
-/// Mark names and error codes are lower snake case.
-fn snake(name: &str) -> bool {
-    (1..=48).contains(&name.len())
-        && name.as_bytes()[0].is_ascii_lowercase()
-        && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-}
-
-fn native_detail(value: Value) -> Option<Value> {
-    match value {
-        Value::Bool(_) | Value::Number(_) => Some(value),
-        Value::String(text) => Some(identifier(Some(text))),
+/// An allowlisted native detail with an allowed value, as written.
+fn native_detail(key: &str, value: Value) -> Option<Value> {
+    let (_, kind) = NATIVE_DETAILS.iter().find(|(name, _)| *name == key)?;
+    match (kind, value) {
+        (DetailKind::Flag, value @ Value::Bool(_)) => Some(value),
+        (DetailKind::OneOf(allowed), Value::String(text)) if allowed.contains(&text.as_str()) => Some(Value::String(text)),
         _ => None,
     }
+}
+
+fn valid_time(at: &Value) -> bool {
+    at.as_f64().is_some_and(|at| at.is_finite() && at > 0.0)
 }
 
 struct Context<'a> {
@@ -286,15 +429,20 @@ struct Context<'a> {
     written_at: f64,
 }
 
-/// Builds the line to append: a fixed set of fields, native marks merged in
-/// (a renderer mark of the same name wins), and a `sinceSendMs` summary.
+/// Builds the line to append: a fixed set of fields, the renderer's
+/// allowlisted marks, the native marks (names only native code records), and
+/// a `sinceSendMs` summary.
 fn record_line(record: TurnRecord, native: Option<Entry>, context: Context<'_>) -> Option<String> {
     let (native_marks, native_details) = native.map(|entry| (entry.marks, entry.details)).unwrap_or_default();
     let mut marks = Map::new();
-    let renderer_marks = record.marks.into_iter().map(|(name, at)| (name, json!(at)));
+    let renderer_marks = record
+        .marks
+        .into_iter()
+        .filter(|(name, _)| RENDERER_MARKS.contains(&name.as_str()))
+        .map(|(name, at)| (name, json!(at)));
+    let native_marks = native_marks.into_iter().filter(|(name, _)| NATIVE_MARKS.contains(&name.as_str()));
     for (name, at) in renderer_marks.chain(native_marks) {
-        let valid = snake(&name) && at.as_f64().is_some_and(|at| at.is_finite() && at > 0.0);
-        if valid && marks.len() < MAX_MARKS && !marks.contains_key(&name) {
+        if valid_time(&at) && marks.len() < MAX_MARKS && !marks.contains_key(&name) {
             marks.insert(name, at);
         }
     }
@@ -306,35 +454,33 @@ fn record_line(record: TurnRecord, native: Option<Entry>, context: Context<'_>) 
         let project = context.project_path.map(|path| path.trim_end_matches(['/', '\\']));
         object.insert("projectKey".into(), json!(key("project", project)));
     }
-    object.insert("provider".into(), identifier(record.provider));
+    object.insert("provider".into(), one_of(record.provider, PROVIDERS));
     object.insert("model".into(), identifier(record.model));
-    object.insert("effort".into(), identifier(record.effort));
-    object.insert("permission".into(), identifier(record.permission));
+    object.insert("effort".into(), one_of(record.effort, EFFORTS));
+    object.insert("permission".into(), one_of(record.permission, PERMISSIONS));
     object.insert("newThread".into(), json!(record.new_thread));
     object.insert("turnIndex".into(), json!(record.turn_index));
-    object.insert("sendSource".into(), one_of(record.send_source, &["composer", "programmatic"]));
-    object.insert(
-        "outcome".into(),
-        one_of(record.outcome, &["idle", "starting", "running", "completed", "interrupted", "error", "failed", "timeout", "unknown"]),
-    );
-    if let Some(code) = record.error_code {
-        object.insert("errorCode".into(), json!(if snake(&code) { code } else { "other".to_owned() }));
+    object.insert("sendSource".into(), one_of(record.send_source, SEND_SOURCES));
+    object.insert("outcome".into(), one_of(record.outcome, OUTCOMES));
+    if record.error_code.is_some() {
+        object.insert("errorCode".into(), one_of(record.error_code, ERROR_CODES));
     }
     let mut details = Map::new();
     if let Some(subagents) = record.details.subagents {
-        details.insert("subagents".into(), identifier(Some(subagents)));
+        details.insert("subagents".into(), one_of(Some(subagents), SUBAGENTS));
     }
     if let Some(automatic) = record.details.automatic {
         details.insert("automatic".into(), json!(automatic));
     }
     object.insert("details".into(), Value::Object(details));
-    // Native details sit at the top level, under names the fixed fields above
-    // do not use.
+    // Native details sit at the top level, under allowlisted names the fixed
+    // fields above do not use.
     for (key, value) in native_details {
-        if key.len() <= 48 && key.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') && !object.contains_key(&key) {
-            if let Some(value) = native_detail(value) {
-                object.insert(key, value);
-            }
+        if object.contains_key(&key) {
+            continue;
+        }
+        if let Some(value) = native_detail(&key, value) {
+            object.insert(key, value);
         }
     }
     // For reading by eye: [mark, ms after `send`] pairs in time order.
@@ -397,4 +543,98 @@ pub(crate) async fn ttft_record(app: AppHandle, record: TurnRecord, project_path
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn context() -> Context<'static> {
+        Context { salt: None, project_path: None, build: "b".into(), app_version: "v".into(), app_identifier: "i".into(), written_at: 1.0 }
+    }
+
+    fn record(value: Value) -> TurnRecord {
+        serde_json::from_value(value).expect("record")
+    }
+
+    fn line(record: TurnRecord, native: Option<Entry>) -> Value {
+        serde_json::from_str(&record_line(record, native, context()).expect("line")).expect("json")
+    }
+
+    fn entry(marks: &[(&str, f64)], details: &[(&str, Value)]) -> Entry {
+        Entry {
+            began: Instant::now(),
+            marks: marks.iter().map(|(name, at)| ((*name).to_owned(), json!(at))).collect(),
+            details: details.iter().map(|(key, value)| ((*key).to_owned(), value.clone())).collect(),
+        }
+    }
+
+    #[test]
+    fn only_allowlisted_names_and_values_are_written() {
+        let written = line(
+            record(json!({
+                "id": "a-1",
+                "provider": "claude",
+                "effort": "my secret effort",
+                "permission": "full",
+                "sendSource": "composer",
+                "outcome": "completed",
+                "errorCode": "some_new_code",
+                "marks": {"send": 10.0, "first_text_painted": 30.0, "made_up_mark": 20.0, "prompt_written": 1.0},
+                "details": {"subagents": "/Users/me/project"},
+            })),
+            Some(entry(
+                &[("prompt_written", 15.0), ("invented_native", 16.0)],
+                &[("process_reused", json!(true)), ("nativeProvider", json!("/tmp/x")), ("someKey", json!(1)), ("claudeResume", json!("yes"))],
+            )),
+        );
+        let marks = written["marks"].as_object().unwrap();
+        assert_eq!(marks.len(), 3, "{marks:?}");
+        assert_eq!(marks["send"], json!(10.0));
+        assert_eq!(marks["first_text_painted"], json!(30.0));
+        // The renderer cannot supply a native milestone; the native one stands.
+        assert_eq!(marks["prompt_written"], json!(15.0));
+        assert_eq!(written["effort"], "other");
+        assert_eq!(written["errorCode"], "other");
+        assert_eq!(written["details"]["subagents"], "other");
+        assert_eq!(written["process_reused"], true);
+        assert!(written.get("nativeProvider").is_none());
+        assert!(written.get("someKey").is_none());
+        assert!(written.get("claudeResume").is_none());
+    }
+
+    #[test]
+    fn a_renderer_native_mark_without_a_native_value_is_dropped() {
+        let written = line(record(json!({"id": "a-2", "marks": {"send": 10.0, "first_text_from_cli": 12.0}})), None);
+        assert!(written["marks"].get("first_text_from_cli").is_none());
+        assert_eq!(written["errorCode"], Value::Null);
+    }
+
+    #[test]
+    fn a_refused_start_never_takes_a_running_turns_marks() {
+        let thread = "ttft-test-thread";
+        let running = begin(Some("ttft-running"), "codex");
+        let binding = bind(thread, &running);
+        drop(binding);
+        running.mark("prompt_written");
+        // A second start is bound as it is sent, then refused.
+        let refused = begin(Some("ttft-refused"), "codex");
+        refused.mark("prompt_written");
+        bind(thread, &refused).rollback();
+        mark_after(thread, "first_cli_event", "prompt_written");
+        // Attempts that know themselves never go through the thread.
+        running.mark("first_text_from_cli");
+        refused.mark("made_up");
+        let running = take("ttft-running").expect("running");
+        let refused = take("ttft-refused").expect("refused");
+        assert!(running.marks.contains_key("first_cli_event"));
+        assert!(running.marks.contains_key("first_text_from_cli"));
+        assert!(!refused.marks.contains_key("first_cli_event"));
+        assert!(!refused.marks.contains_key("made_up"));
+        // An untimed start records nothing and leaves no pointer behind.
+        let untimed = begin(None, "claude");
+        untimed.mark("prompt_written");
+        bind(thread, &untimed);
+        assert!(records().current.get(thread).is_none());
+    }
 }
