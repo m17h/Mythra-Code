@@ -1094,10 +1094,12 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
      * After the last await before dispatch (root publication, a remote
      * `beforeDispatch`): a library change during it leaves the prompt built
      * from the old library, so the start is refused. Synchronous, so nothing
-     * can change between this check and the dispatch itself.
+     * can change between this check and the dispatch itself. No provider call
+     * was made, so a remote delivery records a definitive rejection.
      */
     const assertSkillsStillCurrent = () => {
       if (resolvedSkills?.result.isCurrent?.() === false) {
+        ctx.remoteDelivery?.refusedBeforeProvider?.();
         throw new Error("The skills library changed while preparing this prompt. Please send it again.");
       }
     };

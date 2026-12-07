@@ -194,3 +194,20 @@ test("a rejected anonymous draft releases its own native start owner, not a shar
     assert.equal(f.calls.filter(({ command }) => command === "remote_work_owner_finish").length, 1);
   } finally { await f.close(); }
 });
+
+test("a start refused after beforeDispatch but before any provider call is a definitive rejection", async () => {
+  const receipts = (f) => f.calls.filter(({ command }) => command === "remote_work_receipt").map(({ args }) => args.disposition);
+  const f = fixture(); try {
+    await f.delivery.beforeDispatch({ threadId: "thread", messageId: f.delivery.messageId, provider: "openai" });
+    f.delivery.refusedBeforeProvider();
+    await f.delivery.failure(new Error("The skills library changed while preparing this prompt. Please send it again."));
+    assert.equal(f.delivery.result().state, "rejected");
+    assert.deepEqual(receipts(f).slice(-2), ["dispatched", "rejected"]);
+  } finally { await f.close(); }
+  const g = fixture(); try {
+    // Without it, a failure after beforeDispatch stays uncertain.
+    await g.delivery.beforeDispatch({ threadId: "thread", messageId: g.delivery.messageId, provider: "openai" });
+    await g.delivery.failure(new Error("lost"));
+    assert.equal(g.delivery.result().state, "uncertain");
+  } finally { await g.close(); }
+});
