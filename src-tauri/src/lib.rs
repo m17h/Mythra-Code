@@ -1804,6 +1804,9 @@ struct ClaudeTurnOptions {
     /// for a root thread whose policy allows spawning on other providers.
     #[serde(default)]
     child_agent_bridge_config: Option<String>,
+    /// First-token diagnostics: the renderer's id for this timed attempt.
+    #[serde(default)]
+    ttft_attempt: Option<String>,
 }
 
 fn default_interactive() -> bool {
@@ -7660,7 +7663,7 @@ async fn claude_turn_start(
     agent_state: State<'_, ChildAgentState>,
     mut options: ClaudeTurnOptions,
 ) -> Result<ClaudeTurnStarted, String> {
-    ttft::begin(&options.thread_id, "claude");
+    ttft::begin(&options.thread_id, options.ttft_attempt.as_deref(), "claude");
     let mut local_owner=remote::owners::LocalPermit::prepare(&app,options.local_owner_handle.take())?;
     if local_owner.is_some()&&options.remote_delivery.is_some(){return Err(remote::work::refused("invalid"));}
     let mut remote_permit=if let Some(meta)=options.remote_delivery.take(){Some(remote::work::prepare_native(&app,meta,"claude_prompt",Some(&options.permission),None).await?)}else{None};
@@ -10352,11 +10355,14 @@ async fn codex_rpc(
     method: String,
     mut params: Value,
 ) -> Result<Value, String> {
+    // First-token diagnostics: the renderer's attempt id is ours, never the
+    // app server's.
+    let ttft_attempt = params.as_object_mut().and_then(|object| object.remove("ttftAttempt"));
     let ttft_thread = (method == "turn/start")
         .then(|| params.get("threadId").and_then(Value::as_str).map(str::to_owned))
         .flatten();
     if let Some(thread) = ttft_thread.as_deref() {
-        ttft::begin(thread, "codex");
+        ttft::begin(thread, ttft_attempt.as_ref().and_then(Value::as_str), "codex");
     }
     let remote_delivery=params.as_object_mut().and_then(|object|object.remove("remoteDelivery")).filter(|value|!value.is_null()).map(serde_json::from_value::<remote::work::RemoteDelivery>).transpose().map_err(|_|remote::work::refused("invalid"))?;
     if remote_delivery.is_some()&&!matches!(method.as_str(),"thread/start"|"thread/resume"|"turn/start"|"command/exec"|"thread/name/set"|"thread/archive"|"thread/unarchive"|"thread/delete"|"thread/fork"|"thread/compact/start"|"thread/rollback"){return Err(remote::work::refused("unsupported"));}
