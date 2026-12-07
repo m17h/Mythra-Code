@@ -39,12 +39,15 @@ const assistantRowIds = new Map<string, { turnId: string; rows: Map<string, stri
  * far and replaces them. */
 const assistantTexts = new Map<string, { turnId: string; rows: Map<string, string[]> }>();
 const blocks = new Map<string, Map<number, ClaudeBlock>>();
-/** Per thread, for the current turn: how many root thinking blocks have
- * started and the one streaming now. Each block is its own reasoning row
- * (the first keeps the turn's `thinking-<turn>` id), settled when the block
- * stops, so thinking that resumes after a tool is the run's latest step and
- * the live line moves on once the model starts answering. */
-const thinkingBlocks = new Map<string, { turnId: string; count: number; open?: { index: number; id: string } }>();
+/** Per thread, for the current turn: how many reasoning rows its root
+ * thinking blocks have used and the block streaming now. Each block that
+ * shows text is its own reasoning row (the first keeps the turn's
+ * `thinking-<turn>` id), settled when the block stops, so thinking that
+ * resumes after a tool is the run's latest step and the live line moves on
+ * once the model starts answering. A block with no text (omitted or
+ * unsupported summaries) creates no row and gives its id to the next block,
+ * so such a turn saves exactly the rows it did before blocks were split. */
+const thinkingBlocks = new Map<string, { turnId: string; count: number; hasText: boolean; open?: { index: number; id: string } }>();
 
 /** Forgets a turn's thinking-block state on any terminal path (result, process
  * exit, or a retired turn's late terminal event), unless a newer turn owns it. */
@@ -1295,8 +1298,8 @@ export function routeClaudeEvent(
       const block = object(stream.content_block);
       if (block.type === "thinking") {
         const previous = thinkingBlocks.get(threadId);
-        const count = previous?.turnId === turnId ? previous.count + 1 : 1;
-        thinkingBlocks.set(threadId, { turnId, count, open: { index: Number(stream.index ?? 0), id: thinkingRowId(turnId, count) } });
+        const count = previous?.turnId !== turnId ? 1 : previous.hasText ? previous.count + 1 : previous.count;
+        thinkingBlocks.set(threadId, { turnId, count, hasText: false, open: { index: Number(stream.index ?? 0), id: thinkingRowId(turnId, count) } });
       }
       if (block.type === "tool_use") {
         const byIndex = blocks.get(threadId) ?? new Map<number, ClaudeBlock>();
@@ -1325,6 +1328,7 @@ export function routeClaudeEvent(
         const thinking = text(delta.thinking);
         if (thinking) noteThinkingText(threadId);
         const current = thinkingBlocks.get(threadId);
+        if (thinking.trim() && current?.turnId === turnId && current.open) current.hasText = true;
         store.queueReasoningDelta(
           threadId,
           current?.turnId === turnId && current.open ? current.open.id : `thinking-${turnId}`,
