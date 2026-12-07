@@ -46,6 +46,12 @@ const blocks = new Map<string, Map<number, ClaudeBlock>>();
  * the live line moves on once the model starts answering. */
 const thinkingBlocks = new Map<string, { turnId: string; count: number; open?: { index: number; id: string } }>();
 
+/** Forgets a turn's thinking-block state on any terminal path (result, process
+ * exit, or a retired turn's late terminal event), unless a newer turn owns it. */
+function clearThinkingBlocks(threadId: string, turnId: string): void {
+  if (thinkingBlocks.get(threadId)?.turnId === turnId) thinkingBlocks.delete(threadId);
+}
+
 function thinkingRowId(turnId: string, count: number): string {
   return count <= 1 ? `thinking-${turnId}` : `thinking-${turnId}-${count}`;
 }
@@ -1103,6 +1109,7 @@ export function routeClaudeEvent(
     // Already settled (by its receipt, Stop or recovery): nothing to keep.
     if (terminalEvent) {
       clearUsageMessageState(threadId, turnId);
+      clearThinkingBlocks(threadId, turnId);
       void acknowledgeClaudeTerminalReceipt(threadId, turnId).catch(() => {});
     }
     return;
@@ -1512,7 +1519,7 @@ export function routeClaudeEvent(
     void auditEvent("claude.turn.completed", { empty: emptySuccess, missingFinal, failed, interrupted }, threadId).catch(() => {});
     const thinkingId = `thinking-${turnId}`;
     settleThinkingRows(threadId, (id) => id === thinkingId || id.startsWith(`${thinkingId}-`));
-    if (thinkingBlocks.get(threadId)?.turnId === turnId) thinkingBlocks.delete(threadId);
+    clearThinkingBlocks(threadId, turnId);
     // A turn can end while a compaction is still animating — no boundary, no
     // closing status. Settle it here rather than letting the turn's own result
     // promote it into a compaction that was never reported as done.
@@ -1598,6 +1605,7 @@ export function routeClaudeEvent(
     settleActiveCompaction(threadId, turnId, interrupted ? "interrupted" : "failed");
     settleClaudeNativeAgents(threadId, turnId, interrupted ? "interrupted" : "failed", ctx);
     clearClaudeNativeTaskBindings(threadId, turnId);
+    clearThinkingBlocks(threadId, turnId);
     store.completeTurn(
       threadId,
       turnId,
