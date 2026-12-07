@@ -397,40 +397,22 @@ struct TurnDetails {
     automatic: Option<bool>,
 }
 
-/// Vendor prefixes a public model id may carry (OpenRouter style).
-const MODEL_VENDORS: &[&str] = &[
-    "anthropic", "openai", "google", "x-ai", "meta-llama", "mistralai", "deepseek", "qwen", "moonshotai", "z-ai", "cohere",
-    "microsoft", "amazon", "nvidia",
-];
-/// Public model families. A model id is written as is only when, after an
-/// optional vendor prefix, it is one of these or starts with one followed by
-/// a version-like separator.
-const MODEL_FAMILIES: &[&str] = &[
-    "claude", "opus", "sonnet", "haiku", "fable", "default", "gpt", "chatgpt", "codex", "o1", "o3", "o4", "gemini", "gemma",
-    "grok", "composer", "auto", "cursor", "llama", "mistral", "mixtral", "codestral", "devstral", "deepseek", "qwen", "kimi",
-    "glm", "command", "phi",
+/// Public OpenAI/Codex model ids the app knows (its built-in default and its
+/// bundled price table). Exact matches only.
+const OPENAI_MODELS: &[&str] = &[
+    "gpt-5.5", "gpt-5.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-sol", "gpt-6-luna", "gpt-6-astra",
 ];
 
-/// Whether `value` is a known public model id (for example `claude-opus-4-1`,
-/// `gpt-5.5`, `opus[1m]` or `openai/gpt-oss-20b:free`). Paths, file names and
-/// anything outside the known families are not.
+/// Whether `value` is exactly a public model id the app knows: a Claude id or
+/// alias the app's Claude model resolver accepts (for example `opus[1m]` or
+/// `claude-opus-5-5`), or one of `OPENAI_MODELS`. Anything else, including an
+/// id that only looks public such as `gpt-client-acme`, is not.
 fn public_model(value: &str) -> bool {
+    if value.is_empty() || value.len() > 64 || value.trim() != value {
+        return false;
+    }
     let lower = value.to_ascii_lowercase();
-    if lower.is_empty() || lower.len() > 64 || [".gguf", ".bin", ".safetensors"].iter().any(|suffix| lower.ends_with(suffix)) {
-        return false;
-    }
-    let base = match lower.split_once('/') {
-        Some((vendor, rest)) if MODEL_VENDORS.contains(&vendor) => rest,
-        Some(_) => return false,
-        None => lower.as_str(),
-    };
-    if base.is_empty() || base.contains("..") || !base.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.:[]".contains(&byte)) {
-        return false;
-    }
-    MODEL_FAMILIES.iter().any(|family| {
-        base.strip_prefix(family)
-            .is_some_and(|rest| rest.is_empty() || matches!(rest.as_bytes()[0], b'-' | b'.' | b':' | b'[' | b'0'..=b'9'))
-    })
+    OPENAI_MODELS.contains(&lower.as_str()) || crate::claude_compaction_model_key(&lower).is_some()
 }
 
 /// A model id, the one open-ended value. Known public ids are written as is;
@@ -654,11 +636,14 @@ mod tests {
 
     #[test]
     fn only_public_model_ids_and_uuid_attempts_are_written_as_is() {
-        for model in ["claude-opus-4-1", "claude-fable-5", "opus[1m]", "gpt-5.5", "o3", "o4-mini", "auto", "openai/gpt-oss-20b:free", "Qwen2.5-7B-Instruct"] {
+        for model in ["claude-opus-5-5", "claude-fable-5", "opus[1m]", "haiku", "claude-haiku-5-5", "gpt-5.5", "gpt-5.6-sol", "gpt-6-astra"] {
             assert_eq!(identifier(Some(model.into()), None), json!(model), "{model}");
         }
         let salt = [7u8; 32];
-        for model in ["team/private/model.gguf", "my-finetune", "/Users/me/models/x", "llama-3-8b.gguf", "qwen/../../x", "acme/gpt-5"] {
+        for model in [
+            "team/private/model.gguf", "my-finetune", "/Users/me/models/x", "llama-3-8b.gguf", "qwen/../../x", "acme/gpt-5",
+            "gpt-client-acme", "claude-opus-5-5-acme", "gpt-5.6-sol-internal", "o3", "openai/gpt-oss-20b:free", " gpt-5.5",
+        ] {
             assert_eq!(identifier(Some(model.into()), None), json!("other"), "{model}");
             let hashed = identifier(Some(model.into()), Some(&salt));
             let hashed = hashed.as_str().unwrap();
