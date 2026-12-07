@@ -13,6 +13,11 @@ export interface StreamingTextFadeOptions {
    * The default "smooth" grouping is the original time-bucketed fade.
    */
   grouping?: "smooth" | "lines";
+  /**
+   * Rendered text up to this length appears at full strength: a reply's
+   * opening words are part of the baseline, not a fade.
+   */
+  lead?: number;
 }
 
 const NO_FADE: StreamingTextFade = { update() {}, finish() {}, dispose() {} };
@@ -66,10 +71,10 @@ function snapshot(root: HTMLElement): Snapshot | null {
  * Unsupported browsers retain exactly the existing, fully visible rendering.
  */
 export function createStreamingTextFade(root: HTMLElement, options: StreamingTextFadeOptions = {}): StreamingTextFade {
-  try { return createSupportedFade(root, options.grouping === "lines"); } catch { return NO_FADE; }
+  try { return createSupportedFade(root, options.grouping === "lines", options.lead ?? 0); } catch { return NO_FADE; }
 }
 
-function createSupportedFade(root: HTMLElement, lines: boolean): StreamingTextFade {
+function createSupportedFade(root: HTMLElement, lines: boolean, lead: number): StreamingTextFade {
   const doc = root.ownerDocument;
   const view = doc.defaultView as (Window & typeof globalThis) | null;
   if (!view?.CSS?.highlights || typeof view.Highlight !== "function" || typeof Intl.Segmenter !== "function"
@@ -186,7 +191,7 @@ function createSupportedFade(root: HTMLElement, lines: boolean): StreamingTextFa
         if (!current) { reset(); return; }
         const prior = previous;
         previous = { source, text: current.text };
-        if (!prior || !source.startsWith(prior.source)
+        if (!prior || !source.startsWith(prior.source) || current.text.length <= lead
           || current.text.length - prior.text.length > 2048) { clear(); return; }
 
         const renderedAppend = current.text.startsWith(prior.text);

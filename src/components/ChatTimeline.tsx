@@ -36,7 +36,7 @@ import "./ChatTimeline.compaction.css";
 import "./ChatTimeline.skills.css";
 import { SkillDependencyDetails } from "./SkillDependencyDetails";
 import { usedSkillsForRun } from "../lib/skillUsage";
-import { createStreamingTextPacer, type StreamingTextPacer } from "../lib/streamingTextPacer";
+import { createStreamingTextPacer, STREAMING_TEXT_LEAD, type StreamingTextPacer } from "../lib/streamingTextPacer";
 import { noteAssistantTextRendered, noteWritingStatusRendered } from "../lib/firstTokenTiming";
 import { createLineStreamingTextPacer } from "../lib/lineStreamingTextPacer";
 import { createCompletionReveal, type CompletionReveal } from "../lib/completionReveal";
@@ -910,7 +910,7 @@ export function AssistantMessageMarkdown({ text, streaming, presentation, reveal
     if (presenting && (!wasStreaming.current || fadeMode.current !== mode) && rootRef.current) {
       fadeRef.current?.dispose();
       fadeMode.current = mode;
-      fadeRef.current = createStreamingTextFade(rootRef.current, mode === "lines" ? { grouping: "lines" } : undefined);
+      fadeRef.current = createStreamingTextFade(rootRef.current, mode === "lines" ? { grouping: "lines" } : { lead: STREAMING_TEXT_LEAD });
     }
     wasStreaming.current = presenting;
     fadeRef.current?.update(shownText);

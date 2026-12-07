@@ -11,6 +11,13 @@ const FRAME_MS = 1000 / 30;
 const MAX_SOURCE = 48_000;
 const MAX_BACKLOG = 2048;
 const MAX_BATCHES = 64;
+/**
+ * A reply's opening line is shown the moment it arrives, without the
+ * distribution window: smoothing is for keeping a long stream calm, and the
+ * first readable words should never wait for it. Shared with the fade so the
+ * same opening text also appears at full strength.
+ */
+export const STREAMING_TEXT_LEAD = 80;
 
 export function createStreamingTextPacer(root: HTMLElement, initial: string, publish: (text: string) => void, onSettled: () => void): StreamingTextPacer {
   try { return createSupportedPacer(root, initial, publish, onSettled); }
@@ -109,7 +116,8 @@ function createSupportedPacer(root: HTMLElement, initial: string, publish: (text
       if (!text.startsWith(previous)) {
         clear(); settled = shown = text.length; publish(text); return;
       }
-      if (blocked() || text.length > MAX_SOURCE || text.length - shown > MAX_BACKLOG || batches.length >= MAX_BATCHES) {
+      if (blocked() || text.length > MAX_SOURCE || text.length - shown > MAX_BACKLOG || batches.length >= MAX_BATCHES
+        || (!batches.length && shown === previous.length && previous.length < STREAMING_TEXT_LEAD)) {
         flush(); return;
       }
       batches.push({ size: text.length - previous.length, at: view.performance.now() });
