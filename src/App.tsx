@@ -1243,6 +1243,18 @@ export default function App() {
   skillLibraryPreferencesRef.current = { folder: skillsFolder, aliases: skillAliases, disabled: disabledSkillPaths, removed: removedSkillPaths };
   const skillRuntimeRootRef = useRef("");
   const skillRuntimeClearFailedRef = useRef(false);
+  // The skill roots the current Codex app-server last confirmed. A restarted
+  // server has a new instance and starts without them; a failed or
+  // in-flight update leaves this empty so the next turn sets them again.
+  const appliedSkillRootsRef = useRef<{ instance: string; roots: string } | null>(null);
+  const setSkillExtraRoots = useCallback(async (extraRoots: string[]) => {
+    appliedSkillRootsRef.current = null;
+    // Read before the update: if the server restarts in between, the stale
+    // instance recorded here only causes one more update later.
+    const instance = await runtimeInstanceId().catch(() => null);
+    await rpc("skills/extraRoots/set", { extraRoots });
+    if (instance) appliedSkillRootsRef.current = { instance, roots: JSON.stringify(extraRoots) };
+  }, []);
   const skillFilesRef = useRef<LocalSkillFile[]>([]);
   const skillScanSequenceRef = useRef(0);
   const skillsRefreshCountsRef = useRef(new Map<string, number>());
@@ -3966,7 +3978,7 @@ export default function App() {
           preparedSkillsSignatureRef.current = "";
           if (runtimeStatus?.available) {
             try {
-              await rpc("skills/extraRoots/set", { extraRoots: [] });
+              await setSkillExtraRoots([]);
               skillRuntimeClearFailedRef.current = false;
             } catch (reason) {
               skillRuntimeClearFailedRef.current = true;
@@ -3982,7 +3994,7 @@ export default function App() {
           const runtimeRoot = await syncLocalSkills(folder, resolved);
           if (superseded()) return resolved;
           if (runtimeStatus?.available) {
-            await rpc("skills/extraRoots/set", { extraRoots: [runtimeRoot] });
+            await setSkillExtraRoots([runtimeRoot]);
             if (superseded()) return resolved;
           }
           skillRuntimeRootRef.current = runtimeRoot;
@@ -4004,7 +4016,7 @@ export default function App() {
             preparedSkillsSignatureRef.current = "";
             if (runtimeStatus?.available) {
               try {
-                await rpc("skills/extraRoots/set", { extraRoots: [] });
+                await setSkillExtraRoots([]);
                 skillRuntimeClearFailedRef.current = false;
               } catch {
                 // The old provider root may still be attached. Block all
@@ -4020,7 +4032,7 @@ export default function App() {
       skillPrepareQueueRef.current = prepared.then(() => undefined, () => undefined);
       return prepared;
     },
-    [runtimeStatus?.available],
+    [runtimeStatus?.available, setSkillExtraRoots],
   );
 
   const refreshLocalSkills = useCallback(
@@ -4333,14 +4345,19 @@ export default function App() {
   const ensureSkillRoots = useCallback(async () => {
     if (!runtimeStatus?.available) return;
     const root = skillRuntimeRootRef.current;
+    const roots = root ? [root] : [];
+    // Every turn calls this; the app-server keeps its roots until it restarts.
+    const applied = appliedSkillRootsRef.current;
+    if (applied && !skillRuntimeClearFailedRef.current && applied.roots === JSON.stringify(roots)
+      && applied.instance === await runtimeInstanceId().catch(() => null)) return;
     try {
-      await rpc("skills/extraRoots/set", { extraRoots: root ? [root] : [] });
+      await setSkillExtraRoots(roots);
       skillRuntimeClearFailedRef.current = false;
     } catch (reason) {
       skillRuntimeClearFailedRef.current = true;
       throw reason;
     }
-  }, [runtimeStatus?.available]);
+  }, [runtimeStatus?.available, setSkillExtraRoots]);
 
   const executeCommand = useCallback(
     async (command: string[], cwd: string, additionalWritableRoots: string[] = []) => {
