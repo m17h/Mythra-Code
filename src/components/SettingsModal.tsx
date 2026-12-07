@@ -1,5 +1,5 @@
 import "./SettingsModal.base.css";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open as openFolderDialog, save } from "@tauri-apps/plugin-dialog";
 import { ChatFontSettings, chatFontName, chatFontOptions } from "./ChatFontPicker";
 import { useCustomFontFaces, useCustomFonts } from "../lib/customFonts";
@@ -105,7 +105,9 @@ import type {
   SkillDependencyReport,
   UsageDisplayMode,
 } from "../types";
-import { usagePercentLabel } from "../lib/providerUsage";
+import { usagePercentLabel, type UsagePageLimit } from "../lib/providerUsage";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { CustomThemesSettings, type DeletedCustomTheme, type ThemeDesignerChoice } from "./CustomThemesSettings";
 import { headSpec, useCustomThemes, type CustomThemeLibrary } from "../lib/customThemes/store";
 import { providerSignInIssue } from "../lib/childAgents";
@@ -123,6 +125,10 @@ import { sanitizeProjectDefaultOverrides } from "../lib/projectDefaults";
 import { SmoothDisclosure } from "./SmoothDisclosure";
 import { onboardingHandoff, settingsWithAppearance, settingsWithDefaultProvider, type OnboardingAppearance, type OnboardingSettingsDraft } from "../lib/onboardingSettings";
 import { cachedDeveloperRuntimeUpdates, checkDeveloperRuntimeUpdates, updateDeveloperRuntime, type DeveloperRuntimeTarget, type DeveloperRuntimeTargetStatus, type DeveloperRuntimeUpdater } from "../lib/runtimeUpdates";
+
+// The usage dashboard (charts, the transcript index) loads on first visit to its pane.
+const UsagePage = lazy(() => import("./UsagePage"));
+const NO_USAGE_LIMITS: UsagePageLimit[] = [];
 
 /**
  * Single source of truth for the settings navigation: the rail, the pane
@@ -558,7 +564,12 @@ export function SettingsModal({
   githubLoginPending = false,
   githubSignInError = "",
   onRefreshAvailableModels,
-  onOpenUsage,
+  usageLimits = NO_USAGE_LIMITS,
+  onRefreshUsageLimits,
+  onRetryOpenRouterCredits,
+  onRefreshUsagePricing,
+  openRouterPricingError,
+  onUsageShownChange,
   onClose,
   onSave,
   onBeforeSave,
@@ -687,8 +698,14 @@ export function SettingsModal({
   githubLoginPending?: boolean;
   githubSignInError?: string;
   onRefreshAvailableModels?: () => Promise<void>;
-  /** Opens the full Usage page (Settings closes first). */
-  onOpenUsage?: () => void;
+  /** Plan limits and balances for the Usage pane, read while it is shown. */
+  usageLimits?: UsagePageLimit[];
+  onRefreshUsageLimits?: () => void;
+  onRetryOpenRouterCredits?: () => void;
+  onRefreshUsagePricing?: () => Promise<void>;
+  openRouterPricingError?: string;
+  /** Whether Settings is open on Usage → Spending, so the app reads its limits. */
+  onUsageShownChange?: (shown: boolean) => void;
   onClose: () => void;
   onSave: (settings: AppSettings) => void;
   /** Reject a stale workflow draft before persisting any settings sections. */
@@ -1566,10 +1583,17 @@ export function SettingsModal({
   // A soft fade at the bottom of the pane says "there is more" without
   // adding chrome; it disappears once the pane is scrolled to its end.
   const contentRef = useRef<HTMLDivElement>(null);
-  // One sheet size for every pane: wide tables scroll inside the content
-  // column, so moving between panes never makes the window jump.
+  // Usage's charts and tables get a wider, taller sheet (both of its tabs, so
+  // switching between them never moves the window); every other pane keeps
+  // the reading size.
   const usageTabs = settingsSection === "usage" || settingsSection === "pricing";
-  useSettingsSheetResize(dialogRef, contentRef, "sheet", open);
+  useSettingsSheetResize(dialogRef, contentRef, usageTabs ? "wide" : "reading", open);
+  const usageShown = open && settingsSection === "usage";
+  useEffect(() => {
+    if (!usageShown) return;
+    onUsageShownChange?.(true);
+    return () => onUsageShownChange?.(false);
+  }, [usageShown, onUsageShownChange]);
   const scrollableNumberInputRef = useCallback((input: HTMLInputElement | null) => {
     if (!input) return;
     const onWheel = (event: WheelEvent) => {
@@ -1908,7 +1932,7 @@ export function SettingsModal({
 
   return (
     <div className={`modal-backdrop settings-backdrop ${open ? "open" : "closed"}`} data-backdrop-blur={isWindowsPlatform() ? "always" : undefined} onMouseDown={requestClose} aria-hidden={!open} inert={!open ? true : undefined}>
-      <div ref={dialogRef} className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()} onKeyDown={(event) => {
+      <div ref={dialogRef} className={`settings-modal${usageTabs ? " settings-modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()} onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !isTopModalLayer(event.currentTarget)) return;
         event.preventDefault();
         event.stopPropagation();
@@ -2473,21 +2497,14 @@ export function SettingsModal({
           </div>}
           {usageTabs && <div role="tabpanel" id={`${usageTabsId}-panel`} aria-labelledby={`${usageTabsId}-${settingsSection}`} className="settings-tabpanel">
           {settingsSection === "usage" && <>
-            {/* Opus R6 D4 / Sol M08: the pane leads with usage; how live
-                quotas read is a display preference, so it sits below. */}
-            <section className="set-group">
-              <h4>Usage</h4>
-              <div className="set-card"><div className="set-row">
-                <div className="set-copy">
-                  <strong>Tokens, estimated cost and limits</strong>
-                  <small>Every Claude Code and Codex session on this device, all time or any date range, with plan limits and model prices.</small>
-                </div>
-                <div className="set-control">
-                  <button type="button" className="secondary-button" disabled={!onOpenUsage} onClick={onOpenUsage}><Gauge size={14} aria-hidden="true" />Open Usage</button>
-                </div>
-              </div></div>
-            </section>
+            {/* How live quotas read sits first: it shapes the limit cards below. */}
             <UsageDisplaySettings value={local.usageDisplay} onChange={(usageDisplay) => setLocal({ ...local, usageDisplay })} />
+            {open && <ErrorBoundary label="usage">
+              <Suspense fallback={<div className="settings-usage-loading"><PixelWorkingMark /><span>Loading usage…</span></div>}>
+                <UsagePage limits={usageLimits} onRefreshLimits={onRefreshUsageLimits} onRetryOpenRouterCredits={onRetryOpenRouterCredits}
+                  onRefreshPricing={onRefreshUsagePricing} openRouterPricingError={openRouterPricingError} />
+              </Suspense>
+            </ErrorBoundary>}
           </>}
 
           {settingsSection === "pricing" && open && <FrontierPricingSettings onRefreshAvailableModels={onRefreshAvailableModels} />}

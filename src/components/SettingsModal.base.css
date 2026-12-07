@@ -15,6 +15,8 @@
 .app-shell[data-color-scheme="light"] .provider-logo.claude { color: var(--brand-on-claude); background: var(--brand-claude); }
 .app-shell[data-color-scheme="light"] .provider-logo.cursor { color: var(--brand-on-cursor); background: var(--brand-cursor); }
 .settings-modal { --settings-target-width: 1080px; position: relative; width: min(var(--settings-target-width), 100%); height: min(840px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; opacity: 0; transform: translateY(22px) scale(.965); transition: opacity 190ms ease, transform 300ms cubic-bezier(.2,.86,.24,1), filter 260ms ease, background 260ms ease; }
+/* Usage gets a wider, taller sheet for its charts and tables, still inside the window. */
+.settings-modal.settings-modal-wide { --settings-target-width: 1360px; height: min(960px, 100%); }
 .settings-modal[data-sheet-resizing] .settings-pane { position: relative; }
 .settings-modal[data-sheet-resizing] .settings-content { flex: none; height: var(--settings-content-hold); contain: strict; will-change: transform; }
 .settings-backdrop.open .settings-modal { opacity: 1; transform: translateY(0) scale(1); filter: saturate(1); animation: settings-modal-enter 300ms cubic-bezier(.2,.86,.24,1) backwards; }
@@ -53,6 +55,9 @@
 .settings-content { position: relative; min-width: 0; width: calc(min(var(--settings-target-width), var(--settings-available-width)) - var(--settings-frame-border, 2px) - var(--settings-nav-width)); flex: 1; overflow-y: auto; overflow-x: hidden; scroll-padding-top: var(--s-5); }
 .settings-content::after { content: ""; position: sticky; bottom: calc(-1 * var(--settings-content-end)); z-index: var(--z-raised); display: block; height: 30px; margin-top: -30px; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease; }
 .settings-content.has-more-below::after { opacity: 1; }
+/* Usage → Spending: the quota display choice, then the dashboard. */
+.settings-tabpanel > .set-group + :is(.usage-page, .settings-usage-loading, .view-error) { margin-top: var(--s-5); }
+.settings-usage-loading { min-height: 240px; display: flex; align-items: center; justify-content: center; gap: var(--s-2); color: var(--muted); font-size: var(--fs-meta); }
 .set-group { display: flex; flex-direction: column; gap: var(--s-2); }
 .set-group + .set-group { margin-top: var(--s-5); }
 .set-group > h4, .set-group-head > h4 { display: flex; align-items: baseline; gap: var(--s-2); margin: 0; padding: 0 2px; color: var(--muted-2); }
@@ -259,7 +264,7 @@
   .settings-nav-head { padding-top: var(--s-3); }
 }
 @media (max-width: 760px) {
-  .settings-modal { height: 100%; }
+  .settings-modal, .settings-modal.settings-modal-wide { height: 100%; }
   .settings-layout { --settings-nav-width: 0px; grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr); }
   /* The navigation becomes a horizontal scrolling strip above the pane. */
   .settings-nav { border-right: 0; border-bottom: 1px solid var(--line); }

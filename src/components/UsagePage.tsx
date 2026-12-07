@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, Clock3, RefreshCw, RotateCcw } from "lucide-react";
+import { ChevronRight, Clock3, RefreshCw, RotateCcw } from "lucide-react";
 import { getUsageRevision, OPENROUTER_ENDPOINT_RATE_NOTE, openRouterReportedCost, pricingRevision, subscribeUsage, type ModelPricing } from "../lib/usageLedger";
 import {
   backgroundUsageRevision, backgroundUsageRows, openRouterReceiptRows, openRouterReceiptsKeptFrom, openRouterReceiptsRevision, subscribeBackgroundUsageRows, subscribeOpenRouterReceipts,
@@ -542,10 +542,16 @@ const PRICING_EXPLANATION = <>
 // ---------------------------------------------------------------------------
 // Page
 
+/** The closest ancestor that scrolls vertically (the Settings pane). */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) return parent;
+  }
+  return null;
+}
+
+/** Settings → Usage → Spending: everything this device has used. */
 export interface UsagePageProps {
-  onClose: () => void;
-  /** Rendered before the title, e.g. the show-sidebar button. */
-  leading?: ReactNode;
   limits: UsagePageLimit[];
   onRefreshLimits?: () => void;
   /** Reads the OpenRouter balance again now, after a failed read. */
@@ -554,7 +560,7 @@ export interface UsagePageProps {
   openRouterPricingError?: string;
 }
 
-export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimits, onRetryOpenRouterCredits, onRefreshPricing, openRouterPricingError }: UsagePageProps) {
+export function UsagePage({ limits: liveLimits, onRefreshLimits, onRetryOpenRouterCredits, onRefreshPricing, openRouterPricingError }: UsagePageProps) {
   const [source] = useState<UsagePageSource>(() => (PREVIEW_ENABLED ? previewUsagePageSource() : LIVE_SOURCE));
   const preview = Boolean(source.preview);
   const now = useMinuteClock();
@@ -565,17 +571,13 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
   const [clientFilter, setClientFilter] = useState<string | null>(null);
   const [editingPrice, setEditingPrice] = useState<string | null>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const range = useMemo(() => rangeFor(preset, today, custom), [preset, today, custom]);
   // Read a little past the range so OpenRouter charges near its edges pair
   // with the same requests whatever the range; rows outside it are dropped.
   const { status, rows, error, queryFailed, rebuild, rescan, retry } = useUsageIndex(source,
     range.fromMs === null ? null : range.fromMs - CHARGE_PAIRING_MARGIN_MS, range.toMs === null ? null : range.toMs + CHARGE_PAIRING_MARGIN_MS);
 
-  // Escape is routed by the app's shortcut layer (useAppShortcuts), which
-  // gives this page priority once its own menus and fields have had the key.
-  useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, []);
-  // Read both subscriptions' limits on open; App keeps polling them while open.
+  // Read both subscriptions' limits on open; App keeps polling them while shown.
   useEffect(() => { onRefreshLimits?.(); }, [onRefreshLimits]);
 
   // Three independent revisions, so each kind of change redoes only its part:
@@ -662,163 +664,155 @@ export function UsagePage({ onClose, leading, limits: liveLimits, onRefreshLimit
 
   const editPrice = (key: string | null) => {
     setEditingPrice(key);
-    // Scroll only the page's own scroller; scrollIntoView would also move the
-    // app shell's clipped ancestors.
+    // Scroll only the pane's own scroller; scrollIntoView would also move the
+    // sheet's clipped ancestors.
     if (key) requestAnimationFrame(() => {
       const row = [...document.querySelectorAll<HTMLElement>(".usage-page-prices tr[data-price-key]")].find((item) => item.dataset.priceKey === key);
-      const scroller = row?.closest<HTMLElement>(".usage-page-scroll");
+      const scroller = row && scrollParent(row);
       if (!row || !scroller) return;
       const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
       scroller.scrollTo({ top: scroller.scrollTop + offset - scroller.clientHeight / 2, behavior: "smooth" });
     });
   };
 
-  return <div className="usage-page" role="region" aria-labelledby="usage-page-title">
-    <header className="usage-page-bar" data-tauri-drag-region>
-      {leading}
-      <button type="button" className="icon-button usage-page-back" onClick={onClose} aria-label="Close Usage" title="Close (Esc)"><ArrowLeft size={16} /></button>
-      <h1 id="usage-page-title" ref={headingRef} tabIndex={-1}>Usage</h1>
+  return <div className="usage-page">
+    <div className="usage-page-head">
+      <div className="usage-page-intro">
+        <p>Every Claude Code and Codex session on this device — Mythra, T3 Code, the terminal and other apps — plus Mythra’s background helpers, like thread titles, and Cursor usage recorded by Mythra. Costs are API-equivalent <strong>estimates</strong>, not your bill, except for the OpenRouter charges Mythra captured.</p>
+        {preview && <p className="usage-page-preview" role="note">Development preview — synthetic usage, not your data.</p>}
+      </div>
       <ScanStatus status={status} error={error} now={now} preview={preview}
         onRescan={() => void rescan()} onRebuild={() => void rebuild()} />
-    </header>
+    </div>
 
-    <div className="usage-page-scroll">
-      <div className="usage-page-body">
-        <div className="usage-page-intro">
-          <p>Every Claude Code and Codex session on this device — Mythra, T3 Code, the terminal and other apps — plus Mythra’s background helpers, like thread titles, and Cursor usage recorded by Mythra. Costs are API-equivalent <strong>estimates</strong>, not your bill, except for the OpenRouter charges Mythra captured.</p>
-          {preview && <p className="usage-page-preview" role="note">Development preview — synthetic usage, not your data.</p>}
-        </div>
+    <LimitsSection limits={limits} now={now} reported={reported} onRetryCredits={onRetryOpenRouterCredits} />
 
-        <LimitsSection limits={limits} now={now} reported={reported} onRetryCredits={onRetryOpenRouterCredits} />
-
-        <div className="usage-page-toolbar">
-          <Segmented label="Date range" options={PRESETS} value={preset} onChange={setPreset} />
-          {preset === "custom" && <div className="usage-page-custom">
-            <label>From<input type="date" value={custom.from} max={today} onChange={(event) => setCustom({ ...custom, from: event.target.value })} /></label>
-            <label>To<input type="date" value={custom.to} max={today} onChange={(event) => setCustom({ ...custom, to: event.target.value })} /></label>
-          </div>}
-          <div className="usage-page-filters">
-            <AppSelectMenu value={providerFilter ?? ""} options={providerOptions} ariaLabel="Provider" portal onChange={(value) => setProviderFilter(value || null)} />
-            <AppSelectMenu value={clientFilter ?? ""} options={clientOptions} ariaLabel="App" portal searchable={clientOptions.length > 8} onChange={(value) => setClientFilter(value || null)} />
-          </div>
-        </div>
-        <p className="usage-page-scope">{scopeLabel}{(providerFilter || clientFilter) && <> · <button type="button" className="usage-page-link" onClick={() => { setProviderFilter(null); setClientFilter(null); }}>Clear filters</button></>}</p>
-
-        {loading ? <div className="usage-page-empty"><PixelWorkingMark /><strong>Reading usage…</strong></div>
-          : queryFailed ? <div className="usage-page-empty" role="alert">
-            <strong>Couldn’t read usage for this range</strong>
-            <p>{error}</p>
-            <button type="button" className="secondary-button usage-page-small-button" onClick={retry}><RefreshCw size={13} aria-hidden="true" />Try again</button>
-          </div>
-          : empty ? <div className="usage-page-empty">
-            <strong>{status.state === "scanning" && !status.records ? "Reading transcripts for the first time" : "No usage in this range"}</strong>
-            <p>{status.state === "scanning" && !status.records ? "This can take a minute on a device with a long history. Totals fill in as files are read."
-              : !isTauri() && !preview ? "The usage index reads transcripts on disk, so it needs the desktop app." : "Try a wider range, All time, or clear the filters."}</p>
-          </div>
-          : <>
-            <div className="usage-page-stats" role="group" aria-label={`Summary · ${scopeLabel}`}>
-              <Stat label="API cost" badge="Estimate" value={usd(totals.cost)}
-                detail={<>{pricedShare >= 0.9995 || !totals.total ? "All usage priced" : `${share(totals.pricedTokens, totals.total)} of tokens priced`}
-                  {totals.billedRequests > 0 && ` · ${usd(totals.billedCost)} billed by OpenRouter`}</>} />
-              <Stat label="Tokens" value={compact(totals.total)} detail={`${compact(inputTokens(totals))} in · ${compact(totals.output)} out`} />
-              <Stat label="Requests" value={compact(totals.requests)} detail={totals.requests ? `${compact(totals.total / totals.requests)} tokens per request` : undefined} />
-              <Stat label="Cache hit rate" value={hitRate === null ? "—" : `${Math.round(hitRate * 100)}%`} detail={`${compact(totals.cacheRead)} tokens read from cache`} />
-              <Stat label="Cache savings" badge="Estimate" value={usd(totals.cacheSavings)} detail="vs. paying the input rate" />
-            </div>
-            {(report.unpriced.length > 0 || report.matchedTokens > 0) && <p className="usage-page-caption">
-              {report.unpriced.length > 0 && `${compact(totals.unpricedTokens)} tokens have no known price and aren’t in the cost. `}
-              {report.matchedTokens > 0 && `${compact(report.matchedTokens)} tokens are priced with a closely matching model’s rate, such as a vendor’s direct rate for a model used through OpenRouter. `}
-              Past usage uses today’s rates.
-            </p>}
-            {(totals.approximateCost > 0 || chargesNotKept > 0) && <p className="usage-page-caption">
-              {totals.approximateCost > 0 && `${usd(totals.approximateCost)} of the cost is approximate: OpenRouter charged only some of the requests Mythra sent in the same 15 minutes, and its charges can’t be matched to single requests, so they’re combined with the estimate for the rest. `}
-              {chargesNotKept > 0 && `${whole(chargesNotKept)} OpenRouter ${chargesNotKept === 1 ? "request" : "requests"} from before ${chargesKeptFrom} ${chargesNotKept === 1 ? "shows an estimate" : "show estimates"}: Mythra keeps OpenRouter’s charges from that date on.`}
-            </p>}
-
-            <div className="usage-page-grid two">
-              <Card title={`Cost by provider`} note={`Estimated · per ${grainName}`} className="usage-page-chart-card"
-                actions={<Segmented label="Group by" options={GRAINS} value={grain} onChange={setGrain} disabled={grainReason} />}>
-                {report.periods.length ? <UsageStackedChart label="Cost by provider" series={providerSeries} periods={chartPeriods.cost} format={usdShort} />
-                  : <p className="usage-page-none">Choose a coarser grouping to chart this range.</p>}
-                <TableToggle>
-                  <table className="usage-page-table">
-                    <caption className="sr-only">Estimated cost and tokens per {grainName}</caption>
-                    <thead><tr><th scope="col">{GRAINS.find((item) => item.id === grain)!.label}</th>{providerSeries.map((series) => <th key={series.id} scope="col">{series.label}</th>)}<th scope="col">Total</th></tr></thead>
-                    <tbody>{report.periods.filter((period) => period.amounts.total > 0 || period.amounts.requests > 0).reverse().map((period) => <tr key={period.start}>
-                      <th scope="row">{periodLabels(period.start, grain).long}</th>
-                      {providerSeries.map((series) => <td key={series.id}>{usd(period.byProvider.get(series.id)?.cost ?? 0)}</td>)}
-                      <td><strong>{usd(period.amounts.cost)}</strong><small>{compact(period.amounts.total)} tokens</small></td>
-                    </tr>)}</tbody>
-                  </table>
-                </TableToggle>
-              </Card>
-              <Card title="Processed tokens" note={`By provider · per ${grainName}`} className="usage-page-chart-card">
-                {report.periods.length ? <UsageStackedChart label="Processed tokens by provider" series={providerSeries} periods={chartPeriods.tokens} format={(value) => compact(value)} />
-                  : <p className="usage-page-none">Choose a coarser grouping to chart this range.</p>}
-                <TableToggle>
-                  <table className="usage-page-table">
-                    <caption className="sr-only">Processed tokens per {grainName}</caption>
-                    <thead><tr><th scope="col">{GRAINS.find((item) => item.id === grain)!.label}</th>{providerSeries.map((series) => <th key={series.id} scope="col">{series.label}</th>)}<th scope="col">Total</th></tr></thead>
-                    <tbody>{report.periods.filter((period) => period.amounts.total > 0).reverse().map((period) => <tr key={period.start}>
-                      <th scope="row">{periodLabels(period.start, grain).long}</th>
-                      {providerSeries.map((series) => <td key={series.id}>{compact(period.byProvider.get(series.id)?.total ?? 0)}</td>)}
-                      <td><strong>{compact(period.amounts.total)}</strong><small>{compact(period.amounts.requests)} requests</small></td>
-                    </tr>)}</tbody>
-                  </table>
-                </TableToggle>
-              </Card>
-            </div>
-
-            <div className="usage-page-grid three">
-              <Card title="Tokens by type">
-                <ShareList caption="Tokens by type" total={totals.total} format={compact}
-                  rows={TOKEN_PARTS.map((part) => ({ id: part.id, label: part.label, value: totals[part.id], slot: part.slot,
-                    detail: part.id === "cacheWrite" && totals.cacheWrite1h ? `${compact(totals.cacheWrite1h)} to the 1-hour cache`
-                      : part.id === "output" && totals.reasoningOutput ? `${compact(totals.reasoningOutput)} reasoning` : undefined }))} />
-              </Card>
-              <Card title="Cost by type" note={totals.billedCost > 0 ? "Estimate, plus OpenRouter’s charges, which aren’t split by type" : "Estimate"}>
-                <ShareList caption="Cost by type" total={totals.cost} format={usd}
-                  rows={[...TOKEN_PARTS.map((part) => ({ id: part.id, label: part.label, value: totals[part.cost], slot: part.slot })),
-                    ...(totals.billedCost > 0 ? [{ id: "billed", label: "Billed by OpenRouter", value: totals.billedCost, slot: 5 }] : [])]} />
-              </Card>
-              <Card title="Cost by speed" note="Service tier the provider reported">
-                <ShareList caption="Cost by speed" total={totals.cost} format={usd}
-                  rows={report.tiers.map((tier) => ({ id: tier.id, label: tier.label, value: tier.amounts.cost, slot: TIER_SLOTS[tier.id] ?? 5,
-                    ...(!tier.amounts.pricedTokens && tier.amounts.total ? { display: "Unpriced" } : {}),
-                    detail: tier.amounts.unpricedTokens ? `${compact(tier.amounts.unpricedTokens)} tokens unpriced` : `${compact(tier.amounts.total)} tokens` }))} />
-              </Card>
-            </div>
-
-            <Card title="Models" note="Most expensive first · token counts are disjoint: input + cache read + cache write + output = total">
-              <ModelsTable models={report.models} totalCost={totals.cost} />
-            </Card>
-
-            <div className="usage-page-grid two">
-              <Card title="Apps" note="Which app ran each session">
-                <GroupTable groups={report.clients} total={totals} firstColumn="App" slotOf={clientSlot} />
-              </Card>
-              <Card title="Providers">
-                <GroupTable groups={report.providers} total={totals} firstColumn="Provider" slotOf={providerSlot} />
-              </Card>
-            </div>
-
-            {report.unpriced.length > 0 && <Card title="Unpriced usage" note={`${compact(totals.unpricedTokens)} tokens have no known price, so they aren’t in the cost.`} className="usage-page-unpriced">
-              <ul className="usage-page-unpriced-list">
-                {report.unpriced.map((entry) => <li key={entry.key}>
-                  <span><strong>{modelDisplayName(entry.model)}{entry.tier !== "standard" && ` · ${tierLabel(entry.tier)}`}</strong><small>{providerLabel(entry.provider)} · {entry.reason}</small></span>
-                  <span className="usage-page-unpriced-tokens">{compact(entry.tokens)} tokens<small>{whole(entry.requests)} requests</small></span>
-                  <button type="button" className="secondary-button usage-page-small-button" onClick={() => editPrice(entry.key)}>Set price</button>
-                </li>)}
-              </ul>
-            </Card>}
-          </>}
-
-        <Card title="Model prices" note="USD per 1M tokens. Automatic prices use each model’s latest known rate, so past usage is an estimate. A custom price applies to every date."
-          className="usage-page-prices-card" actions={<PricingStatus onRefreshPricing={onRefreshPricing} openRouterPricingError={openRouterPricingError} explanation={PRICING_EXPLANATION} />}>
-          <PricesEditor models={report.models} editing={editingPrice} onEdit={editPrice} />
-        </Card>
+    <div className="usage-page-toolbar">
+      <Segmented label="Date range" options={PRESETS} value={preset} onChange={setPreset} />
+      {preset === "custom" && <div className="usage-page-custom">
+        <label>From<input type="date" value={custom.from} max={today} onChange={(event) => setCustom({ ...custom, from: event.target.value })} /></label>
+        <label>To<input type="date" value={custom.to} max={today} onChange={(event) => setCustom({ ...custom, to: event.target.value })} /></label>
+      </div>}
+      <div className="usage-page-filters">
+        <AppSelectMenu value={providerFilter ?? ""} options={providerOptions} ariaLabel="Provider" portal onChange={(value) => setProviderFilter(value || null)} />
+        <AppSelectMenu value={clientFilter ?? ""} options={clientOptions} ariaLabel="App" portal searchable={clientOptions.length > 8} onChange={(value) => setClientFilter(value || null)} />
       </div>
     </div>
+    <p className="usage-page-scope">{scopeLabel}{(providerFilter || clientFilter) && <> · <button type="button" className="usage-page-link" onClick={() => { setProviderFilter(null); setClientFilter(null); }}>Clear filters</button></>}</p>
+
+    {loading ? <div className="usage-page-empty"><PixelWorkingMark /><strong>Reading usage…</strong></div>
+      : queryFailed ? <div className="usage-page-empty" role="alert">
+        <strong>Couldn’t read usage for this range</strong>
+        <p>{error}</p>
+        <button type="button" className="secondary-button usage-page-small-button" onClick={retry}><RefreshCw size={13} aria-hidden="true" />Try again</button>
+      </div>
+      : empty ? <div className="usage-page-empty">
+        <strong>{status.state === "scanning" && !status.records ? "Reading transcripts for the first time" : "No usage in this range"}</strong>
+        <p>{status.state === "scanning" && !status.records ? "This can take a minute on a device with a long history. Totals fill in as files are read."
+          : !isTauri() && !preview ? "The usage index reads transcripts on disk, so it needs the desktop app." : "Try a wider range, All time, or clear the filters."}</p>
+      </div>
+      : <>
+        <div className="usage-page-stats" role="group" aria-label={`Summary · ${scopeLabel}`}>
+          <Stat label="API cost" badge="Estimate" value={usd(totals.cost)}
+            detail={<>{pricedShare >= 0.9995 || !totals.total ? "All usage priced" : `${share(totals.pricedTokens, totals.total)} of tokens priced`}
+              {totals.billedRequests > 0 && ` · ${usd(totals.billedCost)} billed by OpenRouter`}</>} />
+          <Stat label="Tokens" value={compact(totals.total)} detail={`${compact(inputTokens(totals))} in · ${compact(totals.output)} out`} />
+          <Stat label="Requests" value={compact(totals.requests)} detail={totals.requests ? `${compact(totals.total / totals.requests)} tokens per request` : undefined} />
+          <Stat label="Cache hit rate" value={hitRate === null ? "—" : `${Math.round(hitRate * 100)}%`} detail={`${compact(totals.cacheRead)} tokens read from cache`} />
+          <Stat label="Cache savings" badge="Estimate" value={usd(totals.cacheSavings)} detail="vs. paying the input rate" />
+        </div>
+        {(report.unpriced.length > 0 || report.matchedTokens > 0) && <p className="usage-page-caption">
+          {report.unpriced.length > 0 && `${compact(totals.unpricedTokens)} tokens have no known price and aren’t in the cost. `}
+          {report.matchedTokens > 0 && `${compact(report.matchedTokens)} tokens are priced with a closely matching model’s rate, such as a vendor’s direct rate for a model used through OpenRouter. `}
+          Past usage uses today’s rates.
+        </p>}
+        {(totals.approximateCost > 0 || chargesNotKept > 0) && <p className="usage-page-caption">
+          {totals.approximateCost > 0 && `${usd(totals.approximateCost)} of the cost is approximate: OpenRouter charged only some of the requests Mythra sent in the same 15 minutes, and its charges can’t be matched to single requests, so they’re combined with the estimate for the rest. `}
+          {chargesNotKept > 0 && `${whole(chargesNotKept)} OpenRouter ${chargesNotKept === 1 ? "request" : "requests"} from before ${chargesKeptFrom} ${chargesNotKept === 1 ? "shows an estimate" : "show estimates"}: Mythra keeps OpenRouter’s charges from that date on.`}
+        </p>}
+
+        <div className="usage-page-grid two">
+          <Card title={`Cost by provider`} note={`Estimated · per ${grainName}`} className="usage-page-chart-card"
+            actions={<Segmented label="Group by" options={GRAINS} value={grain} onChange={setGrain} disabled={grainReason} />}>
+            {report.periods.length ? <UsageStackedChart label="Cost by provider" series={providerSeries} periods={chartPeriods.cost} format={usdShort} />
+              : <p className="usage-page-none">Choose a coarser grouping to chart this range.</p>}
+            <TableToggle>
+              <table className="usage-page-table">
+                <caption className="sr-only">Estimated cost and tokens per {grainName}</caption>
+                <thead><tr><th scope="col">{GRAINS.find((item) => item.id === grain)!.label}</th>{providerSeries.map((series) => <th key={series.id} scope="col">{series.label}</th>)}<th scope="col">Total</th></tr></thead>
+                <tbody>{report.periods.filter((period) => period.amounts.total > 0 || period.amounts.requests > 0).reverse().map((period) => <tr key={period.start}>
+                  <th scope="row">{periodLabels(period.start, grain).long}</th>
+                  {providerSeries.map((series) => <td key={series.id}>{usd(period.byProvider.get(series.id)?.cost ?? 0)}</td>)}
+                  <td><strong>{usd(period.amounts.cost)}</strong><small>{compact(period.amounts.total)} tokens</small></td>
+                </tr>)}</tbody>
+              </table>
+            </TableToggle>
+          </Card>
+          <Card title="Processed tokens" note={`By provider · per ${grainName}`} className="usage-page-chart-card">
+            {report.periods.length ? <UsageStackedChart label="Processed tokens by provider" series={providerSeries} periods={chartPeriods.tokens} format={(value) => compact(value)} />
+              : <p className="usage-page-none">Choose a coarser grouping to chart this range.</p>}
+            <TableToggle>
+              <table className="usage-page-table">
+                <caption className="sr-only">Processed tokens per {grainName}</caption>
+                <thead><tr><th scope="col">{GRAINS.find((item) => item.id === grain)!.label}</th>{providerSeries.map((series) => <th key={series.id} scope="col">{series.label}</th>)}<th scope="col">Total</th></tr></thead>
+                <tbody>{report.periods.filter((period) => period.amounts.total > 0).reverse().map((period) => <tr key={period.start}>
+                  <th scope="row">{periodLabels(period.start, grain).long}</th>
+                  {providerSeries.map((series) => <td key={series.id}>{compact(period.byProvider.get(series.id)?.total ?? 0)}</td>)}
+                  <td><strong>{compact(period.amounts.total)}</strong><small>{compact(period.amounts.requests)} requests</small></td>
+                </tr>)}</tbody>
+              </table>
+            </TableToggle>
+          </Card>
+        </div>
+
+        <div className="usage-page-grid three">
+          <Card title="Tokens by type">
+            <ShareList caption="Tokens by type" total={totals.total} format={compact}
+              rows={TOKEN_PARTS.map((part) => ({ id: part.id, label: part.label, value: totals[part.id], slot: part.slot,
+                detail: part.id === "cacheWrite" && totals.cacheWrite1h ? `${compact(totals.cacheWrite1h)} to the 1-hour cache`
+                  : part.id === "output" && totals.reasoningOutput ? `${compact(totals.reasoningOutput)} reasoning` : undefined }))} />
+          </Card>
+          <Card title="Cost by type" note={totals.billedCost > 0 ? "Estimate, plus OpenRouter’s charges, which aren’t split by type" : "Estimate"}>
+            <ShareList caption="Cost by type" total={totals.cost} format={usd}
+              rows={[...TOKEN_PARTS.map((part) => ({ id: part.id, label: part.label, value: totals[part.cost], slot: part.slot })),
+                ...(totals.billedCost > 0 ? [{ id: "billed", label: "Billed by OpenRouter", value: totals.billedCost, slot: 5 }] : [])]} />
+          </Card>
+          <Card title="Cost by speed" note="Service tier the provider reported">
+            <ShareList caption="Cost by speed" total={totals.cost} format={usd}
+              rows={report.tiers.map((tier) => ({ id: tier.id, label: tier.label, value: tier.amounts.cost, slot: TIER_SLOTS[tier.id] ?? 5,
+                ...(!tier.amounts.pricedTokens && tier.amounts.total ? { display: "Unpriced" } : {}),
+                detail: tier.amounts.unpricedTokens ? `${compact(tier.amounts.unpricedTokens)} tokens unpriced` : `${compact(tier.amounts.total)} tokens` }))} />
+          </Card>
+        </div>
+
+        <Card title="Models" note="Most expensive first · token counts are disjoint: input + cache read + cache write + output = total">
+          <ModelsTable models={report.models} totalCost={totals.cost} />
+        </Card>
+
+        <div className="usage-page-grid two">
+          <Card title="Apps" note="Which app ran each session">
+            <GroupTable groups={report.clients} total={totals} firstColumn="App" slotOf={clientSlot} />
+          </Card>
+          <Card title="Providers">
+            <GroupTable groups={report.providers} total={totals} firstColumn="Provider" slotOf={providerSlot} />
+          </Card>
+        </div>
+
+        {report.unpriced.length > 0 && <Card title="Unpriced usage" note={`${compact(totals.unpricedTokens)} tokens have no known price, so they aren’t in the cost.`} className="usage-page-unpriced">
+          <ul className="usage-page-unpriced-list">
+            {report.unpriced.map((entry) => <li key={entry.key}>
+              <span><strong>{modelDisplayName(entry.model)}{entry.tier !== "standard" && ` · ${tierLabel(entry.tier)}`}</strong><small>{providerLabel(entry.provider)} · {entry.reason}</small></span>
+              <span className="usage-page-unpriced-tokens">{compact(entry.tokens)} tokens<small>{whole(entry.requests)} requests</small></span>
+              <button type="button" className="secondary-button usage-page-small-button" onClick={() => editPrice(entry.key)}>Set price</button>
+            </li>)}
+          </ul>
+        </Card>}
+      </>}
+
+    <Card title="Model prices" note="USD per 1M tokens. Automatic prices use each model’s latest known rate, so past usage is an estimate. A custom price applies to every date."
+      className="usage-page-prices-card" actions={<PricingStatus onRefreshPricing={onRefreshPricing} openRouterPricingError={openRouterPricingError} explanation={PRICING_EXPLANATION} />}>
+      <PricesEditor models={report.models} editing={editingPrice} onEdit={editPrice} />
+    </Card>
   </div>;
 }
 
