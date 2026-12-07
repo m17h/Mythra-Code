@@ -2590,6 +2590,19 @@ pub async fn cursor_permission_respond(
     turn.respond(request_id, result).await
 }
 
+/// The registered turns' process ids, without waiting for their lock (the
+/// app exit's fallback kill).
+pub(crate) fn registered_pids(app: &AppHandle) -> Vec<u32> {
+    let Some(state) = app.try_state::<CursorState>() else {
+        return Vec::new();
+    };
+    state
+        .turns
+        .try_lock()
+        .map(|turns| turns.values().filter_map(|turn| turn.pid).collect())
+        .unwrap_or_default()
+}
+
 pub fn shutdown_cursor_on_exit(app: &AppHandle) {
     let Some(state) = app.try_state::<CursorState>() else {
         return;
@@ -2601,6 +2614,8 @@ pub fn shutdown_cursor_on_exit(app: &AppHandle) {
         }
     });
     for turn in turns {
+        // The exit's fallback kills it if this stop never finishes.
+        super::app_exit::note(turn.pid);
         let stopped = tauri::async_runtime::block_on(async {
             matches!(timeout(Duration::from_secs(2), turn.shutdown()).await, Ok(Ok(())))
         });

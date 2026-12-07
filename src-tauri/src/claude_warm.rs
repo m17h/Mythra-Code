@@ -583,6 +583,12 @@ pub(crate) fn kill_all<T>(pool: &SharedPool<T>) -> Vec<watch::Receiver<()>> {
     readers
 }
 
+/// The process ids of every registered process (not yet confirmed reaped),
+/// for the app exit's fallback kill, which checks each is still our child.
+pub(crate) fn pids<T>(pool: &SharedPool<T>) -> Vec<u32> {
+    lock(pool).entries.values().filter_map(|entry| entry.pid).collect()
+}
+
 /// Waits (bounded) for the readers `kill_all` left to cut their processes off.
 pub(crate) async fn await_readers(readers: Vec<watch::Receiver<()>>, limit: Duration) {
     let _ = timeout(limit, async {

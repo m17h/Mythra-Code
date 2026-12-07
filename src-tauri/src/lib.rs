@@ -34,6 +34,7 @@ use tokio::{
 use unicode_segmentation::UnicodeSegmentation;
 
 mod agents;
+mod app_exit;
 mod close_guard;
 mod cursor;
 mod custom_fonts;
@@ -87,14 +88,14 @@ use agents::{
     child_agent_claim_spawn, child_agent_finished, child_agent_reactivate, child_agent_request_active,
     child_agent_respond, child_agent_retire_unclaimed_spawns, child_agent_revoke_root_registration,
     child_agent_session_end, child_agent_session_start,
-    purge_stale_agent_bridges, run_agent_bridge, shutdown_agent_bridges_on_exit, ChildAgentState,
+    purge_stale_agent_bridges, run_agent_bridge, ChildAgentState,
     AGENT_BRIDGE_ARG,
 };
 use close_guard::{close_guard_claim, close_guard_finish, CloseGuardState};
 use cursor::{
     cursor_login, cursor_models, cursor_permission_respond, cursor_runtime_status,
     cursor_turn_active, cursor_turn_interrupt, cursor_turn_kill, cursor_turn_settled, cursor_turn_start,
-    cursor_turn_steer, cursor_turn_state, shutdown_cursor_on_exit, CursorState,
+    cursor_turn_steer, cursor_turn_state, CursorState,
 };
 use git_inspection::{
     git_project_changes, git_project_diff, git_project_file_diff, git_project_history,
@@ -136,7 +137,7 @@ use project_git::{
     worktree_status,
 };
 use run_discovery::{
-    run_discovery_cancel, run_discovery_start, shutdown_run_discoveries_on_exit, RunDiscoveryState,
+    run_discovery_cancel, run_discovery_start, RunDiscoveryState,
 };
 use skills::{
     local_skills_analyze_prompts, local_skills_create, local_skills_delete, local_skills_import,
@@ -11816,7 +11817,9 @@ async fn restart_runtime_reserved(
 
 /// Synchronously shut down the managed Codex app-server before the process
 /// exits. `std::process::exit` skips drop glue, so `kill_on_drop` alone would
-/// orphan the child. Bounded by short timeouts so quitting can never hang.
+/// orphan the child. Bounded by short runtime timeouts. Runs on app_exit's
+/// stop thread, never on the main thread (a runtime worker may be waiting on
+/// it), and app_exit also bounds it by the wall clock.
 fn shutdown_runtime_on_exit(app: &AppHandle) {
     let Some(state) = app.try_state::<RuntimeState>() else {
         return;
@@ -11866,6 +11869,8 @@ fn shutdown_claude_on_exit(app: &AppHandle) {
         }
     });
     for turn in turns {
+        // The exit's fallback kills it if this stop never finishes.
+        app_exit::note(turn.pid);
         let stopped = tauri::async_runtime::block_on(async {
             matches!(timeout(Duration::from_secs(1), turn.shutdown()).await, Ok(Ok(())))
         });
@@ -12436,18 +12441,13 @@ pub fn run() {
         if matches!(event, tauri::RunEvent::Exit) {
             release_qa::record("exit", json!({}));
         }
-        if matches!(
-            event,
-            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-        ) {
-            shutdown_runtime_on_exit(app_handle);
-            shutdown_claude_on_exit(app_handle);
-            shutdown_cursor_on_exit(app_handle);
-            shutdown_agent_bridges_on_exit(app_handle);
-            // Per-turn MCP configs and system prompt files of this process.
-            shared_mcp::remove_own(app_handle);
-            shutdown_run_discoveries_on_exit(app_handle);
-            remote::shutdown_on_exit(app_handle);
+        // Stop provider processes and clean up. The main thread must not
+        // block on the async runtime here (see app_exit): the exit is held
+        // back while a helper thread does it, or waited for by wall clock.
+        match &event {
+            tauri::RunEvent::ExitRequested { code, api, .. } => app_exit::exit_requested(app_handle, *code, api),
+            tauri::RunEvent::Exit => app_exit::exiting(app_handle),
+            _ => {}
         }
     });
 }
