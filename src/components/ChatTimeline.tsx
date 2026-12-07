@@ -431,6 +431,7 @@ function presentTimeline(
 ): TimelineEntry[] {
   const output: TimelineEntry[] = [];
   let liveWork: WorkTimelineEntry | undefined;
+  let liveWorkIndex = -1;
   for (const entry of compactActivityPresentation(ordered, { running, activeTurnId })) {
     if (entry.kind !== "work") {
       output.push(entry);
@@ -444,8 +445,10 @@ function presentTimeline(
     const unconfirmed = !running && entry.state === "unknown" && Boolean(activeTurnId) && entry.turnId === activeTurnId;
     const work: WorkTimelineEntry = { kind: "work", value: entry.value, state: entry.state, runKey, turnId: entry.turnId, unconfirmed,
       ...(entry.completionUnconfirmed ? { completionUnconfirmed: true } : {}) };
-    if (entry.state === "running" && running) liveWork = work;
-    else output.push(work);
+    if (entry.state === "running" && running) {
+      liveWork = work;
+      liveWorkIndex = output.length;
+    } else output.push(work);
   }
   const run = liveWork?.runKey ? runs.byKey.get(liveWork.runKey) : liveRunFor(runs, activeTurnId);
   // Sealed output can arrive before the task's running flag settles. Its
@@ -453,7 +456,15 @@ function presentTimeline(
   if (running && (liveWork || !activeTurnId || !run || !hasTerminalTurnEvidence(run.entries, activeTurnId))) {
     const live: WorkTimelineEntry = liveWork ?? { kind: "work", value: [], state: "running", runKey: run?.key ?? LIVE_RUN_KEY, turnId: activeTurnId };
     live.live = describeLiveActivity(run?.entries ?? [], { awaiting, activeTurnId });
-    output.push(live);
+    // A reply streaming into chat keeps the live line where the run's
+    // settled history row will be (above it), so completion only settles
+    // that row in place. Without folded work yet, the line follows the reply.
+    const tail = output.at(-1);
+    const answering = Boolean(liveWork) && tail?.kind === "message" && tail.value.role === "assistant" && !tail.value.questions?.length
+      && Boolean(run?.entries.some((entry) => entry.kind === "message" && entry.value === tail.value))
+      && (!activeTurnId || tail.value.turnId === activeTurnId);
+    if (answering) output.splice(liveWorkIndex, 0, live);
+    else output.push(live);
   }
   // Final-only answers have no hidden work, but their skill-load evidence
   // still needs a route into details. Existing work rows already provide it;

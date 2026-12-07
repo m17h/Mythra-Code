@@ -248,9 +248,9 @@ export function noteAssistantText(threadId: string): void {
 /**
  * Called after assistant text is committed to the DOM. The first one for the
  * visible thread's waiting record is marked once the frame holding it has
- * been painted (the next task after its animation frame). While a run is
- * live, the streaming reply sits inside the collapsed activity line, so in
- * practice this is when the reply first becomes readable.
+ * been painted (the next task after its animation frame). The reply a live
+ * run is writing streams into chat, so this is when it first becomes
+ * readable.
  */
 export function noteAssistantTextRendered(element: HTMLElement | null): void {
   // Streaming re-renders call this on every update: only a waiting mark for
