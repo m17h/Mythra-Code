@@ -1065,16 +1065,23 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
     // and runs alongside the preparation that cannot touch project files.
     // It is always joined before the prompt is dispatched, so the snapshot
     // still precedes anything the model can do.
-    let runCheckpoint: { threadId: string; path: string; result: Promise<string | undefined> } | undefined;
+    type RunCheckpointAttempt = { threadId: string; path: string; result: Promise<string | undefined>; capturedAt?: number };
+    let runCheckpoint: RunCheckpointAttempt | undefined;
     const startRunCheckpoint = (threadId: string, path: string) => {
       if (runCheckpoint) return;
       timing.mark("checkpoint_started");
       const result = beginRunCheckpoint(threadId, path, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model);
-      const started = { threadId, path, result };
+      const started: RunCheckpointAttempt = { threadId, path, result };
       runCheckpoint = started;
-      // Only a snapshot this turn keeps counts as done: a folder without
-      // checkpoints, a failed snapshot or a discarded stale one records none.
-      result.then((id) => { if (id && runCheckpoint === started) timing.mark("checkpoint_done"); }, () => undefined);
+      // The capture time is kept here and becomes `checkpoint_done` only once
+      // the provider accepts the prompt (see publishRetainedCheckpoint).
+      result.then((id) => { if (id) started.capturedAt = Date.now(); }, () => undefined);
+    };
+    // Only a snapshot this turn keeps counts as done: a folder without
+    // checkpoints, a failed snapshot, a stale folder's snapshot, or one a
+    // cancelled or refused start discards records none.
+    const publishRetainedCheckpoint = () => {
+      if (ownedCheckpointId && runCheckpoint?.capturedAt !== undefined) timing.mark("checkpoint_done", runCheckpoint.capturedAt);
     };
     const joinRunCheckpoint = async (threadId: string, path: string) => {
       if (runCheckpoint && (runCheckpoint.threadId !== threadId || normalizedProjectPath(runCheckpoint.path) !== normalizedProjectPath(path))) {
@@ -1351,6 +1358,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       }
       if (localStartRequestsRef.current.get(thread.id) === nativeStart) nativeStart.turnId = result.turnId;
       providerAccepted = true;
+      publishRetainedCheckpoint();
       if (ctx.remoteDelivery) {
         await ctx.remoteDelivery.accepted({ threadId: thread.id, turnId: result.turnId, messageId: sentMessageId });
         await remotePreparation?.bind(thread.id);
@@ -1881,6 +1889,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The runtime accepted the start without returning its turn identifier.");
       }
       providerAccepted = true;
+      publishRetainedCheckpoint();
       if (ctx.remoteDelivery) {
         await ctx.remoteDelivery.accepted({ threadId, turnId: result.turn.id, messageId: sentMessageId });
       }
