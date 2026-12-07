@@ -824,8 +824,10 @@ const UserMessageMarkdown = memo(function UserMessageMarkdown({ text, references
  * this component first mounts with a freshly completed answer.
  * `revealImmediate` shows a running reveal in full at once (search, copy).
  */
-export function AssistantMessageMarkdown({ text, streaming, presentation, revealOnMount = false, revealImmediate = false }: {
+export function AssistantMessageMarkdown({ text, streaming, presentation, revealOnMount = false, revealImmediate = false, timingRowId }: {
   text: string; streaming: boolean; presentation?: StreamingPresentation; revealOnMount?: boolean; revealImmediate?: boolean;
+  /** The chat row's message id, for first-token diagnostics only. */
+  timingRowId?: string;
 }) {
   const workHistory = useContext(WorkHistoryStreaming);
   const mode = presentation ?? workHistory?.presentation ?? "smooth";
@@ -918,8 +920,8 @@ export function AssistantMessageMarkdown({ text, streaming, presentation, reveal
   }, [shownText, presenting, immediate, mode]);
   // First-token diagnostics: the first assistant text committed to the DOM.
   useLayoutEffect(() => {
-    if (shownText) noteAssistantTextRendered(rootRef.current);
-  }, [shownText]);
+    if (shownText) noteAssistantTextRendered(rootRef.current, timingRowId);
+  }, [shownText, timingRowId]);
   const flushForCopy = useCallback(() => {
     flushSync(() => {
       pacerRef.current?.flush();
@@ -1122,7 +1124,7 @@ const MessageRowContent = memo(function MessageRowContent({ message, provider, o
           // One stable wrapper keeps the Markdown DOM (and its completion tail)
           // intact when a finished reply becomes a feedback source.
           ? <div className="message-feedback-source" data-feedback-message={openFeedback ? message.id : undefined}>
-            <AssistantMessageMarkdown text={message.text} streaming={Boolean(message.streaming)} revealOnMount={revealOnMount} revealImmediate={searching || copiedOnce} />
+            <AssistantMessageMarkdown text={message.text} streaming={Boolean(message.streaming)} revealOnMount={revealOnMount} revealImmediate={searching || copiedOnce} timingRowId={message.id} />
           </div>
           : <UserMessageMarkdown text={message.text} references={message.skillReferences} />}
         {message.role === "assistant" && message.questions?.length ? <AsyncAgentQuestions message={message} /> : null}
