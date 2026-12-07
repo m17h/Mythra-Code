@@ -7830,11 +7830,16 @@ async fn claude_turn_start(
     // Language plugins are explicitly supplied because Claude's user/project
     // settings are intentionally isolated. Optional setup must never prevent
     // a normal turn from starting when a dependency is unavailable.
+    // A previously validated plugin is reused at once and refreshed in the
+    // background, so health probes never sit between Send and the prompt.
     ttft_attempt.mark("language_tools_started");
-    if let Ok(Some(plugin_path)) =
-        language_tools::prepare_project(&app, &options.cwd, false, &options.permission).await
+    if let Ok((plugin, cached)) =
+        language_tools::prepare_project(&app, &options.cwd, &options.permission).await
     {
-        command.arg("--plugin-dir").arg(plugin_path);
+        ttft_attempt.detail("languageToolsCached", json!(cached));
+        if let Some(plugin_path) = plugin {
+            command.arg("--plugin-dir").arg(plugin_path);
+        }
     }
     ttft_attempt.mark("language_tools_done");
     if let Some(plugin_path) = options

@@ -2591,13 +2591,106 @@ pub(super) async fn query_launch(
     Err("No supported language tool matches this file. Check language_tools_status for supported languages.".into())
 }
 
+/// How long a launch plugin may be reused before a background refresh is
+/// started. The refresh re-runs the full detection and verification (which
+/// probes a server only when its health proof has expired); the turn that
+/// started it is never made to wait for it.
+const LAUNCH_PLUGIN_REFRESH_AFTER: Duration = Duration::from_secs(60);
+const LAUNCH_PLUGIN_CACHE_LIMIT: usize = 64;
+
+/// The last plugin `prepare_project_inner` validated for one project and
+/// permission, with the settings that selected it. A Claude launch reuses it
+/// as is: every server in it passed the content, project-scope and protocol
+/// health checks when it was written, so at worst a server that has since
+/// become unhealthy stays registered for the turns before the background
+/// refresh replaces it. Any change to enabled tools or installations is a
+/// miss, so a disabled tool is never registered from the cache.
+struct LaunchPlugin {
+    plugin: Option<PathBuf>,
+    enabled: BTreeMap<String, bool>,
+    installations: BTreeMap<String, String>,
+    refreshed: Instant,
+}
+
+type LaunchPluginKey = (String, String);
+
+fn launch_plugins() -> &'static StdMutex<HashMap<LaunchPluginKey, LaunchPlugin>> {
+    static CACHE: OnceLock<StdMutex<HashMap<LaunchPluginKey, LaunchPlugin>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// One preparation per project and permission at a time: a background refresh
+/// and a cold launch for the same key share the work instead of racing it.
+fn launch_plugin_gate(key: &LaunchPluginKey) -> Arc<Mutex<()>> {
+    static GATES: OnceLock<StdMutex<HashMap<LaunchPluginKey, Arc<Mutex<()>>>>> = OnceLock::new();
+    let mut gates = GATES.get_or_init(Default::default).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if gates.len() >= LAUNCH_PLUGIN_CACHE_LIMIT && !gates.contains_key(key) {
+        gates.retain(|_, gate| Arc::strong_count(gate) > 1);
+    }
+    gates.entry(key.clone()).or_default().clone()
+}
+
+/// The Claude launch's language plugin. A previously validated plugin for the
+/// same project, permission and language-tool settings is returned at once;
+/// only the first launch for a key (or one after a settings change) waits
+/// for detection and server health probes. Returns whether the plugin came
+/// from the cache.
 pub(super) async fn prepare_project(
     app: &AppHandle,
     cwd: &str,
-    allow_install: bool,
     permission: &str,
-) -> Result<Option<PathBuf>, String> {
-    prepare_project_inner(app, cwd, allow_install, permission, true).await
+) -> Result<(Option<PathBuf>, bool), String> {
+    let key: LaunchPluginKey = (cwd.to_string(), permission.to_string());
+    let root = root(app)?;
+    let runtime = runtime(&root)?;
+    let (enabled, installations) = {
+        let settings = runtime.settings.lock().await;
+        (settings.enabled.clone(), settings.installations.clone())
+    };
+    let cached = {
+        let cache = launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache.get(&key).filter(|entry| {
+            entry.enabled == enabled
+                && entry.installations == installations
+                // A removed plugin folder cannot be launched; prepare again.
+                && entry.plugin.as_ref().is_none_or(|plugin| plugin.join(".lsp.json").is_file())
+        }).map(|entry| (entry.plugin.clone(), entry.refreshed.elapsed() >= LAUNCH_PLUGIN_REFRESH_AFTER))
+    };
+    if let Some((plugin, stale)) = cached {
+        if stale {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let gate = launch_plugin_gate(&key);
+                // A refresh already running for this key covers this one.
+                let Ok(_gate) = gate.try_lock() else { return; };
+                let _ = refresh_launch_plugin(&app, &key).await;
+            });
+        }
+        return Ok((plugin, true));
+    }
+    let gate = launch_plugin_gate(&key);
+    let _gate = gate.lock().await;
+    refresh_launch_plugin(app, &key).await.map(|plugin| (plugin, false))
+}
+
+async fn refresh_launch_plugin(app: &AppHandle, key: &LaunchPluginKey) -> Result<Option<PathBuf>, String> {
+    let root = root(app)?;
+    let runtime = runtime(&root)?;
+    // The settings read before preparing are the ones recorded. A change made
+    // meanwhile leaves the entry mismatched, so the next launch prepares again.
+    let (enabled, installations) = {
+        let settings = runtime.settings.lock().await;
+        (settings.enabled.clone(), settings.installations.clone())
+    };
+    let plugin = prepare_project_inner(app, &key.0, false, &key.1, true).await?;
+    let mut cache = launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cache.len() >= LAUNCH_PLUGIN_CACHE_LIMIT && !cache.contains_key(key) {
+        if let Some(oldest) = cache.iter().min_by_key(|(_, entry)| entry.refreshed).map(|(key, _)| key.clone()) {
+            cache.remove(&oldest);
+        }
+    }
+    cache.insert(key.clone(), LaunchPlugin { plugin: plugin.clone(), enabled, installations, refreshed: Instant::now() });
+    Ok(plugin)
 }
 fn project_provisioning_allowed(allow_install: bool, permission: &str) -> bool {
     allow_install && permission == "full"
