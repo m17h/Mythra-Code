@@ -2670,13 +2670,18 @@ fn cached_plugin_unchanged(plugin: Option<&Path>, verified: &VerifiedPlugin) -> 
 /// same project, permission and language-tool settings is returned at once
 /// while its servers are unchanged; the first launch for a key, or one after
 /// a settings or server change, waits for detection and server verification.
+/// Plugins are kept by the project's canonical folder, resolved on every
+/// launch, so a retargeted symlink never reuses another folder's plugin.
 /// Returns whether the plugin came from the cache.
 pub(super) async fn prepare_project(
     app: &AppHandle,
     cwd: &str,
     permission: &str,
 ) -> Result<(Option<PathBuf>, bool), String> {
-    let key: LaunchPluginKey = (cwd.to_string(), permission.to_string());
+    let canonical = tokio::fs::canonicalize(cwd)
+        .await
+        .map_err(|_| "Could not resolve the project folder.".to_string())?;
+    let key: LaunchPluginKey = (canonical.to_string_lossy().into_owned(), permission.to_string());
     let root = root(app)?;
     let runtime = runtime(&root)?;
     let (enabled, installations) = {
@@ -2686,7 +2691,9 @@ pub(super) async fn prepare_project(
     let cached = {
         let cache = launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         cache.get(&key).filter(|entry| {
-            entry.enabled == enabled && entry.installations == installations
+            entry.enabled == enabled
+                && entry.installations == installations
+                && entry.verified.project.as_deref().is_none_or(|project| project == canonical)
         }).map(|entry| (entry.plugin.clone(), entry.verified.clone(), entry.refreshed.elapsed() >= LAUNCH_PLUGIN_REFRESH_AFTER))
     };
     if let Some((plugin, verified, stale)) = cached {
@@ -2721,34 +2728,44 @@ async fn refresh_launch_plugin(app: &AppHandle, key: &LaunchPluginKey) -> Result
         let settings = runtime.settings.lock().await;
         (settings.enabled.clone(), settings.installations.clone())
     };
-    let prepared = prepare_project_inner(app, &key.0, false, &key.1, true).await?;
-    let plugin = prepared.plugin.clone();
-    // Cache only identities a successful health proof covers. A server that
-    // changed after its verification leaves nothing cached, so the next launch
-    // verifies again instead of trusting it.
-    let verified = tokio::task::spawn_blocking(move || {
-        let mut servers = Vec::new();
-        for (id, launches) in prepared.servers {
-            let identities = tool_identities(&id, &launches)?;
-            if !proof_matches(&(root.clone(), id.clone()), &identities, None) {
-                return None;
+    // Register only identities a successful health proof covers. A server
+    // replaced between its verification and this proof check is verified
+    // once more; if it still does not match, the launch gets no language
+    // plugin (and nothing is cached) rather than an unproven server.
+    let mut attempts = 0;
+    let (plugin, verified) = loop {
+        attempts += 1;
+        let prepared = prepare_project_inner(app, &key.0, false, &key.1, true).await?;
+        let plugin = prepared.plugin.clone();
+        let root = root.clone();
+        let verified = tokio::task::spawn_blocking(move || {
+            let mut servers = Vec::new();
+            for (id, launches) in prepared.servers {
+                let identities = tool_identities(&id, &launches)?;
+                if !proof_matches(&(root.clone(), id.clone()), &identities, None) {
+                    return None;
+                }
+                servers.push((id, launches, identities));
             }
-            servers.push((id, launches, identities));
+            let lsp_digest = match prepared.plugin.as_deref() {
+                Some(plugin) => Some(file_digest(&plugin.join(".lsp.json"))?),
+                None => None,
+            };
+            Some(VerifiedPlugin { project: prepared.project, servers, lsp_digest })
+        })
+        .await
+        .ok()
+        .flatten();
+        match verified {
+            Some(verified) => break (plugin, verified),
+            None if attempts < 2 => continue,
+            None => {
+                launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(key);
+                return Ok(None);
+            }
         }
-        let lsp_digest = match prepared.plugin.as_deref() {
-            Some(plugin) => Some(file_digest(&plugin.join(".lsp.json"))?),
-            None => None,
-        };
-        Some(VerifiedPlugin { project: prepared.project, servers, lsp_digest })
-    })
-    .await
-    .ok()
-    .flatten();
-    let mut cache = launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(verified) = verified else {
-        cache.remove(key);
-        return Ok(plugin);
     };
+    let mut cache = launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if cache.len() >= LAUNCH_PLUGIN_CACHE_LIMIT && !cache.contains_key(key) {
         if let Some(oldest) = cache.iter().min_by_key(|(_, entry)| entry.refreshed).map(|(key, _)| key.clone()) {
             cache.remove(&oldest);

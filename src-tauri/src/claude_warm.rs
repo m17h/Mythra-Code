@@ -30,21 +30,29 @@
 //! lifecycle, names each result's prompt and states each result's own usage
 //! is kept warm at all.
 //!
+//! A handed-over prompt is written only after the starter's admission is
+//! checked again by the reader, under the lock account publication holds, so
+//! an account published after the starter's own check still stops the write.
 //! A credential change made outside the app while a turn or an idle process
 //! runs is detected only when Models & accounts checks the account again;
 //! until then the app still shows the account that process verified.
 //!
 //! Idle processes are bounded in time (`IDLE`) and number (`LIMIT`), and are
-//! retired when their conversation is deleted and killed at app exit. An
-//! idle process that starts work on its own (for example a background task
-//! notification) is killed: nothing may be billed without a turn.
+//! retired when their conversation is deleted and killed at app exit (the
+//! exit also cuts short any reader's reap grace, and waits, bounded, for
+//! those readers to confirm their cutoff). An idle process that starts work
+//! on its own (for example a background task notification) is killed:
+//! nothing may be billed without a turn.
 
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex as StdMutex, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex as StdMutex, OnceLock, PoisonError,
+    },
     time::Duration,
 };
 use tokio::{
@@ -166,11 +174,17 @@ impl LaunchKey {
     }
 }
 
+/// The starter's admission (its start is current, its authorization and the
+/// process's account still hold), checked again by the reader right before
+/// it writes the prompt.
+pub(crate) type Admit = Box<dyn FnOnce() -> Result<(), String> + Send + Sync>;
+
 /// A turn handing its prompt to an idle process's reader.
 pub(crate) struct Claim<T> {
     pub(crate) turn: Arc<T>,
     pub(crate) prompt: Value,
     pub(crate) prompt_id: String,
+    pub(crate) admit: Admit,
     pub(crate) reply: oneshot::Sender<Result<(), Handoff>>,
 }
 
@@ -180,6 +194,10 @@ pub(crate) enum Handoff {
     /// The process did work while idle; nothing was written. It is being
     /// stopped, and the turn should start a fresh process.
     Refused,
+    /// The admission no longer held when the prompt was about to be written
+    /// (for example, another account was published); nothing was written and
+    /// the process is being stopped. The turn fails with this message.
+    Revoked(String),
     /// Writing the prompt failed or timed out; the process was cut off, with
     /// `cutoff` reporting whether that was confirmed.
     Failed { error: String, cutoff: Result<(), String> },
@@ -213,8 +231,23 @@ struct Entry<T> {
     child: Arc<Mutex<Child>>,
     /// Changes (closes) when the reader has finished, after reaping.
     exited: watch::Receiver<()>,
-    native_background_enabled: bool,
+    process: Process,
     state: State<T>,
+}
+
+/// What a running process has shown about itself, carried to every turn it
+/// serves.
+#[derive(Clone, Debug)]
+pub(crate) struct Process {
+    pub(crate) native_background_enabled: bool,
+    /// The process's own `system/init` allowed context summary reads.
+    pub(crate) context_summary_supported: bool,
+    /// The process's own `system/init` reported Deliver Now support.
+    pub(crate) send_now_supported: bool,
+    /// Set once a tree cutoff of this process succeeded. Kept with the
+    /// process, so a later reap or Force Stop can still rely on it (Windows
+    /// cannot inspect a reaped tree).
+    pub(crate) tree_cutoff_confirmed: Arc<AtomicBool>,
 }
 
 pub(crate) struct Pool<T> {
@@ -239,7 +272,7 @@ pub(crate) struct Offer {
     pub(crate) launch: LaunchIdentity,
     pub(crate) child: Arc<Mutex<Child>>,
     pub(crate) pid: Option<u32>,
-    pub(crate) native_background_enabled: bool,
+    pub(crate) process: Process,
     pub(crate) exited: watch::Receiver<()>,
 }
 
@@ -284,7 +317,7 @@ pub(crate) fn park<T>(
             pid: offer.pid,
             child: offer.child,
             exited: offer.exited,
-            native_background_enabled: offer.native_background_enabled,
+            process: offer.process,
             state: State::Parked { launch: offer.launch, handoff, parked_at: Instant::now() },
         });
         (serial, claims)
@@ -320,7 +353,7 @@ pub(crate) struct Reuse<T> {
     pub(crate) handoff: oneshot::Sender<Claim<T>>,
     pub(crate) child: Arc<Mutex<Child>>,
     pub(crate) pid: Option<u32>,
-    pub(crate) native_background_enabled: bool,
+    pub(crate) process: Process,
     pub(crate) account: Account,
 }
 
@@ -366,7 +399,7 @@ pub(crate) fn take<T>(pool: &SharedPool<T>, thread: &str, wanted: Option<&Launch
         handoff,
         child: entry.child.clone(),
         pid: entry.pid,
-        native_background_enabled: entry.native_background_enabled,
+        process: entry.process.clone(),
         account: launch.account,
     })
 }
@@ -388,6 +421,15 @@ pub(crate) async fn settle<T>(pool: &SharedPool<T>, thread: &str, limit: Duratio
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
+}
+
+/// Whether the thread has a process that is not idle: being handed over,
+/// retiring, or not confirmed stopped. Recovery reports such a thread as
+/// still working, so Force Stop stays offered until it is settled.
+pub(crate) fn blocks<T>(pool: &SharedPool<T>, thread: &str) -> bool {
+    lock(pool).entries.get(thread).is_some_and(|entry| {
+        !matches!(entry.state, State::Parked { .. }) || entry.exited.has_changed().is_err()
+    })
 }
 
 /// Parked to retiring. True when it was parked under `serial`.
@@ -463,22 +505,28 @@ pub(crate) async fn stop_thread<T>(pool: &SharedPool<T>, thread: &str) -> Result
     let entry = {
         let pool = lock(pool);
         pool.entries.get(thread).map(|entry| (
-            entry.serial, entry.child.clone(), entry.pid,
+            entry.serial, entry.child.clone(), entry.pid, entry.process.tree_cutoff_confirmed.clone(),
             matches!(entry.state, State::Uncertain(_)) || entry.exited.has_changed().is_err(),
         ))
     };
     // Gone, or (only if a later turn parked it meanwhile) idle again.
-    let Some((serial, child, pid, true)) = entry else { return Ok(()) };
+    let Some((serial, child, pid, receipt, true)) = entry else { return Ok(()) };
     // Its reader has finished, so the child is free to inspect.
     let mut child = child.lock().await;
     let confirmed = match child.try_wait() {
         Ok(None) => {
             let tree = pid.map(crate::kill_process_tree).unwrap_or(Ok(()));
+            if pid.is_some() && tree.is_ok() {
+                receipt.store(true, Ordering::Release);
+            }
             let _ = child.start_kill();
             let reaped = matches!(timeout(Duration::from_secs(2), child.wait()).await, Ok(Ok(_)));
             tree.is_ok() && reaped
         }
-        Ok(Some(_)) => crate::reaped_provider_tree_confirmed(pid, &std::sync::atomic::AtomicBool::new(false)),
+        // Exited since: the tree cutoff that already succeeded (the receipt
+        // the reader or an earlier Force Stop kept) confirms it, or on Unix
+        // its dedicated group being gone does.
+        Ok(Some(_)) => crate::reaped_provider_tree_confirmed(pid, &receipt),
         Err(_) => false,
     };
     drop(child);
@@ -489,21 +537,60 @@ pub(crate) async fn stop_thread<T>(pool: &SharedPool<T>, thread: &str) -> Result
     Ok(())
 }
 
+fn exit_signal() -> &'static watch::Sender<bool> {
+    static EXIT: OnceLock<watch::Sender<bool>> = OnceLock::new();
+    EXIT.get_or_init(|| watch::channel(false).0)
+}
+
+/// Resolves once the app has begun to exit. A reader waiting out a closed
+/// process's grace stops waiting and cuts its tree off at once.
+pub(crate) async fn exiting() {
+    let mut receiver = exit_signal().subscribe();
+    let _ = receiver.wait_for(|exiting| *exiting).await;
+}
+
+/// How long app exit waits for readers to confirm their processes' cutoff.
+pub(crate) const EXIT_WAIT: Duration = Duration::from_secs(3);
+
 /// At app exit: stop every registered process tree that is not yet reaped.
-pub(crate) fn kill_all<T>(pool: &SharedPool<T>) {
-    let entries: Vec<_> = lock(pool).entries.drain().map(|(_, entry)| entry).collect();
-    for entry in entries {
-        // A reader holding the child is reaping it; its input is closed and
-        // the child is killed on drop. Never signal a possibly reaped pid.
-        if let Ok(mut child) = entry.child.try_lock() {
-            if matches!(child.try_wait(), Ok(None)) {
-                if let Some(pid) = entry.pid {
-                    let _ = crate::kill_process_tree(pid);
+/// Entries stay registered until their reader confirms the cutoff. A process
+/// whose reader holds it (reaping it within its grace) is cut off by that
+/// reader, which the exit signal hurries; the returned receivers close once
+/// those readers have finished. Never signals a possibly reaped pid.
+pub(crate) fn kill_all<T>(pool: &SharedPool<T>) -> Vec<watch::Receiver<()>> {
+    exit_signal().send_replace(true);
+    let entries: Vec<_> = lock(pool)
+        .entries
+        .values()
+        .map(|entry| (entry.child.clone(), entry.pid, entry.process.tree_cutoff_confirmed.clone(), entry.exited.clone()))
+        .collect();
+    let mut readers = Vec::new();
+    for (child, pid, receipt, exited) in entries {
+        match child.try_lock() {
+            Ok(mut child) => {
+                if matches!(child.try_wait(), Ok(None)) {
+                    if let Some(pid) = pid {
+                        if crate::kill_process_tree(pid).is_ok() {
+                            receipt.store(true, Ordering::Release);
+                        }
+                    }
+                    let _ = child.start_kill();
                 }
-                let _ = child.start_kill();
             }
+            Err(_) => readers.push(exited),
         }
     }
+    readers
+}
+
+/// Waits (bounded) for the readers `kill_all` left to cut their processes off.
+pub(crate) async fn await_readers(readers: Vec<watch::Receiver<()>>, limit: Duration) {
+    let _ = timeout(limit, async {
+        for mut reader in readers {
+            while reader.changed().await.is_ok() {}
+        }
+    })
+    .await;
 }
 
 /// Output that means an idle process started work by itself. The lifecycle
@@ -558,12 +645,8 @@ pub(crate) async fn wait<T, R: AsyncBufRead + Unpin>(
     let mut dirty: Option<Parked<T>> = None;
     loop {
         tokio::select! {
-            claim = &mut handoff => return match (claim, dirty) {
-                (Ok(claim), None) => Parked::Claimed(claim),
-                (Ok(claim), Some(_)) => Parked::Dirty(claim),
-                (Err(_), Some(reason)) => reason,
-                (Err(_), None) => Parked::Retired,
-            },
+            // Output already read wins over a claim that is also ready.
+            biased;
             line = lines.next_line(), if dirty.is_none() => {
                 let reason = match line {
                     Ok(Some(text)) if !idle_line_is_activity(&text) => continue,
@@ -576,12 +659,37 @@ pub(crate) async fn wait<T, R: AsyncBufRead + Unpin>(
                 // A turn has claimed it (or it was retired): the handoff decides.
                 dirty = Some(reason);
             }
+            claim = &mut handoff => return match (claim, dirty) {
+                // Output that is already readable decides before the claim
+                // is accepted, so a process that just started work by itself
+                // never has a prompt written to it.
+                (Ok(claim), None) if activity_pending(lines).await => Parked::Dirty(claim),
+                (Ok(claim), None) => Parked::Claimed(claim),
+                (Ok(claim), Some(_)) => Parked::Dirty(claim),
+                (Err(_), Some(reason)) => reason,
+                (Err(_), None) => Parked::Retired,
+            },
             _ = sleep_until(deadline), if timing => {
                 if retire_if_parked(pool, thread, serial) {
                     return Parked::Retired;
                 }
                 timing = false;
             }
+        }
+    }
+}
+
+/// Reads whatever output is ready without waiting for more, after giving the
+/// runtime a moment to deliver output that has already arrived. True when
+/// any of it is work started while idle, or the output ended.
+async fn activity_pending<R: AsyncBufRead + Unpin>(lines: &mut tokio::io::Lines<R>) -> bool {
+    tokio::task::yield_now().await;
+    loop {
+        match timeout(Duration::ZERO, lines.next_line()).await {
+            // Nothing more is ready.
+            Err(_) => return false,
+            Ok(Ok(Some(text))) if !idle_line_is_activity(&text) => continue,
+            Ok(_) => return true,
         }
     }
 }
@@ -720,9 +828,22 @@ mod tests {
         }
     }
 
+    fn process(receipt: bool) -> Process {
+        Process {
+            native_background_enabled: false,
+            context_summary_supported: true,
+            send_now_supported: true,
+            tree_cutoff_confirmed: Arc::new(AtomicBool::new(receipt)),
+        }
+    }
+
     fn offer(launch: LaunchIdentity) -> (Offer, watch::Sender<()>) {
         let (exited_sender, exited) = watch::channel(());
-        (Offer { launch, child: Arc::new(Mutex::new(spawn_child())), pid: None, native_background_enabled: false, exited }, exited_sender)
+        (Offer { launch, child: Arc::new(Mutex::new(spawn_child())), pid: None, process: process(false), exited }, exited_sender)
+    }
+
+    fn claim(reply: oneshot::Sender<Result<(), Handoff>>) -> Claim<Turn> {
+        Claim { turn: Arc::new(Turn), prompt: json!({}), prompt_id: "p".into(), admit: Box::new(|| Ok(())), reply }
     }
 
     #[test]
@@ -855,7 +976,7 @@ mod tests {
             async move { matches!(wait(&pool, "t", serial, claims, &mut lines).await, Parked::Dirty(_)) }
         });
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert!(reuse.handoff.send(Claim { turn: Arc::new(Turn), prompt: json!({}), prompt_id: "p".into(), reply }).is_ok());
+        assert!(reuse.handoff.send(claim(reply)).is_ok());
         assert!(waiting.await.unwrap());
     }
 
@@ -871,7 +992,7 @@ mod tests {
         let mut lines = BufReader::new(app_in).lines();
         let Take::Reuse(reuse) = take(&pool, "t", Some(&launch(1))) else { panic!("reusable") };
         let (reply, _replied) = oneshot::channel();
-        assert!(reuse.handoff.send(Claim { turn: Arc::new(Turn), prompt: json!({}), prompt_id: "p".into(), reply }).is_ok());
+        assert!(reuse.handoff.send(claim(reply)).is_ok());
         assert!(matches!(wait(&pool, "t", serial, claims, &mut lines).await, Parked::Claimed(_)));
         // Claimed, it can no longer be retired by a stop of the finished turn.
         assert!(!retire_if_parked(&pool, "t", serial));
@@ -892,6 +1013,91 @@ mod tests {
         // Force Stop cuts the still-running child off and deregisters it.
         assert!(stop_thread(&pool, "t").await.is_ok());
         assert!(matches!(take(&pool, "t", Some(&launch(1))), Take::Fresh));
+    }
+
+    #[tokio::test]
+    async fn a_reused_process_carries_what_it_showed_about_itself() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, _exit) = offer(launch(1));
+        process.process.tree_cutoff_confirmed.store(true, Ordering::Release);
+        let receipt = process.process.tree_cutoff_confirmed.clone();
+        park(&ownership, &pool, "t", process).expect("parked");
+        let Take::Reuse(reuse) = take(&pool, "t", Some(&launch(1))) else { panic!("reusable") };
+        assert!(reuse.process.context_summary_supported);
+        assert!(reuse.process.send_now_supported);
+        assert!(Arc::ptr_eq(&reuse.process.tree_cutoff_confirmed, &receipt));
+    }
+
+    #[tokio::test]
+    async fn output_already_waiting_refuses_a_claim() {
+        let ready = |text: &'static str| BufReader::new(text.as_bytes()).lines();
+        assert!(activity_pending(&mut ready("{\"type\":\"stream_event\",\"event\":{\"type\":\"message_start\"}}\n")).await);
+        // Output that ended is: the process is gone.
+        assert!(activity_pending(&mut ready("{\"type\":\"rate_limit_event\"}\n")).await);
+        // Idle status, then nothing more yet on an open pipe, is not.
+        let (mut cli_out, app_in) = tokio::io::duplex(1024);
+        cli_out.write_all(b"{\"type\":\"rate_limit_event\"}\n").await.unwrap();
+        assert!(!activity_pending(&mut BufReader::new(app_in).lines()).await);
+        // The claim and the output are both ready: the output decides.
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, _exit) = offer(launch(1));
+        let (serial, claims) = park(&ownership, &pool, "t", process).expect("parked");
+        let Take::Reuse(reuse) = take(&pool, "t", Some(&launch(1))) else { panic!("reusable") };
+        let (reply, _replied) = oneshot::channel();
+        assert!(reuse.handoff.send(claim(reply)).is_ok());
+        let mut lines = ready("{\"type\":\"rate_limit_event\"}\n{\"type\":\"system\",\"subtype\":\"init\"}\n");
+        assert!(matches!(wait(&pool, "t", serial, claims, &mut lines).await, Parked::Dirty(_)));
+    }
+
+    #[tokio::test]
+    async fn force_stop_keeps_the_original_cutoff_receipt() {
+        for receipt in [true, false] {
+            let pool: SharedPool<Turn> = SharedPool::default();
+            let ownership = StdMutex::new(Ownership::Owned);
+            let (mut process, exit) = offer(launch(1));
+            process.process = super::tests::process(receipt);
+            let child = process.child.clone();
+            let (serial, _claims) = park(&ownership, &pool, "t", process).expect("parked");
+            assert!(retire_if_parked(&pool, "t", serial));
+            // The reader's tree cutoff succeeded but the wait for the child
+            // timed out; the child exited later and the reader is gone.
+            finished(&pool, "t", serial, Err("did not exit in time".into()));
+            drop(exit);
+            {
+                let mut child = child.lock().await;
+                let _ = child.start_kill();
+                let _ = child.wait().await;
+            }
+            assert!(blocks(&pool, "t"));
+            // Without a pid nothing else can prove the tree ended, so only the
+            // retained receipt lets Force Stop clear the thread.
+            assert_eq!(stop_thread(&pool, "t").await.is_ok(), receipt);
+            assert_eq!(matches!(take(&pool, "t", None), Take::Fresh), receipt);
+        }
+    }
+
+    #[tokio::test]
+    async fn exit_keeps_a_process_its_reader_holds_until_the_reader_finishes() {
+        let pool: SharedPool<Turn> = SharedPool::default();
+        let ownership = StdMutex::new(Ownership::Owned);
+        let (process, exit) = offer(launch(1));
+        let child = process.child.clone();
+        let (serial, _claims) = park(&ownership, &pool, "t", process).expect("parked");
+        assert!(retire_if_parked(&pool, "t", serial));
+        // The reader holds the child while it waits out the grace.
+        let held = child.lock().await;
+        let readers = kill_all(&pool);
+        assert_eq!(readers.len(), 1);
+        assert!(matches!(take(&pool, "t", None), Take::Wait));
+        // Exit hurries the reader, which cuts the process off and finishes.
+        timeout(Duration::from_secs(1), exiting()).await.expect("exit signalled");
+        drop(held);
+        finished(&pool, "t", serial, Ok(()));
+        drop(exit);
+        timeout(Duration::from_secs(1), await_readers(readers, Duration::from_secs(1))).await.expect("readers awaited");
+        assert!(matches!(take(&pool, "t", None), Take::Fresh));
     }
 
     #[tokio::test]
