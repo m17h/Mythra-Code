@@ -5,6 +5,7 @@ import type { Activity, ChatMessage } from "../types";
 import { claudeToolSkillUsage, validSkillUsage } from "./skillUsage";
 import type { TokenUsageView } from "../components/StudioDock";
 import { useTaskStore } from "./taskStore";
+import { noteAssistantText, noteProviderEvent } from "./firstTokenTiming";
 import { compactionActivity, compactionState, compactionTitle } from "./contextCompaction";
 import { consumeProviderStopIntent } from "./providerStopIntent";
 import { annotateThreadUsage, claudeCanonicalModel, recordClaudeNativeRequest, reconcileClaudeNativeUsage, reportThreadContextUsage, usageForThread } from "./usageLedger";
@@ -1071,6 +1072,7 @@ export function routeClaudeEvent(
   ctx: ClaudeEventContext,
 ): void {
   const { threadId, turnId } = event;
+  noteProviderEvent(threadId);
   const message = object(event.message);
   const type = text(message.type);
   const store = useTaskStore.getState();
@@ -1278,6 +1280,7 @@ export function routeClaudeEvent(
     if (streamType === "content_block_delta") {
       const delta = object(stream.delta);
       if (delta.type === "text_delta") {
+        noteAssistantText(threadId);
         store.queueAssistantDelta(
           threadId,
           currentStream(threadId, turnId).id,
