@@ -304,7 +304,6 @@ const WorkflowRunDialog = lazy(() => import("./components/WorkflowRunDialog").th
 const loadRemoteShell = () => import("./components/remote/RemoteShell");
 const CommandPalette = lazy(() => import("./components/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 const ShortcutsSheet = lazy(() => import("./components/ShortcutsSheet").then((module) => ({ default: module.ShortcutsSheet })));
-const UsagePage = lazy(() => import("./components/UsagePage").then((module) => ({ default: module.UsagePage })));
 let loadedChatTimeline: typeof import("./components/ChatTimeline").ChatTimeline | null = null;
 // Set during the first commit of a resolved timeline. After that the mounted
 // view is never swapped, so a late idle preload cannot remount it.
@@ -1035,7 +1034,8 @@ export default function App() {
     serialize: (runs) => runs.map((run) => compactWorkflowRun(run)),
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [usagePageOpen, setUsagePageOpen] = useState(false);
+  // Settings is open on Usage → Spending, which shows every account's limits.
+  const [usageShown, setUsageShown] = useState(false);
   const [openSkillRequest, setOpenSkillRequest] = useState<{ path: string; nonce: number } | null>(null);
   const openSkillNonceRef = useRef(0);
   const [projectPromptOpenRequest, setProjectPromptOpenRequest] = useState<{ name: string; nonce: number } | null>(null);
@@ -2251,9 +2251,9 @@ export default function App() {
       now,
     });
   }, [account?.type, claudeAccountKey, claudeStatus, claudeUsageSnapshot, cursorStatus, effectiveSettings.provider, lmStudioReady, openAiAccountKey, openAiBilling, openAiUsageSnapshot, openRouterCredits, openRouterCreditsError, openRouterCreditsRead, openRouterReady, settings.usageDisplay, usageSnapshotClock]);
-  // Both subscriptions' limits for the Usage page, computed only while it is open.
+  // Both subscriptions' limits for Settings → Usage, computed only while it is shown.
   const usagePageLimits = useMemo(() => {
-    if (!usagePageOpen) return [];
+    if (!usageShown) return [];
     void usageSnapshotClock;
     const now = Date.now();
     const openAiOwned = openAiUsageSnapshot?.accountKey === openAiAccountKey ? openAiUsageSnapshot : null;
@@ -2276,7 +2276,7 @@ export default function App() {
       openAiRateLimits: null, claudeStatus, openRouterReady, openRouterCredits, openRouterCreditsRead, openRouterCreditsError, now,
     }) }] : [];
     return [...subscriptions, ...openRouter];
-  }, [usagePageOpen, account?.type, claudeAccountKey, claudeStatus, claudeUsageSnapshot, cursorStatus, lmStudioReady, openAiAccountKey, openAiBilling, openAiUsageSnapshot, openRouterCredits, openRouterCreditsError, openRouterCreditsRead, openRouterReady, settings.usageDisplay, usageSnapshotClock]);
+  }, [usageShown, account?.type, claudeAccountKey, claudeStatus, claudeUsageSnapshot, cursorStatus, lmStudioReady, openAiAccountKey, openAiBilling, openAiUsageSnapshot, openRouterCredits, openRouterCreditsError, openRouterCreditsRead, openRouterReady, settings.usageDisplay, usageSnapshotClock]);
   const headerUsageView = useMemo(() => providerHeaderUsage(effectiveSettings.provider, accountUsageView, {
     selectedWindow: effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? headerUsageWindows[effectiveSettings.provider] : undefined,
     openRouterReady,
@@ -2894,24 +2894,8 @@ export default function App() {
     setSettingsOpen(true);
   }, []);
 
-  // Where focus was when Usage opened, so closing it returns there.
-  const usagePageOpenerRef = useRef<HTMLElement | null>(null);
-  const openUsagePage = useCallback(() => {
-    if (isVoiceInputLocked()) return;
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && !active.closest(".usage-page")) usagePageOpenerRef.current = active;
-    setUsagePageOpen(true);
-  }, []);
-  const closeUsagePage = useCallback(() => {
-    setUsagePageOpen(false);
-    const opener = usagePageOpenerRef.current;
-    usagePageOpenerRef.current = null;
-    // After the chat surface stops being inert. An opener that has gone (a
-    // closed menu or palette row) leaves focus where the browser puts it.
-    requestAnimationFrame(() => {
-      if (opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true });
-    });
-  }, []);
+  // Usage lives in Settings; every "usage details" entry point opens it there.
+  const openUsage = useCallback(() => openSettings("usage"), [openSettings]);
 
   const openSkillInSettings = useCallback((path: string) => {
     if (localInputBlocked()) return;
@@ -3942,14 +3926,14 @@ export default function App() {
       : activeUsageProvider === "openai" ? runtimeStatus?.version : null,
   });
 
-  // While the Usage page is open it shows both subscriptions' limits, so the
+  // While Settings → Usage is shown it lists both subscriptions' limits, so the
   // one the chat isn't using is read (and polled) too. The chat provider's
   // own scheduler above keeps covering that one.
   const claudeSubscriptionReady = Boolean(claudeStatus?.available && claudeStatus.loggedIn && !claudeUsesApiKey(claudeStatus));
   const usagePageWindows = (provider: "claude" | "openai") => usagePageLimits.find((item) => item.provider === provider)?.view.windows ?? [];
   const requestUsagePageClaude = useUsageRefresh({
     key: claudeAccountKey || "claude:disconnected",
-    enabled: usagePageOpen && claudeSubscriptionReady && activeUsageProvider !== "claude",
+    enabled: usageShown && claudeSubscriptionReady && activeUsageProvider !== "claude",
     refresh: refreshClaudeUsage,
     resetsAt: nextUsageReset(usagePageWindows("claude")),
     pollMs: CLAUDE_USAGE_POLL_MS,
@@ -3958,7 +3942,7 @@ export default function App() {
   });
   const requestUsagePageOpenAi = useUsageRefresh({
     key: openAiAccountKey || "openai:disconnected",
-    enabled: usagePageOpen && account?.type === "chatgpt" && activeUsageProvider !== "openai",
+    enabled: usageShown && account?.type === "chatgpt" && activeUsageProvider !== "openai",
     refresh: () => refreshUsage(true),
     resetsAt: nextUsageReset(usagePageWindows("openai")),
     hasLastReading: Boolean(openAiUsageSnapshot?.updatedAt && Date.now() - openAiUsageSnapshot.updatedAt <= USAGE_SNAPSHOT_MAX_AGE_MS),
@@ -3968,7 +3952,7 @@ export default function App() {
   // (the scheduler above reads it when it is).
   const requestUsagePageOpenRouter = useUsageRefresh({
     key: "openrouter",
-    enabled: usagePageOpen && openRouterReady && activeUsageProvider !== "openrouter",
+    enabled: usageShown && openRouterReady && activeUsageProvider !== "openrouter",
     refresh: refreshOpenRouterCredits,
   });
   const refreshUsagePageLimits = useCallback(() => {
@@ -9755,8 +9739,6 @@ export default function App() {
   };
   useAppShortcuts({
     escapeStopsRun: settings.escapeStopsRun,
-    usagePageOpen,
-    closeUsagePage,
     // Hidden local work must not answer keys meant for the machine on screen.
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
     modalOpen: Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
@@ -10676,7 +10658,7 @@ export default function App() {
     { id: "toggle-sidebar", label: sidebarShown ? "Hide sidebar" : "Show sidebar", icon: sidebarShown ? PanelLeftClose : PanelLeftOpen, shortcut: formatShortcut("toggleSidebar"), run: toggleSidebar },
     ...(remoteActive || activeProject ? [{ id: "toggle-workspace", label: (remoteActive ? remoteStudioOpen : studioOpen) ? "Hide Tools" : "Show Tools", icon: PanelRight, shortcut: formatShortcut("toggleWorkspace"),
       run: () => { if (remoteActive) setRemoteStudioOpen((open) => !open); else if (studioOpen) setStudioOpen(false); else openStudio(studioTab); } }] : []),
-    { id: "usage", label: "Usage", detail: "Tokens, estimated cost and plan limits", icon: Gauge, keywords: "usage cost spend spending tokens quota limits pricing price billing", run: openUsagePage },
+    { id: "usage", label: "Usage", detail: "Tokens, estimated cost and plan limits", icon: Gauge, keywords: "usage cost spend spending tokens quota limits pricing price billing", run: openUsage },
     { id: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard, shortcut: formatShortcut("shortcuts"), run: () => setShortcutsOpen(true) },
     { id: "reset-theme", label: "Reset to default theme", detail: "Switches back to Mythra", group: "Appearance", icon: RotateCcw, shortcut: formatShortcut("resetTheme"), keywords: "use default theme reset safe mythra unreadable", run: () => resetThemeRef.current("palette") },
     ...(customThemeLibrary.themes.length ? [{ id: "theme-motion", label: settings.themeMotion === "paused" ? "Resume theme animations" : "Pause theme animations", group: "Appearance", icon: settings.themeMotion === "paused" ? Circle : CircleStop, keywords: "motion animation custom theme",
@@ -10964,7 +10946,7 @@ export default function App() {
 
       <main inert={settingsOpen || onboardingOpen || sidebarPeeking ? true : undefined} className="main-panel" data-review-wide={reviewWideShown || undefined} style={reviewWideShown ? { "--review-slot": `${dockWidth}px` } as CSSProperties : undefined}>
         {/* Hidden, never unmounted: local turns, drafts and listeners carry on. */}
-        <div className="local-machine-surface" inert={remoteActive || usagePageOpen || undefined} data-covered={shownRemote || undefined}>
+        <div className="local-machine-surface" inert={remoteActive || undefined} data-covered={shownRemote || undefined}>
         <header className="topbar" ref={topbarRef}>
           <div className="topbar-left">
             {!sidebarShown && <ShowSidebarButton tucked={sidebarTucked} onShow={showSidebar} />}
@@ -11077,7 +11059,7 @@ export default function App() {
                 selectedLabel={headerUsageWindows[effectiveSettings.provider]}
                 onSelect={(label) => setHeaderUsageWindows((current) => ({ ...current, [effectiveSettings.provider]: label }))}
                 onConnect={() => openSettings("models")}
-                onDetails={openUsagePage}
+                onDetails={openUsage}
                 onOpen={requestUsageRefresh}
                 readStatus={usageRefreshEnabled ? usageReadStatus : ""}
               />
@@ -11091,7 +11073,7 @@ export default function App() {
                   if (headerUsageView.needsConnection) {
                     openSettings("models");
                   } else {
-                    openUsagePage();
+                    openUsage();
                   }
                 }}
               >
@@ -11135,7 +11117,7 @@ export default function App() {
                     ...(activeThread ? [{ id: "find", label: "Search in conversation", separatorBefore: true, icon: <Search size={14} />, shortcut: formatShortcut("searchConversation"), onSelect: () => { setConvSearchOpen(true); requestAnimationFrame(() => convSearchInputRef.current?.focus()); } }] : []),
                     { id: "shortcuts", label: "Keyboard shortcuts", separatorBefore: !activeThread, icon: <Keyboard size={14} />, shortcut: formatShortcut("shortcuts"), onSelect: () => setShortcutsOpen(true) },
                     // B06: idle usage leaves the bar before any label does.
-                    ...(headerUsageView && !headerUsageView.needsConnection && topbarShed >= TOPBAR_SHED_USAGE ? [{ id: "usage", label: `Quota · ${headerUsageView.text}`, separatorBefore: true, icon: <Gauge size={14} />, onSelect: openUsagePage }] : []),
+                    ...(headerUsageView && !headerUsageView.needsConnection && topbarShed >= TOPBAR_SHED_USAGE ? [{ id: "usage", label: `Quota · ${headerUsageView.text}`, separatorBefore: true, icon: <Gauge size={14} />, onSelect: openUsage }] : []),
                     // M09: at the last step the sign-in chip folds here too, so
                     // the status word ("Set up") keeps the room.
                     ...(headerUsageView?.needsConnection && topbarShed >= TOPBAR_SHED_SHORT_STATUS ? [{ id: "usage-connect", label: headerUsageView.text, separatorBefore: true, icon: <Gauge size={14} />, onSelect: () => openSettings("models") }] : []),
@@ -11324,7 +11306,7 @@ export default function App() {
                 newThreadActions={newThreadActions}
                 newThreadPromptDetail={describeNewThreadPrompt}
                 continuationNotice={claudeContinuation && (
-                  <ClaudeContinuationNotice variant={claudeContinuation.kind} rateLimitType={claudeContinuation.rateLimitType} onOpenUsage={openUsagePage} />
+                  <ClaudeContinuationNotice variant={claudeContinuation.kind} rateLimitType={claudeContinuation.rateLimitType} onOpenUsage={openUsage} />
                 )}
                 voiceInput={voiceInputConfig}
                 onStop={() => void stopTurnAndChildren()}
@@ -11458,11 +11440,6 @@ export default function App() {
             </button>}
             onShowSidebar={showSidebar} onManageDevices={() => openSettings("devices")} />
         </ErrorBoundary>}
-        {usagePageOpen && <ErrorBoundary label="usage" retryable={false} overlay onDismiss={closeUsagePage}><Suspense fallback={null}>
-          <UsagePage onClose={closeUsagePage} limits={usagePageLimits} onRefreshLimits={refreshUsagePageLimits} onRetryOpenRouterCredits={retryOpenRouterCredits}
-            onRefreshPricing={refreshUsagePricing} openRouterPricingError={openRouterModelsError}
-            leading={!sidebarShown ? <ShowSidebarButton tucked={sidebarTucked} onShow={showSidebar} /> : undefined} />
-        </Suspense></ErrorBoundary>}
       </main>
 
       {shownRemote && remoteUi && <ErrorBoundary label="remote Tools" key={`remote-tools:${shownMachine}`}>
@@ -11717,7 +11694,12 @@ export default function App() {
         githubLoginPending={githubLoginPending}
         githubSignInError={githubSignInError}
         onRefreshAvailableModels={refreshAvailableModels}
-        onOpenUsage={() => { closeSettings(); openUsagePage(); }}
+        usageLimits={usagePageLimits}
+        onRefreshUsageLimits={refreshUsagePageLimits}
+        onRetryOpenRouterCredits={retryOpenRouterCredits}
+        onRefreshUsagePricing={refreshUsagePricing}
+        openRouterPricingError={openRouterModelsError}
+        onUsageShownChange={setUsageShown}
         onClose={closeSettings}
         onBeforeSave={(next) => {
           if ((next.managedSubagentV2 === true) === (settings.managedSubagentV2 === true)) return true;

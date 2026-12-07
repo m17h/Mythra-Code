@@ -78,8 +78,12 @@ const PROVIDER_LABELS: Record<string, string> = {
   claude: "Claude", openai: "OpenAI", openrouter: "OpenRouter", lmstudio: "LM Studio", cursor: "Cursor",
   ollama: "Ollama", azure: "Azure OpenAI", oss: "Local (oss)", unknown: "Unknown provider",
 };
-/** Fixed series slot per provider, so colour follows the entity, never its rank. */
+/** Listing order for providers in tables, legends and stacks. */
 const PROVIDER_ORDER = ["claude", "openai", "openrouter", "cursor", "lmstudio"];
+/** Fixed series slot per provider, so colour follows the entity, never its
+ * rank: Claude takes the theme's orange series (--chart-2), OpenAI its blue
+ * (--chart-1). */
+const PROVIDER_SLOTS: Record<string, number> = { claude: 2, openai: 1, openrouter: 3, cursor: 4, lmstudio: 5 };
 
 export function normalizeProvider(provider: string): string {
   const value = provider.trim().toLowerCase();
@@ -93,12 +97,12 @@ export function providerLabel(provider: string): string {
 
 /** 1-based chart slot (1–6); everything past the known five shares slot 6. */
 export function providerSlot(provider: string): number {
-  const index = PROVIDER_ORDER.indexOf(provider);
-  return index < 0 ? 6 : index + 1;
+  return PROVIDER_SLOTS[provider] ?? 6;
 }
 
 export function compareProviders(left: string, right: string): number {
-  return providerSlot(left) - providerSlot(right) || left.localeCompare(right);
+  const rank = (provider: string) => { const index = PROVIDER_ORDER.indexOf(provider); return index < 0 ? PROVIDER_ORDER.length : index; };
+  return rank(left) - rank(right) || left.localeCompare(right);
 }
 
 /**

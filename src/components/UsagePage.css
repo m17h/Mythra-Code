@@ -1,9 +1,9 @@
-/* Usage page: a full layer over the main panel (the sidebar stays). Series
-   colours come from the theme's --chart-1 … --chart-6, fixed per entity. */
+/* Usage, inside Settings → Usage → Spending; the Settings pane scrolls it.
+   Series colours come from the theme's --chart-1 … --chart-6, fixed per entity. */
 .usage-page {
-  position: absolute; inset: 0; z-index: calc(var(--z-drawer-chrome) + 1);
-  display: flex; flex-direction: column; min-width: 0;
-  color: var(--text); background: var(--bg);
+  container-type: inline-size;
+  display: flex; flex-direction: column; gap: var(--s-4); min-width: 0;
+  color: var(--text);
   --slot-1: var(--chart-1); --slot-2: var(--chart-2); --slot-3: var(--chart-3);
   --slot-4: var(--chart-4); --slot-5: var(--chart-5); --slot-6: var(--chart-6);
 }
@@ -20,18 +20,10 @@
 .usage-page-disclosure { flex: 0 0 auto; color: var(--muted); transition: transform var(--t-fast, 120ms) ease; }
 .usage-page details[open] > summary > .usage-page-disclosure { transform: rotate(90deg); }
 
-/* Top bar: back, title, scan status. Height matches the app's top bar. */
-.usage-page-bar {
-  flex: 0 0 var(--topbar-h); display: flex; align-items: center; gap: var(--s-2);
-  padding: 0 var(--s-4); border-bottom: 1px solid var(--line); background: var(--topbar);
-}
-.usage-page-bar h1 { margin: 0 auto 0 0; font-size: var(--fs-lede); font-weight: 600; letter-spacing: var(--track-tight, 0); }
-/* The title takes focus on open so keyboard users land on the page; it is not a control, so no ring. */
-.app-shell[data-theme][data-color-scheme] .usage-page .usage-page-bar h1[tabindex]:focus,
-.app-shell[data-theme][data-color-scheme] .usage-page .usage-page-bar h1[tabindex]:focus-visible { outline: none; }
-.usage-page-back { width: 28px; height: 28px; flex: 0 0 auto; }
-
-.usage-page-scan { position: relative; display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+/* What is counted, beside the transcript scan status. */
+.usage-page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-2) var(--s-4); }
+/* Kept at the right edge even when it wraps under the intro, so its panel opens inward. */
+.usage-page-scan { position: relative; display: flex; align-items: center; gap: var(--s-2); min-width: 0; margin-left: auto; }
 .usage-page-scan-details { min-width: 0; }
 .usage-page-scan-details > summary { display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 var(--s-2); border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-meta); white-space: nowrap; }
 .usage-page-scan-details > summary:hover { color: var(--text); background: var(--lm-hover, var(--field)); }
@@ -40,7 +32,7 @@
 .usage-page-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
 .usage-page-scan-details > summary.warn .usage-page-dot { background: var(--red); }
 .usage-page-popover-panel {
-  position: absolute; z-index: var(--z-popover); top: calc(100% + 6px); right: 0; width: min(440px, calc(100vw - 32px));
+  position: absolute; z-index: var(--z-popover); top: calc(100% + 6px); right: 0; width: min(440px, 100cqi);
   padding: var(--s-3); border-radius: var(--r-xl); background: var(--menu-surface, var(--panel-2)); box-shadow: var(--lm-pop-shadow, var(--shadow));
   color: var(--muted); font-size: var(--fs-meta); line-height: 1.55;
 }
@@ -52,9 +44,7 @@
 .usage-page-sources code { grid-column: 1 / -1; font-size: var(--fs-micro); overflow-wrap: anywhere; color: var(--muted-2, var(--muted)); }
 .usage-page-small-button { min-height: 28px; padding: 0 var(--s-3); gap: 6px; font-size: var(--fs-meta); }
 
-/* Scrolling body with a readable max width. */
-.usage-page-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.usage-page-body { container-type: inline-size; max-width: 1280px; margin: 0 auto; padding: var(--s-5, 20px) var(--s-6, 24px) 48px; display: flex; flex-direction: column; gap: var(--s-4); }
+.usage-page-intro { flex: 1 1 360px; min-width: 0; }
 .usage-page-intro p { margin: 0; color: var(--muted); font-size: var(--fs-ui); line-height: 1.55; max-width: 78ch; }
 .usage-page-intro strong { color: var(--text); font-weight: 600; }
 .usage-page-intro .usage-page-preview { margin-top: var(--s-1); color: var(--text); font-size: var(--fs-meta); font-weight: 600; }
@@ -232,7 +222,6 @@
   .usage-page-unpriced-list button { grid-column: 1 / -1; justify-self: start; }
 }
 @media (max-width: 720px) {
-  .usage-page-body { padding: var(--s-4) var(--s-3) 40px; }
   .usage-page-scan-details > summary > span[role="status"] { max-width: 22ch; }
 }
 @media (forced-colors: active) {
