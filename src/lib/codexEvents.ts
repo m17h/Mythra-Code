@@ -4,6 +4,7 @@ import { isAuthenticationError } from "./errors";
 import type { CodexEvent, JsonObject } from "./codex";
 import type { Activity, ChatMessage, ThreadItem, Turn } from "../types";
 import { useTaskStore } from "./taskStore";
+import { noteAssistantText, noteProviderEvent } from "./firstTokenTiming";
 import { isActiveAgentRecord, workerStatusFromAgentRecord } from "./subAgentActivity";
 import { parseCodexRateLimits, type ProviderRateLimits } from "./providerUsage";
 import type { TokenUsageView } from "../components/StudioDock";
@@ -455,6 +456,7 @@ export function routeCodexEvent(event: CodexEvent, ctx: CodexEventContext): void
     return;
   }
   const eventThreadId = typeof params.threadId === "string" ? params.threadId : RUNTIME_THREAD_ID;
+  noteProviderEvent(eventThreadId);
   if (method === "thread/started" || method === "thread/settings/updated") {
     const metadata = (method === "thread/started" ? params.thread : params.threadSettings) as { id?: string; model?: string | null } | undefined;
     const childId = method === "thread/started" ? metadata?.id : eventThreadId;
@@ -498,6 +500,7 @@ export function routeCodexEvent(event: CodexEvent, ctx: CodexEventContext): void
     return;
   }
   if (method === "item/agentMessage/delta") {
+    noteAssistantText(eventThreadId);
     useTaskStore.getState().queueAssistantDelta(eventThreadId, String(params.itemId), String(params.delta ?? ""), typeof params.turnId === "string" ? params.turnId : undefined);
     return;
   }

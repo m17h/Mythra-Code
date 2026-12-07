@@ -287,6 +287,8 @@ export interface ClaudeTurnOptions {
   childAgentBridgeConfig?: string;
   /** Owner-bound start identity; Stop can then target exactly this start. */
   startRequestId?: string;
+  /** First-token diagnostics attempt id; native marks are kept under it. */
+  ttftAttempt?: string;
 }
 
 /** First-party identity keys supported by the verified Claude Code resolver. */

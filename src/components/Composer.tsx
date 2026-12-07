@@ -15,6 +15,7 @@ import { ArrowRightLeft, ArrowUp, Boxes, CalendarClock, CircleStop, CornerUpRigh
 import { loadStored, storeValue } from "../lib/storage";
 import { isMacPlatform } from "../lib/platform";
 import { recordComposerInputToFrame } from "../lib/runtimePerformanceBridge";
+import { markComposerSend } from "../lib/firstTokenTiming";
 import { formatShortcut, formatKeys } from "../lib/shortcuts";
 import type { ChatFont, FollowUpMode, Provider } from "../types";
 import type { QueuedTurn } from "../lib/taskStore";
@@ -811,7 +812,9 @@ export const Composer = forwardRef<ComposerHandle, {
     let delivered: ComposerDelivery = false;
     try {
       // Steer only reaches a live turn; anything else queues as before.
-      delivered = await (mode === "steer" && props.queueing && props.canSteer ? props.onSteer(text) : props.onSend(text));
+      const steering = mode === "steer" && props.queueing && props.canSteer;
+      if (!steering) markComposerSend();
+      delivered = await (steering ? props.onSteer(text) : props.onSend(text));
     } catch {
       // The delivery owner reports the error. Keep this draft recoverable.
       delivered = false;

@@ -1,4 +1,5 @@
 import { remotePromptPreparation, settleRemotePromptPreparation, type RemotePromptPreparation } from "../lib/remote/host/promptPreparation";
+import { beginTurnTiming } from "../lib/firstTokenTiming";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
 import { respond, rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus } from "../lib/codex";
@@ -936,6 +937,19 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       }
     }
 
+    // First-token diagnostics: every await between Send and the native start
+    // below falls between the `send` and `frontend_prepared` marks.
+    const timing = beginTurnTiming({
+      provider: effectiveSettings.provider,
+      model: effectiveSettings.model,
+      effort: effectiveSettings.ultra ? "ultra" : effectiveSettings.reasoningEffort,
+      permission: effectiveSettings.permission,
+      newThread: !activeThread,
+      projectPath: activeWorkspace.path,
+    });
+    timing.detail("subagents", effectiveSettings.subagentsEnabled ? effectiveSettings.subagentEngine : "off");
+    if (deferredDelivery || coordinationResume) timing.detail("automatic", true);
+    if (activeThread) timing.bind(activeThread.id);
     const willUseSharedFolder = !activeWorkspace.isChat && !currentIsolation && !(draftThreadIsolated && !activeThread);
     const sharedDraftStart = !activeThread && willUseSharedFolder ? Symbol("shared draft start") : undefined;
     const sharedFolderOverlapMessage = activeThread
@@ -1221,6 +1235,8 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         }
       }
       startedThreadId = thread.id;
+      timing.bind(thread.id);
+      timing.mark("thread_ready");
       if (ctx.remoteDelivery) await ctx.remoteDelivery.bindThread(thread.id);
       rememberChildAgentPolicy(thread.id);
       // Stop landed while this brand-new thread was still being created. The
@@ -1251,19 +1267,21 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       useTaskStore.getState().setTaskStatus(thread.id, "starting");
       if (!pendingStart) pendingStart = pendingTurnStartsRef.current.begin(thread.id);
       if (!activeThread && !deferredDelivery) showPendingPrompt(thread.id);
-      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model);
+      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
       assertCanStart();
       // Persist the owned thread/prior history before dispatch, not the new
       // optimistic prompt. A Stop or failed save must not leave undelivered
       // skill provenance in a durable (possibly paged) transcript.
       await ctx.ensureManagedLocalThreadHydrated?.(thread.id, assertCanStart);
+      timing.mark("thread_hydrated");
       assertCanStart();
       await strategy.prepareTurn(thread, updatedThread);
+      timing.mark("transcript_saved");
       assertCanStart();
       if (initializeNewThreadGit) {
         await ctx.prepareNewThreadGit?.(thread.id, activeWorkspace, true);
         assertCanStart();
-        ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model);
+        ownedCheckpointId = await beginRunCheckpoint(thread.id, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
         assertCanStart();
       }
       // Only the transient acknowledgement exists while preparation awaits.
@@ -1291,7 +1309,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         provider, startRequestId: nativeStart.startRequestId, permission: effectiveSettings.permission });
       assertCanStart();
       explicitDispatched = true;
+      timing.mark("frontend_prepared");
       const result = await strategy.startTurn(thread);
+      timing.mark("native_returned");
       if (typeof result?.turnId !== "string" || !result.turnId.trim()) {
         throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The provider accepted the start without returning its turn identifier.");
       }
@@ -1382,6 +1402,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         if (!prepared) throw new CancelledTurnStart("The thread's execution folder changed while attachments were prepared");
         sentAttachments = prepared;
       }
+      timing.mark("attachments_ready");
       // Skill scans can wait on disk or startup preparation. They are part of
       // starting a turn, so expose Stop before awaiting them and honor it
       // before creating any workspace, bridge, or provider process.
@@ -1395,6 +1416,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         userSkillMetadata = ctx.resolveSkillMentions === false ? { skillReferences: [] } : ctx.getSkillReferences?.(text, ctx.skillInvocationText) ?? {};
       }
       const instructionsWithSkills = resolvedSystemPrompt;
+      timing.mark("skills_resolved");
       assertCanStart();
       let executionPath = activeWorkspace.path;
       // Native gitInit currently has manual initialize+commit semantics. Do not
@@ -1414,11 +1436,13 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         (warning) => skippedInstructionFiles.push(warning), activeWorkspace.path,
       );
       const instructionsWithFiles = resolvedSystemPrompt;
+      timing.mark("instructions_loaded");
       // Learned documents never enter authored skill resolution or saved
       // settings/child baselines. Read the captured target's current documents
       // once for this new turn; steering keeps its running policy frozen.
       assertCanStart();
       resolvedSystemPrompt = await appendCurrentLearnedPreferences(resolvedSystemPrompt, activeProject?.id ?? null, providerKeepsInstructionSnapshots(effectiveSettings.provider));
+      timing.mark("learned_preferences_loaded");
       assertCanStart();
       contextReceipt = receiptGeneration !== null && receiptGeneration === turnContextRecordingGeneration() ? createTurnContextReceipt({
         provider: effectiveSettings.provider,
@@ -1444,6 +1468,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       if (!ctx.remoteDelivery && !activeThread && activeProject) {
         setStatus("Checking language tools…");
         await invoke("language_tools_prepare_project", { cwd: executionPath, permission: effectiveSettings.permission }).catch(() => undefined);
+        timing.mark("language_tools_checked");
         assertCanStart();
       }
       if (activeThread && effectiveSettings.provider !== "claude" && effectiveSettings.provider !== "cursor") {
@@ -1487,6 +1512,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         // authorized with; the next prompt the user sends moves it on.
         recaptureCrew: !coordinationResume?.execution,
       });
+      timing.mark("bridge_ready");
       assertCanStart();
       // A managed crew retains its captured budget. Native delegation uses
       // the conversation's separate budget, even after switching away from a
@@ -1539,12 +1565,14 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
           useTaskStore.getState().updateParentRun(activeThread.id, (run) => run?.id === keptRun.id && run.ownerRunId === startedAgentRunId ? keptRun : run);
         } else { const opened = openParentRun(activeThread, executionPath); if (opened) await opened; }
       }
+      timing.mark("parent_run_ready");
       if (remotePreparation) {
         ownedCheckpointId = await remotePreparation.checkpointBefore(activeThread?.id, checkpointPrompt);
         assertCanStart();
       }
       if (effectiveSettings.provider === "claude") {
         if (skillsFolder && !skillRuntimeRootRef.current) await refreshLocalSkills();
+        timing.mark("skills_refreshed");
         assertCanStart();
         return await runLocalTurn("claude", executionPath, {
           prepareTurn: (thread, updatedThread) => saveClaudeTranscript({ thread: updatedThread, messages: useTaskStore.getState().tasks[thread.id]?.messages ?? [], activities: useTaskStore.getState().tasks[thread.id]?.activities ?? [] }),
@@ -1552,7 +1580,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
             // Appending the optimistic user message cannot flip assistant
             // presence, so resume detection is unaffected by running after it.
             const canResumeClaude = Boolean(activeThread && useTaskStore.getState().tasks[thread.id]?.messages.some((message) => message.role === "assistant"));
-            const result = await startClaudeTurn({ ...(ctx.remoteDelivery ? { remoteDelivery: ctx.remoteDelivery.metadata() } : ctx.localOwnerHandle ? { localOwnerHandle: ctx.localOwnerHandle } : {}), threadId: thread.id, startRequestId: localStartRequestId, cwd: executionPath, prompt: providerText, model: effectiveSettings.model || DEFAULT_CLAUDE_MODEL, effort: effectiveSettings.ultra ? "ultra" : effectiveSettings.reasoningEffort, permission: effectiveSettings.permission, systemPrompt: withMythraCodeCompletionInstructions(resolvedSystemPrompt, Boolean(childBridge?.launch.toolNames.includes("spawn_mythra_agent")), Boolean(childBridge?.launch.toolNames.includes("propose_agent_settings")), runButton, checkButton, nativeDelegation, collaborationV2, parentRunReady, themePrompt), resume: canResumeClaude, attachments: sentAttachments.map((attachment) => ({ path: attachment.path, kind: attachment.kind === "image" ? "image" : "file" })), subagentMax: runtimeSubagentMax, nativeSubagents: nativeDelegation, nativeSubagentMax: sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax), autoCompactTokens: effectiveSettings.autoCompactTokens, ...(nativeDelegation ? { nativeSubagentModel: effectiveSettings.nativeSubagentOptions?.claude?.model?.trim() || undefined, nativeAutoCompactTokens: effectiveSettings.nativeSubagentOptions?.claude?.autoCompactTokens } : {}), customAgents, skillsPluginPath: skillRuntimeRootRef.current || undefined, childAgentBridgeConfig: childBridge?.launch.configPath });
+            const result = await startClaudeTurn({ ...(ctx.remoteDelivery ? { remoteDelivery: ctx.remoteDelivery.metadata() } : ctx.localOwnerHandle ? { localOwnerHandle: ctx.localOwnerHandle } : {}), threadId: thread.id, startRequestId: localStartRequestId, cwd: executionPath, prompt: providerText, model: effectiveSettings.model || DEFAULT_CLAUDE_MODEL, effort: effectiveSettings.ultra ? "ultra" : effectiveSettings.reasoningEffort, permission: effectiveSettings.permission, systemPrompt: withMythraCodeCompletionInstructions(resolvedSystemPrompt, Boolean(childBridge?.launch.toolNames.includes("spawn_mythra_agent")), Boolean(childBridge?.launch.toolNames.includes("propose_agent_settings")), runButton, checkButton, nativeDelegation, collaborationV2, parentRunReady, themePrompt), resume: canResumeClaude, attachments: sentAttachments.map((attachment) => ({ path: attachment.path, kind: attachment.kind === "image" ? "image" : "file" })), subagentMax: runtimeSubagentMax, nativeSubagents: nativeDelegation, nativeSubagentMax: sanitizeNativeSubagentMax(effectiveSettings.nativeSubagentMax), autoCompactTokens: effectiveSettings.autoCompactTokens, ...(nativeDelegation ? { nativeSubagentModel: effectiveSettings.nativeSubagentOptions?.claude?.model?.trim() || undefined, nativeAutoCompactTokens: effectiveSettings.nativeSubagentOptions?.claude?.autoCompactTokens } : {}), customAgents, skillsPluginPath: skillRuntimeRootRef.current || undefined, childAgentBridgeConfig: childBridge?.launch.configPath, ttftAttempt: timing.attempt });
             if (typeof result?.turnId !== "string" || !result.turnId.trim()) {
               throw new Error("MYTHRA_DELIVERY_UNCERTAIN: Claude accepted the start without returning its turn identifier.");
             }
@@ -1618,6 +1646,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       }
 
       await ensureSkillRoots();
+      timing.mark("skill_roots_ready");
       assertCanStart();
       const input = buildTurnInput(providerText, sentAttachments);
       // The Codex app server keeps one thread alive across turns and only reads
@@ -1628,6 +1657,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       const currentRuntime = activeThread
         ? await runtimeThreadState(activeThread.id)
         : { instance: await runtimeInstanceId(), loaded: false };
+      timing.mark("runtime_state_read");
       assertCanStart();
       let runtimeInstance = currentRuntime.instance;
       const capabilities = subagentCapabilitySignature({
@@ -1650,6 +1680,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         const startParams = threadStartParams(runtimeSettings, executionPath, { serviceName: activeWorkspace.isChat ? "Mythra Code Chat" : "Mythra Code", customAgents, modelContextWindow, interactive: true, perTurnSystemPrompt: true, additionalWorkspaceRoots, childAgentBridge: childBridge?.launch, projectRunCommand: runButton.run, projectCheckCommand: checkButton.check, codexVersion, themeDesigner });
         const result = await rpc<{ thread: Thread; model?: unknown; runtimeInstance: string }>("thread/start", ctx.remoteDelivery ? { ...startParams, remoteDelivery: ctx.remoteDelivery.metadata() } : ctx.localOwnerHandle ? { ...startParams, localOwnerHandle: ctx.localOwnerHandle } : startParams);
         runtimeInstance = result.runtimeInstance;
+        timing.mark("thread_started");
         const startedThread = optimisticStartedThread(result.thread, text);
         parentRunThread = startedThread;
         runtimeTurnModel = result.model;
@@ -1695,6 +1726,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
           const resume = threadResumeParams(runtimeSettings, threadId, executionPath, { customAgents, modelContextWindow, excludeTurns: true, perTurnSystemPrompt: true, additionalWorkspaceRoots, childAgentBridge: childBridge?.launch, refreshRuntimeConfig: true, projectRunCommand: runButton.run, projectCheckCommand: checkButton.check, codexVersion, themeDesigner });
           const resumeParams = effectiveSettings.provider === "openrouter" || effectiveSettings.provider === "lmstudio" ? { ...resume, model: effectiveSettings.model } : resume;
           const resumed = await rpc<{ model?: unknown; runtimeInstance: string }>("thread/resume", ctx.remoteDelivery ? { ...resumeParams, remoteDelivery: ctx.remoteDelivery.metadata() } : ctx.localOwnerHandle ? { ...resumeParams, localOwnerHandle: ctx.localOwnerHandle } : resumeParams);
+          timing.mark("thread_resumed");
           runtimeInstance = resumed.runtimeInstance;
           runtimeTurnModel = resumed?.model;
           recordSubagentCapabilities(threadId, runtimeInstance, capabilities);
@@ -1728,15 +1760,16 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         startedAgentRunId = useTaskStore.getState().tasks[threadId]?.agentRunId;
         if (parentRunThread) { const opened = openParentRun(parentRunThread, executionPath); if (opened) await opened; }
       }
+      timing.bind(threadId);
       useTaskStore.getState().setTaskStatus(threadId, "starting");
       if (!pendingStart) pendingStart = pendingTurnStartsRef.current.begin(threadId);
       if (!activeThread && !deferredDelivery) showPendingPrompt(threadId);
-      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model);
+      if (!initializeNewThreadGit) ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
       assertCanStart();
       if (initializeNewThreadGit) {
         await ctx.prepareNewThreadGit?.(threadId, activeWorkspace, true);
         assertCanStart();
-        ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model);
+        ownedCheckpointId = await beginRunCheckpoint(threadId, executionPath, checkpointPrompt, effectiveSettings.provider, effectiveSettings.model); timing.mark("checkpoint_done");
         assertCanStart();
       }
       // The real message and its skill provenance enter the task only once
@@ -1777,7 +1810,9 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         assertCanStart();
       }
       explicitDispatched = true;
-      const result = await rpc<{ turn: Turn }>("turn/start", params);
+      timing.mark("frontend_prepared");
+      const result = await rpc<{ turn: Turn }>("turn/start", { ...params, ttftAttempt: timing.attempt });
+      timing.mark("native_returned");
       if (typeof result?.turn?.id !== "string" || !result.turn.id.trim()) {
         throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The runtime accepted the start without returning its turn identifier.");
       }
@@ -1816,6 +1851,7 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       }
       return true;
     } catch (reason) {
+      if (!providerAccepted) timing.fail(reason, reason instanceof CancelledTurnStart);
       if (ctx.remoteDelivery) {
         if (!providerAccepted && !explicitDispatched) {
           try { await remotePreparation?.discard(); }

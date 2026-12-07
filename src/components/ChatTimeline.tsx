@@ -37,6 +37,7 @@ import "./ChatTimeline.skills.css";
 import { SkillDependencyDetails } from "./SkillDependencyDetails";
 import { usedSkillsForRun } from "../lib/skillUsage";
 import { createStreamingTextPacer, type StreamingTextPacer } from "../lib/streamingTextPacer";
+import { noteAssistantTextRendered, noteWritingStatusRendered } from "../lib/firstTokenTiming";
 import { createLineStreamingTextPacer } from "../lib/lineStreamingTextPacer";
 import { createCompletionReveal, type CompletionReveal } from "../lib/completionReveal";
 import { MessageImagePreview, LocalMessageImagePreview } from "./MessageImagePreview";
@@ -904,6 +905,10 @@ export function AssistantMessageMarkdown({ text, streaming, presentation, reveal
     fadeRef.current?.update(shownText);
     if (!presenting) fadeRef.current?.finish();
   }, [shownText, presenting, immediate, mode]);
+  // First-token diagnostics: the first assistant text committed to the DOM.
+  useLayoutEffect(() => {
+    if (shownText) noteAssistantTextRendered(rootRef.current);
+  }, [shownText]);
   const flushForCopy = useCallback(() => {
     flushSync(() => {
       pacerRef.current?.flush();
@@ -1600,6 +1605,11 @@ const WorkStatusRow = memo(function WorkStatusRow({ entry, open, searchMatches, 
     if (discloses) setExpanded((value) => !value);
     else openFull(opener);
   }, [discloses, openFull]);
+  // First-token diagnostics: the live line switching to "Writing response".
+  const writing = live && entry.live?.category === "writing";
+  useLayoutEffect(() => {
+    if (writing) noteWritingStatusRendered();
+  }, [writing]);
   const summary = entry.skillCount !== undefined ? `${entry.skillCount} skill${entry.skillCount === 1 ? "" : "s"} used`
     : live ? stepCountLabel(countWorkItems(entry.value)) : workSummary(entry.value) || stepCountLabel(countWorkItems(entry.value));
   return <>
