@@ -380,10 +380,17 @@ export function compactActivityPresentation(
     const completionUnconfirmed = state === "unknown" && outcome === "partial";
     const output: CompactPresentationEntry[] = [];
     let work: Extract<CompactPresentationEntry, { kind: "work" }> | undefined;
-    const liveAnswer = active ? liveAnswerEntry(segment, options.activeTurnId) : undefined;
+    // An owned run that went idle before its terminal event (Codex can report
+    // idle first; a remote host can deliver the two in separate updates)
+    // keeps the reply it was showing: folding it now and showing it again on
+    // completion would make a visible answer vanish and reappear. It still
+    // folds on failure or interruption (terminal evidence) or once later
+    // work follows it.
+    const ownedRun = active || unconfirmed;
+    const liveAnswer = ownedRun ? liveAnswerEntry(segment, options.activeTurnId) : undefined;
     // An explicit final channel is the answer wherever it sits; later
     // bookkeeping items must not fold it away while the turn finishes.
-    const liveFinal = (entry: CompactWorkEntry) => active && assistantText(entry) && entry.value.phase === "final"
+    const liveFinal = (entry: CompactWorkEntry) => ownedRun && assistantText(entry) && entry.value.phase === "final"
       && (!options.activeTurnId || entry.value.turnId === options.activeTurnId);
     for (const entry of segment) {
       // A failed or stopped run keeps its questions and warnings with the
