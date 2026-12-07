@@ -137,16 +137,15 @@ export function ToolsToggleButton({ open, onClick }: { open: boolean; onClick: (
   </button>;
 }
 
+/** The context meter under the composer. The line always keeps its height, even
+ *  before the first reading, so the composer never moves when the meter appears. */
 export function ComposerCaption({ contextPercent, costEstimate }: { contextPercent: number | null; costEstimate?: string | null }) {
+  if (contextPercent === null) return <div className="composer-caption" aria-hidden="true">{"\u00a0"}</div>;
   return <div className="composer-caption">
-    Mythra Code can make mistakes. Review commands and changes before shipping.
-    {contextPercent !== null ? (
-      <span className={`context-meter ${contextPercent > 80 ? "warn" : ""}`} title="Context window used by this conversation, and its estimated API cost">
-        {" "}
-        · Context <Odometer value={String(Math.round(contextPercent))} label={`${Math.round(contextPercent)} percent`} />% used
-        {costEstimate ? <> · <Odometer value={costEstimate} /></> : null}
-      </span>
-    ) : null}
+    <span className={`context-meter ${contextPercent > 80 ? "warn" : ""}`} title={costEstimate ? "Context window used by this conversation, and its estimated API cost" : "Context window used by this conversation"}>
+      Context <Odometer value={String(Math.round(contextPercent))} label={`${Math.round(contextPercent)} percent`} />% used
+      {costEstimate ? <> · <Odometer value={costEstimate} /></> : null}
+    </span>
   </div>;
 }
 

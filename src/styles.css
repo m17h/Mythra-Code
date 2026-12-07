@@ -238,8 +238,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app-shell[data-theme="atari"] :is(.app-select, .sa-add-row) .openai-logo-option { fill: #1a1d18; }
 .app-shell[data-theme="atari"] .message.user .message-avatar { background: var(--panel-3); }
 .app-shell[data-theme="atari"] :is(.code-block pre, .approval-command, .file-preview, .diff-view, .git-screen) { background: var(--field); color: var(--ink-2); }
-/* The warm sidebar and selected rows need full-strength directory ink. */
-.app-shell[data-theme="atari"] .thread-card-directory { opacity: 1; }
 .app-shell[data-theme="atari"] :is(.secondary-button, .new-thread-button, .workspace-row, .thread-row, .provider-card, .openrouter-options strong, .studio-list-row strong) { color: var(--ink-2); }
 .app-shell[data-theme="atari"] :is(.studio-tabs button, .studio-actions button, .toolbar-button, .reasoning-text, .activity-copy > span, .activity-toggle span, .permission-menu button, .model-menu-option, .model-menu-option small, .model-menu-heading, .composer-caption, .file-preview pre) { color: var(--muted); }
 .app-shell[data-theme="atari"] :is(.composer textarea, .prompt-editor)::placeholder { color: var(--muted-2); }
@@ -322,27 +320,26 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Selection uses the neutral row fill, without an extra accent marker. */
 .workspace-row.chat.active { box-shadow: none; }
 
-/* Inbox-style thread cards: workspace + live state, title, directory + provider. */
+/* Inbox-style thread cards: branch + live state, title, badges + provider. */
 .thread-row-wrap { position: relative; display: flex; align-items: stretch; border-radius: var(--r-md); }
 .thread-row-wrap.active { box-shadow: none; }
 .thread-card { position: relative; display: flex; flex: 1; flex-direction: column; gap: 3px; width: 100%; min-width: 0; min-height: 78px; padding: 9px 30px 9px 10px; overflow: hidden; border: 1px solid transparent; border-radius: var(--r-md); color: var(--muted); background: transparent; text-align: left; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease, opacity var(--t-fast) ease; }
 .thread-card-context, .thread-card-meta { display: flex; align-items: center; min-width: 0; }
 .thread-card-context { min-height: 16px; gap: var(--s-2); }
+/* No branch and no status: drop the line rather than keep a blank row. */
+.thread-card-context:empty { display: none; }
 .thread-card-workspace { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted-2); font-size: var(--fs-meta); font-weight: 540; }
 .thread-card-workspace svg { flex: 0 0 auto; opacity: .78; }
 .thread-card-context:has(.thread-card-subagents) { flex-wrap: wrap; row-gap: 4px; }
 .thread-card-subagents { flex: 0 0 auto; max-width: 100%; }
-.thread-card-workspace:has(svg.lucide-git-branch) { color: var(--info); }
-.thread-card-workspace > span, .thread-card-title, .thread-card-directory { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thread-card-workspace > span, .thread-card-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .thread-card-title { display: block; color: var(--ink-2); font-size: var(--fs-ui); font-weight: 590; line-height: 1.35; letter-spacing: var(--track-tight); }
 .thread-card-meta { gap: 6px; min-height: 17px; color: var(--muted-2); font-size: var(--fs-meta); }
-.thread-card-directory { min-width: 0; flex: 1; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: -.02em; opacity: .82; }
 .thread-card-pin { flex: 0 0 auto; color: var(--ink-2); opacity: .7; }
 /* Attached pull request. A metadata fact, sized and weighted well below the
    title and the status: those two own the card's attention, and a third bold
    thing competing with them is how a list of work turns into a list of chips.
-   The directory has flex-basis 0, so it gives up its width first; the pill is
-   then capped so it can never take the row on its own, and the number inside
+   The pill is capped so it can never take the row on its own, and the number inside
    it truncates rather than pushing the provider mark out. */
 .thread-card-pr { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 3px; min-width: 0; max-width: 46%; padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--muted-2); background: color-mix(in srgb, var(--text) 4%, transparent); font-size: 10px; font-weight: 620; letter-spacing: var(--track-tight); font-variant-numeric: tabular-nums; }
 .thread-card-pr svg { flex: 0 0 auto; }
@@ -1096,6 +1093,8 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .send-button:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 19%, transparent); }
 .send-button:disabled { border-color: var(--line); color: var(--muted-2); background: transparent; cursor: default; }
 .composer-caption { margin-top: var(--s-2); color: var(--muted-2); font-size: var(--fs-micro); text-align: center; opacity: .82; }
+/* Fixed height whether or not the meter is showing, so the composer never moves. */
+.composer-caption { display: flex; align-items: center; justify-content: center; height: 1.5em; white-space: nowrap; }
 
 .context-meter { color: var(--muted-2); font-variant-numeric: tabular-nums; }
 .error-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid color-mix(in srgb, var(--red) 24%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--red) 10%, transparent); color: color-mix(in srgb, var(--red) 78%, var(--text)); font-size: var(--fs-meta); }

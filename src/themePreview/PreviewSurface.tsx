@@ -233,11 +233,13 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
   const currentId = current?.id;
   const threadList = useMemo(() => {
     if (!hasWorkspace) return null;
-    const rows: ReadonlyArray<{ id: string; title: string; pinned?: boolean; scheduled?: number; unread?: boolean }> = inChats ? SAMPLE_CHATS.map((chat) => ({ ...chat, pinned: false, scheduled: 0, unread: false })) : SAMPLE_THREADS;
+    const rows: ReadonlyArray<{ id: string; title: string; pinned?: boolean; scheduled?: number; unread?: boolean; branch?: string }> = inChats ? SAMPLE_CHATS.map((chat) => ({ ...chat, pinned: false, scheduled: 0, unread: false })) : SAMPLE_THREADS;
+    const folderBranch = inChats ? null : SAMPLE_WORKSPACE_GIT.branch ?? null;
     return rows.map((thread) => {
       const selected = thread.id === currentId;
       return <div key={thread.id} className={`thread-row-wrap ${selected ? "active" : ""}`}>
-        <ThreadInboxCard threadId={thread.id} title={thread.title} workspaceName={inChats ? "Chats" : SAMPLE_PROJECT.name} directory={inChats ? "" : SAMPLE_PROJECT.path}
+        <ThreadInboxCard threadId={thread.id} title={thread.title} branch={thread.branch ?? folderBranch}
+          folderBranch={thread.branch && folderBranch && thread.branch !== folderBranch ? folderBranch : undefined}
           provider={provider} providerName={providerDisplayName(provider)} pinned={Boolean(thread.pinned)} scheduledPromptCount={thread.scheduled ?? 0}
           current={selected} presence={{ status: "idle", approvals: 0, unread: Boolean(thread.unread) }} onOpen={noop} />
         <RowMenu label={`Options for ${thread.title}`} scale={job.uiScale} items={[]} />

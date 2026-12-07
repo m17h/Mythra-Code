@@ -124,7 +124,7 @@ import type { Account, Activity, AppSettings, ChildAgentTarget, SubagentCrewEdit
 import type { OnboardingSettingsDraft } from "./lib/onboardingSettings";
 import type { FollowUpMode, ProjectRunCommand } from "./types";
 import { PendingTurnStarts, pendingTurnStartRevision } from "./lib/pendingTurnStarts";
-import { captureHistoryReadBoundary, parentRunStopEpoch, selectInlineApproval, selectPendingApproval, selectPendingApprovalCount, storedPendingTimedTurns, threadsHeldForUser, useTaskStore, type QueuedTurn } from "./lib/taskStore";
+import { captureHistoryReadBoundary, parentRunStopEpoch, selectInlineApproval, selectPendingApproval, selectPendingApprovalCount, storedPendingTimedTurns, threadsHeldForUser, useTaskStore, type QueuedTurn, type TaskStatus } from "./lib/taskStore";
 import { countScheduledPrompts, scheduledCountsLabel } from "./lib/scheduledPromptCounts";
 import { eligibleQueueHead, hasEligibleQueuedTurns } from "./lib/timedPrompts";
 import { parentAuthKey, parentExecutionDifference, parentResumesRemain, parentRunBlocked, parentRunHoldsThread, parentRunView, stoppingParentRun, type ParentExecution, type ParentRun } from "./lib/parentRun";
@@ -270,7 +270,7 @@ import {
 import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSessions, releaseUnusedChildAgentBridge, setSavedSubagentModelGuidance, setSubagentModelHints } from "./lib/childAgentSessions";
 import { cancelQueuedForChild, forgetChildMailbox, getChildMailbox, summarizeChildMailbox, useChildMailboxes } from "./lib/childAgentMailbox";
 import { forgetSubagentCapabilities, planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "./lib/threadCapabilities";
-import { boundedNativeText, canOwnNativeThread, ownershipRootIds, nativeAgentLinkFromThread, nativeAgentLinksAfterThreadDeletion, sanitizeNativeAgentLinks, type NativeAgentLink, type NativeAgentReadout, type OwnershipLinks } from "./lib/nativeAgentLinks";
+import { boundedNativeText, canOwnNativeThread, ownershipRootIds, ownershipTopId, nativeAgentLinkFromThread, nativeAgentLinksAfterThreadDeletion, sanitizeNativeAgentLinks, type NativeAgentLink, type NativeAgentReadout, type OwnershipLinks } from "./lib/nativeAgentLinks";
 import { autoArchiveSubagentCandidates, nativeArchiveActivity } from "./lib/subAgentArchive";
 import { nativeRuntimeRestartBlocker } from "./lib/runtimeRestartActivity";
 import { collectSubAgentWorkers, createClaudeCommandWorkerReconciler, isActiveAgentRecord, isSubAgentWorkerActive, workerStatusFromAgentRecord, workerStatusFromLifecycle, type SubAgentWorker } from "./lib/subAgentActivity";
@@ -941,6 +941,9 @@ export default function App() {
   const [draftThreadModel, setDraftThreadModel] = useState<string | null>(null);
   const [draftThreadIsolated, setDraftThreadIsolated] = useState(false);
   const [threadWorktrees, persistThreadWorktrees, threadWorktreesRef] = usePersistedStateRef<Record<string, ThreadWorktreeRecord>>("kiwi.threadWorktrees", {});
+  // The branch the project folder was on when each shared thread's last turn
+  // ended. Isolated threads name their worktree's branch instead.
+  const [threadBranches, persistThreadBranches] = usePersistedState<Record<string, string>>("kiwi.threadBranches", {});
   const [workspaceGitInfo, setWorkspaceGitInfo] = useState<WorkspaceGitInfo | null>(null);
   const [gitInitializing, setGitInitializing] = useState(false);
   /** The project path the composer's Initialize Git action is working on. */
@@ -2337,15 +2340,97 @@ export default function App() {
   };
   const openThreadFolder = (thread: Thread) => openWorkspaceFolder(threadFolderFor(thread));
 
+  // The sidebar names the project checkout's branch on every shared thread.
+  // An agent, a terminal or another app can switch it, so it is read again
+  // when a turn ends, when the window regains focus and after Git panel
+  // changes; an unchanged reading keeps its object so nothing re-renders.
+  const [workspaceGitReadRequest, setWorkspaceGitReadRequest] = useState(0);
+  const rereadWorkspaceGit = useCallback(() => setWorkspaceGitReadRequest((value) => value + 1), []);
+  /** The project path the current `workspaceGitInfo` describes. */
+  const workspaceGitPathRef = useRef<string | null>(null);
+  // Threads whose end-of-turn branch read is still out. Until it lands their
+  // card keeps the folder's branch, so a turn that switched branches never
+  // flashes the drift colour for the moment between turn end and the read.
+  const [branchReadsPending, setBranchReadsPending] = useState<ReadonlySet<string>>(() => new Set());
+  const publishWorkspaceGitInfo = useCallback((info: WorkspaceGitInfo) => {
+    setWorkspaceGitInfo((current) => (current && JSON.stringify(current) === JSON.stringify(info) ? current : info));
+  }, []);
+  useEffect(() => {
+    const busy = (status: TaskStatus | undefined) => status === "starting" || status === "running";
+    // Each shared thread remembers the branch its last turn ended on (a turn
+    // can itself switch or create one). Sub-agents work in their top owner's
+    // folder; threads in an isolated worktree already name their own branch.
+    const rememberTurnEndBranches = (finished: string[]) => {
+      const byFolder = new Map<string, { path: string; threadIds: string[] }>();
+      for (const threadId of finished) {
+        const owner = ownershipTopId(childThreadLinksRef.current, threadId);
+        if (threadWorktreesRef.current[owner]) continue;
+        const bindings = threadProjectBindingsRef.current ?? {};
+        const path = bindings[owner] || bindings[threadId] || knownThreadsRef.current?.[threadId]?.cwd;
+        if (!path || path.includes("normal-chats")) continue;
+        const key = normalizedProjectPath(path);
+        const group = byFolder.get(key) ?? { path, threadIds: [] };
+        group.threadIds.push(threadId);
+        byFolder.set(key, group);
+      }
+      const activePath = workspaceGitPathRef.current;
+      let activeRead = false;
+      for (const [key, { path, threadIds }] of byFolder) {
+        const active = activePath !== null && normalizedProjectPath(activePath) === key;
+        activeRead ||= active;
+        // One read serves both the remembered branches and, for the open
+        // project, the folder's current branch.
+        setBranchReadsPending((current) => new Set([...current, ...threadIds]));
+        const settle = () => setBranchReadsPending((current) => {
+          if (!threadIds.some((threadId) => current.has(threadId))) return current;
+          const next = new Set(current);
+          for (const threadId of threadIds) next.delete(threadId);
+          return next;
+        });
+        void readWorkspaceGitInfo(path).then((info) => {
+          settle();
+          if (active && workspaceGitPathRef.current === activePath) publishWorkspaceGitInfo(info);
+          // Detached HEAD or a failed read keeps the last good branch; a
+          // folder that is no longer a repository has none to name.
+          if (info.error || (info.isRepo && !info.branch)) return;
+          persistThreadBranches((current) => {
+            let next = current;
+            for (const threadId of threadIds) {
+              if (info.branch ? next[threadId] === info.branch : !(threadId in next)) continue;
+              if (next === current) next = { ...current };
+              if (info.branch) next[threadId] = info.branch;
+              else delete next[threadId];
+            }
+            return next;
+          });
+        }).catch(settle);
+      }
+      return activeRead;
+    };
+    const unsubscribe = useTaskStore.subscribe((state, previous) => {
+      if (state.statuses === previous.statuses) return;
+      const finished = Object.entries(previous.statuses).flatMap(([threadId, status]) => (busy(status) && !busy(state.statuses[threadId]) ? [threadId] : []));
+      if (finished.length && !rememberTurnEndBranches(finished)) rereadWorkspaceGit();
+    });
+    window.addEventListener("focus", rereadWorkspaceGit);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("focus", rereadWorkspaceGit);
+    };
+  }, [persistThreadBranches, publishWorkspaceGitInfo, rereadWorkspaceGit, threadWorktreesRef]);
   useEffect(() => {
     let disposed = false;
-    if (!activeProject) {
+    const path = activeProject?.path ?? null;
+    // The previous project's reading must not describe this one while its
+    // own read is in flight.
+    if (workspaceGitPathRef.current !== path) {
+      workspaceGitPathRef.current = path;
       setWorkspaceGitInfo(null);
-      return;
     }
-    void readWorkspaceGitInfo(activeProject.path)
+    if (!path) return;
+    void readWorkspaceGitInfo(path)
       .then((info) => {
-        if (!disposed) setWorkspaceGitInfo(info);
+        if (!disposed) publishWorkspaceGitInfo(info);
       })
       .catch(() => {
         if (!disposed) setWorkspaceGitInfo(null);
@@ -2355,7 +2440,7 @@ export default function App() {
     };
     // A first commit changes whether an isolated workspace can be created.
     // Refresh that capability alongside the Git panel's confirmed completion.
-  }, [activeProject, gitCommitSuccessRevision]);
+  }, [activeProject, gitCommitSuccessRevision, publishWorkspaceGitInfo, workspaceGitReadRequest]);
 
   useEffect(() => () => {
     if (successToastTimerRef.current !== null) {
@@ -8031,6 +8116,12 @@ export default function App() {
         delete next[threadId];
         return next;
       });
+      persistThreadBranches((current) => {
+        if (!(threadId in current)) return current;
+        const next = { ...current };
+        delete next[threadId];
+        return next;
+      });
       if (cleanupErrors.length) setError(`Deleted “${label}”, but some sub-agent cleanup did not finish: ${cleanupErrors.join(" ")}`);
       return true;
     } catch (reason) {
@@ -8843,7 +8934,7 @@ export default function App() {
       if (paths.some(projectHasActiveTask)) return "Wait for agents in this folder to finish before changing Git.";
       return null;
     },
-    onChanged: () => { void refreshGitHubRepo(); void refreshDiff(); threadPullRequest.onRefresh(); },
+    onChanged: () => { void refreshGitHubRepo(); void refreshDiff(); threadPullRequest.onRefresh(); rereadWorkspaceGit(); },
     confirmUpdate: (snapshot, base) => confirmDialog(
       `Update the local project to ${base} from GitHub?\n\nThe shared project is currently on ${snapshot.branch}. This downloads committed changes and switches the shared folder to ${base} using a fast-forward update. All shared threads will use it. Dirty folders, divergent history, and branches used by another worktree will be left unchanged.`,
     ),
@@ -10587,6 +10678,18 @@ export default function App() {
   // The row on screen: the open thread, or (D3) the thread whose open just
   // failed, which the stage and top bar still name while it is Unavailable.
   const currentSidebarThreadId = activeThread?.id ?? (!visiblePendingFirstPrompt ? threadLoadFailure?.id : undefined);
+  // An isolated thread (or a sub-agent of one) names its worktree's branch; a
+  // removed worktree has none. A shared thread names the branch its last turn
+  // ended on, or the project checkout's current branch before it has one.
+  // When the checkout has moved on since, the card says so.
+  const sharedCheckoutBranch = workspaceGitInfo?.isRepo ? workspaceGitInfo.branch ?? null : null;
+  const threadCardBranch = (threadId: string): { branch: string | null; worktree?: boolean; folderBranch?: string } => {
+    const worktree = threadWorktrees[ownershipTopId(childThreadLinks, threadId)];
+    if (worktree) return worktree.status === "removed" ? { branch: null } : { branch: worktree.branch, worktree: true };
+    const remembered = threadBranches[threadId];
+    if (!remembered || branchReadsPending.has(threadId)) return { branch: sharedCheckoutBranch ?? remembered ?? null };
+    return sharedCheckoutBranch && sharedCheckoutBranch !== remembered ? { branch: remembered, folderBranch: sharedCheckoutBranch } : { branch: remembered };
+  };
   const renderThreadRow = (thread: Thread, cardParent?: { label: string; via?: string }) => (
     <div key={thread.id} className={`thread-row-wrap ${currentSidebarThreadId === thread.id ? "active" : ""}`}>
       {renamingThreadId === thread.id ? (
@@ -10604,13 +10707,10 @@ export default function App() {
           threadId={thread.id}
           title={thread.name || thread.preview || "Untitled thread"}
           titlePending={automaticTitles.pendingIds.has(thread.id)}
-          workspaceName={activeWorkspace?.name ?? basename(thread.cwd)}
-          directory={threadFolderFor(thread)}
           provider={providerFromThread(thread, projectDefaultProvider)}
           providerName={providerLabel(providerFromThread(thread, projectDefaultProvider))}
           pinned={pinnedThreadSet.has(thread.id)}
-          isolated={Boolean(threadWorktrees[thread.id] && threadWorktrees[thread.id].status !== "removed")}
-          branch={threadWorktrees[thread.id]?.branch}
+          {...threadCardBranch(thread.id)}
           pullRequest={threadPullRequestCardSummary(threadPullRequest.links[thread.id])}
           scheduledPromptCount={scheduledPromptCounts.threads[thread.id] ?? 0}
           parentLabel={cardParent?.label}
@@ -10840,12 +10940,11 @@ export default function App() {
                   threadId={prompt.id}
                   title={prompt.text || "New thread"}
                   pendingStatus={prompt.status}
-                  workspaceName={activeWorkspace?.name ?? "Chats"}
-                  directory={activeWorkspace?.path ?? prompt.workspacePath}
                   provider={prompt.provider}
                   providerName={providerLabel(prompt.provider)}
                   pinned={false}
-                  isolated={prompt.isolated}
+                  // An isolated first send's worktree branch isn't made yet.
+                  branch={prompt.isolated ? null : sharedCheckoutBranch}
                   onOpen={() => openPendingFirstPrompt(prompt)}
                 />
               </div>

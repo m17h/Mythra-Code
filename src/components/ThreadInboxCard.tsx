@@ -58,14 +58,6 @@ export type ThreadCardPullRequest = Pick<PullRequest, "number" | "repository" | 
 
 export { formatWorkingDuration };
 
-export function compactDirectory(path: string, segments = 2): string {
-  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
-  if (!normalized) return path || "No directory";
-  const parts = normalized.split("/").filter(Boolean);
-  if (!parts.length) return "/";
-  return parts.slice(-Math.max(1, segments)).join("/");
-}
-
 function WorkingDuration({ startedAt, active }: { startedAt: number; active: boolean }) {
   const [label, setLabel] = useState(() => visibleWorkingDuration(Date.now() - startedAt));
   const hostRef = useRef<HTMLSpanElement>(null);
@@ -213,13 +205,16 @@ interface ThreadInboxCardProps {
   titlePending?: boolean;
   /** Renderer-owned first send, before the provider assigns a thread ID. */
   pendingStatus?: "starting" | "stopping";
-  workspaceName: string;
-  directory: string;
   provider: Provider;
   providerName: string;
   pinned: boolean;
-  isolated?: boolean;
-  branch?: string;
+  /** The Git branch this thread works on; nothing is shown when unknown. */
+  branch?: string | null;
+  /** The branch belongs to the thread's own isolated worktree. */
+  worktree?: boolean;
+  /** Shared threads only: the project folder's current branch, given when it
+   * differs from `branch` (the one this thread's last turn ended on). */
+  folderBranch?: string;
   /** The pull request saved against this thread, when there is one. */
   pullRequest?: ThreadCardPullRequest | null;
   scheduledPromptCount?: number;
@@ -263,13 +258,12 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
   title,
   titlePending = false,
   pendingStatus,
-  workspaceName,
-  directory,
   provider,
   providerName,
   pinned,
-  isolated = false,
   branch,
+  worktree = false,
+  folderBranch,
   pullRequest = null,
   scheduledPromptCount = 0,
   parentLabel,
@@ -320,22 +314,32 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
   const baseLabel = pullRequest
     ? `${openLabel} · Pull request #${pullRequest.number} in ${pullRequest.repository}, ${threadCardPullRequestState(pullRequest).label}${pullRequest.more ? `, and ${pullRequest.more} more` : ""}`
     : openLabel;
-  const label = scheduledPromptCount > 0
+  const scheduledLabel = scheduledPromptCount > 0
     ? `${baseLabel} · ${scheduledPromptCount} scheduled prompt${scheduledPromptCount === 1 ? "" : "s"} in this thread`
     : baseLabel;
-  // The inbox card, as before round 1: the title (with its pin and provider
-  // mark) on the first line; the folder or branch, and the live status, on
-  // the second. The status never shrinks; the folder name gives way first.
+  // A thread at work is on the folder's branch right now; the difference is
+  // worth pointing out only once it rests.
+  const working = useTaskStore((state) => Boolean(folderBranch) && (state.statuses[threadId] === "starting" || state.statuses[threadId] === "running"));
+  const shownBranch = working ? folderBranch : branch;
+  const drift = folderBranch && !working && !subAgentLabel
+    ? `Last worked on ${branch}. The project folder is now on ${folderBranch}, so new messages run there.`
+    : null;
+  const label = drift ? `${scheduledLabel} · ${drift}` : scheduledLabel;
+  // The inbox card: the title (with its pin and provider mark) on the first
+  // line; the thread's branch (in a muted warning ink when the project folder
+  // has since moved to another) and the live status on the second. The status
+  // never shrinks; the branch name gives way first. With neither, the second
+  // line collapses (CSS :empty) instead of leaving a blank row.
   return (
     <button className={`thread-card ${lifecycle} provider-${provider}`} onClick={onOpen} aria-label={label} aria-current={current ? "page" : undefined} aria-describedby={lifecycle ? statusId : undefined}>
       <span className="thread-card-context">
         {subAgentLabel ? <span className="thread-card-workspace thread-card-subagents" title={subAgentLabel}>
           <Folder size={14} aria-hidden="true" />
           <span>{subAgentLabel}</span>
-        </span> : <span className="thread-card-workspace" title={directory}>
-          {isolated ? <GitBranch size={14} aria-hidden="true" /> : <Folder size={14} aria-hidden="true" />}
-          <span>{isolated ? branch || "Isolated" : workspaceName}</span>
-        </span>}
+        </span> : shownBranch ? <span className={`thread-card-workspace${drift ? " thread-card-drift" : ""}`} title={drift ?? (worktree ? `${shownBranch} · isolated worktree` : shownBranch)}>
+          <GitBranch size={14} aria-hidden="true" />
+          <span>{shownBranch}</span>
+        </span> : null}
         {statusNode}
       </span>
       {highlight.trim() && !titlePending
@@ -348,9 +352,8 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
         </span>
       )}
       <span className="thread-card-meta">
-        <span className="thread-card-directory" title={directory}>{compactDirectory(directory)}</span>
-        {/* After the directory, not before the title: the pull request is
-            context for the work, and the work's name comes first. */}
+        {/* After the title, not before it: the pull request is context for
+            the work, and the work's name comes first. */}
         {pullRequest && <ThreadCardPullRequestBadge pullRequest={pullRequest} />}
         <ScheduledCountBadge threadPrompts={scheduledPromptCount} label={`${scheduledPromptCount} scheduled prompt${scheduledPromptCount === 1 ? "" : "s"} in this thread`} />
         {pinned && <Pin className="thread-card-pin" size={12} aria-label="Pinned" />}

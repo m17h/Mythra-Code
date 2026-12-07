@@ -28,10 +28,12 @@ export const SAMPLE_PROJECTS: ReadonlyArray<{ id: string; name: string; pinned: 
   { id: "sample-garden", name: "garden-api", pinned: false },
 ];
 
-export const SAMPLE_THREADS: ReadonlyArray<{ id: string; title: string; current?: boolean; pinned?: boolean; scheduled?: number; unread?: boolean }> = [
+/** `branch`: the one the thread's last turn ended on, when the project folder
+ * has since moved off it (the sidebar flags that drift). */
+export const SAMPLE_THREADS: ReadonlyArray<{ id: string; title: string; current?: boolean; pinned?: boolean; scheduled?: number; unread?: boolean; branch?: string }> = [
   { id: "sample-thread-sync", title: "Smooth the notebook list refresh after sync", current: true },
   { id: "sample-thread-export", title: "Fix the flaky Markdown export test", pinned: true, unread: true },
-  { id: "sample-thread-search", title: "Add fuzzy matching to note search", scheduled: 1 },
+  { id: "sample-thread-search", title: "Add fuzzy matching to note search", scheduled: 1, branch: "fuzzy-search" },
   { id: "sample-thread-copy", title: "Tidy the onboarding copy" },
 ];
 
