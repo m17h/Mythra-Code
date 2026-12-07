@@ -7561,6 +7561,13 @@ fn claude_root_text_delta(message: &Value) -> bool {
         && message.pointer("/event/delta/text").and_then(Value::as_str).is_some_and(|text| !text.is_empty())
 }
 
+fn claude_root_thinking_delta(message: &Value) -> bool {
+    message.get("parent_tool_use_id").is_none_or(Value::is_null)
+        && message.pointer("/event/type").and_then(Value::as_str) == Some("content_block_delta")
+        && message.pointer("/event/delta/type").and_then(Value::as_str) == Some("thinking_delta")
+        && message.pointer("/event/delta/thinking").and_then(Value::as_str).is_some_and(|text| !text.is_empty())
+}
+
 fn claude_effort(value: &str) -> &str {
     match value {
         "low" | "medium" | "high" | "xhigh" | "max" => value,
@@ -8740,6 +8747,7 @@ async fn claude_turn_start(
         // written and the first root text delta.
         let mut ttft_first_line = false;
         let mut ttft_first_text = false;
+        let mut ttft_first_thinking = false;
         // The input of a turn that ended cleanly with its process kept open.
         let mut parked_input: Option<ChildStdin> = None;
 
@@ -8895,6 +8903,13 @@ async fn claude_turn_start(
                     ttft_first_text = true;
                     stdout_runtime.ttft.mark("first_text_from_cli");
                 }
+                // The first thinking summary text is the first thing a
+                // high-effort turn can show, so it is not batched either.
+                let first_thinking = !ttft_first_thinking && claude_root_thinking_delta(&message);
+                if first_thinking {
+                    ttft_first_thinking = true;
+                    stdout_runtime.ttft.mark("first_thinking_from_cli");
+                }
                 let event = json!({
                     "threadId": stdout_thread,
                     "turnId": stdout_turn,
@@ -8902,7 +8917,7 @@ async fn claude_turn_start(
                 });
                 // Ready lines win the deadline race during a continuous
                 // stream, so the flush thresholds are checked after each append.
-                if delta_buffer.push(event, line.len(), Instant::now()) || first_text {
+                if delta_buffer.push(event, line.len(), Instant::now()) || first_text || first_thinking {
                     flush_deltas(&mut delta_buffer, &stdout_app);
                 }
                 continue;

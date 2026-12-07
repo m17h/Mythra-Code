@@ -37,7 +37,7 @@ import "./ChatTimeline.skills.css";
 import { SkillDependencyDetails } from "./SkillDependencyDetails";
 import { usedSkillsForRun } from "../lib/skillUsage";
 import { createStreamingTextPacer, STREAMING_TEXT_LEAD, type StreamingTextPacer } from "../lib/streamingTextPacer";
-import { noteAssistantTextRendered, noteWritingStatusRendered } from "../lib/firstTokenTiming";
+import { noteAssistantTextRendered, noteLiveActivityRendered, noteThinkingRendered, noteWritingStatusRendered } from "../lib/firstTokenTiming";
 import { createLineStreamingTextPacer } from "../lib/lineStreamingTextPacer";
 import { createCompletionReveal, type CompletionReveal } from "../lib/completionReveal";
 import { MessageImagePreview, LocalMessageImagePreview } from "./MessageImagePreview";
@@ -1623,6 +1623,16 @@ const WorkStatusRow = memo(function WorkStatusRow({ entry, open, searchMatches, 
   useLayoutEffect(() => {
     if (writing) noteWritingStatusRendered();
   }, [writing]);
+  // ... the line first showing thinking text, or any model-generated step.
+  const thinkingShown = live && entry.live?.category === "thinking" && Boolean(entry.live.detail);
+  const workShown = live && (Boolean(entry.live?.detail)
+    || entry.value.some((item) => item.kind !== "activity" || (item.value.kind !== "warning" && item.value.kind !== "compaction")));
+  useLayoutEffect(() => {
+    if (thinkingShown) noteThinkingRendered();
+  }, [thinkingShown]);
+  useLayoutEffect(() => {
+    if (workShown) noteLiveActivityRendered();
+  }, [workShown]);
   const summary = entry.skillCount !== undefined ? `${entry.skillCount} skill${entry.skillCount === 1 ? "" : "s"} used`
     : live ? stepCountLabel(countWorkItems(entry.value)) : workSummary(entry.value) || stepCountLabel(countWorkItems(entry.value));
   return <>

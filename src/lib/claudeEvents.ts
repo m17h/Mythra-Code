@@ -5,7 +5,7 @@ import type { Activity, ChatMessage } from "../types";
 import { claudeToolSkillUsage, validSkillUsage } from "./skillUsage";
 import type { TokenUsageView } from "../components/StudioDock";
 import { useTaskStore } from "./taskStore";
-import { noteAssistantText, noteProviderEvent } from "./firstTokenTiming";
+import { noteAssistantText, noteProviderEvent, noteThinkingText } from "./firstTokenTiming";
 import { compactionActivity, compactionState, compactionTitle } from "./contextCompaction";
 import { consumeProviderStopIntent } from "./providerStopIntent";
 import { annotateThreadUsage, claudeCanonicalModel, recordClaudeNativeRequest, reconcileClaudeNativeUsage, reportThreadContextUsage, usageForThread } from "./usageLedger";
@@ -1316,6 +1316,7 @@ export function routeClaudeEvent(
         );
       } else if (delta.type === "thinking_delta") {
         const thinking = text(delta.thinking);
+        if (thinking) noteThinkingText(threadId);
         const current = thinkingBlocks.get(threadId);
         store.queueReasoningDelta(
           threadId,
