@@ -332,20 +332,24 @@ export function noteAssistantText(threadId: string, messageId: string): void {
 export function noteAssistantTextRendered(element: HTMLElement | null, messageId?: string): void {
   // Streaming re-renders call this on every update: only a waiting mark for
   // the visible thread's turn may read the DOM.
+  // Both marks need the row to be this turn's: an older reply remounting
+  // shows text, but not this turn's text or activity.
   const text = paintPending("first_text_painted");
   const activity = paintPending("first_activity_painted");
-  if ((!text && !activity) || !element) return;
+  const live = text ?? activity;
+  if (!live || !element || !messageId || !live.textRows.has(messageId)) return;
   safely(() => {
     if (!element.textContent?.trim()) return;
-    if (text && messageId && text.textRows.has(messageId)) schedulePaint(text, "first_text_painted");
+    if (text) schedulePaint(text, "first_text_painted");
     if (activity) schedulePaint(activity, "first_activity_painted");
   });
 }
 
-/** Called when the live activity line first shows the model's thinking text. */
-export function noteThinkingRendered(): void {
-  const thinking = paintPending("first_thinking_painted");
-  const activity = paintPending("first_activity_painted");
+/** Called when the live activity line first shows the model's thinking text.
+ * `turnId` is the line's own turn. */
+export function noteThinkingRendered(turnId?: string): void {
+  const thinking = ownLiveRow(paintPending("first_thinking_painted"), turnId);
+  const activity = ownLiveRow(paintPending("first_activity_painted"), turnId);
   safely(() => {
     if (thinking) schedulePaint(thinking, "first_thinking_painted");
     if (activity) schedulePaint(activity, "first_activity_painted");
@@ -358,15 +362,24 @@ export function noteThinkingRendered(): void {
  * reply text and thinking, `first_activity_painted` is the first moment the
  * turn visibly does something beyond the generic "Thinking".
  */
-export function noteLiveActivityRendered(): void {
-  const live = paintPending("first_activity_painted");
+export function noteLiveActivityRendered(turnId?: string): void {
+  const live = ownLiveRow(paintPending("first_activity_painted"), turnId);
   if (live) safely(() => schedulePaint(live, "first_activity_painted"));
 }
 
 /** Called when the live activity line first says the reply is being written. */
-export function noteWritingStatusRendered(): void {
-  const live = paintPending("writing_status_painted");
+export function noteWritingStatusRendered(turnId?: string): void {
+  const live = ownLiveRow(paintPending("writing_status_painted"), turnId);
   if (live) safely(() => schedulePaint(live, "writing_status_painted"));
+}
+
+/**
+ * Only the running work line paints these, and it is bound to the thread's
+ * active turn; once both are known, the line's turn must also be the one
+ * this record started.
+ */
+function ownLiveRow(live: LiveRecord | undefined, turnId: string | undefined): LiveRecord | undefined {
+  return live && (!turnId || !live.turnId || turnId === live.turnId) ? live : undefined;
 }
 
 type PaintMark = "first_text_painted" | "writing_status_painted" | "first_thinking_painted" | "first_activity_painted";

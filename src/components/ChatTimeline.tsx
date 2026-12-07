@@ -1621,18 +1621,18 @@ const WorkStatusRow = memo(function WorkStatusRow({ entry, open, searchMatches, 
   // First-token diagnostics: the live line switching to "Writing response".
   const writing = live && entry.live?.category === "writing";
   useLayoutEffect(() => {
-    if (writing) noteWritingStatusRendered();
-  }, [writing]);
+    if (writing) noteWritingStatusRendered(entry.turnId);
+  }, [writing, entry.turnId]);
   // ... the line first showing thinking text, or any model-generated step.
   const thinkingShown = live && entry.live?.category === "thinking" && Boolean(entry.live.detail);
   const workShown = live && (Boolean(entry.live?.detail)
     || entry.value.some((item) => item.kind !== "activity" || (item.value.kind !== "warning" && item.value.kind !== "compaction")));
   useLayoutEffect(() => {
-    if (thinkingShown) noteThinkingRendered();
-  }, [thinkingShown]);
+    if (thinkingShown) noteThinkingRendered(entry.turnId);
+  }, [thinkingShown, entry.turnId]);
   useLayoutEffect(() => {
-    if (workShown) noteLiveActivityRendered();
-  }, [workShown]);
+    if (workShown) noteLiveActivityRendered(entry.turnId);
+  }, [workShown, entry.turnId]);
   const summary = entry.skillCount !== undefined ? `${entry.skillCount} skill${entry.skillCount === 1 ? "" : "s"} used`
     : live ? stepCountLabel(countWorkItems(entry.value)) : workSummary(entry.value) || stepCountLabel(countWorkItems(entry.value));
   return <>
