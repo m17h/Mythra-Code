@@ -8478,7 +8478,8 @@ async fn claude_turn_start(
     claude_auth_admits(&state, authorized_generation)?;
     start.assert_current()?;
     process_requested = true;
-    let mut spawn=||command.spawn().map_err(|error| { safe_not_dispatched=true; format!("Could not start Claude Code: {error}") });
+    // Recorded for the exit's fallback as it spawns; refused once quitting.
+    let mut spawn=||app_exit::spawn_child(||command.spawn()).map_err(|error| { safe_not_dispatched=true; if error == app_exit::QUITTING { error } else { format!("Could not start Claude Code: {error}") } });
     let mut child=if let Some(permit)=remote_permit.as_ref(){permit.verify_preparation_root(&options.cwd)?;permit.check_spawn(spawn)?}else if let Some(owner)=local_owner.as_ref(){owner.spawn(spawn)?}else{spawn()?};
     ttft_attempt.mark("process_spawned");
     let pid = child.id();
@@ -12028,6 +12029,9 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            // Exits that skip the exit events (the Windows updater) still
+            // stop provider processes first.
+            app_exit::install_exit_hook(app.handle());
             // Never propagate these returned failures to Tauri's setup panic.
             // The asynchronous native dialog owns explicit acknowledgment.
             #[cfg(desktop)]

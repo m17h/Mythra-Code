@@ -17,11 +17,21 @@
 //! passed, every provider process still running is killed by pid (only while
 //! it is still this app's own child), without the runtime and without
 //! waiting on any lock a task can hold.
+//!
+//! Every Claude and Cursor process is recorded here as it is spawned, so the
+//! fallback reaches it even when no turn map or stop still holds it, and no
+//! new one is spawned once the exit began. Those kills are bounded too: each
+//! runs on its own thread (on Windows it is a `taskkill` process) and the
+//! exit waits for them only until `KILL_WAIT`.
+//!
+//! An exit that bypasses the run loop's exit events (the Windows updater
+//! ends the process from inside `install()`) still clears the app's resource
+//! table first; a resource registered at setup runs the same stops then.
 
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
+        mpsc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
     },
     thread,
     time::{Duration, Instant},
@@ -30,14 +40,19 @@ use std::{
 use tauri::{AppHandle, ExitRequestApi, Manager};
 
 use crate::{
-    claude_warm, kill_managed_process_tree, managed_identity_for, server_identity, ClaudeState,
-    ManagedProcessIdentity, RuntimeState,
+    claude_warm, identity_still_managed, kill_managed_process_tree, managed_identity_for, observe_process,
+    server_identity, ClaudeState, ManagedProcessIdentity, RuntimeState,
 };
 
 /// How long the stops may take before the remaining processes are killed.
 /// The Codex stop allows 2.5 s, each Claude or Cursor turn 1-2 s, and kept
 /// Claude processes 3 s; a normal quit finishes well within it.
 pub(crate) const BUDGET: Duration = Duration::from_secs(6);
+/// How long the fallback kills may take, all together. On Windows each is a
+/// `taskkill` process that could itself stall.
+const KILL_WAIT: Duration = Duration::from_secs(3);
+/// Spawned children are pruned (reaped ones dropped) past this many.
+const PRUNE_AT: usize = 32;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -167,6 +182,77 @@ pub(crate) fn note(pid: Option<u32>) {
     }
 }
 
+#[derive(Default)]
+struct Children {
+    /// Set once the exit began: nothing is spawned after it.
+    closing: bool,
+    /// Every Claude and Cursor process spawned, kept while it may still be
+    /// this app's child (pruned only once the OS no longer reports it so).
+    spawned: Vec<ManagedProcessIdentity>,
+}
+
+fn children() -> &'static Mutex<Children> {
+    static CHILDREN: OnceLock<Mutex<Children>> = OnceLock::new();
+    CHILDREN.get_or_init(Default::default)
+}
+
+pub(crate) const QUITTING: &str = "Mythra Code is quitting, so no new provider process was started.";
+
+/// Spawns a Claude or Cursor process unless the app is exiting, and records
+/// its identity for the exit's fallback in the same step, so no process can
+/// start unrecorded between a turn map being drained and the fallback.
+pub(crate) fn spawn_child(spawn: impl FnOnce() -> std::io::Result<tokio::process::Child>) -> Result<tokio::process::Child, String> {
+    spawn_recorded(children(), spawn)
+}
+
+fn spawn_recorded(
+    children: &Mutex<Children>,
+    spawn: impl FnOnce() -> std::io::Result<tokio::process::Child>,
+) -> Result<tokio::process::Child, String> {
+    let mut children = lock(children);
+    if children.closing {
+        return Err(QUITTING.into());
+    }
+    let child = spawn().map_err(|error| error.to_string())?;
+    if let Some(pid) = child.id() {
+        if children.spawned.len() >= PRUNE_AT {
+            let own = std::process::id();
+            children.spawned.retain(|identity| identity_still_managed(*identity, observe_process(identity.pid), own));
+        }
+        children.spawned.push(managed_identity_for(pid));
+    }
+    Ok(child)
+}
+
+/// Fences new spawns and returns every child spawned so far.
+fn close_spawning() -> Vec<ManagedProcessIdentity> {
+    close_recorded(children())
+}
+
+fn close_recorded(children: &Mutex<Children>) -> Vec<ManagedProcessIdentity> {
+    let mut children = lock(children);
+    children.closing = true;
+    children.spawned.clone()
+}
+
+/// Runs the exit's stops from `AppHandle::cleanup_before_exit`, for exits
+/// that skip the run loop's exit events. Registered once at setup; dropped
+/// when the app's resource table is cleared right before such an exit (and
+/// after an ordinary exit, when the stops already finished).
+struct ExitHook(AppHandle);
+
+impl tauri::Resource for ExitHook {}
+
+impl Drop for ExitHook {
+    fn drop(&mut self) {
+        settle(&self.0);
+    }
+}
+
+pub(crate) fn install_exit_hook(app: &AppHandle) {
+    app.resources_table().add(ExitHook(app.clone()));
+}
+
 /// `RunEvent::ExitRequested`, after the app window has been closed. Holds the
 /// exit back while a helper thread stops everything, then requests it again.
 /// A restart cannot be held back: it waits here, bounded.
@@ -201,6 +287,8 @@ pub(crate) fn exiting(app: &AppHandle) {
 }
 
 fn settle(app: &AppHandle) {
+    // Fence new provider spawns before anything is stopped.
+    lock(children()).closing = true;
     let stopping = app.clone();
     shutdown().settle(move || stop_providers(&stopping), || close(app));
 }
@@ -229,6 +317,7 @@ fn close(app: &AppHandle) {
 /// so it is never signalled (its pid may have been reused).
 fn kill_remaining(app: &AppHandle) {
     let mut targets = std::mem::take(&mut *lock(noted()));
+    targets.extend(close_spawning());
     if let Some(state) = app.try_state::<RuntimeState>() {
         // Cleared only once its cutoff was confirmed.
         targets.extend(server_identity(&state.server_identity));
@@ -243,12 +332,42 @@ fn kill_remaining(app: &AppHandle) {
     pids.extend(crate::cursor::registered_pids(app));
     targets.extend(pids.into_iter().map(managed_identity_for));
     let mut signalled = Vec::new();
-    for identity in targets {
-        if signalled.contains(&identity.pid) {
-            continue;
-        }
+    targets.retain(|identity| {
+        let first = !signalled.contains(&identity.pid);
         signalled.push(identity.pid);
+        first
+    });
+    kill_all_bounded(targets, KILL_WAIT, |identity| {
         kill_managed_process_tree(identity);
+    });
+}
+
+/// Runs `kill` for every target, each on its own thread, and waits for them
+/// only until `wait` has passed. A kill that stalls is left behind; the exit
+/// goes on.
+fn kill_all_bounded<T: Send + 'static>(targets: Vec<T>, wait: Duration, kill: impl Fn(T) + Send + Sync + 'static) {
+    let kill = std::sync::Arc::new(kill);
+    let deadline = Instant::now() + wait;
+    let (done, finished) = mpsc::channel::<()>();
+    let mut pending = 0usize;
+    for target in targets {
+        let done = done.clone();
+        let kill = kill.clone();
+        let spawned = thread::Builder::new().name("mythra-exit-kill".into()).spawn(move || {
+            kill(target);
+            let _ = done.send(());
+        });
+        if spawned.is_ok() {
+            pending += 1;
+        }
+    }
+    drop(done);
+    while pending > 0 {
+        let now = Instant::now();
+        if now >= deadline || finished.recv_timeout(deadline - now).is_err() {
+            break;
+        }
+        pending -= 1;
     }
 }
 
@@ -380,6 +499,49 @@ mod tests {
         exit.settle(|| panic!("a stop failed"), || {});
         assert!(started.elapsed() < Duration::from_secs(2));
         assert!(exit.finished());
+    }
+
+    #[test]
+    fn fallback_kills_that_stall_cannot_hold_the_exit() {
+        let killed = Arc::new(AtomicUsize::new(0));
+        let started = Instant::now();
+        let counted = killed.clone();
+        // Like a `taskkill` that never returns, beside ordinary ones.
+        kill_all_bounded(vec![0u64, 1, 2, 3], Duration::from_millis(300), move |target| {
+            if target == 0 {
+                thread::sleep(Duration::from_secs(30));
+            }
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        let waited = started.elapsed();
+        assert!(waited >= Duration::from_millis(300) && waited < Duration::from_secs(3), "{waited:?}");
+        assert_eq!(killed.load(Ordering::SeqCst), 3);
+        // All quick kills: no wait at all.
+        let started = Instant::now();
+        kill_all_bounded(vec![1u64, 2], Duration::from_secs(30), |_| {});
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn every_spawned_child_is_kept_for_the_fallback_and_none_spawn_after_the_exit_began() {
+        let children = Mutex::new(Children::default());
+        let mut first = spawn_recorded(&children, || tokio::process::Command::new("sleep").arg("30").kill_on_drop(true).spawn()).unwrap();
+        let mut second = spawn_recorded(&children, || tokio::process::Command::new("sleep").arg("30").kill_on_drop(true).spawn()).unwrap();
+        // Nothing else holds them (no turn map): the fallback still has both.
+        let recorded = close_recorded(&children);
+        let pids: Vec<u32> = recorded.iter().map(|identity| identity.pid).collect();
+        assert_eq!(pids, vec![first.id().unwrap(), second.id().unwrap()]);
+        let spawned = Arc::new(AtomicUsize::new(0));
+        let counted = spawned.clone();
+        let refused = spawn_recorded(&children, move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            tokio::process::Command::new("sleep").arg("30").kill_on_drop(true).spawn()
+        });
+        assert_eq!(refused.err().as_deref(), Some(QUITTING));
+        assert_eq!(spawned.load(Ordering::SeqCst), 0, "nothing may be spawned once the exit began");
+        let _ = first.kill().await;
+        let _ = second.kill().await;
     }
 
     #[test]

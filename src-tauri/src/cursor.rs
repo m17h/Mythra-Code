@@ -1560,7 +1560,8 @@ async fn spawn_cursor_process_remote(app:&AppHandle,cwd:&Path,event_context:Opti
     // descendant the agent spawns, not just the direct child.
     #[cfg(unix)]
     command.process_group(0);
-    let mut spawn=||command.spawn().map_err(|error|format!("Could not start Cursor Agent at `{}`: {error}",runtime.display_path()));
+    // Recorded for the exit's fallback as it spawns; refused once quitting.
+    let mut spawn=||super::app_exit::spawn_child(||command.spawn()).map_err(|error|if error == super::app_exit::QUITTING { error } else { format!("Could not start Cursor Agent at `{}`: {error}",runtime.display_path()) });
     let child=if let Some(remote)=remote{remote.verify_preparation_root(&cwd.to_string_lossy())?;remote.check_spawn(spawn)?}else if let Some(local)=local{local.spawn(spawn)?}else{spawn()?};
     let app = app.clone();
     // Journaled at the base, so the stamped payload is the tagged one.
