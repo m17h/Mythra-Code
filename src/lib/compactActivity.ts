@@ -440,16 +440,30 @@ function categoryFor(activity: Activity): CompactActivityStatus["category"] {
 export function latestCompactActivity(
   entries: readonly CompactWorkEntry[], options: { activeTurnId?: string } = {},
 ): CompactActivityStatus {
+  // The active turn's newest thought stays on the live line after its row is
+  // settled, until newer output (a step or reply text) follows it. A thinking
+  // block can stop in the same renderer batch as its last delta, so its row
+  // may never be seen in progress.
+  let newerOutput = false;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (entry.kind === "message") continue;
+    if (entry.kind === "message") {
+      if (entry.value.role === "assistant" && entry.value.text.trim()) newerOutput = true;
+      continue;
+    }
     const activities = values(entry) as Activity[];
     for (let item = activities.length - 1; item >= 0; item -= 1) {
       const activity = activities[item];
       if (options.activeTurnId && activity.turnId && activity.turnId !== options.activeTurnId) continue;
       if (activity.turnStatus && activity.turnStatus !== "inProgress") continue;
-      if (!["inProgress", "running", "starting", "started", "pending"].includes(activity.status ?? "")) continue;
       if (activity.kind === "warning") continue;
+      if (!["inProgress", "running", "starting", "started", "pending"].includes(activity.status ?? "")) {
+        const settledThought = !newerOutput && activity.kind === "reasoning" && Boolean(activity.detail?.trim())
+          && Boolean(options.activeTurnId) && activity.turnId === options.activeTurnId;
+        if (settledThought) return { category: "thinking", label: "Thinking", activity };
+        newerOutput = true;
+        continue;
+      }
       const category = categoryFor(activity);
       const labels = { research: "Researching", files: "Editing files", commands: "Executing commands", thinking: "Thinking" };
       return { category, label: labels[category], activity };
