@@ -5,7 +5,7 @@ import type { Activity, ChatMessage } from "../types";
 import { claudeToolSkillUsage, validSkillUsage } from "./skillUsage";
 import type { TokenUsageView } from "../components/StudioDock";
 import { useTaskStore } from "./taskStore";
-import { noteAssistantText, noteProviderEvent } from "./firstTokenTiming";
+import { noteAssistantText, noteProviderEvent, noteThinkingText } from "./firstTokenTiming";
 import { compactionActivity, compactionState, compactionTitle } from "./contextCompaction";
 import { consumeProviderStopIntent } from "./providerStopIntent";
 import { annotateThreadUsage, claudeCanonicalModel, recordClaudeNativeRequest, reconcileClaudeNativeUsage, reportThreadContextUsage, usageForThread } from "./usageLedger";
@@ -39,6 +39,36 @@ const assistantRowIds = new Map<string, { turnId: string; rows: Map<string, stri
  * far and replaces them. */
 const assistantTexts = new Map<string, { turnId: string; rows: Map<string, string[]> }>();
 const blocks = new Map<string, Map<number, ClaudeBlock>>();
+/** Per thread, for the current turn: how many reasoning rows its root
+ * thinking blocks have used and the block streaming now. Each block that
+ * shows text is its own reasoning row (the first keeps the turn's
+ * `thinking-<turn>` id), settled when the block stops, so thinking that
+ * resumes after a tool is the run's latest step and the live line moves on
+ * once the model starts answering. A block with no text (omitted or
+ * unsupported summaries) creates no row and gives its id to the next block,
+ * so such a turn saves exactly the rows it did before blocks were split. */
+const thinkingBlocks = new Map<string, { turnId: string; count: number; hasText: boolean; open?: { index: number; id: string } }>();
+
+/** Forgets a turn's thinking-block state on any terminal path (result, process
+ * exit, or a retired turn's late terminal event), unless a newer turn owns it. */
+function clearThinkingBlocks(threadId: string, turnId: string): void {
+  if (thinkingBlocks.get(threadId)?.turnId === turnId) thinkingBlocks.delete(threadId);
+}
+
+function thinkingRowId(turnId: string, count: number): string {
+  return count <= 1 ? `thinking-${turnId}` : `thinking-${turnId}-${count}`;
+}
+
+/** Marks a streamed reasoning row complete, after its last delta is applied. */
+function settleThinkingRows(threadId: string, matches: (id: string) => boolean): void {
+  const store = useTaskStore.getState();
+  store.flushDeltas();
+  for (const activity of useTaskStore.getState().tasks[threadId]?.activities ?? []) {
+    if (activity.kind !== "reasoning" || !matches(activity.id) || !activity.detail) continue;
+    if (activity.status === "completed") continue;
+    store.upsertActivity(threadId, { ...activity, status: "completed" });
+  }
+}
 interface ClaudePartialUsage {
   usage: TokenUsageView;
   byModel: Map<string, TokenUsageView>;
@@ -1082,6 +1112,7 @@ export function routeClaudeEvent(
     // Already settled (by its receipt, Stop or recovery): nothing to keep.
     if (terminalEvent) {
       clearUsageMessageState(threadId, turnId);
+      clearThinkingBlocks(threadId, turnId);
       void acknowledgeClaudeTerminalReceipt(threadId, turnId).catch(() => {});
     }
     return;
@@ -1265,6 +1296,11 @@ export function routeClaudeEvent(
     }
     if (streamType === "content_block_start") {
       const block = object(stream.content_block);
+      if (block.type === "thinking") {
+        const previous = thinkingBlocks.get(threadId);
+        const count = previous?.turnId !== turnId ? 1 : previous.hasText ? previous.count + 1 : previous.count;
+        thinkingBlocks.set(threadId, { turnId, count, hasText: false, open: { index: Number(stream.index ?? 0), id: thinkingRowId(turnId, count) } });
+      }
       if (block.type === "tool_use") {
         const byIndex = blocks.get(threadId) ?? new Map<number, ClaudeBlock>();
         byIndex.set(Number(stream.index ?? 0), {
@@ -1289,10 +1325,14 @@ export function routeClaudeEvent(
           turnId,
         );
       } else if (delta.type === "thinking_delta") {
+        const thinking = text(delta.thinking);
+        if (thinking) noteThinkingText(threadId);
+        const current = thinkingBlocks.get(threadId);
+        if (thinking.trim() && current?.turnId === turnId && current.open) current.hasText = true;
         store.queueReasoningDelta(
           threadId,
-          `thinking-${turnId}`,
-          text(delta.thinking),
+          current?.turnId === turnId && current.open ? current.open.id : `thinking-${turnId}`,
+          thinking,
           "content",
           turnId,
         );
@@ -1304,6 +1344,13 @@ export function routeClaudeEvent(
       return;
     }
     if (streamType === "content_block_stop") {
+      const thinking = thinkingBlocks.get(threadId);
+      if (thinking?.turnId === turnId && thinking.open?.index === Number(stream.index ?? 0)) {
+        const { id } = thinking.open;
+        thinking.open = undefined;
+        settleThinkingRows(threadId, (rowId) => rowId === id);
+        ctx.onTranscriptChanged(threadId);
+      }
       const block = blocks.get(threadId)?.get(Number(stream.index ?? 0));
       if (block?.turnId === turnId) {
         finalizeTool(threadId, turnId, block, ctx);
@@ -1474,13 +1521,9 @@ export function routeClaudeEvent(
     // its history and say so instead of settling it as a silent success.
     const missingFinal = !interrupted && !failed && !answered && hasOutput && !explicitCompactionCompleted(threadId, turnId);
     void auditEvent("claude.turn.completed", { empty: emptySuccess, missingFinal, failed, interrupted }, threadId).catch(() => {});
-    const thinking = useTaskStore
-      .getState()
-      .tasks[threadId]?.activities.find(
-        (activity) => activity.id === `thinking-${turnId}`,
-      );
-    if (thinking?.detail)
-      store.upsertActivity(threadId, { ...thinking, status: "completed" });
+    const thinkingId = `thinking-${turnId}`;
+    settleThinkingRows(threadId, (id) => id === thinkingId || id.startsWith(`${thinkingId}-`));
+    clearThinkingBlocks(threadId, turnId);
     // A turn can end while a compaction is still animating — no boundary, no
     // closing status. Settle it here rather than letting the turn's own result
     // promote it into a compaction that was never reported as done.
@@ -1566,6 +1609,7 @@ export function routeClaudeEvent(
     settleActiveCompaction(threadId, turnId, interrupted ? "interrupted" : "failed");
     settleClaudeNativeAgents(threadId, turnId, interrupted ? "interrupted" : "failed", ctx);
     clearClaudeNativeTaskBindings(threadId, turnId);
+    clearThinkingBlocks(threadId, turnId);
     store.completeTurn(
       threadId,
       turnId,

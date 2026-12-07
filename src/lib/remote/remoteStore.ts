@@ -143,6 +143,7 @@ function activity(value: unknown): WireActivity {
   const result: WireActivity = { id: id(v.id), order: order(v.order), kind: v.kind as WireActivity["kind"], title: text(v.title),
     status: v.status === null ? null : text(v.status, 256), turnId: v.turnId === null ? null : id(v.turnId), turnStatus: turn(v.turnStatus) };
   if (v.detail !== undefined) result.detail = text(v.detail);
+  if (v.thought !== undefined && result.kind === "reasoning") result.thought = text(v.thought, 4096);
   if (["research", "files", "commands"].includes(String(v.workType))) result.workType = v.workType as WireActivity["workType"];
   if (v.turnDurationMs !== undefined) result.turnDurationMs = measure(v.turnDurationMs);
   if (v.itemCount !== undefined) result.itemCount = measure(v.itemCount);

@@ -1571,6 +1571,7 @@ struct ClaudePromptSnapshotSupport {
     native_background_supported: Option<bool>,
     haiku55_supported: Option<bool>,
     model_compaction_supported: Option<bool>,
+    thinking_display_supported: Option<bool>,
     checked_at: Instant,
 }
 
@@ -6013,6 +6014,16 @@ fn claude_model_compaction_version_support(version: Option<&str>) -> Option<bool
     Some(version >= semver::Version::new(2, 1, 288))
 }
 
+/// `--thinking-display` (summarized | omitted | highlights) is present in the
+/// 2.1.322, 2.1.329 and 2.1.331 bundles inspected on 2026-12-07; 2.1.322 is
+/// the oldest verified, not necessarily the flag's introduction. An older or
+/// unknown CLI keeps its default (no thinking text in print mode).
+fn claude_thinking_display_version_support(version: Option<&str>) -> Option<bool> {
+    let token = version?.split_whitespace().next()?;
+    let version = semver::Version::parse(token.strip_prefix('v').unwrap_or(token)).ok()?;
+    Some(version >= semver::Version::new(2, 1, 322))
+}
+
 fn claude_wrap_up_version_support(version: Option<&str>) -> Option<bool> {
     // Client compatibility is necessary, but it does not prove that Anthropic
     // will grant an allowance to this account or turn. Live telemetry owns that.
@@ -6113,6 +6124,7 @@ where
     let native_background_supported = claude_native_background_version_support(version.as_deref());
     let haiku55_supported = claude_haiku55_version_support(version.as_deref());
     let model_compaction_supported = claude_model_compaction_version_support(version.as_deref());
+    let thinking_display_supported = claude_thinking_display_version_support(version.as_deref());
     // An updater can replace the CLI during a probe. Never attribute the old
     // version to the new executable (or send a new flag to a replaced old CLI).
     if executable_identity(path).await != identity {
@@ -6126,6 +6138,7 @@ where
         native_background_supported,
         haiku55_supported,
         model_compaction_supported,
+        thinking_display_supported,
         checked_at: Instant::now(),
     });
     supported.unwrap_or(false)
@@ -6186,6 +6199,27 @@ async fn cached_claude_model_compaction_support(
         .filter(|runtime| runtime.reusable(&identity, Instant::now()))
         .and_then(|runtime| runtime.model_compaction_supported)
         .unwrap_or(false)
+}
+
+async fn cached_claude_thinking_display_support(
+    cache: &Mutex<Option<ClaudePromptSnapshotSupport>>,
+    path: &Path,
+) -> bool {
+    let identity = executable_identity(path).await;
+    cache.lock().await.as_ref()
+        .filter(|runtime| runtime.reusable(&identity, Instant::now()))
+        .and_then(|runtime| runtime.thinking_display_supported)
+        .unwrap_or(false)
+}
+
+/// The thinking display a main Claude turn asks for. In print mode with
+/// stream-json, Claude Code 2.1.331 sends empty thinking blocks unless the
+/// display is set by flag: its `showThinkingSummaries` setting is consulted
+/// only interactively (and `--setting-sources ""` skips it anyway). With
+/// summaries the live work line can show what the model is thinking instead
+/// of a bare "Thinking" for the seconds a high-effort model spends there.
+fn claude_thinking_display(supported: bool) -> Option<&'static str> {
+    supported.then_some("summarized")
 }
 
 /// Windows caps a process's whole command line at 32,767 UTF-16 units. An
@@ -7527,6 +7561,13 @@ fn claude_root_text_delta(message: &Value) -> bool {
         && message.pointer("/event/delta/text").and_then(Value::as_str).is_some_and(|text| !text.is_empty())
 }
 
+fn claude_root_thinking_delta(message: &Value) -> bool {
+    message.get("parent_tool_use_id").is_none_or(Value::is_null)
+        && message.pointer("/event/type").and_then(Value::as_str) == Some("content_block_delta")
+        && message.pointer("/event/delta/type").and_then(Value::as_str) == Some("thinking_delta")
+        && message.pointer("/event/delta/thinking").and_then(Value::as_str).is_some_and(|text| !text.is_empty())
+}
+
 fn claude_effort(value: &str) -> &str {
     match value {
         "low" | "medium" | "high" | "xhigh" | "max" => value,
@@ -8084,6 +8125,9 @@ async fn claude_turn_start(
     let snapshot_supported = claude_prompt_snapshot_supported(&state, &binary).await;
     let native_background_enabled = options.native_subagents
         && cached_claude_native_background_support(&state.prompt_snapshot_support, &binary).await;
+    let thinking_display = claude_thinking_display(
+        cached_claude_thinking_display_support(&state.prompt_snapshot_support, &binary).await,
+    );
     if native_background_enabled {
         options.system_prompt = format!(
             "{}\n\n{}", options.system_prompt.trim_end(), CLAUDE_BACKGROUND_SUBAGENT_INSTRUCTIONS,
@@ -8194,6 +8238,7 @@ async fn claude_turn_start(
         .text("system-prompt", &options.system_prompt)
         .text("prompt-snapshot", if snapshot_supported { "yes" } else { "no" })
         .optional("compaction", compaction_settings.as_ref().map(Value::to_string).as_deref())
+        .optional("thinking-display", thinking_display)
         .text("native-agents", &format!(
             "{}/{:?}/{:?}/{}",
             options.native_subagents, options.native_subagent_max,
@@ -8415,6 +8460,10 @@ async fn claude_turn_start(
     #[cfg(unix)]
     command.process_group(0);
     configure_claude_compaction(&mut command, compaction_settings.as_ref());
+    if let Some(display) = thinking_display {
+        // Native sub-agents inherit the display (--forward-subagent-text).
+        command.args(["--thinking-display", display]);
+    }
     if options.native_subagents {
         configure_claude_native_agents(
             &mut command, options.native_subagent_max,
@@ -8698,6 +8747,7 @@ async fn claude_turn_start(
         // written and the first root text delta.
         let mut ttft_first_line = false;
         let mut ttft_first_text = false;
+        let mut ttft_first_thinking = false;
         // The input of a turn that ended cleanly with its process kept open.
         let mut parked_input: Option<ChildStdin> = None;
 
@@ -8853,6 +8903,13 @@ async fn claude_turn_start(
                     ttft_first_text = true;
                     stdout_runtime.ttft.mark("first_text_from_cli");
                 }
+                // The first thinking summary text is the first thing a
+                // high-effort turn can show, so it is not batched either.
+                let first_thinking = !ttft_first_thinking && claude_root_thinking_delta(&message);
+                if first_thinking {
+                    ttft_first_thinking = true;
+                    stdout_runtime.ttft.mark("first_thinking_from_cli");
+                }
                 let event = json!({
                     "threadId": stdout_thread,
                     "turnId": stdout_turn,
@@ -8860,7 +8917,7 @@ async fn claude_turn_start(
                 });
                 // Ready lines win the deadline race during a continuous
                 // stream, so the flush thresholds are checked after each append.
-                if delta_buffer.push(event, line.len(), Instant::now()) || first_text {
+                if delta_buffer.push(event, line.len(), Instant::now()) || first_text || first_thinking {
                     flush_deltas(&mut delta_buffer, &stdout_app);
                 }
                 continue;

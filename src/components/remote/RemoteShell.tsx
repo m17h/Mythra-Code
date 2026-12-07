@@ -115,6 +115,7 @@ function activityForTimeline(source: WireActivity): Activity {
   const result: Activity = {
     id: source.id, kind: source.kind, title: source.title, timelineOrder: source.order,
     detail: source.truncated ? `${source.detail ?? ""}\n${SHORTENED}` : source.detail,
+    ...(source.thought === undefined ? {} : { thought: source.thought }),
     ...(source.status === null ? {} : { status: source.status }),
     ...(source.turnId === null ? {} : { turnId: source.turnId }),
     ...(source.turnStatus === null ? {} : { turnStatus: source.turnStatus }),

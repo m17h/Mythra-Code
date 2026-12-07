@@ -42,6 +42,9 @@ export interface WireActivity {
   id: string; order: number;
   kind: "command" | "file" | "reasoning" | "agent" | "warning" | "compaction";
   title: string; detail?: string; status: string | null;
+  /** A shortened reasoning row's newest text, taken from the host's original
+   * before shortening, so the viewer's live line shows the latest thought. */
+  thought?: string;
   turnId: string | null; turnStatus: WireTurnStatus | null;
   workType?: "research" | "files" | "commands";
   turnDurationMs?: number;

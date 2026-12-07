@@ -18,7 +18,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTaskStore, type TaskStatus, type ThreadTaskState } from "./taskStore";
 
 const SEND_CLAIM_WINDOW_MS = 2_000;
-/** After the turn ends, wait this long for a first paint that is still due. */
+/** After the turn ends, wait this long for a first paint (text, thinking or
+ * activity) that is still due. */
 const PAINT_GRACE_MS = 3_000;
 /** An idle report while this turn is still open waits this long for the
  * turn's own terminal outcome before it is taken as the end. */
@@ -260,7 +261,9 @@ function settle(live: LiveRecord, outcome: TurnTimingOutcome, at = now()): void 
   live.completedAt = at;
   live.record.marks.turn_completed = at;
   live.record.outcome = outcome;
-  if (live.record.marks.first_text_painted !== undefined || live.record.marks.first_text_received === undefined) {
+  // A turn that ends with no reply text can still have its thinking or first
+  // activity paint in flight; each due paint gets the same grace.
+  if (!paintsDue(live)) {
     write(live, outcome);
   } else {
     setTimeout(() => write(live, live.record.outcome ?? "unknown"), PAINT_GRACE_MS);
@@ -299,6 +302,15 @@ export function noteProviderEvent(threadId: string): void {
   }
 }
 
+/** Called when the renderer handler receives root thinking text. */
+export function noteThinkingText(threadId: string): void {
+  if (!byThread.size) return;
+  const live = byThread.get(threadId);
+  if (live && live.record.marks.first_thinking_received === undefined && live.record.marks.frontend_prepared !== undefined) {
+    live.record.marks.first_thinking_received = now();
+  }
+}
+
 /** Called when the renderer handler receives root assistant text for the
  * message row `messageId`. */
 export function noteAssistantText(threadId: string, messageId: string): void {
@@ -320,27 +332,80 @@ export function noteAssistantText(threadId: string, messageId: string): void {
 export function noteAssistantTextRendered(element: HTMLElement | null, messageId?: string): void {
   // Streaming re-renders call this on every update: only a waiting mark for
   // the visible thread's turn may read the DOM.
-  const live = paintPending("first_text_painted");
+  // Both marks need the row to be this turn's: an older reply remounting
+  // shows text, but not this turn's text or activity.
+  const text = paintPending("first_text_painted");
+  const activity = paintPending("first_activity_painted");
+  const live = text ?? activity;
   if (!live || !element || !messageId || !live.textRows.has(messageId)) return;
   safely(() => {
-    if (element.textContent?.trim()) schedulePaint(live, "first_text_painted");
+    if (!element.textContent?.trim()) return;
+    if (text) schedulePaint(text, "first_text_painted");
+    if (activity) schedulePaint(activity, "first_activity_painted");
   });
 }
 
+/** Called when the live activity line first shows the model's thinking text.
+ * `turnId` is the line's own turn. */
+export function noteThinkingRendered(turnId?: string): void {
+  const thinking = ownLiveRow(paintPending("first_thinking_painted"), turnId);
+  const activity = ownLiveRow(paintPending("first_activity_painted"), turnId);
+  safely(() => {
+    if (thinking) schedulePaint(thinking, "first_thinking_painted");
+    if (activity) schedulePaint(activity, "first_activity_painted");
+  });
+}
+
+/**
+ * Called when the live activity line first shows model-generated work: a
+ * tool or file step, thinking text, or any other recorded step. Together with
+ * reply text and thinking, `first_activity_painted` is the first moment the
+ * turn visibly does something beyond the generic "Thinking".
+ */
+export function noteLiveActivityRendered(turnId?: string): void {
+  const live = ownLiveRow(paintPending("first_activity_painted"), turnId);
+  if (live) safely(() => schedulePaint(live, "first_activity_painted"));
+}
+
 /** Called when the live activity line first says the reply is being written. */
-export function noteWritingStatusRendered(): void {
-  const live = paintPending("writing_status_painted");
+export function noteWritingStatusRendered(turnId?: string): void {
+  const live = ownLiveRow(paintPending("writing_status_painted"), turnId);
   if (live) safely(() => schedulePaint(live, "writing_status_painted"));
 }
 
-type PaintMark = "first_text_painted" | "writing_status_painted";
+/**
+ * Only the running work line paints these, and it is bound to the thread's
+ * active turn; once both are known, the line's turn must also be the one
+ * this record started.
+ */
+function ownLiveRow(live: LiveRecord | undefined, turnId: string | undefined): LiveRecord | undefined {
+  return live && (!turnId || !live.turnId || turnId === live.turnId) ? live : undefined;
+}
+
+type PaintMark = "first_text_painted" | "writing_status_painted" | "first_thinking_painted" | "first_activity_painted";
+
+/** A paint counts only once this turn's own input for it has arrived. */
+const PAINT_EVIDENCE: Record<PaintMark, string> = {
+  first_text_painted: "first_text_received",
+  writing_status_painted: "first_text_received",
+  first_thinking_painted: "first_thinking_received",
+  first_activity_painted: "first_event_received",
+};
+
+/** Paints a completed turn waits for, up to `PAINT_GRACE_MS`, once their input has arrived. */
+const GRACE_PAINTS: readonly PaintMark[] = ["first_text_painted", "first_thinking_painted", "first_activity_painted"];
+
+function paintsDue(live: LiveRecord): boolean {
+  const marks = live.record.marks;
+  return GRACE_PAINTS.some((name) => marks[name] === undefined && marks[PAINT_EVIDENCE[name]] !== undefined);
+}
 
 /** The visible thread's waiting record, while `name` is still to be marked. */
 function paintPending(name: PaintMark): LiveRecord | undefined {
   if (!byThread.size) return undefined;
   const threadId = useTaskStore.getState().activeThreadId;
   const live = threadId ? byThread.get(threadId) : undefined;
-  if (!live || live.written || live.paintScheduled.has(name) || live.record.marks.first_text_received === undefined) return undefined;
+  if (!live || live.written || live.paintScheduled.has(name) || live.record.marks[PAINT_EVIDENCE[name]] === undefined) return undefined;
   return live;
 }
 
@@ -348,7 +413,7 @@ function schedulePaint(live: LiveRecord, name: PaintMark): void {
   live.paintScheduled.add(name);
   requestAnimationFrame(() => setTimeout(() => safely(() => {
     if (live.record.marks[name] === undefined) live.record.marks[name] = now();
-    if (name === "first_text_painted" && live.completedAt !== undefined) write(live, live.record.outcome ?? "unknown");
+    if (live.completedAt !== undefined && !paintsDue(live)) write(live, live.record.outcome ?? "unknown");
   }), 0));
 }
 

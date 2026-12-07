@@ -4,7 +4,7 @@ import { isAuthenticationError } from "./errors";
 import type { CodexEvent, JsonObject } from "./codex";
 import type { Activity, ChatMessage, ThreadItem, Turn } from "../types";
 import { useTaskStore } from "./taskStore";
-import { noteAssistantText, noteProviderEvent } from "./firstTokenTiming";
+import { noteAssistantText, noteProviderEvent, noteThinkingText } from "./firstTokenTiming";
 import { isActiveAgentRecord, workerStatusFromAgentRecord } from "./subAgentActivity";
 import { parseCodexRateLimits, type ProviderRateLimits } from "./providerUsage";
 import type { TokenUsageView } from "../components/StudioDock";
@@ -505,6 +505,7 @@ export function routeCodexEvent(event: CodexEvent, ctx: CodexEventContext): void
     return;
   }
   if (method === "item/reasoning/summaryTextDelta" || method === "item/reasoning/textDelta") {
+    if (params.delta) noteThinkingText(eventThreadId);
     useTaskStore.getState().queueReasoningDelta(
       eventThreadId,
       String(params.itemId),
