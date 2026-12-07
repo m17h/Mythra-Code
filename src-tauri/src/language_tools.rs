@@ -2490,14 +2490,14 @@ fn write_enabled_plugin(
     canonical: &Path,
     mut selected: Vec<(String, Vec<Launch>)>,
     settings: &Settings,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<(Option<PathBuf>, Vec<(String, Vec<Launch>)>), String> {
     selected.retain(|(id, launches)| {
         settings.enabled.get(id).copied().unwrap_or(true)
             && launches
                 .iter()
                 .all(|launch| validate_launch_project(launch, canonical).is_ok())
     });
-    write_plugin(root, canonical, &selected)
+    write_plugin(root, canonical, &selected).map(|plugin| (plugin, selected))
 }
 #[derive(Clone)]
 pub(super) struct QueryLaunchProof {
@@ -2591,13 +2591,188 @@ pub(super) async fn query_launch(
     Err("No supported language tool matches this file. Check language_tools_status for supported languages.".into())
 }
 
+/// How long a launch plugin may be reused before a background refresh is
+/// started. The refresh re-runs the full detection and verification (which
+/// probes a server only when its health proof has expired); the turn that
+/// started it is never made to wait for it.
+const LAUNCH_PLUGIN_REFRESH_AFTER: Duration = Duration::from_secs(60);
+const LAUNCH_PLUGIN_CACHE_LIMIT: usize = 64;
+
+/// The last plugin `prepare_project_inner` validated for one project and
+/// permission, with the settings that selected it and the exact servers it
+/// registers. A Claude launch reuses it only while each server's executable
+/// and runtime files still have the identities their health proof covered,
+/// still lie outside the project, and the generated `.lsp.json` is unchanged.
+/// Any difference (a package manager replacing a server at the same path, a
+/// redirected runtime) is a miss, so the launch prepares and verifies again
+/// before registering anything. At worst a server whose files are unchanged
+/// but which has since become unhealthy stays registered until the background
+/// refresh replaces it. Any change to enabled tools or installations is a
+/// miss too, so a disabled tool is never registered from the cache.
+struct LaunchPlugin {
+    plugin: Option<PathBuf>,
+    verified: VerifiedPlugin,
+    enabled: BTreeMap<String, bool>,
+    installations: BTreeMap<String, String>,
+    refreshed: Instant,
+}
+
+/// What a cached plugin was verified as: the project its servers were scoped
+/// to, each server's launches with their verified identities, and the digest
+/// of the `.lsp.json` that registers them.
+#[derive(Clone)]
+struct VerifiedPlugin {
+    project: Option<PathBuf>,
+    servers: Vec<(String, Vec<Launch>, Vec<LaunchIdentity>)>,
+    lsp_digest: Option<[u8; 32]>,
+}
+
+type LaunchPluginKey = (String, String);
+
+fn launch_plugins() -> &'static StdMutex<HashMap<LaunchPluginKey, LaunchPlugin>> {
+    static CACHE: OnceLock<StdMutex<HashMap<LaunchPluginKey, LaunchPlugin>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// One preparation per project and permission at a time: a background refresh
+/// and a cold launch for the same key share the work instead of racing it.
+fn launch_plugin_gate(key: &LaunchPluginKey) -> Arc<Mutex<()>> {
+    static GATES: OnceLock<StdMutex<HashMap<LaunchPluginKey, Arc<Mutex<()>>>>> = OnceLock::new();
+    let mut gates = GATES.get_or_init(Default::default).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if gates.len() >= LAUNCH_PLUGIN_CACHE_LIMIT && !gates.contains_key(key) {
+        gates.retain(|_, gate| Arc::strong_count(gate) > 1);
+    }
+    gates.entry(key.clone()).or_default().clone()
+}
+
+fn file_digest(path: &Path) -> Option<[u8; 32]> {
+    fs::read(path).ok().map(|bytes| Sha256::digest(bytes).into())
+}
+
+/// True while everything a cached plugin registers is exactly what was
+/// verified. Blocking: it rereads (or, off Unix, rehashes) the server files.
+fn cached_plugin_unchanged(plugin: Option<&Path>, verified: &VerifiedPlugin) -> bool {
+    let Some(plugin) = plugin else {
+        // No plugin: nothing is registered, so nothing can have changed.
+        return verified.servers.is_empty();
+    };
+    let Some(project) = verified.project.as_deref() else { return false };
+    if verified.lsp_digest.is_none() || file_digest(&plugin.join(".lsp.json")) != verified.lsp_digest {
+        return false;
+    }
+    verified.servers.iter().all(|(id, launches, identities)| {
+        launches.iter().all(|launch| validate_launch_project(launch, project).is_ok())
+            && tool_identities(id, launches).as_ref() == Some(identities)
+    })
+}
+
+/// The Claude launch's language plugin. A previously validated plugin for the
+/// same project, permission and language-tool settings is returned at once
+/// while its servers are unchanged; the first launch for a key, or one after
+/// a settings or server change, waits for detection and server verification.
+/// Plugins are kept by the project's canonical folder, resolved on every
+/// launch, so a retargeted symlink never reuses another folder's plugin.
+/// Returns whether the plugin came from the cache.
 pub(super) async fn prepare_project(
     app: &AppHandle,
     cwd: &str,
-    allow_install: bool,
     permission: &str,
-) -> Result<Option<PathBuf>, String> {
-    prepare_project_inner(app, cwd, allow_install, permission, true).await
+) -> Result<(Option<PathBuf>, bool), String> {
+    let canonical = tokio::fs::canonicalize(cwd)
+        .await
+        .map_err(|_| "Could not resolve the project folder.".to_string())?;
+    let key: LaunchPluginKey = (canonical.to_string_lossy().into_owned(), permission.to_string());
+    let root = root(app)?;
+    let runtime = runtime(&root)?;
+    let (enabled, installations) = {
+        let settings = runtime.settings.lock().await;
+        (settings.enabled.clone(), settings.installations.clone())
+    };
+    let cached = {
+        let cache = launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache.get(&key).filter(|entry| {
+            entry.enabled == enabled
+                && entry.installations == installations
+                && entry.verified.project.as_deref().is_none_or(|project| project == canonical)
+        }).map(|entry| (entry.plugin.clone(), entry.verified.clone(), entry.refreshed.elapsed() >= LAUNCH_PLUGIN_REFRESH_AFTER))
+    };
+    if let Some((plugin, verified, stale)) = cached {
+        let checked = plugin.clone();
+        let unchanged = tokio::task::spawn_blocking(move || cached_plugin_unchanged(checked.as_deref(), &verified))
+            .await
+            .unwrap_or(false);
+        if unchanged {
+            if stale {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let gate = launch_plugin_gate(&key);
+                    // A refresh already running for this key covers this one.
+                    let Ok(_gate) = gate.try_lock() else { return; };
+                    let _ = refresh_launch_plugin(&app, &key).await;
+                });
+            }
+            return Ok((plugin, true));
+        }
+    }
+    let gate = launch_plugin_gate(&key);
+    let _gate = gate.lock().await;
+    refresh_launch_plugin(app, &key).await.map(|plugin| (plugin, false))
+}
+
+async fn refresh_launch_plugin(app: &AppHandle, key: &LaunchPluginKey) -> Result<Option<PathBuf>, String> {
+    let root = root(app)?;
+    let runtime = runtime(&root)?;
+    // The settings read before preparing are the ones recorded. A change made
+    // meanwhile leaves the entry mismatched, so the next launch prepares again.
+    let (enabled, installations) = {
+        let settings = runtime.settings.lock().await;
+        (settings.enabled.clone(), settings.installations.clone())
+    };
+    // Register only identities a successful health proof covers. A server
+    // replaced between its verification and this proof check is verified
+    // once more; if it still does not match, the launch gets no language
+    // plugin (and nothing is cached) rather than an unproven server.
+    let mut attempts = 0;
+    let (plugin, verified) = loop {
+        attempts += 1;
+        let prepared = prepare_project_inner(app, &key.0, false, &key.1, true).await?;
+        let plugin = prepared.plugin.clone();
+        let root = root.clone();
+        let verified = tokio::task::spawn_blocking(move || {
+            let mut servers = Vec::new();
+            for (id, launches) in prepared.servers {
+                let identities = tool_identities(&id, &launches)?;
+                if !proof_matches(&(root.clone(), id.clone()), &identities, None) {
+                    return None;
+                }
+                servers.push((id, launches, identities));
+            }
+            let lsp_digest = match prepared.plugin.as_deref() {
+                Some(plugin) => Some(file_digest(&plugin.join(".lsp.json"))?),
+                None => None,
+            };
+            Some(VerifiedPlugin { project: prepared.project, servers, lsp_digest })
+        })
+        .await
+        .ok()
+        .flatten();
+        match verified {
+            Some(verified) => break (plugin, verified),
+            None if attempts < 2 => continue,
+            None => {
+                launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(key);
+                return Ok(None);
+            }
+        }
+    };
+    let mut cache = launch_plugins().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cache.len() >= LAUNCH_PLUGIN_CACHE_LIMIT && !cache.contains_key(key) {
+        if let Some(oldest) = cache.iter().min_by_key(|(_, entry)| entry.refreshed).map(|(key, _)| key.clone()) {
+            cache.remove(&oldest);
+        }
+    }
+    cache.insert(key.clone(), LaunchPlugin { plugin: plugin.clone(), verified, enabled, installations, refreshed: Instant::now() });
+    Ok(plugin)
 }
 fn project_provisioning_allowed(allow_install: bool, permission: &str) -> bool {
     allow_install && permission == "full"
@@ -2615,7 +2790,7 @@ pub(super) async fn prepare_project_tools(
     if !project_provisioning_allowed(allow_install, permission) {
         return Ok(None);
     }
-    prepare_project_inner(app, cwd, allow_install, permission, false).await
+    prepare_project_inner(app, cwd, allow_install, permission, false).await.map(|prepared| prepared.plugin)
 }
 async fn prepare_tool_at_scoped(
     app: Option<&AppHandle>,
@@ -2651,13 +2826,21 @@ async fn prepare_tool_at_scoped(
     }
     let _ = install_at_scoped(app, root, runtime, id, true, Some(project)).await;
 }
+/// A written launch plugin, the project its servers were scoped to and the
+/// servers it registers.
+#[derive(Default)]
+struct PreparedProject {
+    plugin: Option<PathBuf>,
+    project: Option<PathBuf>,
+    servers: Vec<(String, Vec<Launch>)>,
+}
 async fn prepare_project_inner(
     app: &AppHandle,
     cwd: &str,
     allow_install: bool,
     permission: &str,
     build_plugin: bool,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<PreparedProject, String> {
     let app_data = crate::release_qa::app_data_dir(app)
         .map_err(|_| "Could not resolve language tool storage.")?;
     let normal_chats = app_data.join("normal-chats");
@@ -2666,7 +2849,7 @@ async fn prepare_project_inner(
             fs::canonicalize(&normal_chats).is_ok_and(|root| path.starts_with(root))
         })
     {
-        return Ok(None);
+        return Ok(PreparedProject::default());
     }
     // Scanning up to 6000 entries is blocking I/O; keep it off the async
     // workers that also drive provider output.
@@ -2675,7 +2858,7 @@ async fn prepare_project_inner(
         .await
         .map_err(|_| "Could not inspect the project folder.")??;
     if detected.is_empty() {
-        return Ok(None);
+        return Ok(PreparedProject::default());
     }
     let root = root(app)?;
     let runtime = runtime(&root)?;
@@ -2697,7 +2880,7 @@ async fn prepare_project_inner(
         }
     }
     if !build_plugin {
-        return Ok(None);
+        return Ok(PreparedProject::default());
     }
     let settings = runtime.settings.lock().await.clone();
     let mut selected = Vec::new();
@@ -2726,5 +2909,6 @@ async fn prepare_project_inner(
     let latest = runtime.settings.lock().await;
     let result = write_enabled_plugin(&root, &canonical, selected, &latest);
     drop(latest);
-    result
+    let (plugin, servers) = result?;
+    Ok(PreparedProject { plugin, project: Some(canonical), servers })
 }

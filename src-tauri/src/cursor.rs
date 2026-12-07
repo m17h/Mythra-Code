@@ -1560,7 +1560,8 @@ async fn spawn_cursor_process_remote(app:&AppHandle,cwd:&Path,event_context:Opti
     // descendant the agent spawns, not just the direct child.
     #[cfg(unix)]
     command.process_group(0);
-    let mut spawn=||command.spawn().map_err(|error|format!("Could not start Cursor Agent at `{}`: {error}",runtime.display_path()));
+    // Recorded for the exit's fallback as it spawns; refused once quitting.
+    let mut spawn=||super::app_exit::spawn_child(||command.spawn()).map_err(|error|if error == super::app_exit::QUITTING { error } else { format!("Could not start Cursor Agent at `{}`: {error}",runtime.display_path()) });
     let child=if let Some(remote)=remote{remote.verify_preparation_root(&cwd.to_string_lossy())?;remote.check_spawn(spawn)?}else if let Some(local)=local{local.spawn(spawn)?}else{spawn()?};
     let app = app.clone();
     // Journaled at the base, so the stamped payload is the tagged one.
@@ -2590,6 +2591,19 @@ pub async fn cursor_permission_respond(
     turn.respond(request_id, result).await
 }
 
+/// The registered turns' process ids, without waiting for their lock (the
+/// app exit's fallback kill).
+pub(crate) fn registered_pids(app: &AppHandle) -> Vec<u32> {
+    let Some(state) = app.try_state::<CursorState>() else {
+        return Vec::new();
+    };
+    state
+        .turns
+        .try_lock()
+        .map(|turns| turns.values().filter_map(|turn| turn.pid).collect())
+        .unwrap_or_default()
+}
+
 pub fn shutdown_cursor_on_exit(app: &AppHandle) {
     let Some(state) = app.try_state::<CursorState>() else {
         return;
@@ -2601,6 +2615,8 @@ pub fn shutdown_cursor_on_exit(app: &AppHandle) {
         }
     });
     for turn in turns {
+        // The exit's fallback kills it if this stop never finishes.
+        super::app_exit::note(turn.pid);
         let stopped = tauri::async_runtime::block_on(async {
             matches!(timeout(Duration::from_secs(2), turn.shutdown()).await, Ok(Ok(())))
         });

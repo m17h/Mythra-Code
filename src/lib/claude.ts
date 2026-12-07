@@ -257,6 +257,8 @@ export interface ClaudeAttachment {
 
 export interface ClaudeTurnOptions {
   threadId: string;
+  /** The subscription email Models & accounts showed when this was sent; the turn runs only on that account. */
+  shownAccountEmail?: string;
   cwd: string;
   prompt: string;
   model: string;

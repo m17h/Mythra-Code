@@ -504,17 +504,21 @@ fn write_private(path: &Path, contents: &str) -> Result<(), String> {
         .map_err(|error| format!("Could not write the private MCP configuration: {error}"))
 }
 
-/// Writes the shared servers for one Claude turn, or None when there are none.
-pub(crate) fn claude_config_file(app: &AppHandle) -> Result<Option<PrivateConfig>, String> {
+/// The `--mcp-config` document for the shared servers a Claude process should
+/// receive right now, or None when there are none. Nothing is written, so a
+/// turn can compare it with a warm process's launch first.
+pub(crate) fn claude_config_text(app: &AppHandle) -> Option<String> {
     let servers = shared_servers(app);
-    if servers.is_empty() {
-        return Ok(None);
-    }
+    (!servers.is_empty()).then(|| claude_config(&servers).to_string())
+}
+
+/// Writes `config` (from `claude_config_text`) for one Claude process.
+pub(crate) fn claude_config_file_from(app: &AppHandle, config: &str) -> Result<PrivateConfig, String> {
     let path = private_root(app)?.join(format!("{}.json", uuid::Uuid::new_v4()));
-    let config = PrivateConfig { path };
-    // `config` already owns the path, so a partial write is removed on error.
-    write_private(config.path(), &claude_config(&servers).to_string())?;
-    Ok(Some(config))
+    let file = PrivateConfig { path };
+    // `file` already owns the path, so a partial write is removed on error.
+    write_private(file.path(), config)?;
+    Ok(file)
 }
 
 /// Writes one Claude turn's assembled system prompt (instruction files and
