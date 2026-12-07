@@ -70,6 +70,9 @@ export interface ResolvedSkillPrompts {
   skillReferences?: SkillReference[];
   skillsFolder?: string;
   skillDependencies?: SkillDependencyReport;
+  /** False once the skills library this was resolved against has changed
+   * (selection, contents, provider preparation or runtime root). */
+  isCurrent?: () => boolean;
 }
 
 export interface SkillPromptAnalysisOverride {

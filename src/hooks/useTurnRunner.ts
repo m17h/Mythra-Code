@@ -450,7 +450,8 @@ export interface TurnRunnerContext {
   beginRunCheckpoint: (threadId: string, workspacePath: string, prompt: string, provider: Provider, model: string) => Promise<string | undefined>;
   discardRunCheckpoint: (threadId: string, expectedCheckpointId?: string) => void;
   refreshLocalSkills: () => Promise<unknown>;
-  ensureSkillRoots: () => Promise<void>;
+  /** With an instance, the update is fenced to that app-server process. */
+  ensureSkillRoots: (expectedRuntimeInstance?: string) => Promise<void>;
   scheduleClaudeThreadSave: (threadId: string) => void;
   scheduleCursorThreadSave: (threadId: string) => void;
   setThreads: Dispatch<SetStateAction<Thread[]>>;
@@ -1455,7 +1456,15 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         sentAttachments = prepared;
       }
       timing.mark("attachments_ready");
-      const skills = await skillsReady;
+      let skills = await skillsReady;
+      // Resolution may have finished while attachments were still copying.
+      // If the skills library changed since, that result may describe skills
+      // the runtime no longer holds: resolve again now, as the sequential
+      // order did.
+      if (typeof skills !== "string" && skills.isCurrent?.() === false && ctx.resolveSkillPrompts) {
+        skills = await ctx.resolveSkillPrompts(text, "", ctx.resolveSkillMentions === false ? "" : ctx.skillInvocationText);
+        assertCanStart();
+      }
       if (typeof skills !== "string") {
         providerText = skills.prompt;
         resolvedSystemPrompt = skills.systemPrompt;
@@ -1782,6 +1791,12 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
         }
       }
 
+      assertCanStart();
+      // The roots set above went to whichever process served that request; a
+      // crash or capability restart since then may have replaced it. Confirm
+      // them on the process this turn is dispatched to, fenced to it exactly
+      // like turn/start below, so neither can reach a process without them.
+      await ensureSkillRoots(runtimeInstance);
       assertCanStart();
 
       if (activeThread?.id === threadId) {
