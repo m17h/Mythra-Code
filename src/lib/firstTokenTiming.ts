@@ -149,6 +149,18 @@ export class TurnTiming {
     });
   }
 
+  /**
+   * The provider turn this record started, as its start returned it. Called
+   * before `native_returned`, so terminal evidence that arrived before the
+   * response (a fast turn's `turn/started` and idle report) is matched to
+   * this turn and its own outcome is awaited.
+   */
+  turn(turnId: string): void {
+    safely(() => {
+      if (!this.live.written && this.live.turnId === undefined && turnId.trim()) this.live.turnId = turnId;
+    });
+  }
+
   detail<K extends keyof TurnTimingDetails>(key: K, value: TurnTimingDetails[K]): void {
     this.live.record.details[key] = value;
   }

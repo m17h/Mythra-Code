@@ -1090,6 +1090,17 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       resolvedSkills = { ...resolvedSkills, result: fresh };
       return true;
     };
+    /**
+     * After the last await before dispatch (root publication, a remote
+     * `beforeDispatch`): a library change during it leaves the prompt built
+     * from the old library, so the start is refused. Synchronous, so nothing
+     * can change between this check and the dispatch itself.
+     */
+    const assertSkillsStillCurrent = () => {
+      if (resolvedSkills?.result.isCurrent?.() === false) {
+        throw new Error("The skills library changed while preparing this prompt. Please send it again.");
+      }
+    };
     // The run checkpoint starts as soon as its thread and folder are known
     // and runs alongside the preparation that cannot touch project files.
     // It is always joined before the prompt is dispatched, so the snapshot
@@ -1379,9 +1390,13 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
       if (ctx.remoteDelivery) await ctx.remoteDelivery.beforeDispatch({ threadId: thread.id, messageId: sentMessageId,
         provider, startRequestId: nativeStart.startRequestId, permission: effectiveSettings.permission });
       assertCanStart();
+      assertSkillsStillCurrent();
       explicitDispatched = true;
       timing.mark("frontend_prepared");
       const result = await strategy.startTurn(thread);
+      // Bound before `native_returned`: a short turn's terminal events can
+      // arrive before the start's response.
+      if (typeof result?.turnId === "string" && !result.superseded) timing.turn(result.turnId);
       timing.mark("native_returned");
       if (typeof result?.turnId !== "string" || !result.turnId.trim()) {
         throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The provider accepted the start without returning its turn identifier.");
@@ -1918,9 +1933,13 @@ export function useTurnRunner(context: TurnRunnerContext): RemoteTurnRunner & {
           startRequestId: localStartRequestId, permission: effectiveSettings.permission });
         assertCanStart();
       }
+      assertSkillsStillCurrent();
       explicitDispatched = true;
       timing.mark("frontend_prepared");
       const result = await rpc<{ turn: Turn }>("turn/start", { ...params, ttftAttempt: timing.attempt });
+      // Bound before `native_returned`: `turn/started` and the thread's idle
+      // report can both arrive before the start's response.
+      if (typeof result?.turn?.id === "string") timing.turn(result.turn.id);
       timing.mark("native_returned");
       if (typeof result?.turn?.id !== "string" || !result.turn.id.trim()) {
         throw new Error("MYTHRA_DELIVERY_UNCERTAIN: The runtime accepted the start without returning its turn identifier.");
