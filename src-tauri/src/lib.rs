@@ -6354,19 +6354,22 @@ fn claude_dispatch_admits(
 /// outside the app: nothing may be written to this process. The shown
 /// account is then withdrawn and checked again, so Models & accounts shows
 /// the real one. An answer that names no account, or a turn with no verified
-/// account to compare, is admitted as before.
+/// account to compare, is admitted as before. An answer whose email is not
+/// the one the app showed when the message was sent (`shown_email`, from the
+/// renderer) is refused too.
 fn claude_initialized_account_admits(
     app: &AppHandle,
     state: &ClaudeState,
     billing: provider_auth::ClaudeBilling,
     authorized: &claude_warm::Account,
+    shown_email: Option<&str>,
     reported: Option<&Value>,
 ) -> Result<(), String> {
     if billing != provider_auth::ClaudeBilling::Subscription {
         return Ok(());
     }
     let reported = claude_warm::Account::from_initialize(false, reported);
-    match claude_reported_account_verdict(&claude_shown_account(state), authorized, &reported) {
+    match claude_reported_account_verdict(&claude_shown_account(state), authorized, shown_email, &reported) {
         ClaudeAccountVerdict::Admit => Ok(()),
         ClaudeAccountVerdict::Switched => {
             claude_account_switched(app);
@@ -6386,17 +6389,20 @@ enum ClaudeAccountVerdict {
 }
 
 /// Compares the subscription account a process reported with the verified
-/// account shown now and the one shown when its turn was authorized. Any
-/// part (email or organization) both sides reported and that differs refuses
-/// it; a part only one side reported cannot be compared.
+/// account shown now, the one shown when its turn was authorized, and the
+/// email the app showed when the message was sent. Any part (email or
+/// organization) both sides reported and that differs refuses it; a part
+/// only one side reported cannot be compared.
 fn claude_reported_account_verdict(
     shown: &claude_warm::Account,
     authorized: &claude_warm::Account,
+    sent_with_email: Option<&str>,
     reported: &claude_warm::Account,
 ) -> ClaudeAccountVerdict {
+    let sent_with = claude_warm::Account::subscription(sent_with_email, None);
     if reported.conflicts_with(shown) {
         ClaudeAccountVerdict::Switched
-    } else if reported.conflicts_with(authorized) {
+    } else if reported.conflicts_with(authorized) || reported.conflicts_with(&sent_with) {
         ClaudeAccountVerdict::Changed
     } else {
         ClaudeAccountVerdict::Admit
@@ -8571,7 +8577,14 @@ async fn claude_turn_start(
         // account this process's own initialize answer reported.
         |reported| {
             claude_auth_admits(&state, authorized_generation)?;
-            claude_initialized_account_admits(&app, &state, selected_billing, &launch.account, reported)
+            claude_initialized_account_admits(
+                &app,
+                &state,
+                selected_billing,
+                &launch.account,
+                options.shown_account_email.as_deref(),
+                reported,
+            )
         },
         &mut lines,
         Instant::now() + CLAUDE_STARTUP_INPUT_TIMEOUT,
@@ -12029,9 +12042,6 @@ pub fn run() {
             }
         })
         .setup(move |app| {
-            // Exits that skip the exit events (the Windows updater) still
-            // stop provider processes first.
-            app_exit::install_exit_hook(app.handle());
             // Never propagate these returned failures to Tauri's setup panic.
             // The asynchronous native dialog owns explicit acknowledgment.
             #[cfg(desktop)]
@@ -12890,7 +12900,9 @@ mod claude_adopted_turn_tests {
         use claude_warm::Account;
         let a = Account::subscription(Some("a@example.com"), Some("Org"));
         let b = Account::subscription(Some("b@example.com"), Some("Org"));
-        let verdict = claude_reported_account_verdict;
+        let verdict = |shown: &Account, authorized: &Account, reported: &Account| {
+            claude_reported_account_verdict(shown, authorized, None, reported)
+        };
         assert_eq!(verdict(&a, &a, &a), ClaudeAccountVerdict::Admit);
         // Switched outside the app after A was verified.
         assert_eq!(verdict(&a, &a, &b), ClaudeAccountVerdict::Switched);
@@ -12908,6 +12920,32 @@ mod claude_adopted_turn_tests {
         assert_eq!(verdict(&a, &a, &Account::subscription(None, Some("Other Org"))), ClaudeAccountVerdict::Switched);
         // Case and spacing alone never refuse.
         assert_eq!(verdict(&a, &a_email_only, &a_email_only), ClaudeAccountVerdict::Admit);
+    }
+
+    #[test]
+    fn a_process_whose_email_is_not_the_one_shown_at_send_is_refused() {
+        use claude_warm::Account;
+        let a = Account::subscription(Some("a@example.com"), Some("Org"));
+        let b = Account::subscription(Some("b@example.com"), Some("Org"));
+        let verdict = claude_reported_account_verdict;
+        // The email shown when the message was sent must match the reported
+        // one, ignoring case and spacing.
+        assert_eq!(verdict(&a, &a, Some(" A@Example.com "), &a), ClaudeAccountVerdict::Admit);
+        assert_eq!(verdict(&a, &a, Some("b@example.com"), &a), ClaudeAccountVerdict::Changed);
+        // The app had no verified account, but showed another email.
+        assert_eq!(verdict(&Account::Unknown, &Account::Unknown, Some("a@example.com"), &b), ClaudeAccountVerdict::Changed);
+        assert_eq!(verdict(&Account::Unknown, &Account::Unknown, Some("b@example.com"), &b), ClaudeAccountVerdict::Admit);
+        // A conflicting organization refuses whatever email was shown.
+        let other_org = Account::subscription(Some("a@example.com"), Some("Other Org"));
+        assert_ne!(verdict(&a, &a, Some("a@example.com"), &other_org), ClaudeAccountVerdict::Admit);
+        // No email reported: started as before (and never kept for reuse).
+        let no_email = Account::subscription(None, Some("Org"));
+        assert_eq!(verdict(&a, &a, Some("a@example.com"), &no_email), ClaudeAccountVerdict::Admit);
+        assert_eq!(verdict(&a, &a, Some("a@example.com"), &Account::Unknown), ClaudeAccountVerdict::Admit);
+        assert!(!no_email.reusable());
+        // Nothing shown at send: compared with the verified account only.
+        assert_eq!(verdict(&a, &a, None, &a), ClaudeAccountVerdict::Admit);
+        assert_eq!(verdict(&a, &a, Some(" "), &a), ClaudeAccountVerdict::Admit);
     }
 
     #[test]

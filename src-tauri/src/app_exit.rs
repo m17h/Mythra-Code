@@ -23,10 +23,6 @@
 //! new one is spawned once the exit began. Those kills are bounded too: each
 //! runs on its own thread (on Windows it is a `taskkill` process) and the
 //! exit waits for them only until `KILL_WAIT`.
-//!
-//! An exit that bypasses the run loop's exit events (the Windows updater
-//! ends the process from inside `install()`) still clears the app's resource
-//! table first; a resource registered at setup runs the same stops then.
 
 use std::{
     sync::{
@@ -41,7 +37,7 @@ use tauri::{AppHandle, ExitRequestApi, Manager};
 
 use crate::{
     claude_warm, identity_still_managed, kill_managed_process_tree, managed_identity_for, observe_process,
-    server_identity, ClaudeState, ManagedProcessIdentity, RuntimeState,
+    server_identity, ClaudeState, ManagedProcessIdentity, ObservedProcess, RuntimeState,
 };
 
 /// How long the stops may take before the remaining processes are killed.
@@ -235,24 +231,6 @@ fn close_recorded(children: &Mutex<Children>) -> Vec<ManagedProcessIdentity> {
     children.spawned.clone()
 }
 
-/// Runs the exit's stops from `AppHandle::cleanup_before_exit`, for exits
-/// that skip the run loop's exit events. Registered once at setup; dropped
-/// when the app's resource table is cleared right before such an exit (and
-/// after an ordinary exit, when the stops already finished).
-struct ExitHook(AppHandle);
-
-impl tauri::Resource for ExitHook {}
-
-impl Drop for ExitHook {
-    fn drop(&mut self) {
-        settle(&self.0);
-    }
-}
-
-pub(crate) fn install_exit_hook(app: &AppHandle) {
-    app.resources_table().add(ExitHook(app.clone()));
-}
-
 /// `RunEvent::ExitRequested`, after the app window has been closed. Holds the
 /// exit back while a helper thread stops everything, then requests it again.
 /// A restart cannot be held back: it waits here, bounded.
@@ -331,15 +309,30 @@ fn kill_remaining(app: &AppHandle) {
     }
     pids.extend(crate::cursor::registered_pids(app));
     targets.extend(pids.into_iter().map(managed_identity_for));
-    let mut signalled = Vec::new();
-    targets.retain(|identity| {
-        let first = !signalled.contains(&identity.pid);
-        signalled.push(identity.pid);
-        first
-    });
+    let targets = live_targets(targets, observe_process, std::process::id());
     kill_all_bounded(targets, KILL_WAIT, |identity| {
         kill_managed_process_tree(identity);
     });
+}
+
+/// The targets that are still this app's own children, one per pid. Each
+/// record is checked before pids are deduplicated, so a stale record whose
+/// pid was reused never shadows the live child's record.
+fn live_targets(
+    targets: Vec<ManagedProcessIdentity>,
+    observe: impl Fn(u32) -> Option<ObservedProcess>,
+    own_pid: u32,
+) -> Vec<ManagedProcessIdentity> {
+    let mut signalled = Vec::new();
+    targets
+        .into_iter()
+        .filter(|identity| identity_still_managed(*identity, observe(identity.pid), own_pid))
+        .filter(|identity| {
+            let first = !signalled.contains(&identity.pid);
+            signalled.push(identity.pid);
+            first
+        })
+        .collect()
 }
 
 /// Runs `kill` for every target, each on its own thread, and waits for them
@@ -542,6 +535,24 @@ mod tests {
         assert_eq!(spawned.load(Ordering::SeqCst), 0, "nothing may be spawned once the exit began");
         let _ = first.kill().await;
         let _ = second.kill().await;
+    }
+
+    #[test]
+    fn a_stale_record_after_pid_reuse_never_shadows_the_live_childs_record() {
+        let own = 4_000;
+        // Pid 77 was reused: the noted record started at 100, the live
+        // child (also ours) at 200.
+        let observe = |pid: u32| match pid {
+            77 => Some(ObservedProcess { parent: Some(own), start_time: 200 }),
+            88 => Some(ObservedProcess { parent: Some(1), start_time: 300 }),
+            _ => None,
+        };
+        let stale = ManagedProcessIdentity { pid: 77, start_time: 100 };
+        let live = ManagedProcessIdentity { pid: 77, start_time: 200 };
+        let not_ours = ManagedProcessIdentity { pid: 88, start_time: 300 };
+        let gone = ManagedProcessIdentity { pid: 99, start_time: 400 };
+        let targets = live_targets(vec![stale, not_ours, gone, live, live], observe, own);
+        assert_eq!(targets, vec![live]);
     }
 
     #[test]
