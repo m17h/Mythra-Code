@@ -31,6 +31,8 @@ export interface TimelineEnvironment {
   Feedback?: ComponentType<{ message: ChatMessage; children: (open: MessageFeedbackOpener) => ReactNode }>;
   /** Wraps a work-history step's shown output. Without it, the output is shown as is. */
   ActivityDetail?: ComponentType<{ activity: Activity; children: ReactNode }>;
+  /** A viewer reads run history only from the machine that owns it. */
+  SavedRunDiff?: ComponentType<{ turnId: string }>;
   Image?: ComponentType<{ path: string; name: string }>;
   /** Reads an image file that a message's Markdown points at (absolute, `~/`
    * or relative to `root`, the thread's folder). Without it, such images are

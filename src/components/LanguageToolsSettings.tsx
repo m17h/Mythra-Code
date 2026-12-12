@@ -1,6 +1,6 @@
 import { SettingInfo, Switch } from "./SettingsBits";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Check, Download, ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, ChevronRight, Download, ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { safeErrorText } from "../lib/errors";
 import {
@@ -213,67 +213,79 @@ export function LanguageToolsSettings() {
     <p id={descriptionId}>Language servers that let models look up definitions, references and symbols. <SettingInfo label="About language tools">One install serves every project on this computer, and tools already installed (even by a model) are reused. Claude Code also gets its native code intelligence. Framework and native-language tools need Full access because project configuration can run code; basic TypeScript, Python, HTML/CSS/JSON and YAML lookups work in every mode. Setup downloads tools and uses disk space, but never calls a model or spends tokens.</SettingInfo></p>
     <div className="set-card" aria-busy={pending !== null}>
       <div className="set-row">
-        <div className="set-copy"><strong>Automatic setup for new project threads</strong><small>Installs the enabled tools a new project&rsquo;s languages need. Needs Full access; otherwise use Install here.</small></div>
+        <div className="set-copy"><strong>Automatic setup for new project threads</strong><small>Full access can install enabled servers for a project’s languages. You can also install servers below.</small></div>
         <div className="set-control"><Switch checked={snapshot?.autoInstall ?? true} label="Automatic setup for new project threads" disabled={!snapshot || pending !== null} onChange={() => void run("automatic", () => setLanguageToolsAutoInstall(!snapshot!.autoInstall), (next) => ({ message: `Automatic setup ${next.autoInstall ? "enabled" : "disabled"}.` }))} /></div>
       </div>
-      {/* M07: name the switch column once, so "on but not installed" reads
-          as intended (the switch decides whether an installed tool is used). */}
-      {snapshot?.tools.length ? <div className="language-tools-columns" aria-hidden="true"><span>Tool</span><span>Use when installed</span></div> : null}
-      {snapshot?.tools.map((tool) => {
-        const installing = tool.state === "installing" || pending === `install:${tool.id}`;
-        const hasInstallation = tool.state === "installed" || tool.state === "available";
-        const installCommand = rustPrerequisiteCommand(tool);
-        const checkingTool = checking && (hasInstallation || Boolean(installCommand)) && tool.enabled && !installing;
-        const stateLabel = installing ? "Installing…" : !tool.enabled ? "Disabled" : checkingTool ? "Checking…" : tool.state === "available" && tool.health === "stale" ? "Not checked yet" : tool.state === "error" && tool.health === "error" ? "Couldn’t verify" : STATE_LABELS[tool.state];
-        // Rust's prerequisite is outside Mythra Code: point at the official
-        // installer instead of showing an Install button that can't work.
-        const prerequisiteGuide = tool.state === "unavailable" && tool.id === "rust" ? "https://rustup.rs" : undefined;
-        // A prerequisite the runtime names ("Needs rustup on this computer")
-        // replaces the generic "Needs a prerequisite" line rather than repeating it.
-        const namedPrerequisite = Boolean(prerequisiteGuide && tool.detail?.trim() && tool.enabled && !installing && !checkingTool);
-        // M13: a ready tool says so once (the ✓ Installed mark on the right),
-        // not "Ready" on the left as well.
-        const showState = !(tool.state === "installed" && tool.enabled && !installing && !checkingTool) && !namedPrerequisite;
-        // Skip lines that would only repeat the line above ("Python / Python").
-        const languages = tool.languages.join(" · ");
-        const showLanguages = languages && languages.toLowerCase() !== tool.name.toLowerCase();
-        const showDetail = tool.detail && tool.detail.trim().toLowerCase() !== String(stateLabel).toLowerCase();
-        return <div key={tool.id} className="set-row language-tools-row">
-          <div className="set-copy">
-            <strong>{tool.name}</strong>
-            {showLanguages && <small>{languages}</small>}
-            {showState && <span className="language-tools-state" data-state={tool.state} role={tool.state === "error" ? "alert" : undefined}>
-              {installing || checkingTool ? <LoaderCircle size={13} className="language-tools-spinner" aria-hidden="true" /> : null}
-              {stateLabel}
-            </span>}
-            {showDetail && <small className="language-tools-detail">{tool.detail}</small>}
-            {installCommand && <code className="language-tools-install-command">{installCommand}</code>}
-          </div>
-          <div className="set-control language-tools-controls">
-            {installCommand && !installing ? <button type="button" className="secondary-button" aria-label={`Refresh ${tool.name} verification`} disabled={refreshing || pending !== null} onClick={() => void refresh(true)}>
-              <RefreshCw size={13} aria-hidden="true" />{checkingTool ? "Refreshing…" : "Refresh"}
-            </button> : hasInstallation && !installing ? <span className="language-tools-installed" role="img" aria-label={`${tool.name} installed`}>
-              <Check size={15} aria-hidden="true" /> Installed
-            </span> : prerequisiteGuide && !installing ? <button type="button" className="secondary-button" onClick={() => void openUrl(prerequisiteGuide)} title="Opens rustup.rs, the official Rust installer, in your browser">
-              <ExternalLink size={13} aria-hidden="true" />Get rustup
-            </button> : tool.state === "unavailable" && !installing ? null : <button type="button" className="secondary-button" aria-label={`${tool.state === "error" ? "Retry installing" : "Install"} ${tool.name}`} disabled={pending !== null || installing} onClick={() => void run(`install:${tool.id}`, () => installLanguageTool(tool.id), (next) => {
-              const updated = next.tools.find((entry) => entry.id === tool.id);
-              if (rustPrerequisiteCommand(updated)) return null;
-              return {
-                message: updated?.state === "installed" ? `${tool.name} is installed.` : `${tool.name}: ${updated?.detail || "setup hasn’t finished yet."}`,
-                failed: updated?.state !== "installed",
-              };
-            })}><Download size={13} aria-hidden="true" />{installing ? "Installing…" : tool.state === "error" ? "Retry install" : "Install"}</button>}
-            {/* The switch sits last so every row's switch lines up with the
-                "Automatic setup" switch above, whatever the action beside it. */}
-            <Switch checked={tool.enabled} label={`Enable ${tool.name}`} disabled={pending !== null || installing} title={tool.enabled ? "Used when installed" : "Not used"} onChange={() => {
-              const enabled = !tool.enabled;
-              void run(`enabled:${tool.id}`, () => setLanguageToolEnabled(tool.id, enabled), (next) => ({ message: `${tool.name} ${next.tools.find((entry) => entry.id === tool.id)?.enabled ? "enabled" : "disabled"}.` }));
-            }} />
-          </div>
-        </div>;
-      })}
-      <div className="set-body language-tools-footer">
+      <details className="set-option-fold" data-settings-row="tools.language-tools">
+        <summary className="set-disclosure">
+          <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+          Manage language servers
+          {snapshot && <small>{snapshot.tools.some((tool) => tool.state === "installing")
+            ? "Installing…"
+            : snapshot.tools.some((tool) => tool.enabled && tool.state === "error")
+              ? "Needs attention"
+              : `${snapshot.tools.filter((tool) => tool.state === "installed" || tool.state === "available").length} installed`}</small>}
+        </summary>
+        {/* M07: name the switch column once, so "on but not installed" reads
+            as intended (the switch decides whether an installed tool is used). */}
+        {snapshot?.tools.length ? <div className="language-tools-columns" aria-hidden="true"><span>Tool</span><span>Use when installed</span></div> : null}
+        {snapshot?.tools.map((tool) => {
+          const installing = tool.state === "installing" || pending === `install:${tool.id}`;
+          const hasInstallation = tool.state === "installed" || tool.state === "available";
+          const installCommand = rustPrerequisiteCommand(tool);
+          const checkingTool = checking && (hasInstallation || Boolean(installCommand)) && tool.enabled && !installing;
+          const stateLabel = installing ? "Installing…" : !tool.enabled ? "Disabled" : checkingTool ? "Checking…" : tool.state === "available" && tool.health === "stale" ? "Not checked yet" : tool.state === "error" && tool.health === "error" ? "Couldn’t verify" : STATE_LABELS[tool.state];
+          // Rust's prerequisite is outside Mythra Code: point at the official
+          // installer instead of showing an Install button that can't work.
+          const prerequisiteGuide = tool.state === "unavailable" && tool.id === "rust" ? "https://rustup.rs" : undefined;
+          // A prerequisite the runtime names ("Needs rustup on this computer")
+          // replaces the generic "Needs a prerequisite" line rather than repeating it.
+          const namedPrerequisite = Boolean(prerequisiteGuide && tool.detail?.trim() && tool.enabled && !installing && !checkingTool);
+          // M13: a ready tool says so once (the ✓ Installed mark on the right),
+          // not "Ready" on the left as well.
+          const showState = !(tool.state === "installed" && tool.enabled && !installing && !checkingTool) && !namedPrerequisite;
+          // Skip lines that would only repeat the line above ("Python / Python").
+          const languages = tool.languages.join(" · ");
+          const showLanguages = languages && languages.toLowerCase() !== tool.name.toLowerCase();
+          const showDetail = tool.detail && tool.detail.trim().toLowerCase() !== String(stateLabel).toLowerCase();
+          return <div key={tool.id} className="set-row language-tools-row">
+            <div className="set-copy">
+              <strong>{tool.name}</strong>
+              {showLanguages && <small>{languages}</small>}
+              {showState && <span className="language-tools-state" data-state={tool.state} role={tool.state === "error" ? "alert" : undefined}>
+                {installing || checkingTool ? <LoaderCircle size={13} className="language-tools-spinner" aria-hidden="true" /> : null}
+                {stateLabel}
+              </span>}
+              {showDetail && <small className="language-tools-detail">{tool.detail}</small>}
+              {installCommand && <code className="language-tools-install-command">{installCommand}</code>}
+            </div>
+            <div className="set-control language-tools-controls">
+              {installCommand && !installing ? <button type="button" className="secondary-button" aria-label={`Refresh ${tool.name} verification`} disabled={refreshing || pending !== null} onClick={() => void refresh(true)}>
+                <RefreshCw size={13} aria-hidden="true" />{checkingTool ? "Refreshing…" : "Refresh"}
+              </button> : hasInstallation && !installing ? <span className="language-tools-installed" role="img" aria-label={`${tool.name} installed`}>
+                <Check size={15} aria-hidden="true" /> Installed
+              </span> : prerequisiteGuide && !installing ? <button type="button" className="secondary-button" onClick={() => void openUrl(prerequisiteGuide)} title="Opens rustup.rs, the official Rust installer, in your browser">
+                <ExternalLink size={13} aria-hidden="true" />Get rustup
+              </button> : tool.state === "unavailable" && !installing ? null : <button type="button" className="secondary-button" aria-label={`${tool.state === "error" ? "Retry installing" : "Install"} ${tool.name}`} disabled={pending !== null || installing} onClick={() => void run(`install:${tool.id}`, () => installLanguageTool(tool.id), (next) => {
+                const updated = next.tools.find((entry) => entry.id === tool.id);
+                if (rustPrerequisiteCommand(updated)) return null;
+                return {
+                  message: updated?.state === "installed" ? `${tool.name} is installed.` : `${tool.name}: ${updated?.detail || "setup hasn’t finished yet."}`,
+                  failed: updated?.state !== "installed",
+                };
+              })}><Download size={13} aria-hidden="true" />{installing ? "Installing…" : tool.state === "error" ? "Retry install" : "Install"}</button>}
+              {/* The switch sits last so every row's switch lines up with the
+                  "Automatic setup" switch above, whatever the action beside it. */}
+              <Switch checked={tool.enabled} label={`Enable ${tool.name}`} disabled={pending !== null || installing} title={tool.enabled ? "Used when installed" : "Not used"} onChange={() => {
+                const enabled = !tool.enabled;
+                void run(`enabled:${tool.id}`, () => setLanguageToolEnabled(tool.id, enabled), (next) => ({ message: `${tool.name} ${next.tools.find((entry) => entry.id === tool.id)?.enabled ? "enabled" : "disabled"}.` }));
+              }} />
+            </div>
+          </div>;
+        })}
+      </details>
+      <div className="set-body language-tools-footer"
+        data-active={!snapshot?.tools.length || !!(pending || checking || notice || listenerWarning || error) || undefined}>
         <div className="language-tools-messages" aria-live="polite">
           {!snapshot && !error && <p>Loading language tools…</p>}
           {pending && <p>{pending.startsWith("install:") ? "Installing the selected tool…" : "Saving language tool settings…"}</p>}

@@ -2591,6 +2591,36 @@ pub async fn cursor_permission_respond(
     turn.respond(request_id, result).await
 }
 
+/// Only the current process can attest that a question still needs an answer.
+/// Historical ACP notifications alone have no such authority.
+pub(super) async fn journal_requests(
+    state: &CursorState, thread_id: &str, turn_id: &str,
+) -> Vec<Value> {
+    let Some(turn) = state.turns.lock().await.get(thread_id).cloned() else { return vec![] };
+    if turn.turn_id.as_deref() != Some(turn_id) || !turn.alive.load(Ordering::Acquire) {
+        return vec![];
+    }
+    let pending = turn.server_requests.lock().await;
+    let requests = turn.remote_requests.lock().await;
+    pending.iter().filter_map(|key| {
+        let request = requests.get(key)?;
+        let id = serde_json::from_str::<Value>(key).ok()?;
+        let kind = match request["method"].as_str()? {
+            "cursor/request_permission" => "permission_request",
+            "cursor/ask_question" => "cursor_request",
+            _ => return None,
+        };
+        Some(json!({ "type": kind, "method": request["method"], "requestId": id, "params": request["params"] }))
+    }).collect()
+}
+
+pub(super) async fn journal_owners(state: &CursorState) -> HashMap<String, String> {
+    state.turns.lock().await.iter().filter_map(|(id, turn)| {
+        if !turn.alive.load(Ordering::Acquire) { return None; }
+        Some((id.clone(), turn.turn_id.clone()?))
+    }).collect()
+}
+
 /// The registered turns' process ids, without waiting for their lock (the
 /// app exit's fallback kill).
 pub(crate) fn registered_pids(app: &AppHandle) -> Vec<u32> {

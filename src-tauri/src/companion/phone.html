@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101217">
+  <title>Mythra Code · Companion</title>
+  <link rel="stylesheet" href="/phone.css">
+  <script src="/phone.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><b>Mythra Code</b><span id="time">Companion</span></header>
+    <form id="pair">
+      <h1>Follow this thread</h1>
+      <p>Use the one-time code shown in Mythra Code. Keep this tab open. Reloading ends your access.</p>
+      <label for="code">Pairing code</label>
+      <input type="password" id="code" required minlength="32" maxlength="32" spellcheck="false" autocomplete="off" autocapitalize="none">
+      <button class="primary">Connect</button>
+    </form>
+    <section id="thread" hidden>
+      <h1 id="title"></h1>
+      <div class="row"><strong id="status"></strong><button type="button" id="alerts">Enable alerts</button></div>
+      <p id="progress"></p>
+      <form id="question" hidden>
+        <h2 id="prompt"></h2>
+        <div id="choices"></div>
+        <label for="answer">Your answer</label>
+        <textarea id="answer" rows="3" maxlength="1000" autocomplete="off" required></textarea>
+        <small>Never send secrets. Your answer goes directly to the agent and may appear in your conversation.</small>
+        <button id="reply" class="primary">Review answer</button>
+      </form>
+      <div id="approval" hidden>
+        <h2>Run this command once?</h2>
+        <small>Working folder</small><pre id="folder"></pre>
+        <small>Command</small><pre id="command"></pre>
+        <p id="reason"></p>
+        <div class="row"><button id="deny">Deny</button><button id="allow" class="primary">Allow once</button></div>
+      </div>
+      <h2>Latest exchange</h2>
+      <div id="messages"></div>
+      <form id="draft">
+        <label for="text">Suggest a follow-up</label>
+        <textarea id="text" rows="4" required maxlength="1800" placeholder="Write a draft for desktop review…"></textarea>
+        <small>Nothing runs until you send it on the computer.</small>
+        <button id="send">Send draft to desktop</button>
+      </form>
+    </section>
+    <p id="notice" role="status"></p>
+  </main>
+</body>
+</html>

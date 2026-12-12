@@ -69,7 +69,6 @@ import { CrewModeChoice, CrewSettingsEditor } from "./SubAgentCrews";
 import { CustomAgentsSettings, EMPTY_HARNESS_DRAFTS, McpServerSettings, QuickActionsSettings, type HarnessDrafts } from "./HarnessSettings";
 import { EmptyState, rovingChoiceKeyDown, SettingInfo, SettingsJumpList, Switch } from "./SettingsBits";
 import { WorkflowManager } from "./WorkflowManager";
-import { ScheduledTasksSettings } from "./ScheduledTasksSettings";
 import { PreferenceLearningSettings } from "./PreferenceLearningSettings";
 import { LanguageToolsSettings } from "./LanguageToolsSettings";
 import { DevicesSettings } from "./remote/DevicesSettings";
@@ -79,7 +78,7 @@ import type { PreferenceHistoryProgress } from "../hooks/usePreferenceLearning";
 import { SkillLibrary } from "./SkillLibrary";
 import { PromptsSettings } from "./PromptsSettings";
 import { setPerformanceOverlayEnabled, usePerformanceOverlayEnabled } from "../lib/performanceOverlay";
-import { setTrayStatusEnabled, useTrayStatusEnabled } from "../lib/trayStatus";
+import { setTrayStatusEnabled, useTrayStatusEnabled, useKeepRunningOnClose, setKeepRunningOnClose } from "../lib/trayStatus";
 import { clearTurnContextReceipts, setTurnContextRecordingEnabled, useTurnContextReceiptCount, useTurnContextRecordingEnabled } from "../lib/turnContextReceipts";
 import { flushPendingStateWrites } from "../lib/storage";
 import type { McpView } from "./StudioDock";
@@ -123,7 +122,7 @@ import type { ClaudeModel } from "../lib/claude";
 import type { OpenRouterModel } from "./OpenRouterModelControl";
 import { sanitizeProjectDefaultOverrides } from "../lib/projectDefaults";
 import { SmoothDisclosure } from "./SmoothDisclosure";
-import { onboardingHandoff, settingsWithAppearance, settingsWithDefaultProvider, type OnboardingAppearance, type OnboardingSettingsDraft } from "../lib/onboardingSettings";
+import { onboardingHandoff, settingsWithDefaultProvider, type OnboardingSettingsDraft } from "../lib/onboardingSettings";
 import { cachedDeveloperRuntimeUpdates, checkDeveloperRuntimeUpdates, updateDeveloperRuntime, type DeveloperRuntimeTarget, type DeveloperRuntimeTargetStatus, type DeveloperRuntimeUpdater } from "../lib/runtimeUpdates";
 
 // The usage dashboard (charts, the transcript index) loads on first visit to its pane.
@@ -185,9 +184,9 @@ const SETTINGS_NAV: ReadonlyArray<{ group: string; items: ReadonlyArray<Settings
   {
     group: "Projects & automation",
     items: [
-      { id: "projects", label: "Projects", icon: SETTINGS_PANE_ICONS["projects"], detail: "Git setup and per-project overrides.", keywords: "profile export import copy share project folder workspace default override overrides per-project repository repo git init initialize initialization" },
-      { id: "workflows", label: "Workflows", icon: SETTINGS_PANE_ICONS["workflows"], detail: "Multi-step agent workflows and one-click quick actions.", keywords: "workflow automation recipe steps pipeline action actions quick command run trigger" },
-      { id: "scheduled-tasks", label: "Scheduled tasks", icon: SETTINGS_PANE_ICONS["scheduled-tasks"], detail: "Prompts that run on their own in a chat or a project.", keywords: "schedule scheduled cron timer interval recurring unattended background task reminder" },
+      { id: "projects", label: "Projects", icon: SETTINGS_PANE_ICONS["projects"], detail: "Model permissions, Git setup and per-project overrides.", keywords: "profile export import copy share project folder workspace default override overrides per-project repository repo git init initialize initialization" },
+      { id: "workflows", label: "Automations", icon: SETTINGS_PANE_ICONS["workflows"], detail: "Build workflows, save quick actions and manage schedules.", keywords: "workflow automation library recipe steps pipeline action actions quick command run trigger" },
+      { id: "scheduled-tasks", parent: "workflows", label: "Schedules", icon: SETTINGS_PANE_ICONS["scheduled-tasks"], detail: "Recurring prompts and automatic workflows.", keywords: "automations workflow schedule scheduled tasks cron timer interval recurring unattended background task reminder" },
     ],
   },
   {
@@ -200,7 +199,7 @@ const SETTINGS_NAV: ReadonlyArray<{ group: string; items: ReadonlyArray<Settings
   {
     group: "System",
     items: [
-      { id: "usage", label: "Usage", icon: SETTINGS_PANE_ICONS["usage"], detail: "Everything this device has used, and how quotas are shown.", keywords: "usage spending quota limit tokens cost price pricing spend billing rate percentage remaining consumed" },
+      { id: "usage", label: "Usage", icon: SETTINGS_PANE_ICONS["usage"], detail: "Usage on this device, spending limits and quotas.", keywords: "usage spending quota limit tokens cost price pricing spend billing budget daily monthly percentage remaining consumed" },
       { id: "pricing", label: "Model pricing", icon: SETTINGS_PANE_ICONS["pricing"], parent: "usage", detail: "Official API list prices per 1M tokens, for reference.", keywords: "pricing price prices rate rates cost api list per million mtok token tokens input output cache read write cached long context openai anthropic claude gpt opus sonnet haiku" },
       { id: "updates", label: "Updates", icon: SETTINGS_PANE_ICONS["updates"], detail: "Mythra Code, Claude Code and the Codex CLI.", keywords: "update upgrade version release install download changelog notes" },
       { id: "system", label: "Advanced", icon: SETTINGS_PANE_ICONS["system"], detail: "Terminal limits, privacy records and diagnostics.", keywords: "advanced runtime terminal scrollback history memory timeout time limit stop kill command local server dev server long-running minutes privacy instruction records receipts diagnostics logs errors performance overlay" },
@@ -216,7 +215,7 @@ type SettingsRow = {
   label: string;
   keywords?: string;
   /** Stable target for controls outside the shared setting-row markup. */
-  target?: "openrouter-key" | "lmstudio-server" | "transcription-key" | "openai-api-key" | "claude-billing" | "general-shortcuts" | "appearance-theme-tools" | "appearance-project-tools";
+  target?: "openrouter-key" | "lmstudio-server" | "transcription-key" | "openai-api-key" | "claude-billing" | "general-shortcuts" | "appearance-theme-tools";
   accountProvider?: Provider;
 };
 
@@ -227,7 +226,7 @@ type SettingsRow = {
 const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "general.escape-stops-the-active-run", pane: "general", label: "Escape stops the active run", keywords: "esc keyboard shortcut cancel" },
   { id: "general.desktop-notifications", pane: "general", label: "Desktop notifications", keywords: "notify alert" },
-  { id: "general.status-in-the-menu-bar", pane: "general", label: "Status in the menu bar", keywords: "tray menu bar notification area icon running" },
+  { id: "general.status-in-the-menu-bar", pane: "general", label: "Status in the menu bar", keywords: "tray menu bar notification area icon running background hide close quit" },
   { id: "general.automatic-thread-titles", pane: "general", label: "Automatic thread titles", keywords: "name rename title luna" },
   { id: "general.guided-setup", pane: "general", label: "Guided setup", keywords: "onboarding tour getting started help" },
   { id: "general.keyboard-shortcuts", pane: "general", label: "Keyboard shortcuts", keywords: "keys hotkeys keyboard cheat sheet help", target: "general-shortcuts" },
@@ -235,7 +234,6 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "appearance.custom-themes", pane: "appearance", label: "Custom themes", keywords: "custom theme ai design animated background aurora generate create" },
   { id: "appearance.theme-animations", pane: "appearance", label: "Theme animations", keywords: "motion animation pause reduce" },
   { id: "appearance.theme-tools", pane: "appearance", label: "Theme tools in chats", keywords: "model ai create change theme tools allow", target: "appearance-theme-tools" },
-  { id: "appearance.project-tools", pane: "appearance", label: "Let models run your project and checks", keywords: "model ai run button checks worktree git status project controls allow", target: "appearance-project-tools" },
   { id: "appearance.app-scale", pane: "appearance", label: "App scale", keywords: "zoom size interface text bigger smaller" },
   { id: "appearance.chat-font", pane: "appearance", label: "Chat font", keywords: "font typeface serif mono" },
   { id: "appearance.custom-fonts", pane: "appearance", label: "Custom fonts", keywords: "font file installed typeface add" },
@@ -269,7 +267,8 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "tools.skills-mcp-in-workspace", pane: "tools", label: "Tools → Skills & MCP", keywords: "in this thread live tools thread tools panel workspace dock skills mcp" },
   { id: "workflows.agent-workflows", pane: "workflows", label: "Agent workflows", keywords: "workflow recipe steps" },
   { id: "workflows.quick-actions", pane: "workflows", label: "Quick actions", keywords: "action command button project" },
-  { id: "scheduled-tasks.scheduled-tasks", pane: "scheduled-tasks", label: "Your tasks", keywords: "scheduled tasks schedule task new add recurring" },
+  { id: "scheduled-tasks.scheduled-tasks", pane: "scheduled-tasks", label: "Scheduled prompts and workflows", keywords: "scheduled tasks schedule task new add recurring startup" },
+  { id: "projects.project-tools", pane: "projects", label: "Let models run your project and checks", keywords: "model permissions ai run button checks worktree git status project controls allow pull requests" },
   { id: "projects.set-up-git-automatically", pane: "projects", label: "Set up Git automatically", keywords: "git init initialize repository" },
   { id: "projects.project-overrides", pane: "projects", label: "Project overrides", keywords: "per-project defaults provider model theme font" },
   { id: "projects.copy-and-share", pane: "projects", label: "Copy and share", keywords: "export import copy share project settings profile profiles differs defaults" },
@@ -299,8 +298,6 @@ function settingsNavMatches(item: { label: string; detail: string; keywords: str
   return needle.split(/\s+/).every((word) => haystack.includes(word));
 }
 
-/** "general" used to be the appearance page. Links that still open it with an
- * onboarding appearance draft land on Appearance, where that draft is shown. */
 /**
  * Retired prompt profiles can only be deleted here now. Keep incoming changes
  * and drop only the profiles this modal deleted from its baseline.
@@ -309,10 +306,6 @@ function mergeDeletedPromptProfiles(baseline: PromptProfile[], drafts: PromptPro
   const draftIds = new Set(drafts.map((profile) => profile.id));
   const deleted = new Set(baseline.filter((profile) => !draftIds.has(profile.id)).map((profile) => profile.id));
   return incoming.filter((profile) => !deleted.has(profile.id));
-}
-
-function resolveInitialSection(section: SettingsSection, draft?: OnboardingSettingsDraft): SettingsPane {
-  return section === "general" && draft?.appearance ? "appearance" : section;
 }
 
 const SETTINGS_PANES = new Map(SETTINGS_NAV.flatMap((section) => section.items.map((item) => [item.id, item] as const)));
@@ -578,7 +571,7 @@ export function SettingsModal({
   onChatFontPreview,
   onDesignTheme,
   onCustomThemeDeleted,
-  onCustomThemeAccessChange,
+  onModelAccessChange,
   onUiScalePreview = () => {},
   onSignIn,
   onSignOut = async () => {
@@ -717,7 +710,7 @@ export function SettingsModal({
   onDesignTheme?: (choice: ThemeDesignerChoice) => void;
   /** A custom theme was deleted here; App offers Undo. */
   onCustomThemeDeleted?: (deleted: DeletedCustomTheme & { projectIds: string[] }) => void;
-  onCustomThemeAccessChange: (key: "customThemeTools" | "customThemeScreenshots" | "projectControlTools", enabled: boolean) => void;
+  onModelAccessChange: (key: "customThemeTools" | "customThemeScreenshots" | "projectControlTools", enabled: boolean) => void;
   /** Interface size applies at once, like the other appearance choices. */
   onUiScalePreview?: (scale: number) => void;
   onSignIn: () => Promise<void>;
@@ -773,7 +766,7 @@ export function SettingsModal({
   onAgents: (value: CustomAgentProfile[]) => void;
   onActions: (value: ProjectAction[]) => void;
   onSchedules: (value: ScheduledTask[] | ((current: ScheduledTask[]) => ScheduledTask[])) => void;
-  onWorkflows: (value: WorkflowDefinition[]) => void;
+  onWorkflows: (value: WorkflowDefinition[] | ((current: WorkflowDefinition[]) => WorkflowDefinition[])) => void;
   onRunWorkflow: (workflowId: string, variables?: Record<string, string>, projectId?: string) => Promise<void> | void;
   onStopWorkflow: (workflowId: string) => Promise<boolean> | boolean;
   onProjects: (value: Project[]) => void;
@@ -819,10 +812,6 @@ export function SettingsModal({
   // Keep visited panels mounted while browsing this pane, so collapsing a row
   // preserves a pasted key and the result of an in-flight account operation.
   const [mountedAccounts, setMountedAccounts] = useState<Provider[]>([]);
-  const appCustomFonts = useCustomFonts();
-  const appCustomThemes = useCustomThemes();
-  /** A look carried from the tour, previewed but not saved until applied. */
-  const [appearanceOffer, setAppearanceOffer] = useState<OnboardingAppearance | null>(null);
   const [openAiBilling, setOpenAiBilling] = useState<"subscription" | "apiKey" | null>(null);
   const openAiAuthOperation = useProviderAuthOperation();
   const claudeAuthOperation = useProviderAuthOperation();
@@ -851,6 +840,7 @@ export function SettingsModal({
   const escapeStopsRunId = useId();
   const autoLoadWebImagesId = useId();
   const usageTabsId = useId();
+  const automationTabsId = useId();
   const maxReasoningWarningId = useId();
   const automaticGitInitializationId = useId();
   const [apiKey, setApiKey] = useState("");
@@ -882,10 +872,11 @@ export function SettingsModal({
   const [lmStudioToken, setLmStudioToken] = useState("");
   const [lmStudioConnectionMessage, setLmStudioConnectionMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<SettingsPane>(() => resolveInitialSection(initialSection, initialDraft));
+  const [settingsSection, setSettingsSection] = useState<SettingsPane>(initialSection);
   const [harnessDrafts, setHarnessDrafts] = useState<HarnessDrafts>(EMPTY_HARNESS_DRAFTS);
   const performanceOverlay = usePerformanceOverlayEnabled();
   const trayStatus = useTrayStatusEnabled();
+  const keepRunningOnClose = useKeepRunningOnClose();
   const instructionRecording = useTurnContextRecordingEnabled();
   const instructionRecordCount = useTurnContextReceiptCount();
   const [instructionRecordBusy, setInstructionRecordBusy] = useState(false);
@@ -896,7 +887,7 @@ export function SettingsModal({
   const githubRefreshRequestedRef = useRef(false);
   const refreshAccountsRef = useRef(onRefreshAccounts);
   refreshAccountsRef.current = onRefreshAccounts;
-  const settingsEntryRef = useRef({ open: false, section: resolveInitialSection(initialSection, initialDraft) });
+  const settingsEntryRef = useRef<{ open: boolean; section: SettingsPane }>({ open: false, section: initialSection });
   const updatesRef = useRef({ appUpdater, developerRuntimeUpdater });
   updatesRef.current = { appUpdater, developerRuntimeUpdater };
 
@@ -1113,7 +1104,6 @@ export function SettingsModal({
       setAccountExpanded(handoff.accountExpanded);
       setAccountMotion(false);
       setMountedAccounts(handoff.accountExpanded ? [handoff.accountProvider] : []);
-      setAppearanceOffer(handoff.appearancePreview);
       setOpenAiBilling(null);
       setLocalProjects(projects);
       setLocalProfiles(profiles);
@@ -1122,12 +1112,11 @@ export function SettingsModal({
       setTerminalTimeoutText(null);
       setFollowUpLimitText(null);
       const activeDefaults = projects.find((project) => project.id === activeProjectId)?.overrides?.defaults;
-      const shown = handoff.appearancePreview;
-      onThemePreview(shown ? shown.theme : activeDefaults?.theme ?? seeded.theme);
-      onEffortSliderPreview(shown ? shown.effortSlider : activeDefaults?.effortSlider ?? seeded.effortSlider);
-      onChatFontPreview(shown ? shown.chatFont : activeDefaults?.chatFont ?? seeded.chatFont);
+      onThemePreview(activeDefaults?.theme ?? seeded.theme);
+      onEffortSliderPreview(activeDefaults?.effortSlider ?? seeded.effortSlider);
+      onChatFontPreview(activeDefaults?.chatFont ?? seeded.chatFont);
       onUiScalePreview(settings.uiScale ?? 100);
-      setSettingsSection(resolveInitialSection(initialSection, initialDraft));
+      setSettingsSection(initialSection);
       return;
     }
     const baseline = draftBaselineRef.current;
@@ -1172,8 +1161,8 @@ export function SettingsModal({
     const previous = settingsEntryRef.current;
     // On reopening, the old pane is retained until the draft-seeding effect
     // updates it. Use the requested pane to avoid a spurious or double check.
-    let section = open && !previous.open ? resolveInitialSection(initialSection, initialDraft) : settingsSection;
-    if (open && !previous.open && section === "general" && !initialDraft?.appearance
+    let section = open && !previous.open ? initialSection : settingsSection;
+    if (open && !previous.open && section === "general"
       && updatesRef.current.appUpdater.phase === "available") {
       section = "updates";
       setSettingsSection(section);
@@ -1195,7 +1184,7 @@ export function SettingsModal({
         void Promise.resolve().then(() => runtimes.checkForUpdates()).catch(() => undefined);
       }
     }
-  }, [initialDraft, initialSection, open, settingsSection]);
+  }, [initialSection, open, settingsSection]);
 
   useEffect(() => {
     if (!open) {
@@ -1384,44 +1373,17 @@ export function SettingsModal({
     }
   };
 
-  /** Applying or dismissing the tour's look puts every preview back on the draft. */
-  const endAppearanceOffer = (next: AppSettings) => {
-    setAppearanceOffer(null);
-    const defaults = localProjects.find((project) => project.id === activeProjectId)?.overrides?.defaults;
-    onThemePreview(defaults?.theme ?? next.theme);
-    onEffortSliderPreview(defaults?.effortSlider ?? next.effortSlider);
-    onChatFontPreview(defaults?.chatFont ?? next.chatFont);
-  };
-  const applyAppearanceOffer = () => {
-    if (!appearanceOffer) return;
-    const next = settingsWithAppearance(local, appearanceOffer);
-    setLocal(next);
-    endAppearanceOffer(next);
-  };
-  // Choosing a look by hand replaces the tour preview: keep showing the parts
-  // not chosen here as they are saved, not as the tour left them.
-  const dropOfferFor = (kind: "theme" | "effortSlider" | "chatFont") => {
-    if (!appearanceOffer) return;
-    setAppearanceOffer(null);
-    if (kind !== "theme") onThemePreview(local.theme);
-    if (kind !== "effortSlider") onEffortSliderPreview(local.effortSlider);
-    if (kind !== "chatFont") onChatFontPreview(local.chatFont);
-  };
-
   const previewTheme = (theme: ThemeId) => {
-    dropOfferFor("theme");
     setLocal((current) => ({ ...current, theme }));
     onThemePreview(theme);
   };
 
   const previewEffortSlider = (style: EffortSliderStyle) => {
-    dropOfferFor("effortSlider");
     setLocal((current) => ({ ...current, effortSlider: style }));
     onEffortSliderPreview(style);
   };
 
   const previewChatFont = (chatFont: ChatFont) => {
-    dropOfferFor("chatFont");
     setLocal((current) => ({ ...current, chatFont }));
     onChatFontPreview(chatFont);
   };
@@ -1439,10 +1401,6 @@ export function SettingsModal({
   };
 
   const [agentDefaultsOpen, setAgentDefaultsOpen] = useState(false);
-  // M08 (round 6): optional logo presets sit behind one row so they don't
-  // compete with theme, scale and font; every choice is still one click away.
-  const [providerLogosOpen, setProviderLogosOpen] = useState(false);
-  const providerLogosId = useId();
   const [agentEditScope, setAgentEditScope] = useState("global");
   const editedAgentProject = localProjects.find((project) => project.id === agentEditScope);
   const appAgentPolicy = projectSubagentSettingsFromApp(local);
@@ -1555,6 +1513,12 @@ export function SettingsModal({
         return;
       }
       marked = byId ? match : match.closest<HTMLElement>(".set-row, .set-group") ?? match;
+      // Search reaches settings that normally stay folded away. Land at
+      // the disclosure rather than halfway down a large list of options.
+      if (marked instanceof HTMLDetailsElement) {
+        marked.open = true;
+        marked = marked.querySelector("summary") ?? marked;
+      }
       marked.scrollIntoView?.({ block: "center" });
       marked.classList.add("settings-row-highlight");
       // Arrive on the setting itself (its first control), not just near it,
@@ -1565,7 +1529,7 @@ export function SettingsModal({
         ?? marked.querySelector<HTMLElement>("input:not([type='hidden']):not(:disabled), textarea:not(:disabled), button:not(:disabled), [role='switch'], [tabindex='0']");
       if (control) control.focus({ preventScroll: true });
       else {
-        if (!marked.hasAttribute("tabindex")) marked.tabIndex = -1;
+        if (marked.tabIndex < 0 && !marked.hasAttribute("tabindex")) marked.tabIndex = -1;
         marked.focus({ preventScroll: true });
       }
       setSearchArrival(`${rowFocus.label}, in ${SETTINGS_PANES.get(rowFocus.pane)?.label ?? "Settings"}`);
@@ -1587,6 +1551,7 @@ export function SettingsModal({
   // switching between them never moves the window); every other pane keeps
   // the reading size.
   const usageTabs = settingsSection === "usage" || settingsSection === "pricing";
+  const automationTabs = settingsSection === "workflows" || settingsSection === "scheduled-tasks";
   useSettingsSheetResize(dialogRef, contentRef, usageTabs ? "wide" : "reading", open);
   const usageShown = open && settingsSection === "usage";
   useEffect(() => {
@@ -2030,8 +1995,8 @@ export function SettingsModal({
                     <small>{SETTINGS_PANES.get(pane)?.detail}</small>
                   </div>
                 )) : <>
-                  <h3>{SETTINGS_PANES.get(settingsSection)?.label}</h3>
-                  <small>{SETTINGS_PANES.get(settingsSection)?.detail}</small>
+                  <h3>{SETTINGS_PANES.get(automationTabs ? "workflows" : settingsSection)?.label}</h3>
+                  <small>{SETTINGS_PANES.get(automationTabs ? "workflows" : settingsSection)?.detail}</small>
                 </>}
               </div>
               {/* The one save confirmation: brief, quiet, and announced. */}
@@ -2091,6 +2056,15 @@ export function SettingsModal({
                   <Switch checked={trayStatus} label="Status in the menu bar" onChange={() => setTrayStatusEnabled(!trayStatus)} />
                 </div>
               </div>
+              {trayStatus && <div className="set-row">
+                <div className="set-copy">
+                  <strong>Keep running when I close the window</strong>
+                  <small>Close hides the window and keeps your panels open. Use “Run in background” in the command palette to unload the interface while agents and schedules continue. Reopen or quit from the status icon.</small>
+                </div>
+                <div className="set-control">
+                  <Switch checked={keepRunningOnClose} label="Keep running when I close the window" onChange={() => setKeepRunningOnClose(!keepRunningOnClose)} />
+                </div>
+              </div>}
             </div>
           </div>
           <div className="set-group">
@@ -2126,10 +2100,10 @@ export function SettingsModal({
             <div className="set-card"><div className="set-row">
               <div className="set-copy">
                 <strong>Guided setup</strong>
-                <small>A short tour of providers, projects, sub-agents and ways to make the app your own.</small>
+                <small>Connect a provider, then open a project or start a chat.</small>
               </div>
               <div className="set-control">
-                <button type="button" className="secondary-button" onClick={requestOnboarding}><BookOpenCheck size={13} /> Run onboarding</button>
+                <button type="button" className="secondary-button" onClick={requestOnboarding}><BookOpenCheck size={13} /> Open setup</button>
               </div>
             </div>
             {onOpenShortcuts && <div className="set-row" data-settings-row="general-shortcuts">
@@ -2146,21 +2120,6 @@ export function SettingsModal({
           </>}
           {settingsSection === "appearance" &&
           <section className="settings-section theme-settings-section">
-            {appearanceOffer && <div className="settings-preview-offer" role="status">
-              <Palette size={15} aria-hidden="true" />
-              <div className="settings-preview-offer-copy">
-                <strong>Previewing the look from the tour</strong>
-                <small>{[
-                  appearanceOffer.theme !== local.theme ? themeSettingName(appearanceOffer.theme, appCustomThemes) : "",
-                  appearanceOffer.chatFont !== local.chatFont ? `${chatFontName(appearanceOffer.chatFont, appCustomFonts)} font` : "",
-                  appearanceOffer.effortSlider !== local.effortSlider ? `${EFFORT_SLIDER_STYLES.find((style) => style.id === appearanceOffer.effortSlider)?.name ?? appearanceOffer.effortSlider} slider` : "",
-                ].filter(Boolean).join(" · ")}. Nothing is saved unless you apply it.</small>
-              </div>
-              <div className="settings-preview-offer-actions">
-                <button type="button" className="secondary-button" onClick={() => endAppearanceOffer(local)}>Keep current look</button>
-                <button type="button" className="primary-button" onClick={applyAppearanceOffer}>Apply this look</button>
-              </div>
-            </div>}
             {activeProjectHasAppearanceOverride && <p className="settings-footnote" role="note"><Info size={13} aria-hidden="true" /><span>This project has its own appearance, so changes here apply to your other projects. Edit this one in Projects.</span></p>}
             <SettingsJumpList label="Appearance sections" items={APPEARANCE_SECTIONS} scrollRef={contentRef} />
             <div className="set-group" id="appearance-theme">
@@ -2204,11 +2163,10 @@ export function SettingsModal({
                 themePauseInBackground: local.themePauseInBackground,
                 customThemeTools: settings.customThemeTools,
                 customThemeScreenshots: settings.customThemeScreenshots,
-                projectControlTools: settings.projectControlTools,
               }}
               onSettingsChange={(patch) => setLocal((current) => ({ ...current, ...patch }))}
               onAccessChange={(key, enabled) => {
-                onCustomThemeAccessChange(key, enabled);
+                onModelAccessChange(key, enabled);
                 setLocal((current) => ({ ...current, [key]: enabled }));
               }}
               active={open && settingsSection === "appearance"}
@@ -2256,10 +2214,16 @@ export function SettingsModal({
               <ChatFontSettings value={local.chatFont} onChange={previewChatFont} active={open && settingsSection === "appearance"} />
             </div>
 
-            <div className="set-group" id="appearance-effort-slider">
-              <h4 tabIndex={-1}>Effort slider</h4>
-              <p>How the reasoning slider looks for every provider.</p>
-              <div className="set-card bare"><div className="set-body">
+            <div className="set-group" id="appearance-details">
+              <h4 tabIndex={-1}>Interface details</h4>
+              <div className="set-card">
+                <details className="set-option-fold" data-settings-row="appearance.effort-slider">
+                  <summary className="set-disclosure">
+                    <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+                    Effort slider
+                    <small>{EFFORT_SLIDER_STYLES.find((style) => style.id === local.effortSlider)?.name}</small>
+                  </summary>
+                  <div className="set-body">
                     <div className="slider-style-grid" role="radiogroup" aria-label="Effort slider" onKeyDown={rovingChoiceKeyDown}>
                       {EFFORT_SLIDER_STYLES.map((style) => (
                         <button
@@ -2280,27 +2244,19 @@ export function SettingsModal({
                         </button>
                       ))}
                     </div>
-              </div></div>
-            </div>
-
-            <div className="set-group" id="appearance-provider-logos">
-              <h4 tabIndex={-1}>Provider logos</h4>
-              <div className="set-card">
-                <div className="set-row">
-                  <div className="set-copy">
-                    <strong>Logos on threads and controls</strong>
+                  </div>
+                </details>
+                <details className="set-option-fold" data-settings-row="appearance.provider-logos">
+                  <summary className="set-disclosure">
+                    <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+                    Provider logos
                     <small>{[
                       local.openAiLogo === "codex" ? "Codex" : "OpenAI",
                       local.claudeLogo === "anthropic" ? "Anthropic" : "Claude",
                       local.cursorLogo === "app-dark" ? "Cursor Dark" : "Cursor",
                     ].join(" · ")}</small>
-                  </div>
-                  <div className="set-control">
-                    <button type="button" className="secondary-button" aria-expanded={providerLogosOpen} aria-controls={providerLogosId} onClick={() => setProviderLogosOpen((value) => !value)}>{providerLogosOpen ? "Done" : "Change logos"}</button>
-                  </div>
-                </div>
-              </div>
-              {providerLogosOpen && <div className="set-card bare" id={providerLogosId}><div className="set-body">
+                  </summary>
+                  <div className="set-body">
                     <div className="provider-mark-grid">
                       <div className="provider-mark-group">
                         <span>OpenAI threads</span>
@@ -2348,7 +2304,9 @@ export function SettingsModal({
                         </div>
                       </div>
                     </div>
-              </div></div>}
+                  </div>
+                </details>
+              </div>
             </div>
           </section>}
 
@@ -2371,7 +2329,17 @@ export function SettingsModal({
             />
           </section></div>
 
-          {settingsSection === "workflows" && <>
+          {automationTabs && <>
+          <div className="settings-pane-tabs" role="tablist" aria-label="Automations" onKeyDown={rovingChoiceKeyDown}>
+            {(["workflows", "scheduled-tasks"] as const).map((pane) => (
+              <button type="button" role="tab" key={pane} id={`${automationTabsId}-${pane}`} aria-controls={`${automationTabsId}-panel`}
+                tabIndex={settingsSection === pane ? 0 : -1} aria-selected={settingsSection === pane}
+                className={settingsSection === pane ? "selected" : ""} onClick={() => setSettingsSection(pane)}>
+                {pane === "workflows" ? "Library" : "Schedules"}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" id={`${automationTabsId}-panel`} aria-labelledby={`${automationTabsId}-${settingsSection}`} className="settings-tabpanel">
           <WorkflowManager
             workflows={workflows}
             runs={workflowRuns}
@@ -2382,23 +2350,13 @@ export function SettingsModal({
             onRun={async (...args) => { if (await settleBeforeLeaving()) await onRunWorkflow(...args); }}
             onStop={onStopWorkflow}
             onOpenRun={openRun}
+            scheduleView={settingsSection === "scheduled-tasks" ? {
+              visible: open, schedules, scheduleRuns, onSchedules, modelCatalogs: subAgentModelCatalogs, onDiscoverOpenRouterModels,
+            } : undefined}
           />
-          <QuickActionsSettings actions={actions} onActions={onActions} drafts={harnessDrafts} onDrafts={setHarnessDrafts} />
+          {settingsSection === "workflows" && <QuickActionsSettings actions={actions} onActions={onActions} drafts={harnessDrafts} onDrafts={setHarnessDrafts} />}
+          </div>
           </>}
-
-          {settingsSection === "scheduled-tasks" && <ScheduledTasksSettings
-            visible={open}
-            settings={local}
-            schedules={schedules}
-            projects={projects}
-            modelCatalogs={subAgentModelCatalogs}
-            scheduleRuns={scheduleRuns}
-            workflows={workflows}
-            onSchedules={onSchedules}
-            onWorkflows={onWorkflows}
-            onDiscoverOpenRouterModels={onDiscoverOpenRouterModels}
-            onOpenRun={openRun}
-          />}
 
           {settingsSection === "memory" && <section className="settings-section">
             <PreferenceLearningSettings projects={projects} modelCatalogs={learningModelCatalogs} onLearnPastConversations={onLearnPastConversations} onCancelLearning={onCancelPreferenceLearning} historyProgress={preferenceHistoryProgress} onChanged={onPreferenceLearningChanged} />
@@ -2430,6 +2388,29 @@ export function SettingsModal({
           </div>}
 
           {settingsSection === "projects" && <>
+          <div className="set-group">
+            <h4>Model permissions</h4>
+            <div className="set-card"><div className="set-row" data-settings-row="projects.project-tools">
+              <div className="set-copy">
+                <strong id="project-tools-label">Let models run your project and checks</strong>
+                <small>Allow access to Run, Checks, Git status and pull request tools in all projects on this computer. Changes apply on the next message.</small>
+              </div>
+              <div className="set-control">
+                <SettingInfo label="About project controls">
+                  <p>Models use the commands saved for the thread’s folder or worktree. Ask to act requires approval before starting them. Full access starts them without asking. Read only allows status and output requests.</p>
+                  <p>Creating a pull request always requires approval. These controls are unavailable to sub-agents, workflows, scheduled prompts, threads driven from another device and threads using provider-native sub-agents.</p>
+                </SettingInfo>
+                <Switch
+                  checked={settings.projectControlTools !== false}
+                  labelledBy="project-tools-label"
+                  onChange={(enabled) => {
+                    onModelAccessChange("projectControlTools", enabled);
+                    setLocal((current) => ({ ...current, projectControlTools: enabled }));
+                  }}
+                />
+              </div>
+            </div></div>
+          </div>
           <div className="set-group">
             <h4>New project threads</h4>
             <div className="set-card"><div className="set-row">
@@ -2712,7 +2693,7 @@ export function SettingsModal({
 
             {policyNotice && <p className="subagent-applied-note" role="status"><Check size={13} aria-hidden="true" /> {policyNotice}</p>}
 
-            <div className="set-group" id="subagents-crews" data-settings-row="agents.crews">
+            <div className="set-group" id="subagents-crews">
               <div className="set-group-head">
                 <h4 tabIndex={-1}>Crews</h4>
                 <span className="set-group-note">{local.childAgentPresets.length} of {MAX_CHILD_AGENT_PRESETS}</span>
@@ -2726,17 +2707,25 @@ export function SettingsModal({
                 </div>
                 <div className="set-body">
                   <CrewModeChoice mode={sanitizeSubagentCrewMode(local.subagentCrewMode)} onChange={(subagentCrewMode) => setLocal((current) => ({ ...current, subagentCrewMode }))} />
-                  {sanitizeSubagentCrewMode(local.subagentCrewMode) === "automatic" && <p className="subagent-applied-note">Crews you build here are used once you switch to My crews.</p>}
-                  <CrewSettingsEditor
-                    crews={local.childAgentPresets}
-                    defaultCrewId={local.defaultCrewId}
-                    readiness={childAgentReadiness}
-                    modelCatalogs={subAgentModelCatalogs}
-                    modelFavorites={modelFavorites}
-                    onToggleModelFavorite={onToggleModelFavorite}
-                    onChange={(childAgentPresets, defaultCrewId) => setLocal((current) => ({ ...current, childAgentPresets, defaultCrewId }))}
-                  />
                 </div>
+                <details className="set-option-fold" data-settings-row="agents.crews" open={sanitizeSubagentCrewMode(local.subagentCrewMode) === "crews"}>
+                  <summary className="set-disclosure">
+                    <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+                    Manage crews
+                  </summary>
+                  <div className="set-body">
+                    {sanitizeSubagentCrewMode(local.subagentCrewMode) === "automatic" && <p className="subagent-applied-note">Switch to My crews to use a saved crew.</p>}
+                    <CrewSettingsEditor
+                      crews={local.childAgentPresets}
+                      defaultCrewId={local.defaultCrewId}
+                      readiness={childAgentReadiness}
+                      modelCatalogs={subAgentModelCatalogs}
+                      modelFavorites={modelFavorites}
+                      onToggleModelFavorite={onToggleModelFavorite}
+                      onChange={(childAgentPresets, defaultCrewId) => setLocal((current) => ({ ...current, childAgentPresets, defaultCrewId }))}
+                    />
+                  </div>
+                </details>
               </div>
             </div>
 
@@ -3372,8 +3361,7 @@ const APPEARANCE_SECTIONS = [
   { id: "appearance-custom-themes", label: "Custom themes" },
   { id: "appearance-size", label: "Size" },
   { id: "appearance-chat-font", label: "Chat font" },
-  { id: "appearance-effort-slider", label: "Effort slider" },
-  { id: "appearance-provider-logos", label: "Provider logos" },
+  { id: "appearance-details", label: "Details" },
 ] as const;
 
 function ThreadTitleFields({ settings, catalogs, readiness, onChange, onAccounts }: {

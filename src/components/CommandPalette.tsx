@@ -85,8 +85,8 @@ const SETTINGS_PANES: Array<[SettingsSection, string, string]> = [
   ["agents", "Sub-agents", "delegate crew"],
   ["skills", "Skills", "markdown skills"],
   ["tools", "MCP & language servers", "mcp servers language tools lsp"],
-  ["workflows", "Workflows", "recipes quick actions"],
-  ["scheduled-tasks", "Scheduled tasks", "schedule timer recurring"],
+  ["workflows", "Automations", "library workflows recipes quick actions"],
+  ["scheduled-tasks", "Schedules", "automations scheduled tasks prompts workflows schedule timer recurring"],
   ["projects", "Projects", "project folders overrides"],
   ["github", "GitHub", "clone repository"],
   ["devices", "Devices", "remote pair network"],
@@ -95,7 +95,7 @@ const SETTINGS_PANES: Array<[SettingsSection, string, string]> = [
   ["system", "Advanced", "terminal diagnostics privacy"],
 ];
 
-const GROUP_ORDER = ["Best match", "Suggested", "Recent threads", "Commands", "Thread", "Project", "Tools", "Git", "Settings", "Workflows", "Projects", "Threads"];
+const GROUP_ORDER = ["Best match", "Suggested", "Recent threads", "Commands", "Thread", "Project", "Tools", "Git", "Window", "Settings", "Workflows", "Projects", "Threads"];
 
 /** Keeps a long thread list from burying every command when nothing is typed. */
 const EMPTY_QUERY_THREAD_LIMIT = 5;

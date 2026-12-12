@@ -657,10 +657,22 @@ fn dispatch(inner: &Arc<Inner>, link: &Arc<Link>, frame: Frame) {
                 link.respond(id, Err(WireError::new("busy", "Too many requests at once.")));
                 return;
             };
+            let write_scope = if !link.access_only && super::work::is_mutation(&op) {
+                let admission = super::hostbridge::WriteScope::capture(&inner.lock(), link);
+                match admission {
+                    Ok(scope) => Some(scope),
+                    Err(error) => {
+                        link.respond(id, Err(error));
+                        return;
+                    }
+                }
+            } else {
+                None
+            };
             let inner = inner.clone();
             let link = link.clone();
             tauri::async_runtime::spawn(async move {
-                let reply = handle_request(&inner, &link, id, &op, args).await;
+                let reply = handle_request(&inner, &link, id, &op, args, write_scope).await;
                 drop(slot);
                 match reply {
                     Reply::Sent => {}
@@ -1203,7 +1215,10 @@ fn authorize_paired_operation(inner: &Arc<Inner>, link: &Link) -> Result<(), Wir
     Ok(())
 }
 
-async fn handle_request(inner: &Arc<Inner>, link: &Arc<Link>, id: u64, op: &str, args: Value) -> Reply {
+async fn handle_request(
+    inner: &Arc<Inner>, link: &Arc<Link>, id: u64, op: &str, args: Value,
+    write_scope: Option<super::hostbridge::WriteScope>,
+) -> Reply {
     if link.access_only && !matches!(op,"access.request"|"access.answer"|"access.cancel"|"access.reverse") {
         return Reply::Done(Err(WireError::new("not_paired","This connection is only for access requests.")));
     }
@@ -1211,8 +1226,8 @@ async fn handle_request(inner: &Arc<Inner>, link: &Arc<Link>, id: u64, op: &str,
         "preview.list" | "preview.open" | "preview.ready" | "preview.http" | "preview.close" | "preview.ws.open" | "preview.ws.write" | "preview.stream.read" | "preview.stream.close" => return Reply::Done(super::preview::handle_request(inner,link,op,args).await),
         "terminal.ack" => return Reply::Done(super::terminal::ack(inner,link,&args)),
         "terminal.list" | "terminal.status" | "terminal.read" | "terminal.attach" => return Reply::Done(super::terminal::catalog(inner,link,op,args).await),
-        "steer.list" | "steer.deliver" => return Reply::Done(super::session_catalog::steer(inner,link,op,args).await),
-        op if super::work::is_mutation(op) => return Reply::Done(super::work::handle_request(inner,link,op,args).await),
+        "steer.list" | "steer.deliver" => return Reply::Done(super::session_catalog::steer(inner,link,op,args,write_scope).await),
+        op if super::work::is_mutation(op) => return Reply::Done(super::work::handle_request(inner,link,op,args,write_scope).await),
         op if super::manifest::fields(op).is_some()=>return Reply::Done(super::hostbridge::request_value(inner,link,op,args,None).await),
         "access.request" | "access.answer" | "access.cancel" | "access.reverse" => return super::access::handle(inner,link,op,args).await,
         "link.reverse" | "pair.reverse" => return pairing::handle_reverse_control(inner,link,op,args),
@@ -1220,9 +1235,8 @@ async fn handle_request(inner: &Arc<Inner>, link: &Arc<Link>, id: u64, op: &str,
         "pair.request" => return pairing::handle_request(inner, link, args),
         "pair.reveal" => return pairing::handle_reveal(inner, link, args),
         "pair.await" => return pairing::handle_await(inner, link).await,
-        "prompt.send" | "prompt.queue" | "prompt.steer" | "turn.stop" | "approval.answer" | "question.answer" => return Reply::Done(super::work::handle_request(inner,link,op,args).await),
         "work.inspect" => return Reply::Done(super::hostbridge::request_value(inner,link,op,args,None).await),
-        "workspaces.list" | "threads.list" | "timeline.read" | "timeline.subscribe" | "timeline.unsubscribe" =>
+        "workspaces.list" | "activity.list" | "threads.list" | "timeline.read" | "timeline.subscribe" | "timeline.unsubscribe" =>
             return super::hostbridge::handle_request(inner, link, id, op, args).await,
         "ping" => authorize_paired_operation(inner, link).map(|()| json!({ "ok": true })),
         "host.info" => match authorize_paired_operation(inner, link) {

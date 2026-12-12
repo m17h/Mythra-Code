@@ -9,8 +9,7 @@ import {
 
 /**
  * React adapter for the thread registry (`src/lib/engine/threadRegistry.ts`).
- * Wave 1 groundwork: nothing uses it yet. Wave 2 replaces App's
- * `usePersistedState` pairs and refs with these hooks one key at a time.
+ * All consumers observe the same state, including remote commits.
  *
  * `selector` must return a value already held in the store (a field, or an
  * entry of one), not a newly built object, or React re-renders forever.

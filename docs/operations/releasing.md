@@ -18,8 +18,8 @@ run it, write the release notes, and fix real errors it reports.
    ```sh
    npm run release:prepare -- X.Y.Z --merge
    ```
-   This opens and merges the version-bump PR (the release request authorizes
-   that merge, with no separate merge chat or reviewers) and drafts notes at
+   The release request authorizes the version-bump merge. This command opens
+   and merges that PR and drafts notes at
    `~/.mythra-release/notes/X.Y.Z.md`.
 3. **Write the notes.** Rewrite the drafted commit subjects in that file as
    short user-facing bullets under `# Mythra Code X.Y.Z` (see earlier releases

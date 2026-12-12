@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { ACTIVITY_KINDS, type ActivityKind } from "../activityKinds";
+import type { ActivityListResult, WireInboxEntry } from "./wire";
 import { listenViewer, viewerErrorCode, viewerRequest } from "./viewerBridge";
 import type {
   ThreadSnapshot, ThreadFrame, TimelineSubscribeResult, ThreadReadResult,
@@ -18,6 +20,8 @@ export interface RemoteDeviceView {
   lists: Map<string, RemoteThreadList>;
   timelines: Map<string, RemoteTimeline>;
   workspaceId: string | null; threadId: string | null;
+  /** An explicit cross-project jump should reveal a sub-agent in its own list. */
+  activityJump?: { threadId: string; child: boolean };
   state: ViewState; loading: boolean; error: string | null;
 }
 interface RemoteStore { devices: Record<string, RemoteDeviceView> }
@@ -80,6 +84,24 @@ function threadRow(entry: unknown, workspaceId: string): WireThread {
     ...(v.archived === true ? { archived: true } : {}), ...(v.child === true ? { child: true } : {}), ...(v.pinned === true ? { pinned: true } : {}),
     ...(v.unread === true ? { unread: true } : {}), ...(v.waiting === true ? { waiting: true } : {}), ...(typeof v.scheduled === "number" && v.scheduled > 0 ? { scheduled: Math.min(9999, Math.floor(v.scheduled)) } : {}), ...(v.parentThreadId === undefined ? {} : { parentThreadId: id(v.parentThreadId) }) };
 }
+/** A separate read so opening Activity never switches workspace, subscribes
+ * to a conversation, clears unread flags or persists remote content. */
+export async function readRemoteActivity(device: string): Promise<ActivityListResult> {
+  const raw = object(await viewerRequest<unknown>(device, "activity.list"));
+  const seen = new Set<string>();
+  const entries = rows(raw.entries, (entry): WireInboxEntry => {
+    const data = object(entry);
+    const source = object(data.workspace);
+    const workspace = { id: id(source.id), name: text(source.name, 512), isChat: bool(source.isChat) };
+    const thread = threadRow(data.thread, workspace.id);
+    const kind = text(data.kind, 32) as ActivityKind;
+    if (!ACTIVITY_KINDS.includes(kind) || thread.archived || seen.has(thread.id)) throw new Error("Invalid activity entry");
+    seen.add(thread.id);
+    return { kind, workspace, thread: { ...thread, preview: "" } };
+  });
+  return { entries, limited: bool(raw.limited) };
+}
+
 /** What happened between two looks at a list, for telling someone about it. */
 export interface RemoteThreadChange { thread: WireThread; kind: "finished" | "waiting" }
 export function threadChanges(before: readonly WireThread[], after: readonly WireThread[]): RemoteThreadChange[] {
@@ -147,6 +169,12 @@ function activity(value: unknown): WireActivity {
   if (["research", "files", "commands"].includes(String(v.workType))) result.workType = v.workType as WireActivity["workType"];
   if (v.turnDurationMs !== undefined) result.turnDurationMs = measure(v.turnDurationMs);
   if (v.itemCount !== undefined) result.itemCount = measure(v.itemCount);
+  if (v.projectCheck !== undefined) {
+    const { status, exitCode } = object(v.projectCheck);
+    if ((status === "passed" || status === "failed" || status === "error" || status === "cancelled")
+        && (exitCode === null || (typeof exitCode === "number" && Number.isSafeInteger(exitCode)))
+        && (status !== "passed" || exitCode === 0)) result.projectCheck = { status, exitCode };
+  }
   if (v.agent !== undefined) {
     const a = object(v.agent);
     if (typeof a.action !== "string" || !actions.has(a.action)) throw new Error("Invalid agent action");
@@ -372,7 +400,7 @@ class ViewerSession {
     changeDevice(this.device, (current) => ({ ...current, lists: cacheList(current.lists, workspaceId, { ...known, threads: next }) }));
     return threadChanges(known.threads, next);
   }
-  async loadThreads(workspaceId: string, more: boolean) {
+  async loadThreads(workspaceId: string, more: boolean, keepSubscription = false) {
     if (!this.alive || this.view?.workspaceId !== workspaceId) return;
     const generation = ++this.listToken;
     const existing = this.view?.lists.get(workspaceId);
@@ -391,7 +419,7 @@ class ViewerSession {
       if (!more && selectedThread && !next.some((thread) => thread.id === selected)) next.push(selectedThread);
       changeDevice(this.device, (current) => ({ ...current, lists: cacheList(current.lists, workspaceId, { threads: next.slice(0, 1000), cursor: next.length >= 1000 ? undefined : nextCursor, loading: false }) }));
       const threadId = next.some((thread) => thread.id === selected) ? selected! : next[0]?.id ?? null;
-      if (threadId !== this.desiredThread || !more) this.selectThread(threadId);
+      if (threadId !== this.desiredThread || (!more && !keepSubscription)) this.selectThread(threadId);
     } catch (error) { if (this.alive && generation === this.listToken) {
       changeDevice(this.device, (current) => ({ ...current, lists: cacheList(current.lists, workspaceId, { threads: existing?.threads ?? [], cursor: existing?.cursor, loading: false }) }));
       this.fail(error);
@@ -403,6 +431,26 @@ class ViewerSession {
     this.selectThread(null);
     changeDevice(this.device, (current) => ({ ...current, workspaceId, threadId: null }));
     void this.loadThreads(workspaceId, false);
+  }
+  /** Use a freshly authorized row as the selection, even for a thread on a
+   * later page. Never auto-open the first thread while its list loads. */
+  jumpToActivity({ workspace, thread }: WireInboxEntry) {
+    this.catalogToken++;
+    this.listToken++;
+    changeDevice(this.device, (current) => {
+      const previous = current.lists.get(workspace.id)?.threads ?? [];
+      const threads = [thread, ...previous.filter((entry) => entry.id !== thread.id)].slice(0, 1000);
+      return {
+        ...current, loading: false,
+        workspaces: current.workspaces.some((entry) => entry.id === workspace.id)
+          ? current.workspaces : [...current.workspaces, workspace],
+        workspaceId: workspace.id, threadId: thread.id,
+        lists: cacheList(current.lists, workspace.id, { threads, loading: false }),
+        activityJump: { threadId: thread.id, child: Boolean(thread.child) },
+      };
+    });
+    if (this.desiredThread !== thread.id || !this.subscribed && !this.pending) this.selectThread(thread.id);
+    void this.loadThreads(workspace.id, false, true);
   }
   selectThread(threadId: string | null) {
     const previous = this.desiredThread;
@@ -580,6 +628,12 @@ export function keepRemoteSessions(paired: readonly string[], online: readonly s
   });
 }
 export const selectRemoteWorkspace = (device: string, workspaceId: string) => controllers.get(device)?.selectWorkspace(workspaceId);
+export function selectRemoteActivity(device: string, entry: WireInboxEntry): boolean {
+  const session = controllers.get(device);
+  if (!session?.alive || session.view?.state !== "live") return false;
+  session.jumpToActivity(entry);
+  return true;
+}
 export function selectRemoteThread(device: string, threadId: string) {
   const controller = controllers.get(device);
   if (controller?.view?.lists.get(controller.view.workspaceId ?? "")?.threads.some((thread) => thread.id === threadId)) controller.selectThread(threadId);

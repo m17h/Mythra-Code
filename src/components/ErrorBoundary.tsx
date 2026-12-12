@@ -8,6 +8,7 @@ interface ErrorBoundaryProps {
   label: string;
   children: ReactNode;
   onRetry?: () => void;
+  onRecovered?: () => void;
   onDismiss?: () => void;
   onError?: (error: unknown, info: ErrorInfo) => void | Promise<void>;
   resetKey?: unknown;
@@ -62,7 +63,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         </div>
         {this.props.retryable !== false && <button className="secondary-button" autoFocus={Boolean(this.props.onDismiss) && !this.props.overlay} onClick={() => {
           if (this.props.onRetry) this.props.onRetry();
-          else this.setState({ failure: null });
+          else this.setState({ failure: null }, () => { if (!this.state.failure) this.props.onRecovered?.(); });
         }}>
           <RotateCcw size={13} /> Reload view
         </button>}

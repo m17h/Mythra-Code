@@ -8,6 +8,9 @@
 .language-tools-installed { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; color: var(--success); font-size: var(--fs-meta); font-weight: 550; white-space: nowrap; }
 .language-tools-installed svg { flex: 0 0 auto; }
 .language-tools-footer { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+/* Keep feedback from automatic setup and in-flight operations visible even
+   after the inventory closes. Refresh belongs with the expanded list. */
+.app-shell[data-theme][data-color-scheme] .language-tools-settings details:not([open]) + .language-tools-footer:not([data-active]) { display: none; }
 .language-tools-messages { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
 .language-tools-messages p { margin: 0; }
 .language-tools-messages p + p { margin-top: 6px; }

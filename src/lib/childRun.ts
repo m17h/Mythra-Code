@@ -1,7 +1,8 @@
 import { rpc, runtimeThreadState } from "./codex";
 import { invoke } from "@tauri-apps/api/core";
-import { deleteClaudeTranscript, saveClaudeTranscript, startClaudeTurn } from "./claude";
-import { deleteCursorTranscript, loadCursorTranscript, saveCursorTranscript, startCursorTurn } from "./cursor";
+import { deleteClaudeTranscript, saveClaudeTranscript } from "./claude";
+import { deleteCursorTranscript, loadCursorTranscript, saveCursorTranscript } from "./cursor";
+import { assertTurnDispatchAvailable, NOT_DISPATCHED_PREFIX, startClaudeTurn, startCodexTurn, startCursorTurn } from "./engine/turnDispatch";
 import { friendlyError } from "./errors";
 import { childAgentAutoCompactIssue, childAgentModel } from "./childAgents";
 import { withMythraCodeCompletionInstructions } from "./completionPrompt";
@@ -16,6 +17,7 @@ import type { ReasoningEffort } from "../components/ModelPowerControl";
 import type { ChildAgentTarget, ScheduleRunSettings, SkillDependencyReport, SkillReference, Thread, Turn } from "../types";
 import type { ResolvedSkillPrompts } from "./skills";
 import { appendCurrentLearnedPreferences } from "./currentLearnedPreferences";
+import { appendProjectKnowledge } from "./projectKnowledge";
 import { appendInstructionFileContext, providerKeepsInstructionSnapshots, reportSkippedInstructionFiles } from "./instructionFileContext";
 import { startChildAgentSession, type ChildAgentBridgeLaunch, type ProjectBridgeContext } from "./agentBridge";
 import { ensureChildAgentBridge, registerChildProjectLaunch, releaseChildAgentSession } from "./childAgentSessions";
@@ -162,11 +164,11 @@ export class ChildAgentStartUncertainError extends Error {
 }
 
 /**
- * Native start commands prefix an error with this marker only when they
+ * The dispatch gate and native starts use this marker only when they
  * refused before writing any prompt to the provider (owner-bound proof).
  * Any other failure after the request was issued stays uncertain.
  */
-export const NOT_DISPATCHED_PREFIX = "MYTHRA_NOT_DISPATCHED:";
+export { NOT_DISPATCHED_PREFIX };
 
 export function definitelyNotDispatched(reason: unknown): boolean {
   const text = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "";
@@ -250,7 +252,9 @@ export async function startChildAgentTurn(
     (warning) => skippedFiles.push(warning), context.projectPath,
   );
   assertCanStart();
-  const projectSystemPrompt = await appendCurrentLearnedPreferences(fileSystemPrompt, context.projectId ?? null, providerKeepsInstructionSnapshots(target.provider));
+  const keepsSnapshots = providerKeepsInstructionSnapshots(target.provider);
+  const withKnowledge = appendProjectKnowledge(fileSystemPrompt, context.projectId, context.projectPath, keepsSnapshots);
+  const projectSystemPrompt = await appendCurrentLearnedPreferences(withKnowledge, context.projectId ?? null, keepsSnapshots);
   assertCanStart();
   const run = { ...childSettings, systemPrompt: projectSystemPrompt };
   const systemPrompt = withMythraCodeCompletionInstructions(projectSystemPrompt);
@@ -356,6 +360,7 @@ export async function startChildAgentTurn(
       assertCanStart();
       await beginCheckpoint(threadId);
       assertCanStart();
+      assertTurnDispatchAvailable(threadId);
       await context.claimDispatch(threadId);
       assertCanStart();
       modelTurnRequested = true;
@@ -397,6 +402,7 @@ export async function startChildAgentTurn(
       assertCanStart();
       await context.validateDispatch?.();
       assertCanStart();
+      assertTurnDispatchAvailable(threadId);
       cursorAttempt = beginCursorTurnStart(threadId);
       startRequestId = cursorAttempt.owner.startRequestId;
       bindLanguageBridge(thread);
@@ -405,6 +411,7 @@ export async function startChildAgentTurn(
       assertCanStart();
       await beginCheckpoint(threadId);
       assertCanStart();
+      assertTurnDispatchAvailable(threadId);
       await context.claimDispatch(threadId);
       assertCanStart();
       modelTurnRequested = true;
@@ -494,11 +501,12 @@ export async function startChildAgentTurn(
     assertCanStart();
     await beginCheckpoint(thread.id);
     assertCanStart();
+    assertTurnDispatchAvailable(thread.id);
     await context.claimDispatch(thread.id);
     assertCanStart();
     modelTurnRequested = true;
     // The turn must run in the instance that loaded this child with its bridge.
-    turn = await rpc<{ turn: Turn }>("turn/start", startedInstance ? { ...params, expectedRuntimeInstance: startedInstance } : params);
+    turn = await startCodexTurn<{ turn: Turn }>(startedInstance ? { ...params, expectedRuntimeInstance: startedInstance } : params);
   } catch (reason) {
     // A runtime that proves it refused before writing (for example a replaced
     // instance under expectedRuntimeInstance) left this thread unused.
@@ -578,6 +586,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
   const { link, policy, assertCanStart } = context;
   if (link.signoff !== "required") throw new Error("This sub-agent was started in one-shot mode and cannot receive follow-up turns.");
   const threadId = link.childThreadId;
+  assertTurnDispatchAvailable(threadId);
   const provider = link.provider;
   const owned = context.links[threadId];
   if (!owned || owned.childThreadId !== threadId || owned.rootThreadId !== policy.rootThreadId || owned.sessionId !== policy.sessionId
@@ -622,7 +631,9 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     (warning) => skippedFiles.push(warning), context.projectPath,
   );
   assertCanStart();
-  const projectSystemPrompt = await appendCurrentLearnedPreferences(withFiles, context.projectId, providerKeepsInstructionSnapshots(provider));
+  const keepsSnapshots = providerKeepsInstructionSnapshots(provider);
+  const withKnowledge = appendProjectKnowledge(withFiles, context.projectId, context.projectPath, keepsSnapshots);
+  const projectSystemPrompt = await appendCurrentLearnedPreferences(withKnowledge, context.projectId, keepsSnapshots);
   assertCanStart();
   const bridge = await ensureChildAgentBridge({
     threadId,
@@ -670,6 +681,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     assertCanStart();
     await context.beforeDispatch?.();
     assertCanStart();
+    assertTurnDispatchAvailable(threadId);
     const systemPrompt = withChildMessaging(withMythraCodeCompletionInstructions(projectSystemPrompt), messaging);
     if (provider === "claude") {
       const startRequestId = crypto.randomUUID();
@@ -766,8 +778,9 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     true,
     { systemPrompt: withChildMessaging(projectSystemPrompt, messaging), model: runtimeModel },
   );
+  assertTurnDispatchAvailable(threadId);
   context.onDispatch?.();
-  const turn = await rpc<{ turn: Turn }>("turn/start", { ...params, expectedRuntimeInstance: state.instance });
+  const turn = await startCodexTurn<{ turn: Turn }>({ ...params, expectedRuntimeInstance: state.instance });
   reportSkippedInstructionFiles(threadId, skippedFiles, turn.turn?.id);
   return { turnId: turn.turn?.id, runtimeModel };
 }

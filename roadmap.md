@@ -1,6 +1,15 @@
 # Mythra Code roadmap
 
-Mythra Code 1.0 establishes the core product: a fast, local-first macOS workspace for running and reviewing coding agents across providers. Post-1.0 work should deepen safety, recoverability, review quality, and provider interoperability before expanding into unrelated product areas.
+## Current priorities
+
+1. **Keep work running.** The desktop can stay open in the background and [recover recent provider events](docs/features/provider-recovery.md). A shared [engine session](docs/architecture/backend-split.md) coordinates provider starts, queues and workflow execution. Move its remaining dependencies out of the main window so a renderer restart can’t interrupt it.
+2. **Make work easy to resume and review.** The [Activity inbox](docs/features/activity-inbox.md), [run summaries](docs/features/run-summary.md) and [provider handoffs](docs/features/provider-handoff.md) connect work across projects and computers. Prioritize reliable historical receipts and clear recovery when a checkpoint or source worktree is unavailable.
+3. **Keep recurring work predictable.** Make [automations](docs/features/automations.md), [project knowledge](docs/features/project-knowledge.md) and [estimated spending limits](docs/features/spending.md) easy to understand before a run starts. Keep existing theme customization available and defer further expansion.
+4. **Build toward a dedicated Mythra Code mobile app.** Keep work on the desktop and build on the same engine commands and device permissions. Explore pairing, task notifications, remote instructions and reviewing changes on a phone after the desktop engine can operate independently. The current [browser companion](docs/features/mobile.md) is an interim option for short sessions.
+
+## Original roadmap
+
+The milestones below record the original direction and may include features that have since shipped. See the [current feature guide](README.md) for supported behavior.
 
 ## 1.1 — Safer parallel work
 

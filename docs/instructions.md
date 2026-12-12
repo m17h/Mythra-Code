@@ -1,8 +1,8 @@
 # Instructions, project files and instruction records
 
-Your `CLAUDE.md` and `AGENTS.md` files are what every agent is told before your
-message. Mythra Code keeps no instruction text of its own; this page covers
-which files each provider gets and how to edit them.
+Mythra Code reads `CLAUDE.md` or `AGENTS.md` before your message. You can also
+choose [project knowledge](features/project-knowledge.md) to send after the
+files and before learned preferences. Chats outside a project get no project notes.
 
 ## Which files each turn gets
 
@@ -72,7 +72,7 @@ Limits and storage:
 
 - Up to 24 threads, and the first 32,000 instruction characters of each. The
   full character count stays visible.
-- Records can contain private instructions, Memory and skill text. They stay on
+- Records can contain private instructions, included project notes, Memory and skill text. They stay on
   this device until replaced, evicted, archived or deleted, even if their
   sources change.
 - Turning recording off stops new records and keeps existing ones.

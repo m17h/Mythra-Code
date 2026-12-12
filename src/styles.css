@@ -605,6 +605,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .handoff-draft-banner > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .handoff-draft-banner strong { color: var(--text); font-size: var(--fs-ui); font-weight: 650; }
 .handoff-draft-banner small { color: var(--muted); font-size: var(--fs-meta); line-height: 1.4; }
+.handoff-draft-banner details { margin-top: 4px; font-size: var(--fs-meta); max-height: 118px; overflow: auto; }
+.handoff-draft-banner summary { cursor: pointer; }
+.handoff-draft-banner label { display: flex; align-items: center; gap: 6px; padding: 3px 0; color: var(--text); overflow-wrap: anywhere; }
 .app-toast { position: fixed; top: 14px; left: 50%; z-index: 240; min-height: 38px; max-width: min(520px, calc(100vw - 32px)); display: flex; align-items: center; gap: var(--s-2); padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--text); background: var(--panel-2); box-shadow: var(--elev-3); transform: translateX(-50%); animation: toast-arrive var(--t-mid) var(--ease) both; font-size: var(--fs-ui); }
 .app-toast-icon { width: 22px; height: 22px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; color: #17220f; background: var(--accent); }
 .app-toast > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }

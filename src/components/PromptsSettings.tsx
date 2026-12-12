@@ -231,7 +231,11 @@ export function PromptsSettings({
             : <span className="prompts-layer-value">AGENTS.md, CLAUDE.md and CLAUDE.local.md in the project. Open a project, then use the top bar&rsquo;s &hellip; menu → Project instructions.</span>}
         </div>
         <div className="prompts-layer">
-          <span className="prompts-layer-name">3. Memory</span>
+          <span className="prompts-layer-name">3. Project knowledge</span>
+          <span className="prompts-layer-value">Only notes you’ve chosen to include. Open a project, then use the top bar&rsquo;s &hellip; menu → Project knowledge.</span>
+        </div>
+        <div className="prompts-layer">
+          <span className="prompts-layer-name">4. Memory</span>
           <button type="button" className="prompts-link" onClick={onOpenMemory}><Brain size={12} /> Learned preferences <ChevronRight size={12} /></button>
         </div>
         <p className="prompts-stack-note">Mythra Code also adds its own guidance for tools and delegation.</p>

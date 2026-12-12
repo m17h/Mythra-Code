@@ -293,6 +293,9 @@ export interface CoordinationMetadata {
 
 export interface Activity {
   id: string;
+  /** Receipt from this turn's saved project Checks runner. A successful
+   * tool invocation alone says nothing about the command's exit status. */
+  projectCheck?: { status: "passed" | "failed" | "error" | "cancelled"; exitCode: number | null };
   /** `compaction` marks where a provider summarised its own conversation
    * history. It is a landmark, not work: the visible transcript is unchanged. */
   kind: "command" | "file" | "reasoning" | "agent" | "warning" | "compaction";
@@ -348,6 +351,8 @@ export interface Account {
 }
 
 export interface PendingApproval {
+  /** Local native Codex request identity. Never a reusable authorization. */
+  requestKey?: string;
   id: number | string;
   method: string;
   params: JsonObject;
@@ -566,6 +571,8 @@ export interface ScheduledTask {
   name: string;
   prompt: string;
   projectId: string | null;
+  /** Local folder approved for automatic runs. Absent on older definitions. */
+  savedProjectPath?: string;
   /** The user-facing cadence. Legacy schedules only have intervalMinutes. */
   intervalValue?: number;
   intervalUnit?: ScheduleIntervalUnit;
@@ -606,7 +613,12 @@ export interface ThreadHandoff {
   sourceModel: string;
   workspacePath: string;
   targetProvider: Provider;
+  permission?: PermissionMode;
   createdAt: number;
+  /** A frozen source identity. Never an execution directory for the new thread. */
+  worktree?: { threadId: string; path: string; branch: string; baseCommit: string };
+  /** Explicitly selectable, never forwarded without a choice in the new draft. */
+  images?: MessageAttachment[];
 }
 
 /**

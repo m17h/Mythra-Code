@@ -37,6 +37,8 @@ export interface NewThreadSettingsSnapshot {
 }
 
 export interface NewThreadTimedPrompt extends QueuedTurn {
+  /** Absent on legacy entries. A malformed saved ID must never match by path alone. */
+  workspaceId?: string | null;
   deliverAt: number;
   /** Logical workspace path (project or normal chat) the draft belonged to. */
   workspacePath: string;
@@ -146,8 +148,12 @@ export function sanitizeStoredNewThreadPrompts(stored: unknown): Record<string, 
       // honestly; drop it rather than guessing the draft's current settings.
       if (!snapshot || entry.deliverAt === undefined) continue;
       const { releasedAt: _released, ...rest } = entry;
+      const workspaceId = raw && Object.hasOwn(raw, "workspaceId")
+        ? (typeof raw.workspaceId === "string" && raw.workspaceId.trim() ? raw.workspaceId : null) : undefined;
       prompts.push({
         ...rest,
+        ...(workspaceId !== undefined ? { workspaceId } : {}),
+        ...(workspaceId === null ? { status: "failed" as const, error: "The saved destination is incomplete. Remove this prompt and schedule it again." } : {}),
         threadId: `new:${workspacePath}`,
         deliverAt: entry.deliverAt,
         workspacePath,
@@ -162,7 +168,7 @@ export function sanitizeStoredNewThreadPrompts(stored: unknown): Record<string, 
 
 interface NewThreadTimedPromptState {
   prompts: Record<string, NewThreadTimedPrompt[]>;
-  add: (input: { workspacePath: string; workspaceName: string; text: string; attachments: AttachmentRecord[]; deliverAt: number; snapshot: NewThreadSettingsSnapshot; skillInvocationText?: string }) => NewThreadTimedPrompt;
+  add: (input: { workspaceId?: string; workspacePath: string; workspaceName: string; text: string; attachments: AttachmentRecord[]; deliverAt: number; snapshot: NewThreadSettingsSnapshot; skillInvocationText?: string }) => NewThreadTimedPrompt;
   setStatus: (id: string, status: QueuedTurnStatus, error?: string) => void;
   markMissed: (ids: string[], missedAt?: number) => void;
   /** The user's explicit go-ahead for a missed or failed prompt. */
@@ -200,7 +206,7 @@ function updated(prompts: Record<string, NewThreadTimedPrompt[]>, id: string, up
 
 export const useNewThreadTimedPrompts = create<NewThreadTimedPromptState>((set, get) => ({
   prompts: sanitizeStoredNewThreadPrompts(loadStored<unknown>(STORAGE_KEY, {})),
-  add: ({ workspacePath, workspaceName, text, attachments, deliverAt, snapshot, skillInvocationText }) => {
+  add: ({ workspaceId, workspacePath, workspaceName, text, attachments, deliverAt, snapshot, skillInvocationText }) => {
     const prompt: NewThreadTimedPrompt = {
       id: `scheduled-new-${crypto.randomUUID()}`,
       threadId: `new:${workspacePath}`,
@@ -209,6 +215,7 @@ export const useNewThreadTimedPrompts = create<NewThreadTimedPromptState>((set, 
       createdAt: Date.now(),
       status: "queued",
       deliverAt,
+      ...(workspaceId !== undefined ? { workspaceId } : {}),
       workspacePath,
       workspaceName,
       snapshot: { ...snapshot, subagentsEnabled: snapshot.subagentsEnabled && (snapshot.subagentEngine !== "native" || nativeSubagentOptionsError(snapshot.provider, snapshot.nativeSubagentOptions) === null), nativeSubagentOptions: sanitizeNativeSubagentOptions(snapshot.nativeSubagentOptions), ...(snapshot.autoCompactTokens !== undefined ? { autoCompactTokens: storedAutoCompactTokens(snapshot.autoCompactTokens) } : {}) },

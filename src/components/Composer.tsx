@@ -36,6 +36,8 @@ import { mentionKeyAction, nextMentionIndex } from "../lib/mentionKeys";
 
 export interface ComposerHandle {
   setDraft: (text: string) => void;
+  /** Append to this draft without discarding a displaced message edit. */
+  appendPreviewNote: (key: string, text: string) => boolean;
   /** Puts an earlier message back in the box, with a banner saying so. */
   editMessage?: (text: string) => void;
   focus: () => void;
@@ -253,6 +255,8 @@ const draftStaysSent = (delivery: ComposerDelivery) => typeof delivery === "bool
 
 export const Composer = forwardRef<ComposerHandle, {
   threadKey: string;
+  /** Offer an editable first question when a project has no conversations. */
+  offerProjectStarter?: boolean;
   /** Effective live-previewed font; changes must remeasure wrapped drafts. */
   chatFont: ChatFont;
   performanceProvider?: Provider;
@@ -498,6 +502,16 @@ export const Composer = forwardRef<ComposerHandle, {
   const cancelVoice = voice.cancel;
 
   useImperativeHandle(ref, () => ({
+    appendPreviewNote: (key: string, text: string) => {
+      if (threadKeyRef.current !== key || isVoiceInputLocked() || submittingRef.current.has(key)
+        || workflowSubmittingRef.current.has(key) || selectedWorkflowsRef.current.has(key)) return false;
+      const existing = draftFor(key);
+      setDraft(existing ? `${existing}\n\n${text}` : text);
+      requestAnimationFrame(() => {
+        if (threadKeyRef.current === key) textareaRef.current?.focus();
+      });
+      return true;
+    },
     setDraft: (text: string) => {
       cancelVoice("Voice input canceled because the draft was replaced.");
       clearEditingCopy(threadKeyRef.current);
@@ -999,6 +1013,21 @@ export const Composer = forwardRef<ComposerHandle, {
       {props.voiceInput && (
         <VoiceInputStatus view={voice.view} message={voice.message} onStop={() => void voice.stop()} onCancel={() => voice.cancel()} onDismiss={voice.dismissMessage} onOpenSettings={props.voiceInput.onOpenSettings} />
       )}
+      {props.offerProjectStarter && !draft && !props.attachments.length && !props.hasFeedback
+        && !selectedWorkflow && !editingCopy && !voice.view && !props.running && !submitting && !workflowSubmitting && (
+        <button
+          type="button"
+          className="composer-starter"
+          title="Fill in a first question for you to edit before sending"
+          onClick={() => {
+            if (isVoiceInputLocked() || threadKeyRef.current !== props.threadKey || draftFor(props.threadKey)) return;
+            setDraft("Explain how this project works. Point me to its main files and suggest one small improvement. Don’t change any files or run the project.");
+            textareaRef.current?.focus();
+          }}
+        >
+          <Pencil size={12} aria-hidden="true" /> Draft a question about this project
+        </button>
+      )}
       <div className="composer-input-wrap">
         {workflowMenu.open && (
           <div className="mention-menu" id={`${mentionMenuId}-workflow`} role="listbox" aria-label="Workflow suggestions">
@@ -1199,13 +1228,12 @@ export const Composer = forwardRef<ComposerHandle, {
               onCancel={() => voice.cancel()}
             />
           )}
-          {props.onSchedule && (
+          {props.onSchedule && (canSchedule || scheduleOpen) && (
             <button
               ref={scheduleButtonRef}
               type="button"
               className="schedule-button"
               onClick={() => setScheduleOpen((open) => !open)}
-              disabled={!canSchedule && !scheduleOpen}
               aria-haspopup="dialog"
               aria-expanded={scheduleOpen}
               aria-label="Schedule this prompt"
@@ -1217,6 +1245,9 @@ export const Composer = forwardRef<ComposerHandle, {
           {scheduleOpen && props.onSchedule && (
             <TimedPromptPicker
               anchorRef={scheduleButtonRef}
+              onAnchorGone={() => {
+                if (threadKeyRef.current === props.threadKey && !isVoiceInputLocked()) textareaRef.current?.focus();
+              }}
               title="Schedule prompt"
               submitLabel="Schedule"
               contextLabel={props.scheduleContextLabel}

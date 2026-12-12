@@ -249,6 +249,13 @@ export type CheckpointsViewProps = Pick<StudioDockProps, "activeThread" | "check
  * its view switch sit above it, so it has no header of its own.
  */
 export function CheckpointsView(props: CheckpointsViewProps) {
+  const previewCard = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const card = previewCard.current;
+    if (props.checkpointPreview?.reveal && card && !card.closest("[inert]")) {
+      card.scrollIntoView({ block: "start", inline: "nearest" });
+    }
+  }, [props.checkpointPreview]);
   const checkpointById = useMemo(
     () => new Map(props.checkpoints.map((checkpoint) => [checkpoint.id, checkpoint])),
     [props.checkpoints],
@@ -351,7 +358,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 },
               ];
               return (
-                <article className={`checkpoint-card ${currentPosition ? "current" : ""} ${checkpoint.accepted ? "accepted" : ""}`} key={checkpoint.id} aria-label={excerpt ? `${checkpoint.label}: ${excerpt}` : checkpoint.label}>
+                <article ref={props.checkpointPreview?.id === checkpoint.id ? previewCard : undefined} className={`checkpoint-card ${currentPosition ? "current" : ""} ${checkpoint.accepted ? "accepted" : ""}`} key={checkpoint.id} aria-label={excerpt ? `${checkpoint.label}: ${excerpt}` : checkpoint.label}>
                   <div className="checkpoint-card-head">
                     <span className={`checkpoint-state-icon ${checkpoint.status ?? "legacy"}`} aria-hidden="true">
                       {checkpoint.status === "running" || workingHere ? <RefreshCw className="spin" size={13} /> : checkpoint.accepted ? <Check size={13} /> : <Clock3 size={13} />}
@@ -892,7 +899,7 @@ export function StudioDock(props: {
   checkpoints: CheckpointRecord[];
   checkpointHead?: CheckpointHead;
   checkpointBusyId?: string | null;
-  checkpointPreview?: { id: string; diff: string } | null;
+  checkpointPreview?: { id: string; diff: string; reveal?: boolean } | null;
   worktree?: ThreadWorktreeRecord;
   worktreeStatus?: WorktreeStatus | null;
   worktreeBusy?: boolean;
@@ -1665,7 +1672,7 @@ export function StudioDock(props: {
             <div className="studio-actions wrap">{props.checksControl}</div>
           </>}
           {hasActions && <>
-            <div className="checkpoint-section-head"><SectionHeading>Quick actions</SectionHeading>{openSettings && <button type="button" className="thread-pr-inline-button" onClick={() => openSettings("workflows", "workflows.quick-actions")} title="Add, edit or remove quick actions in Settings → Workflows">Manage in Settings</button>}</div>
+            <div className="checkpoint-section-head"><SectionHeading>Quick actions</SectionHeading>{openSettings && <button type="button" className="thread-pr-inline-button" onClick={() => openSettings("workflows", "workflows.quick-actions")} title="Manage quick actions in Settings → Automations">Manage in Settings</button>}</div>
             <div className="studio-list compact">{props.projectActions.map((action) => <div className="studio-list-row" key={action.id}><SquareChevronRight size={14} aria-hidden="true" /><div><strong>{action.name}</strong><small title={action.command}>{action.command}</small></div><button onClick={() => props.onProjectAction(action)} title={props.commandsReadOnly ? COMMAND_READ_ONLY_REASON : `Run ${action.name} in ${projectLabel}`} aria-label={`Run ${action.name}`}><Play size={13} /></button></div>)}</div>
             {props.commandsReadOnly && <DockNote tone="warning" icon={ShieldCheck}>{COMMAND_READ_ONLY_REASON}</DockNote>}
           </>}

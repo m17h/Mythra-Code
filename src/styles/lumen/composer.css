@@ -36,6 +36,26 @@
 .app-shell[data-theme][data-color-scheme] .composer textarea { color: var(--text); font-size: var(--fs-body); }
 .app-shell[data-theme][data-color-scheme] .composer textarea::placeholder { color: var(--muted-2); }
 
+.app-shell[data-theme][data-color-scheme] .composer-starter {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  justify-self: start;
+  gap: 6px;
+  margin: 10px 12px 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .composer-starter:hover {
+  color: var(--text);
+  background: var(--lm-hover);
+}
+
 .app-shell[data-theme][data-color-scheme] .composer-toolbar { min-height: 44px; padding: 0 8px 8px 8px; }
 .app-shell[data-theme][data-color-scheme] .composer-controls { gap: 2px; }
 .app-shell[data-theme][data-color-scheme] .toolbar-button {

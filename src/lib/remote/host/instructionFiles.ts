@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import type { InstructionFileDescriptor } from "../../instructionFiles";
 import type { WireInstructionFamily, WireParityRow } from "../wire";
 import { HostReadError } from "./scope";

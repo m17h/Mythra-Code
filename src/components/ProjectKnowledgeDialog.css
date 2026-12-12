@@ -1,0 +1,71 @@
+.app-shell .project-knowledge-backdrop {
+  /* Keep the common modal layer below approval and confirmation dialogs. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 16px;
+}
+.project-knowledge-dialog {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: min(540px, 100%);
+  max-height: min(760px, calc(100vh - 32px));
+  border-radius: var(--r-xl);
+  color: var(--text);
+  background: var(--menu-surface);
+  box-shadow: var(--lm-pop-shadow);
+  font-size: var(--fs-ui);
+}
+.project-knowledge-head, .project-knowledge-section > div, .project-knowledge-actions,
+.project-knowledge-section button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project-knowledge-head { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.project-knowledge-head > div { min-width: 0; flex: 1; }
+.project-knowledge-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.project-knowledge-dialog small { color: var(--muted); font-size: var(--fs-meta); }
+.project-knowledge-head small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-knowledge-content { padding: 16px 20px; overflow: auto; overscroll-behavior: contain; }
+.project-knowledge-content p { margin: 0; color: var(--muted); line-height: 1.5; }
+.project-knowledge-content p + p { margin-top: 6px; }
+.project-knowledge-section { margin-top: 14px; }
+.project-knowledge-section > div { justify-content: space-between; margin-bottom: 4px; font-weight: 500; }
+.project-knowledge-section button {
+  padding: 3px 0;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  border: none;
+  background: transparent;
+}
+.project-knowledge-section button[aria-checked="true"] { color: var(--accent); }
+.project-knowledge-section textarea, .project-knowledge-content pre {
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.project-knowledge-content pre {
+  margin-top: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+.project-knowledge-error { color: var(--red); padding: 0 20px 12px; margin: 0; }
+.project-knowledge-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+.project-knowledge-actions small { margin-right: auto; font-variant-numeric: tabular-nums; }

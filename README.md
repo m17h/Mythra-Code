@@ -1,6 +1,6 @@
 # Mythra Code
 
-A local-first desktop app for working with coding agents across OpenAI, Claude, Cursor, OpenRouter, and LM Studio. Bring your own accounts, choose your models, and keep conversations, project tools, and Git work in one place.
+Run coding agents in parallel, pick up work with another provider, and review the changes before you ship. Mythra Code is a local-first desktop workspace for OpenAI, Claude, Cursor, OpenRouter and LM Studio. Use your own accounts and work across your computers.
 
 **[Download the latest release](https://github.com/m17h/Mythra-Code/releases/latest)** · **[Website](https://mythra.work)** · **[Report an issue](https://github.com/m17h/Mythra-Code/issues)**
 
@@ -9,11 +9,11 @@ Releases support **Apple silicon Macs** and **Windows x64**. Intel Macs and Linu
 ## Get started
 
 1. Install the macOS DMG or Windows installer from the latest release. On macOS, copy the app into Applications. On Windows, the installer is not Authenticode-signed, so you may see an **Unknown publisher** warning; download only from the official release page.
-2. Open **Settings → Models & accounts** and connect a provider. Install its runtime if asked; the table below lists them.
+2. Connect one provider in guided setup or **Settings → Models & accounts**. Install its runtime if asked.
 3. Add a project folder, or start a chat without one. GitHub is optional.
 4. Pick a model and a permission mode below the composer, then say what you want.
 
-Reopen the welcome tour from **Settings → General → Guided setup**. Check for app updates in **Settings → Updates**.
+In a new project, **Draft a question about this project** gives you an editable starting point. Reopen setup from **Settings → General → Guided setup**. Check for app updates in **Settings → Updates**.
 
 ## Providers and accounts
 
@@ -33,7 +33,7 @@ Mythra Code does not bundle Codex; it finds the Codex CLI, or the runtime inside
 
 For OpenAI and Claude, choose **Subscription** or **API key** in Models & accounts. Mythra Code uses only that method. It never switches for you when credentials are missing, limits run out or the provider errors. Billing changes apply at once (Settings **Cancel** does not undo them) and are refused while that provider has work running.
 
-Mythra Code does not read your API balance or cap spending. Check charges in the provider's dashboard, and give anyone else who uses your key a dedicated key with a spending limit. Claude's API key is passed to its runtime, so only enable tools you trust. [Billing details](docs/accounts-and-billing.md#subscription-or-api-key) covers sign-in switching, saved keys and subscriber credits.
+**Settings → Usage → Spending** offers optional [spending limits](docs/features/spending.md). Get a warning at 80% and pause new paid turns at estimated daily, monthly, thread or managed sub-agent limits. Active work continues and some usage is outside the meter. Use your provider’s dashboard for actual charges and hard caps. Claude's API key is passed to its runtime, so only enable tools you trust. [Billing details](docs/accounts-and-billing.md#subscription-or-api-key) covers sign-in switching, saved keys and subscriber credits.
 
 ## Everyday work
 
@@ -45,13 +45,29 @@ Mythra Code does not read your API balance or cap spending. Check charges in the
 
 Sidebar search matches thread titles and conversation text for every provider.
 
+- **[Activity](docs/features/activity-inbox.md)** brings requests, active work, interruptions and recent results together across projects and connected computers. Choose a row to open its conversation.
+- **[Switch providers](docs/features/provider-handoff.md)** from the composer. Review the handoff draft before sending. For an isolated thread, sending creates a separate managed branch with the source worktree’s Git changes. The original remains available.
+- **[Review a run](docs/features/run-summary.md)** by opening the status line above a reply. A saved diff shows the checkpoint interval. File links show the current checkout, which may have changed since then.
+
 Threads keep working while you view another one. While a turn runs, **Send** queues a follow-up you can edit or remove, **Steer** corrects the current turn, and **Stop** ends it.
+
+New queued follow-ups remember the project, provider and checkout. If you deliberately moved the conversation to a different checkout in the same project, review the failed message and retry it there. To change the project or provider, send a new message in the intended conversation.
 
 Agents can ask you structured questions. Claude pauses for the answer; Codex can keep working while a question is open. Your answer steers the running turn or starts a follow-up.
 
 For precise feedback, select text in a reply or in **Changes → Diff** and add a feedback note. Send notes alone or with a prompt.
 
+### Background work and recovery
+
+Open the command palette and choose **Reload interface** to rebuild the desktop while agents and queues keep working. Save open panels first. End any live phone session and handle its draft before reloading.
+
+In **Settings → General**, enable **Status in the menu bar**, then **Keep running when I close the window**. Both options start off. Closing hides the window and keeps your panels open. To unload the interface, choose **Run in background** in the command palette. Agents, schedules and paired connections stay active. Use the status icon to return, respond to requests or quit. Quitting ends local execution.
+
+After a crash, Mythra can [recover recent provider output](docs/features/provider-recovery.md), unanswered requests and eligible queued messages. If delivery was interrupted, check the conversation before retrying. [Automatic workflows](docs/features/automation-engine.md) can continue only at a confirmed step boundary. A full restart clears the process’s in-memory recovery records.
+
 ### Instruction files
+
+Use **… → [Project knowledge](docs/features/project-knowledge.md)** for project-specific decisions, constraints, priorities and known issues. Preview the sections you want to include with future prompts. These notes stay local until you enable a section for sharing with agents.
 
 Every turn reads your instruction files fresh from disk. Claude gets your global `CLAUDE.md` and the project's `CLAUDE.md` and `CLAUDE.local.md`. OpenAI, OpenRouter and LM Studio get your global `AGENTS.md` and the project's `AGENTS.md`. Cursor gets the global `AGENTS.md` and reads project files itself.
 
@@ -107,9 +123,11 @@ The tabs are grouped on the panel's rail: **Changes, Git** | **Files, Terminal, 
 
 **Run your project.** Save a Run command once from the top-bar **Run** control, or choose **Find run command** to have a model look at the project and suggest one. Finding a command never launches the app or installs anything. An optional **Before each run** command does setup first; if it fails, nothing launches. Commands run in the thread's working folder, including its worktree.
 
+**[Preview a local site](docs/features/project-preview.md).** Open the menu beside Run, choose **Preview local site**, and capture the page in Chrome, Edge or Chromium. Compare two captures or mark a spot and add the image and a note to your draft. When an agent requests a preview of a running project, you approve opening the site and sharing the resulting image separately, even in **Full access**.
+
 **Run checks.** **Run checks** in **Changes** and **Actions** runs your saved test or validation command. Agents can save it while working on tests, and **Find checks** looks for an existing setup; it doesn't write tests. Failures can go back to the agent as feedback.
 
-**Let models drive Run, Checks and pull requests.** In a project conversation, the model can start and stop the saved Run command, run the saved checks, and read the Run output, the latest check result, the thread's worktree and its Git status. It can also read the thread's linked pull requests and their checks (with failure logs), link an existing pull request, and create one for the thread's branch. It uses the same commands, folder and pull request panel as you do, so you can watch and stop everything. In **Ask to act**, an approval card appears before anything starts; **Full access** starts without asking; creating a pull request always asks first. **Read only** conversations can only read. Merging, closing and reviews stay with you. Turn it off with **Let models run your project and checks** in **Settings → Appearance**. See [Project controls for models](docs/app-tools.md).
+**Let models drive Run, Checks and pull requests.** In a project conversation, the model can start and stop the saved Run command, run the saved checks, and read the Run output, the latest check result, the thread's worktree and its Git status. It can also read the thread's linked pull requests and their checks (with failure logs), link an existing pull request, and create one for the thread's branch. It uses the same commands, folder and pull request panel as you do, so you can watch and stop everything. In **Ask to act**, you approve starting a Run or Checks command. **Full access** lets the model start those commands directly. Creating a pull request always requires approval. **Read only** conversations can only read. Merging, closing and reviews stay with you. Turn it off with **Let models run your project and checks** in **Settings → Projects → Model permissions**. See [Project controls for models](docs/app-tools.md).
 
 **Recover source changes.** In Git projects, checkpoints save tracked and untracked files (not ignored files or build output) without touching your branch or staging area. Restoring takes a safety snapshot first. Checkpoints don't replace backups, and rolling back the conversation is a separate action.
 
@@ -171,6 +189,10 @@ On Windows, a network marked Public can block incoming connections; Devices sett
 
 Conversations from another computer aren't saved on the one you view them from, apart from unsent drafts and queued messages. Theme, panel sizes, model favorites and settings stay per computer. See the [design contract](docs/features/remote-lan.md) for the full rules.
 
+### Phone companion
+
+For a short session with one local thread, open **Thread and project actions → Phone companion**. This optional [mobile view](docs/features/mobile.md) uses a loopback port through your own SSH tunnel. Review recent messages and suggest a draft for desktop review. Separate opt-ins let you answer single, non-secret Codex questions and make one-time decisions on eligible Codex commands. Sharing ends when you switch threads or after 20 minutes.
+
 ## Skills, workflows, and scheduled work
 
 ### Skills: reusable instructions
@@ -179,7 +201,7 @@ Choose a folder in **Settings → Skills**, enable a skill, and mention its alia
 
 ### Workflows: reusable multi-step recipes
 
-Build a recipe in **Settings → Workflows** from agent prompts and optional shell commands, for example: review a change, run checks, summarize. Each run opens a project thread with step status and history.
+Find quick actions and workflows in **[Settings → Automations → Library](docs/features/automations.md)**. Build a recipe from agent prompts and optional shell commands, for example: review a change, run checks, summarize. Each run opens a project thread with step status and history.
 
 - Run a recipe on any project. Its saved project is the default for manual runs and the target for automatic ones.
 - Agent steps can use any provider. A recipe saves its model, permissions and run settings, so review them when you switch providers.
@@ -187,7 +209,7 @@ Build a recipe in **Settings → Workflows** from agent prompts and optional she
 - Export and import `.mythra-workflow.json` files. Imports open for review and use your own model and permissions; projects, schedules and run history are not shared, and referenced skills must be installed separately. Check prompts, commands and input defaults for private information before sharing.
 - Type **`!`** in the composer to find a recipe, then click it or pick it with the arrow keys and Enter. Enter alone doesn't pick the first result, and `!` followed by a space stays plain text.
 
-Recipes can also run on an interval or when Mythra Code starts. **Settings → Scheduled tasks** offers simpler recurring prompts. Automatic work runs only while the app is open, and unattended runs get no extra permissions to skip approvals or questions.
+Recipes can also run on an interval or when Mythra Code starts. **Settings → Automations → Schedules** brings recurring prompts and automatic workflows together with their [run history and recovery rules](docs/features/automation-engine.md). Automatic work runs only while the app is open, and unattended runs get no extra permissions to skip approvals or questions.
 
 Workflows are Mythra Code recipes. They don't import Claude Code or Cursor hooks, commands or automations, and Claude's personal CLI settings and hooks don't apply to Mythra Code turns.
 
@@ -201,7 +223,7 @@ Automatic titles send the start of your first message to the title model you pic
 
 ## Usage and privacy
 
-**Settings → Usage** shows this device's tokens, daily activity, model and provider breakdowns, and estimated API-equivalent cost. Estimates are **not a subscription bill** and don't count other apps or computers. Quota bars use what providers report; missing data is not zero usage. See the [usage guide](docs/usage-dashboard.md) for coverage and pricing.
+**Settings → Usage** shows this device's tokens, daily activity, model and provider breakdowns, and estimated API-equivalent cost. Cost estimates are separate from subscription bills. Usage can include local Codex and Claude Code history. OpenRouter can report billed charges and the current credit balance. Quota bars use what providers report; missing data is not zero usage. See the [usage guide](docs/usage-dashboard.md) for coverage and pricing.
 
 Mythra Code has no telemetry, analytics or crash reporting. Conversations, settings and usage stay on your computer, but **local-first does not mean offline**: prompts, context and tool results go to the provider you chose. Titles and command discovery go to the provider picked for them. LM Studio on your own machine keeps inference local.
 

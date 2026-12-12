@@ -82,6 +82,11 @@ export function projectActivity(activity: Activity, order: number): WireActivity
   if (activity.workType === "research" || activity.workType === "files" || activity.workType === "commands") result.workType = activity.workType;
   if (finite(activity.turnDurationMs)) result.turnDurationMs = activity.turnDurationMs;
   if (finite(activity.itemCount)) result.itemCount = activity.itemCount;
+  const check = activity.projectCheck;
+  if (check && ["passed", "failed", "error", "cancelled"].includes(check.status)
+      && (check.exitCode === null || Number.isSafeInteger(check.exitCode))) {
+    result.projectCheck = { status: check.status, exitCode: check.exitCode };
+  }
   if (activity.agent) {
     const agent = activity.agent;
     result.agent = { action: agent.action,

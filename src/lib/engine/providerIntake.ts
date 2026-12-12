@@ -17,15 +17,13 @@
  *   once `resolveRuntimeEpoch` settles; overflow is reported once.
  * - `countProviderEvents` at the same points as before (Codex per routed
  *   event after the disposed check; Claude and Cursor per received payload).
- * - The subscribe-failure messages, word for word.
+ * - A short retry window for failed subscriptions. Provider commands are never retried here.
  * - Unsubscribe on dispose, including a subscription that resolves after
  *   dispose. `start()` after `dispose()` subscribes again with fresh buffers,
  *   which is how React StrictMode's mount, unmount, mount cycle behaves.
  *
- * New, passive: when an event carries `journalEpoch` / `journalSeq` (the
- * native provider-event journal), the highest applied position per thread is
- * kept in memory and exposed as `appliedJournalPosition(threadId)`. Events
- * without those fields are routed exactly as before.
+ * Claude and Cursor subscribe through a recovery gate. Native journal stamps
+ * deduplicate replay and live delivery and identify gaps in the event stream.
  *
  * No React imports. Routers still write the task store and call `invoke`
  * themselves; only subscription goes through `EngineHost` for now.
@@ -55,9 +53,14 @@ import type { CodexEvent } from "../codex";
 import type { CursorEvent } from "../cursor";
 import { tauriEngineHost, type EngineHost, type EngineUnlisten } from "./host";
 import type { ProviderJournalPosition } from "./protocol";
+import { createCodexRecovery } from "./codexRecovery";
+import { createJournalIntake } from "./providerRecovery";
 
-/** Codex context plus the runtime admission gate `App.tsx` supplies. */
+/** Codex context plus the workspace runtime admission gate. */
 export type CodexIntakeContext = CodexEventContext & {
+  subscribeRuntime?: (detached: () => boolean) => Promise<EngineUnlisten>;
+  recoverCutoff?: (instance: string, threadId: string, turnId: string) => boolean;
+  admitRecoveredTurn?: (instance: string, threadId: string) => boolean;
   admitRuntimeEvent?: (event: CodexEvent) => boolean | "defer";
   resolveRuntimeEpoch?: (candidateInstance?: string) => Promise<void>;
 };
@@ -78,6 +81,7 @@ export interface ProviderIntake {
    * returns the same promise.
    */
   start(): Promise<void>;
+  waitForCodexRecovery(threadId: string): Promise<void>;
   /** Routes a recovered or replayed Claude event exactly as a live one. */
   deliverClaude(event: ClaudeEvent): void;
   /** Routes a recovered or replayed Cursor event exactly as a live one. */
@@ -96,6 +100,10 @@ interface IntakeSession {
   stops: EngineUnlisten[];
   cleanups: (() => void)[];
   ready: Promise<void>;
+  codexReady?: Promise<void>;
+  waitForTranscript?: (threadId: string) => Promise<void> | undefined;
+  codexFailed?: boolean;
+  unresolved: Set<string>;
 }
 
 function errorText(reason: unknown): string {
@@ -148,24 +156,49 @@ export function createProviderIntake(options: ProviderIntakeOptions): ProviderIn
     applied.set(event.threadId, { journalEpoch, journalSeq });
   };
 
-  const attach = (
+  const attach = async (
     current: IntakeSession,
-    subscription: Promise<EngineUnlisten>,
+    subscribe: () => Promise<EngineUnlisten>,
     onFailure: (reason: unknown) => void,
-  ): Promise<void> =>
-    subscription
-      .then((unlisten) => {
+  ): Promise<void> => {
+    // Only retry connecting the event channels. A failed second listen
+    // removes the first before the next attempt. Never replay an RPC.
+    const delays = [350, 1200, 3500];
+    for (let attempt = 0; !current.disposed; attempt++) {
+      try {
+        const unlisten = await subscribe();
         if (current.disposed) unlisten();
         else current.stops.push(unlisten);
-      })
-      .catch((reason) => {
+        return;
+      } catch (reason) {
         if (current.disposed) return;
-        onFailure(reason);
-      });
+        if (attempt >= delays.length) {
+          onFailure(reason);
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, delays[attempt]);
+          current.cleanups.push(() => { clearTimeout(timer); resolve(); });
+        });
+      }
+    }
+  };
 
   const startCodex = (current: IntakeSession, context: () => CodexIntakeContext): Promise<void> => {
+    const recovery = createCodexRecovery(host, context, () => current.disposed, current.unresolved);
+    const detached = new Promise<void>((resolve) => { current.cleanups.push(resolve); });
+    current.waitForTranscript = (id) => {
+      const pending = recovery.waitForTranscript(id);
+      return pending && Promise.race([pending, detached]);
+    };
+    const route = (event: CodexEvent, live: CodexIntakeContext) => {
+      if (recovery.alreadyRecovered(event)) return;
+      routeCodexEvent(event, live);
+      recovery.applied(event);
+    };
     const earlyEvents: CodexEvent[] = [];
     let resolvingEpoch = false;
+    let draining: Promise<void> | undefined;
     let overflowReported = false;
     current.cleanups.push(() => {
       earlyEvents.length = 0;
@@ -181,19 +214,17 @@ export function createProviderIntake(options: ProviderIntakeOptions): ProviderIn
             await live.resolveRuntimeEpoch?.((event as CodexEvent & { runtimeInstance?: string }).runtimeInstance);
             live = context();
           }
-          if (!current.disposed && (!live.admitRuntimeEvent || live.admitRuntimeEvent(event) === true)) routeCodexEvent(event, live);
+          if (!current.disposed && (!live.admitRuntimeEvent || live.admitRuntimeEvent(event) === true)) route(event, live);
         }
       } catch (reason) {
+        current.codexFailed = true;
         if (!current.disposed) context().onError(`Runtime event ownership could not be confirmed: ${errorText(reason)}`);
       } finally {
         resolvingEpoch = false;
       }
     };
-    const subscription = listenProviderChannels<CodexEvent>(host, "codex-event", "codex-events", (event) => {
+    const deliver = (event: CodexEvent) => {
       if (current.disposed) return;
-      // Count at the app's single ingestion boundary, not once per observer
-      // (runtime ownership also subscribes to the same incoming events).
-      countProviderEvents();
       const live = context();
       const admission = live.admitRuntimeEvent?.(event) ?? true;
       if (admission === false) return;
@@ -202,17 +233,52 @@ export function createProviderIntake(options: ProviderIntakeOptions): ProviderIn
         // an unlimited stream while its native identity is unresolved.
         if (earlyEvents.length >= CODEX_EARLY_EVENT_LIMIT) {
           if (!overflowReported) live.onError("Runtime ownership is unresolved and its early-event buffer filled. Some output could not be applied; reopen the conversation to recover its saved history.");
+          current.codexFailed = true;
           overflowReported = true;
           return;
         }
         earlyEvents.push(event);
-        void drainEarlyEvents();
+        if (!resolvingEpoch) draining = drainEarlyEvents();
         return;
       }
-      routeCodexEvent(event, live);
+      route(event, live);
+    };
+    // Listen first. Requests arriving or resolving during the snapshot win
+    // over any older copy in the reply, including during epoch admission.
+    let touched: Set<string> | null = new Set();
+    const key = (event: CodexEvent, id: unknown) => JSON.stringify([event.runtimeInstance, id]);
+    const subscription = () => listenProviderChannels<CodexEvent>(host, "codex-event", "codex-events", (event) => {
+      if (current.disposed) return;
+      countProviderEvents();
+      recovery.observe(event);
+      if (event.id !== undefined) touched?.add(key(event, event.id));
+      if (event.method === "serverRequest/resolved") touched?.add(key(event, event.params?.requestId));
+      deliver(event);
     });
-    return attach(current, subscription, (reason) => {
+    const failed = (reason: unknown) => {
+      current.codexFailed = true;
       context().onError(`Mythra Code could not subscribe to runtime events: ${errorText(reason)}`);
+    };
+    const lifecycle = context().subscribeRuntime;
+    return Promise.all([
+      lifecycle && attach(current, () => lifecycle(() => current.disposed), failed),
+      attach(current, subscription, failed),
+    ]).then(async () => {
+      if (current.disposed) return;
+      const restored = recovery.start();
+      try {
+        const pending = await host.invoke<CodexEvent[]>("codex_pending_server_requests");
+        for (const event of pending) {
+          if (current.disposed) return;
+          if (event.requestKey && !touched?.has(key(event, event.id))) deliver(event);
+        }
+      } catch {
+        // The live router stays available on hosts without a request snapshot.
+      } finally {
+        touched = null;
+      }
+      if (!await restored) current.codexFailed = true;
+      await draining;
     });
   };
 
@@ -227,36 +293,54 @@ export function createProviderIntake(options: ProviderIntakeOptions): ProviderIn
   };
 
   const startClaude = (current: IntakeSession, context: () => ClaudeEventContext): Promise<void> => {
-    const subscription = listenProviderChannels<ClaudeEvent>(host, "claude-event", "claude-events", (event) => {
-      if (!current.disposed) deliverClaude(event);
-    }, countProviderEvents);
+    const journal = createJournalIntake("claude", host, context, deliverClaude);
+    current.cleanups.push(journal.dispose);
+    const subscription = () => listenProviderChannels<ClaudeEvent>(host, "claude-event", "claude-events", journal.accept, countProviderEvents);
     return attach(current, subscription, (reason) => {
       context().onError(`Mythra Code could not subscribe to Claude events: ${errorText(reason)}`);
-    });
+    }).then(() => current.disposed ? undefined : journal.start());
   };
 
   const startCursor = (current: IntakeSession, context: () => CursorEventContext): Promise<void> => {
-    const subscription = listenProviderChannels<CursorEvent>(host, "cursor-event", "cursor-events", (event) => {
-      if (!current.disposed) deliverCursor(event);
-    }, countProviderEvents);
+    const journal = createJournalIntake("cursor", host, context, deliverCursor);
+    current.cleanups.push(journal.dispose);
+    const subscription = () => listenProviderChannels<CursorEvent>(host, "cursor-event", "cursor-events", journal.accept, countProviderEvents);
     return attach(current, subscription, (reason) => {
       context().onError(`Mythra Code could not subscribe to Cursor events: ${String(reason)}`);
-    });
+    }).then(() => current.disposed ? undefined : journal.start());
   };
 
   return {
     start() {
       if (session) return session.ready;
-      const current: IntakeSession = { disposed: false, stops: [], cleanups: [], ready: Promise.resolve() };
+      const current: IntakeSession = { disposed: false, unresolved: new Set(), stops: [], cleanups: [], ready: Promise.resolve() };
       session = current;
       // Each subscribe call reaches `host.listen` synchronously, so listeners
       // attach in the same tick as `start()`, in this order.
       const attached: Promise<void>[] = [];
-      if (options.codex) attached.push(startCodex(current, options.codex));
+      if (options.codex) {
+        current.codexReady = startCodex(current, options.codex);
+        attached.push(current.codexReady);
+      }
       if (options.claude) attached.push(startClaude(current, options.claude));
       if (options.cursor) attached.push(startCursor(current, options.cursor));
       current.ready = Promise.all(attached).then(() => undefined);
       return current.ready;
+    },
+    async waitForCodexRecovery(threadId) {
+      // A remount may replace a subscription while its snapshot is in flight.
+      while (session) {
+        const current = session;
+        await current.codexReady;
+        if (session !== current) continue;
+        if (current.codexFailed) throw new Error("Reload Mythra Code to reconnect to Codex.");
+        if (current.unresolved.has(threadId)) throw new Error("The last Codex run could not be identified. Check the conversation before retrying.");
+        const transcript = current.waitForTranscript?.(threadId);
+        if (transcript) await transcript;
+        if (session !== current) continue;
+        return;
+      }
+      throw new Error("The workspace is disconnected.");
     },
     deliverClaude(event) {
       if (!options.claude) throw new Error("This provider intake has no Claude context.");

@@ -235,7 +235,7 @@ pub(super) fn theme_tool_catalog() -> Vec<Value> {
 }
 
 /// A valid PNG content block from a capture result's `image`, or None.
-fn png_image_block(image: &Value) -> Option<Value> {
+pub(super) fn png_image_block(image: &Value) -> Option<Value> {
     let image = image.as_object()?;
     if image.get("mimeType")?.as_str()? != "image/png" {
         return None;

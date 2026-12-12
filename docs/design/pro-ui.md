@@ -212,8 +212,8 @@ an amber "Unavailable" status until Retry works or another thread opens. Status 
   (2026-11-28: fewer tabs, related surfaces together). Never call it "Workspace": in the sidebar a
   workspace is a project or Chats. Labels and paths say "Tools"
   ("Show Tools", "Tools → Actions"); running prose may say "the Tools
-  panel". Settings groups Projects, Workflows and Scheduled tasks under
-  "Projects & automation". Ids and storage keys (`studio*`,
+  panel". Settings groups Projects and Automations under "Projects & automation".
+  The Automations tabs are Library and Schedules. Ids and storage keys (`studio*`,
   `kiwi.studioTab`, `toggleWorkspace`) keep their old names.
 - "Tools" means only that panel. The Settings pane for MCP servers and
   language tools is **"MCP & language servers"** (owner decision, round 7;

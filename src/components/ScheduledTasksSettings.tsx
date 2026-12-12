@@ -1,16 +1,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { EmptyState, Switch } from "./SettingsBits";
 import { createPortal } from "react-dom";
-import { CalendarClock, Check, ChevronRight, Clock3, Info, Pencil, Play, Plus, Trash2, Workflow, X } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, CircleStop, Clock3, Eye, Info, MessageSquare, Pencil, Play, Plus, Trash2, Workflow, X } from "lucide-react";
 import type { AppSettings, Project, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, ScheduleIntervalUnit, ScheduleThreadMode } from "../types";
-import { localScheduleTimeZone, nextScheduledRunAt, normalizedDailyTimes, scheduleTimingLabel, scheduleIntervalMinutes, scheduleIntervalParts } from "../lib/schedules";
+import { automationFolderChanged, localScheduleTimeZone, nextScheduledRunAt, normalizedDailyTimes, scheduleTimingLabel, scheduleIntervalMinutes, scheduleIntervalParts } from "../lib/schedules";
 import { scheduleRunSnapshot } from "../lib/turnConfig";
 import { providerDisplayName } from "../lib/childAgents";
 import { DEFAULT_OPENAI_MODEL } from "../lib/appConfig";
 import { isClaudeDefaultModel } from "../lib/claude";
 import { confirmDialog } from "../lib/confirmDialog";
 import { friendlyError } from "../lib/errors";
-import { workflowFromSchedule, type WorkflowDefinition } from "../lib/workflows";
+import { workflowFromSchedule, workflowTriggerLabel, type WorkflowDefinition, type WorkflowRunRecord } from "../lib/workflows";
 import { ProviderLogo } from "./BrandLogos";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
 import type { ChildAgentModelCatalogs } from "./subAgentModelOptions";
@@ -26,12 +26,14 @@ interface TaskDraft {
   name: string;
   prompt: string;
   projectId: string;
+  savedProjectPath?: string;
   interval: string;
   unit: ScheduleIntervalUnit;
   scheduleMode: "interval" | "daily";
   dailyTimes: string[];
   threadMode: ScheduleThreadMode;
   enabled: boolean;
+  initialEnabled?: boolean;
   run: ScheduleRunSettings;
 }
 
@@ -49,21 +51,50 @@ function timeLabel(at: number | undefined): string {
   return at && Number.isFinite(at) && !Number.isNaN(new Date(at).getTime()) ? new Date(at).toLocaleString() : "Not scheduled";
 }
 
-export function ScheduledTasksSettings({ visible, settings, schedules, projects, modelCatalogs, scheduleRuns, workflows, onSchedules, onWorkflows, onDiscoverOpenRouterModels, onOpenRun }: {
+export interface ScheduleViewProps {
   visible: boolean;
-  settings: AppSettings;
   schedules: ScheduledTask[];
-  projects: Project[];
   modelCatalogs?: Catalogs;
   scheduleRuns: ScheduleRunRecord[];
-  workflows: WorkflowDefinition[];
   onSchedules: (value: ScheduleUpdate) => void;
-  onWorkflows: (value: WorkflowDefinition[]) => void;
   onDiscoverOpenRouterModels?: (query: string) => void;
+}
+
+function runTime(run: ScheduleRunRecord | WorkflowRunRecord) {
+  return "at" in run ? run.at : run.startedAt;
+}
+
+function latestFirst(a: ScheduleRunRecord | WorkflowRunRecord, b: ScheduleRunRecord | WorkflowRunRecord) {
+  return runTime(b) - runTime(a);
+}
+
+function nextFirst(a: ScheduledTask | WorkflowDefinition, b: ScheduledTask | WorkflowDefinition) {
+  // Startup triggers have no time. Keep them after timed work, before disabled entries.
+  return Number(b.enabled) - Number(a.enabled)
+    || (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity)
+    || a.name.localeCompare(b.name);
+}
+
+export function ScheduledTasksSettings({
+  visible, settings, schedules, projects, modelCatalogs, scheduleRuns, workflows, workflowRuns,
+  onSchedules, onWorkflows, onDiscoverOpenRouterModels, onOpenRun, editingWorkflow,
+  onEditWorkflow, onWorkflowEnabled, onStopWorkflow, onInspectRun,
+}: ScheduleViewProps & {
+  settings: AppSettings;
+  projects: Project[];
+  workflows: WorkflowDefinition[];
+  workflowRuns: WorkflowRunRecord[];
+  onWorkflows: (update: (current: WorkflowDefinition[]) => WorkflowDefinition[]) => void;
   onOpenRun?: (threadId: string) => void;
+  editingWorkflow: boolean;
+  onEditWorkflow: (workflow?: WorkflowDefinition) => void;
+  onWorkflowEnabled: (id: string, enabled: boolean) => void;
+  onStopWorkflow: (id: string) => Promise<boolean> | boolean;
+  onInspectRun: (id: string) => void;
 }) {
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState("");
   const rootRef = useRef<HTMLElement>(null);
   const editorOpener = useRef<HTMLElement | null>(null);
   const latestSchedules = useRef(schedules);
@@ -79,75 +110,158 @@ export function ScheduledTasksSettings({ visible, settings, schedules, projects,
   const openEditor = (schedule?: ScheduledTask, opener?: HTMLElement) => {
     editorOpener.current = opener ?? null;
     setNotice("");
+    setCopied("");
     try {
       const interval = schedule ? scheduleIntervalParts(schedule) : { value: 60, unit: "minutes" as const };
       setDraft({
         id: schedule?.id, name: schedule?.name ?? "", prompt: schedule?.prompt ?? "",
         projectId: schedule ? schedule.projectId ?? CHATS : CHATS,
+        savedProjectPath: schedule?.savedProjectPath,
         interval: String(interval.value), unit: interval.unit, threadMode: schedule?.threadMode ?? "new",
         scheduleMode: schedule?.scheduleMode ?? "interval", dailyTimes: schedule?.dailyTimes?.length ? [...schedule.dailyTimes] : ["09:00"],
         enabled: schedule?.enabled ?? true,
+        initialEnabled: schedule?.enabled,
         run: schedule?.run ?? captureRun(settings, PROVIDERS.includes(settings.provider) ? settings.provider : "openai", modelCatalogs),
       });
     } catch (reason) { setNotice(friendlyError(reason)); }
   };
   const save = (value: TaskDraft): string | null => {
-    if (value.id && !latestSchedules.current.some((item) => item.id === value.id)) return "This task no longer exists. Close this window and create a new task instead.";
+    if (value.id && !latestSchedules.current.some((item) => item.id === value.id)) return "This schedule no longer exists. Close this window to create a new one.";
     const intervalValue = Number(value.interval);
     const intervalMinutes = scheduleIntervalMinutes(intervalValue, value.unit);
     const projectId = value.projectId === CHATS ? null : value.projectId;
-    const fields = { name: value.name.trim(), prompt: value.prompt.trim(), projectId, intervalValue, intervalUnit: value.unit, intervalMinutes, scheduleMode: value.scheduleMode, dailyTimes: value.scheduleMode === "daily" ? normalizedDailyTimes(value.dailyTimes) : undefined, dailyTimeZone: value.scheduleMode === "daily" ? localScheduleTimeZone() : undefined, threadMode: value.threadMode, enabled: value.enabled, run: value.run };
+    const savedProjectPath = projects.find((project) => project.id === projectId)?.path;
+    if (projectId !== null && !savedProjectPath?.trim()) return "Choose an available project before saving.";
+    const fields = { savedProjectPath, name: value.name.trim(), prompt: value.prompt.trim(), projectId, intervalValue, intervalUnit: value.unit, intervalMinutes, scheduleMode: value.scheduleMode, dailyTimes: value.scheduleMode === "daily" ? normalizedDailyTimes(value.dailyTimes) : undefined, dailyTimeZone: value.scheduleMode === "daily" ? localScheduleTimeZone() : undefined, threadMode: value.threadMode, enabled: value.enabled, run: value.run };
     const nextRunAt = nextScheduledRunAt(fields);
     const id = value.id ?? crypto.randomUUID();
     onSchedules((current) => value.id ? current.map((item) => {
       if (item.id !== id) return item;
-      const targetChanged = item.projectId !== projectId || (item.run?.provider ?? settings.provider) !== value.run.provider;
+      // A failed delivery can disable a schedule while its editor is open.
+      // Changing the name or model must not silently restart automatic runs.
+      const enabled = value.enabled === value.initialEnabled ? item.enabled : value.enabled;
+      const targetChanged = item.projectId !== projectId || (savedProjectPath && automationFolderChanged(item.savedProjectPath, savedProjectPath)) || (item.run?.provider ?? settings.provider) !== value.run.provider;
       const timingChanged = (item.scheduleMode ?? "interval") !== value.scheduleMode
         || (value.scheduleMode === "daily" && item.dailyTimeZone !== fields.dailyTimeZone)
         || (value.scheduleMode === "daily" ? JSON.stringify(normalizedDailyTimes(item.dailyTimes)) !== JSON.stringify(fields.dailyTimes) : item.intervalMinutes !== intervalMinutes)
-        || (!item.enabled && value.enabled) || targetChanged;
+        || (!item.enabled && enabled) || targetChanged;
       // Keep the scheduler's latest history and delivery latch, even if it ran
       // while this form was open. A new target must not reuse the old thread.
-      return { ...item, ...fields, nextRunAt: timingChanged ? nextRunAt : item.nextRunAt,
+      return { ...item, ...fields, enabled, nextRunAt: timingChanged ? nextRunAt : item.nextRunAt,
         ...(targetChanged ? { lastThreadId: undefined } : {}) };
     }) : [...current, { id, ...fields, nextRunAt }]);
     return null;
   };
-  const activeCount = schedules.filter((task) => task.enabled).length;
-  return <section className="set-group scheduled-tasks-settings" ref={rootRef}>
-    <div className="set-group-head"><h4>Your tasks</h4><span className="set-group-note scheduled-task-count">{schedules.length ? `${activeCount} active · ${schedules.length - activeCount} inactive` : ""}</span>{schedules.length > 0 && <button type="button" className="secondary-button scheduled-task-add" onClick={(event) => openEditor(undefined, event.currentTarget)}><Plus size={12} />New task</button>}</div>
-    <p>Recurring prompts for your chats and projects. Tasks run while Mythra Code is open.</p>
+  // Read both schedulers without copying recipes into the prompt store. In
+  // particular, every change must target the full collection, never this view.
+  const items = [...schedules, ...workflows.filter((item) => item.trigger.type !== "manual")].sort(nextFirst);
+  const enabled = items.filter((item) => item.enabled).length;
+  const recent = [...scheduleRuns, ...workflowRuns.filter((run) => run.source !== "manual")].sort(latestFirst);
+  const activeWorkflows = new Map(workflowRuns.filter((run) => run.status === "running").map((run) => [run.workflowId, run]));
+  return <section className="set-group scheduled-tasks-settings" ref={rootRef} data-settings-row="scheduled-tasks.scheduled-tasks">
+    <div className="set-group-head">
+      <h4>Schedules</h4>
+      <span className="set-group-note scheduled-task-count">{items.length > 0 && `${enabled} enabled · ${items.length - enabled} disabled`}</span>
+      <button type="button" className="secondary-button compact" onClick={(event) => openEditor(undefined, event.currentTarget)}>
+        <Plus size={12} />New prompt
+      </button>
+      <button type="button" className="secondary-button compact" disabled={editingWorkflow} onClick={() => onEditWorkflow()}>
+        <Plus size={12} />New workflow
+      </button>
+    </div>
+    <p>Automatic runs need Mythra Code open. Disabling a schedule leaves any current run in progress.</p>
     {notice && <p className="scheduled-task-error" role="alert">{notice}</p>}
-    {schedules.length ? <div className="scheduled-task-list">{schedules.map((schedule) => {
-      const run = schedule.run;
-      const provider = run?.provider ?? settings.provider;
-      const missingProject = schedule.projectId !== null && !projects.some((project) => project.id === schedule.projectId);
-      return <article className="scheduled-task-card" key={schedule.id}>
-        <div className="scheduled-task-heading"><strong>{schedule.name}</strong><span className={`scheduled-task-status ${schedule.enabled ? "active" : "inactive"}`}><i />{schedule.enabled ? "Active" : "Inactive"}</span></div>
-        <p className="scheduled-task-description">{schedule.prompt}</p>
-        <div className="scheduled-task-details"><span><CalendarClock size={13} />{scheduleTimingLabel(schedule)}</span><span>{schedule.projectId === null ? "Chats" : projects.find((project) => project.id === schedule.projectId)?.name ?? "Missing project"}</span><span><ProviderLogo provider={provider} size={13} />{providerDisplayName(provider)} · {run?.model || settings.model || "Default model"}</span><span>{schedule.threadMode === "reuse" ? "Continue the same thread" : "New thread each time"}</span></div>
-        {missingProject ? <p className="scheduled-task-error"><Info size={13} />Choose an available project before enabling this task.</p>
-          : schedule.unconfirmedThreadId ? <p className="scheduled-task-timing"><Clock3 size={13} />Waiting for confirmation of the previous run</p>
-            : <p className="scheduled-task-timing"><Clock3 size={13} />{schedule.enabled ? `Next run: ${timeLabel(schedule.nextRunAt)}` : "Not running until enabled"}{schedule.lastRunAt ? ` · Last started: ${timeLabel(schedule.lastRunAt)}` : ""}</p>}
+    {copied && <p role="status">{copied}</p>}
+    {items.length ? <div className="scheduled-task-list">{items.map((schedule) => {
+      const workflow = "trigger" in schedule;
+      const provider = schedule.run?.provider ?? settings.provider;
+      const project = projects.find((item) => item.id === schedule.projectId);
+      const missingProject = schedule.projectId !== null && !project;
+      const folderChanged = project && automationFolderChanged(schedule.savedProjectPath, project.path);
+      const running = workflow ? activeWorkflows.get(schedule.id) : undefined;
+      const timing = workflow ? workflowTriggerLabel(schedule.trigger) : scheduleTimingLabel(schedule);
+      const description = workflow ? schedule.description : schedule.prompt;
+      const kind = workflow ? "Workflow" : "Prompt";
+      const label = `${kind} · ${schedule.name}`;
+      const threadId = running?.threadId ?? schedule.unconfirmedThreadId ?? schedule.lastThreadId;
+      return <article className="scheduled-task-card" key={`${kind}:${schedule.id}`}>
+        <div className="scheduled-task-heading">
+          <strong>{workflow ? <Workflow size={14} /> : <MessageSquare size={14} />}{label}</strong>
+          <label className="scheduled-task-switch">
+            <Switch checked={schedule.enabled} label={`${label} enabled`} disabled={Boolean(missingProject || folderChanged) && !schedule.enabled} onChange={(enabled) => {
+              if (workflow) onWorkflowEnabled(schedule.id, enabled);
+              else onSchedules((current) => current.map((item) => item.id === schedule.id && item.enabled !== enabled ? {
+                ...item, enabled,
+                savedProjectPath: enabled && item.savedProjectPath === undefined ? projects.find((p) => p.id === item.projectId)?.path : item.savedProjectPath,
+                nextRunAt: enabled ? nextScheduledRunAt(item) : item.nextRunAt,
+              } : item));
+            }} />
+            <span>{schedule.enabled ? "Enabled" : "Disabled"}</span>
+          </label>
+        </div>
+        {description && <p className="scheduled-task-description">{description}</p>}
+        <div className="scheduled-task-details">
+          <span><CalendarClock size={13} />{timing}</span>
+          <span>{schedule.projectId === null ? "Chats" : project?.name ?? "Missing project"}</span>
+          {(!workflow || schedule.steps.some((step) => step.type === "agent")) && <span>
+            <ProviderLogo provider={provider} size={13} />{providerDisplayName(provider)} · {schedule.run?.model || (schedule.run ? "Default model" : settings.model || "Default model")}
+          </span>}
+          <span>{workflow ? `${schedule.steps.length} step${schedule.steps.length === 1 ? "" : "s"}` : schedule.threadMode === "reuse" ? "Continue the same thread" : "New thread each time"}</span>
+        </div>
+        {folderChanged && <p className="scheduled-task-error"><Info size={13} />Project folder changed. Edit this schedule to review the new location.</p>}
+        {missingProject && <p className="scheduled-task-error"><Info size={13} />Choose an available project before enabling this schedule.</p>}
+        {schedule.unconfirmedThreadId ? <p className="scheduled-task-timing"><Clock3 size={13} />Waiting for confirmation of the previous run</p>
+          : running ? <p className="scheduled-task-timing"><Clock3 size={13} />{running.source === "manual" ? "Manual run in progress" : "Running now"}</p>
+          : !missingProject && schedule.enabled && !(workflow && schedule.trigger.type === "app-start") &&
+            <p className="scheduled-task-timing"><Clock3 size={13} />{schedule.nextRunAt ? `Next run ${timeLabel(schedule.nextRunAt)}` : "Waiting for the scheduler"}</p>}
         <div className="scheduled-task-actions">
-          <label className="scheduled-task-switch"><Switch checked={schedule.enabled} label={`${schedule.name} active`} disabled={missingProject && !schedule.enabled} onChange={() => onSchedules((current) => current.map((item) => item.id === schedule.id ? { ...item, enabled: !item.enabled, nextRunAt: !item.enabled ? nextScheduledRunAt(item) : item.nextRunAt } : item))} /><span>{schedule.enabled ? "Enabled" : "Disabled"}</span></label>
-          <button type="button" className="secondary-button" onClick={(event) => openEditor(schedule, event.currentTarget)} aria-label={`Edit ${schedule.name}`}><Pencil size={12} />Edit</button>
-          <button type="button" className="icon-button" disabled={!schedule.projectId || missingProject || schedule.scheduleMode === "daily"} aria-label={`Convert ${schedule.name} to workflow`} title={schedule.scheduleMode === "daily" ? "Daily times are supported in scheduled tasks, not workflows" : "Convert to a project workflow"} onClick={() => {
-            try { onWorkflows([workflowFromSchedule(schedule, schedule.run ?? scheduleRunSnapshot(settings)), ...workflows]); }
-            catch (reason) { setNotice(friendlyError(reason)); }
-          }}><Workflow size={14} /></button>
-          <button type="button" className="icon-button" aria-label={`Delete ${schedule.name}`} onClick={async () => {
-            if (await confirmDialog(`Delete the scheduled task “${schedule.name}”? It will stop running.`, { confirmLabel: "Delete task" })) onSchedules((current) => current.filter((item) => item.id !== schedule.id));
-          }}><Trash2 size={14} /></button>
+          <span className="scheduled-task-count">{schedule.lastRunAt && !workflow ? `Last started ${timeLabel(schedule.lastRunAt)}` : ""}</span>
+          {threadId && onOpenRun && <button type="button" className="secondary-button" onClick={() => onOpenRun(threadId)}>
+            <MessageSquare size={12} />{running?.threadId || schedule.unconfirmedThreadId ? "Open thread" : "Last thread"}
+          </button>}
+          {running && <button type="button" className="secondary-button danger-action" onClick={() => void onStopWorkflow(schedule.id)}>
+            <CircleStop size={12} />Stop
+          </button>}
+          <button type="button" className="secondary-button" disabled={workflow && editingWorkflow} onClick={(event) => {
+            if (workflow) onEditWorkflow(schedule);
+            else openEditor(schedule, event.currentTarget);
+          }} aria-label={`Edit ${label}`}><Pencil size={12} />Edit</button>
+          {!workflow && <>
+            <button type="button" className="icon-button" disabled={!schedule.projectId || missingProject || schedule.scheduleMode === "daily"}
+              aria-label={`Copy ${schedule.name} to a disabled workflow`}
+              title={schedule.scheduleMode === "daily" ? "Daily times are available for prompts only" : !schedule.projectId ? "Choose a project to create a workflow" : "Copy to a disabled workflow"}
+              onClick={() => {
+                try {
+                  const copy = workflowFromSchedule(schedule, schedule.run ?? scheduleRunSnapshot(settings));
+                  onWorkflows((current) => [{ ...copy, savedProjectPath: schedule.savedProjectPath ?? project?.path }, ...current]);
+                  setNotice("");
+                  setCopied(`Created a disabled workflow for “${schedule.name}”. The original prompt is unchanged.`);
+                } catch (reason) { setCopied(""); setNotice(friendlyError(reason)); }
+              }}><Workflow size={14} /></button>
+            <button type="button" className="icon-button" aria-label={`Delete ${label}`} onClick={async () => {
+              if (await confirmDialog(`Delete the scheduled prompt “${schedule.name}”? Future runs will stop.`, { confirmLabel: "Delete prompt" })) {
+                onSchedules((current) => current.filter((item) => item.id !== schedule.id));
+              }
+            }}><Trash2 size={14} /></button>
+          </>}
         </div>
       </article>;
-    })}</div> : <EmptyState icon={CalendarClock} title="No scheduled tasks" detail="Run a prompt on a schedule, in a chat or a project."
-      // Sol R6 M09: with no tasks, the one next action sits in the empty card.
-      action={<button type="button" className="secondary-button scheduled-task-add" onClick={(event) => openEditor(undefined, event.currentTarget)}><Plus size={12} />New task</button>} />}
-    {scheduleRuns.length > 0 && <details className="scheduled-task-history"><summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />Recent runs <span>{Math.min(scheduleRuns.length, 10)}</span></summary><div className="schedule-run-list">{scheduleRuns.slice(0, 10).map((run) => <div key={run.id} className={run.status === "failed" ? "failed" : ""}>
-      <span className={`status-orb ${run.status === "failed" ? "failed" : "ready"}`} /><span className="schedule-run-copy"><strong>{run.scheduleName} · {run.status === "failed" ? "Failed" : "Started"}</strong><small title={run.error}>{timeLabel(run.at)}{run.error ? ` · ${run.error}` : ""}</small></span>
-      {run.threadId && onOpenRun && <button type="button" onClick={() => onOpenRun(run.threadId!)} aria-label={`Open run thread for ${run.scheduleName}`}><Play size={11} />Open</button>}
-    </div>)}</div></details>}
+    })}</div> : <EmptyState icon={CalendarClock} title="No schedules yet" detail="Choose New prompt for one recurring instruction, or New workflow for a sequence of steps." />}
+    {recent.length > 0 && <details className="scheduled-task-history">
+      <summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />Recent automatic runs <span>{Math.min(recent.length, 12)}</span></summary>
+      <div className="schedule-run-list">{recent.slice(0, 12).map((run) => {
+        const workflow = "workflowId" in run;
+        const label = workflow ? `Workflow · ${run.workflowName}` : `Prompt · ${run.scheduleName}`;
+        return <div key={`${workflow ? "w" : "p"}:${run.id}`} className={run.status === "failed" ? "failed" : ""}>
+          <span className={`status-orb ${run.status === "failed" ? "failed" : run.status === "running" ? "inProgress" : "ready"}`} />
+          <span className="schedule-run-copy"><strong>{label} · {run.status}</strong><small title={run.error}>{timeLabel(runTime(run))}{run.error ? ` · ${run.error}` : ""}</small></span>
+          <span className="scheduled-run-actions">
+            {workflow && <button type="button" onClick={() => onInspectRun(run.id)} aria-label={`Details for ${label}`}><Eye size={11} />Details</button>}
+            {run.threadId && onOpenRun && <button type="button" onClick={() => onOpenRun(run.threadId!)} aria-label={`Open run thread for ${label}`}><Play size={11} />Open</button>}
+          </span>
+        </div>;
+      })}</div>
+    </details>}
     {visible && draft && rootRef.current && createPortal(<ScheduleEditor initial={draft} settings={settings} projects={projects} modelCatalogs={modelCatalogs} onDiscoverOpenRouterModels={onDiscoverOpenRouterModels} onClose={closeEditor} onSave={save} />, rootRef.current.closest(".app-shell") ?? rootRef.current)}
   </section>;
 }
@@ -179,7 +293,8 @@ function ScheduleEditor({ initial, settings, projects, modelCatalogs, onDiscover
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) onCloseRef.current();
     else setClosing(true);
   };
-  const projectMissing = draft.projectId !== CHATS && !projects.some((project) => project.id === draft.projectId);
+  const folder = projects.find((project) => project.id === draft.projectId)?.path;
+  const projectMissing = draft.projectId !== CHATS && !folder;
   const providerUnsupported = !PROVIDERS.includes(draft.run.provider);
   const interval = Number(draft.interval);
   const minimum = draft.unit === "minutes" ? 5 : 1;
@@ -212,10 +327,10 @@ function ScheduleEditor({ initial, settings, projects, modelCatalogs, onDiscover
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
   }}>
     <form className="scheduled-task-editor" onSubmit={submit} inert={closing}>
-      <header><span className="scheduled-task-editor-icon"><CalendarClock size={20} /></span><div><h3 id={titleId}>{initial.id ? "Edit scheduled task" : "Create a scheduled task"}</h3><p>{initial.id ? "Update the details of your recurring prompt." : "Tell Mythra Code what to do and how often."}</p></div><button className="icon-button" type="button" aria-label="Close task editor" onClick={close}><X size={17} /></button></header>
+      <header><span className="scheduled-task-editor-icon"><CalendarClock size={20} /></span><div><h3 id={titleId}>{initial.id ? "Edit scheduled prompt" : "Create a scheduled prompt"}</h3><p>{initial.id ? "Update the details of your recurring prompt." : "Tell Mythra Code what to do and how often."}</p></div><button className="icon-button" type="button" aria-label="Close task editor" onClick={close}><X size={17} /></button></header>
       <div className="schedule-create scheduled-task-form">
         <div className="schedule-create-grid">
-          <label className="scheduled-task-wide"><span>Task name</span><input data-autofocus required aria-label="Task name" value={draft.name} placeholder="Daily code review" onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+          <label className="scheduled-task-wide"><span>Prompt name</span><input data-autofocus required aria-label="Prompt name" value={draft.name} placeholder="Daily code review" onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
           <div className="schedule-field"><span>Run in</span><AppSelectMenu ariaLabel="Task location" value={draft.projectId} selectedDisplay={projectMissing ? { label: "Missing project", detail: "Choose another location" } : undefined} options={[{ value: CHATS, label: "Chats", detail: "No project folder" }, ...projects.map((project) => ({ value: project.id, label: project.name, detail: project.path }))]} portal onChange={(projectId) => setDraft({ ...draft, projectId })} /></div>
           <div className="schedule-field"><span>Schedule</span><AppSelectMenu ariaLabel="Task schedule" value={draft.scheduleMode} options={[{ value: "interval", label: "Every X minutes / hours", detail: "Repeat at a regular interval" }, { value: "daily", label: "At specific times", detail: "One or more times each day" }]} portal onChange={(scheduleMode) => setDraft({ ...draft, scheduleMode: scheduleMode as TaskDraft["scheduleMode"] })} /></div>
           {draft.scheduleMode === "interval" ? <div className="schedule-field scheduled-task-wide"><span>Run every</span><div className="schedule-interval-inputs"><input type="number" required min={minimum} step={1} aria-label="Task interval" value={draft.interval} onChange={(event) => setDraft({ ...draft, interval: event.target.value })} /><AppSelectMenu ariaLabel="Task interval unit" value={draft.unit} options={[{ value: "minutes", label: "Minutes" }, { value: "hours", label: "Hours" }, { value: "days", label: "Days" }]} portal onChange={(unit) => setDraft({ ...draft, unit: unit as ScheduleIntervalUnit })} /></div><small>Minimum 5 minutes.</small></div>
@@ -228,13 +343,15 @@ function ScheduleEditor({ initial, settings, projects, modelCatalogs, onDiscover
           <div className="schedule-field scheduled-task-wide"><span>Each run</span><AppSelectMenu ariaLabel="Task thread behavior" value={draft.threadMode} options={[{ value: "new", label: "New thread each time" }, { value: "reuse", label: "Continue the same thread" }]} portal onChange={(threadMode) => setDraft({ ...draft, threadMode: threadMode as ScheduleThreadMode })} /></div>
         </div>
         <label className="schedule-prompt-control"><span>Prompt</span><textarea required spellCheck aria-label="Task prompt" value={draft.prompt} placeholder="What should the model do?" rows={5} onChange={(event) => setDraft({ ...draft, prompt: event.target.value })} /></label>
-        <div className="scheduled-task-enabled"><div><strong>Task is active</strong><small>{draft.enabled ? draft.scheduleMode === "daily" ? "Its first run is at the next chosen time." : "Its first run is scheduled after the chosen interval." : "Save it without running it until you enable it."}</small></div><Switch checked={draft.enabled} label="Task is active" onChange={() => setDraft({ ...draft, enabled: !draft.enabled })} /></div>
+        <div className="scheduled-task-enabled"><div><strong>Schedule enabled</strong><small>{draft.enabled ? draft.scheduleMode === "daily" ? "Its first run is at the next chosen time." : "Its first run is scheduled after the chosen interval." : "Save it without running it until you enable it."}</small></div><Switch checked={draft.enabled} label="Schedule enabled" onChange={() => setDraft({ ...draft, enabled: !draft.enabled })} /></div>
         <p className="schedule-runtime-note"><Info size={13} />Mythra Code must be open. Scheduled runs use this task’s saved settings and do not ask for approvals.</p>
+        {folder && draft.projectId === initial.projectId && automationFolderChanged(initial.savedProjectPath, folder) &&
+          <p role="alert" className="scheduled-task-error" style={{ overflowWrap: "anywhere" }}>The project folder changed. Saving will use {folder} and start a new conversation on the next run.</p>}
         {projectMissing && <p role="alert" className="scheduled-task-error">This project is no longer available. Choose Chats or another project.</p>}
         {providerUnsupported && <p role="alert" className="scheduled-task-error">Choose OpenAI, OpenRouter, or LM Studio for scheduled tasks.</p>}
         {error && <p role="alert" className="scheduled-task-error">{error}</p>}
       </div>
-      <footer><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" className="primary-button" disabled={!valid || closing}>{initial.id ? <Check size={14} /> : <Plus size={14} />}{initial.id ? "Save changes" : "Create task"}</button></footer>
+      <footer><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" className="primary-button" disabled={!valid || closing}>{initial.id ? <Check size={14} /> : <Plus size={14} />}{initial.id ? "Save changes" : "Create prompt"}</button></footer>
     </form>
   </dialog>;
 }

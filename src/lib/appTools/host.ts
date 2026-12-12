@@ -35,6 +35,7 @@ export interface AppToolsHost {
   runProject(rootThreadId: string, run: ProjectRunCommand, permission: PermissionMode, validateDispatch: () => Promise<void>): Promise<AppToolsProjectRunOutcome>;
   terminalSnapshot(scope: string, maxCharacters: number): ProjectTerminalSnapshot;
   terminalRunning(scope: string): { running: boolean; command: string };
+  previewSource(scope: string): { processId: string; url: string; command: string } | null;
   stopTerminal(scope: string): Promise<void>;
   /**
    * Run the saved check through the Changes panel's runner for this thread's

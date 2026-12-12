@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { CustomAgentProfile, ProjectAction } from "../types";
 import { rpc } from "../lib/codex";
 import { confirmDialog } from "../lib/confirmDialog";
@@ -10,7 +10,7 @@ import { Switch } from "./SettingsBits";
 
 /**
  * The three small list editors that used to share one component: custom
- * agents (Sub-agents), quick actions (Workflows) and MCP servers (MCP &
+ * agents (Sub-agents), quick actions (Automations) and MCP servers (MCP &
  * language servers). Each renders in its own pane. Everything here saves the moment it is
  * added or removed.
  *
@@ -30,6 +30,7 @@ export type HarnessDrafts = {
   agentInstructions: string;
   actionName: string;
   actionCommand: string;
+  editingAction?: ProjectAction;
   mcpName: string;
   mcpCommand: string;
   mcpStatus: string;
@@ -88,36 +89,56 @@ export function QuickActionsSettings({ actions, onActions, drafts, onDrafts }: D
   onActions: (value: ProjectAction[]) => void;
 }) {
   const id = useId();
-  const name = drafts.actionName;
-  const command = drafts.actionCommand;
+  const edit = drafts.editingAction;
+  const name = edit?.name ?? drafts.actionName;
+  const command = edit?.command ?? drafts.actionCommand;
   const ready = Boolean(name.trim() && command.trim());
-  const add = () => {
+  const finishEditing = () => onDrafts((current) => ({ ...current, editingAction: undefined }));
+  const save = () => {
     if (!ready) return;
+    if (edit) {
+      onActions(actions.map((item) => item.id === edit.id ? { ...item, name: name.trim(), command: command.trim() } : item));
+      finishEditing();
+      return;
+    }
     onActions([...actions, { id: crypto.randomUUID(), name: name.trim(), command: command.trim() }]);
     onDrafts((current) => ({ ...current, actionName: "", actionCommand: "" }));
   };
-  return <section className="set-group">
+  return <section className="set-group" data-settings-row="workflows.quick-actions">
     <div className="set-group-head"><h4>Quick actions</h4></div>
-    <p>One-click commands in Tools → Actions.</p>
+    <p>Run a saved command in the current project from Tools → Actions.</p>
     <div className="set-card">
       {actions.map((action) => (
         <div className="set-row harness-row" key={action.id}>
           <div className="set-copy"><strong>{action.name}</strong><small className="harness-row-detail"><code>{action.command}</code></small></div>
           <div className="set-control">
-            <button type="button" className="icon-button harness-delete" aria-label={`Delete ${action.name}`} title="Delete" onClick={async () => { if (await confirmDialog(`Delete the quick action “${action.name}”?`, { confirmLabel: "Delete action" })) onActions(actions.filter((item) => item.id !== action.id)); }}><Trash2 size={13} /></button>
+            <button type="button" className="icon-button" aria-label={`Edit ${action.name}`} title="Edit" disabled={Boolean(edit)} onClick={() => {
+              onDrafts((current) => ({ ...current, editingAction: action }));
+              requestAnimationFrame(() => document.getElementById(`${id}-name`)?.focus());
+            }}><Pencil size={13} /></button>
+            <button type="button" className="icon-button harness-delete" aria-label={`Delete ${action.name}`} title="Delete" disabled={edit?.id === action.id} onClick={async () => { if (await confirmDialog(`Delete the quick action “${action.name}”?`, { confirmLabel: "Delete action" })) onActions(actions.filter((item) => item.id !== action.id)); }}><Trash2 size={13} /></button>
           </div>
         </div>
       ))}
       <div className="set-body harness-create two">
         <div className="harness-field">
           <label className="field-label" htmlFor={`${id}-name`}><span>Name</span></label>
-          <input id={`${id}-name`} className="harness-input" value={name} onChange={(event) => onDrafts((current) => ({ ...current, actionName: event.target.value }))} placeholder="For example, Test" />
+          <input id={`${id}-name`} data-settings-focus className="harness-input" value={name} onChange={(event) => {
+            const value = event.target.value;
+            onDrafts((current) => current.editingAction ? { ...current, editingAction: { ...current.editingAction, name: value } } : { ...current, actionName: value });
+          }} placeholder="For example, Test" />
         </div>
         <div className="harness-field">
           <label className="field-label" htmlFor={`${id}-command`}><span>Command</span></label>
-          <input id={`${id}-command`} className="harness-input mono" value={command} spellCheck={false} onChange={(event) => onDrafts((current) => ({ ...current, actionCommand: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter") add(); }} placeholder="npm test" />
+          <input id={`${id}-command`} className="harness-input mono" value={command} spellCheck={false} onChange={(event) => {
+            const value = event.target.value;
+            onDrafts((current) => current.editingAction ? { ...current, editingAction: { ...current.editingAction, command: value } } : { ...current, actionCommand: value });
+          }} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) save(); }} placeholder="npm test" />
         </div>
-        <div className="harness-create-actions"><button type="button" className="secondary-button" onClick={add} disabled={!ready}><Plus size={12} /> Add action</button></div>
+        <div className="harness-create-actions">
+          {edit && <button type="button" className="secondary-button" onClick={finishEditing}>Cancel</button>}
+          <button type="button" className="secondary-button" onClick={save} disabled={!ready}>{edit ? "Save action" : <><Plus size={12} /> Add action</>}</button>
+        </div>
       </div>
     </div>
   </section>;

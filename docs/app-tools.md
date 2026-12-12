@@ -12,6 +12,7 @@ everything a model starts shows up in the app where you can watch and stop it.
 | `start_project_run` | Starts the saved Run command in the Terminal, including the **Before each run** setup, exactly like pressing **Run**. Returns the first seconds of output. |
 | `stop_project_run` | Stops the Run command if it is running for this thread. It never stops other commands you started in the Terminal. |
 | `read_project_run` | Shows the saved Run command, whether it is running, and the latest Terminal output. |
+| `capture_project_preview` | Requests a [site snapshot](features/project-preview.md) at the local origin printed by the current saved Run process. The model can choose a wide or narrow window. |
 | `start_project_checks` | Runs the saved checks, exactly like **Changes → Run checks**, and waits up to 30 seconds for the result. |
 | `read_project_checks` | Shows the latest check result: passed or failed, exit code, when it finished, and its output. |
 | `read_thread_worktree` | Shows whether the thread works in an isolated worktree or the shared project folder, its branch and base, and how many files changed, are untracked, or are ahead or behind. |
@@ -43,6 +44,7 @@ review and review comments have no tool; they stay with you.
   **Don't start**. If you don't answer within four minutes, nothing starts.
   Stopping a run, linking a pull request and reading never ask.
 - **Full access**: runs and checks start without asking.
+- **Site previews** always require two desktop decisions, including in Full access. The first permits visiting the displayed address. The second shares only the reviewed image with the provider.
 - **Creating a pull request** publishes to GitHub, so it always shows an
   approval card first, in Ask to act and in Full access. The card shows the
   repository, the branch and its target, the title, the draft flag, the commit
@@ -68,7 +70,7 @@ this computer. They are not offered to:
 
 ## Turn them off
 
-Go to **Settings → Appearance** and switch off **Let models run your project
+Go to **Settings → Projects → Model permissions** and switch off **Let models run your project
 and checks**. It is on by default. When it is off, the tools are not offered to
 models at all; your next message in each conversation picks up the change.
 

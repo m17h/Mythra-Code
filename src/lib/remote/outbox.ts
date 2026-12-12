@@ -39,7 +39,12 @@ export interface OutboxEntry {
   createdAt: number;
   error?: string;
 }
-export interface NewThreadTarget { workspaceId: string; draftId: string }
+export interface NewThreadTarget {
+  workspaceId: string;
+  draftId: string;
+  /** Session only. This token can't be replaced by a normal workspace draft. */
+  handoff?: { from: import("../../types").Provider; to: import("../../types").Provider; handle: string; isolated: boolean; permission: import("../../types").PermissionMode };
+}
 interface Persisted {
   entries: OutboxEntry[];
   /** Highest `opSeq` used per device, so a restart never reuses one. */
@@ -48,6 +53,8 @@ interface Persisted {
 interface OutboxStore extends Persisted {
   /** The new thread being written on each device. Not persisted. */
   compose: Record<string, NewThreadTarget | undefined>;
+  /** Keep opaque, expiring handoff handles in memory only. */
+  handoffs: Record<string, NewThreadTarget[]>;
 }
 
 const ENTRY_STATES = new Set<OutboxState>(["sending", "awaiting", "retry", "uncertain", "rejected"]);
@@ -69,7 +76,7 @@ function restored(): Persisted {
   };
 }
 
-export const useRemoteOutbox = create<OutboxStore>(() => ({ ...restored(), compose: {} }));
+export const useRemoteOutbox = create<OutboxStore>(() => ({ ...restored(), compose: {}, handoffs: {} }));
 
 export const threadDraftKey = (device: string, threadId: string) => `${device}/${threadId}`;
 export const newThreadDraftKey = (device: string, target: NewThreadTarget) => `${device}/${target.workspaceId}/${target.draftId}`;
@@ -140,7 +147,12 @@ export function markPromptRejected(opId: string, error: string): void {
 }
 
 export function setNewThreadTarget(device: string, target: NewThreadTarget | undefined): void {
-  useRemoteOutbox.setState((state) => ({ compose: { ...state.compose, [device]: target } }));
+  useRemoteOutbox.setState((state) => ({
+    compose: { ...state.compose, [device]: target },
+    ...(target?.handoff ? { handoffs: { ...state.handoffs,
+      [device]: [target, ...(state.handoffs[device] ?? []).filter((entry) => entry.draftId !== target.draftId)].slice(0, 100),
+    } } : {}),
+  }));
 }
 
 /** One saved new-thread draft per workspace, the same as on this machine. */

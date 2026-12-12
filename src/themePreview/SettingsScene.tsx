@@ -60,7 +60,7 @@ export function SettingsScene({ job }: { job: PreviewJob }) {
     onEffortSliderPreview={noop}
     onChatFontPreview={noop}
     onDesignTheme={noop}
-    onCustomThemeAccessChange={noop}
+    onModelAccessChange={noop}
     onSignIn={idle}
     onSignOut={idle}
     onRuntimeRequired={noop}

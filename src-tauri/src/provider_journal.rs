@@ -3,8 +3,8 @@
 //! A bounded, in-memory, per-thread ring of the exact Claude and Cursor event
 //! envelopes Rust emits to the webviews. Provider processes are owned by Rust
 //! and keep running when the page reloads; without this journal, everything
-//! they say while no listener is attached is lost. Later slices (2C) replay
-//! the entries after a transcript's last applied position.
+//! they say while no listener is attached is lost. Renderer recovery replays
+//! entries after a transcript's last applied position.
 //!
 //! Positions. Each thread ring gets a fresh `journalEpoch` (a v4 UUID) when it
 //! is created in this process, and every envelope recorded in it a gap-free
@@ -12,8 +12,7 @@
 //! envelope: at the top level for `claude-event` / `cursor-event`, and on each
 //! entry of a `claude-events` / `cursor-events` batch. Nothing else in the
 //! payload changes. The TS routers destructure `threadId`, `turnId`,
-//! `message` and (Cursor) `startRequestId` only, so the extra fields are
-//! ignored (`claudeEvents.ts`, `cursorEvents.ts`, `useThreadHealth.ts`).
+//! `message` and (Cursor) `startRequestId` only. Intake owns the stamps.
 //! A sequence number is only comparable within one epoch: a ring that is
 //! evicted and later recreated, or a restarted app, starts a new epoch.
 //!
@@ -514,6 +513,76 @@ pub async fn provider_journal_position(
     thread_id: String,
 ) -> Result<Option<JournalBounds>, String> {
     Ok(state.bounds(&thread_id))
+}
+
+/// Bootstrap live turns, and turns that ended while the view was away. For
+/// the latter require a durable *unfinished* position in this exact ring.
+/// Never hydrate every conversation or infer a live owner from old output.
+#[tauri::command]
+pub async fn provider_journal_candidates(
+    app: AppHandle, state: State<'_, ProviderJournal>, provider: String,
+) -> Result<HashMap<String, String>, String> {
+    use std::sync::atomic::Ordering;
+    let (event, mut owners) = match provider.as_str() {
+        "claude" => {
+            let claude = app.state::<crate::ClaudeState>();
+            let live = claude.turns.lock().await.iter()
+                .filter(|(_, turn)| turn.alive.load(Ordering::Acquire))
+                .map(|(id, turn)| (id.clone(), turn.turn_id.clone())).collect();
+            (CLAUDE_EVENT, live)
+        }
+        "cursor" => (CURSOR_EVENT, crate::cursor::journal_owners(&app.state::<crate::CursorState>()).await),
+        _ => return Err("Unknown local provider".into()),
+    };
+    let rings: Vec<_> = state.lock().rings.iter()
+        .filter(|(id, ring)| !owners.contains_key(*id)
+            && ring.entries.back().is_some_and(|entry| entry.event == event))
+        .map(|(id, ring)| (id.clone(), ring.epoch.clone(), ring.last_seq)).collect();
+    if rings.is_empty() { return Ok(owners); }
+    let reader = crate::persistence::shared_state_db_reader(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = crate::persistence::lock_state_db(&reader)?;
+        let mut query = db.prepare_cached(
+            "SELECT thread_json FROM local_transcript_meta WHERE provider = ?1 AND thread_id = ?2"
+        ).map_err(|err| format!("Could not read provider recovery metadata: {err}"))?;
+        for (id, epoch, last) in rings {
+            let Ok(raw) = query.query_row([&provider, &id], |row| row.get::<_, String>(0)) else { continue };
+            let Ok(thread) = serde_json::from_str::<Value>(&raw) else { continue };
+            let saved = &thread["_mythraJournal"];
+            if saved["journalEpoch"].as_str() == Some(epoch.as_ref())
+                && saved["journalSeq"].as_u64().is_some_and(|seq| seq < last)
+            {
+                if let Some(turn) = saved["turnId"].as_str() { owners.insert(id, turn.to_owned()); }
+            }
+        }
+        Ok(owners)
+    }).await.map_err(|err| format!("Could not discover interrupted provider turns: {err}"))?
+}
+
+/// Approvals do not travel in transcript snapshots. Only expose requests
+/// the native process still owns. Never replay a historic control response.
+#[tauri::command]
+pub async fn provider_journal_requests(
+    app: AppHandle, provider: String, thread_id: String, turn_id: String,
+) -> Result<Vec<Value>, String> {
+    use std::sync::atomic::Ordering;
+    match provider.as_str() {
+        "cursor" => Ok(crate::cursor::journal_requests(
+            &app.state::<crate::CursorState>(), &thread_id, &turn_id,
+        ).await),
+        "claude" => {
+            let state = app.state::<crate::ClaudeState>();
+            let Some(turn) = state.turns.lock().await.get(&thread_id).cloned() else { return Ok(vec![]) };
+            if turn.turn_id != turn_id || !turn.alive.load(Ordering::Acquire) { return Ok(vec![]); }
+            let pending = turn.control_requests.lock().await;
+            let requests = turn.remote_requests.lock().await;
+            Ok(pending.iter().filter_map(|id| {
+                let request = requests.get(id)?;
+                Some(serde_json::json!({ "type": "control_request", "request_id": id, "request": request }))
+            }).collect())
+        }
+        _ => Err("Unknown local provider".into()),
+    }
 }
 
 #[cfg(test)]

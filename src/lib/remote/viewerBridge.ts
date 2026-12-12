@@ -3,8 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import type { RemoteViewerFrame, RemoteViewerState, RemoteWorkOperation } from "./wire";
 
 /** Viewer-only bridge: no provider commands, paths or credentials. */
-export type ViewerOperation = "workspaces.list" | "threads.list" | "timeline.read" | "timeline.subscribe" | "timeline.unsubscribe" | "work.inspect" | "op.status" | "host.info" | "host.context" | "files.search" | "files.list" | "files.preview" | "git.status" | "git.diff" | "folders.browse";
-const VIEWER_OPERATIONS = new Set<ViewerOperation>(["workspaces.list", "threads.list", "timeline.read", "timeline.subscribe", "timeline.unsubscribe", "work.inspect", "op.status", "host.info", "host.context", "files.search", "files.list", "files.preview", "git.status", "git.diff", "folders.browse"]);
+export type ViewerOperation = "workspaces.list" | "activity.list" | "threads.list" | "timeline.read" | "timeline.subscribe" | "timeline.unsubscribe" | "work.inspect" | "op.status" | "host.info" | "host.context" | "files.search" | "files.list" | "files.preview" | "git.status" | "git.diff" | "folders.browse";
+const VIEWER_OPERATIONS = new Set<ViewerOperation>(["workspaces.list", "activity.list", "threads.list", "timeline.read", "timeline.subscribe", "timeline.unsubscribe", "work.inspect", "op.status", "host.info", "host.context", "files.search", "files.list", "files.preview", "git.status", "git.diff", "folders.browse"]);
 const WORK_OPERATIONS = new Set<RemoteWorkOperation | "projects.add" | "projects.clone">(["projects.clone", "prompt.send", "prompt.steer", "prompt.queue", "turn.stop", "approval.answer", "question.answer", "thread.settings.set", "thread.rename", "thread.archive", "thread.restore", "thread.delete", "thread.pin", "thread.fork", "projects.pin", "projects.remove", "projects.reorder", "projects.add"]);
 export function viewerRequest<T>(device: string, op: ViewerOperation, args: object = {}): Promise<T> {
   if (!/^[0-9a-f]{64}$/.test(device) || !VIEWER_OPERATIONS.has(op) || !args || Array.isArray(args)) {

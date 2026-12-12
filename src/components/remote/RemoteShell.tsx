@@ -56,6 +56,7 @@ import { RemoteFolderBrowser } from "./RemoteFolderBrowser";
 import { RemoteProjectEditor } from "./RemoteProjectEditor";
 import { RemoteComposerControls } from "./RemoteComposerControls";
 import { RemoteImage } from "./RemoteImage";
+import { RemoteRunDiff } from "./RemoteRunDiff";
 import { RemotePreviews } from "./RemotePreviews";
 import { useRemoteCommand } from "./useRemoteCommand";
 import { useRemoteDiscovery } from "./useRemoteDiscovery";
@@ -121,6 +122,7 @@ function activityForTimeline(source: WireActivity): Activity {
     ...(source.turnId === null ? {} : { turnId: source.turnId }),
     ...(source.turnStatus === null ? {} : { turnStatus: source.turnStatus }),
     workType: source.workType, turnDurationMs: source.turnDurationMs, itemCount: source.itemCount,
+    projectCheck: source.projectCheck,
     ...(source.agent ? { agent: { action: source.agent.action, provider: source.agent.provider, model: source.agent.model, count: source.agent.count } } : {}),
   };
   activities.set(source, result); return result;
@@ -196,7 +198,7 @@ function OutboxMessage({ entry, name }: { entry: OutboxEntry; name: string }) {
   </div>;
 }
 /** What a new or open thread can change. A started thread keeps its worktree choice. */
-type RemoteSettingsChange = WireExecutionSettings;
+type RemoteSettingsChange = WireExecutionSettings & { handoffHandle?: string };
 interface DraftToken { handle: string; startTarget?: string }
 
 const pendingEntries = new WeakMap<ChatMessage, OutboxEntry>();
@@ -391,6 +393,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
   const remote = useRemoteStore((state) => state.devices[device]);
   const name = useMachineName(device);
   const composing = useRemoteOutbox((state) => Boolean(state.compose[device]));
+  const handoffTargets = useRemoteOutbox((state) => state.handoffs[device]);
   const leaving = useActiveMachine((state) => state.machine !== device);
   const connected = useRemoteDevices((state) => state.snapshot?.devices.find((entry) => entry.fingerprint === device)?.state === "connected");
   const workDenied = useRemoteWork((state) => {
@@ -409,6 +412,13 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
   const threads = list?.threads ?? NO_THREADS;
   const [kind, setKind] = useState<"main" | "subagents">("main");
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const activityJump = remote?.activityJump;
+  useEffect(() => {
+    if (!activityJump || activityJump.threadId !== useRemoteStore.getState().devices[device]?.threadId) return;
+    setQuery("");
+    setKind(activityJump.child ? "subagents" : "main");
+    setArchivedOpen(false);
+  }, [activityJump, device]);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<ProjectDropTarget | null>(null);
@@ -531,7 +541,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
     ]} />;
   const pinnedProjects = projects.filter((entry) => entry.pinned);
   const removeProject = (id: string, projectName: string) => {
-    void confirmDialog(`Remove “${projectName}” from Mythra Code on ${name}?\n\nIts folder and every file inside it will remain untouched on that device.`).then((confirmed) => {
+    void confirmDialog(`Remove “${projectName}” from Mythra Code on ${name}?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on that device.`).then((confirmed) => {
       if (!confirmed) return;
       void runRemoteRowAction(device, name, "projects.remove", { workspaceId: id, confirmed: true }).then((failure) => {
         if (failure) setError(failure); else refreshRemoteDevice(device);
@@ -540,6 +550,8 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
   };
   // A new thread you started typing and left, kept until it's sent or cleared.
   const savedDraft = workspace && !composing && kind !== "subagents" ? draftFor(newThreadDraftKey(device, newThreadTargetFor(workspace.id))).trim().slice(0, 140) : "";
+  const savedHandoffs = workspace && !composing && kind === "main" ? (handoffTargets ?? []).filter((target) =>
+    target.workspaceId === workspace.id && draftFor(newThreadDraftKey(device, target)).trim()) : [];
   const threadRow = (thread: WireThread) => <RemoteThreadRow key={thread.id} device={device} name={name} thread={thread}
     timeline={remote?.timelines.get(thread.id)} selected={!composing && remote?.threadId === thread.id} active={active} scale={scale} canWork={canWork}
     onError={setError} onCopyPath={() => { if (remote?.workspaceId) copyProjectPath(remote.workspaceId); }}
@@ -581,6 +593,12 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
           <button className="thread-card" onClick={() => openThread(match.id)} aria-label={`Open ${match.name ?? "conversation"}`}>
             <span className="thread-card-context"><span className="thread-card-workspace"><MessageSquare size={14} /><span>Match in conversation</span></span></span>
             <span className="thread-card-title">{match.name ?? "Untitled thread"}</span>
+          </button>
+        </div>)}
+        {workspace && savedHandoffs.map((target) => <div key={target.draftId} className="thread-row-wrap">
+          <button className="thread-card" onClick={() => { setNewThreadTarget(device, target); onNavigate?.(); }}>
+            <span className="thread-card-context"><span className="thread-card-workspace"><GitFork size={14} /><span>Handoff draft</span></span></span>
+            <ThreadTitle className="thread-card-title" title={draftFor(newThreadDraftKey(device, target)).trim().slice(0, 140)} pending={false} />
           </button>
         </div>)}
         {workspace && savedDraft && <>
@@ -772,7 +790,10 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   const [draftChoice, setDraftChoice] = useState<Record<string, RemoteSettingsChange>>({});
   // A picker shows the choice at once. The host's own answer takes over when it comes.
   const [threadChoice, setThreadChoice] = useState<Record<string, RemoteSettingsChange>>({});
-  const chosen = compose ? draftChoice[draftKey] : threadId ? threadChoice[threadId] : undefined;
+  const chosen: RemoteSettingsChange | undefined = compose ? (compose.handoff
+    ? { provider: compose.handoff.to, isolated: compose.handoff.isolated, permission: compose.handoff.permission, ...draftChoice[draftKey] }
+    : draftChoice[draftKey])
+    : threadId ? threadChoice[threadId] : undefined;
   const provider: Provider = chosen?.provider ?? context?.selected.provider ?? thread?.provider ?? "openai";
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
@@ -1025,7 +1046,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         const isolation = desired.isolated !== undefined && desired.isolated !== (confirmed.isolated ?? false);
         const others = (Object.keys(desired) as (keyof RemoteSettingsChange)[]).some((field) => field !== "isolated" && desired[field] !== confirmed[field]);
         if (token && !isolation && !others) return token;
-        if (isolation) {
+        if (isolation && !desired.handoffHandle) {
           const result = await setRemoteDraftIsolation(device, name, workspaceId, Boolean(desired.isolated), token?.handle);
           if ("failure" in result) {
             setNotice(result.failure);
@@ -1080,7 +1101,12 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
     let draftHandle: string | undefined;
     if (!threadId) {
       // Anything chosen but not yet confirmed goes first; a send never uses older choices.
-      draftHandle = (await syncDraft(draftKey))?.handle;
+      const handoff = compose?.handoff;
+      draftHandle = (await syncDraft(draftKey, handoff ? {
+        handoffHandle: handoff.handle, provider: chosen?.provider ?? handoff.to,
+        permission: chosen?.permission ?? handoff.permission,
+        isolated: handoff.isolated || Boolean(chosen?.isolated),
+      } : {}))?.handle;
       if (!draftHandle) { removeRemoteEcho(opId); return { status: "rejected", message: `Mythra Code couldn't set up this thread on ${name}. Your draft is saved. Try again.` }; }
     }
     const outcome = await sendRemotePrompt({ device, name, draftKey, text, mode, opId,
@@ -1094,7 +1120,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
     // A draft handle works for one send.
     if (!threadId) { storeDraftToken(draftKey, null); confirmedDraft.current[draftKey] = {}; }
     return outcome;
-  }, [connected, device, draftKey, name, syncDraft, storeDraftToken, threadId, uploads, viewOnly, workspaceId]);
+  }, [chosen, compose, connected, device, draftKey, name, syncDraft, storeDraftToken, threadId, uploads, viewOnly, workspaceId]);
   // Only while this conversation is the one on screen.
   useEffect(() => {
     if (leaving) return;
@@ -1201,24 +1227,32 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
     void syncDraft(draftKey, wanted);
   };
   /** The same handoff as local: a confirmation, then a new thread with a briefing to edit and send. */
-  const [handoffDrafts, setHandoffDrafts] = useState<Record<string, { from: Provider; to: Provider }>>({});
   const handOff = async (provider: Provider) => {
     if (!workspaceId || !threadId) return;
     if (running) { setNotice("Stop the running task before starting a thread with another provider."); return; }
-    if (context?.execution?.isolated) { setNotice("Provider handoff is unavailable while this conversation owns an isolated worktree. Apply or merge its changes, remove the worktree, then continue in the shared project."); return; }
-    if (!await confirmDialog(`Hand off this thread on ${name}?\n\nA separate thread starts in the same workspace, with a briefing of this conversation to review before you send it.`)) return;
-    let prompt: string | undefined, handoffHandle: string | undefined;
-    try { ({ prompt, handoffHandle } = hostRows(await hostRead<WireParityReadResult>(device, "thread.handoff.read", { ...parityTarget, provider }))[0] ?? {}); }
+    const isolated = Boolean(context?.execution?.isolated);
+    if (isolated && !canRun) { setNotice(accessReason(name, "create worktrees", "Terminal")); return; }
+    const destination = isolated
+      ? "Sending copies the current branch and working files to a separate isolated branch. Ignored files stay behind."
+      : "A separate thread starts in the same workspace.";
+    if (!await confirmDialog(`Hand off this thread on ${name}?\n\n${destination} Review the conversation excerpt and activity before sending.`)) return;
+    let prompt: string | undefined, handoffHandle: string | undefined, mode: string | undefined;
+    try { ({ prompt, handoffHandle, mode } = hostRows(await hostRead<WireParityReadResult>(device, "thread.handoff.read", { ...parityTarget, provider }))[0] ?? {}); }
     catch { setNotice(`Mythra Code couldn't prepare the handoff on ${name}. Try again.`); return; }
-    if (!prompt) { setNotice(`${name} didn't prepare a handoff for this thread.`); return; }
-    const target = newThreadTargetFor(workspaceId);
+    if (!prompt || !handoffHandle || (mode === "isolated") !== isolated) { setNotice(`Open the source thread on ${name} again before handing off.`); return; }
+    const view = useRemoteStore.getState().devices[device];
+    if (view?.workspaceId !== workspaceId || view.threadId !== threadId || useRemoteOutbox.getState().compose[device]
+      || useActiveMachine.getState().machine !== device) return;
+    const permission = context?.execution?.permission ?? "read-only";
+    const target = { workspaceId, draftId: `handoff-${crypto.randomUUID()}`, handoff: {
+      from: thread?.provider ?? provider, to: provider, isolated, handle: handoffHandle, permission,
+    } };
     const key = newThreadDraftKey(device, target);
-    setDraftChoice((current) => ({ ...current, [key]: { provider } }));
+    setDraftChoice((current) => ({ ...current, [key]: { provider, isolated } }));
     seedComposerDraft(key, prompt);
-    setHandoffDrafts((current) => ({ ...current, [key]: { from: thread?.provider ?? provider, to: provider } }));
     setNewThreadTarget(device, target);
     // The host keeps where this came from, so the new thread can name its source.
-    void syncDraft(key, { provider, ...(handoffHandle ? { handoffHandle } : {}) });
+    void syncDraft(key, { provider, isolated, handoffHandle, permission });
   };
   const copyWorktreePath = () => {
     // The header already names this folder on the host; it is copied, never opened here.
@@ -1230,6 +1264,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   };
   const timelineEnvironment = useMemo<TimelineEnvironment>(() => ({
     ...REMOTE_ENVIRONMENT,
+    SavedRunDiff: workspace && !workspace.isChat ? RemoteRunDiff : undefined,
     skillLinkTitle: (skill) => `Open @${skill} on ${name}`,
     // `localhost` here means the other machine, so it goes through a preview.
     canOpenLink: (url) => isPublicWebLink(url) || (canWork && hostLocalPort(url) !== null),
@@ -1243,7 +1278,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         setNotice((await openRemotePreview(device, match.endpointId, hostLinkPath(url))).notice);
       } catch { setNotice(`Mythra Code couldn't open that preview from ${name}. Check that it's still running.`); }
     },
-  }), [canWork, device, name, threadId, workspaceId]);
+  }), [canWork, device, name, threadId, workspaceId, workspace?.isChat]);
   const awaiting = timeline?.approvals.length ? timeline.approvals.some((entry) => entry.kind === "question") ? "input" as const : "approval" as const : null;
   // The host's account windows in the local popover. Which window shows is this person's choice.
   const quota = provider === "openai" || provider === "claude" ? context?.quotas?.find((entry) => entry.provider === provider) : undefined;
@@ -1349,9 +1384,10 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
       <div className="remote-timeline">
         {!compose && !thread && guideCard ? guideCard : compose && !pending.length && !echoes.length ? <div className="thread-empty-state">
           {guideCard}
-          {handoffDrafts[draftKey] && <div className="handoff-draft-banner">
+          {compose.handoff && <div className="handoff-draft-banner">
             <GitFork size={15} />
-            <span><strong>Provider handoff ready</strong><small>From {providerDisplayName(handoffDrafts[draftKey].from)} · review the visible context below, then send it to {providerDisplayName(handoffDrafts[draftKey].to)}.</small></span>
+            <span><strong>{providerDisplayName(compose.handoff.from)} → {providerDisplayName(provider)}</strong>
+              <small>{compose.handoff.isolated ? "Sending creates an isolated copy on the other computer." : "Review the context before sending."} Reattach any images you want to share.</small></span>
           </div>}
           {!guideCard && <>
             <AnimatedMythraLogo />
@@ -1362,7 +1398,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             <span><Check size={13} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
             <span><Check size={13} /> Approval controls</span>
           </div>
-          {workspace && !workspace.isChat && <div className="isolation-choice" aria-label="Thread workspace mode">
+          {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="isolation-choice" aria-label="Thread workspace mode">
             <button className={!chosen?.isolated ? "active" : ""} aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })}>
               <Folder size={15} /><span><strong>Shared project</strong><small>Work directly in {workspace.name}</small></span>
             </button>
@@ -1394,6 +1430,8 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         <Composer
           ref={composerRef}
           threadKey={draftKey}
+          offerProjectStarter={Boolean(canWork && compose && workspace && !workspace.isChat
+            && remote?.lists.get(workspace.id)?.threads.length === 0 && !pending.length && !echoes.length)}
           chatFont={chatFont}
           running={running || starting}
           childrenRunning={parentStoppable}
@@ -1409,14 +1447,15 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           feedbackTray={<FeedbackTray key={draftKey} notes={notes} staleIds={staleNotes} onUpdate={(id, comment) => updateRemoteFeedback(draftKey, id, comment)} onRemove={(id) => removeRemoteFeedback(draftKey, id)} />}
           queuedTurns={queuedTurns}
           searchFiles={search}
-          skills={skills}
-          onAnalyzeSkillDependencies={analyzeSkills}
-          workflows={context?.workflows}
+          skills={compose?.handoff ? [] : skills}
+          onAnalyzeSkillDependencies={compose?.handoff ? undefined : analyzeSkills}
+          workflows={compose?.handoff ? [] : context?.workflows}
           onWorkflow={(id, prompt) => reviewWorkflow(id, prompt)}
           voiceInput={voiceInput}
           onRemoveAttachment={(path) => setUploads((current) => ({ ...current, [draftKey]: (current[draftKey] ?? []).filter((entry) => entry.path !== path) }))}
           onPasteImages={(items) => { void upload([...items].flatMap((item) => { const file = item.kind === "file" ? item.getAsFile() : null; return file ? [file] : []; })); }}
           onSchedule={async (text, deliverAt) => {
+            if (compose?.handoff) { setNotice("Send the handoff before scheduling another prompt."); return false; }
             const op = threadId ? "prompt.schedule" : "prompt.scheduleNew";
             const outcome = await hostWrite(device, name, op, { ...parityTarget, revision, text, deliverAt });
             if (outcome.ok) refreshSchedules();

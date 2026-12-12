@@ -203,6 +203,7 @@ pub(super) async fn steer(
     link: &Arc<Link>,
     op: &str,
     args: Value,
+    write_scope: Option<hostbridge::WriteScope>,
 ) -> Result<Value, WireError> {
     super::manifest::validate(op, &args)?;
     let write = op == "steer.deliver";
@@ -211,8 +212,11 @@ pub(super) async fn steer(
     let stamp = {
         let core = inner.lock();
         let grant = work::grant_locked(&core, &link.peer_fingerprint).ok_or_else(error)?;
+        if write {
+            write_scope.ok_or_else(error)?.check(&core, &grant)?;
+        }
         let stamp = Stamp {
-            generation: core.bridge.generation,
+            generation: hostbridge::ready_generation(&core)?,
             device: link.peer_fingerprint.clone(),
             grant_revision: grant.revision,
             op_id: args["opId"].as_str().unwrap_or("").to_owned(),

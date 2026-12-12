@@ -1,14 +1,16 @@
+import { beginPairedReply } from "../../agentQuestionRecords";
 import { hostContextSupplement } from "../hostSources";
 import { configureRemoteCheckpointSettlement, configureRemotePreparationRoots } from "./promptPreparation";
 import type { ChildAgentTarget } from "../../../types";
 import { invoke } from "@tauri-apps/api/core";
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import type { Thread } from "../../../types";
 import { flushPendingStateWrites } from "../../storage";
 import { revokeThemeToolsForThread } from "../../customThemes/store";
 import { isAssistantOutputActive, pinTaskTranscript, storedRemoteQueuedTurns, useTaskStore, type QueuedTurn } from "../../taskStore";
 import type { DeviceGrant } from "../types";
 import type { HostRequest, RemoteOperationIdentity, RemoteRowOperation, RemoteWorkResult, WireWorkCapabilities, WireWorkApproval, WireExecutionSettings } from "../wire";
+import { reserveAnswer } from "../../engine/approval";
 import { approvalPolicy, isQuestion, remoteApprovalResponse, resolveExactApproval } from "./approvalActions";
 import { RemoteDeliveryJournal } from "./deliveryJournal";
 import { currentWorkGrant, remotePermission, resolveThreadExecutionContext, type ExecutionTarget } from "./executionContext";
@@ -300,7 +302,10 @@ export function createRemoteWork(options: RemoteWorkOptions): RemoteWorkAdapter 
           if (settings.permission && remotePermission(settings.permission, currentWorkGrant(sources, id.device)) !== settings.permission
             || settings.permission === "full" && ctx.effectiveSettings.permission !== "full") throw new HostReadError("forbidden", "Full access isn't allowed for this device. To change it, open Settings → Connections → Devices on the other device.");
           await delivery.beforeCreate();
-          const token = drafts.set(id.device, workspaceId, settings, previous, args.handoffHandle === undefined ? undefined : resources.handoff(idArg(args.handoffHandle), id.device, workspaceId));
+          const handoff = args.handoffHandle === undefined ? (previous ? drafts.get(previous, id.device, workspaceId).handoff : undefined)
+            : resources.handoff(idArg(args.handoffHandle), id.device, workspaceId);
+          if (handoff?.worktree && !settings.isolated) throw stale();
+          const token = drafts.set(id.device, workspaceId, settings, previous, handoff);
           await delivery.accepted({});
           return { ...delivery.result(), draftHandle: token.handle, startTarget: token.startTarget, settings: token.settings };
         }
@@ -324,6 +329,7 @@ export function createRemoteWork(options: RemoteWorkOptions): RemoteWorkAdapter 
       const base = context(target, id.device);
       const scheduledDraft = request.op === "prompt.scheduleNew" && args.draftHandle !== undefined
         ? drafts.get(idArg(args.draftHandle), id.device, base.activeWorkspace!.id) : undefined;
+      if (scheduledDraft?.handoff) throw stale();
       if (scheduledDraft) drafts.claim(scheduledDraft, id);
       const ctx = scheduledDraft ? context(target, id.device, scheduledDraft.settings) : base;
       if (ctx.activeWorkspace!.id !== args.workspaceId) throw stale();
@@ -393,7 +399,12 @@ export function createRemoteWork(options: RemoteWorkOptions): RemoteWorkAdapter 
         delivery.accepted = async (info) => { draft.phase = "accepted"; await originalAccepted(info); };
         delivery.bindThread = async (threadId) => { draft.threadId = threadId; await bind(threadId); };
       }
-      ctx = { ...ctx, remoteDelivery: delivery,
+      if (draft?.handoff) {
+        const source = requireThread(sources, sources.getKnownThreads()[draft.handoff.sourceThreadId], currentWorkGrant(sources, id.device));
+        if (source.workspace.id !== ctx.activeWorkspace?.id || request.op !== "prompt.send"
+          || (draft.handoff.worktree && !ctx.draftThreadIsolated)) throw stale();
+      }
+      ctx = { ...ctx, remoteDelivery: delivery, draftHandoff: draft?.handoff,
         ...(request.op.startsWith("prompt.") ? { skillInvocationText: promptInvocationText(prompt(args.text), args.skillInvocationText) } : {}) };
       if (request.op === "prompt.send" || request.op === "prompt.queue") {
         const resolved = await attachments(args.attachmentIds, id.device, ctx.activeWorkspace!.id);
@@ -443,17 +454,29 @@ export function createRemoteWork(options: RemoteWorkOptions): RemoteWorkAdapter 
         const response = request.op === "approval.answer"
           ? args.decision === "allowOnce" || args.decision === "deny" ? remoteApprovalResponse(approval, args.decision) : (() => { throw invalid(); })()
           : remoteQuestionResponse(approval, args.answers, args.cancel);
-        await delivery.beforeDispatch({ threadId: threadId!, messageId: delivery.messageId, provider: ctx.effectiveSettings.provider });
-        if (!useTaskStore.getState().tasks[threadId!]?.approvals.includes(approval)) throw stale();
-        if (request.op === "question.answer" && args.cancel !== true) {
-          delivery.assertAllowed();
-          revokeThemeToolsForThread(threadId!);
+        const releaseAnswer = reserveAnswer(approval);
+        if (!releaseAnswer) throw stale();
+        const paired = beginPairedReply(approval);
+        try {
+          await delivery.beforeDispatch({ threadId: threadId!, messageId: delivery.messageId, provider: ctx.effectiveSettings.provider });
+          if (!useTaskStore.getState().tasks[threadId!]?.approvals.includes(approval)) throw stale();
+          if (request.op === "question.answer" && args.cancel !== true) {
+            delivery.assertAllowed();
+            revokeThemeToolsForThread(threadId!);
+          }
+          await delivery.invokeSteer(request.op === "approval.answer" ? "approval_answer" : "question_answer", {
+            threadId, requestId: approval.id, requestKey: approval.requestKey, method: approval.method, result: response,
+            turnId: approval.params.turnId, itemId: approval.params.itemId,
+          });
+          // The native write is already confirmed. Local display bookkeeping
+          // cannot turn it into an uncertain operation or cause a retry.
+          try { paired?.confirm(args.cancel === true); }
+          catch { ctx.setError("The answer was sent, but its local receipt could not be saved."); }
+          resolveExactApproval(approval);
+        } finally {
+          paired?.release();
+          releaseAnswer();
         }
-        await delivery.invokeSteer(request.op === "approval.answer" ? "approval_answer" : "question_answer", {
-          threadId, requestId: approval.id, method: approval.method, result: response,
-          turnId: approval.params.turnId, itemId: approval.params.itemId,
-        });
-        resolveExactApproval(approval);
         await delivery.accepted({ threadId: threadId! });
       }
       targets.consume(owned);
@@ -720,7 +743,10 @@ export function createRemoteWork(options: RemoteWorkOptions): RemoteWorkAdapter 
             if (request.op === "thread.handoff.read") { await options.ensureHydrated(ctx.activeThread!.id, validate); validate(); }
             const revision = parity.revision(ctx);
             const raw = await parity.read(request.op, args, ctx);
-            if (request.op === "thread.handoff.read" && raw.rows[0]) raw.rows[0].handoffHandle = resources.issueHandoff(ctx, request.device, args.provider as Thread["modelProvider"] as import("../../../types").Provider);
+            if (request.op === "thread.handoff.read" && raw.rows[0]) {
+              raw.rows[0].handoffHandle = resources.issueHandoff(ctx, request.device, args.provider as Thread["modelProvider"] as import("../../../types").Provider);
+              raw.rows[0].mode = ctx.threadWorktreesRef.current[ctx.activeThread!.id] ? "isolated" : "shared";
+            }
             validate();
             if (parity.revision(ctx) !== revision || raw.revision !== revision) throw stale();
             return projectParityRead(raw);

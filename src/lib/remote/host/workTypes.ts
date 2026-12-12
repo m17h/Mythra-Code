@@ -1,4 +1,4 @@
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import type { PermissionMode, Provider } from "../../../types";
 import type { QueuedTurn, RemoteQueuedDelivery } from "../../taskStore";
 import type { HostRequest, HostResponse, RemoteOperationIdentity, RemoteWorkResult } from "../wire";

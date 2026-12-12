@@ -18,6 +18,12 @@ export const APP_TOOL_APPROVAL_TIMEOUT_MS = 240_000;
 export type AppToolApprovalOutcome = "approved" | "declined" | "expired";
 
 const waiters = new Map<string, (outcome: AppToolApprovalOutcome) => void>();
+// Keep unshared screenshots out of the store, any saved records, activity and
+// paired-device projections. Only the exact in-memory review card sees one.
+const previewImages = new WeakMap<PendingApproval, string>();
+export function approvalPreviewImage(approval: PendingApproval): string | undefined {
+  return previewImages.get(approval);
+}
 
 /**
  * Show the approval card and wait for the user. Everything on the card is
@@ -34,6 +40,8 @@ export function requestAppToolApproval(input: {
   declineLabel?: string;
   /** What a viewer on another device is told (host-only card). */
   remoteSummary?: string;
+  /** A second, separate desktop consent after the browser has closed. */
+  previewPng?: string;
   /** True once the model turn that asked has ended or moved on. */
   stale?: () => boolean;
 }, timeoutMs = APP_TOOL_APPROVAL_TIMEOUT_MS): Promise<AppToolApprovalOutcome> {
@@ -43,6 +51,7 @@ export function requestAppToolApproval(input: {
     const finish = (outcome: AppToolApprovalOutcome) => {
       if (settled) return;
       settled = true;
+      previewImages.delete(approval);
       waiters.delete(input.id);
       window.clearTimeout(timer);
       unsubscribe();
@@ -50,7 +59,7 @@ export function requestAppToolApproval(input: {
       resolve(outcome);
     };
     waiters.set(input.id, finish);
-    store.getState().enqueueApproval({
+    const approval: PendingApproval = {
       id: input.id,
       method: APP_TOOL_APPROVAL_METHOD,
       threadId: input.threadId,
@@ -62,8 +71,11 @@ export function requestAppToolApproval(input: {
         ...(input.acceptLabel ? { acceptLabel: input.acceptLabel } : {}),
         ...(input.declineLabel ? { declineLabel: input.declineLabel } : {}),
         ...(input.remoteSummary ? { remoteSummary: input.remoteSummary } : {}),
+        ...(input.previewPng ? { sharingPreview: true } : {}),
       },
-    });
+    };
+    if (input.previewPng) previewImages.set(approval, input.previewPng);
+    store.getState().enqueueApproval(approval);
     // A stopped turn or cleared queue removes the card without an answer;
     // a card left over from a finished turn must not start anything later.
     const unsubscribe = store.subscribe((state) => {

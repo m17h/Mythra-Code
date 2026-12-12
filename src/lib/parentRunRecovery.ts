@@ -4,7 +4,7 @@ import { cursorTurnState, isCursorTurnSettled, killCursorTurn } from "./cursor";
 import { parentRunAfterSettledProof, type ParentRun } from "./parentRun";
 import { confirmRemoteEngineOwnerSettled, remoteEngineStopped, remoteOwnersSettledForThread, remoteThreadOwner, retryClosedRemoteOwnersForThread } from "./remote/host/engineOwners";
 import { parentRunStopEpoch, useTaskStore } from "./taskStore";
-import { latestCodexTurn } from "../hooks/useThreadHealth";
+import { latestCodexTurn } from "./engine/threadHealth";
 import { hasPendingTurnStart, pendingTurnStartRevision } from "./pendingTurnStarts";
 import { isLmStudioProviderId } from "./providerIds";
 import type { Provider, Thread } from "../types";

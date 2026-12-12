@@ -10,6 +10,9 @@
 
 import type { ChildAgentRequest } from "../agentBridge";
 import { isChildAgentRequestActive } from "../agentBridge";
+import { invoke } from "@tauri-apps/api/core";
+import { projectControlToolsForSession } from "../childAgentSessions";
+import { localAddress } from "../projectPreview";
 import { auditEvent } from "../codex";
 import { friendlyError } from "../errors";
 import { getGitWorkspace } from "../gitWorkspace";
@@ -147,6 +150,88 @@ function activity(context: AppToolRequestContext, request: ChildAgentRequest, ti
     detail,
     status: "completed",
   });
+}
+
+// Match the existing image bridge limit. Downscale before review, so the
+// person approves the exact PNG returned to the provider.
+async function reviewablePng(png: string): Promise<string> {
+  if (png.length <= 1_650_000) return png;
+  const image = new Image();
+  image.src = "data:image/png;base64," + png;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) refuse("This snapshot is too large to share.");
+  const scale = Math.min(1, Math.sqrt(260_000 / (image.naturalWidth * image.naturalHeight)));
+  canvas.width = Math.max(1, Math.floor(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.floor(image.naturalHeight * scale));
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const result = canvas.toDataURL("image/png").split(",")[1];
+  if (!result || result.length > 1_650_000) refuse("This snapshot is too large to share.");
+  return result;
+}
+
+/** Two desktop decisions, including in Full access. The model never supplies
+ * an address and is never given the console, profile or a path to the image. */
+async function projectPreview(request: ChildAgentRequest, context: AppToolRequestContext): Promise<Record<string, unknown>> {
+  if (Object.keys(request.arguments).some((key) => key !== "narrow") || typeof request.arguments.narrow !== "boolean") {
+    refuse("Only a narrow or wide viewport can be requested.");
+  }
+  const narrow = request.arguments.narrow;
+  const threadId = context.rootThreadId;
+  const host = appToolsHost();
+  const stale = () => !context.turnId || turnMoved(context) || !context.stillCurrent()
+    || !projectControlToolsForSession(request.sessionId) || hasRemoteWork(threadId)
+    || useTaskStore.getState().tasks[threadId]?.status !== "running";
+  const source = () => {
+    if (stale() || host !== appToolsHost()) refuse("Site previews require an active, locally controlled project turn.");
+    const project = usableContext(context);
+    const current = host.previewSource(context.scope);
+    if (!project.run || !current || current.command !== projectRunShellCommand(project.run).trim()
+      || localAddress(current.url) !== current.url || new URL(current.url).pathname !== "/") {
+      refuse("A running saved Run command must print a local site address before a preview can be requested.");
+    }
+    return current;
+  };
+  const expected = source();
+  const verify = async () => {
+    await assertCurrent(context, request);
+    const live = source();
+    if (live.processId !== expected.processId || live.url !== expected.url || live.command !== expected.command) {
+      refuse("The Run process or its local address changed. No image was shared.");
+    }
+  };
+  const card = {
+    threadId, stale,
+    command: expected.url + (narrow ? " · Narrow window" : " · Wide window"),
+    remoteSummary: "A site preview needs a decision on the host computer.",
+  };
+  const visit = await requestAppToolApproval({
+    ...card, id: "preview-visit-" + request.requestId,
+    title: "Capture this local site?",
+    reason: "Check the address printed by Run. The page can run scripts, redirect and make network requests in a fresh browser profile. You’ll review the image before sharing.",
+    acceptLabel: "Capture once", declineLabel: "Don’t open",
+  }, 110_000);
+  if (visit !== "approved") refuse("The user did not approve this visit. Do not retry without a new request.");
+  await verify();
+  let previewPng: string;
+  try {
+    const capture = await invoke<{ png: string }>("capture_project_preview", { url: expected.url, narrow });
+    previewPng = await reviewablePng(capture.png);
+  } catch {
+    refuse("Could not capture this site. No image was shared. The user can open Preview local site for details.");
+  }
+  await verify();
+  const share = await requestAppToolApproval({
+    ...card, id: "preview-share-" + request.requestId, previewPng,
+    title: "Share this screenshot with the model?",
+    reason: "Check the image for private information. Click to enlarge. Only this picture goes to the conversation’s provider. Console messages stay private.",
+    acceptLabel: "Share image once", declineLabel: "Keep private",
+  }, 120_000);
+  if (share !== "approved") refuse("The user did not approve sharing this image. Do not retry without a new request.");
+  await verify();
+  activity(context, request, "Site screenshot approved", "The user approved one image for this conversation.");
+  return { image: { mimeType: "image/png", data: previewPng } };
 }
 
 async function startRun(request: ChildAgentRequest, context: AppToolRequestContext): Promise<Record<string, unknown>> {
@@ -292,6 +377,24 @@ async function startChecks(request: ChildAgentRequest, context: AppToolRequestCo
   });
   if (!finished) refuse("Checks could not start now. The project may be busy, the saved command may have changed, or the Codex CLI that runs checks is unavailable.");
   activity(context, request, "Checks started", `Running: ${check.command}`);
+  // The tool may return "still running" before the runner finishes. Update
+  // only its original row, even if a later turn is active by then. Evicted,
+  // rolled-back or replaced activity must not reappear in another run.
+  void finished.then((result) => {
+    if (!result || !context.turnId || result.threadId !== context.rootThreadId || result.cwd !== context.scope
+        || result.command !== check.command) return;
+    const store = useTaskStore.getState();
+    const row = store.tasks[context.rootThreadId]?.activities.find((entry) =>
+      entry.id === `app-tool-${request.requestId}` && entry.turnId === context.turnId);
+    if (!row) return;
+    store.upsertActivity(context.rootThreadId, {
+      ...row,
+      title: `Project checks · ${result.status}`,
+      detail: result.command,
+      status: result.status === "passed" ? "completed" : result.status,
+      projectCheck: { status: result.status, exitCode: result.exitCode },
+    });
+  }).catch(() => undefined);
   void auditEvent("project.checks", { command: check.command, source: "model" }, context.rootThreadId).catch(() => undefined);
   const result = await Promise.race([
     finished.catch(() => null),
@@ -688,6 +791,7 @@ export async function handleAppToolRequest(request: ChildAgentRequest, context: 
     throw new Error("This thread is read-only and cannot start, stop or change anything.");
   }
   switch (tool) {
+    case "capture_project_preview": return projectPreview(request, context);
     case "start_project_run": return startRun(request, context);
     case "stop_project_run": return stopRun(request, context);
     case "read_project_run": return readRun(request, context);

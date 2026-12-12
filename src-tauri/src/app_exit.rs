@@ -182,7 +182,7 @@ pub(crate) fn note(pid: Option<u32>) {
 struct Children {
     /// Set once the exit began: nothing is spawned after it.
     closing: bool,
-    /// Every Claude and Cursor process spawned, kept while it may still be
+    /// Every provider process spawned, kept while it may still be
     /// this app's child (pruned only once the OS no longer reports it so).
     spawned: Vec<ManagedProcessIdentity>,
 }
@@ -194,7 +194,7 @@ fn children() -> &'static Mutex<Children> {
 
 pub(crate) const QUITTING: &str = "Mythra Code is quitting, so no new provider process was started.";
 
-/// Spawns a Claude or Cursor process unless the app is exiting, and records
+/// Spawns a provider process unless the app is exiting, and records
 /// its identity for the exit's fallback in the same step, so no process can
 /// start unrecorded between a turn map being drained and the fallback.
 pub(crate) fn spawn_child(spawn: impl FnOnce() -> std::io::Result<tokio::process::Child>) -> Result<tokio::process::Child, String> {

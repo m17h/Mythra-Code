@@ -13,9 +13,8 @@ import { splitMarkdownBlocks } from "../lib/markdownBlocks";
 import type { Activity, ChatMessage, PendingApproval, Provider, SkillReference } from "../types";
 import type { JsonObject } from "../lib/codex";
 import { InlineApprovalCard } from "./ApprovalCenter";
-import { TimelineProjectRoot, projectRelativePath } from "./TimelineProjectRoot";
+import { RunSummary, SummaryRuns, unsuccessfulStep } from "./RunSummary";
 import { HighlightedCode } from "./SyntaxCode";
-import { splitChangePath } from "../lib/gitChanges";
 import { SubAgentClock, SubAgentControls } from "./SubAgentControls";
 import { CoordinationPresentation, CoordinationReceipt, CoordinationRoute, CoordinationState } from "./CoordinationRoute";
 import { activityTurnSegments, compactActivityPresentation, hasTerminalTurnEvidence, runtimeTurnOutcome, settledRunPresentationState, type CompactWorkState } from "../lib/compactActivity";
@@ -1430,7 +1429,10 @@ function completedWorkParts(entries: WorkItemEntry[]): string[] {
   let commands = 0;
   let files = 0;
   let otherSteps = 0;
+  let unsuccessful = 0;
   for (const entry of entries) {
+    if (entry.kind === "activity") unsuccessful += Number(unsuccessfulStep(entry.value));
+    else if (entry.kind !== "message") for (const step of entry.value) if (unsuccessfulStep(step)) unsuccessful++;
     if (entry.kind === "commands") commands += entry.value.length;
     else if (entry.kind === "files") files += entry.value.reduce((total, activity) => total + (activity.itemCount ?? 1), 0);
     else if (entry.kind === "spawns") otherSteps += entry.value.length;
@@ -1439,6 +1441,7 @@ function completedWorkParts(entries: WorkItemEntry[]): string[] {
     else otherSteps += 1;
   }
   const parts: string[] = [];
+  if (unsuccessful) parts.push(`${unsuccessful} unsuccessful step${unsuccessful === 1 ? "" : "s"}`);
   if (commands) parts.push(`${commands} command${commands === 1 ? "" : "s"}`);
   if (files) parts.push(`${files} file change${files === 1 ? "" : "s"}`);
   if (otherSteps) parts.push(`${otherSteps} other step${otherSteps === 1 ? "" : "s"}`);
@@ -1519,80 +1522,6 @@ export const CompletedWorkDisclosure = memo(function CompletedWorkDisclosure({ e
   );
 }, (previous, next) => previous.skills === next.skills && previous.onOpenSkill === next.onOpenSkill && (previous.reveal ?? false) === (next.reveal ?? false) && sameWorkItems(previous.entries, next.entries));
 
-/** Changed paths named by a file step: Codex lists them as detail lines, other providers title the step with its path. */
-function fileStepPaths(activity: Activity): string[] {
-  if (activity.itemCount !== undefined || /^\d+ file changes?$/.test(activity.title.trim())) {
-    return (activity.detail ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
-  }
-  const title = activity.title.trim();
-  return title && !/\s/.test(title) ? [title] : [];
-}
-
-/** What a settled run's inline summary shows: its last command and the files it changed. */
-function workDigest(entries: WorkItemEntry[]): { latest?: Activity; files: string[] } {
-  const commands: Activity[] = [];
-  const files = new Set<string>();
-  for (const entry of entries) {
-    if (entry.kind === "commands") commands.push(...entry.value.filter((activity) => activity.workType !== "research"));
-    else if (entry.kind === "files") for (const activity of entry.value) for (const path of fileStepPaths(activity)) files.add(path);
-    else if (entry.kind === "activity" && entry.value.kind === "command" && entry.value.workType !== "research") commands.push(entry.value);
-    else if (entry.kind === "activity" && entry.value.kind === "file") for (const path of fileStepPaths(entry.value)) files.add(path);
-  }
-  return { latest: commands.at(-1), files: [...files] };
-}
-
-/** The last few lines of a command's output; a lone folder path is not output. */
-function outputTail(detail: string | undefined): string {
-  const lines = (detail ?? "").split("\n").map((line) => line.trimEnd()).filter((line) => line.trim());
-  if (lines.length === 1 && /^(\/|[A-Za-z]:\\)\S*$/.test(lines[0])) return "";
-  return lines.slice(-3).join("\n");
-}
-
-function openChangedFile(path: string) {
-  window.dispatchEvent(new CustomEvent("mythra:open-changes", { detail: { path } }));
-}
-
-/** A settled run's summary, opened in place from its status line. */
-function WorkDigest({ id, digest, onFullActivity }: { id: string; digest: { latest?: Activity; files: string[] }; onFullActivity: (opener: HTMLButtonElement) => void }) {
-  const latest = digest.latest;
-  const tail = outputTail(latest?.detail);
-  const failed = latest?.status === "failed" || latest?.status === "declined";
-  const root = useContext(TimelineProjectRoot);
-  return <div className="work-digest" id={id} role="region" aria-label="Run summary">
-    {latest && <section className="work-digest-section">
-      <h4>Latest result</h4>
-      <div className={`work-digest-command${failed ? " failed" : ""}`}>
-        <TerminalSquare size={12} aria-hidden="true" />
-        <code title={latest.title}>{latest.title.split("\n")[0]}</code>
-        {failed && <span className="work-digest-chip">Failed</span>}
-      </div>
-      {tail && <pre className="work-digest-output">{tail}</pre>}
-    </section>}
-    {digest.files.length > 0 && <section className="work-digest-section">
-      {/* The destination is said once, at rest (Sol M13): a file opens its
-          diff as it is now, which can include edits made after this run. */}
-      <h4>Changed files <span>{digest.files.length}</span>{root && <small className="work-digest-files-hint">Opens the current diff</small>}</h4>
-      <ul className="work-digest-files">
-        {digest.files.map((path) => {
-          // Project-relative, like the Tools panel dock; the absolute path stays in the tooltip.
-          const { name, directory } = splitChangePath(projectRelativePath(path, root));
-          const label = <>
-            <FileCode2 size={12} aria-hidden="true" />
-            <span className="work-digest-file-name">{name}</span>
-            {directory && <span className="work-digest-file-dir"><bdi dir="ltr">{directory}</bdi></span>}
-          </>;
-          return <li key={path}>{root ? (
-            <button type="button" className="work-digest-file-row" onClick={() => openChangedFile(path)} title={`View current diff of ${path}`} aria-label={`View current diff of ${path}`}>
-              {label}<span className="work-digest-file-action" aria-hidden="true">View current diff</span>
-            </button>
-          ) : <div className="work-digest-file-row" title={path}>{label}</div>}</li>;
-        })}
-      </ul>
-    </section>}
-    <button type="button" className="work-digest-full" onClick={(event) => onFullActivity(event.currentTarget)}>Full activity<ChevronRight size={12} aria-hidden="true" /></button>
-  </div>;
-}
-
 const WorkStatusRow = memo(function WorkStatusRow({ entry, open, searchMatches, onOpenActivity }: {
   entry: WorkTimelineEntry;
   open: boolean;
@@ -1608,10 +1537,11 @@ const WorkStatusRow = memo(function WorkStatusRow({ entry, open, searchMatches, 
   const entryRef = useRef(entry);
   entryRef.current = entry;
   const openFull = useCallback((opener: HTMLButtonElement) => onOpenActivity(entryRef.current, opener), [onOpenActivity]);
-  // A settled run with a command or a changed file opens a summary in place;
-  // "Full activity" still opens the searchable dialog. Live runs open it directly.
-  const digest = useMemo(() => live || entry.skillCount !== undefined ? null : workDigest(entry.value), [entry.skillCount, entry.value, live]);
-  const discloses = Boolean(digest && (digest.latest || digest.files.length));
+  // Only expanded cards read the ledger and scan the run. Streaming rows,
+  // skill-only records and search hits keep the direct path to Full activity.
+  const discloses = !live && !searchMatches && entry.skillCount === undefined && Boolean(entry.runKey)
+    && entry.value.some((item) => item.kind !== "message" && (item.kind !== "activity"
+      || item.value.kind !== "reasoning"));
   const [expanded, setExpanded] = useState(false);
   const digestId = useId();
   const onOpen = useCallback((opener: HTMLButtonElement) => {
@@ -1651,11 +1581,11 @@ const WorkStatusRow = memo(function WorkStatusRow({ entry, open, searchMatches, 
       controls={discloses ? digestId : undefined}
       onOpen={onOpen}
     />
-    {discloses && expanded && digest && <WorkDigest id={digestId} digest={digest} onFullActivity={openFull} />}
+    {discloses && expanded && entry.runKey && <RunSummary id={digestId} runKey={entry.runKey} onFullActivity={openFull} />}
   </>;
 }, (previous, next) => previous.open === next.open && previous.searchMatches === next.searchMatches
   && previous.onOpenActivity === next.onOpenActivity && previous.entry.state === next.entry.state
-  && previous.entry.unconfirmed === next.entry.unconfirmed && previous.entry.runKey === next.entry.runKey && previous.entry.live?.label === next.entry.live?.label && previous.entry.live?.detail === next.entry.live?.detail
+  && previous.entry.turnId === next.entry.turnId && previous.entry.unconfirmed === next.entry.unconfirmed && previous.entry.runKey === next.entry.runKey && previous.entry.live?.label === next.entry.live?.label && previous.entry.live?.detail === next.entry.live?.detail
   && previous.entry.skillCount === next.entry.skillCount && previous.entry.completionUnconfirmed === next.entry.completionUnconfirmed
   && previous.entry.live?.category === next.entry.live?.category && previous.entry.live?.playful === next.entry.live?.playful
   && sameWorkItems(previous.entry.value, next.entry.value));
@@ -2622,7 +2552,7 @@ const TimelineContent = memo(function TimelineContent({
   }, [closeActivity, subAgentControls]);
 
   return (
-    <SkillNavigation.Provider value={skillNavigation}><FlowTimeline
+    <SkillNavigation.Provider value={skillNavigation}><SummaryRuns.Provider value={runs.byKey}><FlowTimeline
       activeEntryIndex={activeEntryIndex}
       activity={activityControls}
       entries={entries}
@@ -2637,7 +2567,7 @@ const TimelineContent = memo(function TimelineContent({
       provider={provider}
       searchQuery={searchQuery}
       searchActiveMatch={searchActiveMatch}
-    />
+    /></SummaryRuns.Provider>
     {selection && details && <>
       <span ref={anchorRef} hidden />
       <SkillNavigation.Provider value={modalSkillNavigation}>

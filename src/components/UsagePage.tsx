@@ -21,6 +21,7 @@ import { PixelWorkingMark } from "./PixelWorkingMark";
 import { PricingStatus } from "./UsageDashboard";
 import { UsagePaceNote, UsagePaceTrack } from "./UsagePace";
 import { UsageStackedChart, type StackedSeries } from "./UsageStackedChart";
+import { SpendingLimits } from "./SpendingLimits";
 import { previewUsagePageSource, type UsagePageSource } from "./usageDashboardPreview";
 import "./UsagePage.css";
 
@@ -686,6 +687,7 @@ export function UsagePage({ limits: liveLimits, onRefreshLimits, onRetryOpenRout
     </div>
 
     <LimitsSection limits={limits} now={now} reported={reported} onRetryCredits={onRetryOpenRouterCredits} />
+    {!preview && <SpendingLimits />}
 
     <div className="usage-page-toolbar">
       <Segmented label="Date range" options={PRESETS} value={preset} onChange={setPreset} />

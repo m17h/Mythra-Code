@@ -36,6 +36,9 @@ use unicode_segmentation::UnicodeSegmentation;
 mod agents;
 mod app_exit;
 mod close_guard;
+mod engine_clock;
+mod engine_turns;
+mod runtime_supervisor;
 mod cursor;
 mod custom_fonts;
 mod file_preview;
@@ -53,6 +56,7 @@ mod language_tools;
 #[cfg(target_os = "macos")]
 mod macos_text;
 mod markdown_image;
+mod companion;
 mod normal_chat;
 mod official_skills;
 mod openrouter_relay;
@@ -64,8 +68,10 @@ mod claude_warm;
 mod preference_learning;
 mod pricing_sources;
 mod process_launch;
+mod automation_claims;
 mod provider_journal;
 mod project_git;
+mod project_preview;
 mod provider_auth;
 mod release_qa;
 mod remote;
@@ -274,6 +280,7 @@ struct AppServer {
     pending: PendingMap,
     next_id: AtomicI64,
     alive: Arc<AtomicBool>,
+    supervised: AtomicBool,
     cutoff: Arc<RuntimeCutoffState>,
     /// Server-initiated requests this exact instance is waiting on, keyed by
     /// protocol id. The stored identity lets question replies verify their
@@ -343,6 +350,10 @@ struct RuntimeLifecycleState {
     restart_reservation: Option<RuntimeRestartReservationState>,
     active_turns: HashSet<String>,
     remote_turn_owners: HashMap<String,String>,
+    completions: engine_turns::Completions,
+    lost_turns: engine_turns::LostTurns,
+    // A late start reply must not release the following turn's reservation.
+    start_claims: HashMap<String, engine_turns::StartClaim>,
     remote_turn_permissions: HashMap<String,String>,
     confirmed_active_turns: HashSet<String>,
     // V2 child work can be reported on the parent's collaboration item even
@@ -385,6 +396,7 @@ struct RuntimeActivityGuard {
     instance: String,
     method: String,
     thread_id: Option<String>,
+    start_claim: Option<Arc<()>>,
     command_request_id: Option<i64>,
     finished: bool,
 }
@@ -453,13 +465,26 @@ impl RuntimeLifecycle {
         if method == "command/exec" && state.active_commands >= 128 {
             return Err("The runtime already owns 128 running or unresolved commands. Stop or settle existing commands before starting another.".into());
         }
-        state.in_flight_activity_requests += 1;
+        let mut start_claim = None;
         if matches!(method, "turn/start" | "review/start") {
             if let Some(thread_id) = thread_id {
+                if state.starting_turns.contains(thread_id)
+                    || (state.active_turns.contains(thread_id) && state.remote_turn_owners.contains_key(thread_id))
+                {
+                    return Err("This conversation already has a run in progress. Wait for it to finish or use Steer.".into());
+                }
+                if !state.active_turns.contains(thread_id) {
+                    state.remote_turn_owners.remove(thread_id);
+                    state.remote_turn_permissions.remove(thread_id);
+                }
+                let claim = engine_turns::StartClaim::default();
+                start_claim = Some(claim.ticket.clone());
+                state.start_claims.insert(thread_id.to_owned(), claim);
                 state.starting_turns.insert(thread_id.to_owned());
                 state.active_turns.insert(thread_id.to_owned());
             }
         }
+        state.in_flight_activity_requests += 1;
         if method == "thread/compact/start" {
             if let Some(thread_id) = thread_id {
                 state.starting_compactions.insert(thread_id.to_owned());
@@ -475,6 +500,7 @@ impl RuntimeLifecycle {
             instance: instance.to_owned(),
             method: method.to_owned(),
             thread_id: thread_id.map(str::to_owned),
+            start_claim,
             command_request_id: None,
             finished: false,
         }))
@@ -516,6 +542,8 @@ impl RuntimeLifecycle {
         state.thread_changes.clear();
         state.active_turns.clear();
         state.remote_turn_owners.clear();
+        state.completions = Default::default();
+        state.start_claims.clear();
         state.remote_turn_permissions.clear();
         state.confirmed_active_turns.clear();
         state.active_native_agents.clear();
@@ -538,9 +566,15 @@ impl RuntimeLifecycle {
         let mut state = self.lock();
         if state.instance.as_deref() == Some(instance) {
             state.instance = None;
+            for (thread, turn) in std::mem::take(&mut state.remote_turn_owners) {
+                if state.active_turns.contains(&thread) {
+                    state.lost_turns.record(instance, &thread, &turn);
+                }
+            }
             state.active_turns.clear();
-        state.remote_turn_owners.clear();
-        state.remote_turn_permissions.clear();
+            state.completions = Default::default();
+            state.start_claims.clear();
+            state.remote_turn_permissions.clear();
             state.confirmed_active_turns.clear();
             state.active_native_agents.clear();
             state.settled_native_agents.clear();
@@ -736,13 +770,35 @@ impl RuntimeLifecycle {
         }
         match method {
             "turn/started" => {
-                if let Some(id)=params.pointer("/turn/id").or_else(||params.get("turnId")).and_then(Value::as_str){state.remote_turn_owners.insert(thread_id.to_owned(),id.to_owned());}
+                if let Some(id) = params.pointer("/turn/id").or_else(|| params.get("turnId")).and_then(Value::as_str) {
+                    state.completions.forget(thread_id);
+                    state.lost_turns.forget(thread_id);
+                    state.remote_turn_owners.insert(thread_id.to_owned(), id.to_owned());
+                }
                 state.active_turns.insert(thread_id.to_owned());
                 state.confirmed_active_turns.insert(thread_id.to_owned());
                 state.settled_native_agents.remove(thread_id);
             }
             "turn/completed" => {
-                if params.pointer("/turn/id").or_else(||params.get("turnId")).and_then(Value::as_str).is_some_and(|id|state.remote_turn_owners.get(thread_id).is_some_and(|current|current==id)){state.remote_turn_owners.remove(thread_id);state.remote_turn_permissions.remove(thread_id);}
+                let id = params.pointer("/turn/id").or_else(|| params.get("turnId")).and_then(Value::as_str);
+                if let Some(turn) = state.remote_turn_owners.get(thread_id).cloned() {
+                    if id != Some(turn.as_str()) { return; }
+                    state.remote_turn_owners.remove(thread_id);
+                    state.remote_turn_permissions.remove(thread_id);
+                    state.completions.record(thread_id, &turn, params.pointer("/turn/status").and_then(Value::as_str));
+                    state.start_claims.remove(thread_id);
+                    state.starting_turns.remove(thread_id);
+                } else if let Some(claim) = state.start_claims.get_mut(thread_id) {
+                    if let Some(turn) = id.filter(|turn| !turn.is_empty() && turn.len() <= 512) {
+                        claim.early = Some(engine_turns::EarlyCompletion {
+                            id: turn.to_owned(),
+                            status: params.pointer("/turn/status").and_then(Value::as_str)
+                                .filter(|status| status.len() <= 32).map(str::to_owned),
+                            observed: false,
+                        });
+                    }
+                    return;
+                }
                 state.active_turns.remove(thread_id);
                 state.confirmed_active_turns.remove(thread_id);
                 state.active_native_agents.remove(thread_id);
@@ -910,6 +966,40 @@ impl RuntimeLifecycle {
 }
 
 impl RuntimeActivityGuard {
+    fn owns_start(&self, state: &RuntimeLifecycleState, thread: &str) -> bool {
+        self.start_claim.as_ref().zip(state.start_claims.get(thread))
+            .is_some_and(|(mine, current)| Arc::ptr_eq(mine, &current.ticket))
+    }
+
+    // The RPC reply and the started event can arrive in either order. A
+    // completed turn or a replacement claim invalidates a delayed reply.
+    fn accept_start(&self, value: &Value) {
+        let (Some(thread), Some(turn)) = (&self.thread_id, value.pointer("/turn/id").and_then(Value::as_str)) else { return };
+        if turn.is_empty() { return; }
+        let mut state = self.lifecycle.lock();
+        if state.instance.as_deref() != Some(&self.instance) || !self.owns_start(&state, thread)
+            || state.remote_turn_owners.get(thread).is_some_and(|owner| owner != turn) { return; }
+        state.lost_turns.forget(thread);
+        if let Some(early) = state.start_claims.get_mut(thread).and_then(|claim| claim.early.take())
+            .filter(|early| early.id == turn)
+        {
+            state.active_turns.remove(thread);
+            state.confirmed_active_turns.remove(thread);
+            state.remote_turn_owners.remove(thread);
+            state.remote_turn_permissions.remove(thread);
+            state.starting_turns.remove(thread);
+            state.start_claims.remove(thread);
+            state.completions.forget(thread);
+            if !early.observed { state.completions.record(thread, turn, early.status.as_deref()); }
+            return;
+        }
+        if value.pointer("/turn/status").and_then(Value::as_str) != Some("inProgress")
+            || !state.active_turns.contains(thread) || state.remote_turn_owners.contains_key(thread) { return; }
+        state.completions.forget(thread);
+        state.remote_turn_owners.insert(thread.clone(), turn.to_owned());
+        state.confirmed_active_turns.insert(thread.clone());
+    }
+
     fn register_command_request(&mut self, request_id: i64) {
         if self.method != "command/exec" { return; }
         let mut state = self.lifecycle.lock();
@@ -941,6 +1031,8 @@ impl RuntimeActivityGuard {
         }
         if matches!(self.method.as_str(), "turn/start" | "review/start") {
             if let Some(thread_id) = &self.thread_id {
+                if !self.owns_start(&state, thread_id) { return; }
+                state.start_claims.remove(thread_id);
                 state.starting_turns.remove(thread_id);
                 if !succeeded && !uncertain && !state.confirmed_active_turns.contains(thread_id) {
                     state.active_turns.remove(thread_id);
@@ -1021,6 +1113,7 @@ fn successfully_loaded_thread_ids(
 
 #[derive(Default)]
 struct RuntimeState {
+    last_recovery: StdMutex<Option<std::time::Instant>>,
     server: Mutex<Option<Arc<AppServer>>>,
     lifecycle: Arc<RuntimeLifecycle>,
     /// Only one package installer may mutate the shared runtime locations at
@@ -1044,7 +1137,11 @@ struct RuntimeState {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct CodexServerRequestIdentity {
+    // Only native code retains the bounded payload. Responses carry the
+    // unique receipt, so an id reused after a restart cannot accept them.
+    #[serde(skip)]
     params: Value,
+    request_key: String,
     method: String,
     thread_id: Option<String>,
     turn_id: Option<String>,
@@ -1054,6 +1151,7 @@ struct CodexServerRequestIdentity {
 fn codex_server_request_identity(message: &Value) -> Option<CodexServerRequestIdentity> {
     let params = message.get("params").unwrap_or(&Value::Null);
     Some(CodexServerRequestIdentity {
+        request_key: uuid::Uuid::new_v4().to_string(),
         params: if serde_json::to_vec(params).is_ok_and(|bytes|bytes.len()<=128*1024){params.clone()}else{Value::Null},
         method: message.get("method")?.as_str()?.to_string(),
         thread_id: params
@@ -1080,7 +1178,11 @@ fn consume_codex_server_request(
     let actual = requests.get(&key).ok_or_else(|| {
         "This Codex request is no longer pending and can no longer be answered.".to_string()
     })?;
-    if expected.is_some_and(|expected| expected != actual) {
+    if expected.is_some_and(|expected| {
+        expected.request_key != actual.request_key || expected.method != actual.method
+            || expected.thread_id != actual.thread_id || expected.turn_id != actual.turn_id
+            || expected.item_id != actual.item_id
+    }) {
         return Err(
             "This Codex request no longer matches the question that is waiting for an answer."
                 .into(),
@@ -3017,6 +3119,9 @@ impl AppServer {
             }
             if method=="command/exec/terminate"&&result.is_ok(){if let Some(permit)=remote_permit.as_ref(){let id=params.get("processId").and_then(Value::as_str).ok_or_else(||remote::work::refused("stale_target"))?;remote::terminal::confirm_finished(&self.app,id).await?;permit.accepted(json!({"terminalId":id})).await?;}}
             if let Ok(value) = &result {
+                if method == "turn/start" {
+                    if let Some(guard) = activity_guard.as_ref() { guard.accept_start(value); }
+                }
                 if method=="turn/start"{if let Some(owner)=local_owner.as_ref(){let thread=params.get("threadId").and_then(Value::as_str).ok_or_else(||remote::work::refused("invalid"))?;let turn=value.pointer("/turn/id").and_then(Value::as_str).ok_or_else(||remote::work::refused("stale_target"))?;owner.accepted("openai",thread,turn,Some(&self.instance),None)?;}}
                 if let Some(permit)=remote_permit.as_ref().filter(|_|!method.starts_with("command/exec")){
                     let extra=json!({"threadId":value.pointer("/thread/id").or_else(||tracking_thread_id.as_ref().map(|_|&message["params"]["threadId"])),"turnId":value.pointer("/turn/id"),"runtimeInstance":self.instance});
@@ -3071,6 +3176,7 @@ impl AppServer {
     }
 
     async fn shutdown(&self) -> Result<(), String> {
+        self.supervised.store(false, Ordering::Release);
         self.alive.store(false, Ordering::Release);
         let mut owned_threads = self.loaded_threads.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         {
@@ -3089,9 +3195,9 @@ impl AppServer {
         }
         // An earlier EOF notification may have reported uncertainty. Publish
         // the later checked outcome for this same instance before replacement.
+        self.lifecycle.clear_instance(&self.instance);
         let _ = self.app.emit("codex-runtime", json!({ "alive": false, "instance": self.instance,
             "runtimeInstance": self.instance, "threadIds": owned_threads, "cutoffConfirmed": true }));
-        self.lifecycle.clear_instance(&self.instance);
         Ok(())
     }
 
@@ -10518,7 +10624,7 @@ async fn spawn_server(app: &AppHandle, state: &RuntimeState, slot: &mut Option<A
         return Err("Codex changed while Mythra Code was starting it. Try again.".to_string());
     }
 
-    let mut child = match command.spawn() {
+    let mut child = match app_exit::spawn_child(|| command.spawn()) {
         Ok(child) => child,
         Err(error) => {
             if let Some(task) = &openrouter_proxy_task {
@@ -10756,10 +10862,9 @@ async fn spawn_server(app: &AppHandle, state: &RuntimeState, slot: &mut Option<A
                         if let (Some(id), Some(identity)) =
                             (message.get("id"), codex_server_request_identity(&message))
                         {
-                            server_requests_for_reader
-                                .lock()
-                                .await
-                                .insert(id.to_string(), identity);
+                            let key = id.to_string();
+                            message["requestKey"] = json!(identity.request_key);
+                            server_requests_for_reader.lock().await.insert(key, identity);
                         }
                     }
                     let _ = app_for_reader.emit("codex-event", message);
@@ -10791,15 +10896,16 @@ async fn spawn_server(app: &AppHandle, state: &RuntimeState, slot: &mut Option<A
         // EOF is transport evidence. Only a confirmed exit/cutoff authorizes
         // the renderer to settle this instance's owned work.
         let cutoff_confirmed = cutoff_runtime_child(&child_for_reader, &cutoff_for_reader).await.is_ok();
-        let _ = app_for_reader.emit("codex-runtime", json!({ "alive": false, "instance": instance_for_reader,
-            "runtimeInstance": instance_for_reader, "threadIds": dead_threads, "cutoffConfirmed": cutoff_confirmed }));
         // The pid is free for reuse from here on, so it must no longer be
         // published as ours.
         if cutoff_confirmed {
             lifecycle_for_reader.lock().confirmed_cutoffs.insert(instance_for_reader.clone());
             clear_server_identity(&identity_slot_for_reader, identity);
             lifecycle_for_reader.clear_instance(&instance_for_reader);
+            runtime_supervisor::schedule(app_for_reader.clone(), instance_for_reader.clone());
         }
+        let _ = app_for_reader.emit("codex-runtime", json!({ "alive": false, "instance": instance_for_reader,
+            "runtimeInstance": instance_for_reader, "threadIds": dead_threads, "cutoffConfirmed": cutoff_confirmed }));
         if let Some(stderr_task) = stderr_task {
             finish_stderr_reader(stderr_task).await;
         }
@@ -10818,6 +10924,7 @@ async fn spawn_server(app: &AppHandle, state: &RuntimeState, slot: &mut Option<A
         pending,
         next_id: AtomicI64::new(1),
         alive,
+        supervised: AtomicBool::new(false),
         cutoff,
         server_requests,
         loaded_threads,
@@ -10839,6 +10946,7 @@ async fn spawn_server(app: &AppHandle, state: &RuntimeState, slot: &mut Option<A
         *slot = None;
         return Err(error);
     }
+    server.supervised.store(true, Ordering::Release);
     let _ = app.emit("codex-runtime", json!({ "alive": true, "instance": server.instance, "runtimeInstance": server.instance }));
     Ok(server)
 }
@@ -11314,7 +11422,16 @@ async fn codex_rpc(
     // Register before `ensure_server` so a read cannot spawn a process in the
     // gap after a reserved restart has taken the old server out of the slot.
     let _rpc_guard = state.lifecycle.begin_rpc_call(&method).map_err(native_predispatch_refusal)?;
-    let server = ensure_server(&app, &state).await?;
+    // Restoring a transcript must only observe the process that owned the
+    // turn. A process that exits between snapshot and read stays stopped.
+    let pinned_read = expected_instance.is_some()
+        && matches!(method.as_str(), "thread/read" | "thread/turns/list");
+    let server = if pinned_read {
+        state.server.lock().await.as_ref().filter(|server| server.is_alive()).cloned()
+            .ok_or_else(|| native_predispatch_refusal("The original Codex runtime is no longer running.".into()))?
+    } else {
+        ensure_server(&app, &state).await?
+    };
     if expected_instance.as_deref().is_some_and(|expected| expected != server.instance) {
         return Err("MYTHRA_NOT_DISPATCHED: The Codex runtime changed before this action was dispatched. Read the conversation's runtime state again.".into());
     }
@@ -11369,7 +11486,7 @@ async fn codex_rpc(
     }
     // Only a retryable read can be re-sent, so only it keeps a copy (turn and
     // config payloads can be large).
-    let retryable = RETRYABLE_METHODS.contains(&method.as_str());
+    let retryable = !pinned_read && RETRYABLE_METHODS.contains(&method.as_str());
     let retry_params = retryable.then(|| params.clone());
     // App-server events name only the thread, so the thread points at this
     // attempt while its start is sent, and back if the start is refused.
@@ -11379,7 +11496,7 @@ async fn codex_rpc(
     });
     let result = match server.request_with_owner(&method, params, remote_delivery,local_owner).await {
         Ok(result) => Ok(result),
-        Err(error) if !server.is_alive() => {
+        Err(error) if !pinned_read && !server.is_alive() => {
             // ensure_server retains the old native slot until successful
             // cutoff; transport failure alone never authorizes replacement.
             let recovered = ensure_server(&app, &state).await.map_err(|restart_error| {
@@ -11415,6 +11532,29 @@ async fn codex_rpc(
         bound_thread_previews(&method, &mut value);
         value
     })
+}
+
+// Reattach only unanswered interactive requests from the already-running
+// process. Never start a provider just because the renderer reloaded.
+#[tauri::command]
+async fn codex_pending_server_requests(state: State<'_, RuntimeState>) -> Result<Vec<Value>, String> {
+    let Some(server) = state.server.lock().await.as_ref().filter(|s| s.is_alive()).cloned()
+        else { return Ok(Vec::new()) };
+    let requests = server.server_requests.lock().await;
+    Ok(requests.iter().filter_map(|(id, request)| {
+        let method = request.method.as_str();
+        if !(method.contains("requestApproval") || method.ends_with("Approval")
+            || matches!(method, "item/tool/requestUserInput" | "mcpServer/elicitation/request"))
+            || !request.params.is_object()
+        {
+            return None;
+        }
+        let id = serde_json::from_str::<Value>(id).ok()?;
+        Some(json!({
+            "id": id, "method": method, "params": request.params,
+            "runtimeInstance": server.instance, "requestKey": request.request_key
+        }))
+    }).collect())
 }
 
 #[tauri::command]
@@ -12065,7 +12205,7 @@ pub fn run() {
         window.create = false;
     }
 
-    let application = tauri::Builder::default()
+    let application = close_guard::with_renderer_recovery(tauri::Builder::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -12079,8 +12219,13 @@ pub fn run() {
                 // A reloaded app page can no longer receive a preview it
                 // asked for: end it now instead of at its deadline.
                 if webview.label() == "main" {
+                    close_guard::page_started(webview);
+                    remote::hostbridge::renderer_lost(webview.app_handle());
                     theme_preview::close_active(webview.app_handle());
+                    companion::end_on_reload(webview.app_handle());
                 }
+            } else if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Finished {
+                remote::hostbridge::renderer_loaded(webview);
             }
         })
         .on_window_event(|window, event| {
@@ -12093,6 +12238,8 @@ pub fn run() {
                 // (it would keep the app running with nothing on screen).
                 if window.label() == "main" {
                     theme_preview::close_active(window.app_handle());
+                    companion::end_on_reload(window.app_handle());
+                    remote::hostbridge::renderer_lost(window.app_handle());
                 } else {
                     theme_preview::window_destroyed(window.label());
                 }
@@ -12184,16 +12331,19 @@ pub fn run() {
                 }
             }
             release_qa::install_control(app.handle());
+            engine_clock::start(app.handle());
             remote::start(app.handle());
             Ok(())
         })
         .manage(RuntimeState::default())
         .manage(ClaudeState::default())
         .manage(CursorState::default())
+        .manage(automation_claims::AutomationClaims::default())
         .manage(provider_journal::ProviderJournal::default())
         .manage(ChildAgentState::default())
         .manage(RunDiscoveryState::default())
         .manage(preference_learning::PreferenceLearningState::default())
+        .manage(companion::Companion::default())
         .manage(tray::TrayState::default())
         .manage(CloseGuardState::default())
         .manage(StartupGuardState::default())
@@ -12205,6 +12355,9 @@ pub fn run() {
                 Box::new(tauri::generate_handler![
                     spelling::spelling_suggestions,
                     html_view::html_view_register,
+                    companion::companion_start,
+                    companion::companion_sync,
+                    companion::companion_stop,
                     file_preview::preview_project_file,
                     release_qa::release_qa_renderer_probe,
                     close_guard_claim,
@@ -12286,8 +12439,13 @@ pub fn run() {
                     cursor_turn_settled,
                     cursor_turn_state,
                     cursor_permission_respond,
+                    automation_claims::claim_automation,
+                    engine_clock::workflow_step_boundary,
+                    automation_claims::release_automation,
                     provider_journal::provider_journal_read,
                     provider_journal::provider_journal_position,
+                    provider_journal::provider_journal_candidates,
+                    provider_journal::provider_journal_requests,
                     state_read,
                     state_read_raw,
                     persistence::state_read_snapshot,
@@ -12349,9 +12507,14 @@ pub fn run() {
                     workspace_folder::open_workspace_folder,
                     codex_rpc,
                     codex_respond,
+                    codex_pending_server_requests,
+                    engine_turns::codex_observed_runtime,
+                    engine_turns::codex_turn_snapshot,
+                    engine_turns::codex_observe_completion,
                     save_openrouter_key,
                     save_lmstudio_key,
                     save_pasted_image,
+                    project_preview::capture_project_preview,
                     prepare_image_preview,
                     markdown_image::read_markdown_image,
                     persist_image_attachment,
@@ -12374,6 +12537,8 @@ pub fn run() {
                     child_agent_finished,
                     child_agent_reactivate,
                     child_agent_request_active,
+                    agents::child_agent_pending_requests,
+                    agents::child_agent_claim_request,
                     child_agent_claim_spawn,
                     child_agent_retire_unclaimed_spawns,
                     runtime_instance,
@@ -12385,6 +12550,7 @@ pub fn run() {
                     run_discovery::analyze_user_preferences,
                     persistence::local_transcript_search,
                     tray::tray_configure,
+                    tray::tray_background,
                     tray::tray_status,
                     custom_fonts::custom_font_import,
                     custom_fonts::custom_font_read,
@@ -12554,6 +12720,10 @@ pub fn run() {
         }
     };
     application.run(|app_handle, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = &event {
+            tray::show_main_window(app_handle);
+        }
         // Menu Quit (including Cmd-Q) must use the same renderer flush as
         // the window close button. Once the last window is destroyed this
         // path is skipped and normal runtime shutdown proceeds. Preserve
@@ -12565,10 +12735,13 @@ pub fn run() {
         } = &event
         {
             if let Some(window) = app_handle.get_webview_window("main") {
+                let tray = app_handle.state::<tray::TrayState>();
+                tray.request_quit(true);
                 if window.close().is_ok() {
                     api.prevent_exit();
                     return;
                 }
+                tray.request_quit(false);
             }
         }
         if release_qa::dispose_before_exit(app_handle, &event) {
@@ -12695,6 +12868,9 @@ async fn remote_codex_dispatch(app:&AppHandle,target:&remote::work::Target,actio
     let (message,receiver,request_id,method)=if ["approval_answer","question_answer"].contains(&action){
         let id=target.request_id.clone().ok_or_else(stale)?;let requests=server.server_requests.lock().await;
         let actual=requests.get(&id.to_string()).ok_or_else(stale)?;
+        if args.get("requestKey").and_then(Value::as_str) != Some(actual.request_key.as_str()) {
+            return Err(stale());
+        }
         if actual.method!=target.method.as_deref().unwrap_or("")||actual.thread_id.as_deref()!=Some(thread)||actual.turn_id!=target.turn_id||actual.item_id!=target.item_id{return Err(stale());}
         let result=args.get("result").cloned().ok_or_else(stale)?;
         let safe=match actual.method.as_str(){
@@ -12757,7 +12933,7 @@ pub(crate) async fn remote_pending_request_inventory(app:&AppHandle)->Value{
     for(thread,turn)in turns{if !turn.alive.load(Ordering::Acquire){continue;}let pending=turn.control_requests.lock().await;let requests=turn.remote_requests.lock().await;for id in pending.iter(){let params=requests.get(id).unwrap_or(&Value::Null);result.push(json!(id),"claude/can_use_tool",&thread,params,Some(&turn.turn_id),params["itemId"].as_str(),now);}}
     let cursor=app.state::<cursor::CursorState>();cursor::remote_pending_inventory(&cursor,&mut result).await;
     let runtime=app.state::<RuntimeState>();let server=runtime.server.lock().await.as_ref().filter(|server|server.is_alive()).cloned();
-    if let Some(server)=server{let requests=server.server_requests.lock().await;for(id,request)in requests.iter(){if let(Some(thread),Ok(id))=(request.thread_id.as_deref(),serde_json::from_str::<Value>(id)){result.push(id,&request.method,thread,&request.params,request.turn_id.as_deref(),request.item_id.as_deref(),now);}else{result.incomplete();}}}
+    if let Some(server)=server{let requests=server.server_requests.lock().await;for(id,request)in requests.iter(){if let(Some(thread),Ok(id))=(request.thread_id.as_deref(),serde_json::from_str::<Value>(id)){result.push_with_key(id,&request.method,thread,&request.params,request.turn_id.as_deref(),request.item_id.as_deref(),now,Some(&request.request_key));}else{result.incomplete();}}}
     result.finish()
 }
 

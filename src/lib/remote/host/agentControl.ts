@@ -1,4 +1,4 @@
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import { useTaskStore, pinTaskTranscript, type TaskStatus } from "../../taskStore";
 import { sealStoppedTurn } from "../../stopTurnHistory";
 import { markProviderStopIntent, clearProviderStopIntent } from "../../providerStopIntent";

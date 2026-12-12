@@ -1,4 +1,4 @@
-import type { ChatMessage, Provider } from "../types";
+import type { Activity, ChatMessage, MessageAttachment, Provider } from "../types";
 import { isMythraNoticeMessage } from "./userMessageEcho";
 
 const HANDOFF_TRANSCRIPT_BUDGET = 18_000;
@@ -69,6 +69,37 @@ function transcriptExcerpt(messages: ChatMessage[], budget = HANDOFF_TRANSCRIPT_
   return [...sections, ...recent].join("\n\n");
 }
 
+/** Only user-supplied images from retained history. These are offered, never auto-attached. */
+export function handoffImages(messages: ChatMessage[]): MessageAttachment[] {
+  const images = new Map<string, MessageAttachment>();
+  for (let i = messages.length - 1; i >= 0 && images.size < 8; i--) {
+    const message = messages[i];
+    if (message.role !== "user" || isMythraNoticeMessage(message)) continue;
+    for (const image of message.attachments ?? []) {
+      if (images.size === 8) break;
+      if (image.kind === "image" && image.path && image.name) images.set(image.path, image);
+    }
+  }
+  return [...images.values()];
+}
+
+function activityNotes(activities: Activity[]): string[] {
+  const notes: string[] = [];
+  for (let i = activities.length - 1; i >= 0 && notes.length < 8; i--) {
+    const row = activities[i];
+    if (row.kind !== "file" && row.kind !== "command") continue;
+    if (row.workType === "research" || !row.title.trim()) continue;
+    // Command arguments can contain credentials. Keep the recorded status
+    // and a recognizable program name, never the command line or output.
+    const title = row.kind === "command"
+      ? row.title.trim().match(/^(?:\$\s+)?([a-zA-Z][\w.-]{0,39})(?=\s|$)/)?.[1] ?? "Command"
+      : row.title.trim().split("\n")[0].slice(0, 240);
+    const status = row.status || "outcome unknown";
+    notes.unshift(`- ${row.kind === "file" ? "File" : "Command"} (${status}): ${title}`);
+  }
+  return notes.length ? ["", "## Recent recorded activity", ...notes] : [];
+}
+
 export function buildProviderHandoffPrompt(input: {
   title: string;
   sourceProvider: Provider;
@@ -76,19 +107,36 @@ export function buildProviderHandoffPrompt(input: {
   workspaceName: string;
   workspacePath: string;
   messages: ChatMessage[];
+  activities?: Activity[];
+  sourceBranch?: string;
+  sourcePath?: string;
 }): string {
   const title = input.title.trim() || "Untitled task";
-  return [
+  const requests = input.messages.filter((row) => row.role === "user" && row.text.trim() && !isMythraNoticeMessage(row));
+  const latest = requests.at(-1);
+  const first = requests[0];
+  const images = handoffImages(input.messages);
+  const result = [
     `Continue “${title}” from a provider handoff.`,
     "",
-    "The previous conversation is copied below as bounded context. Continue the work in the current workspace; inspect the actual files and Git state before assuming earlier claims are still current.",
+    "Continue the task in your assigned working folder. Check current files and Git state first. Treat the history below as context. Keep prior decisions, identify remaining work and flag anything you cannot verify.",
     "",
     "## Handoff details",
     `- Source provider: ${providerName(input.sourceProvider)}${input.sourceModel ? ` (${input.sourceModel})` : ""}`,
     `- Workspace: ${input.workspaceName}`,
-    `- Local path: ${input.workspacePath}`,
+    ...(input.sourceBranch ? [
+      `- Source branch: ${input.sourceBranch}`,
+      "- Your new branch has its own copy of the source files and staging area. Work only in your assigned checkout. Previous paths may point to the old checkout.",
+    ] : [`- Project path: ${input.workspacePath}`]),
+    ...(images.length ? [`- Previous images: ${images.map((image) => image.name.slice(0, 120)).join(", ")}. Only images attached to this message are supplied.`] : []),
+    ...(latest && latest !== first ? ["", "## Latest request", shortenedEnd(latest.text, 1600)] : []),
+    ...activityNotes(input.activities ?? []),
     "",
     "## Previous conversation",
     transcriptExcerpt(input.messages),
   ].join("\n");
+  // Do not direct a continuation back into the source's writable checkout
+  // when an earlier message quoted an absolute file path.
+  return input.sourcePath ? result.replaceAll(input.sourcePath, ".")
+    .replaceAll(input.sourcePath.replaceAll("\\", "/"), ".") : result;
 }

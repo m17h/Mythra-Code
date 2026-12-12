@@ -1,5 +1,10 @@
 import type { Provider } from "../types";
 
+/** Only this explicit model variant is free independent of catalog changes. */
+export function openRouterModelIsFree(model: string): boolean {
+  return model.trim().toLowerCase().endsWith(":free");
+}
+
 /**
  * Codex reserves `lmstudio` as a built-in provider ID. Mythra Code registers its
  * configurable LM Studio destination under a private ID instead of shadowing

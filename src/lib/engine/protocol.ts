@@ -2,7 +2,7 @@
  * Mythra engine boundary: the one command API and sequenced event stream that
  * the local UI, remote viewers and agent-facing app tools will all use.
  *
- * Groundwork only. Nothing imports this module yet; see
+ * Desktop prompts, Stop, answers and queue actions use this transport in process. See
  * docs/architecture/backend-split.md for the migration plan. Keep this file
  * free of React, Zustand, Tauri and DOM imports so it can be shared by the
  * renderer, a dedicated engine webview, and a future browser client, and
@@ -95,6 +95,11 @@ export interface TurnTarget {
   turnId: string;
 }
 
+/** A draft has no thread yet. A pending start, workflow or parent waiting on
+ * children may have a thread but no live provider turn. The private transport
+ * also checks the captured run and owner identities before retiring work. */
+export type StopTarget = TurnTarget | { threadId: string; startRevision: number } | { draftAttemptId: string };
+
 /**
  * Command catalog. Keys are the wire `op` strings; values are their args.
  * Ops shared with the remote protocol keep its names exactly.
@@ -115,7 +120,8 @@ export interface EngineCommandMap {
   "prompt.send": { threadId: string; prompt: PromptPayload };
   "prompt.steer": { target: TurnTarget; prompt: PromptPayload };
   "prompt.queue": { threadId: string; prompt: PromptPayload; deliverAt?: number };
-  "turn.stop": { target: TurnTarget; withChildren?: boolean };
+  "turn.stop": { target: StopTarget; withChildren?: boolean };
+  "agent.stop": { rootThreadId: string; childThreadId: string; activationId?: string };
   "approval.answer": { threadId: string; approvalId: string | number; decision: ApprovalDecision };
   "question.answer": { threadId: string; requestId: string | number; answers: QuestionAnswer[] };
   // Queue
@@ -262,7 +268,8 @@ export interface EngineThreadFrame extends EngineThreadState {
   removeActivityIds?: string[];
   approvals?: EngineApproval[];
   queuedTurns?: EngineQueuedTurn[];
-  history?: { hasMore: boolean; cursor?: string };
+  /** Loading and pagination are optional for clients using the original cursor-only projection. */
+  history?: { hasMore: boolean; cursor?: string; loading?: boolean; paginated?: boolean };
   reset?: { messages: ChatMessage[]; activities: Activity[] };
 }
 

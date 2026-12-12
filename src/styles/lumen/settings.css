@@ -1076,23 +1076,6 @@
   color: var(--muted);
   font-size: 12px;
 }
-/* The tour's look, previewed but not saved. */
-.app-shell[data-theme][data-color-scheme] .settings-preview-offer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 18px;
-  padding: 12px 14px;
-  border: 1px solid var(--info-line);
-  border-radius: var(--r-md);
-  background: var(--info-soft);
-}
-.app-shell[data-theme][data-color-scheme] .settings-preview-offer > svg { flex: 0 0 auto; color: var(--info); }
-.app-shell[data-theme][data-color-scheme] .settings-preview-offer-copy { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
-.app-shell[data-theme][data-color-scheme] .settings-preview-offer-copy strong { color: var(--text); font-size: 13px; font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .settings-preview-offer-copy small { color: var(--ink-2); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .settings-preview-offer-actions { display: flex; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
-
 /* ---- Round 3: statuses and values (G15, G16, M07) ---- */
 /* Connected is a success state, not the accent. */
 .app-shell[data-theme][data-color-scheme] .provider-status.on { color: var(--success); background: var(--success-soft); }

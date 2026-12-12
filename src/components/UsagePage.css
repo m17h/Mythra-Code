@@ -227,3 +227,30 @@
 @media (forced-colors: active) {
   .usage-stack-segment, .usage-page-share-bar > span, .usage-page .usage-swatch { forced-color-adjust: none; }
 }
+
+/* Keep the opt-in controls separate from the historical report filters. */
+.usage-budget {
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel);
+  color: var(--muted); font-size: var(--fs-meta); line-height: 1.5;
+}
+.usage-budget summary {
+  display: flex; align-items: center; gap: var(--s-2);
+  padding: var(--s-3); font-variant-numeric: tabular-nums;
+}
+.usage-budget summary strong { color: var(--text); font-size: var(--fs-ui); font-weight: 550; }
+.usage-budget summary span { margin-left: auto; text-align: end; }
+.usage-budget-body { display: grid; gap: var(--s-2); padding: 0 var(--s-3) var(--s-3); }
+.usage-budget-body p { margin: 0; max-width: 85ch; }
+.usage-budget-body [role="alert"] { color: var(--red); }
+.usage-budget-body [role="status"] { color: var(--text); }
+.usage-budget-inputs {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: var(--s-3); margin-block: var(--s-1);
+}
+.usage-budget-inputs label { display: grid; align-content: end; gap: var(--s-1); color: var(--text); }
+.usage-budget-inputs input {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 30px; padding-inline: var(--s-2);
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--field);
+  color: var(--text); font-size: var(--fs-ui); font-variant-numeric: tabular-nums;
+}
+.usage-budget-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }

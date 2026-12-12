@@ -7,6 +7,7 @@ import type { NativeAgentLink, OwnershipLinks } from "../lib/nativeAgentLinks";
 import { readClaudeThreadContext, type ClaudeThreadContextResult } from "../lib/threadContext";
 import { contextUsagePercent } from "../lib/contextUsage";
 import { formatEstimatedCost, getUsageRevision, subscribeUsage } from "../lib/usageLedger";
+import { ThreadSpendingLimits } from "./SpendingLimits";
 import "./ThreadUsagePanel.css";
 
 export interface ThreadUsagePanelProps {
@@ -219,6 +220,8 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
         </div>
       </div>}
     </section>
+
+    {!remote && threadId && <ThreadSpendingLimits threadId={managedLinks[threadId]?.rootThreadId ?? threadId} />}
 
     <details className="thread-usage-details thread-usage-totals">
       <summary><ChevronRight size={13} aria-hidden="true" />Token totals<span className="thread-usage-summary-value">{usage ? tokens(usage.totalTokens) : "None yet"}</span></summary>

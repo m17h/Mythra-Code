@@ -642,3 +642,8 @@ mod tests {
 pub(super) fn make_preparation_context(inner:Arc<Inner>,stamp:Stamp,operation:String,anchor:Anchor,meta:work::RemoteDelivery)->Arc<Fence>{
     Arc::new(Fence{inner,stamp,operation,read_only:false,owner_meta:Some(meta),anchors:vec![anchor],deadline:Instant::now()+Duration::from_secs(120)})
 }
+
+pub(super) fn pin_handoff_source(fence: &mut Arc<Fence>, source: Anchor) -> Result<(), String> {
+    Arc::get_mut(fence).ok_or_else(stale)?.anchors.push(source);
+    Ok(())
+}

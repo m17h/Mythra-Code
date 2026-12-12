@@ -1193,7 +1193,7 @@ pub(super) async fn catalog(
         let grant = work::grant_locked(&core, &link.peer_fingerprint)
             .ok_or_else(|| WireError::new("forbidden", "Terminal access is not allowed."))?;
         let stamp = Stamp {
-            generation: core.bridge.generation,
+            generation: hostbridge::ready_generation(&core)?,
             device: link.peer_fingerprint.clone(),
             grant_revision: grant.revision,
             op_id: String::new(),

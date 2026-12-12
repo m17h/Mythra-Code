@@ -51,7 +51,8 @@ fn internal() -> WireError {
 
 pub(super) struct Flight {
     digest: String,
-    seq: u64,
+    pub(super) seq: u64,
+    pub(super) scope: hostbridge::WriteScope,
     result: StdMutex<Option<Result<Value, WireError>>>,
     changed: Notify,
 }
@@ -249,7 +250,9 @@ pub(super) async fn handle_request(
     link: &Arc<Link>,
     op: &str,
     args: Value,
+    write_scope: Option<hostbridge::WriteScope>,
 ) -> Result<Value, WireError> {
+    let scope = write_scope.ok_or_else(unavailable)?;
     validate_args(op, &args)?;
     let id = args["opId"].as_str().ok_or_else(invalid)?.to_owned();
     let seq = args["opSeq"].as_u64().ok_or_else(invalid)?;
@@ -258,6 +261,7 @@ pub(super) async fn handle_request(
     let (flight, new) = {
         let mut core = inner.lock();
         let grant = hostbridge::authorize(&core, link)?;
+        scope.check(&core, &grant)?;
         super::manifest::access(op, &grant)?;
         if !grant.work {
             return Err(WireError::new(
@@ -269,6 +273,7 @@ pub(super) async fn handle_request(
             if flight.digest != digest || flight.seq != seq {
                 return Err(invalid());
             }
+            flight.scope.check(&core, &grant)?;
             (flight.clone(), false)
         } else {
             if core.work.flights.len() >= 512 {
@@ -277,6 +282,7 @@ pub(super) async fn handle_request(
             let flight = Arc::new(Flight {
                 digest: digest.clone(),
                 seq,
+                scope,
                 result: StdMutex::new(None),
                 changed: Notify::new(),
             });
@@ -291,7 +297,7 @@ pub(super) async fn handle_request(
         let flight = flight.clone();
         let key = key.clone();
         tauri::async_runtime::spawn(async move {
-            let outcome = execute(&inner, &link, &op, args, &id, seq, &digest).await;
+            let outcome = execute(&inner, &link, &op, args, &id, &flight).await;
             *flight.result.lock().unwrap_or_else(PoisonError::into_inner) = Some(outcome);
             flight.changed.notify_waiters();
             inner.lock().work.flights.remove(&key);
@@ -308,6 +314,9 @@ pub(super) async fn handle_request(
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone()
             {
+                let core = inner.lock();
+                let grant = hostbridge::authorize(&core, link)?;
+                if grant != flight.scope.grant { return Err(unavailable()); }
                 return result;
             }
             changed.await;
@@ -322,13 +331,14 @@ async fn execute(
     op: &str,
     args: Value,
     id: &str,
-    seq: u64,
-    digest: &str,
+    flight: &Flight,
 ) -> Result<Value, WireError> {
+    let seq = flight.seq;
     let attachment_ids=args.get("attachmentIds").cloned();
     let saved = {
         let core = inner.lock();
         let grant = hostbridge::authorize(&core, link)?;
+        flight.scope.check(&core, &grant)?;
         super::manifest::access(op, &grant)?;
         if !grant.work {
             return Err(WireError::new("forbidden", "Work is no longer allowed."));
@@ -337,7 +347,7 @@ async fn execute(
             link.peer_fingerprint.clone(),
             id.to_owned(),
             op.to_owned(),
-            digest.to_owned(),
+            flight.digest.clone(),
         );
         inner.enqueue_write(false, move |db| {
             let claim=store::claim_operation(db, &device, &id, seq, &op, &digest).map_err(|_| "The instruction could not be admitted.".to_string())?;
@@ -369,10 +379,31 @@ async fn execute(
         }
         JournalClaim::Claimed => {}
     }
-    let response = if op=="attachment.put" {
-        let stamp={let core=inner.lock();let grant=hostbridge::authorize(&core,link)?;super::commit::Stamp{generation:core.bridge.generation,device:link.peer_fingerprint.clone(),grant_revision:grant.revision,op_id:id.to_owned(),op_seq:seq,workspace_id:args.get("workspaceId").and_then(Value::as_str).map(str::to_owned),thread_id:None}};
-        super::attachments::put(inner,stamp,args).await.map_err(|_|WireError::new("internal","The other device couldn't confirm this upload. Check the attachment before trying again."))
-    }else{hostbridge::request_value(inner, link, op, args, Some((id, seq))).await};
+    let response = if op == "attachment.put" {
+        let admission = {
+            let core = inner.lock();
+            hostbridge::authorize(&core, link).and_then(|grant| flight.scope.check(&core, &grant))
+        };
+        match admission {
+            Err(error) => Err(error),
+            Ok(()) => {
+                let stamp = super::commit::Stamp {
+                    generation: flight.scope.generation,
+                    device: link.peer_fingerprint.clone(),
+                    grant_revision: flight.scope.grant.revision,
+                    op_id: id.to_owned(),
+                    op_seq: seq,
+                    workspace_id: args.get("workspaceId").and_then(Value::as_str).map(str::to_owned),
+                    thread_id: None,
+                };
+                super::attachments::put(inner, stamp, args).await.map_err(|_| WireError::new(
+                    "internal", "The other device couldn't confirm this upload. Check the attachment before trying again."
+                ))
+            }
+        }
+    } else {
+        hostbridge::request_value(inner, link, op, args, Some((id, flight))).await
+    };
     let result = match response {
         Ok(value) => value,
         Err(error) => {

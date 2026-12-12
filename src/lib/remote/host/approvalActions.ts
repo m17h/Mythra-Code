@@ -1,11 +1,7 @@
 import type { PendingApproval } from "../../../types";
-import { respond, auditEvent, type JsonObject } from "../../codex";
-import { respondToClaudePermission } from "../../claude";
-import { respondToCursorPermission } from "../../cursor";
-import { friendlyError } from "../../errors";
-import { useTaskStore } from "../../taskStore";
+import type { JsonObject } from "../../codex";
 import { HostReadError } from "./scope";
-import { APP_TOOL_APPROVAL_METHOD, respondToAppToolApproval } from "../../appTools/approval";
+export { resolveExactApproval, answerApproval as respondToHostApproval } from "../../engine/approval";
 
 export function isQuestion(approval: PendingApproval): boolean {
   return approval.method === "item/tool/requestUserInput" || approval.method === "cursor/ask_question"
@@ -48,33 +44,4 @@ export function remoteApprovalResponse(approval: PendingApproval, decision: "all
   }
   const legacy = approval.method === "execCommandApproval" || approval.method === "applyPatchApproval";
   return { decision: legacy ? decision === "allowOnce" ? "approved" : "denied" : decision === "allowOnce" ? "accept" : "decline" };
-}
-export function resolveExactApproval(approval: PendingApproval): void {
-  const store = useTaskStore.getState();
-  if (store.tasks[approval.threadId]?.approvals.includes(approval)) store.resolveApproval(approval.threadId, approval.id);
-}
-/** Extracted local routing, including existing terminal-error/banner semantics. */
-export async function respondToHostApproval(approval: PendingApproval, result: JsonObject, sources: {
-  respondToSettingsProposal(approval: PendingApproval, result: JsonObject): Promise<void>;
-  setError(message: string): void;
-}): Promise<void> {
-  try {
-    if (approval.method === "openkiwi/subagents/change") await sources.respondToSettingsProposal(approval, result);
-    else if (approval.method === APP_TOOL_APPROVAL_METHOD) respondToAppToolApproval(approval, result);
-    else if (approval.method === "claude/can_use_tool") await respondToClaudePermission(approval.threadId, String(approval.id), result);
-    else if (approval.method === "cursor/request_permission" || approval.method === "cursor/ask_question") await respondToCursorPermission(approval.threadId, approval.id, result);
-    else await respond(approval.id, result, approval.method === "item/tool/requestUserInput" ? {
-      method: approval.method, threadId: approval.threadId,
-      turnId: typeof approval.params.turnId === "string" ? approval.params.turnId : undefined,
-      itemId: typeof approval.params.itemId === "string" ? approval.params.itemId : undefined,
-    } : undefined);
-    void auditEvent("approval.resolved", { method: approval.method, responseRecorded: true }, approval.threadId).catch(() => undefined);
-    resolveExactApproval(approval);
-  } catch (reason) {
-    const message = friendlyError(reason);
-    const terminal = approval.method.startsWith("openkiwi/") || /no longer|not currently running|unknown request|not found|closed/i.test(message);
-    if (terminal) resolveExactApproval(approval);
-    sources.setError(message);
-    if (!terminal) throw reason instanceof Error ? reason : new Error(message);
-  }
 }

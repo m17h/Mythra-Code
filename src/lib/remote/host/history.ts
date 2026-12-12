@@ -4,6 +4,7 @@ import { isClaudeTurnActive, loadClaudeTranscriptPage } from "../../claude";
 import { cursorTurnState, loadCursorTranscriptPage } from "../../cursor";
 import { restoreCursorTurnOwner } from "../../cursorTurnOwnership";
 import { recoverCursorAssistantSegments } from "../../cursorEvents";
+import { waitForProviderRecovery } from "../../engine/providerRecovery";
 import { captureHistoryReadBoundary, drainTaskDeltas, pinTaskTranscript, useTaskStore } from "../../taskStore";
 import { INITIAL_THREAD_TURN_LIMIT, OLDER_THREAD_TURN_LIMIT, isPaginatedHistoryUnsupported, normalizeThreadTurnsPage, turnsFromDescendingPage, type ThreadHistoryState } from "../../threadHistory";
 import { timelineFromTurns } from "../../threadTimeline";
@@ -89,6 +90,10 @@ export class HostHistory {
     const executionPath = this.sources.executionPathFor(id, target.workspacePath);
     const provider = providerFromThread(target.thread,
       threadWorkspace(this.sources, target.thread)?.overrides?.defaults?.provider ?? this.sources.getDefaultProvider?.() ?? "openai");
+    if (provider === "claude" || provider === "cursor") {
+      await waitForProviderRecovery(provider, id);
+      check();
+    }
     const original = useTaskStore.getState().tasks[id];
     // A remote recent-page read must not discard older pages the host user
     // already loaded. Keep all resident rows as anchors, while still allowing

@@ -1,5 +1,5 @@
 import type { AppSettings, PermissionMode, Provider, ThreadReasoning, ThreadSubagentSettings } from "../../../types";
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import { settingsWithProjectSubagents, settingsWithoutChildDelegation } from "../../childAgents";
 import { isSubAgentThread } from "../../threadList";
 import { latestSolModel, modelForProvider, providerFromThread } from "../../threadProvider";
@@ -78,7 +78,7 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
     defaultSubagentMax: projectSettings.subagentMax,
     activeThreadIsChild: Boolean(thread && isSubAgentThread(thread, sources.getOwnershipLinks())), running: task?.status === "running" || task?.status === "starting",
     workspaceGitInfo: sources.getWorkspaceGitInfo(workspace.id), worktreeBusy: sources.isWorktreeBusy(thread?.id),
-    draftThreadIsolated: !thread && draft?.isolated === true, attachments: [], prepareAttachments: undefined,
+    draftThreadIsolated: !thread && draft?.isolated === true, draftHandoff: undefined, attachments: [], prepareAttachments: undefined,
     firstPromptAttemptId: undefined, activeFirstPromptIdRef: undefined,
     onFirstPromptStarted: undefined, onFirstPromptFinished: undefined,
     ...(device ? {

@@ -1,4 +1,4 @@
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import type { DeviceGrant } from "../types";
 import type { HostRequest, RemoteOperationIdentity, RemoteWorkResult } from "../wire";
 import { nativeHostTransport, type HostTransport } from "./bridge";
