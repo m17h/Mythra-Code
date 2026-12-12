@@ -31,18 +31,15 @@ Use `docs/operations/merging.md`. Keep one coherent concern per PR. The
 originating development chat owns the commit, push and PR description. A request
 for a PR alone does not authorize a merge.
 
-When Morgan asks for a PR and merge, hand it to one separate persisted merge
-chat with its own clean worktree. Any available Codex or Claude model can own
-the handoff; there is no compulsory model or multi-agent review ceremony.
-The merge chat resolves in-scope review findings, merges the authorized source,
-cleans obsolete merged topic branches and reports the result. No automated
-checks, CI status gates or pre/post-merge test waits are required.
+When Morgan authorizes a merge, complete it in the originating development
+chat unless he requests a handoff. No separate thread or worktree is required.
+Resolve in-scope review findings, merge the authorized source, clean up
+obsolete merged topic branches and report the result. No automated checks,
+CI status gates or pre/post-merge test waits are required.
 
 Before deleting a branch, inspect merge evidence, switch off it, and preserve
 unmerged commits, protected branches, open-PR branches and active worktrees.
-Never archive the originating development chat. Archive only the completed
-merge chat and its no-longer-needed managed worktree using recoverable app
-operations.
+Keep the originating development chat available after the merge.
 
 ## Native builds and releases
 
@@ -56,8 +53,8 @@ npm run release:prepare -- X.Y.Z --merge   # merges its own version-bump PR
 npm run release -- X.Y.Z --background      # then poll: npm run release:status
 ```
 
-The release request authorizes that version-bump merge; it does not go through
-the merge-chat handoff above. The script builds macOS locally and Windows over
+The release request authorizes that version-bump merge.
+The script builds macOS locally and Windows over
 SSH in parallel and publishes one release with both platforms. Do not add tests,
 QA, audits, reviewers, supervisors, monitors, scheduled tasks, wrapper scripts
 or state files around it, and do not build Windows by hand. If it fails, fix the
