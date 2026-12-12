@@ -279,6 +279,16 @@ export async function reactivateChildAgent(
   }
 }
 
-export function onChildAgentRequest(handler: (request: ChildAgentRequest) => void): Promise<UnlistenFn> {
-  return listen<ChildAgentRequest>("child-agent-request", ({ payload }) => handler(payload));
+/** The event only wakes the inbox. No event payload can supply tool arguments. */
+export function onChildAgentRequest(wake: () => void): Promise<UnlistenFn> {
+  return listen("child-agent-request", wake);
+}
+
+export function pendingChildAgentRequests(): Promise<string[]> {
+  return invoke<string[]>("child_agent_pending_requests");
+}
+
+/** Null means expired, replaced or already taken. Claims are never replayed. */
+export function claimChildAgentRequest(requestId: string): Promise<ChildAgentRequest | null> {
+  return invoke<ChildAgentRequest | null>("child_agent_claim_request", { requestId });
 }

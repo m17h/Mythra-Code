@@ -40,6 +40,7 @@ export interface WireMessage {
 }
 export interface WireActivity {
   id: string; order: number;
+  projectCheck?: { status: "passed" | "failed" | "error" | "cancelled"; exitCode: number | null };
   kind: "command" | "file" | "reasoning" | "agent" | "warning" | "compaction";
   title: string; detail?: string; status: string | null;
   /** A shortened reasoning row's newest text, taken from the host's original
@@ -100,7 +101,13 @@ export interface TimelineSubscribeResult extends HostTimelineSubscribeResult { f
 export interface ThreadsListArgs { workspaceId: string; cursor?: string; limit?: number }
 export interface TimelineReadArgs { threadId: string; before?: string; limit?: number }
 export interface TimelineSubscribeArgs { threadId: string; epoch?: string; afterSeq?: number; needSnapshot?: boolean }
-export type HostViewOperation = "workspaces.list" | "threads.list" | "timeline.read" | "timeline.subscribe";
+export interface WireInboxEntry {
+  workspace: WireWorkspace;
+  thread: WireThread;
+  kind: import("../activityKinds").ActivityKind;
+}
+export interface ActivityListResult { entries: WireInboxEntry[]; limited: boolean }
+export type HostViewOperation = "workspaces.list" | "activity.list" | "threads.list" | "timeline.read" | "timeline.subscribe";
 export interface RemoteWireError { code: string; message: string }
 export interface HostRequest {
   requestId: string; generation: number; device: string; grant: DeviceGrant;
@@ -118,7 +125,7 @@ export interface HostPublish {
 }
 export interface HostResponse {
   generation: number; requestId: string;
-  result?: WireResourceResult | WorkspacesListResult | ThreadsListResult | ThreadReadResult | HostTimelineSubscribeResult | RemoteWorkResult | WireWorkCapabilities | HostContextResult | FilesSearchResult | WireParityReadResult | StudioResult | ProjectNavigationResult | WireDomainReadResult;
+  result?: WireResourceResult | WorkspacesListResult | ActivityListResult | ThreadsListResult | ThreadReadResult | HostTimelineSubscribeResult | RemoteWorkResult | WireWorkCapabilities | HostContextResult | FilesSearchResult | WireParityReadResult | StudioResult | ProjectNavigationResult | WireDomainReadResult;
   error?: RemoteWireError;
 }
 export interface RemoteViewerFrame { device: string; threadId: string; epoch: string; seq: number; frame: ThreadFrame }

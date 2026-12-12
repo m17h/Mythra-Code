@@ -1,13 +1,13 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ChatMessage } from "../types";
-import { savedQuestionAnswers, saveQuestionAnswers } from "../lib/agentQuestionRecords";
+import { savedQuestionAnswers, saveQuestionAnswers, subscribeQuestionAnswers } from "../lib/agentQuestionRecords";
 import { AgentQuestionForm, type QuestionAnswers } from "./AgentQuestionForm";
 
 import { useTimelineEnvironment } from "./TimelineEnvironment";
 
 import { AgentQuestionDelivery } from "../lib/agentQuestionContext";
 
-const deliveries = new Map<string, Promise<QuestionAnswers>>();
+import { deliveries } from "../lib/engine/mobileQuestions";
 
 export function AsyncAgentQuestions({ message }: { message: ChatMessage }) {
   const Questions = useTimelineEnvironment().Questions;
@@ -17,8 +17,16 @@ export function AsyncAgentQuestions({ message }: { message: ChatMessage }) {
 /** Mounted only by the explicit local timeline environment. */
 export function LocalAsyncAgentQuestions({ message }: { message: ChatMessage }) {
   const delivery = useContext(AgentQuestionDelivery);
-  const key = `kiwi.questionAnswer:${delivery?.threadId}:${message.id}`;
+  const threadId = delivery?.threadId;
+  const key = `kiwi.questionAnswer:${threadId}:${message.id}`;
   const [saved, setSaved] = useState<QuestionAnswers | null>(() => savedQuestionAnswers(delivery?.threadId ?? "", message.id));
+  useEffect(() => {
+    if (!threadId) return;
+    const refresh = () => setSaved(savedQuestionAnswers(threadId, message.id));
+    const unsubscribe = subscribeQuestionAnswers(threadId, message.id, refresh);
+    refresh();
+    return unsubscribe;
+  }, [threadId, message.id, key]);
   if (!delivery || !message.questions?.length) return null;
   const questions = message.questions.map((question, index) => ({ id: question.id ?? String(index), title: question.title,
     secret: question.secret, options: question.options?.map((label) => ({ label })) }));

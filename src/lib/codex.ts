@@ -7,6 +7,8 @@ import { changeProviderAuth } from "./providerAuth";
 export type JsonObject = Record<string, unknown>;
 
 export interface CodexEvent {
+  runtimeInstance?: string;
+  requestKey?: string;
   method?: string;
   id?: number | string;
   params?: JsonObject;
@@ -67,7 +69,19 @@ export async function rpc<T = JsonObject>(method: string, params: JsonObject = {
   return result;
 }
 
-export interface CodexServerRequestIdentity { method: string; threadId?: string; turnId?: string; itemId?: string }
+export interface CodexServerRequestIdentity { method: string; requestKey: string; threadId?: string; turnId?: string; itemId?: string }
+
+export function codexApprovalIdentity(approval: import("../types").PendingApproval): CodexServerRequestIdentity {
+  if (!approval.requestKey) throw new Error("This request no longer has a live Codex receipt.");
+  const { params } = approval;
+  return {
+    method: approval.method,
+    requestKey: approval.requestKey,
+    threadId: typeof params.threadId === "string" ? params.threadId : undefined,
+    turnId: typeof params.turnId === "string" ? params.turnId : undefined,
+    itemId: typeof params.itemId === "string" ? params.itemId : undefined,
+  };
+}
 
 export async function respond(id: number | string, result: JsonObject, expected?: CodexServerRequestIdentity): Promise<void> {
   await invoke("codex_respond", { id, result, ...(expected ? { expected } : {}) });

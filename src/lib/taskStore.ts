@@ -5,7 +5,7 @@ import { estimateSkillDependencyBytes, sanitizeMessageSkillDependencies } from "
 import { estimateSkillUsageBytes, sanitizeSkillUsage, validSkillUsage } from "./skillUsage";
 import { restoreQuestionRequests } from "./agentQuestionRecords";
 import { create } from "zustand";
-import type { Activity, ChatMessage, PendingApproval, Turn } from "../types";
+import type { Activity, ChatMessage, PendingApproval, Provider, Turn } from "../types";
 import type { AgentRecord, TokenUsageView } from "../components/StudioDock";
 import type { AttachmentRecord } from "../components/StudioDock";
 import { EMPTY_REVIEW_DIFF, type ReviewDiff } from "./gitDiff";
@@ -57,7 +57,43 @@ function restoredRemoteDelivery(value: unknown, id: string, adoptLive = false): 
     ...(typeof entry.errorCode === "string" ? { errorCode: entry.errorCode.slice(0, 64) } : {}) };
 }
 
+export interface LocalQueueTarget {
+  workspaceId: string;
+  workspacePath: string;
+  executionPath: string;
+  provider: Provider;
+}
+
+export interface LocalQueueRecovery {
+  version: 1;
+  /** Only this turn's successful completion may advance the restored FIFO. */
+  afterTurnId: string;
+  /** Binds the request, execution settings and account without storing identity or credentials. */
+  digest: string;
+}
+
+function restoredQueueRecovery(value: unknown): LocalQueueRecovery | null {
+  if (!value || typeof value !== "object") return null;
+  const { version, afterTurnId, digest } = value as Record<string, unknown>;
+  return version === 1 && typeof afterTurnId === "string" && afterTurnId.trim() && afterTurnId.length <= 512
+    && typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest) ? { version, afterTurnId, digest } : null;
+}
+
+function restoredLocalTarget(value: unknown): LocalQueueTarget | null {
+  if (!value || typeof value !== "object") return null;
+  const { workspaceId, workspacePath, executionPath, provider } = value as Record<string, unknown>;
+  if (typeof workspaceId !== "string" || !workspaceId.trim()
+    || typeof workspacePath !== "string" || !workspacePath.trim()
+    || typeof executionPath !== "string" || !executionPath.trim()
+    || (provider !== "openai" && provider !== "claude" && provider !== "cursor"
+      && provider !== "openrouter" && provider !== "lmstudio")) return null;
+  return { workspaceId, workspacePath, executionPath, provider };
+}
+
 export interface QueuedTurn {
+  localRecovery?: LocalQueueRecovery;
+  /** Undefined on older queues. Null means damaged evidence, never a legacy row. */
+  localTarget?: LocalQueueTarget | null;
   remoteAdmissionPending?: boolean;
   remoteEdit?: { handle: string; device: string; generation: number; expiresAt: number };
   id: string;
@@ -120,21 +156,35 @@ export function sanitizeStoredQueuedTurns(stored: unknown, adoptLive = false): R
             return [{ path: attachment.path, name: attachment.name, kind: attachment.kind }];
           })
         : [];
+      // A renderer can close after the provider accepts a local write and
+      // before the row is removed. Only a fresh user action may retry it.
+      // Live adoption during a remote state update keeps its existing owner.
+      const interrupted = !Object.hasOwn(entry, "remoteDelivery") && entry.status === "sending";
+      const localTarget = !Object.hasOwn(entry, "remoteDelivery") && Object.hasOwn(entry, "localTarget")
+        ? restoredLocalTarget(entry.localTarget) : undefined;
+      const localRecovery = !Object.hasOwn(entry, "remoteDelivery") && Object.hasOwn(entry, "localRecovery")
+        ? (localTarget ? restoredQueueRecovery(entry.localRecovery) : null) : undefined;
+      const invalidRecovery = localRecovery === null || (localRecovery !== undefined
+        && entry.status !== "queued" && entry.status !== "sending" && entry.status !== "failed");
       queuedTurns.push({
         id: entry.id,
         threadId,
         text: entry.text,
         attachments,
         createdAt: typeof entry.createdAt === "number" && Number.isFinite(entry.createdAt) ? entry.createdAt : Date.now(),
-        // A process cannot still be delivering after an app restart, and an
-        // unknown status would be a queue entry the pump never picks up.
-        status: Object.hasOwn(entry, "remoteDelivery") && restoredRemoteDelivery(entry.remoteDelivery, entry.id, adoptLive).disposition !== "queued"
-          ? "failed" : entry.status === "failed" ? "failed" : "queued",
+        ...(localTarget !== undefined ? { localTarget } : {}),
+        ...(localRecovery ? { localRecovery } : {}),
+        status: interrupted || invalidRecovery || localTarget === null || entry.status === "failed" ||
+          (Object.hasOwn(entry, "remoteDelivery") && restoredRemoteDelivery(entry.remoteDelivery, entry.id, adoptLive).disposition !== "queued")
+          ? "failed" : "queued",
         ...(Object.hasOwn(entry, "remoteDelivery") ? { remoteDelivery: restoredRemoteDelivery(entry.remoteDelivery, entry.id, adoptLive) } : {}),
         ...(entry.editing === true && !entry.remoteEdit && !entry.remoteAdmissionPending ? { editing: true } : {}),
         ...(entry.resolveSkillMentions === false ? { resolveSkillMentions: false as const } : {}),
         ...(typeof entry.skillInvocationText === "string" ? { skillInvocationText: entry.skillInvocationText } : {}),
-        ...(typeof entry.error === "string" && entry.error ? { error: entry.error } : {}),
+        ...(localTarget === null ? { error: "The saved destination is incomplete. Remove this message and queue it again." }
+          : interrupted ? { error: "Delivery was interrupted. Check the conversation before retrying to avoid sending this message twice." }
+          : invalidRecovery ? { error: "The saved queue information is incomplete. Review the message before retrying." }
+          : typeof entry.error === "string" && entry.error ? { error: entry.error } : {}),
         ...timedFields(entry),
       });
     }
@@ -196,6 +246,46 @@ export function adoptRemoteThreadRemoval(threadId: string): void {
   });
 }
 export function storedQueuedTurnsForThread(threadId: string): readonly QueuedTurn[] { return queuedTurnsCache[threadId] ?? []; }
+export function storedLocalQueueCandidates(): QueuedTurn[] {
+  return Object.values(queuedTurnsCache).flat().filter((row) => row.localRecovery && row.localTarget
+    && !row.remoteDelivery && row.status === "queued" && !row.editing && row.deliverAt === undefined);
+}
+
+/** Hashing is asynchronous. Neither a new editor nor a concurrent native
+ * commit may have its queue replaced by the row that started the hash. */
+export function recordLocalQueueRecovery(row: QueuedTurn, localRecovery: LocalQueueRecovery): void {
+  const id = row.threadId;
+  useTaskStore.setState((state) => {
+    const task = state.tasks[id];
+    if (!task || queuedTurnsCache[id] !== task.queuedTurns || !task.queuedTurns.includes(row)
+      || row.status !== "queued" || row.remoteDelivery || row.editing || !row.localTarget
+      || isRemoteStateFenced(QUEUED_TURNS_KEY)) return state;
+    const queuedTurns = task.queuedTurns.map((entry) => entry === row ? { ...row, localRecovery } : entry);
+    persistQueuedTurns(id, queuedTurns);
+    return { queueRevision: state.queueRevision + 1, tasks: { ...state.tasks, [id]: { ...task, queuedTurns } } };
+  });
+}
+
+/** Recovery can refuse a row before the conversation has a resident task. */
+export function pauseLocalQueueRecovery(id: string, rows: readonly QueuedTurn[], error: string): void {
+  if (!rows.length) return;
+  const pending = new Set(rows);
+  useTaskStore.setState((state) => {
+    const entries = queuedTurnsCache[id];
+    if (!entries || isRemoteStateFenced(QUEUED_TURNS_KEY)) return state;
+    let changed = false;
+    const queuedTurns = entries.map((entry) => {
+      if (!pending.has(entry) || entry.status !== "queued" || entry.remoteDelivery || entry.editing) return entry;
+      changed = true;
+      return { ...entry, status: "failed" as const, error };
+    });
+    if (!changed) return state;
+    persistQueuedTurns(id, queuedTurns);
+    const task = state.tasks[id];
+    return { queueRevision: state.queueRevision + 1,
+      ...(task ? { tasks: { ...state.tasks, [id]: { ...task, queuedTurns } } } : {}) };
+  });
+}
 export function storedRemoteQueuedTurns(): QueuedTurn[] {
   return Object.values(queuedTurnsCache).flat().filter((entry) => Boolean(entry.remoteDelivery));
 }
@@ -218,7 +308,17 @@ export function adoptRemoteQueuedTurns(value: unknown): void {
     const original = raw[id]?.find((row) => row.id === entry.id);
     if (!original) continue;
     if (original.remoteAdmissionPending) { entry.remoteAdmissionPending = true; entry.editing = true; }
-    if (!entry.remoteDelivery && original.status === "sending") entry.status = "sending";
+    if (!entry.remoteDelivery && original.status === "sending") {
+      // Only this session's live delivery can still own a sending marker.
+      // A later native transaction may echo an interrupted startup row.
+      const active = queuedTurnsCache[id]?.find((row) => row.id === entry.id && row.status === "sending");
+      if (active) {
+        entry.status = "sending";
+        entry.error = undefined;
+        entry.releasedAt = active.releasedAt;
+        entry.missedAt = active.missedAt;
+      }
+    }
     if (original.remoteEdit && original.remoteEdit.expiresAt > Date.now()) { entry.remoteEdit = original.remoteEdit; entry.editing = true; }
   }
   queuedTurnsCache = normalized;
@@ -446,6 +546,10 @@ export function captureHistoryReadBoundary(task: ThreadTaskState | undefined): H
 
 interface TaskStoreState {
   activeThreadId: string | null;
+  /** Selection survives hiding the window and switching to a paired host.
+   * Only a foreground local conversation acknowledges incoming output. */
+  viewingLocal: boolean;
+  setViewingLocal: (visible: boolean) => void;
   tasks: Record<string, ThreadTaskState>;
   /** Changes only when approval contents change, never for transcript deltas. */
   approvalQueryToken: object;
@@ -492,7 +596,7 @@ interface TaskStoreState {
   clearApprovals: (threadId: string) => void;
   /** Bumped by every queue mutation so subscribers can skip per-token store writes. */
   queueRevision: number;
-  enqueueTurn: (threadId: string, text: string, attachments: AttachmentRecord[], options?: { resolveSkillMentions?: false; skillInvocationText?: string; deliverAt?: number; remoteDelivery?: RemoteQueuedDelivery }) => QueuedTurn;
+  enqueueTurn: (threadId: string, text: string, attachments: AttachmentRecord[], options?: { resolveSkillMentions?: false; skillInvocationText?: string; deliverAt?: number; remoteDelivery?: RemoteQueuedDelivery; localTarget?: LocalQueueTarget }) => QueuedTurn;
   setRemoteQueuedDisposition: (threadId: string, queuedTurnId: string, disposition: RemoteQueuedDelivery["disposition"], errorCode?: string) => void;
   /** Move due timed prompts into the FIFO at their delivery time. */
   releaseTimedTurns: (threadId: string, queuedTurnIds: string[]) => void;
@@ -1010,6 +1114,13 @@ function isFinalizedAssistantMessage(message: ChatMessage): boolean {
 
 export const useTaskStore = create<TaskStoreState>((set, get) => ({
   activeThreadId: null,
+  viewingLocal: true,
+  setViewingLocal: (visible) => set((state) => {
+    if (state.viewingLocal === visible) return state;
+    const id = state.activeThreadId;
+    if (!visible || !id || !state.tasks[id]?.unread) return { viewingLocal: visible };
+    return { viewingLocal: true, tasks: { ...state.tasks, [id]: { ...state.tasks[id], unread: false } } };
+  }),
   tasks: {},
   approvalQueryToken: {},
   statuses: {},
@@ -1022,6 +1133,13 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   }),
   stopParentRun: (threadId, retirement, pendingCutoff) => {
     parentRunStopEpochs.set(threadId, parentRunStopEpoch(threadId) + 1);
+    if (retirement === "stop") {
+      // Stop can race a successful terminal event. Do not let that success
+      // restart a queue automatically on the next renderer attachment.
+      const pending = storedQueuedTurnsForThread(threadId).filter((row) => row.localRecovery && row.status === "queued");
+      try { pauseLocalQueueRecovery(threadId, pending, "Stopped. Review this follow-up before retrying."); }
+      catch { /* A failed queue save must never block the provider cutoff. */ }
+    }
     parentRunRetirements.set(threadId, retirement);
     try {
       set((state) => {
@@ -1045,7 +1163,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   }),
   setActiveThread: (threadId) => set((state) => {
     const tasks = evictColdTranscripts(state, threadId);
-    if (!threadId || !state.tasks[threadId]) {
+    if (!threadId || !state.tasks[threadId] || !state.viewingLocal) {
       return tasks ? { activeThreadId: threadId, tasks } : { activeThreadId: threadId };
     }
     const base = tasks ?? state.tasks;
@@ -1256,7 +1374,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         // protected until the save scheduler acknowledges their revision.
         transcriptDirty: local ? existing?.transcriptDirty ?? false : false,
         history: history ?? existing?.history ?? EMPTY_THREAD_HISTORY,
-        unread: options?.preserveUnread ? existing?.unread ?? false : false,
+        unread: options?.preserveUnread || !state.viewingLocal ? existing?.unread ?? false : false,
         updatedAt: Date.now(),
       },
     };
@@ -1458,7 +1576,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       messages: [...task.messages, started],
       estimatedTranscriptBytes: task.estimatedTranscriptBytes + ARRAY_SLOT_BYTES + estimateMessageBytes(started),
       assistantOutputTurnId,
-      unread: state.activeThreadId !== threadId,
+      unread: (!state.viewingLocal || state.activeThreadId !== threadId),
       updatedAt: Date.now(),
     } } };
   }),
@@ -1615,7 +1733,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
             );
           }
         }
-        tasks[threadId] = { ...task, messages, activities, estimatedTranscriptBytes, unread: state.activeThreadId !== threadId, updatedAt: Date.now() };
+        tasks[threadId] = { ...task, messages, activities, estimatedTranscriptBytes, unread: (!state.viewingLocal || state.activeThreadId !== threadId), updatedAt: Date.now() };
       }
       return { tasks };
     });
@@ -1670,7 +1788,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       && messageTurnId === task.activeTurnId
       ? task.activeTurnId
       : task.assistantOutputTurnId;
-    return { tasks: { ...state.tasks, [threadId]: { ...task, messages, estimatedTranscriptBytes, assistantOutputTurnId, unread: state.activeThreadId !== threadId, updatedAt: Date.now() } } };
+    return { tasks: { ...state.tasks, [threadId]: { ...task, messages, estimatedTranscriptBytes, assistantOutputTurnId, unread: (!state.viewingLocal || state.activeThreadId !== threadId), updatedAt: Date.now() } } };
     });
   },
   upsertActivity: (threadId, activity) => {
@@ -1742,7 +1860,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         activities,
         estimatedTranscriptBytes,
         assistantOutputTurnId,
-        unread: state.activeThreadId !== threadId,
+        unread: (!state.viewingLocal || state.activeThreadId !== threadId),
         updatedAt: Date.now(),
       } } };
     });
@@ -1995,7 +2113,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
           lastCompletedTurnId: preserveCurrentThreadState ? task.lastCompletedTurnId : completedTurnId ?? task.lastCompletedTurnId,
           lastCompletedTurnStatus: preserveCurrentThreadState ? task.lastCompletedTurnStatus : completedTurnId ? status : task.lastCompletedTurnStatus,
           status: threadStatus,
-          unread: state.activeThreadId !== threadId && threadStatus === "completed" ? true : task.unread,
+          unread: (!state.viewingLocal || state.activeThreadId !== threadId) && threadStatus === "completed" ? true : task.unread,
           updatedAt: Date.now(),
         },
       },
@@ -2079,7 +2197,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
           pendingTurnStartOrder: task.pendingTurnStartOrder ?? latestPendingUser,
           workingStartedAt: isWorking ? (wasWorking ? task.workingStartedAt ?? Date.now() : Date.now()) : undefined,
           pendingTurnDurationMs,
-          unread: state.activeThreadId !== threadId && status === "completed" ? true : task.unread,
+          unread: (!state.viewingLocal || state.activeThreadId !== threadId) && status === "completed" ? true : task.unread,
           updatedAt: Date.now(),
         },
       },
@@ -2137,12 +2255,12 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   enqueueApproval: (approval) => set((state) => {
     const task = state.tasks[approval.threadId] ?? emptyTask(approval.threadId);
     const previous = task.approvals.find((entry) => entry.id === approval.id);
-    if (previous && !(approval.method === "item/tool/requestUserInput"
+    if (previous && previous.requestKey === approval.requestKey && !(approval.method === "item/tool/requestUserInput"
       && (previous.method !== approval.method || previous.params.turnId !== approval.params.turnId || previous.params.itemId !== approval.params.itemId))) return state;
     // A fresh question can reuse an expired process's numeric ID. Keep exact
     // duplicate events idempotent, but never hide a different question behind it.
     const approvals = previous ? task.approvals.map((entry) => entry === previous ? approval : entry) : [...task.approvals, approval];
-    return { approvalQueryToken: {}, tasks: { ...state.tasks, [approval.threadId]: { ...task, approvals, unread: state.activeThreadId !== approval.threadId, updatedAt: Date.now() } } };
+    return { approvalQueryToken: {}, tasks: { ...state.tasks, [approval.threadId]: { ...task, approvals, unread: !state.viewingLocal || state.activeThreadId !== approval.threadId, updatedAt: Date.now() } } };
   }),
   resolveApproval: (threadId, approvalId) => set((state) => {
     const task = state.tasks[threadId];
@@ -2164,7 +2282,8 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       attachments: attachments.map((attachment) => ({ ...attachment })),
       createdAt: Date.now(),
       status: "queued",
-      ...(options?.remoteDelivery ? { remoteDelivery: { ...options.remoteDelivery } } : {}),
+      ...(options?.remoteDelivery ? { remoteDelivery: { ...options.remoteDelivery } }
+        : options?.localTarget ? { localTarget: { ...options.localTarget } } : {}),
       ...(options?.resolveSkillMentions === false ? { resolveSkillMentions: false as const } : {}),
       ...(options?.skillInvocationText !== undefined ? { skillInvocationText: options.skillInvocationText } : {}),
       ...(options?.deliverAt !== undefined && validEpoch(options.deliverAt) ? { deliverAt: options.deliverAt } : {}),
@@ -2269,9 +2388,11 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     const queuedTurns = task.queuedTurns.map((item) => {
       if (item.id !== queuedTurnId) return item;
       const nextText = text === undefined ? item.text : text.trim();
+      const { localRecovery, ...prior } = item;
       return {
-        ...item,
+        ...prior,
         text: nextText,
+        ...(nextText === item.text && localRecovery ? { localRecovery } : {}),
         editing: undefined,
         // Once the displayed prompt changes, the original authored spans no
         // longer identify intent. Retain an explicit empty source so quoted

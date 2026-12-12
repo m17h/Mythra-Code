@@ -386,10 +386,16 @@ Rust to the host renderer:
 
 Host renderer to Rust:
 
-- `remote_host_attach()` returns `{ generation }`. Rust keeps refusing with
-  `host_unavailable` until `remote_host_ready({ generation })`, which the renderer
-  sends after reconciling. A new generation drops all subscribers, and viewers
-  resubscribe.
+- `remote_host_attach({ document, controller })` requires a ticket from the loaded
+  main page and a current controller number. Rust returns a generation. The
+  host reconciles before calling `remote_host_ready({ generation })`.
+- Replacing the desktop interface leaves the lease intact. Losing the whole
+  webview retires it immediately. Workspace and activity listings, first-page
+  thread and timeline reads and timeline subscriptions may wait up to eight
+  seconds for a replacement. The link and grant must still match. Subscriptions
+  restart from a new snapshot. Writes stay bound to their original generation
+  and never transfer to the replacement.
+
 - `remote_host_renew({ generation })` answers a lease check.
 - Every generation-carrying command returns error code `stale_generation` once
   that generation has ended. That is how a renderer learns it lost the lease: it

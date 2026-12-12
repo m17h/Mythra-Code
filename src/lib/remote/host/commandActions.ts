@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import { loadStored } from "../../storage";
 import type { ProjectAction } from "../../../types";
 import { rpc } from "../../codex";

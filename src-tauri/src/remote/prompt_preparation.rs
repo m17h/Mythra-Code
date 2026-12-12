@@ -272,10 +272,11 @@ pub(crate) async fn remote_prompt_prepare(
     kind: String,
     thread_id: Option<String>,
     label: Option<String>,
+    handoff: Option<crate::project_git::WorktreeHandoff>,
 ) -> Result<Value, String> {
     hostbridge::window_is_host(&window).map_err(|_| stale())?;
     let data = crate::release_qa::app_data_dir(&app).map_err(|_| stale())?;
-    prepare(
+    prepare_with_handoff(
         state.inner.clone(),
         data,
         stamp,
@@ -283,6 +284,7 @@ pub(crate) async fn remote_prompt_prepare(
         kind,
         thread_id,
         label,
+        handoff,
     )
     .await
 }
@@ -295,6 +297,21 @@ async fn prepare(
     thread: Option<String>,
     label: Option<String>,
 ) -> Result<Value, String> {
+    prepare_with_handoff(inner, data, stamp, owner, kind, thread, label, None).await
+}
+async fn prepare_with_handoff(
+    inner: Arc<Inner>,
+    data: std::path::PathBuf,
+    stamp: Stamp,
+    owner: String,
+    kind: String,
+    thread: Option<String>,
+    label: Option<String>,
+    handoff: Option<crate::project_git::WorktreeHandoff>,
+) -> Result<Value, String> {
+    if handoff.is_some() && kind != "isolatedCreate" {
+        return Err(stale());
+    }
     if !matches!(
         kind.as_str(),
         "isolatedCreate" | "checkpointBefore" | "checkpointAfter" | "gitInit" | "isolatedDiscard"
@@ -385,6 +402,10 @@ async fn prepare(
     let worker = inner.clone();
     let source_copy = source_root.clone();
     let root_copy = root.clone();
+    // The device only ever supplies an opaque host token. Revalidate its frozen
+    // checkout against the host's durable binding in the receipt transaction.
+    let handoff = handoff.map(Arc::new);
+    let expected = handoff.clone();
     let claim=super::finish_write(inner.enqueue_write(false,move|db|{
         let tx=db.transaction().map_err(|_|stale())?;let mut core=worker.lock();let op=commit::operation(&tx,&s)?;check(&core,&s,&o,&op)?;
         if let Some((id,state,payload))=saved(&tx,&s,&k)?{if state!="done"{return Err(uncertain());}
@@ -395,6 +416,17 @@ async fn prepare(
         if (k=="isolatedCreate"||(k=="checkpointBefore"&&t.is_none()))&&receipt.get("nativeSteps").and_then(Value::as_array).is_some_and(|a|!a.is_empty()){return Err(stale());}
         let actual=execution(&tx,&core,&s,&o,t.as_deref())?;
         if actual.0!=source_copy || (!matches!(k.as_str(),"isolatedCreate"|"isolatedDiscard")&&Anchor::open(Path::new(&actual.1))?.identity()?!=Anchor::open(Path::new(&root_copy))?.identity()?){return Err(stale());}
+        let handoff_anchor = if let Some(from) = expected {
+            let trees = map(row(&tx, "kiwi.threadWorktrees")?)?;
+            let tree = trees.get(&from.thread_id).ok_or_else(stale)?;
+            if k != "isolatedCreate" || op != "prompt.send"
+                || tree["projectId"].as_str() != s.workspace_id.as_deref()
+                || tree["projectPath"] != source_copy || tree["path"] != from.path
+                || tree["branch"] != from.branch || tree["baseCommit"] != from.base_commit
+                || !matches!(tree["status"].as_str(), Some("active" | "applied" | "merged"))
+            { return Err(stale()); }
+            Some(Anchor::open(Path::new(&from.path))?)
+        } else { None };
         let discard=if k=="isolatedDiscard"{
             if receipt.get("nativeSteps").and_then(Value::as_array).is_some_and(|steps|!steps.is_empty())||core.prompt_preparations.roots.get(&(s.device.clone(),s.op_id.clone())).is_none_or(|entry|entry.owner!=o||entry.thread.is_some()||entry.root.is_none()){return Err(stale());}
             Some(saved(&tx,&s,"isolatedCreate")?.filter(|(_,state,_)|state=="done").ok_or_else(stale)?.2)
@@ -412,19 +444,22 @@ async fn prepare(
             let entry=core.prompt_preparations.roots.get_mut(&(s.device.clone(),s.op_id.clone())).ok_or_else(stale)?;
             drop(entry.root.take());
         }
-        Ok(Ok((id,checkpoint,discard)))
+        Ok(Ok((id,checkpoint,discard,handoff_anchor)))
     })).await?;
-    let (id, checkpoint, discard) = match claim {
+    let (id, checkpoint, discard, handoff_anchor) = match claim {
         Err(replayed) => return Ok(replayed),
         Ok(claim) => claim,
     };
-    let fence = domain::make_preparation_context(
+    let mut fence = domain::make_preparation_context(
         inner.clone(),
         stamp.clone(),
         op.clone(),
         anchor,
         meta(&stamp, &owner),
     );
+    if let Some(anchor) = handoff_anchor {
+        domain::pin_handoff_source(&mut fence, anchor)?;
+    }
     let run_kind = kind.clone();
     let run_id = id.clone();
     let run_root = root.clone();
@@ -442,7 +477,13 @@ async fn prepare(
         domain::with_context(fence,||{
         if run_kind!="gitInit"&&crate::project_git::checkpoint_repo(&run_root)?!=std::fs::canonicalize(&run_root).map_err(|_|stale())?{return Err(stale());}
         match run_kind.as_str(){
-            "isolatedCreate"=>serde_json::to_value(crate::project_git::worktree_create_sync_with_data(&data,&run_root,&run_label)?).map_err(|_|uncertain()),
+            "isolatedCreate" => {
+                let created = match handoff {
+                    Some(from) => crate::project_git::worktree_handoff_sync(&data, &run_root, &from)?,
+                    None => crate::project_git::worktree_create_sync_with_data(&data, &run_root, &run_label)?,
+                };
+                serde_json::to_value(created).map_err(|_| uncertain())
+            },
             "isolatedDiscard"=>{let prior=discard.ok_or_else(stale)?;let removed=serde_json::to_value(crate::project_git::remote_worktree_remove_sync(&data.join("worktrees"),None,&run_root,prior["path"].as_str().ok_or_else(stale)?,prior["branch"].as_str().ok_or_else(stale)?,false,true,None)?).map_err(|_|uncertain())?;
                 if removed["folderRemoved"]!=true{return Err(uncertain());}
                 if let Some(id)=checkpoint{let repo=crate::project_git::checkpoint_repo(&run_root)?;for phase in ["before","after"]{let reference=crate::project_git::checkpoint_ref(&id,phase)?;crate::project_git::git_stdout(&repo,&["update-ref","-d",&reference],None)?;}}Ok(removed)},

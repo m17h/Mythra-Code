@@ -5,6 +5,7 @@ import { STARTUP_DATA_KEYS, validateStartupData } from "./startupData";
 export const DURABLE_STORAGE_KEYS = [
   "kiwi.schemaVersion",
   "kiwi.projects",
+  "kiwi.projectKnowledge",
   "kiwi.workspaceMode",
   "kiwi.pinnedWorkspacesCollapsed",
   "kiwi.settings",
@@ -43,6 +44,7 @@ export const DURABLE_STORAGE_KEYS = [
   "kiwi.workflowRuns",
   "kiwi.costLedger",
   "kiwi.usageLedger",
+  "kiwi.spending",
   "kiwi.usageHistory",
   "kiwi.modelPricingCatalog",
   "kiwi.officialModelPricing",
@@ -68,6 +70,7 @@ export const DURABLE_STORAGE_KEYS = [
   "kiwi.turnContextReceipts",
   "kiwi.turnContextReceiptsEnabled",
   "kiwi.trayStatus",
+  "kiwi.keepRunningOnClose",
   "kiwi.performanceOverlay",
   "kiwi.customFonts",
   "kiwi.customThemes",

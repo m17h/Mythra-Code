@@ -166,8 +166,18 @@ export class HostStudioReads {
   private checkpoints(target: Target): CheckpointListResult {
     const records = this.visibleCheckpoints(target);
     const result: CheckpointListResult = { checkpoints: [], truncated: records.length > MAX_CHECKPOINTS };
+    // Older viewers ignore this optional link. Check uniqueness before the
+    // result is paged so a truncated list cannot turn ambiguity into a match.
+    const counts = new Map<string, number>();
+    for (const entry of records) {
+      if (entry.threadId === target.threadId && entry.turnId && entry.beforeCommit && entry.afterCommit && entry.status !== "safety") {
+        counts.set(entry.turnId, (counts.get(entry.turnId) ?? 0) + 1);
+      }
+    }
     for (const entry of records.slice(0, MAX_CHECKPOINTS)) {
       const row = wireCheckpoint(entry);
+      if (entry.threadId === target.threadId && row.restorable.after && entry.status !== "safety"
+          && entry.turnId && entry.turnId.length < 256 && counts.get(entry.turnId) === 1) row.runTurnId = entry.turnId;
       if (size(result) + size(row) + 256 > STUDIO_RESULT_BYTES) { result.truncated = true; break; }
       result.checkpoints.push(row);
     }

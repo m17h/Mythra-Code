@@ -54,6 +54,7 @@ fn operation(value: &str) -> &'static str {
         "pair.await" => "pair.await",
         "pair.offer" => "pair.offer",
         "workspaces.list" => "workspaces.list",
+        "activity.list" => "activity.list",
         "threads.list" => "threads.list",
         "timeline.subscribe" => "timeline.subscribe",
         "timeline.read" => "timeline.read",

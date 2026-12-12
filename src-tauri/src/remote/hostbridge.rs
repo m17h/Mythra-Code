@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{Emitter, State, WebviewWindow};
+use tauri::{Emitter, Manager, State, WebviewWindow};
 use tokio::sync::{oneshot, Notify};
-use tokio::time::{sleep, timeout};
+use tokio::time::{sleep, timeout, Instant};
 
 use super::session::{Link, Reply};
 use super::store::DeviceGrant;
@@ -19,6 +19,9 @@ use super::timeline::{
 use super::wire::{Frame, Role, WireError};
 use super::{Core, Inner, RemoteState};
 
+// Keep the original wire request and its deadline through a short page swap.
+// Nothing that starts work, mints a target or writes goes into this queue.
+const REATTACH_WAIT: Duration = Duration::from_secs(8);
 const REQUEST_WAIT: Duration = Duration::from_secs(20);
 const VIEWER_WAIT: Duration = Duration::from_secs(25);
 const LEASE_EVERY: Duration = Duration::from_secs(5);
@@ -28,6 +31,9 @@ const MAX_PENDING_FRAMES: usize = 64;
 const MAX_VIEWER_BUFFER: usize = 64 * 1024 * 1024;
 
 struct PendingRequest {
+    // None while a read is waiting for a reconciled replacement renderer.
+    generation: Option<u64>,
+    resumed: bool,
     link_id: u64,
     device: String,
     grant: DeviceGrant,
@@ -47,6 +53,9 @@ struct ViewerSubscription {
 }
 
 pub(super) struct Bridge {
+    document: Option<String>,
+    controller: u64,
+    reattach_until: Option<Instant>,
     pub(super) generation: u64,
     attached: bool,
     ready: bool,
@@ -66,6 +75,9 @@ pub(super) struct Bridge {
 impl Default for Bridge {
     fn default() -> Self {
         Self {
+            document: None,
+            controller: 0,
+            reattach_until: None,
             generation: 0,
             attached: false,
             ready: false,
@@ -314,6 +326,128 @@ pub(super) fn forget_viewer_locked(inner: &Inner, core: &mut Core, device: &str)
     }
 }
 
+fn can_resume(op: &str, args: &Value) -> bool {
+    // Pagination cursors and work/approval handles belong to the old renderer.
+    match op {
+        "workspaces.list" | "activity.list" | "timeline.subscribe" => true,
+        "threads.list" => args.get("cursor").is_none(),
+        "timeline.read" => args.get("before").is_none(),
+        _ => false,
+    }
+}
+
+pub(super) fn ready_generation(core: &Core) -> Result<u64, WireError> {
+    if core.bridge.attached && core.bridge.ready {
+        Ok(core.bridge.generation)
+    } else {
+        Err(unavailable())
+    }
+}
+
+/// Pin incoming work before spawning its request task. Waiting for the
+/// scheduler must not move an instruction across a reload or grant change.
+pub(super) struct WriteScope {
+    pub(super) generation: u64,
+    pub(super) grant: DeviceGrant,
+}
+
+impl WriteScope {
+    pub(super) fn capture(core: &Core, link: &Link) -> Result<Self, WireError> {
+        let grant = authorize(core, link)?;
+        Ok(Self { generation: ready_generation(core)?, grant })
+    }
+
+    pub(super) fn check(&self, core: &Core, grant: &DeviceGrant) -> Result<(), WireError> {
+        if ready_generation(core)? != self.generation || grant != &self.grant {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+}
+
+fn recovering(core: &Core) -> bool {
+    core.settings.hosting && core.bridge.reattach_until.is_some_and(|deadline| Instant::now() < deadline)
+}
+
+/// Called at main-document navigation start and on renderer death. Existing
+/// TLS links survive, but every old command, stream, permit and reservation
+/// loses its generation before a replacement webview can claim the host.
+pub(crate) fn renderer_lost(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<RemoteState>() else { return };
+    let inner = state.inner.clone();
+    let deadline = {
+        let mut core = inner.lock();
+        core.bridge.document = None;
+        core.bridge.controller = 0;
+        if !core.bridge.attached { return; }
+        let start_grace = core.settings.hosting && core.bridge.reattach_until.is_none();
+        if start_grace {
+            core.bridge.reattach_until = Some(Instant::now() + REATTACH_WAIT);
+        }
+        end_generation(&inner, &mut core);
+        if !start_grace { return; }
+        core.bridge.reattach_until.unwrap()
+    };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep_until(deadline).await;
+        let mut core = inner.lock();
+        if core.bridge.reattach_until != Some(deadline) { return; }
+        core.bridge.reattach_until = None;
+        // Dropping the reply channel wakes the original waiter as unavailable.
+        core.bridge.pending.retain(|_, request| request.generation.is_some());
+    });
+}
+
+/// Only the loaded document receives its ticket. A delayed attach from a
+/// destroyed realm must never displace an already reconciled host. The
+/// ticket proves freshness only; window, grants and link checks still apply.
+pub(crate) fn renderer_loaded(webview: &tauri::Webview) {
+    if webview.label() != "main" { return; }
+    let Some(state) = webview.app_handle().try_state::<RemoteState>() else { return };
+    let ticket = {
+        let mut core = state.inner.lock();
+        core.bridge.document.get_or_insert_with(|| uuid::Uuid::new_v4().to_string()).clone()
+    };
+    let _ = webview.eval(format!(
+        "globalThis.__MYTHRA_LAN_DOCUMENT__ = '{ticket}'; dispatchEvent(new Event('mythra-lan-loaded'));"
+    ));
+}
+
+fn resume_reads(inner: &Inner, core: &mut Core) {
+    let allow = recovering(core);
+    core.bridge.reattach_until = None;
+    let generation = core.bridge.generation;
+    let waiting: Vec<_> = core.bridge.pending.iter()
+        .filter(|(_, pending)| pending.generation.is_none())
+        .map(|(id, _)| id.clone()).collect();
+    for id in waiting {
+        let Some(mut pending) = core.bridge.pending.remove(&id) else { continue };
+        if !allow || !can_resume(&pending.op, &pending.args)
+            || pending.reply.as_ref().is_none_or(|reply| reply.is_closed())
+            || core.unpublished_device_saves.contains_key(&pending.device) {
+            continue;
+        }
+        let Some(link) = core.links.get(&pending.link_id) else { continue };
+        if link.peer_fingerprint != pending.device
+            || !authorize(core, link).is_ok_and(|grant| grant == pending.grant) {
+            continue;
+        }
+        // The old ring and publisher were retired together. A fresh snapshot
+        // re-establishes the response/stream barrier, even for a replay request.
+        if pending.op == "timeline.subscribe" { pending.args["needSnapshot"] = json!(true); }
+        pending.generation = Some(generation);
+        pending.resumed = true;
+        let payload = json!({
+            "requestId": id, "generation": generation, "device": pending.device,
+            "grant": pending.grant, "op": pending.op, "args": pending.args,
+        });
+        core.bridge.pending.insert(id.clone(), pending);
+        if !emit(inner, "remote-host-request", payload) {
+            core.bridge.pending.remove(&id);
+        }
+    }
+}
+
 fn end_generation(inner: &Inner, core: &mut Core) {
     super::diagnostics::record(super::diagnostics::Event::Lease,0,0,core.bridge.generation,0,"host","expired");
     super::preview::retire(inner,None);
@@ -329,16 +463,26 @@ fn end_generation(inner: &Inner, core: &mut Core) {
     for (device, thread) in keys {
         remove_subscription(inner, core, &device, &thread, Some("recovering"));
     }
-    for (_, pending) in core.bridge.pending.drain() {
-        if let Some(reply) = pending.reply {
-            let _ = reply.send(Err(unavailable()));
+    let recover = recovering(core);
+    core.bridge.pending.retain(|_, request| {
+        if recover && !request.resumed && can_resume(&request.op, &request.args)
+            && request.reply.as_ref().is_some_and(|reply| !reply.is_closed()) {
+            request.generation = None;
+            return true;
         }
-    }
+        if let Some(reply) = request.reply.take() { let _ = reply.send(Err(unavailable())); }
+        false
+    });
     core.bridge.timelines = Timelines::default();
     core.bridge.signal.notify_waiters();
 }
 
 pub(super) fn hosting_stopped_locked(inner: &Inner, core: &mut Core) {
+    core.bridge.reattach_until = None;
+    if core.bridge.attached {
+        end_generation(inner, core);
+        return;
+    }
     super::terminal::invalidate(core,None);
     super::folders::invalidate(core,None);
     let keys: Vec<_> = core.bridge.timelines.subscribers.keys().cloned().collect();
@@ -354,6 +498,8 @@ pub(super) fn hosting_stopped_locked(inner: &Inner, core: &mut Core) {
 }
 
 pub(super) fn shutdown_locked(inner: &Inner, core: &mut Core) {
+    core.bridge.reattach_until = None;
+    core.bridge.document = None;
     end_generation(inner, core);
 }
 
@@ -648,7 +794,7 @@ fn validate_args(op: &str, args: Value) -> Result<Value, WireError> {
     if super::manifest::validate(op,&args)?{return Ok(args);}
     if super::work::is_mutation(op) { super::work::validate_args(op, &args)?; return Ok(args); }
     let fields: &[&str] = match op {
-        "workspaces.list" | "host.info" => &[],
+        "workspaces.list" | "activity.list" | "host.info" => &[],
         "op.status" => &["opId", "opSeq"],
         "work.inspect" => &["threadId"],
         "threads.list" => &["workspaceId", "cursor", "limit"],
@@ -751,7 +897,7 @@ async fn request_host(
     args: Value,
 ) -> Result<(), WireError> {
     let mut args = validate_args(op, args)?;
-    let (request_id, receiver, generation) = {
+    let (request_id, receiver) = {
         let mut core = inner.lock();
         let grant = authorize(&core, link)?;
         if op == "timeline.unsubscribe" {
@@ -761,7 +907,8 @@ async fn request_host(
             link.respond(wire_id, Ok(json!({})));
             return Ok(());
         }
-        if !core.bridge.ready || !core.bridge.attached {
+        let generation = ready_generation(&core).ok();
+        if generation.is_none() && !(recovering(&core) && can_resume(op, &args)) {
             return Err(unavailable());
         }
         if core.bridge.pending.len() >= MAX_HOST_REQUESTS {
@@ -818,11 +965,12 @@ async fn request_host(
                 .insert("needSnapshot".into(), json!(!covered));
         }
         let request_id = uuid::Uuid::new_v4().to_string();
-        let generation = core.bridge.generation;
         let (sender, receiver) = oneshot::channel();
         core.bridge.pending.insert(
             request_id.clone(),
             PendingRequest {
+                generation,
+                resumed: false,
                 device: link.peer_fingerprint.clone(),
                 link_id: link.id,
                 grant: grant.clone(),
@@ -831,7 +979,7 @@ async fn request_host(
                 reply: Some(sender),
             },
         );
-        if !emit(
+        if generation.is_some() && !emit(
             inner,
             "remote-host-request",
             json!({ "requestId": request_id, "generation": generation, "device": link.peer_fingerprint, "grant": grant, "op": op, "args": args }),
@@ -839,7 +987,7 @@ async fn request_host(
             core.bridge.pending.remove(&request_id);
             return Err(unavailable());
         }
-        (request_id, receiver, generation)
+        (request_id, receiver)
     };
     let response = match timeout(REQUEST_WAIT, receiver).await {
         Ok(Ok(response)) => response,
@@ -849,6 +997,7 @@ async fn request_host(
     let Some(pending) = core.bridge.pending.remove(&request_id) else {
         return Err(response.err().unwrap_or_else(unavailable));
     };
+    let generation = pending.generation.ok_or_else(unavailable)?;
     check_generation(&core, generation).map_err(|_| unavailable())?;
     let grant = authorize(&core, link)?;
     if !core.bridge.ready {
@@ -968,11 +1117,21 @@ async fn request_host(
 pub(crate) fn remote_host_attach(
     state: State<'_, RemoteState>,
     window: WebviewWindow,
+    document: String,
+    controller: u64,
 ) -> Result<AttachResult, WireError> {
     window_is_host(&window)?;
     let inner = &state.inner;
     let mut core = inner.lock();
-    end_generation(inner, &mut core);
+    if core.bridge.document.as_deref() != Some(document.as_str())
+        || controller == 0 || controller > MAX_SAFE_SEQ || controller < core.bridge.controller {
+        return Err(stale());
+    }
+    if !core.settings.hosting || inner.exiting.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(unavailable());
+    }
+    if core.bridge.attached { end_generation(inner, &mut core); }
+    core.bridge.controller = controller;
     core.bridge.generation = core
         .bridge
         .generation
@@ -998,6 +1157,7 @@ pub(crate) fn remote_host_ready(
         let mut core = state.inner.lock();
         check_generation(&core, generation)?;
         core.bridge.ready = true;
+        resume_reads(&state.inner, &mut core);
     }
     refresh(&state.inner);
     Ok(())
@@ -1074,6 +1234,7 @@ pub(super) fn renderer_respond(inner: &Inner, generation: u64, request_id: Strin
         .pending
         .get_mut(&request_id)
         .ok_or_else(|| WireError::new("stale_target", "That viewing request has expired."))?;
+    if pending.generation != Some(generation) { return Err(stale()); }
     let reply = pending.reply.take().ok_or_else(|| {
         WireError::new("stale_target", "That viewing request was already answered.")
     })?;
@@ -1447,19 +1608,26 @@ pub(super) fn receive_event(
 
 /// Opaque bounded non-stream request. Native mutation admission happens before
 /// this bridge; provider delivery is separately fenced at its native boundary.
-pub(super) async fn request_value(inner:&Arc<Inner>,link:&Arc<Link>,op:&str,args:Value,identity:Option<(&str,u64)>)->Result<Value,WireError>{
+pub(super) async fn request_value(
+    inner: &Arc<Inner>,
+    link: &Arc<Link>,
+    op: &str,
+    args: Value,
+    identity: Option<(&str, &super::work::Flight)>,
+) -> Result<Value, WireError> {
     let args=validate_args(op,args)?;
     let context_target = (op == "host.context" && args["workspaceId"] != "openkiwi-normal-chats").then(|| args.clone());
     let (id,generation,receiver)={let mut core=inner.lock();let grant=authorize(&core,link)?;super::manifest::access(op,&grant)?;
         if !core.bridge.ready || !core.bridge.attached {return Err(unavailable());}
+        if let Some((_, flight)) = identity { flight.scope.check(&core, &grant)?; }
         if super::work::is_mutation(op)&&!grant.work {return Err(WireError::new("forbidden","Work is off for this device. To turn it on, open Settings → Connections → Devices on the other device."));}
         if core.bridge.pending.len()>=MAX_HOST_REQUESTS{return Err(WireError::new("busy","Too many requests are waiting."));}
         let id=uuid::Uuid::new_v4().to_string();let generation=core.bridge.generation;let(sender,receiver)=oneshot::channel();
-        core.bridge.pending.insert(id.clone(),PendingRequest{link_id:link.id,device:link.peer_fingerprint.clone(),grant:grant.clone(),op:op.to_owned(),args:args.clone(),reply:Some(sender)});
+        core.bridge.pending.insert(id.clone(),PendingRequest{generation:Some(generation),resumed:false,link_id:link.id,device:link.peer_fingerprint.clone(),grant:grant.clone(),op:op.to_owned(),args:args.clone(),reply:Some(sender)});
         let mut args=args;
         if let Some(handle)=args.as_object_mut().and_then(|object|object.remove("handle")){args["target"]=handle;}
         let mut payload=json!({"requestId":id,"generation":generation,"device":link.peer_fingerprint,"grant":grant,"op":op,"args":args});
-        if let Some((op_id,op_seq))=identity{payload["opId"]=json!(op_id);payload["opSeq"]=json!(op_seq);}
+        if let Some((op_id,flight))=identity{payload["opId"]=json!(op_id);payload["opSeq"]=json!(flight.seq);}
         if !emit(inner,"remote-host-request",payload){core.bridge.pending.remove(&id);return Err(unavailable());}(id,generation,receiver)};
     let result=match timeout(REQUEST_WAIT,receiver).await{Ok(Ok(value))=>value,_=>Err(unavailable())};
     // Only host-owned persisted targets supply these display paths. No new

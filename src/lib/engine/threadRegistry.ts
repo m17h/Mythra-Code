@@ -2,26 +2,16 @@
  * Thread registry: the per-thread records that outlive a turn, held in one
  * vanilla store instead of `App.tsx` refs and `usePersistedState` pairs.
  *
- * Wave 1 groundwork (docs/architecture/backend-split.md, slice 1B). Nothing
- * calls this module yet. Wave 2 (2A) swaps App's holders for it one key at a
- * time, so no key ever has two renderer-side writers.
- *
- * Every key keeps its current storage key and JSON format. Each action names
- * the `App.tsx` site it mirrors, and reproduces that site's normalization,
- * ordering, pruning and "skip the write" rules exactly, so a value written
- * here is byte-identical to what App writes today for the same input.
- * `src/lib/engine/threadRegistry.test.mjs` checks this against the same
- * inputs. Line numbers refer to `App.tsx` at the commit this file landed on.
+ * This registry owns all nine storage keys and their adoption listeners.
+ * Existing storage keys and JSON formats are preserved.
  *
  * Two write disciplines exist today and both are kept:
  *
- * - **Direct** keys (`kiwi.knownThreads`, `kiwi.threadProjects`) live in App
- *   refs and are written with a bare `storeValue`. They are never deferred
+ * - **Direct** keys (`kiwi.knownThreads`, `kiwi.threadProjects`) are written with a bare `storeValue`. They are never deferred
  *   behind a remote state fence, and some sites write even when nothing
  *   changed (`rememberThread`, `forgetThreadSidebarEntry`, the `loadThreads`
- *   reconciliations). Remote adoption takes only object values (App.tsx:1298,
- *   and the row lifecycle's `committed` hook at App.tsx:9788).
- * - **Persisted** keys (all others) go through `usePersistedStateRef`'s setter
+ *   reconciliations). Remote adoption takes only object values.
+ * - **Persisted** keys (all others) follow the same rules as `usePersistedStateRef`
  *   (`src/hooks/usePersistedState.ts`): a write during a remote state commit
  *   is deferred until adoption and a value update is rebased over the adopted
  *   value; an identity-equal result is dropped without a write; remote
@@ -39,39 +29,7 @@
  * `withRemoteStateCommit` (thread rows, pin, settings, handoffs, worktree and
  * checkpoint ops, prompt preparation) or `recoverRemoteStateRows`, and both
  * notify `subscribeRemoteStateAdoption` listeners, so subscribing per key
- * covers all of them. Two differences from App today, both supersets:
- * `kiwi.knownThreads` has no adoption subscription in App (only the row
- * lifecycle's `committed` hook reassigns the ref), and App's
- * `kiwi.threadProjects` subscription is separate from that hook. The registry
- * subscribes to both keys directly, which adopts the same value slightly
- * earlier. Startup normalization (`compactSidebarIndex`, the reasoning
- * sanitizer) runs only on load, exactly as App's initializers do; adopted
- * values are not re-normalized.
- *
- * Live check (needs a dev build; not run by the slice). Start the dev app,
- * open the webview inspector console, and build a registry that reads real
- * storage but records its writes instead of saving them:
- *
- *   const { createThreadRegistry } = await import("/src/lib/engine/threadRegistry.ts");
- *   const { loadStored } = await import("/src/lib/storage.ts");
- *   const writes = {};
- *   const r = createThreadRegistry({ persistence: { load: loadStored,
- *     store: (key, value) => { writes[key] = JSON.stringify(value); },
- *     deferUntilAdopted: () => false, subscribeAdoption: () => () => {} } });
- *
- * Call the mirroring action (for example `r.togglePinned(id)`), then do the
- * same thing in the UI (pin that thread) and compare
- * `localStorage.getItem("kiwi.pinnedThreads") === writes["kiwi.pinnedThreads"]`.
- * Repeat per key: rename (knownThreads), archive and restore, delete
- * (archived, projects, worktrees, models, reasoning, handoffs, pins), model
- * and effort changes, a permission change on a thread a paired device
- * configured, and an isolated-worktree start. Create a fresh registry before
- * each action so both start from the same stored value. Archive uses
- * `Date.now()`, so pass App's `archivedAt` or compare with it masked.
- *
- * No React import. Storage is read lazily when a registry is created, never
- * at module scope, so importing this file is safe before
- * `hydrateNativeStorage` runs.
+ * covers all of them. Startup normalization only runs on load.
  */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { ArchivedThread, Provider, Thread, ThreadHandoff, ThreadReasoning } from "../../types";
@@ -92,6 +50,8 @@ import {
   repairRootThreadMetadata,
   type ThreadSidebarIndex,
 } from "../threadList";
+import { rebasePersistedIntent } from "../persistedIntent";
+export { rebasePersistedIntent };
 import { normalizedProjectPath } from "../paths";
 import { providerFromThread } from "../threadProvider";
 import type { EngineRegistrySource, EngineTaskStatus, EngineThreadRow, RegistryEvent } from "./protocol";
@@ -115,23 +75,19 @@ export const THREAD_REGISTRY_KEYS = {
 export type ThreadRegistryField = keyof typeof THREAD_REGISTRY_KEYS;
 
 export interface ThreadRegistryState {
-  /** Sidebar index including titles. App.tsx:607, `knownThreadsRef`. */
+  /** Sidebar index including titles. */
   knownThreads: ThreadSidebarIndex;
-  /** Thread id to logical project path. App.tsx:1294, `threadProjectBindingsRef`. */
+  /** Thread id to logical project path. */
   threadProjects: Record<string, string>;
-  /** App.tsx:934. */
   threadWorktrees: Record<string, ThreadWorktreeRecord>;
-  /** App.tsx:1078. Order is pin order. */
+  /** Order is pin order. */
   pinnedThreads: string[];
-  /** App.tsx:1079. Newest archive first. */
+  /** Newest archive first. */
   archivedThreads: ArchivedThread[];
-  /** App.tsx:924. */
   threadModels: Record<string, string>;
-  /** App.tsx:927. */
   threadReasoning: Record<string, ThreadReasoning>;
-  /** App.tsx:926 (`EXECUTION_PREFERENCES_KEY`). Saved by a paired device. */
+  /** Execution preferences saved by a paired device. */
   threadExecutionPreferences: Record<string, WireExecutionSettings>;
-  /** App.tsx:1086. */
   threadHandoffs: Record<string, ThreadHandoff>;
 }
 
@@ -149,12 +105,7 @@ const FIELDS = Object.keys(THREAD_REGISTRY_KEYS) as ThreadRegistryField[];
 
 const COMPOSER_REASONING_EFFORTS: ThreadReasoning["reasoningEffort"][] = ["low", "medium", "high", "xhigh", "max"];
 
-/**
- * Copy of `sanitizeThreadReasoningRecords` (App.tsx:595), used by the
- * `kiwi.threadReasoning` initializer (App.tsx:927). App's version passes the
- * effort through `sanitizeComposerReasoningEffort` (App.tsx:585), whose only
- * reachable effect after this filter is `ultra` becoming `max`.
- */
+/** Migrate the legacy ultra effort when opening stored thread settings. */
 export function sanitizeThreadReasoningRecords(value: unknown): Record<string, ThreadReasoning> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value).flatMap(([threadId, reasoning]) => {
@@ -173,34 +124,6 @@ export function sanitizeThreadReasoningRecords(value: unknown): Record<string, T
 export function withoutHostPreference(current: Record<string, WireExecutionSettings>, threadId: string, key: "permission" | "serviceTier"): Record<string, WireExecutionSettings> {
   const { [key]: _replaced, ...kept } = current[threadId] ?? {};
   return { ...current, [threadId]: kept };
-}
-
-/**
- * Copy of `rebasePersistedIntent` (`src/hooks/usePersistedState.ts`), which
- * cannot be imported here because that module imports React. Rebases a value
- * update captured during a remote commit over the adopted value. The test
- * checks it against the original.
- */
-export function rebasePersistedIntent(base: unknown, next: unknown, adopted: unknown): unknown {
-  if (JSON.stringify(base) === JSON.stringify(next)) return adopted;
-  if (Array.isArray(base) && Array.isArray(next) && Array.isArray(adopted)
-    && [...base, ...next, ...adopted].every((row) => row && typeof row === "object" && typeof row.id === "string")) {
-    const before = new Map(base.map((row) => [row.id, row]));
-    const after = new Map(next.map((row) => [row.id, row]));
-    const latest = new Map(adopted.map((row) => [row.id, row]));
-    for (const key of before.keys()) if (!after.has(key)) latest.delete(key);
-    for (const [key, value] of after) latest.set(key, before.has(key) ? rebasePersistedIntent(before.get(key), value, latest.get(key)) : value);
-    const order = next.map((row) => row.id);
-    return [...order.map((id) => latest.get(id)), ...[...latest].filter(([id]) => !order.includes(id)).map(([, row]) => row)].filter(Boolean);
-  }
-  if (base && next && adopted && !Array.isArray(base) && !Array.isArray(next) && !Array.isArray(adopted)
-    && typeof base === "object" && typeof next === "object" && typeof adopted === "object") {
-    const a = base as Record<string, unknown>, b = next as Record<string, unknown>, result = { ...adopted } as Record<string, unknown>;
-    for (const key of Object.keys(a)) if (!Object.hasOwn(b, key)) delete result[key];
-    for (const key of Object.keys(b)) result[key] = rebasePersistedIntent(a[key], b[key], result[key]);
-    return result;
-  }
-  return next;
 }
 
 function withoutKey<T>(current: Record<string, T>, threadId: string): Record<string, T> {

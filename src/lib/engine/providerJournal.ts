@@ -4,8 +4,7 @@
  * Rust keeps a bounded per-thread ring of the exact Claude and Cursor event
  * envelopes it emits, and stamps each emitted envelope with
  * `journalEpoch` / `journalSeq` (`ProviderJournalPosition`). This module reads
- * that ring back, so a later slice can replay output a reloaded page missed.
- * Nothing calls it yet.
+ * that ring back so intake can recover output missed by a reloaded page.
  *
  * Both readers resolve to `null` when the journal is unavailable: the native
  * commands are missing (an older backend, so this file can merge in any order

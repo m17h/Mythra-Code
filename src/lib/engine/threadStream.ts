@@ -198,24 +198,45 @@ export function projectQueuedTurns(task: ThreadTaskState | undefined): EngineQue
   return projected;
 }
 
-export function projectHistory(task: ThreadTaskState | undefined): NonNullable<EngineThreadFrame["history"]> {
+type Page = NonNullable<EngineThreadFrame["history"]>;
+const noPage: Page = { hasMore: false };
+const pages = new WeakMap<ThreadTaskState["history"], Page>();
+
+// A new history object marks a hydration boundary even when it has the
+// same cursor. Preserve that distinction across first paint and subscription.
+export function projectHistory(task: ThreadTaskState | undefined, includePaging = false): Page {
   const history = task?.history;
-  if (!history) return { hasMore: false };
-  return history.nextCursor ? { hasMore: history.hasMore, cursor: history.nextCursor } : { hasMore: history.hasMore };
+  if (!history) return noPage;
+  const cached = includePaging && pages.get(history);
+  if (cached) return cached;
+  const page: Page = { hasMore: history.hasMore };
+  if (history.nextCursor) page.cursor = history.nextCursor;
+  if (includePaging) {
+    page.loading = history.loading;
+    page.paginated = history.paginated;
+    pages.set(history, page);
+  }
+  return page;
 }
 
 export function projectMessages(task: ThreadTaskState | undefined): ChatMessage[] { return task?.messages ?? EMPTY_MESSAGES; }
 export function projectActivities(task: ThreadTaskState | undefined): Activity[] { return task?.activities ?? EMPTY_ACTIVITIES; }
 
 /** Full `thread.snapshot` event for a task (or for an absent one). */
-export function threadSnapshotEvent(threadId: string, task: ThreadTaskState | undefined): Extract<ThreadFrameEvent, { type: "thread.snapshot" }> {
+export function threadSnapshotEvent(threadId: string, task: ThreadTaskState | undefined, includePaging = false): Extract<ThreadFrameEvent, { type: "thread.snapshot" }> {
   return { type: "thread.snapshot", threadId, frame: {
     ...projectThreadState(task),
     reset: { messages: projectMessages(task), activities: projectActivities(task) },
     approvals: projectApprovals(task),
     queuedTurns: projectQueuedTurns(task),
-    history: projectHistory(task),
+    history: projectHistory(task, includePaging),
   } };
+}
+
+/** Side-effect-free first paint. Only subscribing can pin a transcript or flush deltas. */
+export function peekThreadTimeline(threadId: string) {
+  const task = useTaskStore.getState().tasks[threadId];
+  return { messages: projectMessages(task), activities: projectActivities(task), activeTurnId: task?.activeTurnId ?? null, history: projectHistory(task, true) };
 }
 
 // ---------------------------------------------------------------------------
@@ -324,14 +345,18 @@ export function diffThreadTask(
   threadId: string,
   previous: ThreadTaskState | undefined,
   next: ThreadTaskState | undefined,
-  resolvers: LifecycleResolvers = {},
+  options: ThreadStreamsOptions = {},
 ): ThreadTaskDiff {
   if (previous === next) return { frame: null, lifecycle: [] };
   const state = projectThreadState(next);
   const frame: EngineThreadFrame = { ...state };
   let changed = !sameState(projectThreadState(previous), state);
-  const messages = diffRows(projectMessages(previous), projectMessages(next), messageAppend);
-  const activities = diffRows(projectActivities(previous), projectActivities(next), reasoningAppend);
+  // In one JS heap a reset is just two immutable references. Preserve the
+  // exact desktop row identities without walking or copying a long transcript
+  // on every text flush. Transport streams still produce compact deltas.
+  const share = options.shareTranscript && (previous?.messages !== next?.messages || previous?.activities !== next?.activities);
+  const messages = share ? "reset" : diffRows(projectMessages(previous), projectMessages(next), messageAppend);
+  const activities = share ? "reset" : diffRows(projectActivities(previous), projectActivities(next), reasoningAppend);
   if (messages === "reset" || activities === "reset") {
     frame.reset = { messages: projectMessages(next), activities: projectActivities(next) };
     changed = true;
@@ -355,8 +380,8 @@ export function diffThreadTask(
   if (!sameList(projectQueuedTurns(previous), queuedTurns)) { frame.queuedTurns = queuedTurns; changed = true; }
   if (previous?.history !== next?.history) {
     const before = projectHistory(previous);
-    const after = projectHistory(next);
-    if (before.hasMore !== after.hasMore || before.cursor !== after.cursor) { frame.history = after; changed = true; }
+    const after = projectHistory(next, options.shareTranscript);
+    if (options.shareTranscript || before.hasMore !== after.hasMore || before.cursor !== after.cursor) { frame.history = after; changed = true; }
   }
 
   const lifecycle: TurnLifecycleEvent[] = [];
@@ -366,9 +391,9 @@ export function diffThreadTask(
       ...(durationMs !== undefined ? { durationMs } : {}) });
   }
   if (next?.activeTurnId && next.activeTurnId !== previous?.activeTurnId) {
-    const provider = resolvers.providerOf?.(threadId);
+    const provider = options.providerOf?.(threadId);
     if (provider) lifecycle.push({ type: "turn.started", threadId, turnId: next.activeTurnId, provider,
-      origin: resolvers.originOf?.(threadId) ?? defaultOrigin(threadId) });
+      origin: options.originOf?.(threadId) ?? defaultOrigin(threadId) });
   }
   return { frame: changed ? frame : null, lifecycle };
 }
@@ -423,6 +448,8 @@ export interface ThreadStreamsOptions extends LifecycleResolvers {
   ringFrames?: number;
   ringBytes?: number;
   maxStreams?: number;
+  /** In-process only. Share transcript arrays and retain just the latest envelope. */
+  shareTranscript?: boolean;
 }
 
 export interface ThreadStreamSubscription {
@@ -461,7 +488,8 @@ export function createThreadStreams(options: ThreadStreamsOptions = {}): ThreadS
   let again = false;
 
   const emit = (stream: ThreadStream, event: EngineEvent) => {
-    const envelope = stream.ring.push(event, estimateEventBytes(event));
+    // A single shared envelope needs no byte eviction or transcript traversal.
+    const envelope = stream.ring.push(event, options.shareTranscript ? ENVELOPE_BYTES : estimateEventBytes(event));
     for (const listener of [...stream.listeners]) {
       try { listener(envelope); } catch (error) { console.error("Engine thread stream listener failed", error); }
     }
@@ -508,7 +536,7 @@ export function createThreadStreams(options: ThreadStreamsOptions = {}): ThreadS
       let stream = streams.get(threadId);
       if (!stream) {
         if (streams.size >= maxStreams) throw new EngineStreamError("busy", "Too many conversations are open on the engine stream. Close another one first.");
-        stream = { threadId, ring: createEventRing(`thread:${threadId}`, { maxFrames: options.ringFrames, maxBytes: options.ringBytes }),
+        stream = { threadId, ring: createEventRing(`thread:${threadId}`, { maxFrames: options.shareTranscript ? 1 : options.ringFrames, maxBytes: options.ringBytes }),
           baseline: undefined, listeners: new Set(), release: pinTaskTranscript(threadId) };
         streams.set(threadId, stream);
         if (!stopListening) stopListening = useTaskStore.subscribe(onStoreChange);
@@ -521,7 +549,7 @@ export function createThreadStreams(options: ThreadStreamsOptions = {}): ThreadS
       const replay = after && after.epoch === ring.epoch ? ring.since(after.seq) : null;
       const result: EngineSubscribeResult = replay
         ? { epoch: ring.epoch, seq: ring.seq, replay }
-        : { epoch: ring.epoch, seq: ring.seq, snapshot: threadSnapshotEvent(threadId, stream.baseline.task) };
+        : { epoch: ring.epoch, seq: ring.seq, snapshot: threadSnapshotEvent(threadId, stream.baseline.task, options.shareTranscript) };
       const owned = stream;
       const listener = (envelope: EngineEventEnvelope) => onEvent(envelope);
       owned.listeners.add(listener);

@@ -599,7 +599,7 @@
 }
 
 /* ---- Run summary, opened in place from "Work completed" (B07) ----
-   Latest command and changed files under the status line; "Full activity"
+   Run evidence and review actions under the status line. "Full activity"
    still opens the searchable dialog. Same left edge as the status line. */
 .app-shell[data-theme][data-color-scheme] .activity-status.discloses .activity-status-pill[aria-expanded="true"] .activity-status-chevron { transform: rotate(90deg); }
 .app-shell[data-theme][data-color-scheme] .work-digest {
@@ -613,6 +613,28 @@
   background: var(--panel);
 }
 .app-shell[data-theme][data-color-scheme] .work-digest-section { display: grid; gap: 6px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .work-digest-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.app-shell[data-theme][data-color-scheme] .work-digest > small,
+.app-shell[data-theme][data-color-scheme] .work-digest-section > small { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.app-shell[data-theme][data-color-scheme] .work-digest-pass {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--r-chip);
+  color: var(--success);
+  background: var(--success-soft);
+  font-size: 11px;
+  line-height: 18px;
+}
 .app-shell[data-theme][data-color-scheme] .work-digest-section > h4 { display: flex; align-items: baseline; margin: 0; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0; }
 .app-shell[data-theme][data-color-scheme] .work-digest-section > h4 > span { margin-left: 4px; color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .work-digest-command { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); }
@@ -620,7 +642,7 @@
 .app-shell[data-theme][data-color-scheme] .work-digest-command.failed > svg { color: var(--red); }
 .app-shell[data-theme][data-color-scheme] .work-digest-chip { flex: none; padding: 0 6px; border-radius: var(--r-chip); color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); font-size: 11px; line-height: 18px; }
 .app-shell[data-theme][data-color-scheme] .work-digest-output { margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-md); color: var(--lm-code-ink); background: var(--lm-code-bg); font: 11.5px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.app-shell[data-theme][data-color-scheme] .work-digest-files { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .work-digest-files { display: grid; gap: 1px; margin: 0; padding: 0; max-height: 232px; overflow: auto; list-style: none; }
 .app-shell[data-theme][data-color-scheme] .work-digest-file-row {
   display: flex;
   align-items: center;
@@ -661,6 +683,7 @@
   cursor: pointer;
 }
 .app-shell[data-theme][data-color-scheme] .work-digest-full:hover { color: var(--text); border-color: var(--line-strong); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .work-digest-full:disabled { opacity: .55; cursor: default; }
 @container chat-main (max-width: 640px) {
   .app-shell[data-theme][data-color-scheme] .work-digest { margin-left: 0; }
 }

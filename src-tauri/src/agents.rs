@@ -49,7 +49,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     sync::{oneshot, watch, Mutex},
-    time::{timeout, Duration},
+    time::{timeout_at, Duration, Instant},
 };
 
 #[path = "agent_theme_tools.rs"]
@@ -949,11 +949,19 @@ struct SpawnRelay {
     child_id: Option<String>,
 }
 
-/// Non-secret ownership of the exact request, including non-spawn relays.
+/// Until the main renderer claims the request the backend owns its full
+/// validated payload. Taking it is irrevocable, even if the IPC reply is lost.
 struct RelayRequestIdentity {
     session_id: String,
     registration_id: String,
+    queued_at: Instant,
+    deadline: Instant,
+    unclaimed: Option<Value>,
 }
+
+// Bound the in-memory backlog while the workspace is detached. Already
+// delivered calls may be waiting for approvals and do not consume this limit.
+const MAX_UNCLAIMED_RELAYS: usize = 128;
 
 /// Every relay transition lives under one mutex so a webview response cannot
 /// fall between separate "pending" and "late spawn" registries.
@@ -964,6 +972,56 @@ enum PendingRelay {
 }
 
 type PendingRelays = Arc<Mutex<HashMap<String, PendingRelay>>>;
+
+impl PendingRelay {
+    fn available(&self, sessions: &HashMap<String, Arc<ChildAgentSession>>, now: Instant) -> bool {
+        let Self::Waiting(sender, _, identity) = self else { return false; };
+        identity.unclaimed.is_some() && !sender.is_closed() && now < identity.deadline
+            && sessions.get(&identity.session_id).is_some_and(|session| {
+                session.registration_id == identity.registration_id
+                    && !*session.ended.borrow() && !*session.query_ended.borrow()
+            })
+    }
+}
+
+/// Rotation revokes unclaimed requests immediately, including pending spawns
+/// whose accounting lifetime otherwise spans registrations. Dropping the
+/// sender wakes the existing dispatcher, which releases its own reservation.
+async fn discard_unclaimed_requests(pending: &PendingRelays, session: &ChildAgentSession) {
+    pending.lock().await.retain(|_, relay| !matches!(relay,
+        PendingRelay::Waiting(_, _, identity) if identity.unclaimed.is_some()
+            && identity.session_id == session.session_id
+            && identity.registration_id == session.registration_id));
+}
+
+/// Axum may drop the caller's future on a disconnected loopback socket.
+/// Such a waiter no longer owns a deadline task to remove its queued payload.
+struct UndeliveredGuard<'a> {
+    pending: Option<&'a PendingRelays>,
+    request_id: &'a str,
+}
+
+impl Drop for UndeliveredGuard<'_> {
+    fn drop(&mut self) {
+        let Some(pending) = self.pending.take() else { return; };
+        let pending = Arc::clone(pending);
+        let id = self.request_id.to_owned();
+        tokio::spawn(async move {
+            let spawn = {
+                let mut pending = pending.lock().await;
+                if !matches!(pending.get(&id), Some(PendingRelay::Waiting(_, _, identity))
+                    if identity.unclaimed.is_some()) { return; }
+                match pending.remove(&id) {
+                    Some(PendingRelay::Waiting(_, spawn, _)) => spawn,
+                    _ => None,
+                }
+            };
+            if let Some(spawn) = spawn {
+                let _ = settle_spawn_response(spawn, Err("The sub-agent caller disconnected.".into())).await;
+            }
+        });
+    }
+}
 
 /// Same-backend reload recovery only. Expired/evicted receipts and a backend
 /// restart leave an absent request unknown; absence never proves retirement.
@@ -3037,12 +3095,12 @@ enum RelayOutcome {
 async fn await_relay_response(
     receiver: oneshot::Receiver<RelayPayload>,
     ended: &mut watch::Receiver<bool>,
-    wait: Duration,
+    deadline: Instant,
 ) -> Result<Result<RelayPayload, oneshot::error::RecvError>, tokio::time::error::Elapsed> {
     tokio::select! {
         biased;
         _ = ended.changed() => Ok(Ok(Err("This sub-agent session has ended.".into()))),
-        response = timeout(wait, receiver) => response,
+        response = timeout_at(deadline, receiver) => response,
     }
 }
 
@@ -3072,18 +3130,6 @@ async fn relay_to_app_inner(
     }
     let request_id = uuid::Uuid::new_v4().to_string();
     let (sender, receiver) = oneshot::channel();
-    state
-        .pending
-        .lock()
-        .await
-        .insert(request_id.clone(), PendingRelay::Waiting(sender, spawn.clone(), RelayRequestIdentity {
-            session_id: session.session_id.clone(),
-            registration_id: session.registration_id.clone(),
-        }));
-    if *session.query_ended.borrow() {
-        state.pending.lock().await.remove(&request_id);
-        return RelayOutcome::Answered(Err("This sub-agent registration has ended.".into()), spawn);
-    }
     // Saving with `run: true` can wait for the same approval as a start.
     let starts_run = tool == TOOL_SET_RUN && arguments.get("run").and_then(Value::as_bool) == Some(true);
     let mut request = json!({
@@ -3101,13 +3147,6 @@ async fn relay_to_app_inner(
     if is_theme_tool(tool) && !session.provider.is_empty() {
         request["provider"] = json!(session.provider);
     }
-    let emitted = state.app.emit("child-agent-request", request);
-    if let Err(error) = emitted {
-        state.pending.lock().await.remove(&request_id);
-        return RelayOutcome::Answered(Err(format!(
-            "Mythra Code could not dispatch the request: {error}"
-        )), spawn);
-    }
     let wait = match tool {
         // A re-prompt waits for the provider to accept the follow-up turn.
         TOOL_SPAWN | TOOL_MESSAGE_AGENT => SPAWN_RELAY_TIMEOUT,
@@ -3115,12 +3154,37 @@ async fn relay_to_app_inner(
         _ if app_tool_relay_is_long(tool) || starts_run => APP_ACTION_RELAY_TIMEOUT,
         _ => RELAY_TIMEOUT,
     };
-    let response = await_relay_response(receiver, &mut ended, wait).await;
+    let mut pending = state.pending.lock().await;
+    if *session.query_ended.borrow() || *session.ended.borrow() {
+        return RelayOutcome::Answered(Err("This sub-agent registration has ended.".into()), spawn);
+    }
+    if pending.values().filter(|entry| matches!(entry, PendingRelay::Waiting(_, _, identity)
+        if identity.unclaimed.is_some())).count() >= MAX_UNCLAIMED_RELAYS {
+        return RelayOutcome::Answered(Err("The workspace has too many undelivered requests. Try again after it reconnects.".into()), spawn);
+    }
+    let queued_at = Instant::now();
+    let deadline = queued_at + wait;
+    pending.insert(request_id.clone(), PendingRelay::Waiting(sender, spawn.clone(), RelayRequestIdentity {
+        session_id: session.session_id.clone(),
+        registration_id: session.registration_id.clone(),
+        queued_at,
+        deadline,
+        unclaimed: Some(request),
+    }));
+    drop(pending);
+    let mut guard = UndeliveredGuard { pending: Some(&state.pending), request_id: &request_id };
+    // The event is only a wakeup. The listener may not exist yet or be in
+    // the middle of reloading. Reattachment never resets the original deadline.
+    let _ = state.app.emit_to("main", "child-agent-request", ());
+    let response = await_relay_response(receiver, &mut ended, deadline).await;
+    let mut pending = state.pending.lock().await;
+    guard.pending = None;
+    drop(guard);
     match response {
         Ok(Ok(result)) => {
             // The responder keeps a registry copy until the receiver confirms
             // it won the deadline race. Remove that backup only now.
-            let spawn = match state.pending.lock().await.remove(&request_id) {
+            let spawn = match pending.remove(&request_id) {
                 Some(PendingRelay::Waiting(_, retained, _) | PendingRelay::AnsweredAfterTimeout(_, retained)) => retained,
                 Some(PendingRelay::TimedOutSpawn(retained)) => Some(retained),
                 None => spawn,
@@ -3128,7 +3192,7 @@ async fn relay_to_app_inner(
             RelayOutcome::Answered(result, spawn)
         }
         Ok(Err(_)) => {
-            let spawn = match state.pending.lock().await.remove(&request_id) {
+            let spawn = match pending.remove(&request_id) {
                 Some(PendingRelay::Waiting(_, retained, _) | PendingRelay::AnsweredAfterTimeout(_, retained)) => retained,
                 Some(PendingRelay::TimedOutSpawn(retained)) => Some(retained),
                 None => spawn,
@@ -3136,6 +3200,13 @@ async fn relay_to_app_inner(
             RelayOutcome::Answered(Err(
                 "Mythra Code stopped tracking this request before it completed.".into(),
             ), spawn)
+        }
+        Err(_) if matches!(pending.get(&request_id), Some(PendingRelay::Waiting(_, _, identity))
+            if identity.unclaimed.is_some()) => {
+            // No renderer took this payload, so no uncertain dispatch needs
+            // to be parked. The caller can release an anonymous spawn slot.
+            pending.remove(&request_id);
+            RelayOutcome::Answered(Err("The workspace did not receive this request before it expired. Nothing was dispatched.".into()), spawn)
         }
         Err(_) => RelayOutcome::TimedOut { request_id },
     }
@@ -3927,6 +3998,7 @@ pub(super) async fn child_agent_session_start(
     );
     drop(sessions);
     if let Some(previous) = previous {
+        discard_unclaimed_requests(&state.pending, &previous).await;
         let _ = std::fs::remove_dir_all(&previous.directory);
     }
     Ok(launch)
@@ -3986,7 +4058,51 @@ pub(super) async fn child_agent_revoke_root_registration(
     // Do not end the shared lifetime, remove the session, or settle pending
     // spawns: claimed/ambiguous children still own their slots until evidence.
     session.query_ended.send_replace(true);
+    discard_unclaimed_requests(&state.pending, session).await;
     Ok(true)
+}
+
+fn require_bridge_owner(webview: &tauri::Webview) -> Result<(), String> {
+    if webview.label() != "main" {
+        return Err("Only the workspace can handle sub-agent requests.".into());
+    }
+    Ok(())
+}
+
+/// Discovery is read-only and carries no arguments, prompts or paths. When
+/// wakeups overlap, only the first successful claim can obtain the payload.
+#[tauri::command]
+pub(super) async fn child_agent_pending_requests(
+    webview: tauri::Webview,
+    state: State<'_, ChildAgentState>,
+) -> Result<Vec<String>, String> {
+    require_bridge_owner(&webview)?;
+    let sessions = state.sessions.lock().await;
+    let pending = state.pending.lock().await;
+    let now = Instant::now();
+    let mut ids = pending.iter().filter_map(|(id, entry)| {
+        let PendingRelay::Waiting(_, _, identity) = entry else { return None; };
+        entry.available(&sessions, now).then(|| (identity.queued_at, id.clone()))
+    }).collect::<Vec<_>>();
+    ids.sort_unstable();
+    Ok(ids.into_iter().map(|(_, id)| id).collect())
+}
+
+/// Claiming a renderer payload never authorizes a provider start. The
+/// renderer still has to admit this exact request and claim its spawn slot.
+#[tauri::command]
+pub(super) async fn child_agent_claim_request(
+    webview: tauri::Webview,
+    state: State<'_, ChildAgentState>,
+    request_id: String,
+) -> Result<Option<Value>, String> {
+    require_bridge_owner(&webview)?;
+    let sessions = state.sessions.lock().await;
+    let mut pending = state.pending.lock().await;
+    let Some(entry) = pending.get_mut(&request_id) else { return Ok(None); };
+    if !entry.available(&sessions, Instant::now()) { return Ok(None); }
+    let PendingRelay::Waiting(_, _, identity) = entry else { return Ok(None); };
+    Ok(identity.unclaimed.take())
 }
 
 /// Check an event's frozen registration before the renderer acts on it.
@@ -4012,7 +4128,8 @@ pub(super) async fn child_agent_request_active(
     // Sender closure covers a timeout before its registry transition finishes.
     let pending = state.pending.lock().await;
     Ok(matches!(pending.get(&request_id), Some(PendingRelay::Waiting(sender, _, identity))
-        if identity.session_id == session_id && identity.registration_id == registration_id && !sender.is_closed()))
+        if identity.session_id == session_id && identity.registration_id == registration_id
+            && identity.unclaimed.is_none() && Instant::now() < identity.deadline && !sender.is_closed()))
 }
 
 /// Every initial model start must first claim its exact relay. Publication of
@@ -4020,12 +4137,14 @@ pub(super) async fn child_agent_request_active(
 /// dispatch intent mutually exclusive even across reload/timeout races.
 #[tauri::command]
 pub(super) async fn child_agent_claim_spawn(
+    webview: tauri::Webview,
     state: State<'_, ChildAgentState>,
     session_id: String,
     registration_id: String,
     request_id: String,
     child_thread_id: String,
 ) -> Result<(), String> {
+    require_bridge_owner(&webview)?;
     if child_thread_id.trim().is_empty() || child_thread_id.len() > 200 {
         return Err("A spawn claim requires its identified child conversation.".into());
     }
@@ -4036,7 +4155,8 @@ pub(super) async fn child_agent_claim_spawn(
     }).ok_or("This spawn belongs to a retired bridge registration.")?;
     let mut pending = state.pending.lock().await;
     let spawn = match pending.get_mut(&request_id) {
-        Some(PendingRelay::Waiting(_, Some(spawn), _) | PendingRelay::TimedOutSpawn(spawn)) => spawn,
+        Some(PendingRelay::Waiting(_, Some(spawn), identity)) if identity.unclaimed.is_none() => spawn,
+        Some(PendingRelay::TimedOutSpawn(spawn)) => spawn,
         _ => return Err("This initial spawn was retired or already answered; no provider turn may start.".into()),
     };
     if spawn.session.session_id != session_id || spawn.session.registration_id != registration_id {
@@ -4095,9 +4215,11 @@ fn retired_spawn_identity(request_id: &str, spawn: &SpawnRelay) -> Value {
 
 #[tauri::command]
 pub(super) async fn child_agent_retire_unclaimed_spawns(
+    webview: tauri::Webview,
     state: State<'_, ChildAgentState>,
     candidates: Option<Vec<UnclaimedChildSpawnCandidate>>,
 ) -> Result<Value, String> {
+    require_bridge_owner(&webview)?;
     let candidates = candidates.unwrap_or_default();
     let mut seen = HashSet::new();
     for candidate in &candidates {
@@ -4155,6 +4277,9 @@ pub(super) async fn child_agent_retire_unclaimed_spawns(
     }
     let identities = pending.iter().filter_map(|(id, relay)| {
         let spawn = match relay {
+            // No prior renderer ever owned this request. Leave it in the
+            // inbox so this listener can claim it after the retirement pass.
+            PendingRelay::Waiting(_, _, identity) if identity.unclaimed.is_some() => return None,
             PendingRelay::Waiting(_, Some(spawn), _) | PendingRelay::TimedOutSpawn(spawn)
                 if spawn.child_id.is_none() => spawn,
             _ => return None,
@@ -4223,6 +4348,8 @@ async fn route_relay_response(
     payload: RelayPayload,
 ) -> Option<(SpawnRelay, RelayPayload)> {
     let mut pending = pending.lock().await;
+    if matches!(pending.get(&request_id), Some(PendingRelay::Waiting(_, _, identity))
+        if identity.unclaimed.is_some()) { return None; }
     match pending.remove(&request_id) {
         Some(PendingRelay::Waiting(sender, spawn, _)) => {
             // Keep a registry copy even when `send` succeeds: the timeout can
@@ -4250,11 +4377,13 @@ async fn route_relay_response(
 /// bridge caller has already been told it timed out.
 #[tauri::command]
 pub(super) async fn child_agent_respond(
+    webview: tauri::Webview,
     state: State<'_, ChildAgentState>,
     request_id: String,
     result: Option<Value>,
     error: Option<String>,
 ) -> Result<(), String> {
+    require_bridge_owner(&webview)?;
     let payload = match error {
         Some(message) if !message.trim().is_empty() => Err(message),
         _ => Ok(result.unwrap_or_else(|| json!({}))),
@@ -4474,6 +4603,13 @@ fn language_tool(tool: &str) -> bool {
 /// Measure the actual escaped MCP envelope, including the line delimiter,
 /// rather than budgeting the inner JSON then expanding it for the model.
 fn mcp_call_response(id: Value, tool: &str, payload: &Value, is_error: bool) -> Value {
+    if tool == app_tools::TOOL_APP_PREVIEW && !is_error {
+        // Never put raw image bytes in text, including on a malformed reply.
+        let Some(image) = theme_tools::png_image_block(&payload["image"]) else {
+            return mcp_error(id, -32603, "The project picture is unavailable.");
+        };
+        return json!({"jsonrpc": "2.0", "id": id, "result": { "content": [image], "isError": false }});
+    }
     // The screenshot tool's picture travels as an MCP image block, not text.
     if let Some(result) = theme_tool_mcp_result(tool, payload, is_error) {
         return json!({"jsonrpc": "2.0", "id": id, "result": result});

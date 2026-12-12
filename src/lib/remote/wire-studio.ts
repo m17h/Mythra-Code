@@ -55,6 +55,8 @@ export type ProjectNavigationResult = FoldersBrowseResult | ProjectsAddResult | 
 export type StudioReadOperation = "checkpoint.list" | "checkpoint.diff" | "worktree.status" | "git.log" | "git.revert.preview" | "agents.list" | "attachment.image" | "preview.links";
 export interface WireCheckpoint {
   id: string; threadId: string; label: string; createdAt: number; completedAt?: number;
+  /** Exact identity for the requested conversation only. */
+  runTurnId?: string;
   status?: string; accepted?: boolean; threadLabel?: string; provider?: string; model?: string; branch?: string; head?: string;
   parentId?: string; parentPosition?: "before" | "after"; restoredFromId?: string; overlappingRun?: boolean;
   fileCount?: number; changedFiles?: number; additions?: number; deletions?: number;

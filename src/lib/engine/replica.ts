@@ -26,10 +26,7 @@ import type {
   EngineThreadState,
 } from "./protocol";
 
-export interface ThreadReplicaHistory {
-  hasMore: boolean;
-  cursor?: string;
-}
+export type ThreadReplicaHistory = NonNullable<EngineThreadFrame["history"]>;
 
 export interface ThreadReplica extends EngineThreadState {
   stream: EngineStreamKey;
@@ -187,8 +184,7 @@ function stateOf(frame: EngineThreadState): EngineThreadState {
 }
 
 function historyOf(history: EngineThreadFrame["history"]): ThreadReplicaHistory {
-  if (!history) return { hasMore: false };
-  return history.cursor !== undefined ? { hasMore: history.hasMore, cursor: history.cursor } : { hasMore: history.hasMore };
+  return history ?? { hasMore: false };
 }
 
 function removeIds<T extends { id: string }>(rows: T[], ids: readonly string[]): T[] {

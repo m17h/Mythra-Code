@@ -9,6 +9,7 @@ import { isTopModalLayer, useModalFocus } from "../hooks/useModalFocus";
 import { friendlyError } from "../lib/errors";
 import type { PendingApproval } from "../types";
 import { APP_TOOL_APPROVAL_METHOD } from "../lib/appTools/tools";
+import { approvalPreviewImage } from "../lib/appTools/approval";
 
 export const APPROVAL_GRACE_MS = 250;
 
@@ -94,7 +95,11 @@ function GrantScope({ choice, id }: { choice: ApprovalChoice; id: string }) {
   </div>;
 }
 
-function ApprovalButtons({ plan, onChoose, disabled = false, riskId }: { plan: ApprovalPlan; onChoose: (choice: ApprovalChoice) => void; disabled?: boolean; riskId?: string }) {
+function ApprovalButtons({ plan, onChoose, disabled = false, riskId, approval }: { plan: ApprovalPlan; onChoose: (choice: ApprovalChoice) => void; disabled?: boolean; riskId?: string; approval: PendingApproval }) {
+  const sharingPreview = approval.method === APP_TOOL_APPROVAL_METHOD && approval.params.sharingPreview === true;
+  const preview = sharingPreview ? approvalPreviewImage(approval) : undefined;
+  const [loaded, setLoaded] = useState<PendingApproval | null>(null);
+  const [zoom, setZoom] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const moreId = useId();
@@ -121,6 +126,14 @@ function ApprovalButtons({ plan, onChoose, disabled = false, riskId }: { plan: A
     else if (moreOpen) { event.preventDefault(); event.stopPropagation(); setMoreOpen(false); toggleRef.current?.focus(); }
   }}>
     <ApprovalRisk plan={plan} id={riskId} />
+    {sharingPreview && (preview ? <div style={{ maxHeight: "32vh", overflow: "auto", marginBottom: "8px" }}>
+      <button type="button" style={{ padding: 0, border: 0, display: "block", background: "transparent", cursor: zoom ? "zoom-out" : "zoom-in", width: zoom ? "max-content" : "100%" }}
+        aria-label={zoom ? "Fit screenshot to card" : "Inspect screenshot at full size"} onClick={() => setZoom(!zoom)}>
+        <img alt="Exact project screenshot proposed for sharing" src={"data:image/png;base64," + preview}
+          style={{ display: "block", width: zoom ? "auto" : "100%", maxWidth: "none" }}
+          onLoad={() => setLoaded(approval)} onError={() => setLoaded(null)} />
+      </button>
+    </div> : <p role="alert">The snapshot is unavailable. Please decline this request.</p>)}
     <div className="approval-actions" role="toolbar" aria-label="Answer" onKeyDown={(event) => {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
       const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
@@ -132,7 +145,7 @@ function ApprovalButtons({ plan, onChoose, disabled = false, riskId }: { plan: A
       buttons[next].focus();
     }}>
       {deny && <button type="button" className={`secondary-button approval-deny${deny.id === "decline" && deny.label !== "Deny" ? " neutral" : ""}`} disabled={disabled} onClick={() => onChoose(deny)}>{deny.label}</button>}
-      {once && <button type="button" className={`${equal ? "secondary-button" : "primary-button"} approval-allow${equal ? " equal" : ""}`} disabled={disabled} onClick={() => onChoose(once)}>{once.label}</button>}
+      {once && <button type="button" className={`${equal ? "secondary-button" : "primary-button"} approval-allow${equal ? " equal" : ""}`} disabled={disabled || (sharingPreview && (!preview || loaded !== approval))} onClick={() => onChoose(once)}>{once.label}</button>}
       {more.length > 0 && <button ref={toggleRef} type="button" className="approval-more-toggle" disabled={disabled} aria-expanded={moreOpen} aria-controls={moreId}
         onClick={() => { setMoreOpen((value) => !value); setConfirming(null); }}>
         <span>{moreOpen ? "Fewer choices" : "More choices"}</span><ChevronDown size={12} aria-hidden="true" />
@@ -236,7 +249,7 @@ export function InlineApprovalCard({ approval, onRespond }: { approval: PendingA
       {command && <pre className="approval-command" id={`${describedId}-command`}>{command}</pre>}
       <ApprovalFacts approval={approval} id={`${describedId}-facts`} />
       <ApprovalResponseError error={error} />
-      <ApprovalButtons disabled={locked} plan={plan} riskId={`${describedId}-risk`} onChoose={(choice) => decide(() => onRespond(choice.response))} />
+      <ApprovalButtons approval={approval} disabled={locked} plan={plan} riskId={`${describedId}-risk`} onChoose={(choice) => decide(() => onRespond(choice.response))} />
     </div>
   );
 }
@@ -250,7 +263,7 @@ function StandardApproval({ approval, onRespond, threadLabel, pendingCount }: { 
   const id = useId();
   const hasFacts = approvalFacts(approval).length > 0;
   const describedBy = [command && `${id}-command`, hasFacts && `${id}-facts`, plan.risk && `${id}-risk`].filter(Boolean).join(" ");
-  return <Modal title={title} description={reason} threadLabel={threadLabel} pendingCount={pendingCount} describedBy={describedBy}>{command && <pre className="approval-command" id={`${id}-command`}>{command}</pre>}<ApprovalFacts approval={approval} id={`${id}-facts`} /><ApprovalResponseError error={error} /><ApprovalButtons disabled={locked} plan={plan} riskId={`${id}-risk`} onChoose={(choice) => decide(() => onRespond(choice.response))} /></Modal>;
+  return <Modal title={title} description={reason} threadLabel={threadLabel} pendingCount={pendingCount} describedBy={describedBy}>{command && <pre className="approval-command" id={`${id}-command`}>{command}</pre>}<ApprovalFacts approval={approval} id={`${id}-facts`} /><ApprovalResponseError error={error} /><ApprovalButtons approval={approval} disabled={locked} plan={plan} riskId={`${id}-risk`} onChoose={(choice) => decide(() => onRespond(choice.response))} /></Modal>;
 }
 
 function UserInputRequest({ approval, onRespond, threadLabel, pendingCount }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {

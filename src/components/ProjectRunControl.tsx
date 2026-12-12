@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { CircleAlert, ChevronDown, ChevronRight, LoaderCircle, Play, Square } from "lucide-react";
+import { CircleAlert, ChevronDown, ChevronRight, LoaderCircle, Monitor, Play, Square } from "lucide-react";
 import { usePopoverFade } from "../hooks/usePopoverFade";
 import { MAX_RUN_COMMAND_LENGTH, MAX_RUN_LABEL_LENGTH, runCommandTitle } from "../lib/projectRun";
 import { useRunCommandDiscovery } from "../hooks/useRunCommandDiscovery";
@@ -27,6 +27,7 @@ export function ProjectRunControl({
   terminalBusy = false,
   onRun,
   onStop,
+  onPreview,
   onSave,
   onDiscovered,
   remoteDiscovery,
@@ -43,6 +44,8 @@ export function ProjectRunControl({
   terminalBusy?: boolean;
   onRun: () => void;
   onStop: () => void;
+  /** Only local projects may open loopback addresses on this computer. */
+  onPreview?: () => void;
   /** A missing `setupCommand` means the project has no setup step. */
   onSave: (run: { command: string; label: string; setupCommand?: string } | null) => void;
   /** Captured when discovery starts, so its result can be checked against the originating project. */
@@ -124,10 +127,10 @@ export function ProjectRunControl({
         type="button"
         className="project-run-edit"
         onClick={() => setOpen((value) => !value)}
-        aria-label="Edit run command"
+        aria-label={onPreview ? "Edit run command or preview local site" : "Edit run command"}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={discovery.pending ? "Finding dev command…" : discovery.error ? "Discovery failed — open for details" : "Edit run command"}
+        title={discovery.pending ? "Finding dev command…" : discovery.error ? "Discovery failed — open for details" : onPreview ? "Run settings and site preview" : "Edit run command"}
       >
         {discovery.pending ? <LoaderCircle size={12} className="spin" /> : discovery.error ? <CircleAlert size={12} /> : <ChevronDown size={12} />}
       </button>
@@ -142,6 +145,14 @@ export function ProjectRunControl({
             </div>
           </div>
 
+          {onPreview && (
+            <button type="button" className="secondary-button"
+              disabled={discovery.pending || command !== (run?.command ?? "") || label !== (run?.label ?? "") || setup !== (run?.setupCommand ?? "")}
+              title="Preview a local server. Save changes to this command first."
+              onClick={() => { setOpen(false); onPreview(); }}>
+              <Monitor size={14} aria-hidden="true" /> Preview local site
+            </button>
+          )}
           <div className="project-prompt-editor">
             <span>Command</span>
             <textarea

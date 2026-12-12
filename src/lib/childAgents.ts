@@ -1,5 +1,6 @@
 import { DEFAULT_CHILD_AGENT_SETTINGS, DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL } from "./appConfig";
 import { canOwnThread } from "./nativeAgentLinks";
+import { openRouterModelIsFree } from "./providerIds";
 import type { TaskStatus } from "./taskStore";
 import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentCrewEdit, SubagentCrewMode, SubagentModelGuidance } from "../types";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
@@ -498,9 +499,7 @@ export function apiKeyBilledProvider(provider: Provider, readiness: ChildAgentRe
  * snapshot that can change while the app is open, so every other model,
  * zero-priced or not, needs the user's allowance before it runs.
  */
-export function openRouterModelIsFree(model: string): boolean {
-  return model.trim().toLowerCase().endsWith(":free");
-}
+export { openRouterModelIsFree };
 
 /**
  * Whether a sub-agent turn on this provider and model would spend the user's

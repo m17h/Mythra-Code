@@ -100,16 +100,16 @@ export class RemotePromptPreparation {
       return reply;
     });
   }
-  private prepare(kind: Kind, threadId?: string, label?: string): Promise<Prepared> {
+  private prepare(kind: Kind, threadId?: string, label?: string, handoff?: import("../../../types").ThreadHandoff["worktree"]): Promise<Prepared> {
     const safeLabel = label ? [...label.replace(/\0/g, "")].slice(0, 60).join("") : undefined; // <=240 UTF-8 bytes
-    return this.native<Prepared>("remote_prompt_prepare", { kind, ...(threadId ? { threadId } : {}), ...(safeLabel ? { label: safeLabel } : {}) }, (reply) => {
+    return this.native<Prepared>("remote_prompt_prepare", { kind, ...(handoff ? { handoff } : {}), ...(threadId ? { threadId } : {}), ...(safeLabel ? { label: safeLabel } : {}) }, (reply) => {
       if (reply.kind !== kind || reply.opId !== this.meta.opId || typeof reply.preparationId !== "string" || !reply.preparationId) throw unavailable();
       if (kind.startsWith("checkpoint") && (typeof reply.checkpointId !== "string" || !reply.checkpointId)) throw unavailable();
       if (kind === "isolatedCreate" && (!reply.worktree || ["path", "branch", "baseCommit", "gitDir"].some((key) => typeof reply.worktree?.[key as keyof CreatedWorktree] !== "string" || !reply.worktree[key as keyof CreatedWorktree]))) throw unavailable();
     });
   }
-  async isolatedCreate(label?: string): Promise<CreatedWorktree> {
-    const reply = await this.prepare("isolatedCreate", undefined, label);
+  async isolatedCreate(label?: string, handoff?: import("../../../types").ThreadHandoff["worktree"]): Promise<CreatedWorktree> {
+    const reply = await this.prepare("isolatedCreate", undefined, label, handoff);
     this.isolated = true; this.needsBind = true; this.preparedRoot = reply.worktree!.path;
     return reply.worktree!;
   }

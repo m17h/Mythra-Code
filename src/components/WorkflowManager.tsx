@@ -1,4 +1,5 @@
 import "./WorkflowManager.css";
+import { automationFolderChanged } from "../lib/schedules";
 import { useMemo, useRef, useState } from "react";
 import { EmptyState, SettingInfo, Switch } from "./SettingsBits";
 import {
@@ -43,6 +44,7 @@ import {
 import type { LocalSkill } from "../lib/skills";
 import type { AppSettings, Project } from "../types";
 import { WorkflowRunDialog } from "./WorkflowRunDialog";
+import { ScheduledTasksSettings, type ScheduleViewProps } from "./ScheduledTasksSettings";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
 
 const TRIGGER_OPTIONS: AppSelectOption[] = [
@@ -105,6 +107,7 @@ function runStatusLabel(run: WorkflowRunRecord): string {
 }
 
 export function WorkflowManager({
+  scheduleView,
   workflows,
   runs,
   projects,
@@ -115,17 +118,19 @@ export function WorkflowManager({
   onStop,
   onOpenRun,
 }: {
+  scheduleView?: ScheduleViewProps;
   workflows: WorkflowDefinition[];
   runs: WorkflowRunRecord[];
   projects: Project[];
   skills: LocalSkill[];
   settings: AppSettings;
-  onWorkflows: (workflows: WorkflowDefinition[]) => void;
+  onWorkflows: (update: (current: WorkflowDefinition[]) => WorkflowDefinition[]) => void;
   onRun: (workflowId: string, variables?: Record<string, string>, projectId?: string) => Promise<void> | void;
   onStop: (workflowId: string) => Promise<boolean> | boolean;
   onOpenRun?: (threadId: string) => void;
 }) {
   const [draft, setDraft] = useState<WorkflowDefinition | null>(null);
+  const editingId = useRef<string | null>(null);
   const [draftError, setDraftError] = useState("");
   // Raw interval text while the field is being edited: clamping per keystroke
   // makes normal values like 45 untypeable (the leading "4" snaps to 5).
@@ -147,6 +152,32 @@ export function WorkflowManager({
   useModalFocus(runInspectorRef, Boolean(selectedRun), { onEscape: () => setSelectedRunId(null) });
 
   const prepareRun = (workflow: WorkflowDefinition) => setPendingRun(workflow);
+  const draftFolder = draft && draft.trigger.type !== "manual" ? projects.find((project) => project.id === draft.projectId)?.path : undefined;
+  const setWorkflowEnabled = (id: string, enabled: boolean) => {
+    const now = Date.now();
+    onWorkflows((current) => current.map((item) => item.id === id && item.enabled !== enabled ? {
+      ...item,
+      enabled,
+      savedProjectPath: enabled && item.trigger.type !== "manual" && item.savedProjectPath === undefined
+        ? projects.find((project) => project.id === item.projectId)?.path : item.savedProjectPath,
+      nextRunAt: enabled ? nextWorkflowRunAt(item.trigger, now) : item.nextRunAt,
+      updatedAt: now,
+    } : item));
+  };
+
+  // The two tabs edit the same recipes. An automatic run can finish while the
+  // editor is open, so write only the fields the editor actually owns.
+  const beginEditing = (workflow?: WorkflowDefinition) => {
+    try {
+      const next = workflow ? structuredClone(workflow) : newWorkflow(settings, "");
+      if (!workflow && scheduleView) next.trigger = triggerFor("interval");
+      editingId.current = workflow?.id ?? null;
+      setDraft(next);
+      setIntervalText(null);
+      setDraftError("");
+      setTransferStatus("");
+    } catch (reason) { setTransferStatus(friendlyError(reason)); }
+  };
 
   const saveDraft = () => {
     if (!draft) return;
@@ -155,9 +186,14 @@ export function WorkflowManager({
       setDraftError(validationError);
       return;
     }
+    if (draft.trigger.type !== "manual" && !draftFolder?.trim()) {
+      setDraftError("Choose an available project for automatic runs.");
+      return;
+    }
     const now = Date.now();
     const next = {
       ...draft,
+      savedProjectPath: draftFolder,
       name: draft.name.trim(),
       description: draft.description.trim(),
       steps: draft.steps.map((step) => ({
@@ -165,16 +201,28 @@ export function WorkflowManager({
         name: step.name.trim(),
         ...(step.type === "agent" ? { prompt: step.prompt.trim() } : { command: step.command.trim() }),
       })),
-      nextRunAt: draft.trigger.type === "interval"
-        ? (draft.nextRunAt ?? nextWorkflowRunAt(draft.trigger, now))
-        : undefined,
+      nextRunAt: nextWorkflowRunAt(draft.trigger, now),
       updatedAt: now,
     };
-    onWorkflows(workflows.some((workflow) => workflow.id === next.id)
-      ? workflows.map((workflow) => workflow.id === next.id ? next : workflow)
-      : [next, ...workflows]);
+    const editing = editingId.current === next.id;
+    if (editing && !workflows.some((workflow) => workflow.id === next.id)) {
+      setDraftError("This workflow was deleted. Close the editor to start a new workflow.");
+      return;
+    }
+    onWorkflows((current) => !editing ? [next, ...current] : current.map((item) => {
+      if (item.id !== next.id) return item;
+      const keepTime = item.trigger.type === "interval" && next.trigger.type === "interval"
+        && item.trigger.intervalMinutes === next.trigger.intervalMinutes && item.projectId === next.projectId;
+      return {
+        ...item, name: next.name, description: next.description, projectId: next.projectId, savedProjectPath: next.savedProjectPath,
+        trigger: next.trigger, steps: next.steps, variables: next.variables, skillNames: next.skillNames,
+        run: next.run, nextRunAt: keepTime ? item.nextRunAt : next.nextRunAt, updatedAt: now,
+      };
+    }));
     setDraft(null);
     setDraftError("");
+    setTransferStatus(scheduleView && next.trigger.type === "manual"
+      ? `“${next.name}” is now manual. You can run it from the Library.` : "");
   };
 
   const updateStep = (stepId: string, patch: Partial<WorkflowStep>) => {
@@ -198,6 +246,21 @@ export function WorkflowManager({
 
   return (
     <section className="set-group workflow-manager">
+      {transferStatus && <p role="status">{transferStatus}</p>}
+      {scheduleView ? <ScheduledTasksSettings
+        {...scheduleView}
+        settings={settings}
+        projects={projects}
+        workflows={workflows}
+        workflowRuns={runs}
+        editingWorkflow={Boolean(draft)}
+        onEditWorkflow={beginEditing}
+        onWorkflowEnabled={setWorkflowEnabled}
+        onStopWorkflow={onStop}
+        onInspectRun={setSelectedRunId}
+        onWorkflows={onWorkflows}
+        onOpenRun={onOpenRun}
+      /> : <>
       {/* The action sits beside the heading, never inside it: a heading named
           "Agent workflows New workflow" is no heading at all to a screen reader. */}
       <div className="set-group-head">
@@ -206,10 +269,7 @@ export function WorkflowManager({
             empty card as its one next step; the header keeps Import. */}
         {(workflows.length > 0 || draft) && <button
           className="secondary-button compact"
-          onClick={() => {
-            setDraft(newWorkflow(settings, ""));
-            setDraftError("");
-          }}
+          onClick={() => beginEditing()}
           disabled={Boolean(draft)}
         >
           <Plus size={12} /> New workflow
@@ -222,24 +282,26 @@ export function WorkflowManager({
           try {
             if (file.size > MAX_RECIPE_BYTES) throw new Error("Recipe files must be smaller than 256 KB.");
             setDraft(importWorkflowRecipe(await file.text(), scheduleRunSnapshot(settings)));
+            editingId.current = null;
+            setIntervalText(null);
             setDraftError("");
             setTransferStatus("Recipe imported for review. Check its steps and inputs, then save. Your current model and permissions are used.");
           } catch (error) { setTransferStatus(friendlyError(error)); }
         }} />
       </div>
-      {transferStatus && <p role="status">{transferStatus}</p>}
       <p>Ordered agent prompts and commands, reusable in any project. <SettingInfo label="How workflows run">Automatic runs use the saved default project. Workflows keep their saved provider and model, including Claude Code and Cursor. Every agent step appears as a user message in its project thread, so commands, selected skills, model settings and permissions stay visible. Use current settings to refresh a workflow&rsquo;s saved run settings.</SettingInfo></p>
 
       {!workflows.length && !draft && (
         <EmptyState icon={Workflow} title="No workflows yet"
           detail={projects.length ? "Ordered steps you can rerun in any project. Start one here, or import a file." : "You can create or import workflows now, and run them once a project exists."}
-          action={<button className="secondary-button compact" onClick={() => { setDraft(newWorkflow(settings, "")); setDraftError(""); }}><Plus size={12} /> New workflow</button>} />
+          action={<button className="secondary-button compact" onClick={() => beginEditing()}><Plus size={12} /> New workflow</button>} />
       )}
 
       {workflows.length > 0 && (
         <div className="workflow-list">
           {workflows.map((workflow) => {
             const project = projects.find((item) => item.id === workflow.projectId);
+            const folderChanged = workflow.trigger.type !== "manual" && project && automationFolderChanged(workflow.savedProjectPath, project.path);
             const latest = latestRuns.get(workflow.id);
             const running = latest?.status === "running";
             return (
@@ -247,21 +309,15 @@ export function WorkflowManager({
                 <div className="workflow-card-main">
                   <Switch
                     checked={workflow.enabled}
+                    disabled={!workflow.enabled && workflow.trigger.type !== "manual" && (!project || Boolean(folderChanged))}
                     label={`${workflow.name} enabled`}
-                    onChange={() => {
-                      const now = Date.now();
-                      onWorkflows(workflows.map((item) => item.id === workflow.id ? {
-                        ...item,
-                        enabled: !item.enabled,
-                        nextRunAt: !item.enabled ? nextWorkflowRunAt(item.trigger, now) : item.nextRunAt,
-                        updatedAt: now,
-                      } : item));
-                    }}
+                    onChange={(enabled) => setWorkflowEnabled(workflow.id, enabled)}
                   />
                   <span className="workflow-card-icon"><Workflow size={14} /></span>
                   <span className="workflow-card-copy">
                     <strong>{workflow.name}</strong>
-                    <small>{project?.name ?? (workflow.projectId ? "Choose a project when running" : "Any project")} · {workflowTriggerLabel(workflow.trigger)} · {workflow.steps.length} step{workflow.steps.length === 1 ? "" : "s"}</small>
+                    <small>{project?.name ?? (workflow.trigger.type !== "manual" ? "Missing project" : "Choose a project when running")} · {workflowTriggerLabel(workflow.trigger)} · {workflow.steps.length} step{workflow.steps.length === 1 ? "" : "s"}</small>
+                    {folderChanged && <small>Project folder changed. Edit this workflow to review the new location.</small>}
                     {workflow.description && <em>{workflow.description}</em>}
                   </span>
                   {latest && <span className={`workflow-run-chip ${latest.status}`}>{runStatusLabel(latest)}</span>}
@@ -270,7 +326,7 @@ export function WorkflowManager({
                   {running
                     ? <button className="danger-action" onClick={() => void onStop(workflow.id)}><CircleStop size={11} /> Stop</button>
                     : <button onClick={() => prepareRun(workflow)} disabled={!projects.length}><Play size={11} /> Run</button>}
-                  <button onClick={() => { setDraft(structuredClone(workflow)); setDraftError(""); }} disabled={Boolean(draft)}><Pencil size={11} /> Edit</button>
+                  <button onClick={() => beginEditing(workflow)} disabled={Boolean(draft)}><Pencil size={11} /> Edit</button>
                   <button aria-label={`Export ${workflow.name}`} onClick={async () => {
                     try {
                       const contents = exportWorkflowRecipe(workflow);
@@ -285,10 +341,11 @@ export function WorkflowManager({
                   {workflow.lastThreadId && onOpenRun && <button onClick={() => onOpenRun(workflow.lastThreadId!)}><MessageSquare size={11} /> Last thread</button>}
                   <button
                     className="danger-action"
+                    disabled={draft?.id === workflow.id}
                     aria-label={`Delete ${workflow.name}`}
                     onClick={async () => {
                       if (await confirmDialog(`Delete the workflow “${workflow.name}”? Its existing threads stay available.`, { confirmLabel: "Delete workflow" })) {
-                        onWorkflows(workflows.filter((item) => item.id !== workflow.id));
+                        onWorkflows((current) => current.filter((item) => item.id !== workflow.id));
                       }
                     }}
                   >
@@ -301,6 +358,7 @@ export function WorkflowManager({
         </div>
       )}
 
+      </>}
       {draft && (
         <div className="workflow-editor">
           <div className="workflow-editor-header">
@@ -309,8 +367,10 @@ export function WorkflowManager({
           </div>
 
           <div className="workflow-editor-grid">
-            <label><span>Name</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value.trimStart() })} placeholder="Release readiness" /></label>
+            <label><span>Name</span><input autoFocus value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value.trimStart() })} placeholder="Release readiness" /></label>
             <div className="workflow-select-field"><span>Default project</span><AppSelectMenu ariaLabel="Project" value={draft.projectId} options={[{ value: "", label: "Choose when running" }, ...projects.map((project) => ({ value: project.id, label: project.name, detail: project.path }))]} placeholder="Choose project…" portal onChange={(projectId) => setDraft({ ...draft, projectId })} /></div>
+            {draftFolder && automationFolderChanged(draft.savedProjectPath, draftFolder) &&
+              <p className="wide" role="alert" style={{ overflowWrap: "anywhere" }}>Saving will use {draftFolder} for automatic runs.</p>}
             <label className="wide"><span>Description</span><input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="What this workflow accomplishes" /></label>
             <div className="workflow-select-field"><span>Trigger</span><AppSelectMenu ariaLabel="Trigger" value={draft.trigger.type} options={TRIGGER_OPTIONS} portal onChange={(type) => {
               const trigger = triggerFor(type as WorkflowTrigger["type"]);
@@ -324,6 +384,7 @@ export function WorkflowManager({
             }} /></label>}
           </div>
 
+          {draft.trigger.type !== "manual" && <p>Automatic runs use the default project and the settings below. Select Manual to keep this workflow in the Library without a schedule.</p>}
           <div className="workflow-runtime-summary">
             <span><Bot size={12} /> {draft.run.provider === "openai" ? "OpenAI" : draft.run.provider === "claude" ? "Claude" : draft.run.provider === "cursor" ? "Cursor" : draft.run.provider === "lmstudio" ? "LM Studio" : "OpenRouter"} · {draft.run.model || "Default model"}</span>
             <span>{draft.run.reasoningEffort}{draft.run.ultra ? " + Ultra" : ""}</span>
@@ -465,9 +526,9 @@ export function WorkflowManager({
         </div>
       )}
 
-      {runs.length > 0 && (
-        <>
-          <h3 className="panel-label">Workflow run history</h3>
+      {!scheduleView && runs.length > 0 && (
+        <details className="scheduled-task-history">
+          <summary className="set-disclosure">Workflow run history</summary>
           <div className="schedule-run-list workflow-run-list">
             {runs.slice(0, 12).map((run) => (
               <div key={run.id} className={run.status === "failed" ? "failed" : ""}>
@@ -478,7 +539,7 @@ export function WorkflowManager({
               </div>
             ))}
           </div>
-        </>
+        </details>
       )}
     </section>
   );

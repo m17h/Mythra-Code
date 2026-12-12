@@ -209,3 +209,19 @@
    text that wraps or appears below cannot move it. */
 .set-row.set-row-top { align-items: start; }
 .set-row.set-row-top > .set-control { padding-top: 1px; }
+
+/* Optional preferences stay searchable without expanding long grids on entry. */
+.app-shell[data-theme][data-color-scheme] .set-option-fold > .set-disclosure {
+  width: 100%;
+  padding: 11px 14px;
+}
+.app-shell[data-theme][data-color-scheme] .set-option-fold > .set-disclosure:focus-visible {
+  outline-offset: -2px;
+}
+.set-option-fold > .set-disclosure small {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  text-align: end;
+}
+.set-option-fold > .set-row + .set-row { border-top: 1px solid var(--line); }

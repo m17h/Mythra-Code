@@ -1,8 +1,9 @@
 # Shared language tools
 
-Settings → MCP & language servers contains the language-tool inventory. Installations are
-shared across projects on the current computer, not across computers. Settings
-are saved immediately; the modal's general Save button is not required.
+In **Settings → MCP & language servers → Language tools**, expand **Manage
+language servers** for individual installations and switches. Automatic setup
+remains visible when the list is closed. Installations apply to all projects on
+the current computer. Changes save immediately.
 
 Users can install supported tools individually, disable individual tools, or
 switch automatic setup off. New project threads inspect a bounded set of source

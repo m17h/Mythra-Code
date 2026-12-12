@@ -11,7 +11,7 @@
  *   add them to the same object later. An op with no handler is answered
  *   `rejected` / `unsupported` and does not consume its `opId`.
  * - A repeated `opId` never runs twice: the first call's result (or its
- *   pending promise) is returned again from a bounded in-memory LRU. A
+ *   pending promise) is returned again. Only settled receipts can expire. A
  *   handler that throws reports `uncertain`, because its effect is unknown.
  *
  * Subscription work is synchronous; the returned promises resolve
@@ -72,12 +72,22 @@ export function createLocalEngineTransport(options: LocalEngineTransportOptions)
     ...options.streamOptions,
   });
   const dedupeLimit = Math.max(1, options.dedupeLimit ?? COMMAND_DEDUPE_LIMIT);
-  const completed = new Map<string, { op: EngineCommandOp; result: Promise<EngineCommandResult> }>();
+  type Receipt = { op: EngineCommandOp; result: Promise<EngineCommandResult> };
+  const running = new Map<string, Receipt>();
+  const completed = new Map<string, Receipt>();
   const registryStream = registry ? createRegistryStream(registry) : null;
 
+  // A slow provider write must not become eligible for a second delivery
+  // just because other commands filled the completed receipt cache.
   const remember = (opId: string, op: EngineCommandOp, result: Promise<EngineCommandResult>) => {
-    completed.set(opId, { op, result });
-    while (completed.size > dedupeLimit) completed.delete(completed.keys().next().value as string);
+    const receipt = { op, result };
+    running.set(opId, receipt);
+    void result.then(() => {
+      if (running.get(opId) !== receipt) return;
+      running.delete(opId);
+      completed.set(opId, receipt);
+      while (completed.size > dedupeLimit) completed.delete(completed.keys().next().value as string);
+    });
   };
 
   return {
@@ -85,25 +95,30 @@ export function createLocalEngineTransport(options: LocalEngineTransportOptions)
     async command<Op extends EngineCommandOp>(command: EngineCommand<Op>): Promise<EngineCommandResult> {
       const opId = typeof command?.opId === "string" ? command.opId : "";
       if (!opId) return rejected(opId, "invalid_args", "Every engine command needs an operation id.");
-      const previous = completed.get(opId);
+      const previous = running.get(opId) ?? completed.get(opId);
       if (previous) {
         if (previous.op !== command.op) return rejected(opId, "invalid_args", "This operation id was already used for a different command.");
         // Refresh recency so an active retry loop keeps its answer.
-        completed.delete(opId);
-        completed.set(opId, previous);
+        if (completed.delete(opId)) completed.set(opId, previous);
         return previous.result;
       }
       const handler = options.handlers[command.op] as EngineCommandHandler<Op> | undefined;
       if (!handler) return rejected(opId, "unsupported", `The engine does not handle ${String(command.op)} yet.`);
       const context = { opId, ...(command.opSeq !== undefined ? { opSeq: command.opSeq } : {}), origin: command.origin };
-      const result = Promise.resolve()
-        .then(() => handler(command.args, context))
-        .then(
-          (outcome): EngineCommandResult => ({ ...outcome, opId }),
-          (error: unknown): EngineCommandResult => ({ opId, state: "uncertain",
-            error: { code: "provider_error", message: error instanceof Error ? error.message : String(error) } }),
-        );
+      // Install the receipt before invoking the handler. A synchronous store
+      // subscriber can re-enter command(), and Stop and draft admission must
+      // take effect in this call stack, before any pending provider callback.
+      let settle!: (receipt: EngineCommandResult) => void;
+      const result = new Promise<EngineCommandResult>((resolve) => { settle = resolve; });
       remember(opId, command.op, result);
+      const uncertain = (error: unknown) => settle({ opId, state: "uncertain",
+        error: { code: "provider_error", message: error instanceof Error ? error.message : String(error) } });
+      try {
+        void Promise.resolve(handler(command.args, context))
+          .then((outcome) => settle({ ...outcome, opId }), uncertain);
+      } catch (error) {
+        uncertain(error);
+      }
       return result;
     },
     async subscribe(request: EngineSubscribeRequest, onEvent: (event: EngineEventEnvelope) => void) {
@@ -123,6 +138,7 @@ export function createLocalEngineTransport(options: LocalEngineTransportOptions)
     dispose() {
       registryStream?.dispose();
       if (ownsStreams) streams.dispose();
+      running.clear();
       completed.clear();
     },
   };

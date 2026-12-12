@@ -2,6 +2,7 @@ import { useCallback, useReducer, useRef, type MutableRefObject } from "react";
 import { rpc } from "../lib/codex";
 import { friendlyError } from "../lib/errors";
 import { shellCommand } from "../lib/shellCommand";
+import { suggestedOrigin } from "../lib/projectPreview";
 import { commandSandbox } from "../lib/turnConfig";
 import { sanitizeTerminalTimeoutMinutes } from "../lib/appConfig";
 import { createTerminalSnapshotSanitizer, terminalSnapshotLimit, terminalSnapshotPrefix, terminalSnapshotTail, terminalSnapshotText, type ProjectTerminalSnapshot } from "../lib/terminalSnapshot";
@@ -85,6 +86,8 @@ export interface TerminalController {
   stopIn: (scope: string) => Promise<void>;
   /** Whether `scope` has a live process, and which command it is. */
   runningIn: (scope: string) => { running: boolean; command: string };
+  /** Origin printed by this exact live process, excluding earlier scrollback. */
+  previewIn: (scope: string) => { processId: string; url: string; command: string } | null;
   /** The last `characters` of `scope`'s buffer, for callers that cannot watch the panel. */
   tail: (scope: string, characters: number) => string;
   /** Read-only retained terminal output; never creates or touches another session. */
@@ -100,6 +103,8 @@ interface TerminalSession {
   running: boolean;
   runningCommand: string;
   processId: string | null;
+  previewOrigin: string;
+  previewLine: string;
   chunks: string[];
   snapshotChunks: string[];
   snapshotRetained: number;
@@ -120,6 +125,8 @@ function createSession(scope: string, touchedAt: number): TerminalSession {
     running: false,
     runningCommand: "",
     processId: null,
+    previewOrigin: "",
+    previewLine: "",
     chunks: [],
     snapshotChunks: [],
     snapshotRetained: 0,
@@ -224,7 +231,7 @@ export function useTerminal(options: {
   const active = sessionFor(options.scope);
 
   const appendTo = useCallback((session: TerminalSession, text: string, sanitizeSnapshot = session.sanitizeSnapshot) => {
-    if (!text) return;
+    if (!text) return "";
     // Small arrivals extend the newest chunk instead of adding an entry. A PTY
     // can emit a character at a time (progress spinners, raw-mode programs),
     // and one array entry per character made both the retained-window trim and
@@ -276,6 +283,7 @@ export function useTerminal(options: {
       }
     }
     for (const listener of session.listeners) listener();
+    return plain;
   }, []);
 
   const append = useCallback((text: string, scope?: string, appendOptions?: { complete?: boolean }) => {
@@ -288,7 +296,17 @@ export function useTerminal(options: {
     // events for unowned/retired processes must not enter the
     // selected project's buffer, which models can now read by project scope.
     if (route === undefined) return;
-    appendTo(sessionFor(route.scope), text, route.sanitizeSnapshot);
+    const session = sessionFor(route.scope);
+    const plain = appendTo(session, text, route.sanitizeSnapshot);
+    if (session.processId !== processId || !plain) return;
+    // Never accept a port split across chunks until its line is complete.
+    // Keep only a small pending line and the normalized origin, no second log.
+    const joined = session.previewLine + plain;
+    const end = Math.max(joined.lastIndexOf("\r"), joined.lastIndexOf("\n"));
+    session.previewLine = joined.slice(Math.max(end + 1, joined.length - 512));
+    if (end >= 0 && joined.includes("://")) {
+      session.previewOrigin = suggestedOrigin(joined.slice(0, end + 1)) || session.previewOrigin;
+    }
   }, [appendTo, sessionFor]);
 
   const appendedLength = useCallback(
@@ -306,6 +324,8 @@ export function useTerminal(options: {
     const id = crypto.randomUUID();
     const sanitizeSnapshot = createTerminalSnapshotSanitizer();
     session.processId = id;
+    session.previewOrigin = "";
+    session.previewLine = "";
     session.running = true;
     session.runningCommand = trimmed;
     const processScopes = processScopesRef.current;
@@ -343,6 +363,8 @@ export function useTerminal(options: {
       session.running = false;
       session.runningCommand = "";
       session.processId = null;
+      session.previewOrigin = "";
+      session.previewLine = "";
       bumpRender();
     }
   }, [appendTo, sessionFor]);
@@ -367,6 +389,12 @@ export function useTerminal(options: {
   const runningIn = useCallback((scope: string) => {
     const session = sessionsRef.current.get(scope);
     return { running: Boolean(session?.running), command: session?.runningCommand ?? "" };
+  }, []);
+
+  const previewIn = useCallback((scope: string) => {
+    const session = sessionsRef.current.get(scope);
+    if (!session?.running || !session.processId || !session.previewOrigin) return null;
+    return { processId: session.processId, url: session.previewOrigin, command: session.runningCommand };
   }, []);
 
   const tail = useCallback((scope: string, characters: number) => {
@@ -409,6 +437,8 @@ export function useTerminal(options: {
     session.snapshotChunks = [];
     session.snapshotRetained = 0;
     session.snapshotDiscarded = false;
+    session.previewOrigin = "";
+    session.previewLine = "";
     session.retained = 0;
     session.appended = 0;
     session.generation += 1;
@@ -452,6 +482,7 @@ export function useTerminal(options: {
     stop,
     stopIn,
     runningIn,
+    previewIn,
     tail,
     snapshot,
     clear,

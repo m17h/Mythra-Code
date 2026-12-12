@@ -1,8 +1,117 @@
 # Backend/UI split: design and first slices
 
-Status: design. Nothing here changes behavior yet. The only code that ships with
-this document is `src/lib/engine/protocol.ts`, the boundary types. Nothing
-imports that file yet.
+## Implementation status
+
+The [application runtime](../../src/lib/desktopRuntime.ts) owns command
+reservations, the optional LAN host and one
+[workspace session](../../src/lib/engine/workspaceSession.ts). A renderless
+coordinator publishes committed callbacks. A separate
+[desktop client](../../src/lib/desktopPresentation.tsx) subscribes to the latest
+view. Reloading the interface replaces its entire React root. Explicit
+background mode releases that root and the status icon brings it back.
+Ordinary Close retains the mounted interface when background operation is on.
+The coordinator and client still share the main webview’s JavaScript realm.
+
+Provider intake, turn execution, child agents, tools, transcript saves,
+checkpoints, schedules and workflows have application lifetime. The
+[automation store](../../src/lib/engine/automationStore.ts) loads saved plans
+and run history once, publishes edits synchronously and retains in-flight
+records even when completed history reaches its limit.
+
+One [turn dispatch service](../../src/lib/engine/turnDispatch.ts) reserves a
+thread synchronously until its provider acknowledges the start or a fresh
+terminal receipt proves the turn already ended. An older reply cannot release
+a replacement reservation.
+
+The [workspace registry](../../src/lib/engine/workspaces.ts) owns the project
+list, desktop selection, Chats location, settings, child policies and thread
+delegation choices. Settings and project changes use the existing storage keys
+and adopt changes from paired devices. The desktop subscribes to one snapshot.
+[Provider settings](../../src/lib/engine/providerSettings.ts) resolve project,
+draft and conversation choices. [Parent follow-ups](../../src/lib/engine/parentExecution.ts)
+look up the original thread and checkout before probing the provider account
+and compare the current choices again after the probe.
+
+The [thread registry](../../src/lib/engine/threadRegistry.ts) owns the nine
+persisted thread fields. [Renderer ports](../../src/lib/engine/rendererPorts.ts)
+serve the desktop and the optional LAN host. Only enabling sharing opens the
+host bridge. Desktop sends, steering, Stop, approvals, live Codex answers
+and queue actions use the [local command transport](../../src/lib/engine/desktopCommands.ts).
+The transport reserves a command before calling its handler. Handlers check
+the draft, thread, turn, request or queue row that was on screen. The paired
+host keeps its own authenticated journal and native permission checks. Local,
+phone and paired-device answers reserve the same live request before writing.
+
+The [native Codex host](../../src-tauri/src/engine_turns.rs) tracks active
+turns and retains up to 512 unacknowledged outcomes per runtime. After
+subscribing, [Codex intake](../../src/lib/engine/codexRecovery.ts) reads those
+identities without starting a provider. A fresh live transition wins a race
+with that read. Acknowledgement requires matching runtime, thread and turn
+IDs. [Transcript recovery](../../src/lib/engine/codexTranscriptRecovery.ts)
+reads the latest turns from that same runtime. Pinned native reads cannot
+start or retry on a replacement process. The host also guards overlapping
+starts across renderer lifetimes.
+
+[Queue delivery](../../src/lib/engine/turnRunner.ts) waits for the target
+conversation to recover. New local rows record the workspace ID, logical
+folder, execution folder and provider. Rows that predate those fields can
+only establish current ownership when the conversation opens. A malformed
+target stays blocked. [Unattended queue recovery](../../src/lib/engine/queueRecovery.ts)
+requires the authored instruction, subscriber identity, execution settings,
+checkout and prior successful turn to match. Local delivery claims are flushed before dispatch
+and a restored claim requires a user retry. [Checkpoints](../features/checkpoint-recovery.md)
+wait for provider ownership before closing a surviving run.
+The [transcript service](../../src/lib/engine/transcriptSaves.ts) owns
+batched writes and retries across view remounts. All three providers
+use [shared completion handling](../../src/lib/engine/turnEffects.ts).
+Claude and Cursor can recover recent events through the [native journal](../features/provider-recovery.md).
+Rust supplies [automation ticks and single-use receipts](../features/automation-engine.md).
+A new renderer can claim the next untouched command of an eligible automatic
+workflow. The running renderer must consume the same receipt to advance.
+
+Rust retains up to 128 unclaimed, validated child requests in memory. The
+main webview receives a wake-up, discovers outstanding IDs on attachment and
+on ticks, then claims each payload once before handling it. Original deadlines
+still apply. The LAN host uses a page ticket and controller number to retire
+old publishers. Only [eligible reads](../features/remote-lan.md) can transfer
+to a reattached host.
+
+### What owns a reconnect
+
+The [native runtime supervisor](../../src-tauri/src/runtime_supervisor.rs)
+can initialize a replacement Codex process without a renderer. It checks the
+failed process identity under the server lock, honors restart and account
+reservations, and uses the same quit fence as other providers. It does no
+turn or tool replay. The [workspace runtime](../../src/lib/engine/codexRuntime.ts)
+matches lifetime events and missed cutoffs to their owners, retires stale
+approvals and interrupts affected checkpoints. Process observation uses a
+read-only native identity lookup. The [completion service](../../src/lib/engine/turnEffects.ts)
+deduplicates outcomes independently of view reattachment.
+
+The [desktop timeline client](../../src/lib/engine/timelineClient.ts) reads
+a single thread snapshot, then subscribes to ordered changes. A gap or new
+stream epoch requires a fresh snapshot. In-process frames share immutable
+rows and preserve paging boundaries. Standard transport frames keep compact
+deltas. The [phone companion](../../src/lib/engine/mobileCompanion.ts)
+only publishes the existing opt-in, single-thread subset and rechecks live
+request identity when a response arrives. It never exposes the full desktop
+stream.
+
+The design draws on [T3 Code’s workspace ownership model](https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md)
+and [shared client runtime](https://github.com/pingdotgg/t3code/blob/main/packages/client-runtime/README.md).
+Mythra keeps its Tauri host, local storage and explicit access boundaries.
+
+### Remaining work
+
+The native process retains active providers and recovery records during a
+webview crash. TypeScript orchestration pauses until a replacement reconnects.
+The controller still uses React for provider readiness, draft preparation,
+navigation and other adapters. Moving the controller into another process or
+webview requires replacing its view closures with serializable state and
+commands. There must be only one owner of intake and LAN leases.
+
+The rest of this document captures the starting architecture and staged migration.
+Its file locations and line references describe the original design.
 
 ## Why
 
@@ -37,7 +146,7 @@ dependency. It is reached only through a command API and a sequenced event
 stream. The local UI, remote viewers, agent tools and a future browser client
 are all clients of that one boundary.
 
-## Current ownership map
+## Original ownership map
 
 "Pure" means plain TypeScript with no React, Tauri or store access. "Renderer
 singleton" means no React, but the module holds module-level state, writes the

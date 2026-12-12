@@ -1,0 +1,27 @@
+.activity-sidebar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+.app-shell[data-theme][data-color-scheme] .activity-sidebar-actions .new-thread-button {
+  margin: 0;
+  flex: 1;
+  gap: 5px;
+  padding: 0 5px;
+}
+.activity-inbox-trigger {
+  height: 30px;
+  padding: 0 7px;
+  gap: 5px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  font: 500 var(--fs-ui) var(--font-sans);
+  cursor: pointer;
+}
+.activity-inbox-trigger:hover { background: var(--lm-hover); border-color: var(--line-strong); }
+.activity-sidebar-actions.compact .new-thread-button kbd { display: none; }

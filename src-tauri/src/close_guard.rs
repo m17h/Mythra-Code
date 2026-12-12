@@ -1,7 +1,11 @@
 //! Native ownership of close completion. JavaScript may save, but cannot strand
 //! an OS close request when its WebView process has exited.
 
-use std::{collections::HashMap, sync::Mutex, time::Duration};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -12,6 +16,8 @@ use tauri_plugin_dialog::{
 use tokio::sync::oneshot;
 
 const CLOSE_DEADLINE: Duration = Duration::from_secs(20);
+const RELOAD_WINDOW: Duration = Duration::from_secs(120);
+const RELOAD_LIMIT: usize = 2;
 const CANCELLED_EVENT: &str = "mythra://close-cancelled";
 const DISCARD_LABEL: &str = "Close without saving";
 
@@ -56,8 +62,22 @@ struct Pending {
 
 struct GuardedWindow {
     instance: u64,
-    display_exited: bool,
+    renderer: Renderer,
+    reloads: VecDeque<Instant>,
     pending: Option<Pending>,
+}
+
+/// The native guard owns close from a confirmed process exit until a new
+/// document has installed its close listeners and called close_guard_claim.
+/// A successful reload request alone says nothing about frontend readiness.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Renderer {
+    Healthy,
+    Exited,
+    ReloadRequested,
+    Loading,
+    // WebView2 cannot reload a control whose whole browser process exited.
+    BrowserExited,
 }
 
 struct QaCloseFault {
@@ -79,7 +99,7 @@ impl Machine {
         let Some(window) = self.windows.get(label) else {
             return false;
         };
-        if self.qa_fault_armed || window.pending.is_some() || window.display_exited {
+        if self.qa_fault_armed || window.pending.is_some() || window.renderer != Renderer::Healthy {
             return false;
         }
         self.qa_fault_armed = true;
@@ -136,7 +156,8 @@ impl Machine {
             label.to_owned(),
             GuardedWindow {
                 instance: self.next_instance,
-                display_exited: false,
+                renderer: Renderer::Healthy,
+                reloads: VecDeque::new(),
                 pending: None,
             },
         );
@@ -156,7 +177,7 @@ impl Machine {
     fn display_has_exited(&self, label: &str, instance: u64) -> bool {
         self.windows
             .get(label)
-            .is_some_and(|window| window.instance == instance && window.display_exited)
+            .is_some_and(|window| window.instance == instance && window.renderer != Renderer::Healthy)
     }
 
     fn is_window_instance(&self, key: &Key) -> bool {
@@ -176,7 +197,7 @@ impl Machine {
             instance,
             request_id: self.next_request,
         };
-        let phase = if window.display_exited {
+        let phase = if window.renderer != Renderer::Healthy {
             Phase::NativePrompt
         } else {
             Phase::AwaitingFrontend
@@ -194,7 +215,7 @@ impl Machine {
                 fault.key = key.clone();
             }
         }
-        Some(if window.display_exited {
+        Some(if window.renderer != Renderer::Healthy {
             Action::Prompt(key, Reason::DisplayExited)
         } else {
             Action::Wait(key)
@@ -269,13 +290,17 @@ impl Machine {
         Some(Action::Prompt(key.clone(), Reason::Deadline))
     }
 
-    #[cfg(windows)]
-    fn display_failed(&mut self, label: &str, instance: u64) -> Option<Action> {
+    #[cfg(any(windows, target_os = "macos"))]
+    fn display_failed(&mut self, label: &str, instance: u64, browser_exited: bool) -> Option<Action> {
         let window = self.windows.get_mut(label)?;
         if window.instance != instance {
             return None;
         }
-        window.display_exited = true;
+        if browser_exited {
+            window.renderer = Renderer::BrowserExited;
+        } else if matches!(window.renderer, Renderer::Healthy | Renderer::Loading) {
+            window.renderer = Renderer::Exited;
+        }
         let pending = window.pending.as_mut()?;
         if pending.phase != Phase::AwaitingFrontend {
             return None;
@@ -365,7 +390,20 @@ pub(super) fn close_guard_claim(
     window: WebviewWindow,
     state: State<'_, CloseGuardState>,
 ) -> Option<CloseRequest> {
-    state.with(|machine| machine.claim(window.label()))
+    let (claim, restored) = state.with(|machine| {
+        let restored = machine.windows.get_mut(window.label()).is_some_and(|item| {
+            if item.renderer != Renderer::Loading {
+                return false;
+            }
+            item.renderer = Renderer::Healthy;
+            true
+        });
+        (machine.claim(window.label()), restored)
+    });
+    if restored {
+        audit(window.app_handle(), "native.webview.recovered", json!({ "window": window.label() }));
+    }
+    claim
 }
 
 #[tauri::command]
@@ -403,6 +441,106 @@ fn audit(app: &AppHandle, kind: &str, payload: serde_json::Value) {
     let kind = kind.to_owned();
     tauri::async_runtime::spawn(async move {
         let _ = super::audit_append(app, kind, None, payload).await;
+    });
+}
+
+/// WKWebView's default Tauri handler reloads on every termination. Install
+/// our own so a broken main document cannot enter an unbounded restart loop.
+/// Windows reports its more granular process failures through the controller.
+pub(super) fn with_renderer_recovery(
+    builder: tauri::Builder<tauri::Wry>,
+) -> tauri::Builder<tauri::Wry> {
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        let label = webview.label();
+        if label != "main" {
+            // Keep Tauri's existing behavior for separate preview webviews.
+            let _ = webview.reload();
+            return;
+        }
+        let app = webview.app_handle();
+        let instance = app
+            .state::<CloseGuardState>()
+            .with(|machine| machine.windows.get(label).map(|window| window.instance));
+        if let Some(instance) = instance {
+            audit(app, "native.webview.processFailed", json!({ "window": label, "kind": "webContentTerminated" }));
+            process_exited(app, label, instance, false);
+        }
+    });
+    builder
+}
+
+/// Supersede a queued reload if an independent navigation already started.
+/// Retain native close protection until the replacement JS is listening.
+pub(super) fn page_started(webview: &tauri::Webview) {
+    webview.state::<CloseGuardState>().with(|machine| {
+        if let Some(window) = machine.windows.get_mut(webview.label()) {
+            if matches!(window.renderer, Renderer::Exited | Renderer::ReloadRequested) {
+                window.renderer = Renderer::Loading;
+            }
+        }
+    });
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn process_exited(app: &AppHandle, label: &str, instance: u64, browser_exited: bool) {
+    let Some(action) = app.state::<CloseGuardState>().with(|machine| {
+        let window = machine.windows.get(label)?;
+        if window.instance != instance { return None; }
+        Some(machine.display_failed(label, instance, browser_exited))
+    }) else { return };
+    if label == "main" {
+        crate::remote::hostbridge::renderer_lost(app);
+    }
+    if let Some(action) = action {
+        perform(app, action);
+    } else if !browser_exited {
+        recover_renderer(app, label, instance);
+    }
+}
+
+fn recover_renderer(app: &AppHandle, label: &str, instance: u64) {
+    if label != "main" || !app.state::<CloseGuardState>().with(|machine| {
+        machine.windows.get(label).is_some_and(|window| {
+            window.instance == instance && window.renderer == Renderer::Exited && window.pending.is_none()
+        })
+    }) {
+        return;
+    }
+    // Leave the WK delegate / WebView2 COM callback before navigating. A
+    // pending close, another navigation, a browser failure or a replacement
+    // window can win before this reaches the UI thread.
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if handle.state::<crate::tray::TrayState>().quitting() {
+                return;
+            }
+            let Some(window) = handle.get_webview_window("main") else { return };
+            let attempt = handle.state::<CloseGuardState>().with(|machine| {
+                let item = machine.windows.get_mut("main")?;
+                if item.instance != instance || item.pending.is_some() || item.renderer != Renderer::Exited {
+                    return None;
+                }
+                item.reloads.retain(|previous| previous.elapsed() < RELOAD_WINDOW);
+                if item.reloads.len() >= RELOAD_LIMIT {
+                    return Some(false);
+                }
+                item.reloads.push_back(Instant::now());
+                item.renderer = Renderer::ReloadRequested;
+                Some(true)
+            });
+            let event = match attempt {
+                None => return,
+                Some(false) => "native.webview.reloadLimit",
+                // Do not show, focus or recreate the window, or replay a user
+                // command. Normal startup owns restoration from durable data.
+                Some(true) if window.reload().is_ok() => "native.webview.reloadRequested",
+                Some(true) => "native.webview.reloadFailed",
+            };
+            audit(&handle, event, json!({ "window": "main" }));
+        });
     });
 }
 
@@ -447,6 +585,9 @@ fn perform(app: &AppHandle, action: Action) {
                         request_id: key.request_id,
                     },
                 );
+                // A crash during a close request leaves the discard decision
+                // with the user. Only try recovery after the close is cancelled.
+                recover_renderer(app, &key.label, key.instance);
             }
         }
         Action::Destroy(key) => {
@@ -527,6 +668,18 @@ pub(super) fn install(window: &WebviewWindow) {
     let label_ = label.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
+            // Only hide a healthy main window with a working way back in.
+            // A pending close or dead renderer always keeps the native guard.
+            let may_hide = label_ == "main" && app_.state::<CloseGuardState>().with(|machine| {
+                machine.windows.get(&label_).is_some_and(|window|
+                    window.instance == instance && window.renderer == Renderer::Healthy && window.pending.is_none())
+            });
+            let tray = app_.state::<crate::tray::TrayState>();
+            if may_hide && tray.hide_on_close(&app_) {
+                api.prevent_close();
+                return;
+            }
+            tray.request_quit(false);
             let (display_exited, action) = app_.state::<CloseGuardState>().with(|machine| {
                 (
                     machine.display_has_exited(&label_, instance),
@@ -579,9 +732,11 @@ fn install_process_failure_handler(window: &WebviewWindow, label: String, instan
                     if details.ExitCode(&mut value).is_ok() { exit_code = Some(value); }
                 }
                 audit(&app_, "native.webview.processFailed", json!({ "window": label, "kind": kind.0, "reason": reason, "exitCode": exit_code, "browserPid": browser_pid }));
-                if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
-                    let action = app_.state::<CloseGuardState>().with(|machine| machine.display_failed(&label, instance));
-                    if let Some(action) = action { perform(&app_, action); }
+                // A hung renderer can still have live, unsaved drafts. Neither
+                // that signal nor an iframe/GPU crash is a main renderer exit.
+                let browser_exited = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+                if browser_exited || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                    process_exited(&app_, &label, instance, browser_exited);
                 }
                 Ok(())
             })), &mut token)?;

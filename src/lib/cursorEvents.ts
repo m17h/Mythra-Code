@@ -7,6 +7,7 @@ import { consumeProviderStopIntent } from "./providerStopIntent";
 import { reportThreadContextUsage } from "./usageLedger";
 import { cursorTurnCanSettle, cursorTurnWasSettled, finishCursorTurnOwner, latestCursorUsageSnapshotTurn, markCursorUsageSnapshotTurn, observeCursorTurnOwner, resetCursorTurnOwnershipForTests } from "./cursorTurnOwnership";
 import { coordinationInput, coordinationResult } from "./coordinationProvenance";
+import type { RecoveryContext } from "./engine/providerRecovery";
 
 /** Shared protocol adapter for live delivery and newly recovered requests.
  * It never mutates a listener-owned approval or exposes raw protocol fields. */
@@ -36,6 +37,21 @@ const MAX_COMPLETED_TURNS = 200;
 // Turns whose usage was already accumulated from in-turn `usage_update`
 // snapshots; the result total for those turns must not be added again.
 const turnsWithUsageSnapshots = new Set<string>();
+
+export function cursorStreamResume(threadId: string, turnId: string) {
+  const key = turnKey(threadId, turnId);
+  return { rowId: activeAssistantSegments.get(key), hasUsage: turnsWithUsageSnapshots.has(key) };
+}
+
+export function restoreCursorStream(threadId: string, turnId: string, resume?: ReturnType<typeof cursorStreamResume>) {
+  recoverCursorAssistantSegments(threadId, turnId);
+  const key = turnKey(threadId, turnId);
+  if (resume?.hasUsage === true) turnsWithUsageSnapshots.add(key);
+  if (resume?.rowId && !activeAssistantSegments.has(key) && useTaskStore.getState().tasks[threadId]?.messages
+    .some((row) => row.id === resume.rowId && row.turnId === turnId && row.role === "assistant")) {
+    activeAssistantSegments.set(key, resume.rowId);
+  }
+}
 
 function turnKey(threadId: string, turnId: string): string {
   return `${threadId}\0${turnId}`;
@@ -238,12 +254,12 @@ function recordResultUsage(threadId: string, turnId: string, message: JsonObject
   });
 }
 
-export interface CursorEventContext {
+export interface CursorEventContext extends RecoveryContext {
   bindingFor: (threadId: string) => string | undefined;
   onStatus: (status: string) => void;
   onError: (message: string) => void;
-  onTurnCompleted: (threadId: string) => void;
-  onApprovalRequested: (threadId: string) => void;
+  onTurnCompleted: (threadId: string, turnId: string) => void;
+  onApprovalRequested: (threadId: string, requestId: string | number) => void;
   onTranscriptChanged: (threadId: string) => void;
   /** Identity receipt emitted before input, admitted only for the exact owner. */
   onSessionIdentified?: (threadId: string, cursorSessionId: string, turnId: string, startRequestId?: string, requestedEffort?: string, effortStatus?: string) => void;
@@ -340,8 +356,9 @@ export function routeCursorEvent(event: CursorEvent, ctx: CursorEventContext): v
     activateTurnFromEvent();
     const params = object(message.params);
     const tool = object(params.toolCall);
+    const requestId = (message.requestId as string | number) ?? crypto.randomUUID();
     store.enqueueApproval({
-      id: (message.requestId as string | number) ?? crypto.randomUUID(),
+      id: requestId,
       method: "cursor/request_permission",
       params: {
         ...params,
@@ -352,21 +369,22 @@ export function routeCursorEvent(event: CursorEvent, ctx: CursorEventContext): v
       threadId,
       receivedAt: Date.now(),
     });
-    ctx.onApprovalRequested(threadId);
+    ctx.onApprovalRequested(threadId, requestId);
     return;
   }
 
   if (message.type === "cursor_request" && message.method === "cursor/ask_question") {
     if (turnAlreadyCompleted || !mayActivateTurn) return;
     activateTurnFromEvent();
+    const requestId = (message.requestId as string | number) ?? crypto.randomUUID();
     store.enqueueApproval({
-      id: (message.requestId as string | number) ?? crypto.randomUUID(),
+      id: requestId,
       method: "cursor/ask_question",
       params: normalizeCursorQuestionParams(message.params, turnId),
       threadId,
       receivedAt: Date.now(),
     });
-    ctx.onApprovalRequested(threadId);
+    ctx.onApprovalRequested(threadId, requestId);
     return;
   }
 
@@ -532,7 +550,7 @@ export function routeCursorEvent(event: CursorEvent, ctx: CursorEventContext): v
     ctx.onTranscriptChanged(threadId);
     if (!newerTurnActive) {
       foregroundStatus(ctx, threadId, interrupted ? "Stopped" : "Ready");
-      ctx.onTurnCompleted(threadId);
+      ctx.onTurnCompleted(threadId, turnId);
     }
     return;
   }
@@ -561,7 +579,7 @@ export function routeCursorEvent(event: CursorEvent, ctx: CursorEventContext): v
     ctx.onTranscriptChanged(threadId);
     if (!newerTurnActive) {
       foregroundStatus(ctx, threadId, interrupted ? "Stopped" : "Task failed");
-      ctx.onTurnCompleted(threadId);
+      ctx.onTurnCompleted(threadId, turnId);
     }
   }
 }

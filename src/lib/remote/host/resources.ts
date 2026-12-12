@@ -1,6 +1,6 @@
 import { workflowRecipeDigest } from "./workflowDigest";
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
-import { childReviewToken } from "../../../hooks/useChildAgents";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
+import { childReviewToken } from "../../engine/childAgents";
 import { loadStored } from "../../storage";
 import { normalizedProjectPath } from "../../paths";
 import { getChildMailboxes, type ChildMailbox } from "../../childAgentMailbox";
@@ -13,6 +13,7 @@ import { useTaskStore } from "../../taskStore";
 import { threadUsageSummary, type ThreadUsageAmounts } from "../../threadUsage";
 import { commitMessageScope, useCommitMessageStore } from "../../commitMessages";
 import type { ProjectAction, ThreadHandoff } from "../../../types";
+import { handoffSource } from "../../providerHandoff";
 import type { WorkflowDefinition, WorkflowRunRecord } from "../../workflows";
 import type { HostContextSources } from "./hostContext";
 import type { HostRequest } from "../wire";
@@ -98,8 +99,13 @@ export class HostResources {
     for (const [key, row] of this.handoffs) if (row.expires < Date.now()) this.handoffs.delete(key);
     if (this.handoffs.size >= 256) throw new HostReadError("busy", "Too many handoff drafts are open.");
     const handle = crypto.randomUUID();
+    const worktree = context.threadWorktreesRef.current[thread.id];
+    if (worktree && (worktree.status === "missing" || worktree.status === "removed" || worktree.projectId !== workspace.id)) {
+      throw new HostReadError("stale_target", "The source worktree changed. Open it again first.");
+    }
     this.handoffs.set(handle, { device, workspaceId: workspace.id, expires: Date.now() + 1800_000,
       value: { sourceThreadId: thread.id, sourceTitle: thread.name || thread.preview || "Untitled task", sourceProvider: context.effectiveSettings.provider,
+        ...(worktree ? { worktree: handoffSource(worktree) } : {}),
         sourceModel: context.effectiveSettings.model, workspacePath: workspace.path, targetProvider: provider, createdAt: Date.now() } });
     return handle;
   }

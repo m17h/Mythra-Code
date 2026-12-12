@@ -45,6 +45,8 @@ export interface WorkflowDefinition {
   description: string;
   /** Optional default; manual runs may choose any project. Schedules require it. */
   projectId: string;
+  /** Local folder approved for automatic runs. Absent on older definitions. */
+  savedProjectPath?: string;
   enabled: boolean;
   trigger: WorkflowTrigger;
   steps: WorkflowStep[];

@@ -2,14 +2,34 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Activity, ChatMessage, Thread } from "../types";
 import { estimateTranscriptBytes } from "./taskStore";
 import { beginPersistencePerformanceWrite, type PersistenceWriteKind } from "./runtimePerformanceBridge";
+import type { ProviderResume } from "./engine/providerRecovery";
 
 export type LocalTranscriptProvider = "claude" | "cursor";
 
 export interface LocalTranscriptValue {
   thread: Thread;
+  /** Same SQLite transaction as the rows it describes. Never a sidebar field. */
+  resume?: ProviderResume;
   cursorSessionId?: string;
   messages: ChatMessage[];
   activities: Activity[];
+}
+
+type StoredThread = Thread & { _mythraJournal?: ProviderResume };
+
+function unpackResume<T extends LocalTranscriptValue>(value: T): T {
+  const thread = value.thread as StoredThread;
+  if (thread?._mythraJournal) {
+    value.resume = thread._mythraJournal;
+    delete thread._mythraJournal;
+  }
+  return value;
+}
+
+function storedThread(transcript: LocalTranscriptValue, turnId?: string): StoredThread {
+  const { _mythraJournal: _discard, ...thread } = transcript.thread as StoredThread;
+  return transcript.resume && (!turnId || turnId === transcript.resume.turnId)
+    ? { ...thread, _mythraJournal: transcript.resume } : thread;
 }
 
 interface LocalTranscriptWriteState {
@@ -68,6 +88,7 @@ export async function listLocalTranscriptThreads(knownThreadIds: string[] = []):
   return value.filter((candidate): candidate is Thread => {
     if (!candidate || typeof candidate !== "object") return false;
     const thread = candidate as Partial<Thread>;
+    delete (thread as StoredThread)._mythraJournal;
     return typeof thread.id === "string"
       && Boolean(thread.id.trim())
       && typeof thread.cwd === "string"
@@ -136,7 +157,7 @@ function selectMutableTail(transcript: LocalTranscriptValue): TailSelection | nu
   const seal = Boolean(latestTurnId) && selected.every((entry) => terminalTurnStatus(entry.turnStatus));
   return {
     value: {
-      thread: transcript.thread,
+      thread: storedThread(transcript, latestTurnId ?? "__pending__"),
       ...(transcript.cursorSessionId !== undefined ? { cursorSessionId: transcript.cursorSessionId } : {}),
       messages,
       activities,
@@ -193,7 +214,7 @@ function selectTailsAfter(
     const selected = [...messages, ...activities];
     return {
       value: {
-        thread: transcript.thread,
+        thread: storedThread(transcript, turnId),
         ...(transcript.cursorSessionId !== undefined ? { cursorSessionId: transcript.cursorSessionId } : {}),
         messages,
         activities,
@@ -427,6 +448,7 @@ async function readLocalTranscript<T extends LocalTranscriptValue>(
     return null;
   }
   const { transcript, writeState } = read;
+  unpackResume(transcript);
   // Never discard a partial marker: doing so could let a later save replace
   // unseen history with the bounded renderer window.
   if (persistenceStates.get(key)?.partial) return transcript;
@@ -454,7 +476,7 @@ export function loadLocalTranscriptPage<T extends LocalTranscriptPage>(
       threadId,
       cursor,
       byteBudget: LOCAL_TRANSCRIPT_INITIAL_BYTES,
-    });
+    }).then((page) => page && unpackResume(page));
   }
   return queueTranscriptOperation(provider, threadId, () => readInitialLocalTranscriptPage<T>(provider, threadId));
 }
@@ -506,14 +528,15 @@ async function readInitialLocalTranscriptPage<T extends LocalTranscriptPage>(
     persistedTurnId: persistedTail?.turnId ?? null,
     snapshotOnlyTurnId: storedSnapshotOnlyTurnId(persistedTail, page),
   });
-  return page;
+  return unpackResume(page);
 }
 
 export function saveLocalTranscript(
   provider: LocalTranscriptProvider,
   transcript: LocalTranscriptValue,
 ): Promise<void> {
-  return queueTranscriptOperation(provider, transcript.thread.id, () => persistTranscript(provider, transcript));
+  const snapshot = { ...transcript, thread: storedThread(transcript) };
+  return queueTranscriptOperation(provider, transcript.thread.id, () => persistTranscript(provider, snapshot));
 }
 
 /** Renaming must never synthesize a transcript from a missing/evicted window.

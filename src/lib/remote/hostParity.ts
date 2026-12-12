@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { TurnRunnerContext } from "../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../engine/turnRunner";
 import type { Project, Thread } from "../../types";
 import { useTaskStore } from "../taskStore";
 import type { WorkflowDefinition } from "../workflows";

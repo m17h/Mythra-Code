@@ -1,4 +1,11 @@
 import type { ScheduleIntervalUnit, ScheduledTask } from "../types";
+import { normalizedProjectPath } from "./paths";
+
+/** Older automations have no durable folder identity until saved or enabled. */
+export function automationFolderChanged(saved: string | undefined, current: string): boolean {
+  return saved !== undefined && (typeof saved !== "string" || !saved.trim()
+    || normalizedProjectPath(saved) !== normalizedProjectPath(current));
+}
 
 const MINUTES_PER_UNIT: Record<ScheduleIntervalUnit, number> = {
   minutes: 1,

@@ -1436,53 +1436,143 @@ pub(super) async fn worktree_create(
     app: AppHandle,
     project_path: String,
     label: String,
+    handoff: Option<WorktreeHandoff>,
 ) -> Result<CreatedWorktree, String> {
     let app_data = crate::release_qa::app_data_dir(&app)
         .map_err(|error| format!("Could not locate Mythra Code's application data: {error}"))?;
     let lock = crate::git_workspace::repository_lock(Path::new(&project_path)).await?;
     let guard = lock.lock_owned().await;
     spawn_locked_worktree_worker(guard, move || {
-        worktree_create_sync_with_data(&app_data,&project_path,&label)
+        match handoff {
+            Some(source) => worktree_handoff_sync(&app_data, &project_path, &source),
+            None => worktree_create_sync_with_data(&app_data, &project_path, &label),
+        }
     })
     .await
     .map_err(|error| format!("Worktree creation task failed: {error}"))?
 }
 
 pub(crate) fn worktree_create_sync(app:&AppHandle,project_path:&str,label:&str)->Result<CreatedWorktree,String>{let data=crate::release_qa::app_data_dir(app).map_err(|error|error.to_string())?;worktree_create_sync_with_data(&data,project_path,label)}
-pub(crate) fn worktree_create_sync_with_data(app_data:&Path,project_path:&str,label:&str)->Result<CreatedWorktree,String>{
-        let source = checkpoint_repo(&project_path)?;
-        let base_commit =
-            git_stdout(&source, &["rev-parse", "--verify", "HEAD"], None).map_err(|_| {
-                "Isolated worktrees require a repository with at least one commit".to_string()
-            })?;
-        let suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
-        let slug = worktree_label_slug(&label);
-        let branch = format!("mythra/{slug}-{suffix}");
-        git_stdout(&source, &["check-ref-format", "--branch", &branch], None)?;
-        let project_slug = worktree_label_slug(
-            source
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("project"),
-        );
-        let root = app_data.join("worktrees").join(project_slug);
-        crate::remote::domain::filesystem_gate(||fs::create_dir_all(&root).map_err(|error| {
-            format!("Could not create the Mythra Code worktree folder: {error}")
-        }))?;
-        let path = root.join(format!("{slug}-{suffix}"));
-        // Git can't read a Windows `\\?\` path as an argument.
-        let path_string = crate::language_tools::child_path(&path);
-        git_stdout(
-            &source,
-            &["worktree", "add", &path_string, "-b", &branch, &base_commit],
-            None,
-        )?;
-        Ok(CreatedWorktree {
-            path: path_string,
-            branch,
-            base_commit,
-            git_dir: git_common_dir(&source)?.to_string_lossy().into_owned(),
-        })
+pub(crate) fn worktree_create_sync_with_data(
+    app_data: &Path,
+    project_path: &str,
+    label: &str,
+) -> Result<CreatedWorktree, String> {
+    let source = checkpoint_repo(project_path)?;
+    let base_commit =
+        git_stdout(&source, &["rev-parse", "--verify", "HEAD"], None).map_err(|_| {
+            "Isolated worktrees require a repository with at least one commit".to_string()
+        })?;
+    create_worktree_at(app_data, &source, label, &base_commit)
+}
+
+fn create_worktree_at(
+    app_data: &Path,
+    source: &Path,
+    label: &str,
+    head: &str,
+) -> Result<CreatedWorktree, String> {
+    let suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+    let slug = worktree_label_slug(label);
+    let branch = format!("mythra/{slug}-{suffix}");
+    git_stdout(source, &["check-ref-format", "--branch", &branch], None)?;
+    let project_slug = worktree_label_slug(
+        source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("project"),
+    );
+    let root = app_data.join("worktrees").join(project_slug);
+    crate::remote::domain::filesystem_gate(|| fs::create_dir_all(&root).map_err(|error| {
+        format!("Could not create the Mythra Code worktree folder: {error}")
+    }))?;
+    let path = root.join(format!("{slug}-{suffix}"));
+    // Git can't read a Windows `\\?\` path as an argument.
+    let path_string = crate::language_tools::child_path(&path);
+    git_stdout(
+        source,
+        &["worktree", "add", &path_string, "-b", &branch, head],
+        None,
+    )?;
+    Ok(CreatedWorktree {
+        path: path_string,
+        branch,
+        base_commit: head.to_owned(),
+        git_dir: git_common_dir(source)?.to_string_lossy().into_owned(),
+    })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorktreeHandoff {
+    pub(crate) thread_id: String,
+    pub(crate) path: String,
+    pub(crate) branch: String,
+    pub(crate) base_commit: String,
+}
+
+// Copy the index and working files independently. This retains partially staged edits
+// without committing them or attaching two live conversations to one writable folder.
+fn handoff_snapshot(repo: &Path, branch: &str) -> Result<(String, String, String), String> {
+    verify_managed_worktree_branch(repo, branch)?;
+    let head = git_stdout(repo, &["rev-parse", "--verify", "HEAD"], None)?;
+    let staged = git_stdout(repo, &["write-tree"], None)
+        .map_err(|_| "Resolve the source worktree's index conflicts before handing it off".to_owned())?;
+    let index = checkpoint_temp_index();
+    let result = (|| {
+        git_stdout(repo, &["read-tree", &staged], Some(&index))?;
+        git_stdout(repo, &["add", "-A", "--", "."], Some(&index))?;
+        let files = git_stdout(repo, &["write-tree"], Some(&index))?;
+        Ok((head, staged, files))
+    })();
+    let _ = fs::remove_file(&index);
+    let _ = fs::remove_file(index.with_extension("index.lock"));
+    result
+}
+
+pub(crate) fn worktree_handoff_sync(
+    app_data: &Path,
+    project_path: &str,
+    handoff: &WorktreeHandoff,
+) -> Result<CreatedWorktree, String> {
+    let project = checkpoint_repo(project_path)?;
+    let from = checkpoint_repo(&handoff.path)?;
+    let managed = app_data.join("worktrees").canonicalize()
+        .map_err(|_| "The managed worktree folder is unavailable".to_owned())?;
+    if from == project || from == managed || !from.starts_with(&managed) {
+        return Err("The handoff source is no longer a managed worktree".into());
+    }
+    verify_linked_worktree(&project, &from)?;
+    let base = &handoff.base_commit;
+    if !matches!(base.len(), 40 | 64) || !base.bytes().all(|b| b.is_ascii_hexdigit())
+        || git_stdout(&project, &["rev-parse", "--verify", &format!("{base}^{{commit}}")], None)? != *base
+    {
+        return Err("The original worktree base commit is unavailable".into());
+    }
+    let snapshot = handoff_snapshot(&from, &handoff.branch)?;
+    let (head, staged, files) = &snapshot;
+    let mut created = create_worktree_at(app_data, &project, "handoff", head)?;
+    let copy = (|| -> Result<(), String> {
+        let to = checkpoint_repo(&created.path)?;
+        verify_linked_worktree(&project, &to)?;
+        verify_managed_worktree_branch(&to, &created.branch)?;
+        // Two-tree merge refuses to overwrite intervening local modifications.
+        git_stdout(&to, &["read-tree", "-m", "-u", head, files], None)?;
+        git_stdout(&to, &["read-tree", staged], None)?;
+        if handoff_snapshot(&to, &created.branch)? != snapshot
+            || handoff_snapshot(&from, &handoff.branch)? != snapshot
+        {
+            return Err("Files or branch changed during the handoff".into());
+        }
+        Ok(())
+    })();
+    if let Err(error) = copy {
+        // Never force-remove a checkout that may have acquired outside edits.
+        return Err(format!("Handoff stopped. {error}. Inspect the new branch {} in {} before removing it.", created.branch, created.path));
+    }
+    // Applying this continuation should also include commits made before the switch.
+    created.base_commit = base.clone();
+    Ok(created)
 }
 
 #[tauri::command]

@@ -1348,8 +1348,14 @@ fn apply_keep_active(inner: &Inner, keep_active: bool) {
         core.activity = keep_active.then(macos_activity::HostingActivity::begin);
     }
     if let Some(window) = inner.app.get().and_then(|app| app.get_webview_window("main")) {
+        // Dropping the last viewer releases the hosting activity token. It
+        // must not suspend the main window's own hidden, tray-enabled work.
+        let baseline = window.app_handle().config().app.windows.iter().any(|config| {
+            config.label == "main"
+                && config.background_throttling == Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+        });
         let _ = window.with_webview(move |webview| {
-            crate::macos_text::set_keep_active(webview.inner(), keep_active);
+            crate::macos_text::set_keep_active(webview.inner(), keep_active || baseline);
         });
     }
 }

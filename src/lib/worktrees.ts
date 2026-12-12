@@ -114,8 +114,9 @@ export async function automaticallyInitializeWorkspaceGit(cwd: string): Promise<
 export async function createThreadWorktree(
   projectPath: string,
   label: string,
+  handoff?: import("../types").ThreadHandoff["worktree"],
 ): Promise<CreatedWorktree> {
-  return invoke<CreatedWorktree>("worktree_create", { projectPath, label });
+  return invoke<CreatedWorktree>("worktree_create", { projectPath, label, handoff });
 }
 
 export async function recreateThreadWorktree(

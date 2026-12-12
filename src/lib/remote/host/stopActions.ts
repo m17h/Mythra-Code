@@ -1,4 +1,4 @@
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import { captureRootCutoff, stopWithChildren, waitForRootCutoff } from "../../stopWithChildren";
 import { parentRunStopEpoch, useTaskStore } from "../../taskStore";
 import { stoppingParentRun } from "../../parentRun";

@@ -24,6 +24,7 @@ const WIDTH = 320;
  */
 export function TimedPromptPicker({
   anchorRef,
+  onAnchorGone,
   title,
   submitLabel,
   initialDeliverAt,
@@ -32,6 +33,8 @@ export function TimedPromptPicker({
   onClose,
 }: {
   anchorRef: RefObject<HTMLElement | null>;
+  /** A successful schedule may hide the button together with its draft. */
+  onAnchorGone?: () => void;
   title: string;
   submitLabel: string;
   initialDeliverAt?: number;
@@ -69,10 +72,12 @@ export function TimedPromptPicker({
   const close = useCallback(() => {
     onClose();
     requestAnimationFrame(() => {
+      if (document.activeElement !== document.body && document.activeElement?.isConnected) return;
       const anchor = anchorRef.current;
-      if (anchor?.isConnected && (document.activeElement === document.body || !document.activeElement?.isConnected)) anchor.focus();
+      if (anchor?.isConnected) anchor.focus();
+      else onAnchorGone?.();
     });
-  }, [anchorRef, onClose]);
+  }, [anchorRef, onAnchorGone, onClose]);
 
   const position = useCallback(() => {
     const anchor = anchorRef.current;

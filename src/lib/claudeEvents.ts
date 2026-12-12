@@ -15,6 +15,7 @@ import { CLAUDE_USAGE_LIMIT_EXPLANATION, claudeResultError } from "./claudeUsage
 import { isActiveAgentRecord, workerStatusFromAgentRecord } from "./subAgentActivity";
 import { boundedNativeText, type NativeAgentLink, type NativeAgentReadout } from "./nativeAgentLinks";
 import { coordinationInput, coordinationResult } from "./coordinationProvenance";
+import type { RecoveryContext } from "./engine/providerRecovery";
 
 interface ClaudeBlock {
   id: string;
@@ -48,6 +49,67 @@ const blocks = new Map<string, Map<number, ClaudeBlock>>();
  * unsupported summaries) creates no row and gives its id to the next block,
  * so such a turn saves exactly the rows it did before blocks were split. */
 const thinkingBlocks = new Map<string, { turnId: string; count: number; hasText: boolean; open?: { index: number; id: string } }>();
+
+/** Only identities, lengths and counters, never a second copy of model output or
+ * partially streamed tool inputs. Complete tool envelopes carry their inputs. */
+export interface ClaudeStreamResume {
+  stream?: ClaudeStream;
+  completedLength?: number;
+  providerId?: string;
+  partial?: { usage: TokenUsageView; byModel: [string, TokenUsageView][]; messageIds: string[] };
+  thinking?: { turnId: string; count: number; hasText: boolean; open?: { index: number; id: string } };
+}
+
+export function claudeStreamResume(threadId: string, turnId: string): ClaudeStreamResume {
+  const stream = streams.get(threadId);
+  const thinking = thinkingBlocks.get(threadId);
+  const texts = assistantTexts.get(threadId);
+  const aliases = assistantRowIds.get(threadId);
+  const partial = partialUsage.get(`${threadId}\0${turnId}`);
+  return {
+    ...(partial ? { partial: {
+      usage: partial.usage, byModel: [...partial.byModel], messageIds: [...partial.messageIds],
+    } } : {}),
+    ...(stream?.turnId === turnId ? {
+      stream: { ...stream },
+      providerId: stream.generated && stream.claimed && aliases?.turnId === turnId
+        ? [...aliases.rows].find(([, rowId]) => rowId === stream.id)?.[0] : undefined,
+      completedLength: texts?.turnId === turnId
+        ? texts.rows.get(stream.id)?.reduce((sum, block) => sum + block.length, 0) : undefined,
+    } : {}),
+    ...(thinking?.turnId === turnId ? { thinking: { ...thinking } } : {}),
+  };
+}
+
+export function restoreClaudeStream(threadId: string, turnId: string, resume?: ClaudeStreamResume): void {
+  const key = `${threadId}\0${turnId}`;
+  const partial = resume?.partial;
+  if (partial?.usage && Array.isArray(partial.messageIds) && Array.isArray(partial.byModel)
+    && partial.byModel.every((entry) => Array.isArray(entry) && entry.length === 2) && !partialUsage.has(key)) {
+    partialUsage.set(key, {
+      usage: partial.usage, byModel: new Map(partial.byModel), messageIds: new Set(partial.messageIds),
+    });
+  }
+  const stream = resume?.stream;
+  if (stream?.turnId === turnId && typeof stream.id === "string" && !streams.has(threadId)) {
+    streams.set(threadId, { ...stream });
+    if (typeof resume?.providerId === "string") {
+      assistantRowIds.set(threadId, { turnId, rows: new Map([[resume.providerId, stream.id]]) });
+    }
+    const length = resume?.completedLength;
+    if (length && Number.isSafeInteger(length) && length > 0) {
+      const row = useTaskStore.getState().tasks[threadId]?.messages.find((entry) =>
+        entry.turnId === turnId && entry.id === stream.id && entry.role === "assistant");
+      if (row && row.text.length >= length) {
+        assistantTexts.set(threadId, { turnId, rows: new Map([[stream.id, [row.text.slice(0, length)]]]) });
+      }
+    }
+  }
+  const thinking = resume?.thinking;
+  if (thinking?.turnId === turnId && Number.isSafeInteger(thinking.count) && !thinkingBlocks.has(threadId)) {
+    thinkingBlocks.set(threadId, { ...thinking });
+  }
+}
 
 /** Forgets a turn's thinking-block state on any terminal path (result, process
  * exit, or a retired turn's late terminal event), unless a newer turn owns it. */
@@ -1034,12 +1096,12 @@ function settleClaudeNativeAgents(threadId: string, turnId: string, status: stri
   }
 }
 
-export interface ClaudeEventContext {
+export interface ClaudeEventContext extends RecoveryContext {
   bindingFor: (threadId: string) => string | undefined;
   onStatus: (status: string) => void;
   onError: (message: string) => void;
-  onTurnCompleted: (threadId: string) => void;
-  onApprovalRequested: (threadId: string) => void;
+  onTurnCompleted: (threadId: string, turnId: string) => void;
+  onApprovalRequested: (threadId: string, requestId: string | number) => void;
   onTranscriptChanged: (threadId: string) => void;
   /** Synchronous ownership proof even when an older launch page is unloaded. */
   nativeAgentLinkFor?: (childThreadId: string) => NativeAgentLink | undefined;
@@ -1256,7 +1318,7 @@ export function routeClaudeEvent(
         threadId,
         receivedAt: Date.now(),
       });
-      ctx.onApprovalRequested(threadId);
+      ctx.onApprovalRequested(threadId, text(message.request_id));
       return;
     }
     // A blocking control request Mythra Code does not implement (a newer CLI's
@@ -1576,7 +1638,7 @@ export function routeClaudeEvent(
     }
     clearAssistantTurnState(threadId);
     blocks.delete(threadId);
-    ctx.onTurnCompleted(threadId);
+    ctx.onTurnCompleted(threadId, turnId);
     acknowledgeSettledTurn(threadId, turnId);
     return;
   }
@@ -1632,7 +1694,7 @@ export function routeClaudeEvent(
     }
     clearAssistantTurnState(threadId);
     blocks.delete(threadId);
-    ctx.onTurnCompleted(threadId);
+    ctx.onTurnCompleted(threadId, turnId);
     acknowledgeSettledTurn(threadId, turnId);
     return;
   }

@@ -1,4 +1,4 @@
-import { saveQuestionRequest } from "./agentQuestionRecords";
+import { questionMessageId, saveQuestionRequest } from "./agentQuestionRecords";
 import { agentMessagePhase, fileChangePaths, timelineFromTurns } from "./threadTimeline";
 import { isAuthenticationError } from "./errors";
 import type { CodexEvent, JsonObject } from "./codex";
@@ -125,7 +125,7 @@ export interface CodexEventContext {
   onRateLimits: (limits: ProviderRateLimits | null) => void;
   onTerminalOutput: (delta: string, processId?: string) => void;
   onTurnCompleted: (threadId: string, turn: Turn | null) => void;
-  onApprovalRequested: (threadId: string) => void;
+  onApprovalRequested: (threadId: string, requestId: string | number) => void;
   onAccountUpdated: () => void;
   onLoginFailed: (message: string) => void;
   onProviderToolCompatibilityError: (threadId: string) => void;
@@ -481,7 +481,7 @@ export function routeCodexEvent(event: CodexEvent, ctx: CodexEventContext): void
     if (method === "item/tool/requestUserInput" && params.isBlocking === false && Array.isArray(params.questions)) {
       const questions = (params.questions as Array<{ id: string; question: string; isSecret?: boolean; options?: Array<{ label: string }> }>).map((question) => ({ id: question.id, title: question.question, secret: question.isSecret, options: question.options?.map((option) => option.label) }));
       const questionMessage: ChatMessage = {
-        id: `question-request-${JSON.stringify([params.turnId, params.itemId, event.id])}`, role: "assistant", text: "", questions, questionRequestId: event.id,
+        id: questionMessageId(params.turnId, params.itemId, event.id), role: "assistant", text: "", questions, questionRequestId: event.id,
         questionRequestItemId: typeof params.itemId === "string" ? params.itemId : undefined,
         turnId: typeof params.turnId === "string" ? params.turnId : undefined,
       };
@@ -490,13 +490,14 @@ export function routeCodexEvent(event: CodexEvent, ctx: CodexEventContext): void
     }
     useTaskStore.getState().enqueueApproval({
       id: event.id,
+      requestKey: event.requestKey,
       method,
       params,
       threadId: eventThreadId,
       receivedAt: Date.now(),
     });
     ctx.audit("approval.requested", { method, params }, eventThreadId);
-    if (!(method === "item/tool/requestUserInput" && params.isBlocking === false)) ctx.onApprovalRequested(eventThreadId);
+    if (!(method === "item/tool/requestUserInput" && params.isBlocking === false)) ctx.onApprovalRequested(eventThreadId, event.id);
     return;
   }
   if (method === "item/agentMessage/delta") {

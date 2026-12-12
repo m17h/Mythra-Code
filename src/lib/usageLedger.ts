@@ -4,6 +4,7 @@ import { flushPendingStateWrites, hasPendingStateWrites, loadStored, readStoredR
 import type { UsageHistoryDelta } from "./usageHistory";
 import { cacheUnknownTokens, mergedUsageEvidence, normalizedServiceTier } from "./usageEvidence";
 import { flushBackgroundUsageRows, recordOpenRouterReceipt } from "./usageBackground";
+import { flushSpending, recordBudgetDelta, spendingEnabled } from "./spending";
 
 export const USAGE_LEDGER_KEY = "kiwi.usageLedger";
 export const USAGE_HISTORY_KEY = "kiwi.usageHistory";
@@ -66,6 +67,9 @@ export interface ModelPricingCatalog {
 
 export interface ThreadUsageRecord {
   threadId: string;
+  /** At-capture estimates for recent turn-tagged deltas. Display only.
+   * The thread totals below remain the sole inputs to usage aggregation. */
+  recentTurnEstimates?: Array<{ turnId: string; cost: number | null }>;
   provider?: Provider;
   model?: string;
   projectPath?: string;
@@ -727,6 +731,10 @@ function ledger(): ThreadUsageRecord[] {
       : undefined;
     const normalized: ThreadUsageRecord = {
       ...record,
+      recentTurnEstimates: Array.isArray(record.recentTurnEstimates)
+        ? record.recentTurnEstimates.slice(-MAX_EVENT_IDS).filter((item) => item && typeof item.turnId === "string"
+          && (item.cost === null || (Number.isFinite(item.cost) && item.cost >= 0)))
+        : undefined,
       usage: cleanUsage(record.usage, true),
       cumulativeSnapshot: record.cumulativeSnapshot ? cleanUsage(record.cumulativeSnapshot, true) : undefined,
       requestedServiceTier: normalizedServiceTier(record.requestedServiceTier),
@@ -1021,6 +1029,7 @@ function recordHistory(delta: UsageHistoryDelta): void {
  * acknowledge independently, so an interrupted save can leave them out of sync.
  */
 export function flushUsageLedger(): void {
+  flushSpending();
   flushBackgroundUsageRows();
   if (ledgerDirty && cachedLedger) {
     if (persistTimer) {
@@ -1179,7 +1188,7 @@ function historyModel(record: ThreadUsageRecord): string | undefined {
 
 /** Accepts one delta into both the all-time record and the dated detail. The
  * same frozen rate prices both, so detail can never drift from the ledger. */
-function acceptDelta(record: ThreadUsageRecord, delta: TokenUsageView, turnId?: string): Pick<ThreadUsageRecord, "estimatedCost" | "pricedTokens" | "unpricedTokens" | "providerUsage"> {
+function acceptDelta(record: ThreadUsageRecord, delta: TokenUsageView, turnId?: string): Pick<ThreadUsageRecord, "estimatedCost" | "pricedTokens" | "unpricedTokens" | "providerUsage" | "recentTurnEstimates"> {
   const pricing = deltaPricing(record, delta);
   recordHistory({
     at: Date.now(),
@@ -1191,7 +1200,24 @@ function acceptDelta(record: ThreadUsageRecord, delta: TokenUsageView, turnId?: 
     pricing,
     auxiliary: record.kind === "auxiliary",
   });
-  return withCostDelta(record, delta, pricing);
+  if (!record.kind && !record.nativeParentThreadId && spendingEnabled()
+    && (tokensIn(delta) || delta.totalTokens || delta.tokenAvailability === "partial" || delta.tokenAvailability === "unavailable")) {
+    recordBudgetDelta(record.threadId, record.provider, estimateBudgetCost(delta, pricing));
+  }
+  const amounts = withCostDelta(record, delta, pricing);
+  // A receipt without turn identity belongs only to the thread. A partial
+  // or unpriced delta invalidates the estimate for this turn, even if a
+  // later event carries complete pricing. Never average or reprice history.
+  if (!turnId || turnId.length > 256 || record.kind || record.nativeParentThreadId
+      || (!tokensIn(delta) && !delta.totalTokens && delta.tokenAvailability !== "unavailable" && delta.tokenAvailability !== "partial")) return amounts;
+  const previous = record.recentTurnEstimates ?? [];
+  const prior = previous.find((item) => item.turnId === turnId);
+  const increment = delta.totalTokens > tokensIn(delta) ? null : estimateUsageCost(delta, pricing);
+  const cost = prior?.cost === null || increment === null ? null : (prior?.cost ?? 0) + increment;
+  return {
+    ...amounts,
+    recentTurnEstimates: [...previous.filter((item) => item.turnId !== turnId), { turnId, cost }].slice(-MAX_EVENT_IDS),
+  };
 }
 
 function withCostDelta(record: ThreadUsageRecord, delta: TokenUsageView, pricing: ModelPricing | undefined): Pick<ThreadUsageRecord, "estimatedCost" | "pricedTokens" | "unpricedTokens" | "providerUsage"> {
@@ -1679,6 +1705,22 @@ export function pricingForModel(provider: Provider, model: string, at = new Date
 export function withClaudeHourCacheRate(pricing: ModelPricing | undefined): ModelPricing | undefined {
   if (!pricing || pricing.cacheWrite1hInputPerMillion !== undefined) return pricing;
   return { ...pricing, cacheWrite1hInputPerMillion: pricing.inputPerMillion * 2 };
+}
+
+// A missing cache split is common in cumulative runtime snapshots. For the
+// optional meter only, price unclassified input at the highest applicable
+// input rate. Keep the historical ledger's stricter evidence rules intact.
+function estimateBudgetCost(delta: TokenUsageView, pricing?: ModelPricing): number | null {
+  if (!pricing || delta.totalTokens > tokensIn(delta)) return null;
+  const readUnknown = cacheUnknownTokens(delta, "Read");
+  const writeUnknown = cacheUnknownTokens(delta, "Write");
+  if (!readUnknown && !writeUnknown) return estimateUsageCost(delta, pricing);
+  const maxInput = Math.max(pricing.inputPerMillion, readUnknown ? pricing.cachedInputPerMillion ?? 0 : 0,
+    writeUnknown ? pricing.cacheWriteInputPerMillion ?? 0 : 0, writeUnknown ? pricing.cacheWrite1hInputPerMillion ?? 0 : 0);
+  const cost = estimateUsageCost({ ...delta, cacheReadReported: true, cacheWriteReported: true,
+    cacheReadUnknownTokens: 0, cacheWriteUnknownTokens: 0 }, pricing);
+  const unclassified = Math.max(0, delta.inputTokens - delta.cachedInputTokens - (delta.cacheWriteInputTokens ?? 0));
+  return cost === null ? null : cost + unclassified * (maxInput - pricing.inputPerMillion) / 1_000_000;
 }
 
 export function estimateUsageCost(usage: TokenUsageView, pricing?: ModelPricing): number | null {

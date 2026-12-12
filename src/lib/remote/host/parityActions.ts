@@ -1,5 +1,5 @@
 import { validSkillDependencyReport } from "../../skillDependencies";
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import { useTaskStore } from "../../taskStore";
 import { flushPendingStateWrites } from "../../storage";
 import type { DeviceGrant } from "../types";

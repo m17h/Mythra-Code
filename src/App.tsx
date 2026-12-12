@@ -1,8 +1,17 @@
+import { desktopSession } from "./hooks/desktopSession";
+import {
+  nativeDelegationAvailable, providerModelContextWindow, resolveComposerSettings, resolveProjectSettings,
+  resolveReopenedThreadSettings, resolveResumeSettings, resolveThreadModel,
+} from "./lib/engine/providerSettings";
+import type { createDesktopCommands } from "./lib/engine/desktopCommands";
+import type { DesktopRuntime } from "./lib/desktopRuntime";
+import { MobileCompanion } from "./components/MobileCompanion";
 import { flushSync } from "react-dom";
 import { pendingFirstPromptForView, type PendingFirstPrompt as PendingPrompt } from "./lib/pendingFirstPrompt";
 import { PendingFirstPrompt } from "./components/PendingFirstPrompt";
 import { createWorkspaceDraftKey, isWorkspaceDraftKey, retainSavedWorkspaceDraftKeys, sanitizeSavedWorkspaceDraftKeys, sanitizeWorkspaceDraftKeys } from "./lib/newThreadDraftKeys";
 import { renameLocalTranscript } from "./lib/localTranscriptPersistence";
+import { waitForProviderRecovery } from "./lib/engine/providerRecovery";
 import { clipboardImages, createAttachmentPreparationTracker, imageBase64 } from "./lib/clipboardImages";
 import { forgetQuestionRecords, hasUnansweredQuestionRequests } from "./lib/agentQuestionRecords";
 import { AgentQuestionDelivery } from "./lib/agentQuestionContext";
@@ -13,23 +22,26 @@ import { useGitWorkspace } from "./hooks/useGitWorkspace";
 import { useGitAutoPublish } from "./hooks/useGitAutoPublish";
 import { commitGitWorkspace, stageGitWorkspace, pushGitWorkspace, pullGitWorkspace, getGitWorkspace, previewGitWorkspaceRevert, revertGitWorkspace, previewGitWorkspaceRevertAll, revertGitWorkspaceAll, type GitWorkflowControls, type GitWorkspaceRevertPreview, type GitWorkspaceSnapshot } from "./lib/gitWorkspace";
 import { useGitHubLogin } from "./hooks/useGitHubLogin";
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentType, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { Archive, ArchiveRestore, Check, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, ListFilter, LoaderCircle, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
-import { getCodexRuntimeStatus, refreshCodexRuntimeStatus, reserveRuntimeRestart, RuntimeRestartBusyError, releaseRuntimeRestart, restartRuntimeReserved, auditEvent, exportTextFile, getNormalChatWorkspace, getOpenRouterCredits, hasLmStudioKey, hasOpenRouterKey, respond, restartRuntime, rpc, onCodexEvent, runtimeInstanceId, runtimeThreadState, type CodexEvent, type CodexRuntimeStatus, type JsonObject, type OpenRouterCreditBalance } from "./lib/codex";
-import { deleteClaudeTranscript, getClaudeRateLimits, getClaudeRuntimeStatus, isClaudeDefaultModel, isClaudeTurnActive, listClaudeModels, loadClaudeTranscript, loadClaudeTranscriptPage, respondClaudeControlError, respondToClaudePermission, saveClaudeTranscript, startClaudeLogin, visibleClaudeModels, CLAUDE_LOGIN_CANCELLED, type ClaudeModel, type ClaudeRuntimeStatus } from "./lib/claude";
-import { beginProviderAuthChange, claudeUsesApiKey, codexAccountReady, providerAuthChanging, providerAuthGeneration } from "./lib/providerAuth";
-import { cursorCanAttemptRequest, deleteCursorTranscript, getCursorRuntimeStatus, listCursorModels, loadCursorTranscript, loadCursorTranscriptPage, respondToCursorPermission, saveCursorTranscript, startCursorLogin, type CursorModel, type CursorRuntimeStatus } from "./lib/cursor";
+import { Archive, ArchiveRestore, BookOpen, Inbox, Smartphone, Check, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, ListFilter, LoaderCircle, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
+import { getCodexRuntimeStatus, refreshCodexRuntimeStatus, reserveRuntimeRestart, RuntimeRestartBusyError, releaseRuntimeRestart, restartRuntimeReserved, auditEvent, exportTextFile, getOpenRouterCredits, hasLmStudioKey, hasOpenRouterKey, respond, restartRuntime, rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus, type JsonObject, type OpenRouterCreditBalance } from "./lib/codex";
+import { deleteClaudeTranscript, getClaudeRateLimits, getClaudeRuntimeStatus, isClaudeDefaultModel, isClaudeTurnActive, listClaudeModels, loadClaudeTranscript, loadClaudeTranscriptPage, respondClaudeControlError, startClaudeLogin, visibleClaudeModels, CLAUDE_LOGIN_CANCELLED, type ClaudeModel, type ClaudeRuntimeStatus } from "./lib/claude";
+import { beginProviderAuthChange, claudeUsesApiKey, codexAccountReady, providerAuthChanging } from "./lib/providerAuth";
+import { cursorCanAttemptRequest, deleteCursorTranscript, getCursorRuntimeStatus, listCursorModels, loadCursorTranscript, loadCursorTranscriptPage, startCursorLogin, type CursorModel, type CursorRuntimeStatus } from "./lib/cursor";
 import { waitForSignIn } from "./lib/signInPolling";
 import { listLocalTranscriptThreads } from "./lib/localTranscriptPersistence";
-import { loadStored, readStoredRaw, storeValue, subscribeRemoteStateAdoption } from "./lib/storage";
-import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_LM_STUDIO_BASE_URL, DEFAULT_OPENAI_MODEL, DEFAULT_PROMPT_PROFILES, DEFAULT_SETTINGS, sanitizeAutoArchiveSubagentThreads, sanitizeChatFont, sanitizeEffortSlider, sanitizeEscapeStopsRun, sanitizeParentFollowUpLimit, sanitizeTerminalTimeoutMinutes, sanitizeThemeId, customThemeIdOf } from "./lib/appConfig";
-import { armBootGuard, checkBootGuard, getCustomTheme, pendingThemeDesigner, resolveThemeSetting, revokeThemeToolsForThread, setPendingThemeDesigner, settleBootGuard, themeDesignerPurpose, useCustomThemes } from "./lib/customThemes/store";
+import { getThreadRegistry } from "./lib/engine/threadRegistry";
+import { useThreadRegistryField, useThreadRegistryFieldRef } from "./hooks/useThreadRegistry";
+import { useTimeline } from "./hooks/useTimeline";
+import { loadStored, readStoredRaw, storeValue } from "./lib/storage";
+import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_PROMPT_PROFILES, DEFAULT_SETTINGS, sanitizeParentFollowUpLimit, customThemeIdOf } from "./lib/appConfig";
+import { armBootGuard, checkBootGuard, getCustomTheme, pendingThemeDesigner, resolveThemeSetting, setPendingThemeDesigner, settleBootGuard, themeDesignerPurpose, useCustomThemes } from "./lib/customThemes/store";
 import { useCustomThemeHost, type ThemeToastAction } from "./hooks/useCustomThemeHost";
 import "./components/AppToastActions.css";
 import { CustomThemeStyle } from "./components/CustomThemeStyle";
@@ -40,7 +52,7 @@ import type { ThemeDesignerChoice } from "./components/CustomThemesSettings";
 import { modelCatalogRecentlyRefreshed, shareModelRefresh, type ModelRefreshState } from "./lib/modelCatalogRefresh";
 import { commandSandbox, threadResumeParams, threadRuntimeConfig } from "./lib/turnConfig";
 import { searchLocalTranscripts, threadSearchParams, threadsForWorkspace, type ThreadSearchResponse } from "./lib/threadSearch";
-import { compactSidebarIndex, countActiveThreadsByWorkspace, filterThreadsByKind, filterThreadsForWorkspace, forgetSidebarThread, isSubAgentThread, partitionBulkArchiveThreads, reconcileSidebarIndex, reconcileWorkspaceThreads, rememberSidebarThread, repairRootThreadMetadata, sidebarThread, threadBelongsToWorkspace, upsertThread, type ThreadSidebarIndex } from "./lib/threadList";
+import { countActiveThreadsByWorkspace, filterThreadsByKind, filterThreadsForWorkspace, isSubAgentThread, partitionBulkArchiveThreads, reconcileWorkspaceThreads, repairRootThreadMetadata, sidebarThread, threadBelongsToWorkspace, upsertThread } from "./lib/threadList";
 import { timelineFromTurns } from "./lib/threadTimeline";
 import { INITIAL_THREAD_TURN_LIMIT, OLDER_THREAD_TURN_LIMIT, isExcludeTurnsUnsupported, isPaginatedHistoryUnsupported, normalizeThreadTurnsPage, turnsFromDescendingPage, type ThreadHistoryState } from "./lib/threadHistory";
 import { RowMenu } from "./components/RowMenu";
@@ -65,15 +77,18 @@ import { LMStudioModelControl } from "./components/LMStudioModelControl";
 import { ThreadProviderControl } from "./components/ThreadProviderControl";
 import { ThreadTitle } from "./components/ThreadTitle";
 import { ThreadInboxCard } from "./components/ThreadInboxCard";
+import "./components/ActivityInboxTrigger.css";
 import { SubAgentParentGroup } from "./components/SubAgentParentGroup";
 import { createSubAgentParentResolver, groupSubAgentThreads, subAgentCardParent, subAgentGroupTitle, UNAVAILABLE_PARENT_TITLE, type SubAgentParentSources } from "./lib/subAgentParents";
 import { ScheduledCountBadge } from "./components/ScheduledCountBadge";
+import { projectKnowledgeStatus } from "./lib/projectKnowledge";
 import { ProjectPromptControl } from "./components/ProjectPromptControl";
 import { AppActionMenu } from "./components/AppActionMenu";
 import { ProjectRunControl } from "./components/ProjectRunControl";
 import { ApprovalCenter } from "./components/ApprovalCenter";
 import { TimelineProjectRoot } from "./components/TimelineProjectRoot";
-import { Composer, discardDraft, draftFor, seedComposerDraft, type ComposerHandle } from "./components/Composer";
+import { TimelineRunReview } from "./components/TimelineRunReview";
+import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "./components/Composer";
 import { ParentRunLine, ParentRunTurnLabel } from "./components/ParentRunLine";
 import { sanitizeTranscriptionSettings, transcriptionModelFor } from "./lib/transcription";
 import type { VoiceInputConfig } from "./hooks/useVoiceInput";
@@ -82,24 +97,20 @@ import { FeedbackProvider } from "./components/FeedbackProvider";
 import { FeedbackTray } from "./components/FeedbackTray";
 import { SubAgentControlsProvider } from "./components/SubAgentControls";
 import { usePerformanceOverlayEnabled } from "./lib/performanceOverlay";
-import { configureTrayStatus, updateTrayStatus, useTrayStatusEnabled } from "./lib/trayStatus";
+import { configureTrayStatus, updateTrayStatus, useTrayStatusEnabled, useKeepRunningOnClose } from "./lib/trayStatus";
 import { chatFontCss, useCustomFontFaces, useCustomFonts } from "./lib/customFonts";
 import { forgetTurnContext } from "./lib/turnContextReceipts";
 import { SubAgentCommandCenter, type SubAgentPolicyMode } from "./components/SubAgentCommandCenter";
 import { makeCrew, nextCrewName, starterCrewMembers } from "./components/SubAgentCrews";
 import { subagentModelHints, type ChildAgentModelCatalogs } from "./components/subAgentModelOptions";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import type { DesktopPresentation } from "./lib/desktopPresentation";
 import { AuthRequiredModal, RuntimeSetupModal } from "./components/RuntimeModals";
 import type { AgentRecord, AttachmentRecord, McpView } from "./components/StudioDock";
-import type { HostContextSources, HostParityActions, HostRowActions, StopActionSources, ThreadLifecycleSources } from "./lib/remote/host";
-import { EXECUTION_PREFERENCES_KEY, getHostThreadPreferences, sharedThreadPreferences, withoutHostPreference } from "./lib/remote/host/executionPreferences";
+import { getHostThreadPreferences, sharedThreadPreferences, withoutHostPreference } from "./lib/remote/host/executionPreferences";
 import { appendHostCommandOutput, hostCommandBusy } from "./lib/remote/host/commandActions";
 import { HostReadError } from "./lib/remote/host/scope";
-import { isLiveRemoteEngineOwner } from "./lib/remote/host/engineOwners";
 import type { RemoteWorkflowEngine } from "./lib/remote/host/workflowExecution";
-import type { WireExecutionSettings } from "./lib/remote/wire";
-import { hostProviderCatalog, hostWorkspaceGit, refreshHostWorkspaceGit, selectedHostWorkspaceGit, synthesizedArchivedThread } from "./lib/remote/hostSources";
-import { createHostParity } from "./lib/remote/hostParity";
 import { migrateStudioTab, resolveStudioDestination, studioTabForGitRoute, type StudioDestination, type StudioTab } from "./lib/studioTabs";
 import { rememberCheckpointsView, requestStudioSection } from "./lib/studioSections";
 import type { GitRoute, ProjectGitInspection, ProjectPullRequestAccess } from "./lib/projectGit";
@@ -120,23 +131,23 @@ import {
   mergePullRequest,
 } from "./lib/pullRequests";
 import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
-import type { Account, Activity, AppSettings, ChildAgentTarget, SubagentCrewEdit, SubagentCrewMode, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduledTask, ScheduleRunRecord, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId, WorkspaceMode } from "./types";
-import type { OnboardingSettingsDraft } from "./lib/onboardingSettings";
+import type { Account, Activity, AppSettings, ChildAgentTarget, SubagentCrewEdit, SubagentCrewMode, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId } from "./types";
+import { settingsWithDefaultProvider, type OnboardingSettingsDraft } from "./lib/onboardingSettings";
 import type { FollowUpMode, ProjectRunCommand } from "./types";
-import { PendingTurnStarts, pendingTurnStartRevision } from "./lib/pendingTurnStarts";
-import { captureHistoryReadBoundary, parentRunStopEpoch, selectInlineApproval, selectPendingApproval, selectPendingApprovalCount, storedPendingTimedTurns, threadsHeldForUser, useTaskStore, type QueuedTurn, type TaskStatus } from "./lib/taskStore";
+import { PendingTurnStarts } from "./lib/pendingTurnStarts";
+import { captureHistoryReadBoundary, selectInlineApproval, selectPendingApproval, selectPendingApprovalCount, storedPendingTimedTurns, threadsHeldForUser, useTaskStore, type QueuedTurn, type TaskStatus } from "./lib/taskStore";
 import { countScheduledPrompts, scheduledCountsLabel } from "./lib/scheduledPromptCounts";
 import { eligibleQueueHead, hasEligibleQueuedTurns } from "./lib/timedPrompts";
-import { parentAuthKey, parentExecutionDifference, parentResumesRemain, parentRunBlocked, parentRunHoldsThread, parentRunView, stoppingParentRun, type ParentExecution, type ParentRun } from "./lib/parentRun";
-import { beginParentStopCutoff, isUncertainParentRun, parentRecoveryProvider, PARENT_RUN_RECOVERY_INTERVAL_MS, reconcileUncertainParentRun, stopByThreadEvidence } from "./lib/parentRunRecovery";
+import { parentResumesRemain, parentRunBlocked, parentRunHoldsThread, parentRunView, type ParentRun } from "./lib/parentRun";
+import { isUncertainParentRun, parentRecoveryProvider, PARENT_RUN_RECOVERY_INTERVAL_MS, reconcileUncertainParentRun } from "./lib/parentRunRecovery";
 import { recordParentRunTransitions } from "./lib/parentRunDiagnostics";
 import { newThreadPromptsForWorkspace, useNewThreadTimedPrompts, type NewThreadTimedPrompt } from "./lib/newThreadTimedPrompts";
-import { isMythraNoticeMessage } from "./lib/userMessageEcho";
 import { useClaudeContinuation } from "./hooks/useClaudeContinuation";
 import { ClaudeContinuationNotice } from "./components/ClaudeContinuationNotice";
 import { formatGitError, formatSkillFileError, friendlyError, isAuthenticationError, safeErrorText } from "./lib/errors";
 import { recordError } from "./lib/errorLog";
 import { subscribeBackgroundUsage } from "./lib/backgroundUsage";
+import { subscribeSpendingNotices } from "./lib/spending";
 import { beginThreadOpen, failThreadOpen, markRendererLaunchComposerMounted, markRendererLaunchPaintOpportunity, markRendererLaunchShellCommitted, markThreadHistoryHydrated, markThreadPaintOpportunity, markThreadRenderMetrics, markThreadRuntimeReady, markThreadShellCommitted, markThreadTimelineCommitted, projectedJsonBytes, threadOpenAwaitingRenderMetrics, threadOpenAwaitingTimeline } from "./lib/performanceDiagnostics";
 import { forgetRuntimePerformanceProvider, registerRuntimePerformanceProvider } from "./lib/runtimePerformanceBridge";
 import {
@@ -151,7 +162,6 @@ import {
   updateCursorModelNames,
   updateOpenRouterPricing,
 } from "./lib/usageLedger";
-import { recordThreadCost } from "./lib/costLedger";
 import {
   attachGitHubRemote,
   cloneGitHubRepository,
@@ -196,9 +206,8 @@ import { recoverCursorAssistantSegments } from "./lib/cursorEvents";
 import { useScheduler } from "./hooks/useScheduler";
 import { useProjectChecks } from "./hooks/useProjectChecks";
 import { useAppToolsHost } from "./hooks/useAppToolsHost";
-import { APP_TOOL_APPROVAL_METHOD, respondToAppToolApproval } from "./lib/appTools/approval";
 import { useCheckCommandDiscovery } from "./hooks/useCheckCommandDiscovery";
-import { sanitizeProjectCheckCommand, sanitizeProjectCheckOverrides, type ProjectCheckResult, type ProjectCheckCommand } from "./lib/projectChecks";
+import { sanitizeProjectCheckCommand, type ProjectCheckResult, type ProjectCheckCommand } from "./lib/projectChecks";
 import { useReviewFeedback } from "./hooks/useReviewFeedback";
 import { addRemoteFeedback, useRemoteFeedback } from "./lib/remote/remoteFeedback";
 import { feedbackSkillInvocationText, formatFeedbackPrompt, isFeedbackAnchorStale, feedbackScopeKey } from "./lib/reviewFeedback";
@@ -209,7 +218,7 @@ import { useWorkflowEngine } from "./hooks/useWorkflowEngine";
 import { isEstablishedMythraCodeInstall, ONBOARDING_EXIT_MS, ONBOARDING_VERSION } from "./lib/onboarding";
 import { scheduleIdlePreload, scheduleSettingsPreload } from "./lib/settingsPreload";
 import { analyzeSkillPrompts as analyzeSelectedSkillPrompts, createLocalSkill, deleteLocalSkill, importLocalSkills, installOfficialSkill, normalizeSkillName, readLocalSkill, resolveLocalSkills, resolveSkillPrompt as resolveSelectedSkillPrompt, resolveSkillPrompts as resolveSelectedSkillPrompts, scanLocalSkills, skillMentionNames, skillRuntimeSignature, syncLocalSkills, updateLocalSkill, type LocalSkill, type LocalSkillFile } from "./lib/skills";
-import { compactWorkflowRun, normalizeWorkflows, recoverWorkflowRuns, type WorkflowDefinition, type WorkflowRunRecord } from "./lib/workflows";
+import type { WorkflowDefinition } from "./lib/workflows";
 import { draftModelForProvider, isClaudeThread, isCursorThread, isLocalSubscriptionThread, latestSolModel, modelForProvider, providerFromThread } from "./lib/threadProvider";
 import { listLMStudioModels, type LMStudioModel } from "./lib/lmStudio";
 import { EMPTY_MODEL_FAVORITES, MODEL_FAVORITES_KEY, favoriteModels, sanitizeModelFavorites, toggleFavoriteModel, type ModelFavorites } from "./lib/modelFavorites";
@@ -226,17 +235,15 @@ import { instructionFilesAuditLabel } from "./lib/instructionFileContext";
 import { setAutoLoadWebImages } from "./components/MarkdownImage";
 import { SkillDependencyError } from "./lib/skillDependencies";
 import { skillMentionRanges } from "./lib/skillMentions";
-import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeUsageDisplay, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows, type UsagePageLimit } from "./lib/providerUsage";
+import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows, type UsagePageLimit } from "./lib/providerUsage";
 import { UsagePopover } from "./components/UsagePopover";
 import { contextUsagePercent } from "./lib/contextUsage";
 import { mythraCodeDeveloperInstructions } from "./lib/completionPrompt";
-import { projectRunExecCommand, projectRunShellCommand, sanitizeProjectRunCommand, sanitizeProjectRunOverrides } from "./lib/projectRun";
+import { projectRunExecCommand, projectRunShellCommand, sanitizeProjectRunCommand } from "./lib/projectRun";
 import { isLmStudioProviderId, runtimeModelProviderId } from "./lib/providerIds";
 import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, archivedThreadsForInbox, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
-import { sanitizeProjectDefaultOverrides } from "./lib/projectDefaults";
-import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, sanitizeThreadSubagentSettings, settingsForThreadSubagents, threadOwnSubagentMax, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
-import { sanitizePendingHandoff } from "./lib/providerHandoff";
-import { captureRootCutoff, stopWithChildren, waitForRootCutoff } from "./lib/stopWithChildren";
+import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, settingsForThreadSubagents, threadOwnSubagentMax, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
+import { handoffSource, handoffsByDraft } from "./lib/providerHandoff";
 import { deleteThreadTurnDurations } from "./lib/turnDurations";
 import {
   childAgentLinksAfterThreadDeletion,
@@ -245,7 +252,6 @@ import {
   describeAutomaticCrew,
   sanitizeSubagentOpenRouterModels,
   childAgentPolicyForThread,
-  crewSafeConcurrency,
   safeSubagentConcurrency,
   providerDisplayName,
   providerSignInIssue,
@@ -257,14 +263,7 @@ import {
   crewMember,
   MAX_CHILD_AGENT_PRESETS,
   sanitizeChildAgentLinks,
-  sanitizeSubagentModelGuidance,
-  sanitizeChildAgentPolicies,
-  sanitizeChildAgentSettings,
-  sanitizeProjectSubagentOverrides,
-  settingsWithoutChildDelegation,
-  settingsWithProjectSubagents,
   type ChildAgentLink,
-  type ChildAgentPolicy,
   type ChildAgentReadiness,
 } from "./lib/childAgents";
 import { assertChildAgentProposalAvailable, cacheChildAgentPolicy, childAgentPolicyForSession, ensureChildAgentBridge, invalidateChildAgentLaunch, releaseChildAgentSessions, releaseUnusedChildAgentBridge, setSavedSubagentModelGuidance, setSubagentModelHints } from "./lib/childAgentSessions";
@@ -275,7 +274,7 @@ import { autoArchiveSubagentCandidates, nativeArchiveActivity } from "./lib/subA
 import { nativeRuntimeRestartBlocker } from "./lib/runtimeRestartActivity";
 import { collectSubAgentWorkers, createClaudeCommandWorkerReconciler, isActiveAgentRecord, isSubAgentWorkerActive, workerStatusFromAgentRecord, workerStatusFromLifecycle, type SubAgentWorker } from "./lib/subAgentActivity";
 import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCursorSessionId, sameSubagentProposalScope, useChildAgents, type ProjectRunOutcome, type SubagentProposalScope } from "./hooks/useChildAgents";
-import { reorderProjects, sortProjectsByPin, toggleProjectPinned, type ProjectDropPosition } from "./lib/projectOrdering";
+import { reorderProjects, toggleProjectPinned, type ProjectDropPosition } from "./lib/projectOrdering";
 import { containTab, hasModalLayer, reachableFocusables } from "./hooks/useModalFocus";
 import { useTopbarFit } from "./hooks/useTopbarFit";
 import { attentionIdsFromKey, attentionThreadKey, countAttentionByWorkspace, projectIndicator } from "./lib/sidebarAttention";
@@ -300,8 +299,10 @@ import {
   type WorkspaceGitInfo,
 } from "./lib/worktrees";
 
+const ProjectKnowledgeDialog = lazy(() => import("./components/ProjectKnowledgeDialog").then((module) => ({ default: module.ProjectKnowledgeDialog })));
 const WorkflowRunDialog = lazy(() => import("./components/WorkflowRunDialog").then((module) => ({ default: module.WorkflowRunDialog })));
 const loadRemoteShell = () => import("./components/remote/RemoteShell");
+const ActivityInbox = lazy(() => import("./components/ActivityInbox"));
 const CommandPalette = lazy(() => import("./components/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 const ShortcutsSheet = lazy(() => import("./components/ShortcutsSheet").then((module) => ({ default: module.ShortcutsSheet })));
 let loadedChatTimeline: typeof import("./components/ChatTimeline").ChatTimeline | null = null;
@@ -327,6 +328,7 @@ const loadStudioDock = () => import("./components/StudioDock").then((module) => 
 const StudioDock = lazy(loadStudioDock);
 const OnboardingModal = lazy(() => import("./components/OnboardingModal").then((module) => ({ default: module.OnboardingModal })));
 const PerformanceOverlay = lazy(() => import("./components/PerformanceOverlay"));
+const ProjectPreview = lazy(() => import("./components/ProjectPreview"));
 let settingsModalPromise: ReturnType<typeof importSettingsModal> | null = null;
 type SettingsModalComponent = typeof import("./components/SettingsModal").SettingsModal;
 let loadedSettingsModal: SettingsModalComponent | null = null;
@@ -381,8 +383,6 @@ function SettingsModalView(props: ComponentProps<SettingsModalComponent>) {
   return Component ? <Component {...props} /> : null;
 }
 
-const EMPTY_MESSAGES: ChatMessage[] = [];
-const EMPTY_ACTIVITIES: Activity[] = [];
 const EMPTY_AGENTS: AgentRecord[] = [];
 const EMPTY_QUEUED_TURNS: QueuedTurn[] = [];
 const EMPTY_NEW_THREAD_PROMPTS: NewThreadTimedPrompt[] = [];
@@ -471,7 +471,6 @@ function readAccountStatus<T>(
 }
 /** Enough to name what is missing from a diff without pasting a build tree. */
 const MAX_LISTED_UNTRACKED_PATHS = 50;
-const COMPOSER_REASONING_EFFORTS: ThreadReasoning["reasoningEffort"][] = ["low", "medium", "high", "xhigh", "max"];
 
 async function refreshProviderModels<T>(
   requestRef: { current: number },
@@ -589,36 +588,15 @@ async function loadThreadHistory(
   }
 }
 
-function sanitizeComposerReasoningEffort(
-  value: unknown,
-  fallback: ThreadReasoning["reasoningEffort"] = DEFAULT_SETTINGS.reasoningEffort,
-): ThreadReasoning["reasoningEffort"] {
-  if (value === "ultra") return "max";
-  return COMPOSER_REASONING_EFFORTS.includes(value as ThreadReasoning["reasoningEffort"])
-    ? value as ThreadReasoning["reasoningEffort"]
-    : fallback;
-}
-
-function sanitizeThreadReasoningRecords(value: unknown): Record<string, ThreadReasoning> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return Object.fromEntries(Object.entries(value).flatMap(([threadId, reasoning]) => {
-    if (!reasoning || typeof reasoning !== "object") return [];
-    const rawEffort = (reasoning as Partial<ThreadReasoning>).reasoningEffort;
-    if (typeof rawEffort !== "string" || (rawEffort !== "ultra" && !COMPOSER_REASONING_EFFORTS.includes(rawEffort as ThreadReasoning["reasoningEffort"]))) return [];
-    return [[threadId, { reasoningEffort: sanitizeComposerReasoningEffort(rawEffort), ultra: false }]];
-  }));
-}
-
-const initialProjects = sortProjectsByPin(sanitizeProjectCheckOverrides(sanitizeProjectRunOverrides(sanitizeProjectDefaultOverrides(sanitizeProjectSubagentOverrides(loadStored<Project[]>("kiwi.projects", []))))));
-const initialWorkspaceMode: WorkspaceMode = loadStored<WorkspaceMode>("kiwi.workspaceMode", initialProjects.length ? "project" : "chat");
-const initialKnownThreads = compactSidebarIndex(loadStored<ThreadSidebarIndex>("kiwi.knownThreads", {}));
+const workspaceRegistry = desktopSession.workspaces;
+const { projects: initialProjects, settings: initialSettings, workspaceMode: initialWorkspaceMode } = workspaceRegistry.getSnapshot();
+// App is loaded after hydration. The registry is the sole owner of these
+// keys, including synchronously adopted changes from paired devices.
+const threadRegistry = getThreadRegistry();
+const initialKnownThreads = threadRegistry.getState().knownThreads;
 const initialOnboardingVersion = loadStored<number>("kiwi.onboardingVersion", 0);
 const establishedInstall = isEstablishedMythraCodeInstall({ projects: initialProjects.length, knownThreads: Object.keys(initialKnownThreads).length, hasStoredSettings: readStoredRaw("kiwi.settings") !== null, hasSkillsFolder: Boolean(loadStored<string>("kiwi.skillsFolder", "")) });
 const initialOnboardingOpen = initialOnboardingVersion < ONBOARDING_VERSION && !establishedInstall;
-const rawStoredSettings = loadStored<Partial<AppSettings>>("kiwi.settings", {});
-const storedSettings = { ...rawStoredSettings, defaultModelExplicit: rawStoredSettings.defaultModelExplicit === true, warnOnMaxReasoning: rawStoredSettings.warnOnMaxReasoning !== false, managedSubagentV2: rawStoredSettings.managedSubagentV2 === true, automaticGitInitialization: rawStoredSettings.automaticGitInitialization === true, transcription: sanitizeTranscriptionSettings(rawStoredSettings.transcription) };
-const initialChildAgents = sanitizeChildAgentSettings(storedSettings.childAgents);
-const initialSettings: AppSettings = { ...DEFAULT_SETTINGS, ...storedSettings, escapeStopsRun: sanitizeEscapeStopsRun(storedSettings.escapeStopsRun), terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(storedSettings.terminalTimeoutMinutes), automaticThreadTitles: storedSettings.automaticThreadTitles === true, threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.threadTitleProvider ?? "") ? storedSettings.threadTitleProvider! : "openai", threadTitleModel: typeof storedSettings.threadTitleModel === "string" ? storedSettings.threadTitleModel.slice(0, 160) : "", openAiLogo: storedSettings.openAiLogo === "codex" ? "codex" : "openai", claudeLogo: storedSettings.claudeLogo === "anthropic" ? "anthropic" : "claude", cursorLogo: storedSettings.cursorLogo === "app-dark" ? "app-dark" : "cube", subagentMax: crewSafeConcurrency(Number(storedSettings.subagentMax) || DEFAULT_SETTINGS.subagentMax, initialChildAgents), autoArchiveSubagentThreads: sanitizeAutoArchiveSubagentThreads(storedSettings.autoArchiveSubagentThreads), parentFollowUpLimit: sanitizeParentFollowUpLimit(storedSettings.parentFollowUpLimit), childAgents: initialChildAgents, childAgentPresets: sanitizeChildAgentPresets(storedSettings.childAgentPresets), subagentCrewMode: sanitizeSubagentCrewMode(storedSettings.subagentCrewMode), defaultCrewId: typeof storedSettings.defaultCrewId === "string" ? storedSettings.defaultCrewId : undefined, subagentModelGuidance: sanitizeSubagentModelGuidance(storedSettings.subagentModelGuidance), subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(storedSettings.subagentOpenRouterModels), model: modelForProvider(storedSettings.provider ?? DEFAULT_SETTINGS.provider, storedSettings.model ?? DEFAULT_SETTINGS.model), reasoningEffort: sanitizeComposerReasoningEffort(storedSettings.reasoningEffort), ultra: false, lmStudioBaseUrl: storedSettings.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL, theme: sanitizeThemeId(storedSettings.theme), themeMotion: storedSettings.themeMotion === "paused" ? "paused" : "on", themePauseInBackground: storedSettings.themePauseInBackground !== false, customThemeTools: storedSettings.customThemeTools !== false, projectControlTools: storedSettings.projectControlTools !== false, autoLoadWebImages: storedSettings.autoLoadWebImages !== false, customThemeScreenshots: storedSettings.customThemeScreenshots !== false, themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(storedSettings.themeDesignerProvider ?? "") ? storedSettings.themeDesignerProvider : undefined, themeDesignerModel: typeof storedSettings.themeDesignerModel === "string" ? storedSettings.themeDesignerModel.slice(0, 160) : undefined, effortSlider: sanitizeEffortSlider(storedSettings.effortSlider), chatFont: sanitizeChatFont(storedSettings.chatFont), uiScale: Math.min(150, Math.max(80, Number(storedSettings.uiScale) || DEFAULT_SETTINGS.uiScale)), usageDisplay: sanitizeUsageDisplay(storedSettings.usageDisplay) };
 // Before the first render, so an image never loads ahead of the setting.
 setAutoLoadWebImages(initialSettings.autoLoadWebImages !== false);
 // Safe mode: a custom theme the last launch never finished drawing with
@@ -727,13 +705,11 @@ function RendererLaunchCommitMarker() {
 // Git status, sidebar input); the transcript re-renders only for its own
 // props and store slices.
 const ConversationTimeline = memo(function ConversationTimeline({ Timeline, threadId, pendingMessage, running, thinkingLabel, approval, provider, searchQuery, searchActiveMatch, onSearchMatches, onEditMessage, onApprovalRespond, onLoadEarlier, skills, onOpenSkill }: { Timeline: ChatTimelineView; threadId: string; pendingMessage?: ChatMessage; running: boolean; thinkingLabel: string; approval: PendingApproval | null; provider: AppSettings["provider"]; searchQuery?: string; searchActiveMatch?: number; onSearchMatches?: (count: number) => void; onEditMessage: (text: string) => void; onApprovalRespond: (approval: PendingApproval, result: JsonObject) => void | Promise<void>; onLoadEarlier: () => void; skills: LocalSkill[]; onOpenSkill: (path: string) => void }) {
-  const storedMessages = useTaskStore((state) => state.tasks[threadId]?.messages ?? EMPTY_MESSAGES);
+  const { messages: storedMessages, activities, activeTurnId: turnId, history } = useTimeline(threadId);
+  const activeTurnId = turnId ?? undefined;
   const preview = pendingMessage && !storedMessages.some((message) => message.id === pendingMessage.id || message.clientMessageId === pendingMessage.id)
     ? pendingMessage : undefined;
   const messages = useMemo(() => preview ? [...storedMessages, preview] : storedMessages, [storedMessages, preview]);
-  const activities = useTaskStore((state) => state.tasks[threadId]?.activities ?? EMPTY_ACTIVITIES);
-  const history = useTaskStore((state) => state.tasks[threadId]?.history);
-  const activeTurnId = useTaskStore((state) => state.tasks[threadId]?.activeTurnId);
   useLayoutEffect(() => { chatTimelineCommitted = true; }, []);
   // A thread change must create a fresh virtual scroller so its initial
   // position is applied to the newly selected conversation.
@@ -750,13 +726,38 @@ const localInputBlocked = () => isVoiceInputLocked() || isRemoteMachineActive();
  * local navigation back when it finishes. */
 const localInputGeneration = () => voiceInputLockGeneration() + machineSwitchGeneration();
 /** The thread on screen. A hidden local thread is not being watched. */
-const watchedThreadId = () => isRemoteMachineActive() ? null : useTaskStore.getState().activeThreadId;
+const selectedLocalThreadId = () => isRemoteMachineActive() ? null : useTaskStore.getState().activeThreadId;
+const watchedThreadId = () => useTaskStore.getState().viewingLocal ? selectedLocalThreadId() : null;
 /** Says which machine a notification is about once there can be doubt. */
 const onThisDevice = (body: string) => isRemoteMachineActive()
   ? `${body} This is on ${localMachineLabel(useRemoteDevices.getState().snapshot)}.` : body;
 
-export default function App() {
-  const [settings, persistSettings, settingsRef] = usePersistedStateRef<AppSettings>("kiwi.settings", DEFAULT_SETTINGS, { init: () => initialSettings });
+export type RendererBindings = ReturnType<typeof useWorkspace>["bindings"];
+
+/** This adapter publishes only committed snapshots to a separately mounted
+ * desktop. Client unmounts never release the native listeners or host lease. */
+export default function WorkspaceCoordinator({ runtime, presentation }: { runtime: DesktopRuntime; presentation: DesktopPresentation }) {
+  const { bindings, surface } = useWorkspace(presentation, runtime.commands);
+  useLayoutEffect(() => presentation.publish(surface));
+  // Wait for the hooks to publish their initial committed ports. Repeating
+  // the mount effect in Strict Mode cannot acquire another session.
+  const [initialBindings] = useState(bindings);
+  useEffect(() => {
+    runtime.start(initialBindings);
+    presentation.connect();
+  }, [runtime, initialBindings, presentation]);
+  return null;
+}
+
+function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typeof createDesktopCommands>) {
+  const surfaceFailed = useSyncExternalStore(presentation.subscribeAvailability, presentation.unavailable);
+  const { settings, projects, activeProjectId, workspaceMode, chatWorkspace, activeProject, activeWorkspace,
+    childAgentPolicies, threadSubagentSettings } =
+    useSyncExternalStore(workspaceRegistry.subscribe, workspaceRegistry.getSnapshot);
+  const { persistSettings, settingsRef, setProjects, projectsRef, selectProject, setWorkspaceMode,
+    persistChildAgentPolicies, childAgentPoliciesRef, persistThreadSubagentSettings, threadSubagentSettingsRef,
+    activeProjectIdRef, activeWorkspacePathRef, projectForThread } = workspaceRegistry;
+  const chatWorkspacePath = chatWorkspace?.path ?? "";
   // Scheduling and diagnostics read the saved host setting even before React
   // renders a change. Adopted settings may still need normalization.
   const getParentFollowUpLimit = useCallback(() => sanitizeParentFollowUpLimit(settingsRef.current?.parentFollowUpLimit), [settingsRef]);
@@ -769,6 +770,20 @@ export default function App() {
   const voiceSession = useVoiceInputLock((state) => state.session);
   const activeMachine = useActiveMachine((state) => state.machine);
   const remoteActive = activeMachine !== LOCAL_MACHINE;
+  useLayoutEffect(() => {
+    const { setViewingLocal } = useTaskStore.getState();
+    const refresh = () => setViewingLocal(!remoteActive && !surfaceFailed && !document.hidden && document.hasFocus());
+    const blur = () => setViewingLocal(false);
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [remoteActive, surfaceFailed]);
   const remoteFeedbackScope = useRemoteFeedback((state) => state.scope);
   const shownMachine = useActiveMachine((state) => state.shown);
   const shownRemote = shownMachine !== LOCAL_MACHINE;
@@ -868,6 +883,8 @@ export default function App() {
   const performanceOverlay = usePerformanceOverlayEnabled();
   // Optional menu bar / tray status: working threads and pending approvals.
   const trayStatus = useTrayStatusEnabled();
+  const keepRunningOnClose = useKeepRunningOnClose();
+  const confirmationCount = useConfirmStore((state) => state.queue.length);
   const trayCounts = useTaskStore((state) => {
     if (!trayStatus) return "";
     let working = 0;
@@ -882,21 +899,17 @@ export default function App() {
   useEffect(() => {
     let current = true;
     setTrayReady(false);
-    configureTrayStatus(trayStatus).then(() => { if (current) setTrayReady(trayStatus); }, () => undefined);
+    configureTrayStatus(trayStatus, keepRunningOnClose).then(() => { if (current) setTrayReady(trayStatus); }, () => {
+      if (current && trayStatus) setError("The status icon could not be enabled. Keep the window open for background work.");
+    });
     return () => { current = false; };
-  }, [trayStatus]);
+  }, [trayStatus, keepRunningOnClose]);
   useEffect(() => {
     if (!trayReady || !trayCounts) return;
     const [working, approvals] = trayCounts.split(":").map(Number);
     // This device, plus the machine on screen.
-    void updateTrayStatus((working ?? 0) + (remoteRunning ? 1 : 0) + remoteElsewhere.working, (approvals ?? 0) + remoteApprovals + remoteElsewhere.approvals, shownMachineName).catch(() => undefined);
-  }, [remoteApprovals, remoteElsewhere, remoteRunning, shownMachineName, trayCounts, trayReady]);
-  const [projects, setProjects, projectsRef] = usePersistedStateRef<Project[]>("kiwi.projects", [], { init: () => initialProjects });
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(initialProjects[0]?.id ?? null);
-  const [workspaceMode, setWorkspaceMode] = usePersistedState<WorkspaceMode>("kiwi.workspaceMode", "chat", { init: () => initialWorkspaceMode });
-  // Collapsing the pinned block is a way to focus on everything else, so it
-  // outlives the session like the rest of the sidebar layout.
-  const [chatWorkspacePath, setChatWorkspacePath] = useState("");
+    void updateTrayStatus((working ?? 0) + (remoteRunning ? 1 : 0) + remoteElsewhere.working, (approvals ?? 0) + remoteApprovals + remoteElsewhere.approvals + confirmationCount, shownMachineName).catch(() => undefined);
+  }, [confirmationCount, remoteApprovals, remoteElsewhere, remoteRunning, shownMachineName, trayCounts, trayReady]);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [activeThread, setActiveThread] = useState<Thread | null>(null);
   const [threadOpenCommitToken, setThreadOpenCommitToken] = useState(0);
@@ -925,22 +938,20 @@ export default function App() {
   // Parents read model notes from the saved settings at their next real turn.
   // Publishing during render keeps queued starts from racing a later effect.
   setSavedSubagentModelGuidance(settings.subagentModelGuidance);
-  const confirmationOpen = useConfirmStore((state) => state.queue.length > 0);
+  const confirmationOpen = confirmationCount > 0;
   const spellingMenuOpen = useSpellingMenu((state) => state.menu !== null);
   const [headerUsageWindows, setHeaderUsageWindows] = usePersistedState<HeaderUsageWindows>("kiwi.headerUsageWindows", {}, {
     init: (load) => sanitizeHeaderUsageWindows(load()),
   });
-  const [threadModels, setThreadModels, threadModelsRef] = usePersistedStateRef<Record<string, string>>("kiwi.threadModels", {});
+  const [threadModels, setThreadModels, threadModelsRef] = useThreadRegistryFieldRef("threadModels");
   // Saved by a paired device for one thread. Its rows arrive through remote state adoption.
-  const [threadExecutionPreferences, setThreadExecutionPreferences] = usePersistedState<Record<string, WireExecutionSettings>>(EXECUTION_PREFERENCES_KEY, {});
-  const [threadReasoning, setThreadReasoning, threadReasoningRef] = usePersistedStateRef<Record<string, ThreadReasoning>>("kiwi.threadReasoning", {}, {
-    init: (load) => sanitizeThreadReasoningRecords(load()),
-  });
+  const [threadExecutionPreferences, setThreadExecutionPreferences] = useThreadRegistryField("threadExecutionPreferences");
+  const [threadReasoning, setThreadReasoning, threadReasoningRef] = useThreadRegistryFieldRef("threadReasoning");
   const [deferredReasoningNoticeThreads, setDeferredReasoningNoticeThreads] = useState<Set<string>>(() => new Set());
   const [draftThreadProvider, setDraftThreadProvider] = useState<Provider | null>(null);
   const [draftThreadModel, setDraftThreadModel] = useState<string | null>(null);
   const [draftThreadIsolated, setDraftThreadIsolated] = useState(false);
-  const [threadWorktrees, persistThreadWorktrees, threadWorktreesRef] = usePersistedStateRef<Record<string, ThreadWorktreeRecord>>("kiwi.threadWorktrees", {});
+  const [threadWorktrees, persistThreadWorktrees, threadWorktreesRef] = useThreadRegistryFieldRef("threadWorktrees");
   // The branch the project folder was on when each shared thread's last turn
   // ended. Isolated threads name their worktree's branch instead.
   const [threadBranches, persistThreadBranches] = usePersistedState<Record<string, string>>("kiwi.threadBranches", {});
@@ -1029,13 +1040,9 @@ export default function App() {
   }, [refreshGlobalInstructionFiles]);
   const [customAgents, setCustomAgents] = usePersistedState<CustomAgentProfile[]>("kiwi.customAgents", []);
   const [projectActions, setProjectActions] = usePersistedState<ProjectAction[]>("kiwi.projectActions", []);
-  const [scheduledTasks, setScheduledTasks] = usePersistedState<ScheduledTask[]>("kiwi.scheduledTasks", []);
-  const [scheduleRuns, setScheduleRuns] = usePersistedState<ScheduleRunRecord[]>("kiwi.scheduleRuns", []);
-  const [workflows, setWorkflows] = usePersistedState<WorkflowDefinition[]>("kiwi.workflows", [], { init: (load) => normalizeWorkflows(load()) });
-  const [workflowRuns, setWorkflowRuns] = usePersistedState<WorkflowRunRecord[]>("kiwi.workflowRuns", [], {
-    init: (load) => recoverWorkflowRuns(load()),
-    serialize: (runs) => runs.map((run) => compactWorkflowRun(run)),
-  });
+  const { automations } = desktopSession;
+  const { scheduledTasks, scheduleRuns, workflows, workflowRuns } = useSyncExternalStore(automations.subscribe, automations.getSnapshot);
+  const { setScheduledTasks, setWorkflows, workflowsRef } = automations;
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Settings is open on Usage → Spending, which shows every account's limits.
   const [usageShown, setUsageShown] = useState(false);
@@ -1043,6 +1050,8 @@ export default function App() {
   const openSkillNonceRef = useRef(0);
   const [projectPromptOpenRequest, setProjectPromptOpenRequest] = useState<{ name: string; nonce: number } | null>(null);
   const [projectPromptState, setProjectPromptState] = useState("");
+  const [knowledgeProjectId, setKnowledgeProjectId] = useState<string | null>(null);
+  const [mobileSession, setMobileSession] = useState<{ threadId: string; open: boolean } | null>(null);
   const threadMenuRef = useRef<HTMLDivElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
   const topbarShed = useTopbarFit(topbarRef);
@@ -1069,6 +1078,8 @@ export default function App() {
   const [onboardingSession, setOnboardingSession] = useState(0);
   const onboardingExitTimerRef = useRef<number | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [activityTarget, setActivityTarget] = useState<{ workspaceId: string; threadId: string; generation: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [workflowLaunch, setWorkflowLaunch] = useState<{
     workflow: WorkflowDefinition; projectId?: string; prompt?: string; sourceThreadId?: string;
@@ -1087,27 +1098,25 @@ export default function App() {
     threads: Thread[];
     status: "searching" | "complete" | "partial" | "unavailable";
   } | null>(null);
-  const [pinnedThreadIds, setPinnedThreadIds] = usePersistedState<string[]>("kiwi.pinnedThreads", []);
-  const [archivedThreads, persistArchivedThreads, archivedThreadsRef] = usePersistedStateRef<ArchivedThread[]>("kiwi.archivedThreads", []);
+  const [pinnedThreadIds, setPinnedThreadIds] = useThreadRegistryField("pinnedThreads");
+  const [archivedThreads, persistArchivedThreads, archivedThreadsRef] = useThreadRegistryFieldRef("archivedThreads");
   const archivingThreadIdsRef = useRef(new Set<string>());
   const deletedThreadIdsRef = useRef(new Set<string>());
   /** Threads a paired device is changing, which local archive and delete wait out. */
   const hostRowReservationsRef = useRef(new Map<string, symbol>());
   const [threadAvailabilityRevision, setThreadAvailabilityRevision] = useState(0);
   const autoArchiveCompletionRef = useRef<(completedThreadId: string) => void>(() => undefined);
-  const [threadHandoffs, persistThreadHandoffs] = usePersistedState<Record<string, ThreadHandoff>>("kiwi.threadHandoffs", {});
+  const [threadHandoffs, persistThreadHandoffs] = useThreadRegistryField("threadHandoffs");
   // Cross-provider delegation: one frozen policy per bridge session, plus the
   // parent/child ownership record that outlives a reload.
-  const [childAgentPolicies, persistChildAgentPolicies, childAgentPoliciesRef] = usePersistedStateRef<Record<string, ChildAgentPolicy>>("kiwi.childAgentPolicies", {}, { init: (load) => sanitizeChildAgentPolicies(load()) });
-  const [threadSubagentSettings, persistThreadSubagentSettings, threadSubagentSettingsRef] = usePersistedStateRef<Record<string, ThreadSubagentSettings>>("kiwi.threadSubagentSettings", {}, { init: (load) => sanitizeThreadSubagentSettings(load()) });
   const [draftSubagentSettings, setDraftSubagentSettings] = useState<ThreadSubagentSettings>(DEFAULT_THREAD_SUBAGENT_SETTINGS);
   // An unsent draft's own Automatic limit, kept under the same draft identity
   // as its text and attachments, so leaving and returning keeps it.
   const [draftSubagentLimits, setDraftSubagentLimits] = useState<Record<string, number>>({});
   const [childAgentLinks, persistChildAgentLinks, childAgentLinksRef] = usePersistedStateRef<Record<string, ChildAgentLink>>("kiwi.childAgentLinks", {}, { init: (load) => sanitizeChildAgentLinks(load()) });
   const [nativeAgentLinks, persistNativeAgentLinks, nativeAgentLinksRef] = usePersistedStateRef<Record<string, NativeAgentLink>>("kiwi.nativeAgentLinks", {}, { init: (load) => sanitizeNativeAgentLinks(load()) });
-  const [pendingHandoff, setPendingHandoff] = usePersistedState<ThreadHandoff | null>("kiwi.pendingHandoff", null, {
-    init: (load) => sanitizePendingHandoff(load()),
+  const [handoffDrafts, setHandoffDrafts] = usePersistedState<Record<string, ThreadHandoff>>("kiwi.pendingHandoff", {}, {
+    init: (load) => handoffsByDraft(load(), workspaceDraftKeys),
   });
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
@@ -1149,8 +1158,8 @@ export default function App() {
   const cursorStatusRequestRef = useRef(0);
   const claudeStatusRefreshRef = useRef<AccountRefreshState<ClaudeRuntimeStatus | null>>({});
   const cursorStatusRefreshRef = useRef<AccountRefreshState<CursorRuntimeStatus | null>>({});
-  const threadProjectBindingsRef = useRef<Record<string, string> | null>(null);
-  const knownThreadsRef = useRef<ThreadSidebarIndex | null>(null);
+  const [sidebarThreadBindings, , threadProjectBindingsRef] = useThreadRegistryFieldRef("threadProjects");
+  const [sidebarKnownThreads, , knownThreadsRef] = useThreadRegistryFieldRef("knownThreads");
   // Observe saves only while metadata reads are in flight. A save followed by
   // a rename back must still invalidate a captured name, without retaining a
   // permanent revision record for every thread the app has ever seen.
@@ -1335,25 +1344,14 @@ export default function App() {
   const explicitChildStartRef = useRef<((threadId: string, attemptId: string) => void) | null>(null);
   const explicitChildStartSettledRef = useRef<((threadId: string, attemptId: string, dispatched: boolean) => void) | null>(null);
   const rootCutoffIntentRef = useRef(new Map<string, number>());
-  const codexRuntimeOwnersRef = useRef(new Map<string, string>());
-  const activeCodexRuntimeInstanceRef = useRef<string | null>(null);
-  const retiredCodexRuntimeInstancesRef = useRef(new Set<string>());
-  const knownCodexRuntimeInstancesRef = useRef(new Set<string>());
+  const codexRuntime = desktopSession.codexRuntime;
   const cursorSessionIdsRef = useRef<Record<string, string>>({});
   const permissionControlRef = useRef<HTMLDivElement>(null);
-  if (threadProjectBindingsRef.current === null) {
-    threadProjectBindingsRef.current = loadStored("kiwi.threadProjects", {});
-  }
-  if (knownThreadsRef.current === null) knownThreadsRef.current = initialKnownThreads;
-  // Native preparation binds a new thread's folder directly, without a host row lifecycle.
-  useEffect(() => subscribeRemoteStateAdoption("kiwi.threadProjects", (adopted) => {
-    if (adopted && typeof adopted === "object") threadProjectBindingsRef.current = adopted as Record<string, string>;
-  }), []);
-
-  const selectedProject = useMemo(() => projects.find((project) => project.id === activeProjectId) ?? null, [activeProjectId, projects]);
-  const activeProjectIdRef = useRef(activeProjectId);
-  activeProjectIdRef.current = activeProjectId;
-  const activeProject = workspaceMode === "project" ? selectedProject : null;
+  const knowledgeOpen = !remoteActive && !!activeProject && knowledgeProjectId === activeProject.id;
+  const knowledgeStatus = useMemo(() => activeProject && !knowledgeOpen ? projectKnowledgeStatus(activeProject) : "", [activeProject, knowledgeOpen]);
+  useEffect(() => {
+    if (knowledgeProjectId && !knowledgeOpen) setKnowledgeProjectId(null);
+  }, [knowledgeProjectId, knowledgeOpen]);
   // D11: between 901 and 1250px the Tools panel can't share the window with the
   // sidebar and still leave a usable chat column, so opening it tucks the
   // sidebar away. The preference is kept: the sidebar returns when the
@@ -1429,20 +1427,10 @@ export default function App() {
     // closeSidebarPeek only sets state and focuses the toggle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sidebarPeeking]);
-  const chatWorkspace = useMemo<Project | null>(() => (chatWorkspacePath ? { id: "openkiwi-normal-chats", name: "Chats", path: chatWorkspacePath, isChat: true } : null), [chatWorkspacePath]);
-  const activeWorkspace = workspaceMode === "chat" ? chatWorkspace : activeProject;
   useEffect(() => {
     setThreadKindView("main");
     setAttentionOnly(false);
   }, [activeWorkspace?.id]);
-  // Current workspace identity for async continuations (sendMessage) that
-  // must not install UI state after a mid-flight workspace switch.
-  const activeWorkspacePathRef = useRef<string | null>(null);
-  activeWorkspacePathRef.current = activeWorkspace ? normalizedProjectPath(activeWorkspace.path) : null;
-  const pendingHandoffForWorkspace = pendingHandoff && activeWorkspace
-    && normalizedProjectPath(pendingHandoff.workspacePath) === normalizedProjectPath(activeWorkspace.path)
-    ? pendingHandoff
-    : null;
   const activeThreadId = activeThread?.id ?? null;
   const selectedFirstPrompt = !activeThread && activeFirstPrompt?.workspacePath === activeWorkspacePathRef.current ? activeFirstPrompt : null;
   // The whole durable ownership graph, both generations. Inbox classification
@@ -1496,6 +1484,9 @@ export default function App() {
   const defaultDraftKey = activeWorkspace ? `new:${activeWorkspace.path}` : "new:";
   const workspaceDraftKey = activeWorkspace ? workspaceDraftKeys[normalizedProjectPath(activeWorkspace.path)] || defaultDraftKey : defaultDraftKey;
   const attachmentKey = activeThreadId ?? (selectedFirstPrompt ? firstPromptDraftKeysRef.current.get(selectedFirstPrompt.id) ?? workspaceDraftKey : workspaceDraftKey);
+  const pendingHandoffForWorkspace = activeWorkspace && !activeThreadId && handoffDrafts?.[attachmentKey]
+    && normalizedProjectPath(handoffDrafts[attachmentKey].workspacePath) === normalizedProjectPath(activeWorkspace.path)
+    ? handoffDrafts[attachmentKey] : null;
   const attachments = attachmentsFor(attachmentDrafts, attachmentKey);
   const feedback = useReviewFeedback(attachmentKey, activeExecutionPath);
   const notesForDraftKey = feedback.notesForDraftKey;
@@ -1506,6 +1497,11 @@ export default function App() {
   const feedbackScope = feedbackScopeKey(attachmentKey, activeExecutionPath);
   const feedbackScopeRef = useRef(feedbackScope);
   feedbackScopeRef.current = feedbackScope;
+  const [previewScope, setPreviewScope] = useState<string | null>(null);
+  const previewVisible = !remoteActive && previewScope === feedbackScope && Boolean(activeProject);
+  useEffect(() => {
+    if (previewScope !== null && !previewVisible) setPreviewScope(null);
+  }, [previewScope, previewVisible]);
   const setAttachmentsForKey = useCallback((key: string, update: AttachmentRecord[] | ((current: AttachmentRecord[]) => AttachmentRecord[])) => {
     setAttachmentDrafts((current) => {
       const existing = attachmentsFor(current, key);
@@ -1519,81 +1515,38 @@ export default function App() {
     setAttachmentsForKey(attachmentKey, update);
   }, [attachmentKey, setAttachmentsForKey]);
   const projectDefaults = activeProject?.overrides?.defaults;
-  const projectDefaultProvider = projectDefaults?.provider ?? settings.provider;
-  const activeProvider = activeThread ? providerFromThread(activeThread, projectDefaultProvider) : (selectedFirstPrompt?.provider ?? draftThreadProvider ?? projectDefaultProvider);
-  // Resolve project policy independently of the open conversation. Thread
-  // selection needs this unclamped shape: the previously active thread may be
-  // a depth-one child while the thread being opened is a root (or vice versa).
-  const projectSettings = useMemo<AppSettings>(() => {
-    const overrides = activeProject?.overrides;
-    const defaults = overrides?.defaults;
-    const projectResolved = !defaults
-      ? settings
-      : {
-          ...settings,
-          provider: defaults.provider,
-          model: defaults.model,
-        };
-    return settingsWithProjectSubagents(projectResolved, overrides?.subagents);
-  }, [activeProject, settings]);
-  // Opt-in project defaults win over global defaults, while provider and model
-  // are resolved for the active thread (or the unsent new-thread draft).
-  const effectiveSettings = useMemo<AppSettings>(() => {
-    const threadModel = activeThreadId ? threadModels[activeThreadId] : (selectedFirstPrompt?.model ?? draftThreadModel);
-    const rememberedReasoning = activeThreadId ? threadReasoning[activeThreadId] : undefined;
-    // A new OpenAI draft with no model chosen yet ("" after switching
-    // provider, or the untouched built-in default from Settings) starts on
-    // the newest Sol in the live catalog. Existing threads keep the model
-    // they were created with, and an explicit pick is always respected.
-    const followsLatestSol = activeProvider === "openai" && !activeThreadId && (
-      threadModel === ""
-      || (threadModel == null && !activeProject?.overrides?.defaults
-        && !projectSettings.defaultModelExplicit
-        && (!projectSettings.model || projectSettings.model === DEFAULT_OPENAI_MODEL))
-    );
-    const hostPreferences = activeThreadId && threadExecutionPreferences[activeThreadId] ? getHostThreadPreferences(activeThreadId) : undefined;
-    const resolved = {
-      ...settingsForThreadSubagents(projectSettings, activeThreadId, threadSubagentSettings,
-        draftSubagentLimits[attachmentKey] !== undefined ? { ...draftSubagentSettings, maxConcurrent: draftSubagentLimits[attachmentKey] } : draftSubagentSettings),
-      // Only what the pickers show for this thread. The crew stays in its captured policy.
-      ...(hostPreferences ? sharedThreadPreferences(projectSettings, hostPreferences) : {}),
-      provider: activeProvider,
-      model: followsLatestSol ? latestOpenAiSol : modelForProvider(activeProvider, threadModel ?? projectSettings.model),
-      // Retired app prompts never reach a turn; each turn reads its
-      // instruction files. The stored legacy text stays in settings.
-      systemPrompt: "",
-      ...(rememberedReasoning ?? {}),
-      reasoningEffort: sanitizeComposerReasoningEffort(rememberedReasoning?.reasoningEffort ?? projectSettings.reasoningEffort),
-      ultra: false,
-    };
-    return activeThread && isSubAgentThread(activeThread, childThreadLinks, childThreadRootIds)
-      ? settingsWithoutChildDelegation(resolved)
-      : resolved;
-  }, [activeProject, activeProvider, activeThread, activeThreadId, attachmentKey, childThreadLinks, childThreadRootIds, draftThreadModel, draftSubagentLimits, draftSubagentSettings, latestOpenAiSol, projectSettings, selectedFirstPrompt?.model, threadModels, threadReasoning, threadSubagentSettings, threadExecutionPreferences]);
+  const projectSettings = useMemo(() => resolveProjectSettings(settings, activeProject), [activeProject, settings]);
+  const projectDefaultProvider = projectSettings.provider;
+  const effectiveSettings = useMemo(() => {
+    const hostPreferences = activeThreadId && threadExecutionPreferences[activeThreadId] ? getHostThreadPreferences(activeThreadId)
+      : pendingHandoffForWorkspace?.permission ? { permission: pendingHandoffForWorkspace.permission } : undefined;
+    return resolveComposerSettings({
+      projectSettings, hasProjectDefaults: Boolean(projectDefaults), latestOpenAiSol,
+      thread: activeThread, threadModels, threadReasoning, threadSubagentSettings,
+      childLinks: childThreadLinks, childRootIds: childThreadRootIds,
+      firstPrompt: selectedFirstPrompt, handoffProvider: pendingHandoffForWorkspace?.targetProvider,
+      draftProvider: draftThreadProvider, draftModel: draftThreadModel,
+      draftSubagents: draftSubagentSettings, draftLimit: draftSubagentLimits[attachmentKey],
+      sharedPreferences: hostPreferences ? sharedThreadPreferences(projectSettings, hostPreferences) : undefined,
+    });
+  }, [activeThread, activeThreadId, attachmentKey, childThreadLinks, childThreadRootIds, draftThreadModel, draftThreadProvider,
+    draftSubagentLimits, draftSubagentSettings, latestOpenAiSol, projectDefaults, projectSettings, selectedFirstPrompt,
+    threadModels, threadReasoning, threadSubagentSettings, threadExecutionPreferences,
+    pendingHandoffForWorkspace?.permission, pendingHandoffForWorkspace?.targetProvider]);
+  const activeProvider = effectiveSettings.provider;
   // Destructive Git confirmations recheck the permission visible when they finish.
   const gitPermissionRef = useRef(effectiveSettings.permission);
   gitPermissionRef.current = effectiveSettings.permission;
 
+  // A handoff belongs to its own saved draft. Leaving the project, starting
+  // another draft or an earlier send finishing cannot transfer its checkout.
   useEffect(() => {
-    if (!pendingHandoff || !activeWorkspace || activeThread) return;
-    if (normalizedProjectPath(pendingHandoff.workspacePath) !== normalizedProjectPath(activeWorkspace.path)) {
-      // The abandoned handoff draft loses both halves of its content.
-      const handoffDraftKey = workspaceDraftKeys[normalizedProjectPath(pendingHandoff.workspacePath)] || `new:${pendingHandoff.workspacePath}`;
-      discardDraft(handoffDraftKey);
-      setAttachmentDrafts((current) => forgetAttachmentDraft(current, handoffDraftKey));
-      setPendingHandoff(null);
-      setDraftThreadProvider(null);
-      setDraftThreadModel(null);
-      setDraftThreadIsolated(false);
-      return;
-    }
-    // Restore the destination choice beside the durable composer draft after
-    // an app restart. Keeping only the text could otherwise send a handoff
-    // through the default provider and lose its provenance.
-    setDraftThreadProvider(pendingHandoff.targetProvider === projectDefaultProvider ? null : pendingHandoff.targetProvider);
-    setDraftThreadModel(pendingHandoff.targetProvider === projectDefaultProvider ? null : draftModelForProvider(pendingHandoff.targetProvider));
-    setDraftThreadIsolated(false);
-  }, [activeThread, activeWorkspace, pendingHandoff, projectDefaultProvider, setPendingHandoff, workspaceDraftKeys]);
+    if (!pendingHandoffForWorkspace || selectedFirstPrompt) return;
+    const provider = pendingHandoffForWorkspace.targetProvider;
+    setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
+    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelForProvider(provider));
+    setDraftThreadIsolated(Boolean(pendingHandoffForWorkspace.worktree));
+  }, [attachmentKey, pendingHandoffForWorkspace?.targetProvider, pendingHandoffForWorkspace?.worktree, projectDefaultProvider, selectedFirstPrompt]);
 
   // Which providers a cross-provider child could actually be started on right
   // now. Unusable destinations are filtered out of a thread's policy instead
@@ -1640,6 +1593,9 @@ export default function App() {
     : undefined;
   /** This conversation is itself a sub-agent, so it may never delegate. */
   const activeThreadIsChild = Boolean(activeThread && isSubAgentThread(activeThread, childThreadLinks, childThreadRootIds));
+  useLayoutEffect(() => {
+    if (mobileSession && (remoteActive || activeThreadIsChild || activeThreadId !== mobileSession.threadId)) setMobileSession(null);
+  }, [activeThreadId, activeThreadIsChild, remoteActive, mobileSession]);
   /** A captured thread keeps its own roster; activity decides whether the
    * command center may stage a replacement for the next turn. */
   const subagentPolicyMode = useMemo<SubAgentPolicyMode>(() => {
@@ -1813,6 +1769,7 @@ export default function App() {
   };
   const agentRecords = useTaskStore((state) => (activeThreadId ? (state.tasks[activeThreadId]?.agents ?? EMPTY_AGENTS) : EMPTY_AGENTS));
   const agentRunStartedAt = useTaskStore((state) => (activeThreadId ? state.tasks[activeThreadId]?.agentRunStartedAt : undefined));
+  const agentRunId = useTaskStore((state) => activeThreadId ? state.tasks[activeThreadId]?.agentRunId : undefined);
   const activeParentRunId = useTaskStore((state) => (activeThreadId ? state.parentRuns[activeThreadId]?.id : undefined));
   const tokenUsage = useTaskStore((state) => (activeThreadId ? (state.tasks[activeThreadId]?.usage ?? null) : null));
   const visibleThreadHistory = useTaskStore((state) => studioOpen && studioTab === "usage" && activeThreadId
@@ -2019,8 +1976,8 @@ export default function App() {
   const pendingApproval = useTaskStore(selectPendingApproval);
   const pendingApprovalCount = useTaskStore(selectPendingApprovalCount);
   const projectThreadCounts = countActiveThreadsByWorkspace(
-    knownThreadsRef.current ?? {},
-    threadProjectBindingsRef.current ?? {},
+    sidebarKnownThreads,
+    sidebarThreadBindings,
     threadTaskStatuses,
     threadWorkflowOwners,
   );
@@ -2028,18 +1985,14 @@ export default function App() {
   const attentionKey = useTaskStore((state) => attentionThreadKey(state.tasks));
   const attentionIds = useMemo(() => attentionIdsFromKey(attentionKey), [attentionKey]);
   const projectAttentionCounts = useMemo(
-    () => countAttentionByWorkspace(attentionIds, knownThreadsRef.current ?? {}, threadProjectBindingsRef.current ?? {}, normalizedProjectPath),
-    // The refs are read at the moment the attention set changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [attentionIds],
+    () => countAttentionByWorkspace(attentionIds, sidebarKnownThreads, sidebarThreadBindings, normalizedProjectPath),
+    [attentionIds, sidebarKnownThreads, sidebarThreadBindings],
   );
   const [attentionOnly, setAttentionOnly] = useState(false);
   // Queue mutations change the counts; streaming transcript updates do not.
   // Read the durable cache, so a closed thread need not be hydrated to count.
   const queueRevision = useTaskStore((state) => state.queueRevision);
   const pendingTimedPrompts = useMemo(() => ({ revision: queueRevision, entries: storedPendingTimedTurns() }), [queueRevision]);
-  const sidebarKnownThreads = knownThreadsRef.current;
-  const sidebarThreadBindings = threadProjectBindingsRef.current;
   const scheduledPromptCounts = useMemo(() => countScheduledPrompts(pendingTimedPrompts.entries, scheduledNewPrompts, {
     bindings: sidebarThreadBindings,
     knownThreads: sidebarKnownThreads,
@@ -2051,12 +2004,12 @@ export default function App() {
   const workspaceKindThreads = useMemo(() => {
     if (!activeWorkspace) return [];
     return filterThreadsByKind(
-      filterThreadsForWorkspace(threads, activeWorkspace.path, threadProjectBindingsRef.current ?? {}),
+      filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings),
       childThreadLinks,
       threadKindView,
       childThreadRootIds,
     );
-  }, [activeWorkspace, childThreadLinks, childThreadRootIds, threadKindView, threads]);
+  }, [activeWorkspace, childThreadLinks, childThreadRootIds, threadKindView, threads, sidebarThreadBindings]);
   // Display-only parent names for the Sub-agents inbox, read from the
   // existing ownership graph and thread caches. Never fed to a model.
   const subAgentParentContext = useMemo((): Omit<SubAgentParentSources, "threads" | "remembered" | "archived" | "bindings"> => ({
@@ -2080,7 +2033,6 @@ export default function App() {
     ? activeThreadSearch?.status ?? "searching" : null;
   const displayedThreads = useMemo(() => {
     if (!activeWorkspace) return [];
-    const threadProjectBindings = threadProjectBindingsRef.current ?? {};
     const query = threadSearch.trim().toLowerCase();
     // In Sub-agents, a parent's title also finds its children.
     const matchesParent = (thread: Thread) => {
@@ -2092,7 +2044,7 @@ export default function App() {
       .filter((thread) => !attentionOnly || attentionIds.has(thread.id))
       .filter((thread) => `${thread.name ?? ""} ${thread.preview}`.toLowerCase().includes(query) || matchesParent(thread));
     const mergedIds = new Set(merged.map((thread) => thread.id));
-    for (const found of filterThreadsForWorkspace(activeThreadSearch?.threads ?? [], activeWorkspace.path, threadProjectBindings)) {
+    for (const found of filterThreadsForWorkspace(activeThreadSearch?.threads ?? [], activeWorkspace.path, sidebarThreadBindings)) {
       if (!filterThreadsByKind([found], childThreadLinks, threadKindView, childThreadRootIds).length) continue;
       if (attentionOnly && !attentionIds.has(found.id)) continue;
       if (!mergedIds.has(found.id)) {
@@ -2102,7 +2054,7 @@ export default function App() {
     }
     const pinned = new Set(pinnedThreadIds);
     return merged.sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || b.updatedAt - a.updatedAt);
-  }, [activeThreadSearch, activeWorkspace, attentionIds, attentionOnly, childThreadLinks, childThreadRootIds, pinnedThreadIds, subAgentParents, threadKindView, threadSearch, workspaceKindThreads]);
+  }, [activeThreadSearch, activeWorkspace, attentionIds, attentionOnly, childThreadLinks, childThreadRootIds, pinnedThreadIds, sidebarThreadBindings, subAgentParents, threadKindView, threadSearch, workspaceKindThreads]);
   const subAgentGroups = useMemo(() => (threadKindView === "subagents"
     ? groupSubAgentThreads(displayedThreads, (thread) => subAgentParents.info(thread.id, thread), new Set(pinnedThreadIds))
     : []), [displayedThreads, pinnedThreadIds, subAgentParents, threadKindView]);
@@ -2146,10 +2098,10 @@ export default function App() {
 
   const threadKindCounts = useMemo(() => {
     if (!activeWorkspace) return { main: 0, subagents: 0 };
-    const scoped = filterThreadsForWorkspace(threads, activeWorkspace.path, threadProjectBindingsRef.current ?? {});
+    const scoped = filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings);
     const subagents = scoped.filter((thread) => isSubAgentThread(thread, childThreadLinks, childThreadRootIds)).length;
     return { main: scoped.length - subagents, subagents };
-  }, [activeWorkspace, childThreadLinks, childThreadRootIds, threads]);
+  }, [activeWorkspace, childThreadLinks, childThreadRootIds, sidebarThreadBindings, threads]);
   // @-mention autocomplete searches project files with the same fuzzy RPC the
   // file browser uses. Only available inside a project workspace.
   const activeProjectPath = activeProject ? activeExecutionPath : undefined;
@@ -2648,12 +2600,15 @@ export default function App() {
   const persistComposerPermission = useCallback(
     (permission: PermissionMode) => {
       persistSettings({ ...settings, permission });
+      if (pendingHandoffForWorkspace) setHandoffDrafts((current) => ({
+        ...current, [attachmentKey]: { ...pendingHandoffForWorkspace, permission },
+      }));
       // Choosing here replaces what a paired device saved for this thread, or the picker couldn't go back up.
       if (activeThreadId && threadExecutionPreferences[activeThreadId]?.permission !== undefined) {
         setThreadExecutionPreferences((current) => withoutHostPreference(current, activeThreadId, "permission"));
       }
     },
-    [activeThreadId, persistSettings, setThreadExecutionPreferences, settings, threadExecutionPreferences],
+    [activeThreadId, attachmentKey, pendingHandoffForWorkspace, setHandoffDrafts, persistSettings, setThreadExecutionPreferences, settings, threadExecutionPreferences],
   );
 
   const persistComposerFast = useCallback(
@@ -2981,6 +2936,9 @@ export default function App() {
 
   // Usage lives in Settings; every "usage details" entry point opens it there.
   const openUsage = useCallback(() => openSettings("usage"), [openSettings]);
+  useEffect(() => subscribeSpendingNotices((message) => showToast(message, "info", {
+    actions: [{ label: "View limits", run: openUsage }], durationMs: 10_000,
+  })), [openUsage, showToast]);
 
   const openSkillInSettings = useCallback((path: string) => {
     if (localInputBlocked()) return;
@@ -3056,30 +3014,18 @@ export default function App() {
     setWorkspaceMode("chat");
   }, [setWorkspaceMode]);
 
-  const bindThreadToProject = useCallback((threadId: string, projectPath: string) => {
-    const current = threadProjectBindingsRef.current ?? {};
-    if (current[threadId] && normalizedProjectPath(current[threadId]) === normalizedProjectPath(projectPath)) return;
-    const next = { ...current, [threadId]: projectPath };
-    threadProjectBindingsRef.current = next;
-    storeValue("kiwi.threadProjects", next);
-  }, []);
+  const bindThreadToProject = threadRegistry.bindThreadToProject;
 
   const rememberThread = useCallback((thread: Thread) => {
     registerRuntimePerformanceProvider(thread.id, providerFromThread(thread, projectDefaultProvider));
-    const next = rememberSidebarThread(knownThreadsRef.current ?? {}, thread);
-    knownThreadsRef.current = next;
-    storeValue("kiwi.knownThreads", next);
+    threadRegistry.rememberThread(thread);
   }, [projectDefaultProvider]);
 
   useEffect(() => {
     if (activeThread) registerRuntimePerformanceProvider(activeThread.id, providerFromThread(activeThread, projectDefaultProvider));
   }, [activeThread, projectDefaultProvider]);
 
-  const forgetThreadSidebarEntry = useCallback((threadId: string) => {
-    const next = forgetSidebarThread(knownThreadsRef.current ?? {}, threadId);
-    knownThreadsRef.current = next;
-    storeValue("kiwi.knownThreads", next);
-  }, []);
+  const forgetThreadSidebarEntry = threadRegistry.forgetThread;
 
   const forgetThread = useCallback((threadId: string, keepQuestions = false) => {
     forgetRuntimePerformanceProvider(threadId);
@@ -3092,18 +3038,7 @@ export default function App() {
   // corrected record is written back, so removing the root's final child later
   // cannot reveal stale child metadata and move the main conversation again.
   useEffect(() => {
-    const remembered = knownThreadsRef.current ?? {};
-    let rememberedChanged = false;
-    const nextRemembered: ThreadSidebarIndex = {};
-    for (const [threadId, thread] of Object.entries(remembered)) {
-      const repaired = repairRootThreadMetadata(thread, childThreadLinks, childThreadRootIds);
-      nextRemembered[threadId] = repaired;
-      if (repaired !== thread) rememberedChanged = true;
-    }
-    if (rememberedChanged) {
-      knownThreadsRef.current = nextRemembered;
-      storeValue("kiwi.knownThreads", nextRemembered);
-    }
+    threadRegistry.repairKnownThreads(childThreadLinks, childThreadRootIds);
     setThreads((current) => {
       let listChanged = false;
       const repaired = current.map((thread) => {
@@ -3116,27 +3051,13 @@ export default function App() {
     setActiveThread((current) => current ? repairRootThreadMetadata(current, childThreadLinks, childThreadRootIds) : current);
   }, [childThreadLinks, childThreadRootIds]);
 
-  const localTranscriptSaves = useTranscriptSaves(async (threadId) => {
-    if (deletedThreadIdsRef.current.has(threadId)) return false;
-    const child = childAgentLinksRef.current[threadId];
-    if (child && (child.provider === "claude" || child.provider === "cursor")) {
-      // A background provider event can create a partial task before its
-      // saved history is loaded. Merge that history before taking a snapshot.
-      await ensureManagedChildTranscriptHydrated(child, () => {
-        const current = childAgentLinksRef.current[threadId];
-        return Boolean(!deletedThreadIdsRef.current.has(threadId) && current && current.createdAt === child.createdAt
-          && current.rootThreadId === child.rootThreadId && current.sessionId === child.sessionId
-          && current.provider === child.provider);
-      });
-    }
-    useTaskStore.getState().flushDeltas();
-    const task = useTaskStore.getState().tasks[threadId];
-    const thread = knownThreadsRef.current?.[threadId] ?? (activeThread?.id === threadId ? activeThread : threads.find((entry) => entry.id === threadId));
-    if (deletedThreadIdsRef.current.has(threadId) || !task || !thread || !isLocalSubscriptionThread(thread)) return false;
-    const transcript = { thread, messages: task.messages.map((message) => ({ ...message, streaming: false })), activities: task.activities };
-    if (isClaudeThread(thread)) await saveClaudeTranscript(transcript);
-    else await saveCursorTranscript({ ...transcript, cursorSessionId: cursorSessionIdsRef.current[threadId] ?? (child ? managedChildCursorSessionId(child) : undefined) ?? "" });
-    return true;
+  const localTranscriptSaves = useTranscriptSaves({
+    isDeleted: (id) => deletedThreadIdsRef.current.has(id),
+    childFor: (id) => childAgentLinksRef.current[id],
+    hydrateChild: ensureManagedChildTranscriptHydrated,
+    threadFor: (id) => knownThreadsRef.current?.[id] ?? (activeThread?.id === id ? activeThread : threads.find((entry) => entry.id === id)),
+    cursorSessionFor: (id, child) => cursorSessionIdsRef.current[id] ?? (child ? managedChildCursorSessionId(child) : undefined),
+    recordError,
   });
   const scheduleClaudeThreadSave = localTranscriptSaves.schedule;
   const scheduleCursorThreadSave = localTranscriptSaves.schedule;
@@ -3395,9 +3316,7 @@ export default function App() {
           const discoveredLocalThreads = await localThreadsPromise;
           if (loadThreadsRequestRef.current !== requestId) return;
           const localThreads = preserveNewerNames(discoveredLocalThreads);
-          const remembered = reconcileSidebarIndex(knownThreadsRef.current ?? {}, localThreads);
-          knownThreadsRef.current = remembered;
-          storeValue("kiwi.knownThreads", remembered);
+          const remembered = threadRegistry.reconcileKnownThreads(localThreads);
           setThreads(reconcileWorkspaceThreads(localThreads, remembered, project.path, threadProjectBindingsRef.current ?? {}, {
             runtimeHome: runtimeStatus?.dataHome,
             runtimeIndexComplete: false,
@@ -3487,12 +3406,7 @@ export default function App() {
             const boundPath = threadProjectBindingsRef.current?.[thread.id];
             return normalizedProjectPath(boundPath || thread.cwd) === projectPath;
           });
-          const remembered = reconcileSidebarIndex(
-            knownThreadsRef.current ?? {},
-            runtimeThreads,
-          );
-          knownThreadsRef.current = remembered;
-          storeValue("kiwi.knownThreads", remembered);
+          const remembered = threadRegistry.reconcileKnownThreads(runtimeThreads);
           if (loadThreadsRequestRef.current !== requestId) return;
           setThreads(reconcileWorkspaceThreads(runtimeThreads, remembered, project.path, threadProjectBindingsRef.current ?? {}, {
             runtimeHome: runtimeStatus.dataHome,
@@ -3503,9 +3417,7 @@ export default function App() {
           const discoveredLocalThreads = await localThreadsPromise;
           if (loadThreadsRequestRef.current !== requestId) return;
           const localThreads = preserveNewerNames(discoveredLocalThreads);
-          const remembered = reconcileSidebarIndex(knownThreadsRef.current ?? {}, localThreads);
-          knownThreadsRef.current = remembered;
-          storeValue("kiwi.knownThreads", remembered);
+          const remembered = threadRegistry.reconcileKnownThreads(localThreads);
           setThreads(reconcileWorkspaceThreads(localThreads, remembered, project.path, threadProjectBindingsRef.current ?? {}, {
             runtimeHome: runtimeStatus.dataHome,
             runtimeIndexComplete: false,
@@ -3619,7 +3531,7 @@ export default function App() {
     if (openAiLogoutPendingRef.current) return Promise.resolve(null);
     return readAccountStatus(openAiAccountRefreshRef.current, openAiAccountRequestRef, sharing, async (request, renew) => {
     const authEpoch = openAiAuthEpochRef.current;
-    const runtimeAtStart = activeCodexRuntimeInstanceRef.current;
+    const runtimeAtStart = codexRuntime.active;
     const ownsRead = () => openAiAccountRequestRef.current === request && openAiAuthEpochRef.current === authEpoch;
     setAccountCheck("openai", "Checking connection…");
     try {
@@ -3630,9 +3542,8 @@ export default function App() {
       // read to the replacement runtime, whose answer is current. A reply
       // from a retired or superseded process is not.
       const answeredBy = result.runtimeInstance ?? "";
-      const activeRuntime = activeCodexRuntimeInstanceRef.current;
-      const retired = retiredCodexRuntimeInstancesRef.current;
-      if (answeredBy && (retired.has(answeredBy) || (activeRuntime && activeRuntime !== answeredBy && !retired.has(activeRuntime)))) {
+      const activeRuntime = codexRuntime.active;
+      if (answeredBy && (codexRuntime.isRetired(answeredBy) || (activeRuntime && activeRuntime !== answeredBy && !codexRuntime.isRetired(activeRuntime)))) {
         setAccountCheck("openai", "Connection check unavailable");
         return null;
       }
@@ -3689,8 +3600,8 @@ export default function App() {
       if (!quiet) setError(message);
       // A failure cannot say which process produced it. Once the runtime has
       // changed, it is not evidence of sign-out; the replacement is re-read.
-      const runtimeChanged = runtimeAtStart !== null && (retiredCodexRuntimeInstancesRef.current.has(runtimeAtStart)
-        || activeCodexRuntimeInstanceRef.current !== runtimeAtStart);
+      const runtimeChanged = runtimeAtStart !== null && (codexRuntime.isRetired(runtimeAtStart)
+        || codexRuntime.active !== runtimeAtStart);
       if (isAuthenticationError(reason) && !runtimeChanged) {
         if (quiet) clearOpenAiAccount();
         else requireOpenAiLogin();
@@ -3849,7 +3760,7 @@ export default function App() {
     // An API-key sign-in has no subscription quota to read.
     if (!accountKey || !openAiAccountResultRef.current || openAiAccountResultRef.current.result.account?.type !== "chatgpt") return;
     const authEpoch = openAiAuthEpochRef.current;
-    const runtimeAtStart = activeCodexRuntimeInstanceRef.current;
+    const runtimeAtStart = codexRuntime.active;
     const ownsScope = () => openAiUsageRequestRef.current === request && openAiAccountKeyRef.current === accountKey
       && openAiAuthEpochRef.current === authEpoch && openAiAccountResultRef.current !== null;
     try {
@@ -3858,7 +3769,7 @@ export default function App() {
       // to a replacement counts once that runtime's account is accepted.
       const answeredBy = result?.runtimeInstance ?? "";
       const identityRuntime = openAiAccountRuntimeRef.current;
-      if (ownsScope() && !(answeredBy && (retiredCodexRuntimeInstancesRef.current.has(answeredBy)
+      if (ownsScope() && !(answeredBy && (codexRuntime.isRetired(answeredBy)
         || (identityRuntime && answeredBy !== identityRuntime)))) {
         setOpenAiUsageSnapshot({ accountKey, limits: parseCodexRateLimits(result), updatedAt: Date.now() });
       }
@@ -3866,10 +3777,10 @@ export default function App() {
       if (openAiUsageRequestRef.current === request && isAuthenticationError(reason)) {
         // Only a rejection from the runtime whose account is still accepted
         // proves this session failed. Anything older is checked, not trusted.
-        const runtimeNow = activeCodexRuntimeInstanceRef.current;
+        const runtimeNow = codexRuntime.active;
         // An unknown runtime at start proves nothing about which one rejected.
         const sameRuntime = runtimeAtStart !== null && runtimeNow === runtimeAtStart
-          && !retiredCodexRuntimeInstancesRef.current.has(runtimeAtStart)
+          && !codexRuntime.isRetired(runtimeAtStart)
           && (!openAiAccountRuntimeRef.current || openAiAccountRuntimeRef.current === runtimeAtStart);
         if (ownsScope() && sameRuntime) requireOpenAiLogin();
         else if (openAiAccountKeyRef.current) void recheckOpenAiAccountRef.current();
@@ -4674,39 +4585,12 @@ export default function App() {
   }, [markCheckpointGitAvailable, projectsRef, retryUnsupportedCheckpointPath, settingsRef, showToast]);
 
   // The event context is rebuilt each render so callbacks always see fresh
-  // state; useCodexEvents reads it through a ref and subscribes exactly once.
-  const admitCodexRuntimeEvent = useCallback((event: CodexEvent): boolean | "defer" => {
-    const instance = (event as CodexEvent & { runtimeInstance?: string }).runtimeInstance;
-    // The proxy's billing receipt is app-owned, outside app-server epochs.
-    if (!instance) return event.method === "mythra/openrouterCharge";
-    const retired = retiredCodexRuntimeInstancesRef.current;
-    if (retired.has(instance)) return false;
-    const active = activeCodexRuntimeInstanceRef.current;
-    if (!active || retired.has(active)) return "defer";
-    const params = event.params;
-    const thread = params?.thread as { id?: unknown } | undefined;
-    const threadId = params?.threadId ?? params?.thread_id ?? thread?.id;
-    if (active === instance) {
-      if (typeof threadId === "string") codexRuntimeOwnersRef.current.set(threadId, instance);
-      return true;
-    }
-    if (typeof threadId !== "string" || codexRuntimeOwnersRef.current.get(threadId) !== instance) {
-      return knownCodexRuntimeInstancesRef.current.has(instance) ? false : "defer";
-    }
-    // An unconfirmed old process may still produce its owned turn's output.
-    // Its ID-less status, globals and approval requests cannot govern a new
-    // process. Only an exact active turn remains admissible before cutoff.
-    const turn = params?.turn as { id?: unknown } | undefined;
-    const turnId = params?.turnId ?? params?.turn_id ?? turn?.id;
-    return event.id === undefined && typeof turnId === "string"
-      && useTaskStore.getState().tasks[threadId]?.activeTurnId === turnId;
-  }, []);
+  // state; the engine reads the current committed context on every event.
   const onNativeAgentDiscovered = (rootThreadId: string, childThreadId: string, details: {
     prompt?: string; path?: string; model?: string; status?: string; provider?: Provider; runtime?: "codex" | "claude"; rootTurnId?: string; activatedAt?: number; compactionInheritedFromParent?: boolean;
   } & NativeAgentReadout) => {
     if (details.runtime !== "claude" && details.provider !== "claude" && details.provider !== "cursor") {
-      const rootInstance = codexRuntimeOwnersRef.current.get(rootThreadId);
-      if (rootInstance) codexRuntimeOwnersRef.current.set(childThreadId, rootInstance);
+      codexRuntime.inherit(rootThreadId, childThreadId);
     }
     const now = Date.now();
     const rootThread = knownThreadsRef.current?.[rootThreadId] ?? threads.find((entry) => entry.id === rootThreadId);
@@ -4812,15 +4696,6 @@ export default function App() {
     return true;
   };
 
-  const persistCompletedNativeChild = (threadId: string) => {
-    const status = useTaskStore.getState().statuses[threadId] ?? "completed";
-    if (status === "starting" || status === "running") return;
-    persistNativeAgentLinks((current) => {
-      const link = current[threadId];
-      return link ? { ...current, [threadId]: { ...link, status, finishedAt: Date.now() } } : current;
-    });
-  };
-
   const reconcileIdleClaudeNativeChildren = async (threadId: string) => {
     const before = useTaskStore.getState();
     const expectedTurnId = before.tasks[threadId]?.activeTurnId;
@@ -4851,14 +4726,87 @@ export default function App() {
     }
   };
 
-  useCodexEvents({
-    admitRuntimeEvent: admitCodexRuntimeEvent,
-    resolveRuntimeEpoch: async (candidateInstance) => {
-      const instance = await runtimeInstanceId();
-      if (candidateInstance) knownCodexRuntimeInstancesRef.current.add(candidateInstance);
-      knownCodexRuntimeInstancesRef.current.add(instance);
-      if (!retiredCodexRuntimeInstancesRef.current.has(instance)) activeCodexRuntimeInstanceRef.current = instance;
+  const alertedRequests = useRef(new WeakSet<PendingApproval>());
+  const notifyApproval = (threadId: string, requestId: string | number) => {
+    if (!settingsRef.current.notificationsEnabled || watchedThreadId() === threadId) return;
+    const approval = useTaskStore.getState().tasks[threadId]?.approvals.find((entry) => entry.id === requestId);
+    if (!approval || alertedRequests.current.has(approval)) return;
+    alertedRequests.current.add(approval);
+    const thread = threads.find((entry) => entry.id === threadId) ?? knownThreadsRef.current?.[threadId];
+    const label = thread?.name || thread?.preview || "A background task";
+    const question = approval.method === "cursor/ask_question" || approval.method === "item/tool/requestUserInput"
+      || (approval.method === "claude/can_use_tool" && approval.params.tool_name === "AskUserQuestion");
+    void (async () => {
+      let granted = await isPermissionGranted();
+      if (!granted) granted = (await requestPermission()) === "granted";
+      if (!granted || !settingsRef.current.notificationsEnabled || watchedThreadId() === threadId
+        || !useTaskStore.getState().tasks[threadId]?.approvals.includes(approval)) return;
+      sendNotification({
+        title: question ? "Mythra Code has a question" : "Mythra Code needs your approval",
+        body: onThisDevice(`“${label}” is waiting for ${question ? "your answer" : "permission to continue"}.`),
+      });
+    })().catch(() => {});
+  };
+
+  const { onProviderTurnCompleted } = desktopSession.turnEffects;
+  useLayoutEffect(() => desktopSession.turnEffects.update({
+    knownThread: (id) => knownThreadsRef.current?.[id],
+    visibleThread: (id) => threads.find((entry) => entry.id === id),
+    projectBindings: () => threadProjectBindingsRef.current ?? {},
+    nativeLink: (id) => nativeAgentLinksRef.current[id],
+    persistNativeAgentLinks,
+    configuredModel: (id) => threadModels[id],
+    activeModel: (id) => activeThreadId === id ? effectiveSettings.model : undefined,
+    pricingModel,
+    workspacePath: activeWorkspace?.path,
+    runtimeAvailable: Boolean(runtimeStatus?.available),
+    executionPathFor,
+    autoArchive: (id) => autoArchiveCompletionRef.current(id),
+    takeProviderRepair: (id) => providerRepairThreadsRef.current.delete(id),
+    rememberThread,
+    recordError,
+    presentation: {
+      onPreview: (updated) => setThreads((current) => upsertThread(current, updated)),
+      onMissingThread: () => { if (activeWorkspace) void loadThreads(activeWorkspace); },
+      onProviderRepair: () => {
+        setStatus("Refreshing OpenRouter");
+        void deliberateRestartRuntime()
+          .then(() => checkRuntime(false))
+          .then(() => {
+            setStatus("Ready");
+            setError("OpenRouter compatibility was refreshed. Send your message again.");
+          })
+          .catch((reason) => {
+            setStatus("Connection issue");
+            setError(friendlyError(reason));
+          });
+      },
+      notificationsEnabled: () => settingsRef.current.notificationsEnabled,
+      watchedThreadId,
+      allowNotification: async () => await isPermissionGranted() || (await requestPermission()) === "granted",
+      notify: (title, body) => sendNotification({ title, body: onThisDevice(body) }),
+      refreshQuota: () => requestUsageRefresh({ force: true }),
+      refreshDiff: refreshDiffFor,
     },
+  }));
+
+  useLayoutEffect(() => codexRuntime.update({
+    isLocalProvider: (id) => isLocalSubscriptionThread(knownThreadsRef.current?.[id]),
+    mayRecover: (id) => {
+      const thread = knownThreadsRef.current?.[id];
+      return Boolean(thread && !isLocalSubscriptionThread(thread) && !deletedThreadIdsRef.current.has(id)
+        && !archivingThreadIdsRef.current.has(id) && !archivedThreadsRef.current.some((row) => row.id === id));
+    },
+    persistNativeAgentLinks,
+    onRuntimeAvailable: (instance) => {
+      if (openAiAccountRuntimeRef.current && openAiAccountRuntimeRef.current !== instance
+        && !explicitRuntimeRestartsRef.current) void recheckOpenAiAccountRef.current("own");
+    },
+    onStatus: setStatus,
+    onError: setError,
+  }));
+
+  useCodexEvents({
     bindingFor: (threadId) => {
       const logicalPath = threadProjectBindingsRef.current?.[threadId];
       return logicalPath ? executionPathFor(threadId, logicalPath) : undefined;
@@ -4868,7 +4816,8 @@ export default function App() {
         ? activeThread
         : threads.find((entry) => entry.id === threadId) ?? knownThreadsRef.current?.[threadId];
       if (!thread) return undefined;
-      const provider = providerFromThread(thread, projectDefaultProvider);
+      const provider = providerFromThread(thread, workspaceRegistry.projectForThread(threadId)?.overrides?.defaults?.provider
+        ?? workspaceRegistry.getSettings().provider);
       return provider === "openai" || provider === "openrouter" || provider === "lmstudio"
         ? provider
         : undefined;
@@ -4885,7 +4834,7 @@ export default function App() {
       // accepted account only if that same runtime reported it, and not
       // while an account notice awaits its read.
       const identityRuntime = openAiAccountRuntimeRef.current;
-      const activeRuntime = activeCodexRuntimeInstanceRef.current;
+      const activeRuntime = codexRuntime.active;
       if (accountKey && openAiAccountResultRef.current?.result.account?.type === "chatgpt" && (!identityRuntime || !activeRuntime || identityRuntime === activeRuntime)) {
         setOpenAiUsageSnapshot({ accountKey, limits, updatedAt: Date.now() });
       }
@@ -4911,96 +4860,8 @@ export default function App() {
       if (providerFromThread(thread, "openai") === "openrouter") providerRepairThreadsRef.current.add(threadId);
     },
     onNativeAgentDiscovered,
-    onApprovalRequested: (threadId) => {
-      if (!settings.notificationsEnabled || watchedThreadId() === threadId) return;
-      const thread = threads.find((entry) => entry.id === threadId) ?? knownThreadsRef.current?.[threadId];
-      const label = thread?.name || thread?.preview || "A background task";
-      void (async () => {
-        let granted = await isPermissionGranted();
-        if (!granted) granted = (await requestPermission()) === "granted";
-        if (granted) sendNotification({ title: "Mythra Code needs your approval", body: onThisDevice(`“${label}” is waiting for permission to continue.`) });
-      })().catch(() => {});
-    },
-    onTurnCompleted: (threadId, turn) => {
-      persistCompletedNativeChild(threadId);
-      void finalizeRunCheckpoint(threadId, turn?.id);
-      autoArchiveCompletionRef.current(threadId);
-      const needsProviderRepair = providerRepairThreadsRef.current.delete(threadId);
-      if (needsProviderRepair) {
-        setStatus("Refreshing OpenRouter");
-        void deliberateRestartRuntime()
-          .then(() => checkRuntime(false))
-          .then(() => {
-            setStatus("Ready");
-            setError("OpenRouter compatibility was refreshed. Send your message again.");
-          })
-          .catch((reason) => {
-            setStatus("Connection issue");
-            setError(friendlyError(reason));
-          });
-        return;
-      }
-      // A parent waiting for its sub-agents has not finished: that notice comes
-      // from the turn that actually completes the run.
-      if (settings.notificationsEnabled && watchedThreadId() !== threadId && !useTaskStore.getState().parentRuns[threadId]) {
-        const thread = threads.find((entry) => entry.id === threadId);
-        const label = thread?.name || thread?.preview || "A background task";
-        const projectPath = threadProjectBindingsRef.current?.[threadId];
-        const projectName = projectPath && !projectPath.includes("normal-chats") ? basename(projectPath) : null;
-        void (async () => {
-          let granted = await isPermissionGranted();
-          if (!granted) granted = (await requestPermission()) === "granted";
-          if (granted) sendNotification({ title: "Mythra Code task complete", body: onThisDevice(projectName ? `“${label}” finished in ${projectName}.` : `“${label}” finished.`) });
-        })().catch(() => {});
-      }
-      const projectPath = threadProjectBindingsRef.current?.[threadId];
-      const completedThread = threads.find((entry) => entry.id === threadId) ?? knownThreadsRef.current?.[threadId];
-      const completedProvider = providerFromThread(completedThread, "openai");
-      const nativeUsageLink = nativeAgentLinksRef.current[threadId];
-      const completedModel = nativeUsageLink ? nativeUsageLink.model?.trim() || ""
-        : threadModels[threadId]?.trim() || completedThread?.model?.trim()
-          || (activeThreadId === threadId ? effectiveSettings.model : modelForProvider(completedProvider, ""));
-      annotateThreadUsage(threadId, {
-        provider: completedProvider,
-        model: pricingModel(completedProvider, completedModel),
-        projectPath: projectPath ? normalizedProjectPath(projectPath) : undefined,
-        pricing: pricingForModel(completedProvider, pricingModel(completedProvider, completedModel)),
-      });
-      if (completedProvider === "openrouter") {
-        const completedUsage = usageForThread(threadId);
-        if (completedUsage?.estimatedCost != null) {
-          recordThreadCost(
-            threadId,
-            projectPath ? normalizedProjectPath(projectPath) : "",
-            completedUsage.estimatedCost,
-          );
-        }
-      }
-      // Ask the scheduler rather than the provider directly: several threads
-      // finishing together become one read, and only the quota the header is
-      // actually showing is worth a round trip — switching provider forces a
-      // fresh read of its own.
-      requestUsageRefresh({ force: true });
-      if (projectPath && activeWorkspace && normalizedProjectPath(projectPath) === normalizedProjectPath(activeWorkspace.path)) {
-        // Bump just the finished thread instead of re-paging the entire
-        // thread list from the runtime after every turn.
-        const known = knownThreadsRef.current?.[threadId];
-        if (known) {
-          // Refresh the preview from the latest user message so the sidebar
-          // does not stay frozen on the thread's first optimistic prompt.
-          const taskMessages = useTaskStore.getState().tasks[threadId]?.messages ?? [];
-          const latestUserText = [...taskMessages].reverse().find((message) => message.role === "user" && !isMythraNoticeMessage(message))?.text;
-          const updated = { ...known, preview: latestUserText?.slice(0, 140) || known.preview, updatedAt: Math.floor(Date.now() / 1000) };
-          rememberThread(updated);
-          setThreads((current) => upsertThread(current, updated));
-        } else {
-          void loadThreads(activeWorkspace);
-        }
-      }
-      if (runtimeStatus?.available && projectPath && !projectPath.includes("normal-chats")) {
-        void refreshDiffFor(threadId, executionPathFor(threadId, projectPath));
-      }
-    },
+    onApprovalRequested: notifyApproval,
+    onTurnCompleted: (threadId, turn) => onProviderTurnCompleted("codex", threadId, turn?.id),
   });
 
   const onClaudeNativeAgentReidentified = (rootThreadId: string, previousId: string, canonicalId: string, rootTurnId: string) => {
@@ -5027,7 +4888,14 @@ export default function App() {
     return accepted;
   };
 
+  const onRecoveredThread = (thread: Thread) => {
+    if (deletedThreadIdsRef.current.has(thread.id) || archivedThreadsRef.current.some((record) => record.id === thread.id)) return false;
+    const known = knownThreadsRef.current?.[thread.id];
+    if (!known) rememberThread(thread);
+    return !known || known.modelProvider === thread.modelProvider;
+  };
   const deliverClaudeEvent = useClaudeEvents({
+    onRecoveredThread,
     onNativeAgentDiscovered,
     onNativeAgentReidentified: onClaudeNativeAgentReidentified,
     nativeAgentLinkFor: (childThreadId) => nativeAgentLinksRef.current[childThreadId],
@@ -5048,49 +4916,12 @@ export default function App() {
       void respondClaudeControlError(threadId, requestId, `Mythra Code does not support ${subtype} requests yet.`).catch(() => undefined);
       void auditEvent("claude.unsupportedControlRequest", { subtype }, threadId).catch(() => undefined);
     },
-    onApprovalRequested: (threadId) => {
-      if (!settings.notificationsEnabled || watchedThreadId() === threadId) return;
-      const thread = threads.find((entry) => entry.id === threadId) ?? knownThreadsRef.current?.[threadId];
-      void (async () => {
-        let granted = await isPermissionGranted();
-        if (!granted) granted = (await requestPermission()) === "granted";
-        if (granted) sendNotification({ title: "Mythra Code needs your approval", body: onThisDevice(`“${thread?.name || thread?.preview || "A Claude task"}” is waiting for permission to continue.`) });
-      })().catch(() => {});
-    },
-    onTurnCompleted: (threadId) => {
-      persistCompletedNativeChild(threadId);
-      void finalizeRunCheckpoint(threadId);
-      autoArchiveCompletionRef.current(threadId);
-      const task = useTaskStore.getState().tasks[threadId];
-      const known = knownThreadsRef.current?.[threadId];
-      if (known) {
-        const latestUser = [...(task?.messages ?? [])].reverse().find((message) => message.role === "user" && !isMythraNoticeMessage(message))?.text;
-        const updated = { ...known, preview: latestUser?.slice(0, 140) || known.preview, updatedAt: Math.floor(Date.now() / 1000) };
-        rememberThread(updated);
-        if (activeWorkspace && threadBelongsToWorkspace(updated, activeWorkspace.path, threadProjectBindingsRef.current ?? {})) {
-          setThreads((current) => upsertThread(current, updated));
-        }
-        void localTranscriptSaves.flush(threadId)
-          .catch((error) => recordError(`Claude transcript save failed: ${String(error)}`));
-      }
-      // A parent waiting for its sub-agents has not finished: that notice comes
-      // from the turn that actually completes the run.
-      if (settings.notificationsEnabled && watchedThreadId() !== threadId && !useTaskStore.getState().parentRuns[threadId]) {
-        void (async () => {
-          let granted = await isPermissionGranted();
-          if (!granted) granted = (await requestPermission()) === "granted";
-          if (granted) sendNotification({ title: "Mythra Code task complete", body: onThisDevice(`“${known?.name || known?.preview || "Claude task"}” finished.`) });
-        })().catch(() => {});
-      }
-      const projectPath = threadProjectBindingsRef.current?.[threadId];
-      if (runtimeStatus?.available && projectPath && !projectPath.includes("normal-chats")) {
-        void refreshDiffFor(threadId, executionPathFor(threadId, projectPath));
-      }
-      requestUsageRefresh({ force: true });
-    },
+    onApprovalRequested: notifyApproval,
+    onTurnCompleted: (threadId, turnId) => onProviderTurnCompleted("claude", threadId, turnId),
   });
 
   useCursorEvents({
+    onRecoveredThread,
     bindingFor: (threadId) => {
       const logicalPath = threadProjectBindingsRef.current?.[threadId];
       return logicalPath ? executionPathFor(threadId, logicalPath) : undefined;
@@ -5102,42 +4933,8 @@ export default function App() {
       cursorSessionIdsRef.current[threadId] = cursorSessionId;
       scheduleCursorThreadSave(threadId);
     },
-    onApprovalRequested: (threadId) => {
-      if (!settings.notificationsEnabled || watchedThreadId() === threadId) return;
-      const thread = threads.find((entry) => entry.id === threadId) ?? knownThreadsRef.current?.[threadId];
-      void (async () => {
-        let granted = await isPermissionGranted();
-        if (!granted) granted = (await requestPermission()) === "granted";
-        if (granted) sendNotification({ title: "Mythra Code needs your approval", body: onThisDevice(`“${thread?.name || thread?.preview || "A Cursor task"}” is waiting for permission to continue.`) });
-      })().catch(() => {});
-    },
-    onTurnCompleted: (threadId) => {
-      void finalizeRunCheckpoint(threadId);
-      autoArchiveCompletionRef.current(threadId);
-      const task = useTaskStore.getState().tasks[threadId];
-      const known = knownThreadsRef.current?.[threadId];
-      if (known) {
-        const latestUser = [...(task?.messages ?? [])].reverse().find((message) => message.role === "user" && !isMythraNoticeMessage(message))?.text;
-        const updated = { ...known, preview: latestUser?.slice(0, 140) || known.preview, updatedAt: Math.floor(Date.now() / 1000) };
-        rememberThread(updated);
-        if (activeWorkspace && threadBelongsToWorkspace(updated, activeWorkspace.path, threadProjectBindingsRef.current ?? {})) {
-          setThreads((current) => upsertThread(current, updated));
-        }
-        void localTranscriptSaves.flush(threadId)
-          .catch((error) => recordError(`Cursor transcript save failed: ${String(error)}`));
-      }
-      // A parent waiting for its sub-agents has not finished: that notice comes
-      // from the turn that actually completes the run.
-      if (settings.notificationsEnabled && watchedThreadId() !== threadId && !useTaskStore.getState().parentRuns[threadId]) {
-        void (async () => {
-          let granted = await isPermissionGranted();
-          if (!granted) granted = (await requestPermission()) === "granted";
-          if (granted) sendNotification({ title: "Mythra Code task complete", body: onThisDevice(`“${known?.name || known?.preview || "Cursor task"}” finished.`) });
-        })().catch(() => {});
-      }
-      const projectPath = threadProjectBindingsRef.current?.[threadId];
-      if (projectPath && !projectPath.includes("normal-chats")) void refreshDiffFor(threadId, executionPathFor(threadId, projectPath));
-    },
+    onApprovalRequested: notifyApproval,
+    onTurnCompleted: (threadId, turnId) => onProviderTurnCompleted("cursor", threadId, turnId),
   });
 
   // The startup sequence must run exactly once per launch. Re-running
@@ -5147,9 +4944,6 @@ export default function App() {
   useEffect(() => {
     if (startupRanRef.current) return;
     startupRanRef.current = true;
-    void getNormalChatWorkspace()
-      .then(setChatWorkspacePath)
-      .catch((reason) => setError(friendlyError(reason)));
     if (!initialOnboardingOpen && initialOnboardingVersion < ONBOARDING_VERSION) {
       storeValue("kiwi.onboardingVersion", ONBOARDING_VERSION);
     }
@@ -5252,15 +5046,9 @@ export default function App() {
     if (error) recordError(error);
   }, [error]);
 
-  // The backend emits "codex-runtime" when the codex process dies or spawns.
-  // A death without a quick respawn (deliberate restarts respawn immediately)
-  // triggers recovery: fail running threads, ping to respawn, tell the user.
-  const runtimeDownRef = useRef(false);
-  // Deliberate restarts (provider repair, manual retry) kill the process on
-  // purpose; suppress the disconnect-recovery flow while one is under way.
-  const suppressRuntimeRecoveryUntilRef = useRef(0);
+  // The native host owns reconnects. Deliberate changes still hold account
+  // reads until the replacement has released its reservation.
   const deliberateRestartRuntime = useCallback(async (restart: () => Promise<void> = restartRuntime) => {
-    suppressRuntimeRecoveryUntilRef.current = Date.now() + 20_000;
     explicitRuntimeRestartsRef.current += 1;
     try {
       await restart();
@@ -5269,7 +5057,6 @@ export default function App() {
       // A restart may replace the app-server with a newer protocol version.
       // Let the next thread open probe pagination again.
       paginatedHistoryUnavailable = false;
-      suppressRuntimeRecoveryUntilRef.current = Date.now() + 3_000;
     }
     // Only after success: the reservation has ended, so this quiet read is
     // admitted and binds account state to the replacement. A failed restart
@@ -5415,112 +5202,6 @@ export default function App() {
       await releaseRuntimeRestart(reservation.token).catch(() => undefined);
     }
   }, [childAgentLinksRef, deliberateRestartRuntime, nativeAgentLinksRef, terminal.running, terminal.runningElsewhere.length, workflowRuns]);
-  useEffect(() => {
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    let stopEvents: (() => void) | undefined;
-    void onCodexEvent((event) => {
-      if (admitCodexRuntimeEvent(event) !== true) return;
-      const tagged = event as typeof event & { runtimeInstance?: string };
-      const instance = tagged.runtimeInstance;
-      if (!instance || (activeCodexRuntimeInstanceRef.current && activeCodexRuntimeInstanceRef.current !== instance)) return;
-      const params = event.params as Record<string, unknown> | undefined;
-      const thread = params?.thread as { id?: unknown } | undefined;
-      const id = params?.threadId ?? params?.thread_id ?? thread?.id;
-      if (typeof id === "string") codexRuntimeOwnersRef.current.set(id, instance);
-    }).then((unlisten) => { if (disposed) unlisten(); else stopEvents = unlisten; }).catch(() => undefined);
-    listen<{ alive: boolean; instance: string; runtimeInstance?: string; threadIds?: string[]; cutoffConfirmed?: boolean }>("codex-runtime", ({ payload }) => {
-      const instance = payload.runtimeInstance ?? payload.instance;
-      if (payload.alive) {
-        if (retiredCodexRuntimeInstancesRef.current.has(instance)) return;
-        if (knownCodexRuntimeInstancesRef.current.has(instance) && activeCodexRuntimeInstanceRef.current
-          && activeCodexRuntimeInstanceRef.current !== instance) return;
-        activeCodexRuntimeInstanceRef.current = instance;
-        knownCodexRuntimeInstancesRef.current.add(instance);
-        runtimeDownRef.current = false;
-        // Account state belongs to the process that reported it. Read the
-        // replacement now rather than queue behind a read sent to the old one.
-        // During an explicit restart the read waits for the restart to finish.
-        if (openAiAccountRuntimeRef.current && openAiAccountRuntimeRef.current !== instance
-          && !explicitRuntimeRestartsRef.current) {
-          void recheckOpenAiAccountRef.current("own");
-        }
-        return;
-      }
-      const deadIds = new Set(payload.threadIds ?? []);
-      for (const [threadId, owner] of codexRuntimeOwnersRef.current) if (owner === instance) deadIds.add(threadId);
-      const store = useTaskStore.getState();
-      if (payload.cutoffConfirmed === false) {
-        for (const threadId of deadIds) {
-          const owner = codexRuntimeOwnersRef.current.get(threadId);
-          if (owner && owner !== instance) continue;
-          store.upsertActivity(threadId, {
-            id: `runtime-cutoff-uncertain-${instance}`, kind: "warning", title: "Couldn’t confirm the old run stopped",
-            detail: "The Codex CLI connection ended, but the app could not confirm its old process stopped. This work retains its ownership and is not reported as finished.",
-          });
-        }
-        setError("The Codex CLI connection ended, but its process cutoff could not be confirmed. Its work remains owned until that uncertainty can be resolved.");
-        return;
-      }
-      retiredCodexRuntimeInstancesRef.current.add(instance);
-      // Reconcile the dead process at its own event boundary. A replacement's
-      // alive notification cannot erase its lost turns or approval ownership.
-      for (const threadId of deadIds) {
-        const owner = codexRuntimeOwnersRef.current.get(threadId);
-        if (owner && owner !== instance) continue;
-        const task = useTaskStore.getState().tasks[threadId];
-        if (isLocalSubscriptionThread(knownThreadsRef.current?.[threadId])) continue;
-        const dropped = task?.approvals.filter((approval) => !approval.method.startsWith("claude/")
-          && !approval.method.startsWith("cursor/") && !approval.method.startsWith("openkiwi/")) ?? [];
-        for (const approval of dropped) store.resolveApproval(threadId, approval.id);
-        if (dropped.length) store.upsertActivity(threadId, {
-          id: `approvals-dropped-${instance}`, kind: "warning", title: "Approval requests expired",
-          detail: "The Codex CLI process that owned these approvals disconnected. New work must request any still-needed approval again.",
-        });
-        if (task?.status === "running" || task?.status === "starting") {
-          store.completeTurn(threadId, task.activeTurnId, "error");
-          store.setTaskStatus(threadId, "error", "The Codex CLI disconnected during this task.");
-          void finalizeRunCheckpoint(threadId, undefined, "interrupted");
-        }
-        codexRuntimeOwnersRef.current.delete(threadId);
-      }
-      persistNativeAgentLinks((current) => Object.fromEntries(Object.entries(current).map(([threadId, link]) => {
-        if (!deadIds.has(threadId) || link.runtime === "claude" || link.provider === "claude" || link.provider === "cursor"
-          || codexRuntimeOwnersRef.current.has(threadId)
-          || !isSubAgentWorkerActive(workerStatusFromAgentRecord(link.status ?? "unknown"))) return [threadId, link];
-        return [threadId, { ...link, status: "error", finishedAt: Date.now() }];
-      })));
-      if (activeCodexRuntimeInstanceRef.current && activeCodexRuntimeInstanceRef.current !== instance) return;
-      runtimeDownRef.current = true;
-      window.setTimeout(() => {
-        if (!runtimeDownRef.current || disposed) return;
-        if (Date.now() < suppressRuntimeRecoveryUntilRef.current) return;
-        setStatus("Codex CLI disconnected — reconnecting");
-        void rpc("model/list", { limit: 1 })
-          .then(() => {
-            if (disposed) return;
-            setStatus("Ready");
-            setError("The Codex CLI restarted. Resend your last message if a task was interrupted.");
-          })
-          .catch((reason) => {
-            if (disposed) return;
-            setStatus("Connection issue");
-            setError(friendlyError(reason));
-          });
-      }, 1500);
-    })
-      .then((unlisten) => {
-        if (disposed) unlisten();
-        else stop = unlisten;
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      stop?.();
-      stopEvents?.();
-    };
-  }, [admitCodexRuntimeEvent, finalizeRunCheckpoint, persistNativeAgentLinks]);
-
   // OS files dragged onto the window become attachments. Tauri delivers
   // native drag-drop through the webview event, not HTML5 DataTransfer.
   const [dropActive, setDropActive] = useState(false);
@@ -5718,14 +5399,12 @@ export default function App() {
     if (!selected || Array.isArray(selected)) return false;
     const existing = projectsRef.current.find((project) => normalizedProjectPath(project.path) === normalizedProjectPath(selected));
     if (existing) {
-      setActiveProjectId(existing.id);
-      setWorkspaceMode("project");
+      selectProject(existing.id);
       return true;
     }
     const project: Project = { id: crypto.randomUUID(), name: basename(selected), path: selected };
     setProjects((current) => [...current, project]);
-    setActiveProjectId(project.id);
-    setWorkspaceMode("project");
+    selectProject(project.id);
     return true;
   };
 
@@ -5773,8 +5452,7 @@ export default function App() {
           event.preventDefault();
           return;
         }
-        setActiveProjectId(project.id);
-        setWorkspaceMode("project");
+        selectProject(project.id);
       }}
       counts={<>
         <ScheduledCountBadge {...scheduledCounts} />
@@ -5811,15 +5489,10 @@ export default function App() {
       setError(`Remove the ${isolatedCount} isolated worktree${isolatedCount === 1 ? "" : "s"} in this project in Tools → Git → Worktree before removing the project from Mythra Code.`);
       return;
     }
-    const confirmed = await confirmDialog(`Remove “${project.name}” from Mythra Code?\n\nIts folder and every file inside it will remain untouched on your computer.`);
+    const confirmed = await confirmDialog(`Remove “${project.name}” from Mythra Code?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on your computer.`);
     if (!confirmed || localInputBlocked() || voiceGeneration !== localInputGeneration()) return;
-    const next = projects.filter((entry) => entry.id !== project.id);
-    autoPublish.disable(project.id);
-    setProjects(next);
-    if (activeProjectId === project.id) {
-      setActiveProjectId(next[0]?.id ?? null);
-      if (!next.length) setWorkspaceMode("chat");
-    }
+    const issue = workspaceRegistry.removeProject(project, (id) => autoPublish.disable(id));
+    if (issue) setError(issue.message);
   };
 
   const selectThreadRequestRef = useRef(0);
@@ -6010,11 +5683,11 @@ export default function App() {
       && activeWorkspacePathRef.current === projectPath
       && selectThreadRequestRef.current === requestId && threadAvailable();
     const selectedProvider = providerFromThread(thread, projectDefaultProvider);
-    const existingTask = useTaskStore.getState().tasks[thread.id];
+    const atOpen = useTaskStore.getState().tasks[thread.id];
     beginThreadOpen(
       thread.id,
       selectedProvider,
-      Boolean(existingTask && (existingTask.messages.length > 0 || existingTask.activities.length > 0)),
+      Boolean(atOpen && (atOpen.messages.length > 0 || atOpen.activities.length > 0)),
       () => {
         const taskStore = useTaskStore.getState();
         const tasks = Object.values(taskStore.tasks);
@@ -6032,11 +5705,14 @@ export default function App() {
     setDraftThreadProvider(null);
     setDraftThreadModel(null);
     setDraftThreadIsolated(false);
-    if (pendingHandoff) composerRef.current?.setDraft("");
-    setPendingHandoff(null);
     let durableHistoryLoaded = false;
     const nameRead = watchThreadNameSaves(thread.id);
     const selectionWork = (async () => {
+      if (selectedProvider === "claude" || selectedProvider === "cursor") {
+        await waitForProviderRecovery(selectedProvider, thread.id);
+        if (!ownsSelection()) return;
+      }
+      const existingTask = useTaskStore.getState().tasks[thread.id];
       const recoverCursorIdentity = async (threadId: string) => {
         const receipt = await invoke<{
           turnId: string; startRequestId?: string; cursorSessionId?: string;
@@ -6085,8 +5761,7 @@ export default function App() {
         }
         useTaskStore.getState().ensureTask(thread.id, executionPath);
         if (!threadModels[thread.id]) {
-          const projectModel = activeProject?.overrides?.defaults?.model ?? settings.model;
-          persistThreadModel(thread.id, modelForProvider(localProvider, projectModel));
+          persistThreadModel(thread.id, resolveThreadModel(projectSettings, localProvider));
         }
         bindThreadToProject(thread.id, activeWorkspace.path);
         const currentThread = nameRead.preserveName(thread);
@@ -6111,8 +5786,7 @@ export default function App() {
         if (!ownsSelection()) return;
         const resolvedThread = nameRead.preserveName(transcript?.thread ?? thread);
         if (!threadModels[resolvedThread.id]) {
-          const projectModel = activeProject?.overrides?.defaults?.model ?? settings.model;
-          persistThreadModel(resolvedThread.id, modelForProvider("claude", projectModel));
+          persistThreadModel(resolvedThread.id, resolveThreadModel(projectSettings, "claude"));
         }
         bindThreadToProject(resolvedThread.id, activeWorkspace.path);
         rememberThread(resolvedThread);
@@ -6145,8 +5819,7 @@ export default function App() {
         const resolvedThread = nameRead.preserveName(transcript?.thread ?? thread);
         if (transcript?.cursorSessionId) cursorSessionIdsRef.current[resolvedThread.id] = transcript.cursorSessionId;
         if (!threadModels[resolvedThread.id]) {
-          const projectModel = activeProject?.overrides?.defaults?.model ?? settings.model;
-          persistThreadModel(resolvedThread.id, modelForProvider("cursor", projectModel));
+          persistThreadModel(resolvedThread.id, resolveThreadModel(projectSettings, "cursor"));
         }
         bindThreadToProject(resolvedThread.id, activeWorkspace.path);
         rememberThread(resolvedThread);
@@ -6177,24 +5850,13 @@ export default function App() {
         return;
       }
       const provider = selectedProvider;
-      const projectModel = activeProject?.overrides?.defaults?.model ?? settings.model;
-      const targetSettings: AppSettings = {
-        ...settingsForThreadSubagents(projectSettings, thread.id, threadSubagentSettingsRef.current),
-        provider,
-        model: modelForProvider(provider, threadModels[thread.id] ?? projectModel),
-        // Retired app prompts never reach a turn (instruction files do).
-        systemPrompt: "",
-        ...(threadReasoning[thread.id] ?? {}),
+      const reopenRuntime = {
+        codexRuntime: runtimeStatus, claudeRuntime: claudeStatus, readiness: childAgentReadiness, nativeReasoningEfforts,
       };
-      const threadIsChild = Boolean(childThreadLinks[thread.id]) || isSubAgentThread(thread, childThreadLinks, childThreadRootIds);
-      const threadProviderSettings = threadIsChild
-        ? settingsWithoutChildDelegation(targetSettings)
-        : targetSettings.subagentEngine === "native" && nativeSubagentUnavailableReason(provider, {
-          codexRuntime: runtimeStatus, claudeRuntime: claudeStatus, readiness: childAgentReadiness,
-          nativeOptions: targetSettings.nativeSubagentOptions, nativeDefaultModel: targetSettings.model, autoCompactTokens: targetSettings.autoCompactTokens, nativeReasoningEfforts,
-        }) !== null
-          ? { ...targetSettings, subagentsEnabled: false }
-        : targetSettings;
+      const { threadIsChild, threadProviderSettings } = resolveReopenedThreadSettings({
+        projectSettings, thread, provider, threadModels, threadReasoning, threadSubagentSettings: threadSubagentSettingsRef.current,
+        childLinks: childThreadLinks, childRootIds: childThreadRootIds, runtime: reopenRuntime,
+      });
       // Make repeat navigation paint from the in-memory task immediately. A
       // cold task follows with a metadata-only read, which is deliberately
       // independent of slower live-runtime configuration.
@@ -6281,14 +5943,7 @@ export default function App() {
         cacheChildAgentPolicy(policy);
         persistChildAgentPolicies((current) => ({ ...current, [policy.sessionId]: policy }));
       }
-      const resumedSubagentMax = threadProviderSettings.subagentEngine === "native"
-        ? sanitizeNativeSubagentMax(threadProviderSettings.nativeSubagentMax)
-        : childBridge?.policy.maxConcurrent
-          ?? childAgentPolicyForThread(childAgentPolicies, thread.id)?.maxConcurrent
-          ?? threadProviderSettings.subagentMax;
-      const resumedSettings = resumedSubagentMax === threadProviderSettings.subagentMax
-        ? threadProviderSettings
-        : { ...threadProviderSettings, subagentMax: resumedSubagentMax };
+      const resumedSettings = resolveResumeSettings(threadProviderSettings, thread.id, childAgentPolicies, childBridge?.policy.maxConcurrent);
       // Capture the process identity before resume. If the process disappears
       // immediately afterwards, preserving its old identity makes the next
       // turn detect the replacement and resume this thread again. Capturing it
@@ -6299,18 +5954,16 @@ export default function App() {
       if (!ownsSelection()) return;
       let resumedRuntimeInstance = resumedRuntimeState?.instance ?? null;
       const resumedRuntimeLoaded = resumedRuntimeState?.loaded ?? false;
-      const resumedModelContextWindow = provider === "openrouter"
-        ? openRouterModels.find((entry) => entry.id === resumedSettings.model)?.context_length
-        : provider === "lmstudio" ? lmStudioModels.find((entry) => entry.id === resumedSettings.model)?.maxContextLength : undefined;
+      const resumedModelContextWindow = providerModelContextWindow(resumedSettings, openRouterModels, lmStudioModels);
       const capabilitySignature = subagentCapabilitySignature({
         subagentsEnabled: threadProviderSettings.subagentEngine === "native"
-          ? threadProviderSettings.subagentsEnabled && nativeSubagentUnavailableReason(provider, { codexRuntime: runtimeStatus, claudeRuntime: claudeStatus, readiness: childAgentReadiness, nativeOptions: threadProviderSettings.nativeSubagentOptions, nativeDefaultModel: threadProviderSettings.model, autoCompactTokens: threadProviderSettings.autoCompactTokens, nativeReasoningEfforts }) === null
+          ? threadProviderSettings.subagentsEnabled && nativeDelegationAvailable(threadProviderSettings, reopenRuntime)
           : Boolean(childBridge?.launch.toolNames.includes("spawn_mythra_agent")),
         subagentEngine: threadProviderSettings.subagentEngine,
         nativeSubagentMax: threadProviderSettings.nativeSubagentMax,
         nativeSubagentOptions: threadProviderSettings.nativeSubagentOptions,
         autoCompactTokens: threadProviderSettings.autoCompactTokens,
-        subagentMax: resumedSubagentMax,
+        subagentMax: resumedSettings.subagentMax,
         bridgeInstanceId: childBridge?.launch.configPath,
       }, { provider: resumedSettings.provider, lmStudioBaseUrl: resumedSettings.lmStudioBaseUrl, modelContextWindow: resumedModelContextWindow });
       let capabilityRefreshDeferred = false;
@@ -6342,7 +5995,7 @@ export default function App() {
         const resumed = await rpc<{ thread: Thread; runtimeInstance: string }>("thread/resume", { ...resumeParams, excludeTurns: true });
         if (!ownsSelection()) return;
         resumedRuntimeInstance = resumed.runtimeInstance;
-        codexRuntimeOwnersRef.current.set(resumed.thread.id, resumed.runtimeInstance);
+        codexRuntime.own(resumed.thread.id, resumed.runtimeInstance, false);
         const currentThread = nameRead.preserveName(resumed.thread);
         rememberThread(currentThread);
         setActiveThread(sidebarThread(currentThread));
@@ -6514,7 +6167,7 @@ export default function App() {
     // Keep in-flight prompts and designer drafts under their original keys.
     // Starting a designer also gives any ordinary draft its own saved entry.
     const sendingDraftKeys = new Set(firstPromptDraftKeysRef.current.values());
-    if (activeWorkspace && (nextDraftKey || sendingDraftKeys.has(workspaceDraftKey) || pendingThemeDesigner(workspaceDraftKey))) {
+    if (activeWorkspace && (nextDraftKey || handoffDrafts?.[workspaceDraftKey] || sendingDraftKeys.has(workspaceDraftKey) || pendingThemeDesigner(workspaceDraftKey))) {
       const workspacePath = normalizedProjectPath(activeWorkspace.path);
       setSavedWorkspaceDraftKeys((current) => retainSavedWorkspaceDraftKeys(current, hasSavedDraftContent, sendingDraftKeys, { workspacePath, key: workspaceDraftKey }));
       const key = nextDraftKey ?? createWorkspaceDraftKey(activeWorkspace.path);
@@ -6527,8 +6180,6 @@ export default function App() {
     setDraftThreadProvider(null);
     setDraftThreadModel(null);
     setDraftThreadIsolated(false);
-    if (pendingHandoff && !nextDraftKey) composerRef.current?.setDraft("");
-    setPendingHandoff(null);
     setError(null);
     requestAnimationFrame(() => composerRef.current?.focus());
   };
@@ -6542,14 +6193,31 @@ export default function App() {
       return;
     }
     if (activeThread) {
-      if (activeThreadWorktree && activeThreadWorktree.status !== "removed") {
-        setError("Provider handoff is unavailable while this conversation owns an isolated worktree. Apply or merge its changes, remove the worktree, and choose Continue shared before handing it off.");
+      if (!activeWorkspace) return;
+      const tree = activeThreadWorktree;
+      const selection = selectThreadRequestRef.current;
+      if (tree && (tree.status === "removed" || tree.status === "missing")) {
+        setError("Recreate this worktree or continue in the shared project before handing off.");
         return;
       }
       const sourceProvider = providerFromThread(activeThread, projectDefaultProvider);
       const sourceTitle = activeThread.name || activeThread.preview || "Untitled task";
-      if (!await confirmDialog(`Hand off the current thread to ${providerLabel(provider)}?\n\nMythra Code will start a separate provider thread in the same workspace with a bounded, visible copy of the conversation. The original thread remains unchanged.`)) return;
+      const destination = tree
+        ? `When you send, Mythra Code will copy ${tree.branch} to a new isolated branch, including staged edits and untracked files. Ignored files stay behind. The original branch stays separate.`
+        : "The new thread will use the same workspace. The original conversation stays available.";
+      if (!await confirmDialog(`Hand off this thread to ${providerLabel(provider)}?\n\n${destination} Review the conversation excerpt and recent activity before sending.`)) return;
+      if (selection !== selectThreadRequestRef.current || localInputBlocked() || voiceGeneration !== localInputGeneration()) return;
       const task = useTaskStore.getState().tasks[activeThread.id];
+      if (!task || task.status === "running" || task.status === "starting" || (tree && projectHasActiveTask(tree.path))) {
+        setError("Wait for this thread to finish loading or working, then try again.");
+        return;
+      }
+      const formatter = await import("./lib/providerHandoffPrompt").catch((reason) => {
+        setError(friendlyError(reason));
+        return null;
+      });
+      if (!formatter || selection !== selectThreadRequestRef.current || localInputBlocked()
+        || voiceGeneration !== localInputGeneration()) return;
       const handoff: ThreadHandoff = {
         sourceThreadId: activeThread.id,
         sourceTitle,
@@ -6557,46 +6225,41 @@ export default function App() {
         sourceModel: threadModels[activeThread.id] ?? effectiveSettings.model,
         workspacePath: activeWorkspace?.path ?? activeThread.cwd,
         targetProvider: provider,
+        permission: effectiveSettings.permission,
         createdAt: Date.now(),
+        ...(tree ? { worktree: handoffSource(tree) } : {}),
+        images: formatter.handoffImages(task.messages),
       };
-      const selection = selectThreadRequestRef.current;
-      const formatter = await import("./lib/providerHandoffPrompt").catch((reason) => {
-        setError(friendlyError(reason));
-        return null;
-      });
-      if (!formatter || selection !== selectThreadRequestRef.current || localInputBlocked()
-        || voiceGeneration !== localInputGeneration()) return;
       const prompt = formatter.buildProviderHandoffPrompt({
         title: sourceTitle,
         sourceProvider,
         sourceModel: handoff.sourceModel,
         workspaceName: activeWorkspace?.name ?? "Workspace",
         workspacePath: activeWorkspace?.path ?? activeThread.cwd,
-        messages: task?.messages ?? [],
+        messages: task.messages,
+        activities: task.activities,
+        sourceBranch: tree?.branch,
+        sourcePath: tree?.path,
       });
-      setPendingHandoff(handoff);
-      setDraftSubagentSettings(DEFAULT_THREAD_SUBAGENT_SETTINGS);
-      selectThreadRequestRef.current += 1;
-      clearFirstPromptSelection();
-      setActiveThread(null);
-      useTaskStore.getState().setActiveThread(null);
+      const key = createWorkspaceDraftKey(activeWorkspace.path);
+      seedComposerDraft(key, prompt);
+      openNewThread(key);
+      setHandoffDrafts((current) => ({ ...current, [key]: handoff }));
       setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
       setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelForProvider(provider));
-      setDraftThreadIsolated(false);
-      setError(null);
-      requestAnimationFrame(() => {
-        if (!localInputBlocked() && voiceGeneration === localInputGeneration()) composerRef.current?.setDraft(prompt);
-      });
+      setDraftThreadIsolated(Boolean(tree));
       return;
     }
-    if (pendingHandoffForWorkspace) setPendingHandoff({ ...pendingHandoffForWorkspace, targetProvider: provider });
+    if (pendingHandoffForWorkspace) setHandoffDrafts((current) => ({
+      ...current, [attachmentKey]: { ...pendingHandoffForWorkspace, targetProvider: provider },
+    }));
     selectThreadRequestRef.current += 1;
     clearFirstPromptSelection();
     setActiveThread(null);
     useTaskStore.getState().setActiveThread(null);
     setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
     setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelForProvider(provider));
-    setDraftThreadIsolated(false);
+    setDraftThreadIsolated(Boolean(pendingHandoffForWorkspace?.worktree));
     setError(null);
     // Chosen from the provider menu: focus returns to the (new) provider chip,
     // like every composer menu (B04); the message box is one Tab away.
@@ -6622,9 +6285,12 @@ export default function App() {
     } }));
     // A scheduled first prompt never consumes the visible draft's handoff.
     if (options?.deferred || !pendingHandoffForWorkspace) return;
-    persistThreadHandoffs((current) => ({ ...current, [threadId]: pendingHandoffForWorkspace }));
-    setPendingHandoff(null);
-  }, [effectiveSettings, pendingHandoffForWorkspace, persistThreadHandoffs, persistThreadSubagentSettings, setPendingHandoff]);
+    const { images: _images, ...lineage } = pendingHandoffForWorkspace;
+    persistThreadHandoffs((current) => ({ ...current, [threadId]: lineage }));
+    if (lineage.permission) setThreadExecutionPreferences((current) => ({
+      ...current, [threadId]: { ...current[threadId], permission: effectiveSettings.permission },
+    }));
+  }, [effectiveSettings, pendingHandoffForWorkspace, persistThreadHandoffs, persistThreadSubagentSettings, setThreadExecutionPreferences]);
 
   const automaticTitles = useAutomaticThreadTitles({
     enabled: settings.automaticThreadTitles,
@@ -6696,69 +6362,31 @@ export default function App() {
       showToast(project ? `Learned preferences updated for ${project.name}` : "App-wide learned preferences updated", "info");
     },
   });
-  /** Resolve only this root's choices, including edits made during preparation. */
-  const parentExecutionFor = (run: ParentRun, authKey = run.execution.authKey): ParentExecution | null => {
-    const threadId = run.rootThreadId;
-    const known = knownThreadsRef.current?.[threadId];
-    const logicalPath = threadProjectBindingsRef.current?.[threadId];
-    if (!known || !logicalPath) return null;
-    const project = projectsRef.current.find((entry) => normalizedProjectPath(entry.path) === normalizedProjectPath(logicalPath));
-    const defaults = project?.overrides?.defaults;
-    const appSettings = settingsRef.current;
-    const projectResolved = settingsWithProjectSubagents(defaults ? { ...appSettings, provider: defaults.provider, model: defaults.model } : appSettings, project?.overrides?.subagents);
-    const threadSettings = settingsForThreadSubagents(projectResolved, threadId, threadSubagentSettingsRef.current);
-    const provider = providerFromThread(known, projectResolved.provider);
-    const remembered = threadReasoningRef.current[threadId];
-    const policies = childAgentPoliciesRef.current;
-    const storedPolicy = childAgentPolicyForThread(policies, threadId);
-    const policy = storedPolicy && childAgentPolicyForSession(policies, storedPolicy.sessionId);
-    // A staged crew edit belongs to an explicitly authorized next prompt.
-    if (!policy || storedPolicy?.pendingRecapture || policy.pendingRecapture) return null;
-    const executionPath = executionPathFor(threadId, logicalPath);
-    return {
-      provider,
-      model: modelForProvider(provider, threadModelsRef.current[threadId] ?? projectResolved.model),
-      reasoningEffort: sanitizeComposerReasoningEffort(remembered?.reasoningEffort ?? projectResolved.reasoningEffort),
-      // The composer normalizes stored ultra to max and disables the old flag.
-      // A scheduled ultra capture therefore fails closed rather than changing it.
-      ultra: false,
-      serviceTier: projectResolved.serviceTier,
-      permission: projectResolved.permission,
-      engine: sanitizeSubagentEngine(threadSettings.subagentEngine),
-      subagentsEnabled: threadSettings.subagentsEnabled,
-      executionPath: normalizedProjectPath(executionPath) === normalizedProjectPath(run.execution.executionPath) ? run.execution.executionPath : executionPath,
-      sessionId: policy.sessionId,
-      policyCapturedAt: policy.capturedAt,
-      endpoint: provider === "lmstudio" ? appSettings.lmStudioBaseUrl : "",
-      authKey,
-      authGeneration: providerAuthGeneration(provider),
-    };
-  };
-  // Fresh account identity is probed before reservation. This synchronous part
-  // runs again at preparation boundaries, including immediately before dispatch.
-  // The whole current context and hook result, for host work addressed to other
-  // threads. Local callers keep their usual destructured methods.
+  const { parentExecutionCurrent, probeParentExecution } = desktopSession.parentExecution;
+  // Commands read the last committed workspace and runner through renderer ports.
   const turnRunnerContextRef = useRef<TurnRunnerContext | null>(null);
   const turnRunnerRef = useRef<ReturnType<typeof useTurnRunner> | null>(null);
   const remoteHostRef = useRef<ReturnType<typeof import("./lib/remote/host").createRemoteHost> | null>(null);
   // While this device hosts, local work records its native owners so a paired device can stop it.
   const hostingOn = useRemoteDevices((state) => Boolean(state.snapshot?.ready && state.snapshot.hosting));
   const useRecordedTurnRunner = (context: TurnRunnerContext) => {
-    turnRunnerContextRef.current = context;
     const runner = useTurnRunner(context);
-    turnRunnerRef.current = runner;
+    useLayoutEffect(() => {
+      turnRunnerContextRef.current = context;
+      turnRunnerRef.current = runner;
+    });
     return runner;
   };
-  const parentExecutionCurrent = (run: ParentRun): string | null => parentExecutionDifference(run.execution, parentExecutionFor(run));
   const draftThemeDesigner = !activeThread && activeWorkspace ? pendingThemeDesigner(attachmentKey) : undefined;
 
   const {
-    pendingFirstPrompts, pendingThreadPrompts, beginFirstPrompt, finishFirstPrompt, getSubagentPreparationLockedReason,
-    sendMessage, answerQuestions, steerMessage, steerQueuedMessage, retryQueuedMessage, removeQueuedMessage, beginEditQueuedMessage, finishEditQueuedMessage,
+    pendingFirstPrompts, pendingThreadPrompts, getSubagentPreparationLockedReason,
+    answerQuestions, beginEditQueuedMessage, finishEditQueuedMessage,
     scheduleMessage, rescheduleQueuedMessage, queueTimedMessageNow,
     beginEditNewThreadPrompt, finishEditNewThreadPrompt, rescheduleNewThreadPrompt, sendNewThreadPromptNow, removeNewThreadPrompt,
-    stopTurn, resumeParentTurn, hasParentRunDelivery, parentRunFolderBusy,
+    resumeParentTurn, hasParentRunDelivery, parentRunFolderBusy,
   } = useRecordedTurnRunner({
+    answerLiveQuestion: desktop.answerLiveQuestion,
     trackNativeOwners: hostingOn,
     parentExecutionCurrent,
     activeThread,
@@ -6781,7 +6409,8 @@ export default function App() {
     openRouterReady,
     lmStudioReady,
     workspaceGitInfo,
-    draftThreadIsolated,
+    draftThreadIsolated: Boolean(pendingHandoffForWorkspace?.worktree) || draftThreadIsolated,
+    draftHandoff: pendingHandoffForWorkspace ?? undefined,
     worktreeBusy,
     skillsFolder,
     resolveSkillPrompt,
@@ -6819,6 +6448,11 @@ export default function App() {
         // A sent draft's limit moved to its new thread. A refused send keeps
         // its restored draft, and with it the limit.
         if (draftKey && !activeKeys.has(draftKey) && !hasSavedDraftContent(draftKey)) {
+          setHandoffDrafts((current) => {
+            if (!current?.[draftKey]) return current;
+            const { [draftKey]: _sent, ...others } = current;
+            return others;
+          });
           setDraftSubagentLimits((current) => {
             if (!(draftKey in current)) return current;
             const { [draftKey]: _sent, ...others } = current;
@@ -6839,11 +6473,7 @@ export default function App() {
     bindThreadToProject,
     rememberThread,
     currentThread: (id) => knownThreadsRef.current?.[id],
-    onCodexRuntimeOwned: (threadId, instance) => {
-      codexRuntimeOwnersRef.current.set(threadId, instance);
-      activeCodexRuntimeInstanceRef.current = instance;
-      knownCodexRuntimeInstancesRef.current.add(instance);
-    },
+    onCodexRuntimeOwned: codexRuntime.own,
     onThreadTitlePending: automaticTitles.prepareTitle,
     onThreadTitleCancelled: (id) => { void automaticTitles.cancel(id); },
     onThreadTitleRequested: automaticTitles.requestTitle,
@@ -6979,6 +6609,7 @@ export default function App() {
   // mode; they never receive its conversation or attachments.
   /** What an approved propose_agent_settings card would change for this thread now. */
   const subagentProposalScopeForThread = useCallback((rootThreadId: string): SubagentProposalScope => {
+    const settings = workspaceRegistry.getSettings();
     if (sanitizeSubagentCrewMode(settings.subagentCrewMode) !== "crews") return { mode: "automatic" };
     const resolved = settingsForThreadSubagents(settings, rootThreadId, threadSubagentSettingsRef.current);
     const crew = conversationCrew(settings.childAgentPresets, settings.defaultCrewId, resolved.subagentCrewId, resolved.subagentCrewEdit);
@@ -6990,12 +6621,11 @@ export default function App() {
       return { mode: "crews", crewId: `orphan:${resolved.subagentCrewId ?? ""}` };
     }
     return { mode: "crews", crewId: crew.crew?.id ?? null };
-  }, [settings, threadSubagentSettingsRef]);
+  }, [threadSubagentSettingsRef]);
 
   const applyProposedProjectSubagents = useCallback(async (rootThreadId: string, next: ProjectSubagentSettings, scope: SubagentProposalScope, limitProposed: boolean) => {
-    const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
-    const project = projects.find((entry) => projectPath
-      && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
+    const { settings, childAgentPolicies } = workspaceRegistry.getSnapshot();
+    const project = projectForThread(rootThreadId);
     if (!project) throw new Error("Project sub-agent settings only exist for saved projects, and this conversation is not in one.");
     assertChildAgentProposalAvailable(childAgentPolicies, childAgentLinks, rootThreadId);
     // The card named a scope (project limit, or this thread's crew). A mode or
@@ -7060,14 +6690,12 @@ export default function App() {
       invalidateChildAgentLaunch(existing.sessionId);
     }
     return { clampedTo };
-  }, [childAgentLinks, childAgentPolicies, childAgentReadiness, persistChildAgentPolicies, persistThreadSubagentSettings, projects, setProjects, settings, setTransientStatus, subagentProposalScopeForThread, threadSubagentSettingsRef]);
+  }, [childAgentLinks, childAgentReadiness, persistThreadSubagentSettings, projectForThread, setProjects, setTransientStatus, subagentProposalScopeForThread, threadSubagentSettingsRef]);
 
   const projectSubagentSettingsForThread = useCallback((rootThreadId: string): ProjectSubagentSettings => {
-    const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
-    const project = projects.find((entry) => projectPath
-      && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
+    const project = projectForThread(rootThreadId);
     if (!project) throw new Error("Project sub-agent settings only exist for saved projects, and this conversation is not in one.");
-    return projectSubagentSettingsFromApp(settingsForThreadSubagents(settingsWithProjectSubagents(settings, project.overrides?.subagents), rootThreadId, threadSubagentSettingsRef.current));
+    return projectSubagentSettingsFromApp(settingsForThreadSubagents(resolveProjectSettings(workspaceRegistry.getSettings(), project), rootThreadId, threadSubagentSettingsRef.current));
   }, [projects, settings, threadSubagentSettingsRef]);
 
   /**
@@ -7076,20 +6704,13 @@ export default function App() {
    * conversation belongs to.
    */
   const applyProjectRunCommand = useCallback(async (rootThreadId: string, run: ProjectRunCommand | null) => {
-    const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
-    const project = projects.find((entry) => projectPath
-      && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
+    const project = projectForThread(rootThreadId);
     if (!project) throw new Error("The Run button only exists for saved projects, and this conversation is not in one.");
     setProjects((current) => current.map((entry) => (entry.id === project.id ? withProjectRun(entry, run) : entry)));
     setTransientStatus(run ? `Run button set for ${project.name}` : `Run button cleared for ${project.name}`);
   // withProjectRun is a pure helper declared in render scope.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, setProjects]);
-
-  const projectForThread = useCallback((rootThreadId: string) => {
-    const projectPath = threadProjectBindingsRef.current?.[rootThreadId];
-    return projects.find((entry) => projectPath && normalizedProjectPath(entry.path) === normalizedProjectPath(projectPath));
-  }, [projects]);
 
   const applyProjectCheckCommand = useCallback(async (rootThreadId: string, check: ProjectCheckCommand | null) => {
     const project = projectForThread(rootThreadId);
@@ -7154,6 +6775,7 @@ export default function App() {
     worktreeFor: (rootThreadId) => threadWorktreesRef.current[rootThreadId],
     worktreesBusy: () => worktreeBusy,
     runProject: runProjectCommandForThread,
+    canPreview: () => settingsRef.current.projectControlTools !== false && !isRemoteMachineActive(),
     terminal,
     checks,
     canRunChecks: (rootThreadId, cwd) => Boolean(runtimeStatus?.available) && !isPullRequestMutationRunning(cwd)
@@ -7166,23 +6788,6 @@ export default function App() {
       : archivingThreadIdsRef.current.has(rootThreadId) ? "This thread is being archived."
         : projectHasOtherActiveTask(cwd, rootThreadId) ? "Wait for other agents working in this folder to finish before changing Git." : null,
   });
-
-  /**
-   * Compare a run's captured identity against this root's own current state,
-   * never the visible thread's, using a fresh provider read rather than a
-   * cached status. Null means nothing changed that this app can observe.
-   */
-  const probeParentExecution = async (run: ParentRun): Promise<string | null> => {
-    const captured = run.execution;
-    const authKey = captured.provider === "claude" ? parentAuthKey({ provider: "claude", claude: await getClaudeRuntimeStatus() })
-      : captured.provider === "cursor" ? parentAuthKey({ provider: "cursor", cursor: await getCursorRuntimeStatus() })
-        : captured.provider === "openai" ? parentAuthKey({ provider: "openai", account: (await rpc<{ account?: Account | null }>("account/read", { refreshToken: false })).account })
-          : captured.provider === "openrouter" ? parentAuthKey({ provider: "openrouter", ready: await hasOpenRouterKey() })
-            : parentAuthKey({ provider: "lmstudio", ready: (await listLMStudioModels(captured.endpoint)).some((model) => model.id === captured.model) });
-    // Resolve after the status read: another thread's picker and any state
-    // captured by the render that began the probe have no authority here.
-    return parentExecutionDifference(captured, parentExecutionFor(run, authKey));
-  };
 
   // Re-evaluate when availability or the saved limit changes. The evaluator
   // still requires a waiting run and a wake event before using that limit.
@@ -7212,8 +6817,8 @@ export default function App() {
     subagentWorkflowForThread: (threadId) => {
       const project = projectForThread(threadId);
       const resolved = settingsForThreadSubagents(
-        settingsWithProjectSubagents(settings, project?.overrides?.subagents),
-        threadId, threadSubagentSettings,
+        resolveProjectSettings(workspaceRegistry.getSettings(), project),
+        threadId, threadSubagentSettingsRef.current,
       );
       return { enabled: resolved.subagentsEnabled, native: resolved.subagentEngine === "native" };
     },
@@ -7333,14 +6938,10 @@ export default function App() {
 
   const stopSubAgentWorker = useCallback(async (worker: SubAgentWorker) => {
     if (!activeThreadId) throw new Error("Open the thread that owns this sub-agent before stopping it.");
-    if (worker.kind === "native" && worker.activationId
-      && nativeAgentLinksRef.current[worker.id]?.activationId !== worker.activationId
-      && nativeAgentLinksRef.current[worker.id]?.activationAliasId !== worker.activationId) {
-      throw new Error("This sub-agent has a newer assignment. Open its current activity before stopping it.");
-    }
-    await stopChildAgent(activeThreadId, worker.id);
+    await desktop.stopChild(activeThreadId, worker.id, childAgentLinks[worker.id] ?? nativeAgentLinks[worker.id],
+      worker.kind === "native" ? worker.activationId : undefined);
     setTransientStatus(`Stopped ${worker.title}`);
-  }, [activeThreadId, setTransientStatus, stopChildAgent]);
+  }, [activeThreadId, childAgentLinks, desktop, nativeAgentLinks, setTransientStatus]);
 
   /** User sign-off for a finished managed child, same as the parent's accept_agent. */
   const acceptSubAgentWorker = useCallback(async (worker: SubAgentWorker) => {
@@ -7350,12 +6951,6 @@ export default function App() {
     setTransientStatus(`Accepted ${worker.title}`);
   }, [acceptChildAgent, activeThreadId, setTransientStatus]);
 
-  /**
-   * Stopping a conversation stops the work it started. Without this, pressing
-   * Stop would leave cross-provider children editing the same folder while the
-   * thread that owns them reports itself as stopped.
-   */
-  const stopWorkflowRef = useRef<((workflowId: string) => Promise<boolean>) | null>(null);
   const activeParentRun = useTaskStore((state) => activeThreadId ? state.parentRuns[activeThreadId] : undefined);
   const parentRunStoppable = parentRunHoldsThread(activeParentRun);
   const parentRunApprovalChild = useTaskStore((state) => {
@@ -7416,87 +7011,10 @@ export default function App() {
       })().catch(() => {});
     }
   }), []);
-  const stopTurnAndChildren = useCallback(async () => {
-    const rootThreadId = useTaskStore.getState().activeThreadId;
-    const priorRun = rootThreadId ? useTaskStore.getState().parentRuns[rootThreadId] : undefined;
-    const priorTask = rootThreadId ? useTaskStore.getState().tasks[rootThreadId] : undefined;
-    const uncertainDispatch = isUncertainParentRun(priorRun);
-    const stoppingRun = priorRun ? stoppingParentRun(priorRun, "Stop is waiting for confirmation that this work stopped.") : undefined;
-    const runner = turnRunnerRef.current;
-    const context = turnRunnerContextRef.current;
-    const stopTarget = rootThreadId ? runner?.getThreadStopTarget(rootThreadId) : undefined;
-    // Read before Stop retires anything: a closed native owner from an earlier
-    // failed Stop, a reload or a lost start leaves no identity to cut off.
-    const liveIdentity = Boolean(stopTarget && (stopTarget.turnId || stopTarget.startRequestId
-      || stopTarget.ownerHandle && isLiveRemoteEngineOwner(stopTarget.ownerHandle)));
-    const rootThread = rootThreadId ? knownThreadsRef.current?.[rootThreadId] : undefined;
-    const rootProvider = parentRecoveryProvider(rootThread, priorRun);
-    // Before anything that can wait: nothing may continue this parent after Stop.
-    if (rootThreadId) {
-      useTaskStore.getState().stopParentRun(rootThreadId, "stop", stoppingRun);
-      revokeThemeToolsForThread(rootThreadId);
-    }
-    const stopEpoch = rootThreadId ? parentRunStopEpoch(rootThreadId) : undefined;
-    const startRevision = rootThreadId ? pendingTurnStartRevision(rootThreadId) : undefined;
-    const sameStopAttempt = () => {
-      if (!rootThreadId) return false;
-      const state = useTaskStore.getState(), task = state.tasks[rootThreadId];
-      return state.parentRuns[rootThreadId] === stoppingRun && parentRunStopEpoch(rootThreadId) === stopEpoch
-        && pendingTurnStartRevision(rootThreadId) === startRevision
-        && task?.agentRunId === priorTask?.agentRunId && task?.agentRunStartedAt === priorTask?.agentRunStartedAt;
-    };
-    const releaseCutoff = rootThreadId && stoppingRun ? beginParentStopCutoff(rootThreadId) : undefined;
-    // Keep removal blocked throughout the awaited cutoff, even between parent
-    // turns. Clearing automatic-resume authority is not proof the work stopped.
-    if (rootThreadId) rootCutoffIntentRef.current.set(rootThreadId, (rootCutoffIntentRef.current.get(rootThreadId) ?? 0) + 1);
-    const frontier = rootThreadId ? captureChildStopFrontier(rootThreadId) : undefined;
-    const rootCutoff = rootThreadId ? captureRootCutoff(rootThreadId) : undefined;
-    const workflowOwner = rootThreadId ? useTaskStore.getState().workflowOwners[rootThreadId] : undefined;
-    // Dispatch every cutoff before awaiting any provider. One slow runtime must
-    // never delay the other agents from receiving Stop.
-    let failures: string[];
-    try {
-      failures = (await stopWithChildren(
-        async () => {
-          if (workflowOwner) return stopWorkflowRef.current?.(workflowOwner.workflowId) ?? false;
-          if (!uncertainDispatch) return stopTurn();
-          if (runner && context && stopTarget && liveIdentity) {
-            try {
-              return await runner.stopThreadTurn({ ...context, running: true }, stopTarget);
-            } catch (reason) {
-              // The retained identity can name a start or turn that already
-              // ended natively, or an exact child of a closed owner whose
-              // earlier cutoff needs retrying. This explicit host Stop can
-              // retry those retained children, then requires fresh proof.
-              if (!rootThreadId || !rootProvider) throw reason;
-              await stopByThreadEvidence(rootThreadId, rootProvider, true, sameStopAttempt).catch(() => { throw reason; });
-              return;
-            }
-          }
-          // No live identity survives. Native/provider evidence for this exact
-          // thread decides: ended work needs no cutoff, work still running is
-          // cut off by this thread's own provider turn, then proven again.
-          if (!rootThreadId || !rootProvider) throw new Error("Mythra Code couldn’t identify this conversation’s provider to confirm its work ended. Its status remains unknown and removal stays blocked.");
-          await stopByThreadEvidence(rootThreadId, rootProvider, true, sameStopAttempt);
-        },
-        () => rootThreadId ? cancelChildAgentsFor(rootThreadId, frontier) : Promise.resolve(),
-        () => rootThreadId ? waitForRootCutoff(rootThreadId, undefined, rootCutoff) : Promise.resolve(),
-      )).map(friendlyError);
-    } finally {
-      releaseCutoff?.();
-    }
-    if (rootThreadId && priorRun && parentRunStopEpoch(rootThreadId) === stopEpoch) {
-      const state = useTaskStore.getState();
-      const task = state.tasks[rootThreadId];
-      const sameAttempt = task?.agentRunId === priorTask?.agentRunId && task?.agentRunStartedAt === priorTask?.agentRunStartedAt;
-      if (stoppingRun && !failures.length && state.parentRuns[rootThreadId] === stoppingRun && sameAttempt) {
-        state.stopParentRun(rootThreadId, "stop");
-      } else if (stoppingRun && failures.length && sameAttempt && state.parentRuns[rootThreadId] === stoppingRun) {
-        state.updateParentRun(rootThreadId, () => stoppingParentRun(stoppingRun, "Stop could not confirm this work stopped. Retry Stop: Mythra Code asks the provider again and cuts off anything still running."));
-      }
-    }
-    if (failures.length) setError(`Stop could not confirm every cutoff:\n${failures.join("\n")}`);
-  }, [captureChildStopFrontier, cancelChildAgentsFor, setError, stopTurn]);
+  const stopTurnAndChildren = useCallback(() => desktop.stopTurn({
+    threadId: activeThreadId, draftAttemptId: selectedFirstPrompt?.id, turnId: activeTurnId, agentRunId,
+    runStartedAt: agentRunStartedAt, parentRunId: activeParentRunId, workflowRunId: activeWorkflowOwner?.runId,
+  }), [desktop, activeThreadId, selectedFirstPrompt?.id, activeTurnId, agentRunId, agentRunStartedAt, activeParentRunId, activeWorkflowOwner?.runId]);
 
   // An uncertainty latch can outlive every live identity (reload, lost start,
   // closed native owner), including on background threads and for work a
@@ -7692,45 +7210,10 @@ export default function App() {
     }
   };
 
-  const respondToApproval = useCallback(async (approval: PendingApproval, result: JsonObject) => {
-    const resolveCurrent = () => {
-      const store = useTaskStore.getState();
-      if (store.tasks[approval.threadId]?.approvals.includes(approval)) store.resolveApproval(approval.threadId, approval.id);
-    };
-    try {
-      if (approval.method === "openkiwi/subagents/change") {
-        await respondToSettingsProposal(approval, result);
-      } else if (approval.method === APP_TOOL_APPROVAL_METHOD) {
-        respondToAppToolApproval(approval, result);
-      } else if (approval.method === "claude/can_use_tool") {
-        await respondToClaudePermission(approval.threadId, String(approval.id), result);
-      } else if (approval.method === "cursor/request_permission" || approval.method === "cursor/ask_question") {
-        await respondToCursorPermission(approval.threadId, approval.id, result);
-      } else {
-        await respond(approval.id, result, approval.method === "item/tool/requestUserInput" ? {
-          method: approval.method, threadId: approval.threadId,
-          turnId: typeof approval.params.turnId === "string" ? approval.params.turnId : undefined,
-          itemId: typeof approval.params.itemId === "string" ? approval.params.itemId : undefined,
-        } : undefined);
-      }
-      void auditEvent("approval.resolved", { method: approval.method, responseRecorded: true }, approval.threadId).catch(() => {});
-      resolveCurrent();
-    } catch (reason) {
-      const message = friendlyError(reason);
-      // A rejection that says the runtime no longer knows this request (the
-      // turn ended, or the process crashed and respawned) can never succeed
-      // on retry. Resolve it locally so the modal cannot reappear forever.
-      // An `openkiwi/` approval has no runtime to retry against at all: the
-      // user answered it, and a failure to apply must not trap them in a modal.
-      const terminal = approval.method.startsWith("openkiwi/")
-        || /no longer|not currently running|unknown request|not found|closed/i.test(message);
-      if (terminal) {
-        resolveCurrent();
-      }
-      setError(message);
-      if (!terminal) throw reason instanceof Error ? reason : new Error(message);
-    }
-  }, [respondToSettingsProposal]);
+  const { respondToApproval } = desktop;
+  const removeQueuedMessage = useCallback((id: string) => desktop.queueAction(activeThreadId, "queue.remove", queuedTurns.find((row) => row.id === id)), [desktop, activeThreadId, queuedTurns]);
+  const retryQueuedMessage = useCallback((id: string) => desktop.queueAction(activeThreadId, "queue.retry", queuedTurns.find((row) => row.id === id)), [desktop, activeThreadId, queuedTurns]);
+  const steerQueuedMessage = useCallback((id: string) => desktop.queueAction(activeThreadId, "queue.steer", queuedTurns.find((row) => row.id === id), activeTurnId), [desktop, activeThreadId, queuedTurns, activeTurnId]);
 
   const threadRenameWritesRef = useRef(new Map<string, { token: symbol; name: string; promise: Promise<void> }>());
   const startThreadRename = (thread: Thread) => {
@@ -8103,13 +7586,7 @@ export default function App() {
       setPinnedThreadIds((current) => (current.includes(threadId) ? current.filter((id) => id !== threadId) : current));
       forgetThreadCheckpoints(threadId);
       threadPullRequest.forgetThread(threadId);
-      const bindings = threadProjectBindingsRef.current ?? {};
-      if (threadId in bindings) {
-        const next = { ...bindings };
-        delete next[threadId];
-        threadProjectBindingsRef.current = next;
-        storeValue("kiwi.threadProjects", next);
-      }
+      threadRegistry.unbindThreadProject(threadId);
       persistThreadWorktrees((current) => {
         if (!(threadId in current)) return current;
         const next = { ...current };
@@ -8195,7 +7672,13 @@ export default function App() {
   const openGitRouteRef = useRef(openGitRoute);
   openGitRouteRef.current = openGitRoute;
   useEffect(() => {
-    const openChanges = () => openGitRouteRef.current({ view: "changes" });
+    const openChanges = () => {
+      if (localInputBlocked()) return;
+      // The transcript promises today's files even if the last comparison
+      // showed pushed commits. Keep the user's saved preference intact.
+      setChangesScopeState("working");
+      openGitRouteRef.current({ view: "changes" });
+    };
     window.addEventListener("mythra:open-changes", openChanges);
     return () => window.removeEventListener("mythra:open-changes", openChanges);
   }, []);
@@ -8239,6 +7722,7 @@ export default function App() {
 
   const promptAudit = useMemo(() => [
     { label: "Instruction files", value: instructionFilesAuditLabel(effectiveSettings.provider, Boolean(activeProject)) },
+    ...(activeProject ? [{ label: "Project knowledge", value: knowledgeStatus }] : []),
     { label: "Developer instruction", value: `Mythra Code internal · ${mythraCodeDeveloperInstructions(effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine !== "native", effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine !== "native", undefined, undefined, effectiveSettings.subagentsEnabled && effectiveSettings.subagentEngine === "native", activeDelegationPolicy?.collaborationV2 ?? effectiveSettings.managedSubagentV2 === true).length} chars` },
     { label: "Model", value: effectiveSettings.model || "provider default" },
     { label: "Reasoning", value: effectiveSettings.reasoningEffort },
@@ -8247,7 +7731,7 @@ export default function App() {
     { label: "Skills", value: skillsFolder ? `${skills.filter((skill) => skill.enabled).length} enabled · local folder` : "no folder selected" },
     { label: "Permissions", value: permissionLabel(effectiveSettings.permission) },
     { label: "Service tier", value: effectiveSettings.serviceTier || "standard" },
-  ], [activeDelegationPolicy?.collaborationV2, activeProject, childAgentSummary, effectiveSettings, skills, skillsFolder]);
+  ], [activeDelegationPolicy?.collaborationV2, activeProject, childAgentSummary, effectiveSettings, knowledgeStatus, skills, skillsFolder]);
 
   const startReview = async () => {
     if (!activeThread || !activeProject) return;
@@ -8261,7 +7745,7 @@ export default function App() {
       source.untrackedPaths.length ? `Untracked files to inspect: ${source.untrackedPaths.slice(0, 50).join(", ")}${source.untrackedTruncated ? " (list incomplete)" : ""}` : "",
       source.text ? JSON.stringify({ diffExcerpt: source.text.slice(0, 16000), truncated: source.text.length > 16000 }) : "No diff is loaded; inspect the local Git changes directly.",
     ].filter(Boolean).join("\n\n");
-    await sendMessage(request, { useComposerAttachments: false, resolveSkillMentions: false });
+    await desktop.send(activeThreadId, activeWorkspace?.id, request, { useComposerAttachments: false, resolveSkillMentions: false });
   };
 
   const compactThread = async () => {
@@ -8325,7 +7809,7 @@ export default function App() {
       return;
     }
     try {
-      await stopChildAgent(rootThreadId, threadId);
+      await desktop.stopChild(rootThreadId, threadId, childAgentLinks[threadId] ?? nativeAgentLinks[threadId]);
     } catch (reason) {
       setError(friendlyError(reason));
     }
@@ -8791,69 +8275,48 @@ export default function App() {
     await attachmentPreparations.track(attachmentKey, preparation);
   }, [attachmentKey, attachmentPreparations, setAttachments]);
 
-  const attachmentDeliveryRef = useRef({ sendMessage, steerMessage, scheduleMessage });
-  attachmentDeliveryRef.current = { sendMessage, steerMessage, scheduleMessage };
   const deliverAfterAttachments = useCallback(async (text: string, mode: "sendMessage" | "steerMessage") => {
     const notes = feedback.notes;
     const prompt = formatFeedbackPrompt(text, notes);
-    // Only user-authored text can invoke a local @skill. The formatted message
-    // also contains frozen reply quotes, diff lines, and check output, which
-    // must remain exact evidence without becoming skill invocations. Carry
-    // this source separately through the durable queue and provider resolver.
+    // Quoted feedback and check output are evidence, not skill invocations.
     const skillInvocationText = notes.length ? feedbackSkillInvocationText(text, notes) : undefined;
-    const firstPromptAttemptId = mode === "sendMessage" ? beginFirstPrompt(prompt) : undefined;
-    const prepareAttachments = async (ownedByRunner = false) => {
+    const prepareAttachments = async (ownedByRunner: boolean) => {
       await attachmentPreparations.wait(attachmentKey);
-      // A first send owns its captured draft through navigation, as does a
-      // turn the runner already acknowledged and bound to its thread. Other
-      // deliveries read the live context, so they reject a changed selection.
       const selectionChanged = attachmentKeyRef.current !== attachmentKey;
-      if (!firstPromptAttemptId && (ownedByRunner
+      if (activeThreadId && (ownedByRunner
         ? !selectionChanged && feedbackScopeRef.current !== feedbackScope
         : selectionChanged || feedbackScopeRef.current !== feedbackScope)) return null;
       return attachmentsFor(attachmentsByKeyRef.current, attachmentKey);
     };
-    try {
-      const state = useTaskStore.getState();
-      const task = activeThreadId ? state.tasks[activeThreadId] : undefined;
-      // A steer is written for the run the user is watching. Remember it so
-      // a run that ends during attachment preparation, followed by a queued
-      // prompt starting the next one, gets this message queued, not steered
-      // into work it was never meant for.
-      const steerRun = mode === "steerMessage" && task?.status === "running"
-        ? { runId: task.agentRunId, turnId: task.activeTurnId } : undefined;
-      const startsTurn = mode === "sendMessage" && (Boolean(firstPromptAttemptId) || (activeThreadId && !running
-        && task?.status !== "starting" && task?.status !== "running" && !state.workflowOwners[activeThreadId]
-        && !hasEligibleQueuedTurns(task?.queuedTurns ?? [])));
-      if (startsTurn) {
-        // The runner shows the prompt and registers Stop before image copies
-        // finish. It still waits for those copies before dispatching anything.
-        const accepted = await attachmentDeliveryRef.current.sendMessage(prompt, {
-          skillInvocationText, firstPromptAttemptId, prepareAttachments: () => prepareAttachments(true), typedFollowUp: true,
-        });
-        if (accepted) feedback.removeNotes(notes);
-        return accepted;
-      }
+    const state = useTaskStore.getState();
+    const task = activeThreadId ? state.tasks[activeThreadId] : undefined;
+    const startsTurn = mode === "sendMessage" && (!activeThreadId || (!running
+      && task?.status !== "starting" && task?.status !== "running" && !state.workflowOwners[activeThreadId]
+      && !hasEligibleQueuedTurns(task?.queuedTurns ?? [])));
+    const options = { skillInvocationText, typedFollowUp: true };
+    let accepted: boolean;
+    if (startsTurn) {
+      // Register the exact start with Stop before image preparation yields.
+      accepted = await desktop.send(activeThreadId, activeWorkspace?.id, prompt, {
+        ...options, prepareAttachments: () => prepareAttachments(true),
+      });
+    } else {
+      if (!activeThreadId) return false;
       let prepared: AttachmentRecord[] | null;
-      try {
-        prepared = await prepareAttachments();
-      } catch (reason) {
-        setError(friendlyError(reason));
-        return false;
-      }
+      try { prepared = await prepareAttachments(false); }
+      catch (reason) { setError(friendlyError(reason)); return false; }
       if (!prepared) return false;
-      const live = steerRun && activeThreadId ? useTaskStore.getState().tasks[activeThreadId] : undefined;
-      const steerRetargeted = Boolean(steerRun && live?.status === "running"
-        && (steerRun.runId ? live.agentRunId !== steerRun.runId : steerRun.turnId !== undefined && live.activeTurnId !== steerRun.turnId));
-      const accepted = mode === "sendMessage" || steerRetargeted
-        ? await attachmentDeliveryRef.current.sendMessage(prompt, { skillInvocationText, firstPromptAttemptId, attachments: prepared, typedFollowUp: true })
-        : await attachmentDeliveryRef.current.steerMessage(prompt, { skillInvocationText, typedFollowUp: true });
-      if (accepted) feedback.removeNotes(notes);
-      return accepted;
-    } finally {
-      finishFirstPrompt(firstPromptAttemptId);
+      // A replacement turn never inherits a steer intended for its predecessor.
+      // If the observed turn ended, send this as the next ordinary follow-up.
+      const live = useTaskStore.getState().tasks[activeThreadId];
+      const steer = mode === "steerMessage" && activeTurnId && live?.status === "running"
+        && live.activeTurnId === activeTurnId && live.agentRunId === agentRunId && live.agentRunStartedAt === agentRunStartedAt;
+      accepted = await desktop.send(activeThreadId, activeWorkspace?.id, prompt, { ...options, attachments: prepared },
+        steer ? activeTurnId : undefined);
     }
-  }, [activeThreadId, attachmentKey, attachmentPreparations, beginFirstPrompt, feedback, feedbackScope, finishFirstPrompt, running]);
+    if (accepted) feedback.removeNotes(notes);
+    return accepted;
+  }, [activeThreadId, activeTurnId, activeWorkspace?.id, agentRunId, agentRunStartedAt, attachmentKey, attachmentPreparations, desktop, feedback, feedbackScope, running]);
 
   // Scheduling persists the prompt and its attachments now, so it waits for
   // durable attachment copies exactly like Send does.
@@ -8872,11 +8335,11 @@ export default function App() {
       return false;
     }
     if (attachmentKeyRef.current !== attachmentKey || feedbackScopeRef.current !== feedbackScope) return false;
-    const accepted = await attachmentDeliveryRef.current.scheduleMessage(prompt, deliverAt,
+    const accepted = await scheduleMessage(prompt, deliverAt,
       skillInvocationText === undefined ? undefined : { skillInvocationText });
     if (accepted) feedback.removeNotes(notes);
     return accepted;
-  }, [activeThreadId, attachmentKey, attachmentPreparations, feedback, feedbackScope, pendingHandoffForWorkspace]);
+  }, [activeThreadId, attachmentKey, attachmentPreparations, feedback, feedbackScope, pendingHandoffForWorkspace, scheduleMessage]);
   // This thread's own timed prompts exist only inside a thread view.
   const timedActions = useMemo(() => activeThreadId
     ? {
@@ -9428,8 +8891,7 @@ export default function App() {
       // A clone can take minutes. Never replace projects added while it was running.
       if (!existing) setProjects((current) => [...current, project]);
       if (localInputBlocked() || voiceGeneration !== localInputGeneration()) return true;
-      setActiveProjectId(project.id);
-      setWorkspaceMode("project");
+      selectProject(project.id);
       showSuccessToast("GitHub repository cloned and added");
       return true;
     } catch (reason) {
@@ -9746,10 +9208,6 @@ export default function App() {
     }
   };
 
-  const updateSchedule = useCallback((id: string, patch: (current: ScheduledTask) => ScheduledTask) => {
-    setScheduledTasks((current) => current.map((item) => (item.id === id ? patch(item) : item)));
-  }, [setScheduledTasks]);
-
   /** ⌘L: the message box on screen, local or remote. Wide review gives way first. */
   const focusComposer = () => {
     if (reviewWideShownRef.current) {
@@ -9832,7 +9290,7 @@ export default function App() {
     escapeStopsRun: settings.escapeStopsRun,
     // Hidden local work must not answer keys meant for the machine on screen.
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
-    modalOpen: Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
+    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || activityOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
     commandPaletteOpen,
     threadOpen: remoteActive ? remoteThreadOpen : Boolean(activeThreadId),
     workspaceOpen: remoteActive ? remoteStudioOpen : studioOpen && Boolean(activeProject),
@@ -9885,11 +9343,10 @@ export default function App() {
     });
   }, [machineOnline, remoteActive]);
 
-  // Serving other devices starts with the Allow access switch and ends with it,
-  // so nobody who leaves it off loads or runs any of this.
   // Everything the host reads or runs, current as of this render. Host requests
   // arrive at any time, so nothing below captures state from one render.
   const remoteHostValues = {
+    projectHasActiveTask, setError, respondToSettingsProposal,
     settleRemoteCheckpoint, chatWorkspace, runtimeStatus, rememberThread, reconcileIdleClaudeNativeChildren, activeThreadId, activeProject, workspaceGitInfo, worktreeBusy,
     runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels, childAgentReadiness, skills, workflows, pinnedThreadIds,
     archiveThreadRecord, deleteThreadRecord, setProjects,
@@ -9931,387 +9388,13 @@ export default function App() {
   useEffect(() => { reportHostReadiness(); }, [hostReadyProviders, reportHostReadiness]);
   const remoteHostLive = useRef({ ...remoteHostValues, stopWorkflowRun: undefined as ((workflowId: string, runId: string, stopRoot?: () => Promise<void>) => Promise<boolean>) | undefined,
     runWorkflow: undefined as RemoteWorkflowEngine["runWorkflow"] | undefined });
-  Object.assign(remoteHostLive.current, remoteHostValues);
   const hostGitCacheRef = useRef(new Map<string, WorkspaceGitInfo | null>());
-  useEffect(() => {
-    if (!hostingOn) return;
-    let disposed = false;
-    let dispose: (() => void) | undefined;
-    const live = remoteHostLive;
-    const archivedRecord = (threadId: string) => archivedThreadsRef.current.find((record) => record.id === threadId);
-    const projectIdForPath = (path: string) => projectsRef.current.find((project) => normalizedProjectPath(project.path) === normalizedProjectPath(path))?.id
-      ?? (live.current.chatWorkspace && normalizedProjectPath(live.current.chatWorkspace.path) === normalizedProjectPath(path) ? live.current.chatWorkspace.id : null);
-    // Live getters and bookkeeping only. Nothing here selects a thread or
-    // changes what the user of this device is looking at.
-    const sources: HostContextSources = {
-      getWorkspaces: () => {
-        const chat = live.current.chatWorkspace;
-        return chat ? [...projectsRef.current, chat] : projectsRef.current;
-      },
-      getKnownThreads: () => knownThreadsRef.current ?? {},
-      getBindings: () => threadProjectBindingsRef.current ?? {},
-      getOwnershipLinks: () => childThreadLinksRef.current,
-      getArchivedThreadIds: () => new Set(archivedThreadsRef.current.map((record) => record.id)),
-      getArchivedThreads: () => archivedThreadsRef.current.map(synthesizedArchivedThread),
-      getPinnedThreadIds: () => new Set(live.current.pinnedThreadIds),
-      getUnavailableThreadIds: () => deletedThreadIdsRef.current,
-      getRuntime: () => ({
-        available: Boolean(live.current.runtimeStatus?.available),
-        dataHome: live.current.runtimeStatus?.dataHome,
-      }),
-      getDefaultProvider: () => settingsRef.current.provider,
-      watchThreadNames: () => watchThreadNameSaves(),
-      getGrant: (device) => useRemoteDevices.getState().snapshot?.devices.find((entry) => entry.fingerprint === device)?.grant ?? null,
-      executionPathFor,
-      onCursorSession: (threadId, sessionId) => { cursorSessionIdsRef.current[threadId] = sessionId; },
-      rememberThread: (thread) => live.current.rememberThread(thread),
-      reconcile: async (isCurrent) => {
-        const roots = new Set(Object.values(nativeAgentLinksRef.current).map((link) => link.rootThreadId));
-        for (const threadId of roots) {
-          if (!isCurrent()) return;
-          await live.current.reconcileIdleClaudeNativeChildren(threadId);
-        }
-      },
-      getSettings: () => settingsRef.current,
-      getThreadModels: () => threadModelsRef.current,
-      getThreadReasoning: () => threadReasoningRef.current,
-      getThreadSubagents: () => threadSubagentSettingsRef.current,
-      getRuntimeModels: () => live.current.runtimeModels,
-      getBaseContext: () => {
-        const context = turnRunnerContextRef.current;
-        if (!context) throw new HostReadError("host_unavailable", "Mythra Code is still starting.");
-        return context;
-      },
-      getWorkspaceGitInfo: (workspaceId) => {
-        if (live.current.activeProject?.id === workspaceId) return selectedHostWorkspaceGit(hostGitCacheRef.current, workspaceId, live.current.workspaceGitInfo);
-        const path = projectsRef.current.find((project) => project.id === workspaceId)?.path;
-        return path ? hostWorkspaceGit(hostGitCacheRef.current, workspaceId, () => readWorkspaceGitInfo(path)) : null;
-      },
-      refreshWorkspaceGitInfo: async (workspaceId) => {
-        const path = projectsRef.current.find((project) => project.id === workspaceId)?.path;
-        if (path) await refreshHostWorkspaceGit(hostGitCacheRef.current, workspaceId, () => readWorkspaceGitInfo(path),
-          live.current.activeProject?.id === workspaceId ? live.current.workspaceGitInfo : undefined);
-      },
-      // The busy flag describes the worktree of the thread on screen.
-      isWorktreeBusy: (threadId) => Boolean(threadId && threadId === live.current.activeThreadId && live.current.worktreeBusy),
-      onRemoteCodexRuntimeOwned: (threadId, instance) => {
-        codexRuntimeOwnersRef.current.set(threadId, instance);
-        knownCodexRuntimeInstancesRef.current.add(instance);
-        if (useTaskStore.getState().activeThreadId === threadId) activeCodexRuntimeInstanceRef.current = instance;
-      },
-      getProviderCatalog: () => hostProviderCatalog({ ...live.current, ready: {
-        openai: Boolean(live.current.childAgentReadiness.openAiSignedIn), claude: Boolean(live.current.childAgentReadiness.claudeReady), cursor: Boolean(live.current.childAgentReadiness.cursorReady),
-        openrouter: Boolean(live.current.childAgentReadiness.openRouterReady), lmstudio: Boolean(live.current.childAgentReadiness.lmStudioReady),
-      } }),
-      getHeaderAccountUsage: () => live.current.getHeaderAccountUsage(),
-      getThreadCrew: (threadId) => {
-        const policy = childAgentPolicyForThread(childAgentPoliciesRef.current, threadId);
-        return policy ? { maxConcurrent: policy.pendingRecapture?.maxConcurrent ?? policy.maxConcurrent, targets: policy.pendingRecapture?.targets ?? policy.targets } : undefined;
-      },
-      isThreadSubagentSetupBusy: (threadId) => {
-        const state = useTaskStore.getState();
-        const task = state.tasks[threadId];
-        if (task?.status === "starting" || task?.status === "running" || task?.queuedTurns.length
-          || task?.agents.some((agent) => isActiveAgentRecord(agent.status))
-          || state.parentRuns[threadId] || state.workflowOwners[threadId]) return true;
-        return Object.values(childAgentLinksRef.current).some((link) => link.rootThreadId === threadId && link.childThreadId !== threadId
-          && (link.activationPending === true || state.statuses[link.childThreadId] === "starting" || state.statuses[link.childThreadId] === "running"));
-      },
-      stageThreadCrew: (threadId) => {
-        const policy = childAgentPolicyForThread(childAgentPoliciesRef.current, threadId);
-        if (!policy) return "none";
-        const task = useTaskStore.getState().tasks[threadId];
-        if (task?.status === "starting" || task?.status === "running" || task?.queuedTurns.length || task?.agents.some((agent) => isActiveAgentRecord(agent.status))) return "busy";
-        // Crews are automatic now: an older viewer's crew is never staged. The
-        // switch and limit it sent are saved with the thread settings.
-        return "none";
-      },
-      getParentObligations: (run) => live.current.parentRunObligations(run),
-      getAutoPublish: (workspaceId) => {
-        const config = live.current.autoPublish.configs[workspaceId];
-        return { enabled: Boolean(config?.enabled), status: config?.status ?? "idle", message: config?.message ?? "Automatic publishing is off.",
-          ...(config?.binding.repository ? { repository: config.binding.repository } : {}) };
-      },
-      getScheduledCounts: () => live.current.scheduledPromptCounts,
-      getProjectActions: () => live.current.projectActions,
-      getHostWorkflows: () => live.current.workflows,
-      getHostWorkflowRuns: () => live.current.workflowRuns,
-      getThreadHandoffs: () => live.current.threadHandoffs,
-      // Connected servers are only known for the project open on this machine.
-      getHostTools: (workspaceId) => workspaceId === live.current.activeWorkspace?.id ? live.current.mcpServers : undefined,
-      getAgentLifecycle: () => ({ beginAcceptance: (rootThreadId, worker) => {
-        try { return live.current.beginRemoteAcceptance(rootThreadId, worker); }
-        catch (reason) { throw new HostReadError("busy", reason instanceof Error ? reason.message : "This sub-agent can't be signed off right now."); }
-      }, stopWorker: (rootThreadId, worker, cutoff, assertAllowed) => live.current.stopRemoteWorker(rootThreadId, worker, cutoff, assertAllowed) }),
-      // The engine itself, not the screen's launch wrappers: a remote run must not navigate here.
-      getWorkflowEngine: () => {
-        const { runWorkflow, stopWorkflowRun } = live.current;
-        if (!runWorkflow || !stopWorkflowRun) throw new HostReadError("host_unavailable", "Mythra Code is still starting.");
-        return { runWorkflow, stopWorkflowRun };
-      },
-      getLocalSkills: () => live.current.skills,
-      isLocalCommandRunning: (root, kind) => kind === "run" ? live.current.terminal.runningIn(root).running : live.current.checks.runningIn(root),
-      refreshProviderCatalog: async (provider) => {
-        const { refreshModels, refreshClaudeModels, refreshCursorModels, refreshOpenRouterModels } = live.current;
-        if (provider === "claude") await refreshClaudeModels();
-        else if (provider === "cursor") await refreshCursorModels();
-        else if (provider === "openrouter") await refreshOpenRouterModels();
-        else if (provider === "openai") await refreshModels();
-      },
-      settleRemoteCheckpoint: (id, error) => live.current.settleRemoteCheckpoint(id, error),
-      getStudioReads: () => ({
-        getCheckpoints: () => live.current.checkpoints,
-        getCheckpointHead: (root) => live.current.checkpointHeads[normalizedProjectPath(root)],
-        getThreadWorktree: (threadId) => threadWorktreesRef.current[threadId],
-      }),
-      getPublicSkills: () => live.current.skills.map((skill) => ({ name: skill.name, description: skill.description, enabled: skill.enabled })),
-      getPublicWorkflows: (workspaceId) => live.current.workflows.filter((workflow) => workflow.enabled && (!workflow.projectId || workflow.projectId === workspaceId))
-        .map((workflow) => ({ id: workflow.id, name: workflow.name, description: workflow.description })),
-    };
-    const stop: StopActionSources = {
-      bumpRootCutoffIntent: (threadId) => { rootCutoffIntentRef.current.set(threadId, (rootCutoffIntentRef.current.get(threadId) ?? 0) + 1); },
-      captureChildStopFrontier: (threadId) => live.current.captureChildStopFrontier(threadId),
-      cancelChildAgentsFor: (threadId, frontier) => live.current.cancelChildAgentsFor(threadId, frontier as ReturnType<typeof captureChildStopFrontier>),
-      stopWorkflow: (workflowId, runId, stopRoot) => live.current.stopWorkflowRun?.(workflowId, runId, stopRoot) ?? Promise.resolve(false),
-    };
-    const rows: HostRowActions = {
-      archivedThread: (threadId) => {
-        const record = archivedRecord(threadId);
-        const workspaceId = record ? projectIdForPath(record.path) : null;
-        if (!record || !workspaceId) return null;
-        if (record.provider) return { thread: synthesizedArchivedThread(record), workspaceId };
-        // An old record names no provider. The transcript says, exactly as local restore and delete find out.
-        return (async () => {
-          const local = (await loadClaudeTranscript(record.id)) ?? (await loadCursorTranscript(record.id));
-          return { thread: local?.thread ?? synthesizedArchivedThread(record), workspaceId };
-        })();
-      },
-      execute: async (op, args, operation) => {
-        const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId : "";
-        switch (op) {
-          case "projects.remove": {
-            const project = projectsRef.current.find((entry) => entry.id === workspaceId);
-            if (!project) throw new HostReadError("thread_unavailable", "This project is unavailable.");
-            if (Object.values(threadWorktreesRef.current).some((record) => normalizedProjectPath(record.projectPath) === normalizedProjectPath(project.path) && record.status !== "removed")) {
-              throw new HostReadError("busy", "Remove this project's isolated worktrees first.");
-            }
-            operation.assertAllowed();
-            live.current.autoPublish.disable(project.id);
-            live.current.setProjects((current) => current.filter((entry) => entry.id !== project.id));
-            if (activeProjectIdRef.current === project.id) {
-              const next = projectsRef.current.find((entry) => entry.id !== project.id);
-              setActiveProjectId(next?.id ?? null);
-              if (!next) setWorkspaceMode("chat");
-            }
-            return { state: "accepted", workspaceId };
-          }
-          default: throw new HostReadError("unsupported", "This action isn't available.");
-        }
-      },
-    };
-    /** Sidebar ownership for one remote row change. Native has done the provider
-     * work and the saves, so `committed` only brings this device's memory and screen level. */
-    const lifecycleSources: ThreadLifecycleSources = {
-      evidence: (threadId) => ({
-        deleted: deletedThreadIdsRef.current.has(threadId),
-        archived: archivedThreadsRef.current.some((record) => record.id === threadId),
-        worktree: threadWorktreesRef.current[threadId],
-        worktreeBusy: live.current.activeThreadId === threadId && live.current.worktreeBusy,
-        childLinks: childAgentLinksRef.current,
-        nativeLinks: nativeAgentLinksRef.current,
-        childStartInFlight: live.current.hasChildStartInFlight(threadId),
-      }),
-      reserve: (op, threadId) => {
-        if (hostRowReservationsRef.current.has(threadId) || archivingThreadIdsRef.current.has(threadId)) throw new HostReadError("busy", "Another action is changing this conversation.");
-        const token = Symbol(threadId);
-        const removal = op === "thread.archive" || op === "thread.delete";
-        hostRowReservationsRef.current.set(threadId, token);
-        if (removal) {
-          archivingThreadIdsRef.current.add(threadId);
-          setThreadAvailabilityRevision((revision) => revision + 1);
-          invalidatePendingThreadSelection(threadId);
-        }
-        return {
-          assertOwned: () => {
-            if (hostRowReservationsRef.current.get(threadId) !== token) throw new HostReadError("stale_target", "This conversation changed.");
-            if (!removal && archivingThreadIdsRef.current.has(threadId)) throw new HostReadError("busy", "This conversation is being removed.");
-          },
-          release: () => {
-            if (hostRowReservationsRef.current.get(threadId) === token) hostRowReservationsRef.current.delete(threadId);
-            if (!removal) return;
-            archivingThreadIdsRef.current.delete(threadId);
-            setThreadAvailabilityRevision((revision) => revision + 1);
-            live.current.retryChildAgentGuidance(threadId);
-          },
-        };
-      },
-      cancelTitle: (threadId) => live.current.automaticTitles.cancel(threadId),
-      joinRenames: async (threadId) => { await threadRenameWritesRef.current.get(threadId)?.promise.catch(() => undefined); },
-      waitPreparation: (threadId) => waitForThreadPreparation(threadId),
-      flushTranscript: (threadId) => live.current.localTranscriptSaves.flush(threadId),
-      cancelTranscriptSave: (threadId) => live.current.localTranscriptSaves.cancel(threadId),
-      committed: async ({ op, previous, threadId, thread, rows: committedRows, history }) => {
-        const row = (key: string) => committedRows.find((entry) => entry.key === key)?.value;
-        const known = row("kiwi.knownThreads"), bindings = row("kiwi.threadProjects");
-        if (known && typeof known === "object") knownThreadsRef.current = known as ThreadSidebarIndex;
-        if (bindings && typeof bindings === "object") threadProjectBindingsRef.current = bindings as Record<string, string>;
-        const id = previous.id, provider = providerFromThread(thread ?? previous, live.current.projectDefaultProvider);
-        const releaseChildren = async (reason: string, deleted: boolean) => {
-          live.current.invalidateChildAgentGuidance(id, reason);
-          await live.current.cancelChildAgentsFor(id).catch(() => undefined);
-          await releaseChildAgentSessions(live.current.childAgentPolicies, id, childAgentLinksRef.current, Boolean(nativeAgentLinksRef.current[id])).catch(() => undefined);
-          cancelQueuedForChild(id, reason);
-          if (deleted) { forgetChildMailbox(id); forgetSubagentCapabilities(id); }
-        };
-        const leaveThread = () => {
-          if (useTaskStore.getState().activeThreadId === id) live.current.newThread();
-          forgetRuntimePerformanceProvider(id);
-          forgetTurnContext(id);
-          forgetQueuedDeliveries(id);
-          setThreads((current) => current.filter((entry) => entry.id !== id));
-        };
-        switch (op) {
-          case "thread.rename": {
-            markThreadNameSaved(id);
-            const name = thread?.name ?? null;
-            setThreads((entries) => entries.map((entry) => entry.id === id ? { ...entry, name } : entry));
-            setActiveThread((entry) => entry?.id === id ? { ...entry, name } : entry);
-            return;
-          }
-          case "thread.archive":
-            await releaseChildren("The conversation was archived.", false);
-            leaveThread();
-            return;
-          case "thread.delete":
-            // Before any await: this ID is gone for everything from here on.
-            deletedThreadIdsRef.current.add(id);
-            delete cursorSessionIdsRef.current[id];
-            await releaseChildren("The conversation was deleted.", true);
-            leaveThread();
-            forgetQuestionRecords(id);
-            setAttachmentDrafts((current) => forgetAttachmentDraft(current, id));
-            return;
-          case "thread.restore":
-            if (provider === "cursor") {
-              const transcript = await loadCursorTranscript(id).catch(() => null);
-              if (transcript?.cursorSessionId) cursorSessionIdsRef.current[id] = transcript.cursorSessionId;
-            }
-            void live.current.loadThreads(live.current.activeWorkspace);
-            return;
-          case "thread.fork":
-            registerRuntimePerformanceProvider(threadId, provider);
-            void live.current.loadThreads(live.current.activeWorkspace);
-            return;
-          case "thread.rollback":
-            // The timeline was already replaced with the provider's history. This is the sidebar's copy.
-            if (history) setActiveThread((entry) => entry?.id === id ? sidebarThread(history) : entry);
-            return;
-          default: return;
-        }
-      },
-    };
-    const parity: HostParityActions = createHostParity({
-      getProject: (workspaceId) => projectsRef.current.find((project) => project.id === workspaceId) ?? null,
-      updateProject: (workspaceId, change) => live.current.setProjects((current) => current.map((project) => project.id === workspaceId ? change(project) : project)),
-      getWorkflows: () => live.current.workflows,
-      getPublicSkills: sources.getPublicSkills,
-      stopAgent: (parent, agentId) => live.current.stopChildAgent(childAgentLinksRef.current[agentId]?.rootThreadId ?? nativeAgentLinksRef.current[agentId]?.rootThreadId ?? parent, agentId),
-      getArchived: (workspaceId) => archivedThreadsRef.current.filter((record) => projectIdForPath(record.path) === workspaceId)
-        .map((record) => ({ id: record.id, label: record.label, archivedAt: record.archivedAt, provider: record.provider, child: Boolean(childThreadLinksRef.current[record.id]) })),
-      searchThreads: async (context, query) => {
-        const workspacePath = normalizedProjectPath(context.activeWorkspace?.path ?? "");
-        const bindings = threadProjectBindingsRef.current ?? {};
-        const inWorkspace = (thread: Thread) => normalizedProjectPath(bindings[thread.id] || thread.cwd) === workspacePath;
-        const known = Object.values(knownThreadsRef.current ?? {}).filter(inWorkspace);
-        const words = query.toLowerCase();
-        const found = new Map(known.filter((thread) => `${thread.name ?? ""} ${thread.preview}`.toLowerCase().includes(words)).map((thread) => [thread.id, thread]));
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 10_000);
-        try {
-          if (live.current.runtimeStatus?.available) {
-            const page = await rpc<ThreadSearchResponse>("thread/search", threadSearchParams(query, 50, undefined));
-            for (const thread of threadsForWorkspace(page?.data ?? [], context.activeWorkspace?.path ?? "", bindings)) found.set(thread.id, thread);
-          }
-          const locals = known.flatMap((thread): { provider: "claude" | "cursor"; threadId: string }[] => isClaudeThread(thread) ? [{ provider: "claude", threadId: thread.id }]
-            : isCursorThread(thread) ? [{ provider: "cursor", threadId: thread.id }] : []);
-          const local = await searchLocalTranscripts(query, locals, controller.signal);
-          for (const hit of local.hits) {
-            const thread = knownThreadsRef.current?.[hit.threadId];
-            if (thread) found.set(thread.id, thread);
-          }
-        } catch { /* Name and preview matches stand on their own. */ } finally { clearTimeout(timer); }
-        return [...found.values()];
-      },
-      archiveThread: async (threadId) => {
-        const thread = knownThreadsRef.current?.[threadId];
-        if (!thread) throw new HostReadError("thread_unavailable", "A conversation is unavailable.");
-        await live.current.archiveThreadRecord(thread, false, false, true);
-      },
-      deleteThread: async (threadId) => { await live.current.deleteThreadRecord(threadId, archivedRecord(threadId)?.label ?? "this conversation", false, true); },
-      stopWorkflow: (workflowId, runId) => live.current.stopWorkflowRun?.(workflowId, runId) ?? Promise.resolve(false),
-      pumpQueue: (threadId) => turnRunnerRef.current?.pumpRemoteQueue(threadId),
-      // The checks and the briefing a local handoff uses, for the thread that was asked about.
-      handoffPrompt: async (context) => {
-        const thread = context.activeThread;
-        if (!thread) throw new HostReadError("thread_unavailable", "This conversation is unavailable.");
-        const isolation = threadWorktreesRef.current[thread.id];
-        if (isolation && isolation.status !== "removed") throw new HostReadError("busy", "Provider handoff is unavailable while this conversation owns an isolated worktree.");
-        const task = useTaskStore.getState().tasks[thread.id];
-        if (task?.status === "starting" || task?.status === "running") throw new HostReadError("busy", "Stop the running task before starting a thread with another provider.");
-        const { buildProviderHandoffPrompt } = await import("./lib/providerHandoffPrompt");
-        return buildProviderHandoffPrompt({
-          title: thread.name || thread.preview || "Untitled task",
-          sourceProvider: providerFromThread(thread, live.current.projectDefaultProvider),
-          sourceModel: live.current.threadModels[thread.id] ?? context.effectiveSettings.model,
-          workspaceName: context.activeWorkspace?.name ?? "Workspace",
-          workspacePath: context.activeWorkspace?.path ?? thread.cwd,
-          messages: task?.messages ?? [],
-        });
-      },
-    });
-    void import("./lib/remote/host").then(({ createRemoteHost, createRemoteWork, createThreadRowLifecycle }) => {
-      if (disposed) return;
-      rows.threadLifecycle = createThreadRowLifecycle(lifecycleSources);
-      sources.canArchiveThreads = () => Boolean(rows.threadLifecycle);
-      sources.createWork = (lease) => { hostLeaseGeneration.current = lease.generation; reportHostReadiness(); return createRemoteWork({
-        ...lease, sources, stop, rows, parity,
-        getRunner: () => {
-          const runner = turnRunnerRef.current;
-          if (!runner) throw new HostReadError("host_unavailable", "Mythra Code is still starting.");
-          return runner;
-        },
-        subscribeAuthority: (changed) => useRemoteDevices.subscribe(changed),
-      }); };
-      const host = createRemoteHost(sources);
-      remoteHostRef.current = host;
-      dispose = () => { if (remoteHostRef.current === host) remoteHostRef.current = null; host.dispose(); };
-      void host.start();
-    }).catch(() => undefined);
-    return () => {
-      disposed = true;
-      dispose?.();
-    };
-  }, [archivedThreadsRef, executionPathFor, hostingOn, nativeAgentLinksRef, projectsRef, settingsRef, threadModelsRef, threadReasoningRef, threadSubagentSettingsRef, watchThreadNameSaves]);
   useThreadHealth({
+    onProviderTurnCompleted,
     runtimeAvailable: Boolean(runtimeStatus?.available),
     threadFor: (threadId) => knownThreadsRef.current?.[threadId] ?? (activeThread?.id === threadId ? activeThread : undefined),
     deliverClaudeEvent,
   });
-
-  const recordScheduleRun = useCallback((run: ScheduleRunRecord) => {
-    setScheduleRuns((current) => [run, ...current].slice(0, 100));
-  }, [setScheduleRuns]);
-
-  const updateWorkflow = useCallback((id: string, patch: (current: WorkflowDefinition) => WorkflowDefinition) => {
-    setWorkflows((current) => current.map((workflow) => (workflow.id === id ? patch(workflow) : workflow)));
-  }, [setWorkflows]);
-
-  const recordWorkflowRun = useCallback((run: WorkflowRunRecord) => {
-    setWorkflowRuns((current) => {
-      const existing = current.findIndex((item) => item.id === run.id);
-      return existing >= 0 ? current.map((item) => (item.id === run.id ? run : item)) : [run, ...current].slice(0, 100);
-    });
-  }, [setWorkflowRuns]);
 
   const [pendingWorkflowOpen, setPendingWorkflowOpen] = useState<{ projectId: string; threadId: string; voiceGeneration: number } | null>(null);
   const workflowNavigationGenerations = useRef(new Map<string, number>());
@@ -10320,8 +9403,6 @@ export default function App() {
 
   const { runWorkflow, stopWorkflow, stopWorkflowRun } = useWorkflowEngine({
     trackNativeOwners: hostingOn,
-    workflows,
-    projects,
     automaticGitInitialization: settings.automaticGitInitialization === true,
     prepareNewThreadGit,
     runtimeAvailable: Boolean(runtimeStatus?.available),
@@ -10340,8 +9421,6 @@ export default function App() {
     beginRunCheckpoint,
     finalizeRunCheckpoint,
     discardRunCheckpoint,
-    updateWorkflow,
-    recordRun: recordWorkflowRun,
     onThreadCreated: (threadId) => persistThreadSubagentSettings((current) => ({ ...current, [threadId]: { ...DEFAULT_THREAD_SUBAGENT_SETTINGS } })),
     onLocalThreadUpdated: (thread: Thread, cursorSessionId?: string, run?: ScheduleRunSettings) => {
       if (cursorSessionId) cursorSessionIdsRef.current[thread.id] = cursorSessionId;
@@ -10365,8 +9444,7 @@ export default function App() {
         const voiceGeneration = workflowNavigationGenerations.current.get(threadId);
         workflowNavigationGenerations.current.delete(threadId);
         if (voiceGeneration === undefined || localInputBlocked() || voiceGeneration !== localInputGeneration()) return;
-        setActiveProjectId(project.id);
-        setWorkspaceMode("project");
+        selectProject(project.id);
         setPendingWorkflowOpen({ projectId: project.id, threadId, voiceGeneration });
       } else if (activeProject?.id === project.id) {
         void loadThreads(project);
@@ -10374,9 +9452,9 @@ export default function App() {
     },
     onError: (message) => setError(message),
   });
-  stopWorkflowRef.current = stopWorkflow;
-  remoteHostLive.current.stopWorkflowRun = stopWorkflowRun;
-  remoteHostLive.current.runWorkflow = runWorkflow;
+  useLayoutEffect(() => {
+    remoteHostLive.current = { ...remoteHostValues, stopWorkflowRun, runWorkflow };
+  });
 
   useEffect(() => {
     if (pendingWorkflowOpen && (localInputBlocked() || pendingWorkflowOpen.voiceGeneration !== localInputGeneration())) {
@@ -10404,8 +9482,7 @@ export default function App() {
       void openAgent(threadId);
       return;
     }
-    setActiveProjectId(project.id);
-    setWorkspaceMode("project");
+    selectProject(project.id);
     setPendingWorkflowOpen({ projectId: project.id, threadId, voiceGeneration: localInputGeneration() });
   };
 
@@ -10467,7 +9544,7 @@ export default function App() {
     if (localInputBlocked()) return;
     const launch = workflowLaunchRef.current;
     if (!launch || launch.workflow.id !== id || workflowLaunchStarting.current) return;
-    const latest = workflows.find((workflow) => workflow.id === id);
+    const latest = workflowsRef.current.find((workflow) => workflow.id === id);
     const sourceTask = launch.sourceThreadId ? useTaskStore.getState().tasks[launch.sourceThreadId] : undefined;
     const snapshot = (workflow: WorkflowDefinition) => JSON.stringify([workflow.name, workflow.steps, workflow.variables, workflow.skillNames, workflow.run]);
     if (!latest?.enabled || snapshot(latest) !== snapshot(launch.workflow)
@@ -10495,12 +9572,6 @@ export default function App() {
   };
 
   useScheduler({
-    schedules: scheduledTasks,
-    updateSchedule,
-    recordRun: recordScheduleRun,
-    projects,
-    chatWorkspace,
-    settings,
     prepareNewThreadGit,
     runtimeAvailable: Boolean(runtimeStatus?.available),
     chatGptConnected: account?.type === "chatgpt" || account?.type === "apiKey",
@@ -10558,12 +9629,10 @@ export default function App() {
   // font without rewriting the saved global/project preference.
   useCustomFontFaces(activeCustomFonts);
   const activeChatFont = requestedChatFont.startsWith("custom:") && !activeCustomFonts.length ? "system" : requestedChatFont;
-  // Onboarding edits the app-wide look. Show that look even when the active
-  // project has its own theme, without overwriting the project's saved choice.
   // A project's custom theme that was deleted falls back to the global theme.
   const projectThemeCustom = customThemeIdOf(projectDefaults?.theme);
   const projectTheme = projectThemeCustom && !customThemeLibrary.themes.some((record) => record.id === projectThemeCustom) ? undefined : projectDefaults?.theme;
-  const effectiveTheme: ThemeId = onboardingOpen ? settings.theme : projectTheme ?? settings.theme;
+  const effectiveTheme: ThemeId = projectTheme ?? settings.theme;
   const activeTheme = previewTheme ?? effectiveTheme;
   // The shell renders on a built-in theme; a custom theme draws on top of its base.
   const resolvedTheme = resolveThemeSetting(activeTheme, customThemeLibrary);
@@ -10628,9 +9697,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeDesignerRequest, workspaceMode, settingsOpen, activeWorkspace]);
   const activeEffortSlider = previewEffortSlider ?? projectDefaults?.effortSlider ?? settings.effortSlider;
-  // Let the tour's local preview be the only styled slider ancestor. The
-  // obscured app restores its style when the tour closes or hands off to Settings.
-  const tourOwnsSliderPreview = onboardingMounted && onboardingOpen && !settingsOpen;
   const composerProviderControl = (
     <ThreadProviderControl
       provider={effectiveSettings.provider}
@@ -10660,11 +9726,46 @@ export default function App() {
     />
   );
 
+  const openActivity = () => {
+    if (sidebarPeeking) closeSidebarPeek();
+    setActivityOpen(true);
+  };
+  const openLocalActivity = (workspaceId: string, threadId: string) => {
+    if (localInputBlocked()) return;
+    setActivityOpen(false);
+    if (workspaceId === chatWorkspace?.id) setWorkspaceMode("chat");
+    else if (projectsRef.current.some((project) => project.id === workspaceId)) {
+      selectProject(workspaceId);
+    } else {
+      showToast("This project is no longer open.", "info");
+      return;
+    }
+    setActivityTarget({ workspaceId, threadId, generation: localInputGeneration() });
+  };
+  const selectThreadRef = useRef(selectThread);
+  selectThreadRef.current = selectThread;
+  // Select after the workspace effect has cleared its previous conversation.
+  // The normal selector still owns path checks, hydration and cancellation.
+  useEffect(() => {
+    if (!activityTarget) return;
+    setActivityTarget(null);
+    if (localInputBlocked() || activityTarget.generation !== localInputGeneration()) return;
+    const thread = knownThreadsRef.current?.[activityTarget.threadId];
+    if (!thread || activityTarget.workspaceId !== activeWorkspace?.id) {
+      setError("This conversation is no longer in the selected workspace.");
+      return;
+    }
+    setThreadSearch("");
+    setAttentionOnly(false);
+    setArchivedOpen(false);
+    setReviewWide(false);
+    setConvSearchOpen(false);
+    setThreadKindView(isSubAgentThread(thread, childThreadLinksRef.current, childThreadRootIdsRef.current) ? "subagents" : "main");
+    void selectThreadRef.current(thread);
+  }, [activityTarget, activeWorkspace?.id]);
   // Main renders rows flat; Sub-agents renders the same rows under parents.
   // Inbox cards are memoized; give each thread object one stable open handler
   // so an App render does not re-render hundreds of unchanged cards.
-  const selectThreadRef = useRef(selectThread);
-  selectThreadRef.current = selectThread;
   const threadOpenHandlers = useRef(new WeakMap<Thread, () => void>());
   const openHandlerFor = (thread: Thread) => {
     let handler = threadOpenHandlers.current.get(thread);
@@ -10743,7 +9844,35 @@ export default function App() {
   // "…" menu), so the palette never offers something the UI can't do.
   const paletteRunning = remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread);
   const compactSupported = effectiveSettings.provider === "openai" || effectiveSettings.provider === "openrouter" || effectiveSettings.provider === "lmstudio";
+  const replaceInterface = async (background = false) => {
+    if (localInputBlocked() || useConfirmStore.getState().queue.length) return;
+    const revision = localInputGeneration();
+    const canLeave = () => !localInputBlocked() && revision === localInputGeneration()
+      && !useConfirmStore.getState().queue.length && !desktopSession.mobile.getSnapshot().threadId;
+    if (!canLeave()) {
+      setError("End phone sharing and handle any pending phone draft first.");
+      return;
+    }
+    const confirmed = await confirmDialog(
+      background
+        ? "Close the interface and keep tasks running? Use the status icon to reopen Mythra Code. Unsaved changes in open panels may be lost."
+        : "Reload the interface? Running tasks and queued messages will continue. Unsaved changes in open panels may be lost.",
+      { confirmLabel: background ? "Run in background" : "Reload interface" },
+    );
+    if (!confirmed || !canLeave()) return;
+    try {
+      await flushPendingInstructionFileEdits();
+      if (!canLeave()) return;
+      if (background) await presentation.background(canLeave);
+      else presentation.reload();
+    } catch (reason) {
+      setError(friendlyError(reason));
+    }
+  };
   const paletteCommands: PaletteCommand[] = [
+    ...(!remoteActive ? [{ id: "reload-interface", group: "Window", label: "Reload interface", detail: "Keep running tasks and queues active", icon: RotateCcw, keywords: "refresh reconnect desktop window", run: () => void replaceInterface() }] : []),
+    ...(!remoteActive && trayReady && trayStatus && keepRunningOnClose ? [{ id: "run-in-background", group: "Window", label: "Run in background", detail: "Close the interface and reopen it from the status icon", icon: Shrink, keywords: "hide desktop window tray", run: () => void replaceInterface(true) }] : []),
+    { id: "activity-inbox", label: "Activity inbox", icon: Inbox, detail: "Across projects and connected computers", keywords: "tasks waiting paused approval working failed completed remote", run: openActivity },
     ...(paletteRunning ? [{ id: "stop", label: "Stop running task", detail: "Stops the task and its sub-agents", icon: CircleStop, shortcut: formatShortcut("stop"),
       run: () => { if (isRemoteMachineActive()) machineActions()?.stopTurn(); else void stopTurnAndChildren(); } }] : []),
     ...(!remoteActive && activeApprovalWaiting ? [{ id: "focus-approval", label: "Go to the approval request", detail: "Moves focus to the request; you still choose Allow or Deny", icon: ShieldAlert, shortcut: formatShortcut("focusApproval"), run: () => requestAnimationFrame(focusApprovalRequest) }] : []),
@@ -10784,6 +9913,7 @@ export default function App() {
     ...(!remoteActive && activeProject && !activeWorkspace?.isChat ? [
       { id: "project-instructions", label: "Project instructions…", detail: projectPromptState || undefined, group: "Project", icon: NotebookPen,
         run: () => setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 })) },
+      { id: "project-knowledge", label: "Project knowledge…", detail: knowledgeStatus, group: "Project", icon: BookOpen, run: () => setKnowledgeProjectId(activeProject.id) },
       { id: "project-folder", label: "Open project folder", group: "Project", icon: FolderOpen, run: () => void (activeThread ? openThreadFolder(activeThread) : openWorkspaceFolder(activeProject.path)) },
       { id: "project-settings", label: "Project settings…", group: "Project", icon: Settings, run: () => openSettings("projects") },
     ] : []),
@@ -10794,8 +9924,22 @@ export default function App() {
     scope: JSON.stringify([attachmentKey, activeWorkspace?.path, effectiveSettings.provider, effectiveSettings.model, settingsOpen]),
   }), [settings.warnOnMaxReasoning, attachmentKey, activeWorkspace?.path, effectiveSettings.provider, effectiveSettings.model, settingsOpen]);
 
-  return (
-    <div className="app-shell" data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={tourOwnsSliderPreview ? undefined : activeEffortSlider} data-onboarding-effort-slider={tourOwnsSliderPreview ? activeEffortSlider : undefined} {...shellThemeAttributes({
+  const bindings = {
+    remoteHostLive,
+    codexRuntime, workspaceRegistry, archivedThreadsRef, archivingThreadIdsRef,
+    childAgentLinksRef, childAgentPoliciesRef, childThreadLinksRef,
+    cursorSessionIdsRef, deletedThreadIdsRef, hostGitCacheRef, hostRowReservationsRef,
+    knownThreadsRef, nativeAgentLinksRef,
+    remoteHostRef, rootCutoffIntentRef, threadModelsRef,
+    threadProjectBindingsRef, threadReasoningRef, threadRenameWritesRef, threadSubagentSettingsRef,
+    threadWorktreesRef, turnRunnerContextRef, turnRunnerRef, workflowsRef,
+    hostLeaseGeneration, reportHostReadiness, watchThreadNameSaves, executionPathFor,
+    setThreadAvailabilityRevision, invalidatePendingThreadSelection,
+    waitForThreadPreparation, setThreads, setActiveThread, setAttachmentDrafts,
+    markThreadNameSaved, forgetQueuedDeliveries,
+  };
+  const surface = () => (
+    <div className="app-shell" data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={activeEffortSlider} {...shellThemeAttributes({
       base: activeBaseTheme, customThemeId: activeCustomTheme?.id, motion: themeMotion, effects: activeThemeEffects, provider: effectiveSettings.provider,
       chatFont: activeChatFont, chatFontFamily: activeChatFont.startsWith("custom:") ? chatFontCss(activeChatFont, customFonts) : undefined,
       logos: { openai: settings.openAiLogo, claude: settings.claudeLogo, cursor: settings.cursorLogo }, uiScale: ((previewUiScale ?? settings.uiScale) || 100) / 100,
@@ -10857,10 +10001,16 @@ export default function App() {
         )}
         <SidebarBrand machineSwitcher={<MachineSwitcher onManageDevices={() => openSettings("devices")} />} onHide={() => setSidebarOpen(false)} />
 
-        <NewThreadButton onClick={remoteActive ? () => {
-          machineActions()?.newThread();
-          if (sidebarPeeking) closeSidebarPeek(true);
-        } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
+        <div className={paneSizes.sidebar < 256 ? "activity-sidebar-actions compact" : "activity-sidebar-actions"}>
+          <NewThreadButton onClick={remoteActive ? () => {
+            machineActions()?.newThread();
+            if (sidebarPeeking) closeSidebarPeek(true);
+          } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
+
+          <button type="button" className="activity-inbox-trigger" onClick={openActivity} title="Activity across projects and connected computers" aria-label="Activity inbox" aria-haspopup="dialog">
+            <Inbox size={15} aria-hidden="true" /> Activity
+          </button>
+        </div>
 
         {/* Same arrangement as the sidebar edge: the split lives in
             --sidebar-split on this container, written directly while dragging
@@ -11142,6 +10292,7 @@ export default function App() {
                 run={projectRun}
                 running={projectRunRunning}
                 terminalBusy={Boolean(terminal.running && !projectRunRunning)}
+                onPreview={isTauri() && !remoteActive ? () => setPreviewScope(feedbackScope) : undefined}
                 onRun={runProjectCommand}
                 onStop={() => void terminal.stop()}
                 onSave={persistActiveProjectRun}
@@ -11201,10 +10352,14 @@ export default function App() {
                         disabled: !compactSupported,
                         title: compactSupported ? "Summarize older turns to free context" : "This provider manages its own context compaction",
                         onSelect: () => void compactThread() },
+                      ...(!activeThreadIsChild && isTauri() ? [{ id: "companion", label: "Phone companion…",
+                        description: "Follow this thread on a phone over an SSH tunnel", icon: <Smartphone size={14} />,
+                        onSelect: () => setMobileSession({ threadId: activeThread.id, open: true }) }] : []),
                       { id: "export", label: "Export conversation", description: "Save as a Markdown file", icon: <Download size={14} />, onSelect: () => void exportTranscript() },
                     ] : []),
                     ...(activeProject ? [{ id: "instructions", label: "Project instructions…", value: projectPromptState, separatorBefore: Boolean(activeThread), icon: <NotebookPen size={14} />, onSelect: () => setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 })) }] : []),
                     ...(activeProject && !activeWorkspace?.isChat ? [
+                      { id: "project-knowledge", label: "Project knowledge…", value: knowledgeStatus, icon: <BookOpen size={14} />, onSelect: () => setKnowledgeProjectId(activeProject.id) },
                       { id: "folder", label: "Open folder", icon: <FolderOpen size={14} />, onSelect: () => void (activeThread ? openThreadFolder(activeThread) : openWorkspaceFolder(activeProject.path)) },
                       { id: "project-settings", label: "Project settings…", icon: <Settings size={14} />, onSelect: () => openSettings("projects") },
                       // D12: the empty "Pull requests" chip folds into this menu
@@ -11315,17 +10470,35 @@ export default function App() {
                   banner={pendingHandoffForWorkspace && (
                     <div className="handoff-draft-banner">
                       <GitFork size={15} />
-                      <span><strong>Provider handoff ready</strong><small>From {providerLabel(pendingHandoffForWorkspace.sourceProvider)} · review the visible context below, then send it to {providerLabel(pendingHandoffForWorkspace.targetProvider)}.</small></span>
+                      <span>
+                        <strong>{providerLabel(pendingHandoffForWorkspace.sourceProvider)} → {providerLabel(pendingHandoffForWorkspace.targetProvider)}</strong>
+                        <small>{pendingHandoffForWorkspace.worktree
+                          ? `Sending copies ${pendingHandoffForWorkspace.worktree.branch} and its working files to a new isolated branch.`
+                          : "Review the context below before sending."}</small>
+                        {pendingHandoffForWorkspace.images?.length ? <details>
+                          <summary>Choose previous images ({pendingHandoffForWorkspace.images.length})</summary>
+                          {pendingHandoffForWorkspace.images.map((image) => (
+                            <label key={image.path} title={image.path}>
+                              <input type="checkbox" checked={attachments.some((item) => item.path === image.path)}
+                                onChange={(event) => {
+                                  const checked = event.target.checked;
+                                  setAttachments((current) => checked ? withAttachedPaths(current, [image.path]) : current.filter((item) => item.path !== image.path));
+                                }} />
+                              {image.name}
+                            </label>
+                          ))}
+                        </details> : null}
+                      </span>
                     </div>
                   )}
-                  isolation={activeThread ? undefined : {
+                  isolation={activeThread || pendingHandoffForWorkspace?.worktree ? undefined : {
                     isolated: draftThreadIsolated,
                     onChange: setDraftThreadIsolated,
                     git: workspaceGitInfo,
                     initializing: gitInitializing,
                     onInitializeGit: () => void initializeActiveProjectGit(),
                   }}
-                  onOpenTool={activeWorkspace.isChat ? undefined : openStudio}
+                  onOpenTool={activeWorkspace.isChat || pendingHandoffForWorkspace?.worktree ? undefined : openStudio}
                 />
               ) : (
                 <ErrorBoundary label="conversation" key={timelineView.attempt} resetKey={activeThreadId} onError={() => reportThemeRenderErrorRef.current()} onRetry={() => setTimelineView((current) => ({ View: lazy(loadChatTimeline), attempt: current.attempt + 1 }))}>
@@ -11338,9 +10511,31 @@ export default function App() {
                       </div>
                     }
                   >
+                    <TimelineRunReview.Provider value={activeThreadId ? {
+                      threadId: activeThreadId,
+                      checkpoints: workspaceCheckpoints,
+                      estimates: activeUsageRecord?.recentTurnEstimates,
+                      busy: Boolean(checkpointBusyId),
+                      review: (checkpoint) => {
+                        if (localInputBlocked() || checkpointBusyId || checkpoint.threadId !== selectedLocalThreadId()
+                            || !checkpointsRef.current.includes(checkpoint)) return;
+                        openStudio("checkpoints");
+                        void previewCheckpoint(checkpoint, true);
+                      },
+                      open: (target) => {
+                        if (localInputBlocked() || selectedLocalThreadId() !== activeThreadId) return;
+                        if (target === "usage") openStudio("usage");
+                        else if (target === "commit") {
+                          setChangesScopeState("working");
+                          openGitRoute({ view: "changes", focus: "commit" });
+                        }
+                        else openGitRoute({ view: "pulls", focus: "conversationPullRequest" });
+                      },
+                    } : null}>
                     <SubAgentControlsProvider workers={subAgentWorkers} historyWorkers={historicalSubAgentWorkers} onOpen={openSubAgentWorker} onStop={stopSubAgentWorker} onAccept={acceptSubAgentWorker}>
                     <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
                     </SubAgentControlsProvider>
+                    </TimelineRunReview.Provider>
                   </Suspense>
                 </ErrorBoundary>
               )}
@@ -11362,6 +10557,8 @@ export default function App() {
               <Composer
                 ref={composerRef}
                 threadKey={attachmentKey}
+                offerProjectStarter={Boolean(activeProject && !activeWorkspace.isChat && !activeThread && !threadLoadFailure
+                  && !pendingHandoffForWorkspace && threadKindView === "main" && !workspaceKindThreads.length && !workspacePendingFirstPrompts.length)}
                 chatFont={activeChatFont}
                 performanceProvider={effectiveSettings.provider}
                 running={running}
@@ -11373,7 +10570,7 @@ export default function App() {
                   onDismiss={() => useTaskStore.getState().stopParentRun(activeThreadId, parentRunStatus.kind === "paused" ? "dismiss" : "dont_continue")}
                 /> : undefined}
                 queueing={Boolean(running && activeThread)}
-                canSteer={Boolean(activeThread && taskStatus === "running" && !activeWorkflowOwner)}
+                canSteer={Boolean(activeThread && activeTurnId && taskStatus === "running" && !activeWorkflowOwner)}
                 followUpDefault={settings.followUpDefault}
                 onFollowUpDefaultChange={persistFollowUpDefault}
                 dropActive={dropActive}
@@ -11383,9 +10580,9 @@ export default function App() {
                 feedbackTray={<FeedbackTray key={feedbackScope} notes={feedback.notes} staleIds={staleFeedbackIds} onUpdate={feedback.updateNote} onRemove={feedback.removeNote} />}
                 queuedTurns={queuedTurns}
                 searchFiles={searchProjectFiles}
-                skills={composerSkills}
-                onAnalyzeSkillDependencies={analyzeComposerSkills}
-                workflows={projectWorkflows}
+                skills={pendingHandoffForWorkspace ? [] : composerSkills}
+                onAnalyzeSkillDependencies={pendingHandoffForWorkspace ? undefined : analyzeComposerSkills}
+                workflows={pendingHandoffForWorkspace ? [] : projectWorkflows}
                 onWorkflow={invokeComposerWorkflow}
                 onRemoveAttachment={(path) => setAttachments((current) => current.filter((entry) => entry.path !== path))}
                 onPasteImages={(items) => void pasteImages(items)}
@@ -11714,7 +10911,7 @@ export default function App() {
             commitSuggestionBusy={running || Boolean(activeProject && projectHasActiveTask(activeExecutionPath || activeProject.path))}
             onRegenerateCommitMessage={activeThreadId && activeProject && !activeWorkspace?.isChat && !activeThreadIsChild && effectiveSettings.permission !== "read-only" ? () => {
               if (projectHasActiveTask(activeExecutionPath || activeProject.path)) return;
-              void sendMessage("Refresh the commit-message suggestion for this checkout using get_commit_message_context and set_commit_message. Describe all accumulated uncommitted changes, including earlier work. Include a separate stagedMessage if there are staged changes. Inspect the changes as needed, but do not modify files, stage, commit or push. Finish with a brief confirmation.", { useComposerAttachments: false, resolveSkillMentions: false });
+              void desktop.send(activeThreadId, activeWorkspace?.id, "Refresh the commit-message suggestion for this checkout using get_commit_message_context and set_commit_message. Describe all accumulated uncommitted changes, including earlier work. Include a separate stagedMessage if there are staged changes. Inspect the changes as needed, but do not modify files, stage, commit or push. Finish with a brief confirmation.", { useComposerAttachments: false, resolveSkillMentions: false });
             } : undefined}
             onInitializeGit={() => void initializeActiveProjectGit()}
             onGitHubAttach={(url) => void attachActiveGitHubRemote(url)}
@@ -11741,6 +10938,24 @@ export default function App() {
           />
         </Suspense>
       </ErrorBoundary>
+
+      {mobileSession && !remoteActive && !activeThreadIsChild && activeThread && activeThread.id === mobileSession.threadId && (
+        <MobileCompanion
+          key={activeThread.id}
+          threadId={activeThread.id}
+          title={activeThread.name || activeThread.preview || "Untitled thread"}
+          open={mobileSession.open}
+          onClose={() => setMobileSession(null)}
+          onHide={() => setMobileSession((session) => session && { ...session, open: false })}
+          onShow={() => setMobileSession((session) => session && { ...session, open: true })}
+          onRespond={respondToApproval}
+          onDraft={(text) => {
+            if (localInputBlocked() || !composerRef.current || draftFor(attachmentKey)) return false;
+            composerRef.current.setDraft(text);
+            return true;
+          }}
+        />
+      )}
 
       {performanceOverlay && <ErrorBoundary label="performance overlay"><Suspense fallback={null}><PerformanceOverlay /></Suspense></ErrorBoundary>}
 
@@ -11831,7 +11046,7 @@ export default function App() {
           setWorkspaceMode("chat");
           setThemeDesignerRequest(choice);
         }}
-        onCustomThemeAccessChange={(key, enabled) => {
+        onModelAccessChange={(key, enabled) => {
           persistSettings((current) => ({ ...current, [key]: enabled }));
         }}
         onCustomThemeDeleted={(deleted) => {
@@ -11983,18 +11198,55 @@ export default function App() {
         </ErrorBoundary>
       )}
 
+      {previewVisible && activeProject && (
+        <ErrorBoundary label="project preview" retryable={false} overlay onDismiss={() => setPreviewScope(null)}>
+          <Suspense fallback={null}>
+            <ProjectPreview projectName={activeProject.name}
+              readTerminal={() => terminal.tail(activeExecutionPath, 16_384)}
+              onClose={() => setPreviewScope(null)}
+              onStage={(path, note) => {
+                if (localInputBlocked() || feedbackScopeRef.current !== feedbackScope
+                  || !composerRef.current?.appendPreviewNote(attachmentKey, note)) return false;
+                setAttachments((current) => withAttachedPaths(current, [path]));
+                setPreviewScope(null);
+                return true;
+              }} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
       {onboardingMounted && (
         <ErrorBoundary label="onboarding" resetKey={onboardingSession} retryable={false} overlay onDismiss={dismissOnboardingError}>
         <Suspense fallback={null}>
-          <OnboardingModal key={onboardingSession} open={onboardingOpen} preferredProvider={settings.provider} runtimeStatus={runtimeStatus} claudeStatus={claudeStatus} cursorStatus={cursorStatus} account={account} openRouterReady={openRouterReady} lmStudioReady={lmStudioReady} skillsFolder={skillsFolder} onComplete={completeOnboarding} onThemeChange={(theme) => persistSettings((current) => ({ ...current, theme }))} onOpenSettings={(section: SettingsSection, draft?: OnboardingSettingsDraft) => {
-            resumeOnboardingAfterSettings.current = true;
-            setOnboardingOpen(false);
-            openSettings(section, draft);
-          }} onChooseSkillsFolder={() => void chooseSkillsFolder()} onAddProject={addProject} onStartChat={startNormalChat} />
+          <OnboardingModal
+            key={onboardingSession}
+            open={onboardingOpen}
+            preferredProvider={settings.provider}
+            onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
+            runtimeStatus={runtimeStatus}
+            claudeStatus={claudeStatus}
+            cursorStatus={cursorStatus}
+            account={account}
+            openRouterReady={openRouterReady}
+            lmStudioReady={lmStudioReady}
+            onComplete={completeOnboarding}
+            onOpenSettings={(section: SettingsSection, draft?: OnboardingSettingsDraft) => {
+              resumeOnboardingAfterSettings.current = true;
+              setOnboardingOpen(false);
+              openSettings(section, draft);
+            }}
+            onAddProject={addProject}
+            onStartChat={startNormalChat}
+          />
         </Suspense>
         </ErrorBoundary>
       )}
 
+      {knowledgeOpen && activeProject && <ErrorBoundary label="project knowledge" retryable={false} overlay onDismiss={() => setKnowledgeProjectId(null)}>
+        <Suspense fallback={null}>
+          <ProjectKnowledgeDialog key={activeProject.id} project={activeProject} onClose={() => setKnowledgeProjectId(null)} />
+        </Suspense>
+      </ErrorBoundary>}
       {workflowLaunch && <ErrorBoundary label="workflow" retryable={false} overlay onDismiss={closeWorkflowLaunch}><Suspense fallback={null}><WorkflowRunDialog workflow={workflowLaunch.workflow} projects={projects} initialProjectId={workflowLaunch.projectId} userPrompt={workflowLaunch.prompt} onClose={closeWorkflowLaunch} onRun={launchReviewedWorkflow} /></Suspense></ErrorBoundary>}
 
       {/* Background work may request a dialog during dictation. Keep its
@@ -12004,6 +11256,11 @@ export default function App() {
       <AuthRequiredModal open={authRequiredOpen && !voiceSession} busy={loginStarting} apiKeyBilling={openAiBilling === "apiKey"} onClose={() => setAuthRequiredOpen(false)} onSignIn={() => void beginChatGptLogin()}
         onUseApiKey={() => { setAuthRequiredOpen(false); openSettings("models"); }} />
 
+      {activityOpen && !pendingApproval && !voiceSession && <ErrorBoundary label="activity inbox" retryable={false} overlay onDismiss={() => setActivityOpen(false)}>
+        <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
+          known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
+          onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>
+      </ErrorBoundary>}
       {pendingApproval && !voiceSession && (
         <ApprovalCenter
           key={`${pendingApproval.threadId}:${pendingApproval.id}:${pendingApproval.receivedAt}`}
@@ -12030,8 +11287,7 @@ export default function App() {
         onProject={(project) => {
           if (isRemoteMachineActive()) { machineActions()?.openProject(project.id); return; }
           if (localInputBlocked()) return;
-          setActiveProjectId(project.id);
-          setWorkspaceMode("project");
+          selectProject(project.id);
         }}
         onThread={(thread) => { if (isRemoteMachineActive()) machineActions()?.openThread(thread.id); else void selectThread(thread); }}
         onWorkflow={(workflow) => { if (isRemoteMachineActive()) machineActions()?.runWorkflow(workflow.id); else void runWorkflowFromShortcut(workflow); }}
@@ -12052,4 +11308,5 @@ export default function App() {
       </MaxReasoningWarningContext.Provider>
     </div>
   );
+  return { bindings, surface };
 }

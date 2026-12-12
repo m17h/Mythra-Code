@@ -14,10 +14,13 @@ pub(crate) struct Inventory{requests:Vec<Value>,present:Vec<Value>,payload_bytes
 impl Inventory{
  pub(crate) fn incomplete(&mut self){self.incomplete=true;}
  pub(crate) fn push(&mut self,id:Value,method:&str,thread:&str,params:&Value,turn:Option<&str>,item:Option<&str>,now:i64){
+  self.push_with_key(id, method, thread, params, turn, item, now, None);
+ }
+ pub(crate) fn push_with_key(&mut self,id:Value,method:&str,thread:&str,params:&Value,turn:Option<&str>,item:Option<&str>,now:i64,request_key:Option<&str>){
   let valid=|s:&str|!s.is_empty()&&s.len()<=512&&!s.chars().any(char::is_control);
   if !valid(method)||!valid(thread)||!match &id{Value::String(s)=>valid(s),Value::Number(n)=>n.as_i64().is_some_and(|n|n.unsigned_abs()<=9_007_199_254_740_991),_=>false}{self.incomplete=true;return;}
   let mut identity=json!({"id":id,"method":method,"threadId":thread});
-  for(key,value)in[("turnId",turn),("itemId",item)]{if let Some(value)=value{if !valid(value){self.incomplete=true;return;}identity[key]=json!(value);}}
+  for(key,value)in[("turnId",turn),("itemId",item),("requestKey",request_key)]{if let Some(value)=value{if !valid(value){self.incomplete=true;return;}identity[key]=json!(value);}}
   // Measure before cloning. A single giant/null body cannot discard its peers.
   let identity_size=serde_json::to_vec(&identity).map_or(MAX_IDENTITIES,|b|b.len());
   if params.is_object(){if let Some(body)=body_size(params){let reserve=body+identity_size+96;if self.requests.len()<1024&&self.payload_bytes+reserve<=MAX_PAYLOADS{

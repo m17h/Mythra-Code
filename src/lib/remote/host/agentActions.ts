@@ -5,7 +5,7 @@ import type { HostParityActions } from "./parityActions";
 import { commitHostState } from "./stateCommit";
 import { HostReadError } from "./scope";
 import { useTaskStore } from "../../taskStore";
-import { childReviewToken } from "../../../hooks/useChildAgents";
+import { childReviewToken } from "../../engine/childAgents";
 import type { HostResources } from "./resources";
 import type { HostContextSources } from "./hostContext";
 export interface AgentAcceptanceLease {

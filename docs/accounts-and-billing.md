@@ -71,8 +71,9 @@ API billing does not need a paid chat subscription. It does need the provider's
 runtime, a valid key, supported models and API credit. Some subscription-only
 provider services do not work with API sign-in.
 
-The provider dashboard is the source of truth for balances and charges. Mythra
-Code does not read an organization balance or set a spending cap. If someone
+The provider dashboard is the source of truth for balances and charges.
+[Spending limits](features/spending.md) can pause new API-key turns on this
+computer based on estimates. They cannot enforce a provider billing cap. If someone
 else uses your key, give them a dedicated key or workspace and set a spending
 limit with the provider.
 

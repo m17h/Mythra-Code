@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTaskStore } from "../../taskStore";
 import { usageForThread } from "../../usageLedger";
 import type { HostContextResult, HostRequest, FilesSearchResult, WireAutomaticLimit, WireEffort, WireHostProvider, WireHostUsage, WireProvider } from "../wire";
-import type { TurnRunnerContext } from "../../../hooks/useTurnRunner";
+import type { TurnRunnerContext } from "../../engine/turnRunner";
 import { sanitizeSubagentCrewMode } from "../../childAgents";
 import { threadOwnSubagentMax } from "../../threadSubagentSettings";
 import { remotePermission, resolveThreadExecutionContext, type ExecutionSources } from "./executionContext";

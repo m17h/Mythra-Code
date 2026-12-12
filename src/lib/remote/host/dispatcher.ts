@@ -1,7 +1,9 @@
 import { drainTaskDeltas, pinTaskTranscript, useTaskStore } from "../../taskStore";
 import { normalizedProjectPath } from "../../paths";
-import type { HostRequest, HostResponse, ThreadsListResult, WireThread } from "../wire";
-import { REMOTE_RESULT_BYTES } from "../wire";
+import { activityOrder } from "../../activityKinds";
+import { activitySignals } from "../../activityInbox";
+import type { ActivityListResult, HostRequest, HostResponse, ThreadsListResult, WireInboxEntry, WireThread } from "../wire";
+import { REMOTE_MAX_ROWS, REMOTE_RESULT_BYTES } from "../wire";
 import { HostBridge, type HostTransport } from "./bridge";
 import { HostCatalog } from "./catalog";
 import { HostHistory } from "./history";
@@ -59,6 +61,8 @@ export class HostDispatcher {
           .map((workspace) => { const scheduled = this.sources.getScheduledCounts?.().workspaces[normalizedProjectPath(workspace.path)];
             return { id: workspace.id, name: boundedText(workspace.name, 256), isChat: workspace.isChat === true, pinned: workspace.pinned === true,
               ...(scheduled && (scheduled.newConversations > 0 || scheduled.threadPrompts > 0) ? { scheduled: { newConversations: scheduled.newConversations, threadPrompts: scheduled.threadPrompts } } : {}) }; }) };
+      } else if (request.op === "activity.list") {
+        result = this.activity(request);
       } else if (request.op === "threads.list") {
         result = await this.list(request, args);
       } else if (request.op === "timeline.read" || request.op === "timeline.subscribe") {
@@ -108,6 +112,41 @@ export class HostDispatcher {
     }
     try { if (this.isCurrent()) await this.bridge.respond(response); }
     finally { if (release) { release(); this.pins.delete(release); } if (subscription) this.publishers.settle(subscription); }
+  }
+  /** Never fan a viewer refresh out into provider history reads. Apply the
+   * same ownership, workspace and View checks as opening each conversation. */
+  private activity(request: HostRequest): ActivityListResult {
+    const archived = this.sources.getArchivedThreadIds();
+    const known = this.sources.getKnownThreads();
+    const links = this.catalog.ownership();
+    const candidates = activitySignals().flatMap(({ threadId, kind }) => {
+      const thread = known[threadId];
+      return thread?.id === threadId && !archived.has(threadId) ? [{ thread, kind }] : [];
+    });
+    const entries: WireInboxEntry[] = [];
+    let bytes = 2048;
+    for (const { thread, kind } of candidates.sort(activityOrder)) {
+      let target: ReturnType<typeof requireThread>;
+      try { target = requireThread(this.sources, thread, request.grant, links); }
+      catch { continue; }
+      if (entries.length >= REMOTE_MAX_ROWS) return { entries, limited: true };
+      const workspace = target.workspace;
+      const row = this.catalog.row(thread, workspace.id);
+      const entry: WireInboxEntry = {
+        kind,
+        workspace: { id: workspace.id, name: boundedText(workspace.name, 256), isChat: workspace.isChat === true },
+        // Activity never needs prompt excerpts, even for untitled threads.
+        thread: {
+          id: row.id, workspaceId: workspace.id, title: row.title, preview: "",
+          updatedAt: row.updatedAt, provider: row.provider, status: row.status, child: row.child,
+          unread: row.unread, waiting: row.waiting,
+        },
+      };
+      bytes += jsonBytes(entry) + 2;
+      if (bytes > REMOTE_RESULT_BYTES) return { entries, limited: true };
+      entries.push(entry);
+    }
+    return { entries, limited: false };
   }
   private async list(request: HostRequest, args: Record<string, unknown>): Promise<ThreadsListResult> {
     const workspaceId = idArg(args.workspaceId);

@@ -8,7 +8,7 @@ interface PendingSave {
   firstChangedAt: number;
   /** Latest change while coalescing; the save is due 900 ms after it. */
   lastChangedAt?: number;
-  automaticFailures: number;
+  failures: number;
   timer?: ReturnType<typeof setTimeout>;
   /** The armed timer is the coalescing timer (not a fixed retry delay). */
   coalescing?: boolean;
@@ -17,14 +17,14 @@ interface PendingSave {
 
 const COALESCE_DELAY_MS = 900;
 const CONTINUOUS_SAVE_LIMIT_MS = 5_000;
-const MAX_AUTOMATIC_ATTEMPTS = 3;
+const MAX_SAVE_ATTEMPTS = 3;
 const MAX_RETRY_DELAY_MS = 5_000;
 
 /** Coalesce bursts while still persisting continuous output at least every
- * five seconds. Automatic disk failures use a bounded retry budget; the dirty
+ * five seconds. Disk failures use a bounded retry budget; the dirty
  * entry remains available for an explicit flush after that budget is spent. */
 export function createTranscriptSaveScheduler(options: {
-  save: (threadId: string) => Promise<boolean>;
+  save: (threadId: string, isCurrent: () => boolean) => Promise<boolean>;
   dirty: (threadId: string, dirty: boolean) => void;
   onError: (error: unknown) => void;
 }) {
@@ -59,12 +59,12 @@ export function createTranscriptSaveScheduler(options: {
           return;
         }
       }
-      void attempt(id, true).catch(options.onError);
+      void attempt(id).catch(options.onError);
     };
     entry.timer = setTimeout(fire, delay ?? Math.max(0, coalesceDue(entry) - Date.now()));
   };
 
-  const attempt = (id: string, automatic: boolean): Promise<void> => {
+  const attempt = (id: string): Promise<void> => {
     const entry = pending.get(id);
     if (!entry) return Promise.resolve();
     if (entry.running) return entry.running.promise;
@@ -74,15 +74,22 @@ export function createTranscriptSaveScheduler(options: {
     const promise = Promise.resolve().then(async () => {
       let succeeded = false;
       try {
-        if (!await options.save(id)) throw new Error(`Transcript ${id} is not available to save`);
+        const isCurrent = () => pending.get(id) === entry;
+        if (!isCurrent()) return;
+        if (!await options.save(id, isCurrent)) throw new Error(`Transcript ${id} is not available to save`);
         succeeded = true;
-        entry.automaticFailures = 0;
+        entry.failures = 0;
         if (pending.get(id) === entry && entry.revision === revision) {
           pending.delete(id);
           options.dirty(id, false);
         }
       } catch (error) {
-        if (automatic) entry.automaticFailures += 1;
+        // A child removed while its history was loading can reject that
+        // read. It no longer owns a save or an error in this queue.
+        if (pending.get(id) !== entry) return;
+        // An explicit flush also disarms the timer. Keep retrying a failed
+        // final write within the same budget even if the stream has ended.
+        entry.failures += 1;
         throw error;
       } finally {
         if (entry.running?.promise === promise) entry.running = undefined;
@@ -90,8 +97,8 @@ export function createTranscriptSaveScheduler(options: {
           // A later revision stays dirty and receives its own coalesced save.
           entry.firstChangedAt = Date.now();
           arm(id, entry);
-        } else if (pending.get(id) === entry && automatic && entry.automaticFailures < MAX_AUTOMATIC_ATTEMPTS) {
-          arm(id, entry, automaticRetryDelay(entry.automaticFailures));
+        } else if (pending.get(id) === entry && entry.failures < MAX_SAVE_ATTEMPTS) {
+          arm(id, entry, automaticRetryDelay(entry.failures));
         }
       }
     });
@@ -102,7 +109,7 @@ export function createTranscriptSaveScheduler(options: {
   /** Save only through the revision captured by the caller. Revisions arriving
    * later stay pending, so a live provider cannot make shutdown wait forever. */
   const flushThrough = async (id: string, targetRevision: number): Promise<void> => {
-    let entry = pending.get(id);
+    const entry = pending.get(id);
     if (!entry) return;
     clearTimeout(entry.timer);
     entry.timer = undefined;
@@ -110,28 +117,41 @@ export function createTranscriptSaveScheduler(options: {
     if (running) {
       await running.promise;
       if (running.revision >= targetRevision) return;
-      entry = pending.get(id);
-      if (!entry) return;
+      if (pending.get(id) !== entry) return;
       clearTimeout(entry.timer);
       entry.timer = undefined;
     }
-    await attempt(id, false);
+    await attempt(id);
   };
 
   const schedule = (id: string) => {
-    const entry = pending.get(id) ?? { revision: 0, firstChangedAt: Date.now(), automaticFailures: 0 };
+    const entry = pending.get(id) ?? { revision: 0, firstChangedAt: Date.now(), failures: 0 };
     entry.revision += 1;
     pending.set(id, entry);
     options.dirty(id, true);
-    if (entry.running || entry.automaticFailures >= MAX_AUTOMATIC_ATTEMPTS) return;
+    if (entry.running || entry.failures >= MAX_SAVE_ATTEMPTS) return;
     // New output still coalesces normally, but it cannot shorten a failure
     // backoff that is already armed.
-    if (entry.automaticFailures > 0 && entry.timer) return;
+    if (entry.failures > 0 && entry.timer) return;
     arm(id, entry);
   };
 
   return {
     schedule,
+    // Backgrounding and the first recoverable event should only expedite
+    // existing work. Never invent a revision, bypass backoff, or keep
+    // draining a provider that is still sending output.
+    checkpoint: (id?: string) => {
+      const request = (entry: PendingSave, key: string) => {
+        if (entry.failures || entry.running?.revision === entry.revision) return;
+        void flushThrough(key, entry.revision).catch(options.onError);
+      };
+      if (id === undefined) pending.forEach(request);
+      else {
+        const entry = pending.get(id);
+        if (entry) request(entry, id);
+      }
+    },
     flush: async (id: string) => {
       schedule(id);
       const revision = pending.get(id)?.revision;

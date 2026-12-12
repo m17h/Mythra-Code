@@ -87,7 +87,8 @@ export async function reconcilePendingRequests(generation: number, isCurrent: ()
     const params = entry.method === "cursor/ask_question"
       ? normalizeCursorQuestionParams(entry.params, target.turnId, target.itemId)
       : { ...entry.params, ...(target.turnId === undefined ? {} : { turnId: target.turnId }), ...(target.itemId === undefined ? {} : { itemId: target.itemId }) };
-    const approval: PendingApproval = { id: entry.id, method: entry.method, params, threadId: entry.threadId, receivedAt: Date.now() };
+    const approval: PendingApproval = { id: entry.id, method: entry.method, params, threadId: entry.threadId, receivedAt: Date.now(),
+      ...(entry.requestKey ? { requestKey: entry.requestKey } : {}) };
     store.enqueueApproval(approval);
     const installed = useTaskStore.getState().tasks[entry.threadId]?.approvals.find((value) => value === approval);
     if (installed && typeof entry.remoteOwner === "string" && entry.remoteOwner && entry.remoteOwner.length <= 512) recoveredOwners.set(installed, entry.remoteOwner);
