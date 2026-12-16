@@ -584,7 +584,7 @@ export function providerAccountUsage(
   }
   if (provider === "openai_custom") {
     return {
-      label: "OpenAI Experimental API key",
+      label: "Experiential Labs API key",
       summary: options.openAiCustomReady ? "Billed per token to this API key · tracked tokens below have no known price" : "Add an API key in Models & accounts",
     };
   }

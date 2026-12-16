@@ -13,7 +13,7 @@ React webview
           │ Tauri IPC (allowlisted commands)
           ▼
 Rust desktop host
-  ├─ OS credential store (OpenRouter and OpenAI Experimental keys + optional LM Studio token)
+  ├─ OS credential store (OpenRouter and Experiential Labs keys + optional LM Studio token)
   ├─ isolated Mythra Code app-data/Codex home
   ├─ SQLite/WAL state + audit history
   ├─ JSON-RPC request correlation + timeouts
@@ -28,7 +28,7 @@ Codex App Server
   ├─ sandbox + approval enforcement
   ├─ opt-in direct child-agent orchestration
   ├─ coding tool loop
-  └─ OpenAI, OpenAI Experimental, OpenRouter, or LM Studio Responses transport
+  └─ OpenAI, Experiential Labs, OpenRouter, or LM Studio Responses transport
 ```
 
 Cursor subscription threads bypass App Server and use Cursor Agent's ACP stdio transport.
@@ -43,7 +43,7 @@ The control plane and execution plane remain separate. The React view never laun
 | UI settings, profiles, actions, schedules, and visible prompt | UI/native host | SQLite, with localStorage as immediate cache |
 | OpenRouter API key | Native host | OS credential store |
 | OpenRouter model catalog | Native host | Live tool-capable `/api/v1/models` response |
-| OpenAI Experimental API key | Native host | OS credential store |
+| Experiential Labs API key | Native host | OS credential store |
 | LM Studio API token (optional) | Native host | OS credential store |
 | LM Studio model catalog | Native host | Live `/api/v1/models`, with `/v1/models` compatibility fallback |
 | ChatGPT login | App Server | Mythra Code-specific `CODEX_HOME` credential storage |
@@ -208,12 +208,13 @@ wire_api = "responses"
 
 The key comes from the OS credential store and is added only to the App Server child environment. Saving or replacing the key restarts App Server so the child receives the new credential. At runtime the host also injects a loopback proxy as the provider `base_url`; the proxy holds the real bearer key, whitelists request headers, and sanitizes tool JSON schemas that OpenRouter destinations reject.
 
-### OpenAI Experimental
+### Experiential Labs
 
-`openai_custom` runs the user's own OpenAI API key against a base URL from Settings (`openaiCustomBaseUrl`), separate from the `openai` sign-in. `src-tauri/src/openai_custom.rs` owns it:
+`openai_custom` runs the user's own Experiential Labs API key against a base URL from Settings (`openaiCustomBaseUrl`, default `https://api.experientiallabs.ai/v1`, editable for self-hosted gateways), separate from the `openai` sign-in. The internal id dates from 1.36.0 and is kept so saved threads and models keep working. `src-tauri/src/openai_custom.rs` owns it:
 
 - App Server gets a placeholder key and the loopback relay as `base_url`. The relay adds the real key, forwards a header allowlist, serves only the Responses and model-list paths, and reads the saved base URL for every request, so no thread or renderer value can redirect it. Without the relay, these threads are refused.
 - Native writes the whole provider table on `thread/start`, `thread/resume` and `thread/fork` and discards any `model_provider*` key the request carried. That is why this provider can skip the OpenAI account check.
+- Only a key starting with `xpl_` is ever sent to `experientiallabs.ai` or its subdomains, checked on every request; other hosts accept any key. The default saved by 1.36.0 (`https://api.openai.com/v1`) is read as the current default, and typing an `api.openai.com` address is refused.
 - Hosted web search stays available only for `openai.com` hosts.
 - It is always API-billed. Its billing generation in `provider_billing_choices` advances on a key change and when the saved base URL changes.
 - Titles, preference learning and discovery call `{base}/responses` directly with the same saved key and base URL.

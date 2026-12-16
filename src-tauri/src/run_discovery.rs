@@ -1944,7 +1944,7 @@ fn provider_error(provider: &str, action: &str, stderr: &[u8]) -> String {
         "openai" => "Codex",
         "claude" => "Claude Code",
         "cursor" => "Cursor Agent",
-        "openai_custom" => "OpenAI Experimental",
+        "openai_custom" => "Experiential Labs",
         "openrouter" => "OpenRouter",
         "lmstudio" => "LM Studio",
         _ => "The provider",
@@ -2992,11 +2992,11 @@ async fn execute_http_request<T>(
     parse: fn(&[u8]) -> Result<T, String>,
 ) -> Result<T, String> {
     let action = task.action(options.purpose);
-    let experimental = options.provider == openai_custom::PROVIDER;
+    let openai_custom = options.provider == openai_custom::PROVIDER;
     let mut client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(8))
         .timeout(DISCOVERY_TIMEOUT);
-    if experimental {
+    if openai_custom {
         client = client.redirect(super::same_origin_redirects());
     }
     let client = client
@@ -3011,13 +3011,13 @@ async fn execute_http_request<T>(
             format!("{OPENROUTER_DEFAULT_BASE_URL}/chat/completions"),
             token,
         )
-    } else if experimental {
-        // The saved setting, never a URL from the request. An experimental
-        // model may exist only on the Responses API.
+    } else if openai_custom {
+        // The saved setting, never a URL from the request. Some models
+        // may exist only on the Responses API.
         let base = await_or_cancel(&guard.request, openai_custom::configured_base_url(app)).await??;
-        let token = await_or_cancel(&guard.request, openai_custom::api_key()).await??;
+        let token = await_or_cancel(&guard.request, openai_custom::api_key_for(&base)).await??;
         (
-            "OpenAI Experimental",
+            "Experiential Labs",
             format!("{}/responses", base.as_str().trim_end_matches('/')),
             token,
         )
@@ -3048,7 +3048,7 @@ async fn execute_http_request<T>(
     let result =
         send_http_request_with_usage(provider, action, &guard.request, request(&body), parse, Some(&usage))
             .await;
-    if experimental {
+    if openai_custom {
         return result.map_err(|error| openai_custom::redact_key(error, &token));
     }
     // OpenRouter refuses (HTTP 402) a request whose whole `max_tokens` the
@@ -4145,7 +4145,7 @@ mod responses_helper_tests {
     use super::*;
 
     #[test]
-    fn experimental_helpers_speak_the_responses_api() {
+    fn openai_custom_helpers_speak_the_responses_api() {
         let mut options: RunDiscoveryOptions = serde_json::from_value(json!({
             "requestId": "r", "cwd": "/", "provider": "openai_custom", "model": "exp", "effort": "default", "fast": false
         }))

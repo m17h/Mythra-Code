@@ -23,7 +23,7 @@ export function sanitizeComposerReasoningEffort(
 }
 
 /**
- * The effort a turn uses. Only OpenAI Experimental can leave it to the model
+ * The effort a turn uses. Only Experiential Labs can leave it to the model
  * ("default"), because nothing is known about what its models accept; its
  * choice never reaches another provider.
  */

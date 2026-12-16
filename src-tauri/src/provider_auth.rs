@@ -511,11 +511,11 @@ pub(crate) struct ProviderBillingChoices {
     openrouter_generation: u64,
     /// An OpenRouter key change is in progress.
     openrouter_changing: bool,
-    /// Advances whenever the OpenAI Experimental key is saved, replaced or
+    /// Advances whenever the Experiential Labs key is saved, replaced or
     /// removed, or its saved base URL is seen to have changed. It is always
     /// API-billed, so every allowance counts only under it.
     openai_custom_generation: u64,
-    /// An OpenAI Experimental key change is in progress, or its saved base
+    /// An Experiential Labs key change is in progress, or its saved base
     /// URL could not be read.
     openai_custom_changing: bool,
 }

@@ -44,7 +44,7 @@ import { isTopModalLayer, useModalFocus } from "../hooks/useModalFocus";
 import { rebasePersistedIntent } from "../hooks/usePersistedState";
 import { useSettingsSheetResize } from "../hooks/useSettingsSheetResize";
 import { SETTINGS_PANE_ICONS } from "./settingsPaneIcons";
-import { AnthropicLogo, ClaudeLogo, CodexLogo, CursorDarkAppIcon, CursorLogo, LmStudioLogo, OpenAILogo, OpenRouterLogo, ProviderLogo } from "./BrandLogos";
+import { AnthropicLogo, ClaudeLogo, CodexLogo, CursorDarkAppIcon, CursorLogo, ExperientialLogo, LmStudioLogo, OpenAILogo, OpenRouterLogo, ProviderLogo } from "./BrandLogos";
 import type { LMStudioModel } from "../lib/lmStudio";
 import { mergeOpenAiCustomModels, normalizeOpenAiCustomBaseUrl, OPENAI_CUSTOM_NAME, OPENAI_CUSTOM_NO_MODELS, openAiCustomModelDetail, type OpenAiCustomModel } from "../lib/openaiCustom";
 import { OpenAiCustomPanel, type OpenAiCustomConnection } from "./OpenAiCustomPanel";
@@ -170,7 +170,7 @@ const SETTINGS_NAV: ReadonlyArray<{ group: string; items: ReadonlyArray<Settings
   {
     group: "AI",
     items: [
-      { id: "models", label: "Models & accounts", icon: SETTINGS_PANE_ICONS["models"], detail: "Connect your accounts and choose the default provider and model.", keywords: "model provider account accounts sign in login api key openai chatgpt codex anthropic claude cursor openrouter lm studio openai experimental custom base url endpoint subscription credentials token default service tier speed fast priority max reasoning warning" },
+      { id: "models", label: "Models & accounts", icon: SETTINGS_PANE_ICONS["models"], detail: "Connect your accounts and choose the default provider and model.", keywords: "model provider account accounts sign in login api key openai chatgpt codex anthropic claude cursor openrouter lm studio experiential labs gateway xpl custom base url endpoint subscription credentials token default service tier speed fast priority max reasoning warning" },
       { id: "prompts", label: "Instructions", icon: SETTINGS_PANE_ICONS["prompts"], detail: "What every agent is told before your message.", keywords: "prompt prompts system instructions agents.md claude.md guidance context profile profiles preset global codex claude layer" },
       { id: "memory", label: "Memory", icon: SETTINGS_PANE_ICONS["memory"], detail: "Optionally learn how you like to work from your conversations.", keywords: "memory learning learned preferences history personalize personalization remember experimental" },
     ],
@@ -249,7 +249,7 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "models.claude-api-key-and-billing", pane: "models", label: "Claude API key and billing", keywords: "anthropic claude api key billing subscription console", target: "claude-billing", accountProvider: "claude" },
   { id: "models.openrouter-api-key", pane: "models", label: "OpenRouter API key", keywords: "key token openrouter", target: "openrouter-key", accountProvider: "openrouter" },
   { id: "models.lm-studio-local-server", pane: "models", label: "LM Studio local server", keywords: "lm studio local url token", target: "lmstudio-server", accountProvider: "lmstudio" },
-  { id: "models.openai-experimental", pane: "models", label: "OpenAI Experimental", keywords: "custom api key base url endpoint server compatible model id", target: "openai-custom-key", accountProvider: "openai_custom" },
+  { id: "models.experiential-labs", pane: "models", label: "Experiential Labs", keywords: "experiential gateway xpl custom api key base url endpoint server compatible model id", target: "openai-custom-key", accountProvider: "openai_custom" },
   { id: "models.defaults-for-new-threads", pane: "models", label: "Defaults for new threads", keywords: "default provider model" },
   { id: "models.openai-speed", pane: "models", label: "OpenAI speed", keywords: "service tier fast priority standard" },
   { id: "models.warn-before-using-max-reasoning", pane: "models", label: "Warn before using Max reasoning", keywords: "reasoning effort warning" },
@@ -353,7 +353,7 @@ const PROJECT_PROVIDER_OPTIONS: AppSelectOption[] = [
   { value: "cursor", label: "Cursor", detail: "Cursor subscription", icon: <ProviderLogo provider="cursor" size={15} /> },
   { value: "openrouter", label: "OpenRouter", detail: "API model routing", icon: <ProviderLogo provider="openrouter" size={15} /> },
   { value: "lmstudio", label: "LM Studio", detail: "Local models", icon: <ProviderLogo provider="lmstudio" size={15} /> },
-  { value: "openai_custom", label: OPENAI_CUSTOM_NAME, detail: "Your own API key and base URL", keywords: "custom endpoint", icon: <ProviderLogo provider="openai_custom" size={15} /> },
+  { value: "openai_custom", label: OPENAI_CUSTOM_NAME, detail: "Model gateway · API key", keywords: "custom endpoint", icon: <ProviderLogo provider="openai_custom" size={15} /> },
 ];
 
 type ModelCatalogs = {
@@ -989,7 +989,7 @@ export function SettingsModal({
     : local.provider === "lmstudio"
       ? "Choose from the models reported by the configured LM Studio server."
       : local.provider === "openai_custom"
-        ? "Models you added, plus the ones your server lists. Billed to your API key."
+        ? "Models you added, plus the ones the gateway lists. Billed to your API key."
       : local.provider === "claude"
         ? "Live catalog from your Claude Code CLI."
         : local.provider === "cursor"
@@ -1815,8 +1815,8 @@ export function SettingsModal({
     ...(openAiCustom ? [{
       id: "openai_custom" as const,
       name: OPENAI_CUSTOM_NAME,
-      detail: "Your own API key and base URL",
-      logo: <span className="provider-logo openai_custom"><OpenAILogo size={17} /></span>,
+      detail: "Model gateway · billed to your API key",
+      logo: <span className="provider-logo openai_custom"><ExperientialLogo size={17} /></span>,
       status: <span className={`provider-status ${openAiCustom.ready ? "on" : openAiCustom.keyStored ? "warn" : ""}`}>{openAiCustom.ready ? "Ready" : openAiCustom.keyStored ? "Fix base URL" : "No key"}</span>,
       action: openAiCustom.keyStored ? null : <button type="button" className="secondary-button" onClick={() => expandAccount("openai_custom")}>Add key</button>,
     }] : []),

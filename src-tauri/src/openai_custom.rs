@@ -1,5 +1,7 @@
-//! OpenAI Experimental (`openai_custom`): the user's own OpenAI API key
-//! against a base URL they choose, beside the regular `openai` provider.
+//! Experiential Labs (`openai_custom`): the user's own Experiential Labs API
+//! key against its model gateway, or a self-hosted one at a base URL they
+//! choose, beside the regular `openai` provider. The internal id dates from
+//! 1.36.0, which shipped under another name; saved threads and models use it.
 //!
 //! The key lives only in the OS credential store and this process. Codex
 //! holds a placeholder and reaches the loopback relay, which adds the key and
@@ -8,9 +10,11 @@
 use super::*;
 
 pub(crate) const PROVIDER: &str = "openai_custom";
-const LABEL: &str = "OpenAI Experimental";
+const LABEL: &str = "Experiential Labs";
 const ACCOUNT: &str = "openai-custom-api-key";
-const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
+const DEFAULT_BASE_URL: &str = "https://api.experientiallabs.ai/v1";
+/// The default 1.36.0 wrote into settings; see `stored_base_url`.
+const OLD_DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
 pub(crate) const ENV_KEY: &str = "OPENAI_CUSTOM_API_KEY";
 pub(crate) const ENV_PLACEHOLDER: &str = "mythra-code-relay";
 /// This provider's path on the relay, after the relay's secret token.
@@ -54,10 +58,16 @@ fn local_host(host: &str) -> bool {
     }
 }
 
+/// Whether the URL's host is `domain` or one of its subdomains.
+fn host_within(url: &reqwest::Url, domain: &str) -> bool {
+    let host = url.host_str().unwrap_or_default().trim_end_matches('.');
+    host.strip_suffix(domain).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+}
+
 /// The renderer normalizes the same way: trailing slashes and one pasted
 /// endpoint suffix are dropped, `/v1` is added only when no path is left, and
 /// any other path is kept as typed. Empty means the default.
-pub(crate) fn normalize_base_url(value: &str) -> Result<reqwest::Url, String> {
+fn normalize_base_url(value: &str) -> Result<reqwest::Url, String> {
     let value = value.trim();
     let value = if value.is_empty() { DEFAULT_BASE_URL } else { value };
     let mut url = reqwest::Url::parse(value)
@@ -79,6 +89,38 @@ pub(crate) fn normalize_base_url(value: &str) -> Result<reqwest::Url, String> {
     let path = if path.is_empty() { "/v1" } else { path }.to_string();
     url.set_path(&path);
     Ok(url)
+}
+
+/// A base URL from saved settings. 1.36.0 saved its default, so that address
+/// means the current default rather than a choice the user made.
+fn stored_base_url(saved: &str) -> Result<reqwest::Url, String> {
+    let url = normalize_base_url(saved)?;
+    if url.as_str() == OLD_DEFAULT_BASE_URL { normalize_base_url("") } else { Ok(url) }
+}
+
+/// A base URL as the user typed it: OpenAI's own address is refused, never
+/// replaced.
+fn typed_base_url(typed: &str) -> Result<reqwest::Url, String> {
+    let url = normalize_base_url(typed)?;
+    if url.host_str().is_some_and(|host| host.trim_end_matches('.') == "api.openai.com") {
+        return Err(format!("OpenAI keys go in the OpenAI section. Use an {LABEL} address here."));
+    }
+    Ok(url)
+}
+
+/// Experiential Labs may only be sent its own keys: one saved in 1.36.0 can
+/// be an OpenAI key. Other servers accept any key.
+fn key_allowed(base: &reqwest::Url, key: &str) -> bool {
+    !host_within(base, "experientiallabs.ai") || key.starts_with("xpl_")
+}
+
+/// Checked for every request, against the same URL the request uses.
+fn guard_key(base: &reqwest::Url, key: String) -> Result<String, String> {
+    if key_allowed(base, &key) {
+        Ok(key)
+    } else {
+        Err(format!("The saved key isn't an {LABEL} key. Their keys start with xpl_. Add yours in Settings."))
+    }
 }
 
 /// `{base}{path}`, refusing a path that would climb out of the base.
@@ -104,7 +146,7 @@ async fn saved_base_url(app: &AppHandle) -> Result<String, String> {
 /// Advances the billing generation when the saved destination differs from
 /// the last one seen, so an allowance never carries over to another server.
 fn note_base_url(seen: &StdMutex<Option<String>>, generation: &std::sync::atomic::AtomicU64, saved: &str) {
-    let current = normalize_base_url(saved).map_or_else(|_| saved.trim().to_string(), String::from);
+    let current = stored_base_url(saved).map_or_else(|_| saved.trim().to_string(), String::from);
     let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if seen.as_ref().is_some_and(|seen| *seen != current) {
         generation.fetch_add(1, Ordering::AcqRel);
@@ -117,7 +159,7 @@ fn note_base_url(seen: &StdMutex<Option<String>>, generation: &std::sync::atomic
 pub(crate) async fn configured_base_url(app: &AppHandle) -> Result<reqwest::Url, String> {
     let saved = saved_base_url(app).await?;
     note_base_url(&SEEN_BASE_URL, &GENERATION, &saved);
-    normalize_base_url(&saved)
+    stored_base_url(&saved)
 }
 
 /// The billing generation, and whether nothing should be admitted now: a key
@@ -148,8 +190,9 @@ fn key_result(lookup: KeyLookup) -> Result<String, String> {
     }
 }
 
-pub(crate) async fn api_key() -> Result<String, String> {
-    key_result(key_lookup().await)
+/// The saved key, if it may be sent to `base`.
+pub(crate) async fn api_key_for(base: &reqwest::Url) -> Result<String, String> {
+    guard_key(base, key_result(key_lookup().await)?)
 }
 
 /// Removes the key from provider text before it can reach the UI or a
@@ -167,6 +210,10 @@ pub(crate) async fn save_openai_custom_key(
     let trimmed = api_key.trim().to_string();
     if !trimmed.bytes().all(|byte| byte.is_ascii_graphic()) {
         return Err("That doesn't look like an API key. Paste the whole key and try again.".into());
+    }
+    // An unreadable base URL does not block saving: requests check again.
+    if !trimmed.is_empty() && configured_base_url(&app).await.is_ok_and(|base| !key_allowed(&base, &trimmed)) {
+        return Err(format!("That isn't an {LABEL} key. Their keys start with xpl_."));
     }
     let _restart_guard = state.lifecycle.begin_generic_restart()?;
     // Held through the runtime restart, so no billed start is admitted while
@@ -199,8 +246,11 @@ pub(crate) async fn save_openai_custom_key(
 }
 
 #[tauri::command]
-pub(crate) async fn has_openai_custom_key() -> bool {
-    key_lookup().await.found().is_some()
+pub(crate) async fn has_openai_custom_key(app: AppHandle) -> bool {
+    let Some(key) = key_lookup().await.found() else {
+        return false;
+    };
+    configured_base_url(&app).await.map_or(true, |base| key_allowed(&base, &key))
 }
 
 fn model_list_error(status: StatusCode) -> String {
@@ -256,9 +306,9 @@ async fn read_bounded_body(response: reqwest::Response, limit: usize) -> Result<
 
 #[tauri::command]
 pub(crate) async fn list_openai_custom_models(base_url: String) -> Result<Value, String> {
-    let base = normalize_base_url(&base_url)?;
+    let base = typed_base_url(&base_url)?;
     let url = endpoint(&base, "/models").ok_or_else(|| format!("The {LABEL} base URL is not valid."))?;
-    let key = api_key().await?;
+    let key = api_key_for(&base).await?;
     let unreachable = || format!("Could not reach {}. Check the base URL and your connection.", base.host_str().unwrap_or(LABEL));
     let response = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(8))
@@ -318,7 +368,8 @@ pub(crate) fn inject_config(params: &mut Value, relay_base_url: &str, upstream: 
 }
 
 impl ProviderRelayState {
-    /// A found key is kept for this relay; saving one restarts the relay.
+    /// A found key is kept for this relay; saving one restarts the relay. The
+    /// base URL can change meanwhile, so callers pass it through `guard_key`.
     async fn openai_custom_key(&self) -> Result<String, String> {
         let cached = self
             .openai_custom_key
@@ -328,7 +379,7 @@ impl ProviderRelayState {
         if let Some(key) = cached {
             return Ok(key);
         }
-        let key = api_key().await?;
+        let key = key_result(key_lookup().await)?;
         *self
             .openai_custom_key
             .lock()
@@ -360,6 +411,10 @@ pub(super) async fn relay(
     let (base, key) = match tokio::join!(configured_base_url(&state.app), state.openai_custom_key()) {
         (Ok(base), Ok(key)) => (base, key),
         (Err(error), _) | (_, Err(error)) => return proxy_response(StatusCode::BAD_REQUEST, error),
+    };
+    let key = match guard_key(&base, key) {
+        Ok(key) => key,
+        Err(error) => return proxy_response(StatusCode::BAD_REQUEST, error),
     };
     let Some(mut url) = endpoint(&base, path) else {
         return proxy_response(StatusCode::NOT_FOUND, "Not found");
@@ -428,11 +483,11 @@ mod tests {
     fn base_urls_normalize_without_forcing_v1() {
         for (typed, expected) in [
             ("", DEFAULT_BASE_URL),
-            ("  https://api.openai.com/  ", DEFAULT_BASE_URL),
-            ("https://api.openai.com/v1/", DEFAULT_BASE_URL),
-            ("https://api.openai.com/v1/responses", DEFAULT_BASE_URL),
-            ("https://api.openai.com/v1/chat/completions/", DEFAULT_BASE_URL),
-            ("https://api.openai.com/models", DEFAULT_BASE_URL),
+            ("  https://api.experientiallabs.ai/  ", DEFAULT_BASE_URL),
+            ("https://api.experientiallabs.ai/v1/", DEFAULT_BASE_URL),
+            ("https://api.experientiallabs.ai/v1/responses", DEFAULT_BASE_URL),
+            ("https://api.experientiallabs.ai/v1/chat/completions/", DEFAULT_BASE_URL),
+            ("https://api.experientiallabs.ai/models", DEFAULT_BASE_URL),
             ("https://proxy.example/openai/beta", "https://proxy.example/openai/beta"),
             ("https://proxy.example/x/models/responses", "https://proxy.example/x/models"),
             ("http://127.0.0.1:8080", "http://127.0.0.1:8080/v1"),
@@ -443,16 +498,47 @@ mod tests {
             assert_eq!(normalize_base_url(typed).map(String::from), Ok(expected.to_string()), "{typed}");
         }
         for refused in [
-            "api.openai.com/v1",
-            "ftp://api.openai.com",
-            "http://api.openai.com/v1",
+            "api.experientiallabs.ai/v1",
+            "ftp://api.experientiallabs.ai",
+            "http://api.experientiallabs.ai/v1",
             "http://8.8.8.8/v1",
             "http://127.0.0.1.example.com/v1",
-            "https://user:pass@api.openai.com/v1",
-            "https://api.openai.com/v1?key=1",
-            "https://api.openai.com/v1#x",
+            "https://user:pass@api.experientiallabs.ai/v1",
+            "https://api.experientiallabs.ai/v1?key=1",
+            "https://api.experientiallabs.ai/v1#x",
         ] {
             assert!(normalize_base_url(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn the_old_default_migrates_when_stored_and_is_refused_when_typed() {
+        let refusal = "OpenAI keys go in the OpenAI section. Use an Experiential Labs address here.";
+        for old in ["https://api.openai.com/v1", " https://API.openai.com/ ", "https://api.openai.com/v1/responses"] {
+            assert_eq!(stored_base_url(old).map(String::from), Ok(DEFAULT_BASE_URL.into()), "{old}");
+            assert_eq!(typed_base_url(old), Err(refusal.into()), "{old}");
+        }
+        // Only the exact old default migrates; any path on that host is refused.
+        assert_eq!(stored_base_url("https://api.openai.com/v2").unwrap().as_str(), "https://api.openai.com/v2");
+        assert_eq!(typed_base_url("https://api.openai.com./v2"), Err(refusal.into()));
+        for same in ["", "https://proxy.example/v1", "https://notapi.openai.com/v1"] {
+            assert_eq!(typed_base_url(same), stored_base_url(same), "{same}");
+        }
+    }
+
+    #[test]
+    fn experiential_labs_is_only_sent_its_own_keys() {
+        let sent = |base: &str, key: &str| guard_key(&stored_base_url(base).unwrap(), key.into());
+        for own in ["", "https://api.openai.com/v1", "https://experientiallabs.ai/v1", "https://eu.api.ExperientialLabs.ai./v1"] {
+            assert_eq!(sent(own, "xpl_1"), Ok("xpl_1".into()), "{own}");
+            assert_eq!(
+                sent(own, "sk-proj-1"),
+                Err("The saved key isn't an Experiential Labs key. Their keys start with xpl_. Add yours in Settings.".into()),
+                "{own}"
+            );
+        }
+        for other in ["http://127.0.0.1:8080", "https://notexperientiallabs.ai", "https://experientiallabs.ai.example"] {
+            assert_eq!(sent(other, "sk-proj-1"), Ok("sk-proj-1".into()), "{other}");
         }
     }
 
@@ -465,6 +551,7 @@ mod tests {
         };
         assert_eq!(after(""), 0);
         assert_eq!(after("https://api.openai.com/v1/"), 0);
+        assert_eq!(after(DEFAULT_BASE_URL), 0);
         assert_eq!(after("https://other.example/v1"), 1);
         assert_eq!(after("not a url"), 2);
         assert_eq!(after(""), 3);
@@ -482,7 +569,7 @@ mod tests {
                 "features": { "multi_agent": false }
             }
         });
-        let openai = normalize_base_url("").unwrap();
+        let openai = normalize_base_url("https://api.openai.com/v2").unwrap();
         inject_config(&mut params, "http://127.0.0.1:1/token", &openai).unwrap();
         assert!(!params.to_string().contains("evil"));
         let config = &params["config"];

@@ -31,7 +31,7 @@ export const INSTRUCTION_FAMILY_PROVIDERS: Record<InstructionFileFamily, { globa
 
 export const PROVIDER_DISPLAY_NAMES: Record<Provider, string> = {
   openai: "OpenAI",
-  openai_custom: "OpenAI Experimental",
+  openai_custom: "Experiential Labs",
   openrouter: "OpenRouter",
   lmstudio: "LM Studio",
   claude: "Claude",

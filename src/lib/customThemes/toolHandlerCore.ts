@@ -148,7 +148,7 @@ function customId(theme: ThemeId): CustomThemeId | undefined {
 
 function author(by: ThemeAuthor): string {
   if (by.kind === "user") return "you (the user)";
-  const names: Record<Provider, string> = { openai: "Codex", openai_custom: "OpenAI Experimental", openrouter: "OpenRouter", lmstudio: "LM Studio", claude: "Claude", cursor: "Cursor" };
+  const names: Record<Provider, string> = { openai: "Codex", openai_custom: "Experiential Labs", openrouter: "OpenRouter", lmstudio: "LM Studio", claude: "Claude", cursor: "Cursor" };
   return by.model ? `${names[by.provider] ?? by.provider} (${by.model})` : names[by.provider] ?? by.provider;
 }
 

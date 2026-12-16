@@ -21,7 +21,7 @@ function parseContextWindow(text: string): number | undefined | null {
 }
 
 /**
- * Key, base URL and models for OpenAI Experimental. The key saves at once. The
+ * Key, base URL and models for Experiential Labs. The key saves at once. The
  * URL is typed freely and only takes effect with Save, because turns send the
  * key to whichever URL is saved.
  */
@@ -72,6 +72,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
   const saveUrl = () => {
     if (!url.ok) return;
     onUrlText(null);
+    setKeyNote(null);
     setCheckNote(null);
     if (url.url !== saved) onChange((current) => ({ ...current, openaiCustomBaseUrl: url.url }));
   };
@@ -117,7 +118,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
           autoComplete="new-password"
           spellCheck={false}
           value={key}
-          placeholder={connection.keyStored ? "Paste a new key to replace the saved one" : "sk-…"}
+          placeholder={connection.keyStored ? "Paste a new key to replace the saved one" : "xpl_…"}
           onChange={(event) => setKey(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void storeKey(); } }}
         />
@@ -133,7 +134,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
       {keyNote?.error && <small className="provider-api-error" role="alert">{keyNote.text}</small>}
       <small className="provider-api-help">
         Everything you run with {OPENAI_CUSTOM_NAME} is billed to this key.
-        <SettingInfo label={`About ${OPENAI_CUSTOM_NAME}`}>This is separate from your OpenAI account above and never uses a ChatGPT plan. Prices aren’t known for this provider, so Usage shows tokens without a cost. Sub-agents ask before they spend with this key.</SettingInfo>
+        <SettingInfo label={`About ${OPENAI_CUSTOM_NAME}`}>A gateway that runs models from several makers with one key. It never uses your other accounts, plans or keys. Prices aren’t known here, so Usage shows tokens without a cost. Sub-agents ask before they spend with this key.</SettingInfo>
       </small>
 
       <label className="field-label" htmlFor={`${id}-url`}><span>Base URL</span></label>
@@ -155,7 +156,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
       <small id={`${id}-url-help`} className={url.ok ? "provider-api-help" : "provider-api-error"} role={url.ok ? undefined : "alert"}>
         {!url.ok ? url.error
           : unsaved ? `Not saved yet. Messages still go to ${saved}.`
-            : "Keep the default for OpenAI, or use any server that supports the Responses API."}
+            : "Keep the default for Experiential Labs, or use your own gateway’s address. It must support the Responses API."}
       </small>
       <div className="credential-status">
         <small className={checkNote?.error ? "provider-api-error" : undefined} role={checkNote?.error ? "alert" : "status"}>

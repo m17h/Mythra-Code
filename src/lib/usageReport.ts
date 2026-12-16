@@ -76,7 +76,7 @@ const PROVIDER_ALIASES: Record<string, string> = {
 };
 const PROVIDER_LABELS: Record<string, string> = {
   claude: "Claude", openai: "OpenAI", openrouter: "OpenRouter", lmstudio: "LM Studio", cursor: "Cursor",
-  openai_custom: "OpenAI Experimental",
+  openai_custom: "Experiential Labs",
   ollama: "Ollama", azure: "Azure OpenAI", oss: "Local (oss)", unknown: "Unknown provider",
 };
 /** Listing order for providers in tables, legends and stacks. */
@@ -233,8 +233,8 @@ export function resolveRate(provider: string, model: string, rawTier: string, ov
   const custom = overrides.get(key);
   if (custom) return { key, kind: "custom", pricing: overridePricing(custom, provider) };
   if (provider === "lmstudio") return { key, kind: "local", pricing: { inputPerMillion: 0, outputPerMillion: 0, source: "OpenAI", asOf: "local" } };
-  // The endpoint sets its own price, so a familiar model name never borrows OpenAI's rate.
-  if (provider === "openai_custom") return { key, kind: "none", reason: "OpenAI Experimental doesn’t publish its prices" };
+  // The endpoint sets its own price, so a familiar model name never borrows its maker's rate.
+  if (provider === "openai_custom") return { key, kind: "none", reason: "Prices for Experiential Labs aren’t known" };
   if (!model) return { key, kind: "none", reason: "Model not reported" };
   if (model === "unattributed" || model === "<synthetic>") return { key, kind: "none", reason: "Model not attributable" };
   if (provider === "cursor" && model.trim().toLowerCase() === "auto") return { key, kind: "none", reason: "Auto doesn’t report which model served it" };

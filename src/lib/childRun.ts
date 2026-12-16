@@ -735,7 +735,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     }
   }
 
-  // Codex app-server destinations (OpenAI, OpenAI Experimental, OpenRouter, LM Studio).
+  // Codex app-server destinations (OpenAI, Experiential Labs, OpenRouter, LM Studio).
   const state = await runtimeThreadState(threadId);
   assertCanStart();
   const signature = childCapabilitySignature(run.autoCompactTokens, launch, {

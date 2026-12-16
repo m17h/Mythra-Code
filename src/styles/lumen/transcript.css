@@ -24,7 +24,7 @@
 }
 .app-shell[data-theme][data-color-scheme] .message-avatar.provider-claude { color: var(--brand-on-claude); background: var(--brand-claude); box-shadow: none; }
 .app-shell[data-theme][data-color-scheme] :is(.message-avatar.provider-openai, .message-avatar.provider-openai_custom) { color: var(--text); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
-.app-shell[data-theme][data-color-scheme] :is(.message-avatar.provider-openai, .message-avatar.provider-openai_custom) .openai-logo-option { fill: currentColor; }
+.app-shell[data-theme][data-color-scheme] .message-avatar.provider-openai .openai-logo-option { fill: currentColor; }
 .app-shell[data-theme][data-color-scheme] .message-avatar.provider-cursor { color: var(--brand-on-cursor); background: var(--brand-cursor); box-shadow: inset 0 0 0 1px var(--line); }
 .app-shell[data-theme][data-color-scheme] .message-avatar.provider-lmstudio { background: transparent; box-shadow: none; }
 

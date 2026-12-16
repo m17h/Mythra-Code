@@ -12,7 +12,7 @@ export interface ChildAgentModelOption {
   keywords?: string;
   /** Concrete identity reported by the runtime, especially for floating aliases. */
   resolvedModel?: string;
-  /** OpenAI Experimental only: the user added this model in Settings. */
+  /** Experiential Labs only: the user added this model in Settings. */
   added?: boolean;
 }
 export type ChildAgentModelCatalogs = Partial<Record<Provider, ChildAgentModelOption[]>> & {

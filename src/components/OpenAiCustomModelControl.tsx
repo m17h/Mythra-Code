@@ -6,7 +6,7 @@ import { EmptyState } from "./EmptyState";
 import { ModelCatalogHeader } from "./ModelCatalogHeader";
 import { OPENAI_CUSTOM_NAME, openAiCustomModelDetail, openAiCustomModelError, type OpenAiCustomModel } from "../lib/openaiCustom";
 import type { ReasoningEffort } from "./ModelPowerControl";
-import { OpenAILogo, ProviderLogo } from "./BrandLogos";
+import { ExperientialLogo, ProviderLogo } from "./BrandLogos";
 import type { ModelFavoriteProps } from "./ModelFavoriteStar";
 import { ModelCatalogRow } from "./ModelCatalogRow";
 import { favoriteCount, sortByFavorites } from "../lib/modelFavorites";
@@ -93,7 +93,7 @@ export function OpenAiCustomModelControl({
       {providerControl}
       <div className={`openrouter-picker ${open ? "open" : ""}`}>
         <button ref={triggerRef} type="button" className="openrouter-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} aria-label={`${OPENAI_CUSTOM_NAME} model: ${selectedLabel}`} title={withShortcut(`Model: ${selectedLabel}`, "modelPicker")} onPointerDown={menuKeys.onTriggerPointerDown} onClick={() => setOpen((value) => !value)} onKeyDown={menuKeys.onTriggerKeyDown}>
-          <span className="openrouter-logo openai-custom-logo"><OpenAILogo size={13} /></span>
+          <span className="openrouter-logo openai-custom-logo"><ExperientialLogo size={13} /></span>
           <span className="openrouter-trigger-copy">
             <small>Model</small>
             <strong>{model || "Choose a model"}</strong>
@@ -103,7 +103,7 @@ export function OpenAiCustomModelControl({
         </button>
 
         <div className="openrouter-menu openai-custom-model-menu" inert={!open || undefined} onKeyDown={menuKeys.onMenuKeyDown}>
-          <ModelCatalogHeader provider={OPENAI_CUSTOM_NAME} heading={normalizedQuery ? `${filtered.length} matches` : `${catalog.length} available`} description={favorites.length ? "Favorites first · your models, then the endpoint’s" : "Your models, then the endpoint’s"} loading={loading} onRefresh={onRefresh} />
+          <ModelCatalogHeader provider={OPENAI_CUSTOM_NAME} heading={normalizedQuery ? `${filtered.length} matches` : `${catalog.length} available`} description={favorites.length ? "Favorites first · your models, then the gateway’s" : "Your models, then the gateway’s"} loading={loading} onRefresh={onRefresh} />
           <div className="openrouter-search-row">
             <Search size={14} />
             <input ref={searchRef} aria-label={`Search ${OPENAI_CUSTOM_NAME} models`} aria-controls={menuId} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search or enter a model ID…" />

@@ -43,7 +43,7 @@ export const DEFAULT_OPENAI_MODEL = "gpt-5.6-sol";
 export const DEFAULT_CLAUDE_MODEL = "claude-fable-5";
 export const DEFAULT_CURSOR_MODEL = "auto";
 export const DEFAULT_LM_STUDIO_BASE_URL = "http://127.0.0.1:1234/v1";
-export const DEFAULT_OPENAI_CUSTOM_BASE_URL = "https://api.openai.com/v1";
+export const DEFAULT_OPENAI_CUSTOM_BASE_URL = "https://api.experientiallabs.ai/v1";
 export const RELEASE_NOTES_URL = "https://github.com/m17h/Mythra-Code/releases/latest";
 
 export const THEMES: Array<{ id: ThemeName; name: string; description: string; swatches: [string, string, string] }> = [

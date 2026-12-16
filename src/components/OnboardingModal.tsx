@@ -53,7 +53,7 @@ const PROVIDERS: ProviderInfo[] = [
   { id: "openai", name: "OpenAI", kind: "ChatGPT plan or API key", runtime: "Codex CLI", guide: CODEX_INSTALL_URL },
   { id: "claude", name: "Claude", kind: "Claude plan or API key", runtime: "Claude Code", guide: CLAUDE_INSTALL_URL },
   { id: "cursor", name: "Cursor", kind: "Cursor plan", runtime: "Cursor Agent", guide: CURSOR_INSTALL_URL },
-  { id: "openai_custom", name: "OpenAI Experimental", kind: "API key and base URL", runtime: "Codex CLI", guide: CODEX_INSTALL_URL },
+  { id: "openai_custom", name: "Experiential Labs", kind: "API key", runtime: "Codex CLI", guide: CODEX_INSTALL_URL },
   { id: "openrouter", name: "OpenRouter", kind: "API credits", runtime: "Codex CLI", guide: OPENROUTER_GUIDE_URL },
   { id: "lmstudio", name: "LM Studio", kind: "LM Studio server", runtime: "Codex CLI", guide: LM_STUDIO_SERVER_URL },
 ];
@@ -82,7 +82,7 @@ function providerNextStep(provider: ProviderInfo, stage: ProviderStage, status: 
       : `Install ${provider.runtime}. Mythra Code detects it automatically.`;
   }
   if (stage === "update") return "Update the Codex CLI to a compatible version, then check again in Models & accounts.";
-  if (provider.id === "openai_custom") return "Choose OpenAI Experimental in Models & accounts, then add an API key, a base URL and a model. Usage is billed to that key.";
+  if (provider.id === "openai_custom") return "Choose Experiential Labs in Models & accounts, then add an API key. Usage is billed to that key.";
   if (provider.id === "openrouter") return "Choose OpenRouter in Models & accounts, then add an API key. Paid models use your OpenRouter credits.";
   if (provider.id === "lmstudio") return "Start an LM Studio server with a model loaded. Choose LM Studio in Models & accounts and test the connection.";
   return provider.id === "openai"

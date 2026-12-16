@@ -33,8 +33,8 @@ export function onboardingProviderReadiness(input: {
     openai_custom: codexIssue
       ? { ready: false, detail: codexIssue }
       : input.openAiCustomReady
-        ? { ready: true, detail: "OpenAI Experimental ready" }
-        : { ready: false, detail: "Add an API key for OpenAI Experimental" },
+        ? { ready: true, detail: "Experiential Labs ready" }
+        : { ready: false, detail: "Add an API key for Experiential Labs" },
     openrouter: codexIssue
       ? { ready: false, detail: codexIssue }
       : input.openRouterReady

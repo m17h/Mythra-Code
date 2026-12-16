@@ -745,7 +745,7 @@ pub(super) fn validate(op: &str, args: &Value) -> Result<bool, WireError> {
         )
     })) || args.get("effort").is_some_and(|value| match value.as_str() {
         Some("low" | "medium" | "high" | "xhigh" | "max") => false,
-        // OpenAI Experimental only: send no effort. A change that names no
+        // Experiential Labs only: send no effort. A change that names no
         // provider is checked by the host against the thread's own.
         Some("default") => args.get("provider").is_some_and(|provider| provider != "openai_custom"),
         _ => true,

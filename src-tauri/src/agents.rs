@@ -1688,7 +1688,7 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
             // app also blocks the spawn until the user allows it.
             let suggested = if entry.per_token && !strict_models(entry.provider) {
                 format!("; billed to the user's API key: use only when the user names `{}`{} or one of its models; Mythra Code also asks the user to allow it in this conversation{suggested}", entry.provider,
-                    if entry.provider == "openai_custom" { " (OpenAI Experimental)" } else { "" })
+                    if entry.provider == "openai_custom" { " (Experiential Labs)" } else { "" })
             } else {
                 suggested
             };
