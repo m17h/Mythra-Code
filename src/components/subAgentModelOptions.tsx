@@ -12,6 +12,8 @@ export interface ChildAgentModelOption {
   keywords?: string;
   /** Concrete identity reported by the runtime, especially for floating aliases. */
   resolvedModel?: string;
+  /** OpenAI Experimental only: the user added this model in Settings. */
+  added?: boolean;
 }
 export type ChildAgentModelCatalogs = Partial<Record<Provider, ChildAgentModelOption[]>> & {
   /** Raw CLI aliases omitted from provider arrays, retained to recognize saved defaults. */
@@ -36,11 +38,13 @@ const BUILTIN_MODEL_CATALOGS: Record<Provider, ChildAgentModelOption[]> = {
     { id: "claude-haiku-4-5", label: "Haiku 4.5", detail: "Fast and efficient" },
   ],
   cursor: [{ id: "auto", label: "Auto", detail: "Cursor recommended" }],
+  openai_custom: [],
   openrouter: [],
   lmstudio: [],
 };
 
 const REASONING_LABELS: Record<(typeof CHILD_AGENT_REASONING_EFFORTS)[number], string> = {
+  default: "Default",
   low: "Low",
   medium: "Medium",
   high: "High",
@@ -96,6 +100,7 @@ function isClaudeFamilyAlias(model: string): boolean {
 /** Choose once when adding a destination or changing its provider. Existing
  * saved choices never move when a catalog refresh introduces a newer model. */
 export function defaultChildAgentModel(provider: Provider, catalogs: ChildAgentModelCatalogs | undefined): string | undefined {
+  if (provider === "openai_custom") return catalogs?.openai_custom?.find((entry) => entry.added)?.id ?? "";
   if (provider !== "openai" && provider !== "claude") return provider === "cursor" ? "auto" : "";
   // Offline picker suggestions are not evidence that this account can run a
   // model. Wait for a live catalog rather than persisting an outdated fallback.
@@ -179,6 +184,8 @@ export function subagentModelHints(
     }
     const listed = catalogFor(provider, catalogs)
       .filter((entry) => visibleModel(provider, entry, catalogs))
+      // Billed per token, so only models the user added are ever suggested.
+      .filter((entry) => provider !== "openai_custom" || entry.added)
       .map((entry) => entry.id.trim())
       .filter(Boolean);
     const preferred = (favorites[provider] ?? []).filter((model) => listed.includes(model));
@@ -193,6 +200,11 @@ export const REASONING_OPTIONS: AppSelectOption[] = CHILD_AGENT_REASONING_EFFORT
   value: effort,
   label: REASONING_LABELS[effort],
 }));
+
+/** Codex doesn't honour `ultra` on a model it doesn't know. */
+export function reasoningOptionsFor(provider: Provider): AppSelectOption[] {
+  return provider === "openai_custom" ? REASONING_OPTIONS.filter((option) => option.value !== "ultra") : REASONING_OPTIONS;
+}
 
 export function modelOptionsFor(
   provider: Provider,

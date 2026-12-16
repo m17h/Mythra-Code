@@ -33,7 +33,7 @@ type Props = {
   onChanged?: (message: string) => void;
 };
 
-const PROVIDERS: Provider[] = ["openai", "claude", "cursor", "openrouter", "lmstudio"];
+const PROVIDERS: Provider[] = ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"];
 const historyCount = (value: number, label: string) => `${value} ${label}${value === 1 ? "" : "s"}`;
 
 function LearningExperimentalNotice() {

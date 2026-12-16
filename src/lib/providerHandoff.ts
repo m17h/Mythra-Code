@@ -3,7 +3,7 @@ import { isWorkspaceDraftKey } from "./newThreadDraftKeys";
 import { normalizedProjectPath } from "./paths";
 import type { ThreadWorktreeRecord } from "./worktrees";
 
-const PROVIDERS = new Set<Provider>(["openai", "openrouter", "lmstudio", "claude", "cursor"]);
+const PROVIDERS = new Set<Provider>(["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"]);
 
 export function sanitizePendingHandoff(value: unknown): ThreadHandoff | null {
   if (!value || typeof value !== "object") return null;

@@ -315,7 +315,7 @@ pub(crate) async fn remote_thread_execute(
     hostbridge::window_is_host(&window).map_err(|_| stale())?;
     if !matches!(
         provider.as_str(),
-        "openai" | "openrouter" | "lmstudio" | "claude" | "cursor"
+        "openai" | "openai_custom" | "openrouter" | "lmstudio" | "claude" | "cursor"
     ) || serde_json::to_vec(&args).map_or(true, |b| b.len() > 128 * 1024)
     {
         return Err(stale());

@@ -17,9 +17,9 @@ export type ClaudeBilling = "subscription" | "apiKey";
 
 // Native admission protects dispatched work. These leases cover the earlier
 // renderer awaits, including drafts that do not have a thread id yet.
-type AuthPreparationProvider = ApiKeyProvider | "cursor" | "openrouter" | "lmstudio";
+type AuthPreparationProvider = ApiKeyProvider | "cursor" | "openrouter" | "lmstudio" | "openai_custom";
 const preparations: Record<AuthPreparationProvider, Set<symbol>> = {
-  openai: new Set(), anthropic: new Set(), cursor: new Set(), openrouter: new Set(), lmstudio: new Set(),
+  openai: new Set(), anthropic: new Set(), cursor: new Set(), openrouter: new Set(), lmstudio: new Set(), openai_custom: new Set(),
 };
 const authChanges = new Map<AuthPreparationProvider, symbol>();
 
@@ -44,7 +44,7 @@ export function providerAuthChanging(provider: AuthPreparationProvider): boolean
 }
 
 function providerName(provider: AuthPreparationProvider): string {
-  return { openai: "OpenAI", anthropic: "Claude", cursor: "Cursor", openrouter: "OpenRouter", lmstudio: "LM Studio" }[provider];
+  return { openai: "OpenAI", anthropic: "Claude", cursor: "Cursor", openrouter: "OpenRouter", lmstudio: "LM Studio", openai_custom: "OpenAI Experimental" }[provider];
 }
 
 /** Acquire synchronously before any turn/steer preparation await. */
@@ -149,6 +149,9 @@ export interface ProviderBillingChoices {
   openrouterGeneration: number;
   /** An OpenRouter key change is in progress natively. */
   openrouterChanging: boolean;
+  /** The same pair for OpenAI Experimental; its base URL counts as part of the billing. */
+  openaiCustomGeneration: number;
+  openaiCustomChanging: boolean;
 }
 
 /**

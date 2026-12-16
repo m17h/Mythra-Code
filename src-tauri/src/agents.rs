@@ -149,8 +149,8 @@ const MAX_MODEL_NOTES: usize = 64;
 /// sub-agent maximum the composer already enforces.
 const MAX_CONCURRENT_CEILING: usize = 24;
 
-pub(super) fn agent_bridge_providers() -> [&'static str; 5] {
-    ["openai", "openrouter", "lmstudio", "claude", "cursor"]
+pub(super) fn agent_bridge_providers() -> [&'static str; 6] {
+    ["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"]
 }
 
 /// One pre-approved provider/model destination a root agent may delegate to.
@@ -226,6 +226,12 @@ fn open_crew(targets: &[ChildAgentTarget]) -> bool {
 /// the user listed for sub-agents, never another ID the model makes up.
 fn strict_models(provider: &str) -> bool {
     provider == "openrouter"
+}
+
+/// Providers with no subscription or local route. They count as billed per
+/// token whatever the app's target says.
+fn always_per_token(provider: &str) -> bool {
+    strict_models(provider) || provider == "openai_custom"
 }
 
 /// Most suggested model IDs one open slot may carry.
@@ -1643,7 +1649,7 @@ fn open_providers(targets: &[ChildAgentTarget]) -> Vec<OpenProvider<'_>> {
         }
         providers.push(OpenProvider {
             provider: &target.provider,
-            per_token: strict_models(&target.provider) || target.per_token,
+            per_token: always_per_token(&target.provider) || target.per_token,
             slots: 1,
             default_model: &target.model,
             models: target.models.iter().flatten().map(String::as_str).collect(),
@@ -1681,7 +1687,8 @@ fn open_spawn_tool(targets: &[ChildAgentTarget], max_concurrent: usize) -> Value
             // An API key bills per token: never the parent's own pick, and the
             // app also blocks the spawn until the user allows it.
             let suggested = if entry.per_token && !strict_models(entry.provider) {
-                format!("; billed to the user's API key: use only when the user names `{}` or one of its models; Mythra Code also asks the user to allow it in this conversation{suggested}", entry.provider)
+                format!("; billed to the user's API key: use only when the user names `{}`{} or one of its models; Mythra Code also asks the user to allow it in this conversation{suggested}", entry.provider,
+                    if entry.provider == "openai_custom" { " (OpenAI Experimental)" } else { "" })
             } else {
                 suggested
             };
@@ -1785,7 +1792,7 @@ pub(super) fn tool_catalog(
             } else {
                 format!(" (\"{}\")", target.label)
             };
-            let billing = if target.per_token && !strict_models(&target.provider) {
+            let billing = if (target.per_token || always_per_token(&target.provider)) && !strict_models(&target.provider) {
                 " / billed to the user's API key: Mythra Code asks the user to allow it in this conversation"
             } else {
                 ""

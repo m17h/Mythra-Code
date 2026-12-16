@@ -65,7 +65,7 @@ export function parentRecoveryProvider(thread: Pick<Thread, "modelProvider"> | n
     if (typeof value !== "string") return undefined;
     const provider = value.toLowerCase();
     if (isLmStudioProviderId(provider)) return "lmstudio";
-    if (provider === "openai" || provider === "claude" || provider === "cursor" || provider === "openrouter") return provider;
+    if (provider === "openai" || provider === "claude" || provider === "cursor" || provider === "openrouter" || provider === "openai_custom") return provider;
     return undefined;
   };
   const threadProvider = known(thread?.modelProvider), captured = known(run?.execution.provider);

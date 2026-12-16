@@ -9,6 +9,7 @@ import { useTaskStore } from "../taskStore";
 import { scheduleRunSnapshot, threadResumeParams, threadStartParams, turnStartParams } from "../turnConfig";
 import { admitBudgetTurn, prepareBudget, spendingEnabled } from "../spending";
 import type { LMStudioModel } from "../lmStudio";
+import { OPENAI_CUSTOM_NAME, type OpenAiCustomModel } from "../openaiCustom";
 import type { ResolvedSkillPrompts } from "../skills";
 import { SkillDependencyError } from "../skillDependencies";
 import { appendCurrentLearnedPreferences } from "../currentLearnedPreferences";
@@ -35,6 +36,8 @@ export interface SchedulerDeps {
   openRouterReady: boolean;
   lmStudioReady?: boolean;
   lmStudioModels?: LMStudioModel[];
+  openAiCustomReady?: boolean;
+  openAiCustomModels?: OpenAiCustomModel[];
   ensureSkillRoots: () => Promise<void>;
   resolveSkillPrompt: (message: string) => Promise<string>;
   resolveSkillPrompts?: (message: string, systemPrompt: string, mentionSource?: string) => Promise<ResolvedSkillPrompts>;
@@ -127,7 +130,7 @@ export function createScheduler(registry?: AutomationRegistry) {
         if (!deps || !preparationIsCurrent(preparation, deps, registry)) preparation.revoked = true;
       }
     },
-    readyKey: (deps) => [deps.runtimeAvailable, deps.chatGptConnected, deps.lmStudioReady, deps.openRouterReady, chatFor(deps)?.id],
+    readyKey: (deps) => [deps.runtimeAvailable, deps.chatGptConnected, deps.lmStudioReady, deps.openRouterReady, deps.openAiCustomReady, chatFor(deps)?.id],
   });
 
   async function runScheduledTask(scheduled: ScheduledTask) {
@@ -177,7 +180,7 @@ export function createScheduler(registry?: AutomationRegistry) {
     }
     if (!validAutomationRun(run)) return disable("Review this schedule's saved provider, model and permissions before enabling it again.");
     if (run.provider === "claude" || run.provider === "cursor") {
-      const error = `${run.provider === "cursor" ? "Cursor" : "Claude"} scheduled tasks are not enabled yet. Use an OpenAI, OpenRouter, or LM Studio schedule.`;
+      const error = `${run.provider === "cursor" ? "Cursor" : "Claude"} scheduled tasks are not enabled yet. Use an OpenAI, ${OPENAI_CUSTOM_NAME}, OpenRouter, or LM Studio schedule.`;
       updateOwnedSchedule((item) => ({
         ...item,
         nextRunAt: nextScheduledRunAt(item),
@@ -194,10 +197,12 @@ export function createScheduler(registry?: AutomationRegistry) {
       void auditEvent("schedule.failed", { scheduleId: scheduled.id, error }).catch(() => {});
       return;
     }
+    if (run.provider === "openai_custom" && !run.model.trim()) return disable(`Choose a model for ${OPENAI_CUSTOM_NAME} before enabling this schedule again.`);
     if (!current.runtimeAvailable) return;
     if (run.provider === "openai" && !current.chatGptConnected) return;
     if (run.provider === "openrouter" && !current.openRouterReady) return;
     if (run.provider === "lmstudio" && !current.lmStudioReady) return;
+    if (run.provider === "openai_custom" && !current.openAiCustomReady) return;
     const reuseThread = scheduled.threadMode === "reuse" && Boolean(scheduled.lastThreadId);
     const executionPath = reuseThread && scheduled.lastThreadId
       ? current.executionPathFor?.(scheduled.lastThreadId, project.path) ?? project.path
@@ -375,6 +380,7 @@ export function createScheduler(registry?: AutomationRegistry) {
       const runtimeRun = { ...run, systemPrompt: "", subagentsEnabled: false, subagentEngine: "mythra" as const, nativeSubagentOptions: undefined };
       const modelContextWindow = run.provider === "lmstudio"
         ? current.lmStudioModels?.find((entry) => entry.id === run.model)?.maxContextLength
+        : run.provider === "openai_custom" ? current.openAiCustomModels?.find((entry) => entry.id === run.model)?.contextWindow
         : undefined;
       const capabilities = subagentCapabilitySignature(
         { subagentsEnabled: false, subagentMax: 1, autoCompactTokens: run.autoCompactTokens },

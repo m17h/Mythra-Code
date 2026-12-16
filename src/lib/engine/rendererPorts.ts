@@ -103,6 +103,7 @@ export function createRendererPorts(bindings: RendererBindings) {
     getProviderCatalog: () => hostProviderCatalog({ ...live.current, ready: {
       openai: Boolean(live.current.childAgentReadiness.openAiSignedIn), claude: Boolean(live.current.childAgentReadiness.claudeReady), cursor: Boolean(live.current.childAgentReadiness.cursorReady),
       openrouter: Boolean(live.current.childAgentReadiness.openRouterReady), lmstudio: Boolean(live.current.childAgentReadiness.lmStudioReady),
+      openai_custom: Boolean(live.current.childAgentReadiness.openAiCustomReady),
     } }),
     getHeaderAccountUsage: () => live.current.getHeaderAccountUsage(),
     getThreadCrew: (threadId) => {
@@ -153,10 +154,11 @@ export function createRendererPorts(bindings: RendererBindings) {
     getLocalSkills: () => live.current.skills,
     isLocalCommandRunning: (root, kind) => kind === "run" ? live.current.terminal.runningIn(root).running : live.current.checks.runningIn(root),
     refreshProviderCatalog: async (provider) => {
-      const { refreshModels, refreshClaudeModels, refreshCursorModels, refreshOpenRouterModels } = live.current;
+      const { refreshModels, refreshClaudeModels, refreshCursorModels, refreshOpenRouterModels, refreshOpenAiCustomModels } = live.current;
       if (provider === "claude") await refreshClaudeModels();
       else if (provider === "cursor") await refreshCursorModels();
       else if (provider === "openrouter") await refreshOpenRouterModels();
+      else if (provider === "openai_custom") await refreshOpenAiCustomModels();
       else if (provider === "openai") await refreshModels();
     },
     settleRemoteCheckpoint: (id, error) => live.current.settleRemoteCheckpoint(id, error),

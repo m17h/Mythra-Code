@@ -95,7 +95,7 @@ const ACTIVE = new Set(["inProgress", "running", "started", "starting", "pending
 const DONE = new Set(["completed", "succeeded", "success"]);
 const FAILED = new Set(["failed", "error", "declined"]);
 const STOPPED = new Set(["interrupted", "cancelled"]);
-const PROVIDERS = new Set<string>(["openai", "openrouter", "lmstudio", "claude", "cursor"]);
+const PROVIDERS = new Set<string>(["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"]);
 
 type Outcome = "active" | "done" | "failed" | "stopped" | "unknown";
 

@@ -7,7 +7,7 @@ export const codexModelProviderId = runtimeModelProviderId;
 export function providerFromThread(thread: Pick<Thread, "modelProvider"> | null | undefined, fallback: Provider): Provider {
   const provider = thread?.modelProvider?.toLowerCase();
   if (isLmStudioProviderId(provider)) return "lmstudio";
-  if (provider === "claude" || provider === "cursor" || provider === "openrouter" || provider === "openai") return provider;
+  if (provider === "claude" || provider === "cursor" || provider === "openrouter" || provider === "openai_custom" || provider === "openai") return provider;
   return fallback;
 }
 
@@ -33,7 +33,7 @@ export function modelForProvider(provider: Provider, model: string | null | unde
   }
   if (provider === "cursor") return candidate || DEFAULT_CURSOR_MODEL;
   if (provider === "openrouter") return candidate.includes("/") ? candidate : "";
-  if (provider === "lmstudio") return candidate;
+  if (provider === "lmstudio" || provider === "openai_custom") return candidate;
   // Namespaced ids select a routed/local provider in the shared app-server;
   // all other ids are owned by the signed-in OpenAI catalog regardless of
   // how they happen to be named.

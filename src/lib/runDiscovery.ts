@@ -4,10 +4,10 @@ import type { Provider } from "../types";
 export type RunDiscoveryProvider = Provider;
 export const DISCOVERY_PROVIDERS = [
   { value: "openai", label: "OpenAI" }, { value: "claude", label: "Claude" },
-  { value: "cursor", label: "Cursor" }, { value: "openrouter", label: "OpenRouter" },
+  { value: "cursor", label: "Cursor" }, { value: "openai_custom", label: "OpenAI Experimental" }, { value: "openrouter", label: "OpenRouter" },
   { value: "lmstudio", label: "LM Studio" },
 ] satisfies { value: Provider; label: string }[];
-const FALLBACK_MODELS: Record<Provider, string> = { openai: "gpt-5.6-luna", claude: "claude-sonnet-5", cursor: "auto", openrouter: "", lmstudio: "" };
+const FALLBACK_MODELS: Record<Provider, string> = { openai: "gpt-5.6-luna", claude: "claude-sonnet-5", cursor: "auto", openai_custom: "", openrouter: "", lmstudio: "" };
 export interface RunDiscoveryPreferences { provider: RunDiscoveryProvider; model: string; effort: string; fast: boolean; models?: Partial<Record<RunDiscoveryProvider, string>>; efforts?: Partial<Record<RunDiscoveryProvider, string>> }
 export interface RunDiscoverySuggestion { command: string; setupCommand?: string; label: string; explanation: string; warning?: string }
 export type RunDiscoveryPurpose = "run" | "checks";

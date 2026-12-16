@@ -3,6 +3,7 @@ import { DEFAULT_OPENAI_MODEL, DEFAULT_SETTINGS } from "../appConfig";
 import { childAgentPolicyForThread, settingsWithoutChildDelegation, settingsWithProjectSubagents, type ChildAgentPolicy } from "../childAgents";
 import type { LMStudioModel } from "../lmStudio";
 import type { OwnershipLinks } from "../nativeAgentLinks";
+import type { OpenAiCustomModel } from "../openaiCustom";
 import type { OpenRouterModel } from "../openRouterCatalog";
 import type { PendingFirstPrompt } from "../pendingFirstPrompt";
 import { isSubAgentThread } from "../threadList";
@@ -19,6 +20,21 @@ export function sanitizeComposerReasoningEffort(
   return COMPOSER_REASONING_EFFORTS.includes(value as ThreadReasoning["reasoningEffort"])
     ? value as ThreadReasoning["reasoningEffort"]
     : fallback;
+}
+
+/**
+ * The effort a turn uses. Only OpenAI Experimental can leave it to the model
+ * ("default"), because nothing is known about what its models accept; its
+ * choice never reaches another provider.
+ */
+export function resolveReasoningEffort(
+  provider: Provider,
+  remembered: unknown,
+  settings: Pick<AppSettings, "reasoningEffort"> & Pick<Partial<AppSettings>, "openaiCustomEffort"> = DEFAULT_SETTINGS,
+): ThreadReasoning["reasoningEffort"] {
+  if (provider !== "openai_custom") return sanitizeComposerReasoningEffort(remembered ?? settings.reasoningEffort);
+  const value = remembered ?? settings.openaiCustomEffort;
+  return value === undefined || value === "default" ? "default" : sanitizeComposerReasoningEffort(value, "default");
 }
 
 /** Keep project policy independent of selection. A child can be on screen
@@ -81,7 +97,7 @@ export function resolveComposerSettings(input: ComposerSettingsInput): AppSettin
     // Retired prompt text stays in storage. Each turn reads instruction files.
     systemPrompt: "",
     ...reasoning,
-    reasoningEffort: sanitizeComposerReasoningEffort(reasoning?.reasoningEffort ?? project.reasoningEffort),
+    reasoningEffort: resolveReasoningEffort(provider, reasoning?.reasoningEffort, project),
     ultra: false,
   };
   return thread && isSubAgentThread(thread, input.childLinks, input.childRootIds)
@@ -116,6 +132,7 @@ export function resolveReopenedThreadSettings(input: ReopenedThreadInput) {
     model: resolveThreadModel(project, provider, input.threadModels[thread.id]),
     systemPrompt: "",
     ...input.threadReasoning[thread.id],
+    ...(provider === "openai_custom" ? { reasoningEffort: resolveReasoningEffort(provider, input.threadReasoning[thread.id]?.reasoningEffort, project) } : {}),
   };
   const threadIsChild = isSubAgentThread(thread, input.childLinks, input.childRootIds);
   const threadProviderSettings = threadIsChild ? settingsWithoutChildDelegation(settings)
@@ -137,7 +154,9 @@ export function providerModelContextWindow(
   settings: Pick<AppSettings, "provider" | "model">,
   openRouterModels: readonly Pick<OpenRouterModel, "id" | "context_length">[],
   lmStudioModels: readonly Pick<LMStudioModel, "id" | "maxContextLength">[],
+  openAiCustomModels: readonly Pick<OpenAiCustomModel, "id" | "contextWindow">[],
 ) {
+  if (settings.provider === "openai_custom") return openAiCustomModels.find((entry) => entry.id === settings.model)?.contextWindow;
   if (settings.provider === "openrouter") return openRouterModels.find((entry) => entry.id === settings.model)?.context_length;
   if (settings.provider === "lmstudio") return lmStudioModels.find((entry) => entry.id === settings.model)?.maxContextLength;
   return undefined;

@@ -160,7 +160,7 @@ export interface BudgetAdmission {
 }
 export async function prepareBudget(provider: Provider, model: string, threadId?: string, parentId?: string): Promise<BudgetAdmission> {
   const generation = providerAuthGeneration(provider);
-  let paid = provider === "openrouter" && !openRouterModelIsFree(model);
+  let paid = provider === "openai_custom" || provider === "openrouter" && !openRouterModelIsFree(model);
   if (provider === "openai" || provider === "claude") {
     const release = beginProviderPreparation(provider === "claude" ? "anthropic" : provider);
     try {

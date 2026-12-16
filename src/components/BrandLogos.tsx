@@ -81,6 +81,8 @@ export function ProviderLogo({ provider, size = 16, className }: LogoProps & { p
   if (provider === "cursor") return <CursorProviderLogo size={size} className={className} />;
   if (provider === "claude") return <ClaudeProviderLogo size={size} className={className} />;
   if (provider === "openrouter") return <OpenRouterLogo size={size} className={className} />;
+  // The option class gives the white mark the same light-theme ink as OpenAI's.
+  if (provider === "openai_custom") return <OpenAILogo size={size} className={`openai-logo-option${className ? ` ${className}` : ""}`} />;
   if (provider === "openai") {
     return (
       <span className={`openai-logo-choice${className ? ` ${className}` : ""}`} style={{ width: size, height: size }}>

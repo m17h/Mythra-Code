@@ -2,7 +2,7 @@ import type { Account } from "../../types";
 import { childAgentPolicyForThread } from "../childAgents";
 import { childAgentPolicyForSession } from "../childAgentSessions";
 import { getClaudeRuntimeStatus } from "../claude";
-import { hasOpenRouterKey, rpc } from "../codex";
+import { hasOpenAiCustomKey, hasOpenRouterKey, rpc } from "../codex";
 import { getCursorRuntimeStatus } from "../cursor";
 import { listLMStudioModels } from "../lmStudio";
 import { parentAuthKey, parentExecutionDifference, type ParentExecution, type ParentRun } from "../parentRun";
@@ -10,7 +10,7 @@ import { normalizedProjectPath } from "../paths";
 import { providerAuthGeneration } from "../providerAuth";
 import { modelForProvider, providerFromThread } from "../threadProvider";
 import { settingsForThreadSubagents, sanitizeSubagentEngine } from "../threadSubagentSettings";
-import { resolveProjectSettings, sanitizeComposerReasoningEffort } from "./providerSettings";
+import { resolveProjectSettings, resolveReasoningEffort } from "./providerSettings";
 import type { ThreadRegistry } from "./threadRegistry";
 import type { createWorkspaces } from "./workspaces";
 
@@ -43,7 +43,7 @@ export function createParentExecution(workspaces: ReturnType<typeof createWorksp
     return {
       provider,
       model: modelForProvider(provider, state.threadModels[threadId] ?? projectResolved.model),
-      reasoningEffort: sanitizeComposerReasoningEffort(remembered?.reasoningEffort ?? projectResolved.reasoningEffort),
+      reasoningEffort: resolveReasoningEffort(provider, remembered?.reasoningEffort, projectResolved),
       // The composer normalizes stored ultra to max and disables the old flag.
       // A scheduled ultra capture therefore fails closed rather than changing it.
       ultra: false,
@@ -54,7 +54,7 @@ export function createParentExecution(workspaces: ReturnType<typeof createWorksp
       executionPath: normalizedProjectPath(executionPath) === normalizedProjectPath(run.execution.executionPath) ? run.execution.executionPath : executionPath,
       sessionId: policy.sessionId,
       policyCapturedAt: policy.capturedAt,
-      endpoint: provider === "lmstudio" ? appSettings.lmStudioBaseUrl : "",
+      endpoint: provider === "lmstudio" ? appSettings.lmStudioBaseUrl : provider === "openai_custom" ? appSettings.openaiCustomBaseUrl : "",
       authKey,
       authGeneration: providerAuthGeneration(provider),
     };
@@ -76,6 +76,7 @@ export function createParentExecution(workspaces: ReturnType<typeof createWorksp
       : captured.provider === "cursor" ? parentAuthKey({ provider: "cursor", cursor: await getCursorRuntimeStatus() })
         : captured.provider === "openai" ? parentAuthKey({ provider: "openai", account: (await rpc<{ account?: Account | null }>("account/read", { refreshToken: false })).account })
           : captured.provider === "openrouter" ? parentAuthKey({ provider: "openrouter", ready: await hasOpenRouterKey() })
+          : captured.provider === "openai_custom" ? parentAuthKey({ provider: "openai_custom", ready: await hasOpenAiCustomKey() })
             : parentAuthKey({ provider: "lmstudio", ready: (await listLMStudioModels(captured.endpoint)).some((model) => model.id === captured.model) });
     // Resolve after the status read: another thread's picker and any state
     // captured by the render that began the probe have no authority here.

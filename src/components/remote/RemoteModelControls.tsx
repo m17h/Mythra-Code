@@ -5,6 +5,7 @@ import { ClaudeModelControl } from "../ClaudeModelControl";
 import { CursorModelControl } from "../CursorModelControl";
 import { LMStudioModelControl } from "../LMStudioModelControl";
 import { ModelPowerControl, type ReasoningEffort, type RuntimeModel } from "../ModelPowerControl";
+import { OpenAiCustomModelControl } from "../OpenAiCustomModelControl";
 import { OpenRouterModelControl } from "../OpenRouterModelControl";
 import { ThreadProviderControl } from "../ThreadProviderControl";
 import { favoriteModels, type ModelFavorites } from "../../lib/modelFavorites";
@@ -36,7 +37,10 @@ export function RemoteModelControls({ context, chosen, name, provider, running, 
   const unavailable = useMemo(() => Object.fromEntries((context?.providers ?? []).filter((entry) => !entry.ready)
     .map((entry) => [entry.id, `${entry.name} isn't signed in on ${name}. Sign in on that device first.`])) as Partial<Record<Provider, string>>, [context?.providers, name]);
   const model = chosen?.model ?? context?.selected.model ?? "";
-  const effort: ReasoningEffort = chosen?.effort ?? context?.selected.effort ?? "medium";
+  // Only OpenAI Experimental has "default" (send none), so it never carries over to or from another provider.
+  const inherited = context?.selected.effort;
+  const effort: ReasoningEffort = chosen?.effort
+    ?? (provider === "openai_custom" ? context?.selected.provider === provider && inherited || "default" : inherited === "default" ? "medium" : inherited ?? "medium");
   const changeModel = (next: string) => onSettings({ model: next });
   const changeEffort = (next: ReasoningEffort) => onSettings({ effort: hostEffort(next) });
   const stars = favorites && onToggleFavorite ? { favorites: favoriteModels(favorites, provider), onToggleFavorite: (id: string) => onToggleFavorite(provider, id) } : {};
@@ -48,7 +52,7 @@ export function RemoteModelControls({ context, chosen, name, provider, running, 
     disabled={running || !context}
     unavailable={unavailable}
     onUnavailable={onNotice}
-    onProvider={(next) => onSettings({ provider: next })}
+    onProvider={(next) => onSettings({ provider: next, ...(chosen?.effort === "default" ? { effort: undefined } : {}) })}
     onDefaultSettings={onDefaults}
   />;
   if (provider === "openai") {
@@ -68,10 +72,13 @@ export function RemoteModelControls({ context, chosen, name, provider, running, 
   if (provider === "cursor") {
     return <CursorModelControl {...shared} providerControl={providerControl} models={models.map((entry) => ({ id: entry.id, name: entry.name, configOptions: [] }))} />;
   }
+  if (provider === "openai_custom") {
+    return <OpenAiCustomModelControl {...shared} ready providerControl={providerControl} models={models.map((entry) => ({ id: entry.id, added: false }))} />;
+  }
   if (provider === "lmstudio") {
     return <LMStudioModelControl {...shared} providerControl={providerControl} models={models.map((entry) => ({
       id: entry.id, displayName: entry.name, publisher: "", trainedForToolUse: false,
-      reasoningEfforts: entry.efforts, ...(entry.defaultEffort ? { defaultReasoningEffort: entry.defaultEffort } : {}),
+      reasoningEfforts: entry.efforts.filter((value) => value !== "default"), ...(entry.defaultEffort && entry.defaultEffort !== "default" ? { defaultReasoningEffort: entry.defaultEffort } : {}),
     }))} />;
   }
   return <OpenRouterModelControl {...shared} providerControl={providerControl} models={models.map((entry) => ({ id: entry.id, name: entry.name }))} />;

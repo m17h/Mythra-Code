@@ -302,7 +302,7 @@ fn sanitize_job(request: &Value) -> Result<(Value, bool, f64, f64), String> {
         Some(_) => return Err(invalid()),
     };
     let provider = match object.get("provider").and_then(Value::as_str) {
-        Some(provider @ ("openai" | "claude" | "cursor" | "openrouter" | "lmstudio")) => provider,
+        Some(provider @ ("openai" | "openai_custom" | "claude" | "cursor" | "openrouter" | "lmstudio")) => provider,
         _ => "openai",
     };
     let logos = object.get("logos").and_then(Value::as_object).cloned().unwrap_or_default();

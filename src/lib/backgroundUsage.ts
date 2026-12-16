@@ -6,7 +6,7 @@ import { recordBackgroundUsageRow } from "./usageBackground";
 import { normalizedServiceTier } from "./usageEvidence";
 
 export const BACKGROUND_USAGE_EVENT = "background-helper-usage";
-const PROVIDERS: Provider[] = ["openai", "claude", "cursor", "openrouter", "lmstudio"];
+const PROVIDERS: Provider[] = ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"];
 const PURPOSES = ["thread-title", "run-discovery", "check-discovery", "preference-learning"] as const;
 const SOURCES = ["reported", "requested", "unknown"] as const;
 const OUTCOMES = ["completed", "failed", "cancelled", "timed-out", "unknown"] as const;

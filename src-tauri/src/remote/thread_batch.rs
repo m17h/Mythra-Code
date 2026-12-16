@@ -66,7 +66,7 @@ pub(crate) async fn remote_thread_batch_execute(
             || !ids.insert(t.thread_id.clone())
             || !matches!(
                 t.provider.as_str(),
-                "openai" | "openrouter" | "lmstudio" | "claude" | "cursor"
+                "openai" | "openai_custom" | "openrouter" | "lmstudio" | "claude" | "cursor"
             )
         {
             return Err(stale());

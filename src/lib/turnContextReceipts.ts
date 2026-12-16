@@ -36,7 +36,7 @@ function sanitize(value: unknown): Record<string, TurnContextReceipt> {
     // Older snapshots were written before dispatch and cannot prove delivery.
     if (!candidate || typeof candidate !== "object" || candidate.delivery !== "accepted"
       || typeof candidate.at !== "number" || !Number.isFinite(candidate.at)
-      || !["openai", "openrouter", "lmstudio", "claude", "cursor"].includes(candidate.provider ?? "")
+      || !["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"].includes(candidate.provider ?? "")
       || typeof candidate.model !== "string" || typeof candidate.instructions !== "string"
       || !Array.isArray(candidate.layers) || !Array.isArray(candidate.skills)) continue;
     const totalInstructionChars = typeof candidate.totalInstructionChars === "number" && Number.isFinite(candidate.totalInstructionChars)

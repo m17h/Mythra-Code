@@ -2,6 +2,7 @@ import { useRemoteDevices } from "../devices";
 import { invoke } from "@tauri-apps/api/core";
 import { markRemotePromptDelivered, settleRemotePromptPreparation } from "./promptPreparation";
 import { flushPendingStateWrites } from "../../storage";
+import { isRoutedProvider } from "../../providerIds";
 import { useTaskStore, type RemoteQueuedDelivery } from "../../taskStore";
 import type { DeviceGrant } from "../types";
 import type { RemoteOperationIdentity, RemoteWorkResult } from "../wire";
@@ -39,7 +40,7 @@ export class RemoteDeliveryJournal implements RemoteTurnDelivery {
   async childStep(stepId: string, threadId?: string, kind: "prompt" | "command" = "prompt", targetHandle?: string): Promise<RemoteTurnDelivery> {
     if (!this.owner || !this.options.permission || !this.options.provider) throw new HostReadError("unsupported", "This engine has no captured native execution policy.");
     await this.refreshGrant();
-    const provider = kind === "command" || !targetHandle && (this.options.provider === "openrouter" || this.options.provider === "lmstudio") ? "openai" : this.options.provider;
+    const provider = kind === "command" || !targetHandle && this.options.provider && isRoutedProvider(this.options.provider) ? "openai" : this.options.provider;
     type Step = { state: string; delivery: RemoteOperationIdentity & { attemptId: string; messageId: string } };
     let reply: Step;
     try { reply = await invoke("remote_work_engine_step", { generation: this.options.generation, ownerHandle: this.owner.handle, stepId, kind, threadId, provider, permission: this.options.permission, ...(targetHandle ? { targetHandle } : {}) }); }

@@ -1,6 +1,7 @@
 import { visibleClaudeModels, type ClaudeModel } from "../claude";
 import type { CursorModel } from "../cursor";
 import type { LMStudioModel } from "../lmStudio";
+import { OPENAI_CUSTOM_NAME, type OpenAiCustomModel } from "../openaiCustom";
 import type { OpenRouterModel } from "../openRouterCatalog";
 import { OPENAI_MODELS, type RuntimeModel } from "../../components/ModelPowerControl";
 import type { Thread } from "../../types";
@@ -16,8 +17,8 @@ const wireEfforts = (values: readonly unknown[] | undefined): WireEffort[] => (v
 
 export interface HostCatalogInputs {
   runtimeModels: RuntimeModel[]; claudeModels: ClaudeModel[]; cursorModels: CursorModel[];
-  openRouterModels: OpenRouterModel[]; lmStudioModels: LMStudioModel[];
-  ready: { openai: boolean; claude: boolean; cursor: boolean; openrouter: boolean; lmstudio: boolean };
+  openRouterModels: OpenRouterModel[]; lmStudioModels: LMStudioModel[]; openAiCustomModels: OpenAiCustomModel[];
+  ready: { openai: boolean; claude: boolean; cursor: boolean; openrouter: boolean; lmstudio: boolean; openai_custom: boolean };
 }
 /** The same catalogs the local pickers read. Names and choices only: no endpoint,
  * key or account record ever enters this list. */
@@ -35,6 +36,7 @@ export function hostProviderCatalog(inputs: HostCatalogInputs): WireHostProvider
       id: model.id, name: model.displayName, efforts: wireEfforts(model.supportedEfforts),
     })) },
     { id: "cursor", name: "Cursor", ready: inputs.ready.cursor, models: inputs.cursorModels.map((model) => ({ id: model.id, name: model.name, efforts: [...EFFORTS] })) },
+    { id: "openai_custom", name: OPENAI_CUSTOM_NAME, ready: inputs.ready.openai_custom, models: inputs.openAiCustomModels.map((model) => ({ id: model.id, name: model.id, efforts: ["default" as const, ...EFFORTS], defaultEffort: "default" as const })) },
     { id: "openrouter", name: "OpenRouter", ready: inputs.ready.openrouter, models: inputs.openRouterModels.map((model) => ({ id: model.id, name: model.name, efforts: [...EFFORTS] })) },
     { id: "lmstudio", name: "LM Studio", ready: inputs.ready.lmstudio, models: inputs.lmStudioModels.map((model) => {
       const [defaultEffort] = wireEfforts([model.defaultReasoningEffort]);

@@ -533,7 +533,7 @@ export interface ParentAuthEvidence {
   claude?: { loggedIn: boolean; authVerified?: boolean; billing?: string | null; authMethod: string | null; email: string | null; subscriptionType: string | null } | null;
   cursor?: { loggedIn: boolean; authVerified?: boolean; email: string | null; subscriptionType: string | null } | null;
   account?: { type?: string; email?: string | null; planType?: string | null } | null;
-  /** OpenRouter: a key is saved. LM Studio: the server lists this model. */
+  /** OpenRouter and OpenAI Experimental: a key is saved. LM Studio: the server lists this model. */
   ready?: boolean;
 }
 

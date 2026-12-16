@@ -198,6 +198,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app-shell[data-color-scheme="light"] .model-menu-option.astra { --option-accent: #6847c7; }
 .app-shell[data-color-scheme="light"] .openrouter-control { --router-accent: var(--provider-accent-openrouter); }
 .app-shell[data-color-scheme="light"] .openrouter-control.lmstudio-control { --router-accent: var(--provider-accent-lmstudio); }
+.app-shell[data-color-scheme="light"] .openrouter-control.openai-custom-control { --router-accent: var(--provider-accent-openai); }
 .app-shell[data-color-scheme="light"] .openrouter-control.claude-control { --router-accent: var(--provider-accent-claude); }
 .app-shell[data-color-scheme="light"] .model-orb, .app-shell[data-color-scheme="light"] .menu-model-orb, .app-shell[data-color-scheme="light"] .openrouter-logo { color: #ffffff; }
 .app-shell[data-color-scheme="light"] .provider-logo { background: #eceee8; }
@@ -1670,6 +1671,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .lmstudio-logo img, .provider-logo.lmstudio img, .provider-mark.lmstudio img, .thread-card-provider.lmstudio img, .message-avatar.provider-lmstudio img, .sa-tile.lmstudio img { border-radius: 22%; }
 .lmstudio-model-menu { width: min(620px, calc(100vw - 42px)); }
 .lmstudio-control .openrouter-catalog-warning { color: var(--provider-accent-lmstudio); background: rgba(117,213,199,.055); }
+.openrouter-control.openai-custom-control { --router-accent: var(--provider-accent-openai); }
 .openrouter-control.claude-control { --router-accent: var(--provider-accent-claude); }
 .claude-control .openrouter-trigger { border-color: var(--line); background: var(--field); }
 .claude-control .openrouter-trigger:hover, .claude-control .openrouter-picker.open .openrouter-trigger { border-color: color-mix(in srgb, var(--router-accent) 34%, var(--line-strong)); background: color-mix(in srgb, var(--router-accent) 5%, var(--field)); }
@@ -1681,6 +1683,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .openrouter-trigger { width: 100%; height: 46px; display: grid; grid-template-columns: 26px minmax(0,1fr) 16px; align-items: center; gap: var(--s-2); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); background: var(--field); box-shadow: none; cursor: pointer; text-align: left; transition: border-color var(--t-mid) ease, background var(--t-mid) ease; }
 .openrouter-trigger:hover, .openrouter-picker.open .openrouter-trigger { border-color: color-mix(in srgb, var(--router-accent) 34%, var(--line-strong)); background: color-mix(in srgb, var(--router-accent) 5%, var(--field)); box-shadow: none; }
 .openrouter-logo { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-xs); color: #16111d; background: var(--router-accent); box-shadow: none; }
+.openrouter-logo.openai-custom-logo { color: var(--brand-on-openai); background: var(--brand-openai); }
 .claude-control .openrouter-logo { color: #fff; background: var(--provider-plate-claude); }
 .openrouter-logo.openrouter-brand-logo { color: var(--provider-accent-openrouter); background: rgba(200,255,0,.08); }
 .app-shell[data-color-scheme="light"] .openrouter-logo.openrouter-brand-logo { color: var(--provider-accent-openrouter); background: rgba(118,36,244,.07); }

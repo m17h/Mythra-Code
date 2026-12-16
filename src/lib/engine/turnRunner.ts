@@ -88,6 +88,8 @@ import type { PendingTurnStarts, PendingTurnStart } from "../pendingTurnStarts";
 import type { PendingFirstPrompt } from "../pendingFirstPrompt";
 import type { OpenRouterModel } from "../../components/OpenRouterModelControl";
 import type { LMStudioModel } from "../lmStudio";
+import { OPENAI_CUSTOM_NO_MODEL, OPENAI_CUSTOM_NOT_READY, type OpenAiCustomModel } from "../openaiCustom";
+import { isRoutedProvider } from "../providerIds";
 import type { AttachmentRecord } from "../../components/StudioDock";
 import type { Account, AppSettings, ChatMessage, CustomAgentProfile, NativeSubagentOptions, Project, Provider, SettingsSection, SubagentEngine, Thread, ThreadReasoning, Turn } from "../../types";
 
@@ -220,6 +222,7 @@ function withLiveDeliveryReadiness(captured: TurnRunnerContext, live: TurnRunner
     account: live.account,
     openRouterReady: live.openRouterReady,
     lmStudioReady: live.lmStudioReady,
+    openAiCustomReady: live.openAiCustomReady,
     childAgentReadiness: live.childAgentReadiness,
     worktreeBusy: live.worktreeBusy,
   };
@@ -281,6 +284,7 @@ export interface TurnRunnerConfiguration {
   customAgents: CustomAgentProfile[];
   openRouterModels: OpenRouterModel[];
   lmStudioModels?: LMStudioModel[];
+  openAiCustomModels?: OpenAiCustomModel[];
   runtimeStatus: CodexRuntimeStatus | null;
   nativeReasoningEfforts?: Partial<Record<string, ReasoningEffort[]>>;
   claudeStatus: ClaudeRuntimeStatus | null;
@@ -288,6 +292,7 @@ export interface TurnRunnerConfiguration {
   account: Account | null;
   openRouterReady: boolean;
   lmStudioReady?: boolean;
+  openAiCustomReady?: boolean;
   workspaceGitInfo: WorkspaceGitInfo | null;
   draftThreadIsolated: boolean;
   draftHandoff?: import("../../types").ThreadHandoff;
@@ -904,8 +909,8 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
     };
     const {
       activeThread, activeWorkspace, activeProject, running, attachments, deferredDelivery,
-      effectiveSettings: configuredSettings, customAgents, openRouterModels, lmStudioModels = [],
-      runtimeStatus, claudeStatus, cursorStatus, account, openRouterReady, lmStudioReady,
+      effectiveSettings: configuredSettings, customAgents, openRouterModels, lmStudioModels = [], openAiCustomModels = [],
+      runtimeStatus, claudeStatus, cursorStatus, account, openRouterReady, lmStudioReady, openAiCustomReady,
       workspaceGitInfo, draftThreadIsolated, worktreeBusy, skillsFolder, resolveSkillPrompt,
       childAgentPolicies, childAgentLinks, activeThreadIsChild, childAgentReadiness, persistChildAgentPolicies,
       threadWorktreesRef, threadProjectBindingsRef, activeWorkspacePathRef,
@@ -1018,6 +1023,11 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
       setError("Start the LM Studio local server and load at least one model before using LM Studio.");
       return false;
     }
+    if (effectiveSettings.provider === "openai_custom" && !openAiCustomReady) {
+      if (!deferredDelivery) openSettings("models");
+      setError(OPENAI_CUSTOM_NOT_READY);
+      return false;
+    }
     if (effectiveSettings.provider === "claude" && (!claudeStatus?.available || !claudeStatus.loggedIn)) {
       if (!deferredDelivery) openSettings("models");
       setError(!claudeStatus?.available
@@ -1040,13 +1050,18 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
       setError("Choose an LM Studio model before starting this thread.");
       return false;
     }
+    if (effectiveSettings.provider === "openai_custom" && !effectiveSettings.model.trim()) {
+      setError(OPENAI_CUSTOM_NO_MODEL);
+      return false;
+    }
     const openRouterModel = effectiveSettings.provider === "openrouter"
       ? openRouterModels.find((entry) => entry.id === effectiveSettings.model)
       : undefined;
     const lmStudioModel = effectiveSettings.provider === "lmstudio"
       ? lmStudioModels.find((entry) => entry.id === effectiveSettings.model)
       : undefined;
-    const modelContextWindow = openRouterModel?.context_length ?? lmStudioModel?.maxContextLength;
+    const modelContextWindow = openRouterModel?.context_length ?? lmStudioModel?.maxContextLength ?? (effectiveSettings.provider === "openai_custom"
+      ? openAiCustomModels.find((entry) => entry.id === effectiveSettings.model)?.contextWindow : undefined);
     let providerText: string;
     // App-stored prompts are retired. The turn's authored instructions come
     // from the instruction files, read fresh below.
@@ -1483,13 +1498,14 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
         executionPath,
         sessionId: policy.sessionId,
         policyCapturedAt: policy.capturedAt,
-        endpoint: provider === "lmstudio" ? effectiveSettings.lmStudioBaseUrl : "",
+        endpoint: provider === "lmstudio" ? effectiveSettings.lmStudioBaseUrl : provider === "openai_custom" ? effectiveSettings.openaiCustomBaseUrl : "",
         authKey: parentAuthKey({
           provider,
           claude: claudeStatus,
           cursor: cursorStatus,
           account,
           ready: provider === "openrouter" ? openRouterReady
+            : provider === "openai_custom" ? openAiCustomReady
             : provider === "lmstudio" ? Boolean(lmStudioReady && lmStudioModels.some((model) => model.id === effectiveSettings.model)) : undefined,
         }),
         authGeneration: providerAuthGeneration(provider),
@@ -2122,9 +2138,9 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
         const plan = planSubagentCapabilities(threadId, runtimeInstance, capabilities, currentRuntime.loaded);
         if (plan.restartRuntime) runtimeInstance = await currentContext().restartRuntimeForCapabilities(threadId, true);
         assertCanStart();
-        if (effectiveSettings.provider === "openrouter" || effectiveSettings.provider === "lmstudio" || plan.resume) {
+        if (isRoutedProvider(effectiveSettings.provider) || plan.resume) {
           const resume = threadResumeParams(runtimeSettings, threadId, executionPath, { customAgents, modelContextWindow, excludeTurns: true, perTurnSystemPrompt: true, additionalWorkspaceRoots, childAgentBridge: childBridge?.launch, refreshRuntimeConfig: true, projectRunCommand: runButton.run, projectCheckCommand: checkButton.check, codexVersion, themeDesigner });
-          const resumeParams = effectiveSettings.provider === "openrouter" || effectiveSettings.provider === "lmstudio" ? { ...resume, model: effectiveSettings.model } : resume;
+          const resumeParams = isRoutedProvider(effectiveSettings.provider) ? { ...resume, model: effectiveSettings.model } : resume;
           const resumed = await rpc<{ model?: unknown; runtimeInstance: string }>("thread/resume", ctx.remoteDelivery ? { ...resumeParams, remoteDelivery: ctx.remoteDelivery.metadata() } : ctx.localOwnerHandle ? { ...resumeParams, localOwnerHandle: ctx.localOwnerHandle } : resumeParams);
           timing.mark("thread_resumed");
           runtimeInstance = resumed.runtimeInstance;

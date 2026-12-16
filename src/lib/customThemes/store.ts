@@ -167,7 +167,7 @@ function authorLabel(by: ThemeAuthor): string {
 }
 
 export function providerName(provider: Provider): string {
-  return provider === "openai" ? "OpenAI" : provider === "claude" ? "Claude" : provider === "cursor" ? "Cursor" : provider === "openrouter" ? "OpenRouter" : "LM Studio";
+  return provider === "openai" ? "OpenAI" : provider === "claude" ? "Claude" : provider === "cursor" ? "Cursor" : provider === "openrouter" ? "OpenRouter" : provider === "openai_custom" ? "OpenAI Experimental" : "LM Studio";
 }
 
 function withRecord(library: CustomThemeLibrary, record: CustomThemeRecord): CustomThemeLibrary {
@@ -209,7 +209,7 @@ function capRevisions(record: CustomThemeRecord, max: number): CustomThemeRecord
 function sanitizeAuthor(value: unknown): ThemeAuthor {
   if (value && typeof value === "object" && (value as { kind?: unknown }).kind === "model") {
     const raw = value as { provider?: unknown; model?: unknown; threadId?: unknown };
-    const provider = (["openai", "claude", "cursor", "openrouter", "lmstudio"] as const).find((entry) => entry === raw.provider);
+    const provider = (["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"] as const).find((entry) => entry === raw.provider);
     if (provider) {
       const author: ThemeAuthor = { kind: "model", provider };
       if (typeof raw.model === "string" && raw.model) author.model = raw.model.slice(0, 160);

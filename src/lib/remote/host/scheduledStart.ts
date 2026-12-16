@@ -34,7 +34,8 @@ export async function scheduleNewPrompt(args: Readonly<Record<string, unknown>>,
   } else {
     await ctx.ensureSkillRoots(); operation.assertAllowed();
     const modelContextWindow = provider === "openrouter" ? ctx.openRouterModels.find((entry) => entry.id === settings.model)?.context_length
-      : provider === "lmstudio" ? ctx.lmStudioModels?.find((entry) => entry.id === settings.model)?.maxContextLength : undefined;
+      : provider === "lmstudio" ? ctx.lmStudioModels?.find((entry) => entry.id === settings.model)?.maxContextLength
+      : provider === "openai_custom" ? ctx.openAiCustomModels?.find((entry) => entry.id === settings.model)?.contextWindow : undefined;
     const prepared = await rpc<{ thread: Thread; runtimeInstance: string }>("thread/start", {
       ...threadStartParams(settings, workspace.path, { serviceName: workspace.isChat ? "Mythra Code Chat" : "Mythra Code", customAgents: ctx.customAgents,
         modelContextWindow, interactive: true, perTurnSystemPrompt: true, additionalWorkspaceRoots: [] }), remoteDelivery: operation.delivery.metadata(),

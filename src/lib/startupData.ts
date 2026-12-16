@@ -41,7 +41,7 @@ export function validateStartupData(readRaw: (key: string) => string | null): vo
   const settings = read("kiwi.settings");
   if (settings !== undefined) {
     if (!isRecord(settings)) return invalid("kiwi.settings");
-    for (const field of ["model", "lmStudioBaseUrl"]) {
+    for (const field of ["model", "lmStudioBaseUrl", "openaiCustomBaseUrl"]) {
       if (settings[field] != null && typeof settings[field] !== "string") invalid("kiwi.settings");
     }
   }

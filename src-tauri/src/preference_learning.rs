@@ -95,7 +95,7 @@ fn bounded(text: &str, limit: usize) -> bool {
 fn validate_value(value: &PreferenceValue) -> Result<(), String> {
     if !matches!(
         value.provider.as_str(),
-        "openai" | "claude" | "cursor" | "openrouter" | "lmstudio"
+        "openai" | "openai_custom" | "claude" | "cursor" | "openrouter" | "lmstudio"
     ) || !bounded(&value.model, 160)
         || value.model.chars().any(char::is_control)
         || (value.enabled && value.enabled_at.is_none())

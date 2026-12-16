@@ -34,6 +34,7 @@ import { ModelPowerControl } from "../components/ModelPowerControl";
 import { ClaudeModelControl } from "../components/ClaudeModelControl";
 import { CursorModelControl } from "../components/CursorModelControl";
 import { OpenRouterModelControl } from "../components/OpenRouterModelControl";
+import { OpenAiCustomModelControl } from "../components/OpenAiCustomModelControl";
 import { LMStudioModelControl } from "../components/LMStudioModelControl";
 import { StudioDock } from "../components/StudioDock";
 import { ThreadLanding, WelcomeLanding } from "../components/ThreadLanding";
@@ -57,7 +58,7 @@ import {
 
 const noop = () => {};
 const declined = () => Promise.resolve(false as const);
-const PROVIDERS: readonly Provider[] = ["openai", "claude", "cursor", "openrouter", "lmstudio"];
+const PROVIDERS: readonly Provider[] = ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"];
 
 /** Displays sample content without a task store, mailbox, or live actions. */
 const SAMPLE_TIMELINE: TimelineEnvironment = Object.freeze({
@@ -72,6 +73,7 @@ function ModelControls({ provider, providerControl }: { provider: Provider; prov
   if (provider === "claude") return <ClaudeModelControl {...common} model={DEFAULT_CLAUDE_MODEL} signedIn />;
   if (provider === "cursor") return <CursorModelControl {...common} model={DEFAULT_CURSOR_MODEL} models={[]} onRefresh={noop} />;
   if (provider === "openrouter") return <OpenRouterModelControl {...common} model="openrouter/auto" models={[]} loading={false} error="" onRefresh={noop} />;
+  if (provider === "openai_custom") return <OpenAiCustomModelControl {...common} model="preview-model" models={[]} loading={false} error="" ready onRefresh={noop} />;
   if (provider === "lmstudio") return <LMStudioModelControl {...common} model="local-model" models={[]} loading={false} error="" onRefresh={noop} />;
   return <ModelPowerControl {...common} model={DEFAULT_OPENAI_MODEL} fast={false} runtimeModels={[]} signedIn onFast={noop} />;
 }

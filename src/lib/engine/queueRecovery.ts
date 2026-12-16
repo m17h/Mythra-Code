@@ -144,6 +144,7 @@ function backgroundContext(row: QueuedTurn, ports: TurnRunnerPorts, live: TurnRu
     customAgents: live.customAgents, runtimeStatus: live.runtimeStatus, openRouterModels: live.openRouterModels,
     account: live.account, claudeStatus: live.claudeStatus, cursorStatus: live.cursorStatus,
     nativeReasoningEfforts: live.nativeReasoningEfforts, openRouterReady: live.openRouterReady,
+    openAiCustomReady: live.openAiCustomReady, openAiCustomModels: live.openAiCustomModels,
     childAgentPolicies, childAgentLinks: live.childAgentLinks, childAgentReadiness: live.childAgentReadiness,
     persistChildAgentPolicies: live.persistChildAgentPolicies, trackNativeOwners: live.trackNativeOwners,
     threadWorktreesRef: live.threadWorktreesRef, threadProjectBindingsRef: live.threadProjectBindingsRef,

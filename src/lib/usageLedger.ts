@@ -146,7 +146,7 @@ export type UsageProvider = Provider | "unknown";
 export interface UsageCorrection { cost: number; tokens: number }
 export type UsageAmounts = Omit<UsageTotals, "threads">;
 export interface ProviderUsageTotals extends UsageAmounts { provider: UsageProvider }
-const USAGE_PROVIDERS: UsageProvider[] = ["openai", "claude", "openrouter", "cursor", "lmstudio", "unknown"];
+const USAGE_PROVIDERS: UsageProvider[] = ["openai", "claude", "openai_custom", "openrouter", "cursor", "lmstudio", "unknown"];
 const AMOUNT_KEYS = ["inputTokens", "cachedInputTokens", "cacheWriteInputTokens", "outputTokens", "reasoningOutputTokens", "totalTokens", "estimatedCost", "pricedTokens", "unpricedTokens"] as const;
 const usageListeners = new Set<() => void>();
 let usageRevision = 0;
@@ -1685,6 +1685,8 @@ export function pricingForModel(provider: Provider, model: string, at = new Date
   // Internal sentinel for a Claude result that could not safely be assigned to
   // any model; even a coincidentally named catalog entry must not price it.
   if (provider === "claude" && model === "unattributed") return undefined;
+  // Its endpoint sets the price, whatever the model is called.
+  if (provider === "openai_custom") return undefined;
   if (provider === "openrouter") return openRouterRates().get(model);
   if (provider === "cursor") return cursorPricing(model);
   if (provider === "claude") model = claudeCanonicalModel(model);

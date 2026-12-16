@@ -1,5 +1,5 @@
 import "./ChildAgentRoster.css";
-import { defaultChildAgentModel, defaultChildAgentModelIssue, defaultChildAgentModelNotice, modelOptionsFor, REASONING_OPTIONS, type ChildAgentModelCatalogs } from "./subAgentModelOptions";
+import { defaultChildAgentModel, defaultChildAgentModelIssue, defaultChildAgentModelNotice, modelOptionsFor, reasoningOptionsFor, type ChildAgentModelCatalogs } from "./subAgentModelOptions";
 import { useId, useState } from "react";
 import { AlertTriangle, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { ProviderLogo } from "./BrandLogos";
@@ -169,6 +169,7 @@ export function ChildAgentRoster({ value, enabled, readiness, modelCatalogs, mod
                                 ? "Cursor subscription"
                                 : provider === "lmstudio"
                                   ? "Local LM Studio server"
+                                  : provider === "openai_custom" ? "Your API key · asks before starting"
                                   : "API model routing"),
                           icon: <ProviderLogo provider={provider} size={11} />,
                         }))}
@@ -201,6 +202,7 @@ export function ChildAgentRoster({ value, enabled, readiness, modelCatalogs, mod
                           ? "No OpenRouter models are available. Check the API key and refresh in Settings."
                           : target.provider === "lmstudio"
                             ? "No LM Studio models are available. Start the server and refresh in Settings."
+                            : target.provider === "openai_custom" ? "No models yet. Add one by ID in Settings → Models & accounts."
                             : "No models are available for this provider."}
                         onChange={(model) => updateTarget(target.id, { model })}
                       />
@@ -222,7 +224,7 @@ export function ChildAgentRoster({ value, enabled, readiness, modelCatalogs, mod
                           value={target.reasoningEffort}
                           reasoningWarning
                           reasoningScope={JSON.stringify(target)}
-                          options={REASONING_OPTIONS}
+                          options={reasoningOptionsFor(target.provider)}
                           onChange={(reasoningEffort) => updateTarget(target.id, { reasoningEffort: reasoningEffort as ChildAgentTarget["reasoningEffort"] })}
                         />
                       </div>
@@ -235,7 +237,7 @@ export function ChildAgentRoster({ value, enabled, readiness, modelCatalogs, mod
                           value={target.reasoningMaxEffort}
                           reasoningWarning
                           reasoningScope={JSON.stringify(target)}
-                          options={REASONING_OPTIONS}
+                          options={reasoningOptionsFor(target.provider)}
                           onChange={(reasoningMaxEffort) => updateTarget(target.id, { reasoningMaxEffort: reasoningMaxEffort as ChildAgentTarget["reasoningMaxEffort"] })}
                         />
                       </div>

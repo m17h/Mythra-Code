@@ -17,7 +17,7 @@ import type { ChildAgentModelCatalogs } from "./subAgentModelOptions";
 import { containTab } from "../hooks/useModalFocus";
 import "./ScheduledTasksSettings.css";
 
-const PROVIDERS: Provider[] = ["openai", "openrouter", "lmstudio"];
+const PROVIDERS: Provider[] = ["openai", "openai_custom", "openrouter", "lmstudio"];
 const CHATS = "__mythra_normal_chats__";
 type ScheduleUpdate = ScheduledTask[] | ((current: ScheduledTask[]) => ScheduledTask[]);
 type Catalogs = ChildAgentModelCatalogs;
@@ -339,7 +339,7 @@ function ScheduleEditor({ initial, settings, projects, modelCatalogs, onDiscover
             try { setDraft({ ...draft, run: captureRun(settings, provider as Provider, modelCatalogs) }); setError(""); }
             catch (reason) { setError(friendlyError(reason)); }
           }} /></div>
-          <div className="schedule-field"><span>Model</span><AppSelectMenu ariaLabel="Task model" value={draft.run.model} options={models} selectedDisplay={{ label: draft.run.model, detail: "Current selection" }} placeholder="Choose a model…" searchable={draft.run.provider === "openrouter" || models.length > 8} emptyMessage={draft.run.provider === "lmstudio" ? "No LM Studio models available" : "No models available"} onSearch={draft.run.provider === "openrouter" ? onDiscoverOpenRouterModels : undefined} portal onChange={(model) => setDraft({ ...draft, run: { ...draft.run, model } })} /></div>
+          <div className="schedule-field"><span>Model</span><AppSelectMenu ariaLabel="Task model" value={draft.run.model} options={models} selectedDisplay={{ label: draft.run.model, detail: "Current selection" }} placeholder="Choose a model…" searchable={draft.run.provider === "openrouter" || models.length > 8} emptyMessage={draft.run.provider === "lmstudio" ? "No LM Studio models available" : draft.run.provider === "openai_custom" ? "Add a model by ID in Models & accounts" : "No models available"} onSearch={draft.run.provider === "openrouter" ? onDiscoverOpenRouterModels : undefined} portal onChange={(model) => setDraft({ ...draft, run: { ...draft.run, model } })} /></div>
           <div className="schedule-field scheduled-task-wide"><span>Each run</span><AppSelectMenu ariaLabel="Task thread behavior" value={draft.threadMode} options={[{ value: "new", label: "New thread each time" }, { value: "reuse", label: "Continue the same thread" }]} portal onChange={(threadMode) => setDraft({ ...draft, threadMode: threadMode as ScheduleThreadMode })} /></div>
         </div>
         <label className="schedule-prompt-control"><span>Prompt</span><textarea required spellCheck aria-label="Task prompt" value={draft.prompt} placeholder="What should the model do?" rows={5} onChange={(event) => setDraft({ ...draft, prompt: event.target.value })} /></label>
@@ -348,7 +348,7 @@ function ScheduleEditor({ initial, settings, projects, modelCatalogs, onDiscover
         {folder && draft.projectId === initial.projectId && automationFolderChanged(initial.savedProjectPath, folder) &&
           <p role="alert" className="scheduled-task-error" style={{ overflowWrap: "anywhere" }}>The project folder changed. Saving will use {folder} and start a new conversation on the next run.</p>}
         {projectMissing && <p role="alert" className="scheduled-task-error">This project is no longer available. Choose Chats or another project.</p>}
-        {providerUnsupported && <p role="alert" className="scheduled-task-error">Choose OpenAI, OpenRouter, or LM Studio for scheduled tasks.</p>}
+        {providerUnsupported && <p role="alert" className="scheduled-task-error">Choose OpenAI, OpenAI Experimental, OpenRouter, or LM Studio for scheduled tasks.</p>}
         {error && <p role="alert" className="scheduled-task-error">{error}</p>}
       </div>
       <footer><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" className="primary-button" disabled={!valid || closing}>{initial.id ? <Check size={14} /> : <Plus size={14} />}{initial.id ? "Save changes" : "Create prompt"}</button></footer>

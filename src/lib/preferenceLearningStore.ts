@@ -32,7 +32,7 @@ function validateNativeScope(value: unknown): PreferenceLearningScopeState {
   if (Object.keys(state).some((key) => !fields.has(key)) || typeof state.scopeKey !== "string") return fail();
   validateScopeKey(state.scopeKey);
   if (!validTime(state.revision) || typeof state.enabled !== "boolean"
-    || typeof state.provider !== "string" || !["openai", "openrouter", "lmstudio", "claude", "cursor"].includes(state.provider)
+    || typeof state.provider !== "string" || !["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"].includes(state.provider)
     || !boundedText(state.model, 160) || /[\u0000-\u001f\u007f]/.test(state.model)
     || !nullableTime(state.enabledAt) || (state.enabled && state.enabledAt === null)
     || !boundedText(state.markdown, LIMITS.documentChars) || !validTime(state.updatedAt)

@@ -139,7 +139,7 @@ interface PersistedHistory {
   cohortEvidence?: Record<string, UsageEvidence>;
 }
 
-const PROVIDERS: UsageProvider[] = ["openai", "claude", "openrouter", "cursor", "lmstudio", "unknown"];
+const PROVIDERS: UsageProvider[] = ["openai", "claude", "openai_custom", "openrouter", "cursor", "lmstudio", "unknown"];
 const NUMBER_KEYS = [
   "uncachedInputTokens", "cacheReadTokens", "cacheWriteTokens", "outputTokens", "reasoningOutputTokens", "totalTokens",
   "uncachedInputCost", "cacheReadCost", "cacheWriteCost", "outputCost", "pricedTokens", "unpricedTokens", "turns", "unturnedTokens", "modelTurns", "cacheWrite1hTokens",

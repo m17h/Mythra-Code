@@ -1,6 +1,6 @@
 import { DEFAULT_CHILD_AGENT_SETTINGS, DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL } from "./appConfig";
 import { canOwnThread } from "./nativeAgentLinks";
-import { openRouterModelIsFree } from "./providerIds";
+import { isRelayProvider, isRoutedProvider, openRouterModelIsFree } from "./providerIds";
 import type { TaskStatus } from "./taskStore";
 import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentCrewEdit, SubagentCrewMode, SubagentModelGuidance } from "../types";
 import type { ReasoningEffort } from "../components/ModelPowerControl";
@@ -15,7 +15,7 @@ import { autoCompactTokensError, storedAutoCompactTokens } from "./threadSubagen
  * migration rules can be exercised without a runtime.
  */
 
-export const CHILD_AGENT_PROVIDERS: Provider[] = ["openai", "openrouter", "lmstudio", "claude", "cursor"];
+export const CHILD_AGENT_PROVIDERS: Provider[] = ["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"];
 
 /**
  * Mirrors the backend ceiling in `agents.rs`: room for every provider's
@@ -43,6 +43,8 @@ export interface ChildAgentReadiness {
   openAiSignedIn: boolean;
   openRouterReady: boolean;
   lmStudioReady?: boolean;
+  /** A key is saved and the base URL is valid; the endpoint itself is not asked. */
+  openAiCustomReady?: boolean;
   claudeReady: boolean;
   cursorReady: boolean;
   /** OpenAI runs on an API key, so its sub-agents are billed per token. */
@@ -256,16 +258,26 @@ export function reasoningEffortsThrough(maximum: ReasoningEffort): ReasoningEffo
   return CHILD_AGENT_REASONING_EFFORTS.slice(0, Math.max(0, end) + 1);
 }
 
-/** Resolve the actual child effort without ever exceeding a user ceiling. */
+/**
+ * Resolve the actual child effort without ever exceeding a user ceiling.
+ * "default" (send none) exists only for OpenAI Experimental: a parent on it
+ * never passes it to another provider, and an automatic worker there keeps it
+ * unless the parent names an effort, because its model may accept none.
+ */
 export function childAgentReasoningEffort(
   target: ChildAgentTarget,
   inherited: ReasoningEffort,
   requested?: unknown,
 ): ReasoningEffort {
-  if (target.reasoningMode === "fixed") return target.reasoningEffort;
-  if (target.reasoningMode !== "agent") return inherited;
-  const allowed = reasoningEffortsThrough(target.reasoningMaxEffort);
+  const custom = target.provider === "openai_custom";
+  if (inherited === "default" && !custom) inherited = "medium";
+  // Codex doesn't honour `ultra` on a model it doesn't know.
+  const capped = (effort: ReasoningEffort) => custom && effort === "ultra" ? "max" : effort;
+  if (target.reasoningMode === "fixed") return capped(target.reasoningEffort);
+  if (target.reasoningMode !== "agent") return capped(inherited);
+  const allowed = reasoningEffortsThrough(capped(target.reasoningMaxEffort));
   if (isReasoningEffort(requested) && allowed.includes(requested)) return requested;
+  if (custom) return "default";
   return allowed.includes(inherited) ? inherited : allowed.at(-1) ?? "medium";
 }
 
@@ -279,6 +291,7 @@ export function describeChildAgentReasoning(target: ChildAgentTarget): string {
 export function providerDisplayName(provider: Provider): string {
   if (provider === "openrouter") return "OpenRouter";
   if (provider === "lmstudio") return "LM Studio";
+  if (provider === "openai_custom") return "OpenAI Experimental";
   if (provider === "claude") return "Claude";
   if (provider === "cursor") return "Cursor";
   return "OpenAI";
@@ -351,7 +364,7 @@ export function childAgentModel(target: Pick<ChildAgentTarget, "provider" | "mod
   if (target.provider === "claude") return DEFAULT_CLAUDE_MODEL;
   if (target.provider === "cursor") return DEFAULT_CURSOR_MODEL;
   if (target.provider === "openrouter") return "";
-  if (target.provider === "lmstudio") return "";
+  if (target.provider === "lmstudio" || target.provider === "openai_custom") return "";
   return DEFAULT_OPENAI_MODEL;
 }
 
@@ -385,12 +398,13 @@ export function childAgentTargetIssue(
   // An automatic slot's model is chosen per spawn and checked then.
   const modelIssue = isOpenModelSlot(target) ? null : childAgentModelIssue(target.provider, childAgentModel(target));
   if (modelIssue) return modelIssue;
-  if (target.provider === "openai" || target.provider === "openrouter" || target.provider === "lmstudio") {
+  if (target.provider === "openai" || isRoutedProvider(target.provider)) {
     if (!readiness.codexRuntimeAvailable) return "The OpenAI runtime is not installed.";
   }
   if (target.provider === "openai" && !readiness.openAiSignedIn) return "Sign in with ChatGPT or use an OpenAI API key first.";
   if (target.provider === "openrouter" && !readiness.openRouterReady) return "Add an OpenRouter API key first.";
   if (target.provider === "lmstudio" && !readiness.lmStudioReady) return "Start LM Studio's local server and refresh its models first.";
+  if (target.provider === "openai_custom" && !readiness.openAiCustomReady) return "Add an API key for OpenAI Experimental in Settings → Models & accounts first.";
   if (target.provider === "claude" && !readiness.claudeReady) return "Install Claude Code, then sign in or add an Anthropic API key first.";
   if (target.provider === "cursor" && !readiness.cursorReady) return "Install and sign in to Cursor Agent first.";
   return null;
@@ -406,6 +420,9 @@ export function childAgentModelIssue(provider: Provider, model: string): string 
   }
   if (provider === "lmstudio" && !model) {
     return "Choose a model available from the LM Studio server.";
+  }
+  if (provider === "openai_custom" && !model) {
+    return "Choose a model for OpenAI Experimental.";
   }
   // OpenAI, OpenRouter, and LM Studio all reach the same Codex runtime, and
   // only the two local/routed providers use namespaced ids. A namespaced id
@@ -478,7 +495,7 @@ export interface SubagentModelHint {
  * it; OpenRouter also runs only the models the user chose.
  */
 export function childAgentProviderPerToken(provider: Provider, readiness: ChildAgentReadiness): boolean {
-  return provider === "openrouter"
+  return isRelayProvider(provider)
     || provider === "openai" && readiness.openAiApiKey === true
     || provider === "claude" && readiness.claudeApiKey === true;
 }
@@ -504,12 +521,14 @@ export { openRouterModelIsFree };
 /**
  * Whether a sub-agent turn on this provider and model would spend the user's
  * money per token on a key they added: OpenAI or Anthropic on an API key, or
- * any OpenRouter model that is not a `:free` variant. Such turns start only
+ * any OpenRouter model that is not a `:free` variant, or anything on OpenAI
+ * Experimental, whatever its URL or model is called. Such turns start only
  * after the user allows them in that thread. The renderer's view; dispatch
  * re-reads natively.
  */
 export function childAgentTurnBillsApiKey(provider: Provider, model: string, readiness: ChildAgentReadiness): boolean {
   return apiKeyBilledProvider(provider, readiness)
+    || provider === "openai_custom"
     || provider === "openrouter" && !openRouterModelIsFree(model);
 }
 
@@ -541,9 +560,11 @@ export function automaticChildAgentSettings(
   hints: Partial<Record<Provider, SubagentModelHint>> = {},
   reserved: ReadonlyMap<string, Provider | null> = new Map(),
 ): ChildAgentSettings {
-  // OpenRouter bills per token, so it joins only with models the user chose.
-  const ready = CHILD_AGENT_PROVIDERS.filter((provider) => provider !== "openrouter"
-    || sanitizeSubagentOpenRouterModels(hints.openrouter?.models).length > 0).filter((provider) => !childAgentTargetIssue({
+  // Both relay providers bill per token and have no default model, so each
+  // joins only with models the user chose.
+  const ready = CHILD_AGENT_PROVIDERS.filter((provider) => provider === "openrouter"
+    ? sanitizeSubagentOpenRouterModels(hints.openrouter?.models).length > 0
+    : provider !== "openai_custom" || sanitizeModelHints(hints.openai_custom?.models ?? []).length > 0).filter((provider) => !childAgentTargetIssue({
     id: provider, provider, model: "", label: "", description: "", enabled: true,
     reasoningMode: "agent", reasoningEffort: "medium", reasoningMaxEffort: "max", models: [],
   }, readiness));
@@ -558,9 +579,9 @@ export function automaticChildAgentSettings(
       ? sanitizeSubagentOpenRouterModels(hint?.models)
       : sanitizeModelHints(hint?.models ?? []);
     const suggested = hint?.defaultModel?.trim() ?? "";
-    // LM Studio has no provider default; its first loaded model stands in.
+    // LM Studio and OpenAI Experimental have no provider default; their first model stands in.
     const defaultModel = suggested && !suggested.startsWith("-") ? suggested.slice(0, 128)
-      : provider === "lmstudio" ? models[0] ?? "" : "";
+      : provider === "lmstudio" || provider === "openai_custom" ? models[0] ?? "" : "";
     const perToken = childAgentProviderPerToken(provider, readiness);
     let next = 1;
     for (let slot = 1; slot <= perProvider; slot += 1) {
@@ -1080,6 +1101,7 @@ export function sanitizeChildAgentPolicies(stored: unknown): Record<string, Chil
       permission: permission === "read-only" || permission === "full" ? permission : "ask",
       reasoningEffort: reasoningEffort === "low" || reasoningEffort === "medium" || reasoningEffort === "high"
         || reasoningEffort === "xhigh" || reasoningEffort === "max" || reasoningEffort === "ultra"
+        || reasoningEffort === "default"
         ? reasoningEffort
         : "medium",
       serviceTier: typeof entry.serviceTier === "string" ? entry.serviceTier : null,
@@ -1146,7 +1168,7 @@ export function sanitizeChildAgentLinks(stored: unknown): Record<string, ChildAg
       targetId,
       provider,
       model: sanitizeText(entry.model, 128),
-      reasoningEffort: isReasoningEffort(entry.reasoningEffort) ? entry.reasoningEffort : "medium",
+      reasoningEffort: isReasoningEffort(entry.reasoningEffort) || provider === "openai_custom" && entry.reasoningEffort === "default" ? entry.reasoningEffort : "medium",
       title: sanitizeText(entry.title, 200),
       createdAt: Number(entry.createdAt) || 0,
       ...(typeof entry.executionPath === "string" && entry.executionPath.trim()
@@ -1436,5 +1458,6 @@ export const SUGGESTED_CHILD_AGENT_TARGETS: Array<Omit<ChildAgentTarget, "enable
   { id: "claude", provider: "claude", model: "", label: "Claude Code", description: "Careful review, long-context reasoning, and test writing.", reasoningMode: "inherit", reasoningEffort: "medium", reasoningMaxEffort: "high" },
   { id: "cursor", provider: "cursor", model: "auto", label: "Cursor", description: "Fast in-repo edits through the Cursor subscription.", reasoningMode: "inherit", reasoningEffort: "medium", reasoningMaxEffort: "high" },
   { id: "openrouter", provider: "openrouter", model: "", label: "OpenRouter", description: "A specific third-party model routed through OpenRouter.", reasoningMode: "inherit", reasoningEffort: "medium", reasoningMaxEffort: "high" },
+  { id: "openai_custom", provider: "openai_custom", model: "", label: "OpenAI Experimental", description: "A model on your OpenAI Experimental endpoint, billed to its API key.", reasoningMode: "inherit", reasoningEffort: "medium", reasoningMaxEffort: "high" },
   { id: "lmstudio", provider: "lmstudio", model: "", label: "LM Studio", description: "A local model served from LM Studio on this computer.", reasoningMode: "inherit", reasoningEffort: "medium", reasoningMaxEffort: "high" },
 ];

@@ -23,7 +23,7 @@ export function sameAutomationPath(path: string | undefined, expected: string): 
 /** Invalid older snapshots must not fall through to the runtime's provider
  * or permission defaults. A blank model still means the provider default. */
 export function validAutomationRun(run: ScheduleRunSettings): boolean {
-  return Boolean(run && ["openai", "openrouter", "lmstudio", "claude", "cursor"].includes(run.provider)
+  return Boolean(run && ["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"].includes(run.provider)
     && typeof run.model === "string" && ["read-only", "ask", "full"].includes(run.permission));
 }
 

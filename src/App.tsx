@@ -73,6 +73,7 @@ import { ModelPowerControl, openAiModelOptions, type ReasoningEffort, type Runti
 import { OpenRouterModelControl, type OpenRouterModel } from "./components/OpenRouterModelControl";
 import { ClaudeModelControl } from "./components/ClaudeModelControl";
 import { CursorModelControl } from "./components/CursorModelControl";
+import { OpenAiCustomModelControl } from "./components/OpenAiCustomModelControl";
 import { LMStudioModelControl } from "./components/LMStudioModelControl";
 import { ThreadProviderControl } from "./components/ThreadProviderControl";
 import { ThreadTitle } from "./components/ThreadTitle";
@@ -221,6 +222,8 @@ import { analyzeSkillPrompts as analyzeSelectedSkillPrompts, createLocalSkill, d
 import type { WorkflowDefinition } from "./lib/workflows";
 import { draftModelForProvider, isClaudeThread, isCursorThread, isLocalSubscriptionThread, latestSolModel, modelForProvider, providerFromThread } from "./lib/threadProvider";
 import { listLMStudioModels, type LMStudioModel } from "./lib/lmStudio";
+import { OPENAI_CUSTOM_NAME, openAiCustomModelDetail } from "./lib/openaiCustom";
+import { useOpenAiCustom } from "./hooks/useOpenAiCustom";
 import { EMPTY_MODEL_FAVORITES, MODEL_FAVORITES_KEY, favoriteModels, sanitizeModelFavorites, toggleFavoriteModel, type ModelFavorites } from "./lib/modelFavorites";
 import { fetchOpenRouterCatalog, mergeOpenRouterModels, resolveOpenRouterSlug } from "./lib/openRouterCatalog";
 import { basename, homeRelativePath, isAbsolutePath, joinPath, normalizedProjectPath } from "./lib/paths";
@@ -240,7 +243,7 @@ import { UsagePopover } from "./components/UsagePopover";
 import { contextUsagePercent } from "./lib/contextUsage";
 import { mythraCodeDeveloperInstructions } from "./lib/completionPrompt";
 import { projectRunExecCommand, projectRunShellCommand, sanitizeProjectRunCommand } from "./lib/projectRun";
-import { isLmStudioProviderId, runtimeModelProviderId } from "./lib/providerIds";
+import { isLmStudioProviderId, isRoutedProvider, runtimeModelProviderId } from "./lib/providerIds";
 import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, archivedThreadsForInbox, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
 import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, settingsForThreadSubagents, threadOwnSubagentMax, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
 import { handoffSource, handoffsByDraft } from "./lib/providerHandoff";
@@ -640,6 +643,7 @@ class RuntimeCapabilityBusyError extends Error {}
 function providerLabel(provider: AppSettings["provider"]): string {
   if (provider === "openrouter") return "OpenRouter";
   if (provider === "lmstudio") return "LM Studio";
+  if (provider === "openai_custom") return OPENAI_CUSTOM_NAME;
   if (provider === "claude") return "Claude";
   if (provider === "cursor") return "Cursor";
   return "OpenAI";
@@ -1337,6 +1341,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [lmStudioModelsLoading, setLMStudioModelsLoading] = useState(false);
   const [lmStudioModelsError, setLMStudioModelsError] = useState("");
   const lmStudioReady = lmStudioModels.length > 0 && !lmStudioModelsError;
+  const openAiCustom = useOpenAiCustom(settings);
+  const { ready: openAiCustomReady, models: openAiCustomModels } = openAiCustom;
+  // This provider has no default model, so a draft starts on the first added one.
+  const draftModelFor = (provider: Provider) => provider === "openai_custom" ? settings.openaiCustomModels[0]?.id ?? "" : draftModelForProvider(provider);
   const [pricingCatalogRevision, setPricingCatalogRevision] = useState(pricingRevision);
   const composerRef = useRef<ComposerHandle>(null);
   const threadSearchRequestRef = useRef(0);
@@ -1544,7 +1552,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (!pendingHandoffForWorkspace || selectedFirstPrompt) return;
     const provider = pendingHandoffForWorkspace.targetProvider;
     setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelForProvider(provider));
+    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
     setDraftThreadIsolated(Boolean(pendingHandoffForWorkspace.worktree));
   }, [attachmentKey, pendingHandoffForWorkspace?.targetProvider, pendingHandoffForWorkspace?.worktree, projectDefaultProvider, selectedFirstPrompt]);
 
@@ -1557,12 +1565,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     openAiSignedIn: account?.type === "chatgpt" || account?.type === "apiKey",
     openRouterReady,
     lmStudioReady,
+    openAiCustomReady,
     claudeReady: Boolean(claudeStatus?.available && claudeStatus.loggedIn),
     cursorReady: cursorCanAttemptRequest(cursorStatus),
     // API keys bill per token, so the parent uses them only when named.
     openAiApiKey: account?.type === "apiKey",
     claudeApiKey: claudeStatus?.billing === "apiKey",
-  }), [account?.type, claudeStatus, cursorStatus, lmStudioReady, openRouterReady, runtimeStatus?.available]);
+  }), [account?.type, claudeStatus, cursorStatus, lmStudioReady, openAiCustomReady, openRouterReady, runtimeStatus?.available]);
   const nativeReasoningEfforts = useMemo<Partial<Record<string, ReasoningEffort[]>>>(() => Object.fromEntries(runtimeModels.map((model) => [model.model || model.id, model.supportedReasoningEfforts.flatMap((option) => ["low", "medium", "high", "xhigh", "max", "ultra"].includes(option.reasoningEffort) ? [option.reasoningEffort as ReasoningEffort] : [])])), [runtimeModels]);
   const nativeUnavailableReason = nativeSubagentUnavailableReason(activeProvider, {
     codexRuntime: runtimeStatus,
@@ -1672,12 +1681,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       detail: entry.id,
       keywords: entry.description,
     })),
+    openai_custom: openAiCustomModels.map((entry) => ({ id: entry.id, label: entry.id, detail: openAiCustomModelDetail(entry), added: entry.added })),
     lmstudio: lmStudioModels.map((entry) => ({
       id: entry.id,
       label: entry.displayName || entry.id,
       detail: `${entry.publisher}${entry.trainedForToolUse ? " · tool use" : ""}`,
     })),
-  }), [claudeModels, claudeModelsLoading, claudeModelsError, cursorModels, lmStudioModels, openRouterModels, runtimeModels, runtimeModelsLoading, runtimeModelsError]);
+  }), [claudeModels, claudeModelsLoading, claudeModelsError, cursorModels, lmStudioModels, openAiCustomModels, openRouterModels, runtimeModels, runtimeModelsLoading, runtimeModelsError]);
 
   // The automatic crew tells a parent which models each provider offers. A
   // real prompt reads these when it captures its crew.
@@ -1711,6 +1721,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     claude: subAgentModelCatalogs.claude?.map((entry) => ({ ...entry, efforts: claudeModels.find((model) => model.id === entry.id)?.supportedEfforts })),
     cursor: subAgentModelCatalogs.cursor?.map((entry) => ({ ...entry, efforts: [] })),
     openrouter: subAgentModelCatalogs.openrouter?.map((entry) => ({ ...entry, efforts: openRouterModels.find((model) => model.id === entry.id)?.supported_parameters?.some((parameter) => parameter === "reasoning" || parameter === "reasoning_effort") ? ["default", "low", "medium", "high", "xhigh", "max"] : [] })),
+    openai_custom: subAgentModelCatalogs.openai_custom?.map((entry) => ({ ...entry, efforts: ["default", "low", "medium", "high", "xhigh", "max"] })),
     lmstudio: subAgentModelCatalogs.lmstudio?.map((entry) => ({ ...entry, efforts: lmStudioModels.find((model) => model.id === entry.id)?.reasoningEfforts ?? [] })),
   }), [subAgentModelCatalogs, runtimeModels, claudeModels, openRouterModels, lmStudioModels]);
 
@@ -2202,10 +2213,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       openRouterCreditsRead,
       openRouterCreditsError,
       lmStudioReady,
+      openAiCustomReady,
       usageDisplay: settings.usageDisplay,
       now,
     });
-  }, [account?.type, claudeAccountKey, claudeStatus, claudeUsageSnapshot, cursorStatus, effectiveSettings.provider, lmStudioReady, openAiAccountKey, openAiBilling, openAiUsageSnapshot, openRouterCredits, openRouterCreditsError, openRouterCreditsRead, openRouterReady, settings.usageDisplay, usageSnapshotClock]);
+  }, [account?.type, claudeAccountKey, claudeStatus, claudeUsageSnapshot, cursorStatus, effectiveSettings.provider, lmStudioReady, openAiAccountKey, openAiBilling, openAiCustomReady, openAiUsageSnapshot, openRouterCredits, openRouterCreditsError, openRouterCreditsRead, openRouterReady, settings.usageDisplay, usageSnapshotClock]);
   // Both subscriptions' limits for Settings → Usage, computed only while it is shown.
   const usagePageLimits = useMemo(() => {
     if (!usageShown) return [];
@@ -2247,7 +2259,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (!error) return null;
     // Explicit runtime-update guidance must win over the provider name below.
     if (/Settings\s*›\s*Updates\s*›\s*Claude Code/i.test(error)) return "updates";
-    if (/sign in|api key|openrouter|lm studio|claude|model|account/i.test(error)) return "models";
+    if (/sign in|api key|openrouter|lm studio|openai experimental|claude|model|account/i.test(error)) return "models";
     if (/runtime|codex|settings/i.test(error)) return "system";
     return null;
   }, [error]);
@@ -2593,9 +2605,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         });
       }
     } else {
-      persistSettings({ ...settings, reasoningEffort, ultra: false });
+      // "Default" means nothing to the other providers, so this one remembers its own.
+      persistSettings(effectiveSettings.provider === "openai_custom" ? { ...settings, openaiCustomEffort: reasoningEffort } : { ...settings, reasoningEffort, ultra: false });
     }
-  }, [activeThreadId, persistSettings, persistThreadReasoning, running, settings]);
+  }, [activeThreadId, effectiveSettings.provider, persistSettings, persistThreadReasoning, running, settings]);
 
   const persistComposerPermission = useCallback(
     (permission: PermissionMode) => {
@@ -4818,7 +4831,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       if (!thread) return undefined;
       const provider = providerFromThread(thread, workspaceRegistry.projectForThread(threadId)?.overrides?.defaults?.provider
         ?? workspaceRegistry.getSettings().provider);
-      return provider === "openai" || provider === "openrouter" || provider === "lmstudio"
+      return provider === "openai" || provider === "openai_custom" || provider === "openrouter" || provider === "lmstudio"
         ? provider
         : undefined;
     },
@@ -5032,7 +5045,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     useTaskStore.getState().setActiveThread(null);
     setDraftSubagentSettings(DEFAULT_THREAD_SUBAGENT_SETTINGS);
     setDraftThreadProvider(pendingHandoffForWorkspace?.targetProvider === projectDefaultProvider ? null : pendingHandoffForWorkspace?.targetProvider ?? null);
-    setDraftThreadModel(pendingHandoffForWorkspace ? draftModelForProvider(pendingHandoffForWorkspace.targetProvider) : null);
+    setDraftThreadModel(pendingHandoffForWorkspace ? draftModelFor(pendingHandoffForWorkspace.targetProvider) : null);
     // Attachments are keyed by draft identity, so a workspace switch simply
     // selects a different draft. Clearing here would throw away files chosen
     // for a thread the user is about to come back to.
@@ -5954,7 +5967,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       if (!ownsSelection()) return;
       let resumedRuntimeInstance = resumedRuntimeState?.instance ?? null;
       const resumedRuntimeLoaded = resumedRuntimeState?.loaded ?? false;
-      const resumedModelContextWindow = providerModelContextWindow(resumedSettings, openRouterModels, lmStudioModels);
+      const resumedModelContextWindow = providerModelContextWindow(resumedSettings, openRouterModels, lmStudioModels, openAiCustomModels);
       const capabilitySignature = subagentCapabilitySignature({
         subagentsEnabled: threadProviderSettings.subagentEngine === "native"
           ? threadProviderSettings.subagentsEnabled && nativeDelegationAvailable(threadProviderSettings, reopenRuntime)
@@ -6246,7 +6259,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       openNewThread(key);
       setHandoffDrafts((current) => ({ ...current, [key]: handoff }));
       setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-      setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelForProvider(provider));
+      setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
       setDraftThreadIsolated(Boolean(tree));
       return;
     }
@@ -6258,7 +6271,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setActiveThread(null);
     useTaskStore.getState().setActiveThread(null);
     setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelForProvider(provider));
+    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
     setDraftThreadIsolated(Boolean(pendingHandoffForWorkspace?.worktree));
     setError(null);
     // Chosen from the provider menu: focus returns to the (new) provider chip,
@@ -6401,6 +6414,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     customAgents,
     openRouterModels,
     lmStudioModels,
+    openAiCustomModels,
     runtimeStatus,
     nativeReasoningEfforts,
     claudeStatus,
@@ -6408,6 +6422,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     account,
     openRouterReady,
     lmStudioReady,
+    openAiCustomReady,
     workspaceGitInfo,
     draftThreadIsolated: Boolean(pendingHandoffForWorkspace?.worktree) || draftThreadIsolated,
     draftHandoff: pendingHandoffForWorkspace ?? undefined,
@@ -6812,6 +6827,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     subagentOpenRouterModels: sanitizeSubagentOpenRouterModels(settings.subagentOpenRouterModels),
     subagentCrewMode: sanitizeSubagentCrewMode(settings.subagentCrewMode),
     lmStudioModels,
+    openAiCustomModels,
     lmStudioBaseUrl: settings.lmStudioBaseUrl,
     readiness: childAgentReadiness,
     subagentWorkflowForThread: (threadId) => {
@@ -6854,7 +6870,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       if (!savedModel && !savedReasoning) return undefined;
       const rawProvider = knownThreadsRef.current?.[threadId]?.modelProvider?.toLowerCase();
       const provider: Provider | undefined = isLmStudioProviderId(rawProvider) ? "lmstudio"
-        : rawProvider === "openai" || rawProvider === "openrouter" || rawProvider === "claude" || rawProvider === "cursor" ? rawProvider : undefined;
+        : rawProvider === "openai" || rawProvider === "openai_custom" || rawProvider === "openrouter" || rawProvider === "claude" || rawProvider === "cursor" ? rawProvider : undefined;
       return {
         ...(provider ? { provider } : {}),
         ...(savedModel ? { model: savedModel } : {}),
@@ -6982,7 +6998,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     : effectiveSettings.provider === "claude" ? claudeModels.find((model) => model.id === effectiveSettings.model)?.displayName
       : effectiveSettings.provider === "cursor" ? cursorModels.find((model) => model.id === effectiveSettings.model)?.name
         : effectiveSettings.provider === "openrouter" ? openRouterModels.find((model) => model.id === effectiveSettings.model)?.name
-          : lmStudioModels.find((model) => model.id === effectiveSettings.model)?.displayName)
+          : effectiveSettings.provider === "lmstudio" ? lmStudioModels.find((model) => model.id === effectiveSettings.model)?.displayName : undefined)
     || effectiveSettings.model || "the current model";
   // A run can close without a turn ending (the user accepts the last child in
   // the crew panel), and a pause can happen with this conversation out of view.
@@ -7751,7 +7767,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const compactThread = async () => {
     if (!activeThread) return;
     if (isLocalSubscriptionThread(activeThread)) {
-      setError(`${providerLabel(providerFromThread(activeThread, projectDefaultProvider))} manages its own context compaction. Mythra Code’s manual compact action is available for OpenAI, OpenRouter, and LM Studio threads.`);
+      setError(`${providerLabel(providerFromThread(activeThread, projectDefaultProvider))} manages its own context compaction. Mythra Code’s manual compact action is available for OpenAI, ${OPENAI_CUSTOM_NAME}, OpenRouter, and LM Studio threads.`);
       return;
     }
     try {
@@ -7829,7 +7845,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       await waitForThreadPreparation(checkpoint?.threadId ?? activeThread.id);
       await ensureSkillRoots();
       const modelProvider = runtimeModelProviderId(effectiveSettings.provider);
-      const forkParams = { threadId: checkpoint?.threadId ?? activeThread.id, lastTurnId: checkpoint?.turnId, cwd: activeWorkspace?.path, runtimeWorkspaceRoots: activeWorkspace ? [activeWorkspace.path] : undefined, model: effectiveSettings.model, ...(modelProvider ? { modelProvider } : {}), config: threadRuntimeConfig({ ...effectiveSettings, subagentsEnabled: false }, { customAgents, modelContextWindow: effectiveSettings.provider === "openrouter" ? openRouterModels.find((entry) => entry.id === effectiveSettings.model)?.context_length : effectiveSettings.provider === "lmstudio" ? lmStudioModels.find((entry) => entry.id === effectiveSettings.model)?.maxContextLength : undefined }), baseInstructions: "", developerInstructions: mythraCodeDeveloperInstructions(false) };
+      const forkParams = { threadId: checkpoint?.threadId ?? activeThread.id, lastTurnId: checkpoint?.turnId, cwd: activeWorkspace?.path, runtimeWorkspaceRoots: activeWorkspace ? [activeWorkspace.path] : undefined, model: effectiveSettings.model, ...(modelProvider ? { modelProvider } : {}), config: threadRuntimeConfig({ ...effectiveSettings, subagentsEnabled: false }, { customAgents, modelContextWindow: providerModelContextWindow(effectiveSettings, openRouterModels, lmStudioModels, openAiCustomModels) }), baseInstructions: "", developerInstructions: mythraCodeDeveloperInstructions(false) };
       let result: { thread: Thread };
       let forkedWithoutTurns = false;
       try {
@@ -9348,10 +9364,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const remoteHostValues = {
     projectHasActiveTask, setError, respondToSettingsProposal,
     settleRemoteCheckpoint, chatWorkspace, runtimeStatus, rememberThread, reconcileIdleClaudeNativeChildren, activeThreadId, activeProject, workspaceGitInfo, worktreeBusy,
-    runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels, childAgentReadiness, skills, workflows, pinnedThreadIds,
+    runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels, openAiCustomModels, childAgentReadiness, skills, workflows, pinnedThreadIds,
     archiveThreadRecord, deleteThreadRecord, setProjects,
     captureChildStopFrontier, cancelChildAgentsFor, autoPublish, checkpoints, checkpointHeads, toggleCheckpointAccepted, stopChildAgent,
-    parentRunObligations, refreshModels, refreshClaudeModels, refreshCursorModels, refreshOpenRouterModels, terminal, checks,
+    parentRunObligations, refreshModels, refreshClaudeModels, refreshCursorModels, refreshOpenRouterModels, refreshOpenAiCustomModels: openAiCustom.refresh, terminal, checks,
     automaticTitles, localTranscriptSaves, invalidateChildAgentGuidance, retryChildAgentGuidance, hasChildStartInFlight,
     newThread, loadThreads, activeWorkspace, childAgentPolicies, projectDefaultProvider, threadModels, effectiveSettings,
     projectActions, workflowRuns, threadHandoffs, mcpServers, beginRemoteAcceptance, stopRemoteWorker, scheduledPromptCounts,
@@ -9377,13 +9393,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // Told when a lease attaches and when the count moves. It never polls.
   const hostLeaseGeneration = useRef<number | null>(null);
   const hostReadyProviders = [childAgentReadiness.codexRuntimeAvailable && childAgentReadiness.openAiSignedIn, childAgentReadiness.openRouterReady,
-    childAgentReadiness.lmStudioReady, childAgentReadiness.claudeReady, childAgentReadiness.cursorReady].filter(Boolean).length;
+    childAgentReadiness.lmStudioReady, childAgentReadiness.openAiCustomReady, childAgentReadiness.claudeReady, childAgentReadiness.cursorReady].filter(Boolean).length;
   const hostReadyRef = useRef(hostReadyProviders);
   hostReadyRef.current = hostReadyProviders;
   const reportHostReadiness = useCallback(() => {
     const generation = hostLeaseGeneration.current;
     if (generation === null) return;
-    void invoke("remote_host_provider_status", { generation, readyProviders: hostReadyRef.current, totalProviders: 5 }).catch(() => undefined);
+    void invoke("remote_host_provider_status", { generation, readyProviders: hostReadyRef.current, totalProviders: 6 }).catch(() => undefined);
   }, []);
   useEffect(() => { reportHostReadiness(); }, [hostReadyProviders, reportHostReadiness]);
   const remoteHostLive = useRef({ ...remoteHostValues, stopWorkflowRun: undefined as ((workflowId: string, runId: string, stopRoot?: () => Promise<void>) => Promise<boolean>) | undefined,
@@ -9412,6 +9428,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     openRouterReady,
     lmStudioReady,
     lmStudioModels,
+    openAiCustomReady,
+    openAiCustomModels,
     customAgents,
     ensureSkillRoots,
     getSkillsPluginPath: () => skillRuntimeRootRef.current || undefined,
@@ -9578,6 +9596,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     openRouterReady,
     lmStudioReady,
     lmStudioModels,
+    openAiCustomReady,
+    openAiCustomModels,
     ensureSkillRoots,
     resolveSkillPrompt,
     resolveSkillPrompts,
@@ -9843,7 +9863,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // already on screen (Stop, the sidebar and Tools toggles, the thread
   // "…" menu), so the palette never offers something the UI can't do.
   const paletteRunning = remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread);
-  const compactSupported = effectiveSettings.provider === "openai" || effectiveSettings.provider === "openrouter" || effectiveSettings.provider === "lmstudio";
+  const compactSupported = effectiveSettings.provider === "openai" || isRoutedProvider(effectiveSettings.provider);
   const replaceInterface = async (background = false) => {
     if (localInputBlocked() || useConfirmStore.getState().queue.length) return;
     const revision = localInputGeneration();
@@ -10628,6 +10648,22 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         onDiscover={(query) => void discoverOpenRouterModels(query)}
                       />
                     )}
+                    {effectiveSettings.provider === "openai_custom" && (
+                      <OpenAiCustomModelControl
+                        model={effectiveSettings.model}
+                        providerControl={composerProviderControl}
+                        models={openAiCustomModels}
+                        effort={effectiveSettings.reasoningEffort}
+                        loading={openAiCustom.loading}
+                        error={openAiCustom.error}
+                        ready={openAiCustomReady}
+                        favorites={favoriteModels(modelFavorites, "openai_custom")}
+                        onToggleFavorite={(model) => toggleModelFavorite("openai_custom", model)}
+                        onRefresh={() => void openAiCustom.refresh()}
+                        onModel={persistComposerModel}
+                        onEffort={persistComposerReasoning}
+                      />
+                    )}
                     {effectiveSettings.provider === "lmstudio" && (
                       <LMStudioModelControl
                         model={effectiveSettings.model}
@@ -10993,6 +11029,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         lmStudioTokenStored={lmStudioTokenStored}
         lmStudioModels={lmStudioModels}
         lmStudioModelsError={lmStudioModelsError}
+        openAiCustom={openAiCustom}
         runtimeModels={runtimeModels}
         openRouterModels={openRouterModels}
         cursorModels={cursorModels}
@@ -11229,6 +11266,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             account={account}
             openRouterReady={openRouterReady}
             lmStudioReady={lmStudioReady}
+            openAiCustomReady={openAiCustomReady}
             onComplete={completeOnboarding}
             onOpenSettings={(section: SettingsSection, draft?: OnboardingSettingsDraft) => {
               resumeOnboardingAfterSettings.current = true;

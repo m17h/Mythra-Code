@@ -29,6 +29,7 @@ import { useTaskStore, type TaskStatus } from "../taskStore";
 import { shellCommandWithWindowsQuotes } from "../shellCommand";
 import { commandSandbox, threadStartParams, turnStartParams } from "../turnConfig";
 import type { LMStudioModel } from "../lmStudio";
+import { OPENAI_CUSTOM_NAME, type OpenAiCustomModel } from "../openaiCustom";
 import type { ResolvedSkillPrompts } from "../skills";
 import {
   interpolateWorkflowText,
@@ -250,6 +251,8 @@ export interface WorkflowEngineDeps {
   openRouterReady: boolean;
   lmStudioReady?: boolean;
   lmStudioModels?: LMStudioModel[];
+  openAiCustomReady?: boolean;
+  openAiCustomModels?: OpenAiCustomModel[];
   customAgents: CustomAgentProfile[];
   ensureSkillRoots: () => Promise<void>;
   resolveSkillPrompt: (message: string) => Promise<string>;
@@ -303,6 +306,12 @@ function workflowPreflight(
   }
   if (workflow.run.provider === "lmstudio" && !current.lmStudioReady) {
     return { ready: false, retryWhenReady: true, message: "Start LM Studio, load a model, and refresh its connection before running this workflow." };
+  }
+  if (workflow.run.provider === "openai_custom" && !current.openAiCustomReady) {
+    return { ready: false, retryWhenReady: true, message: `Add an API key for ${OPENAI_CUSTOM_NAME} before running this workflow.` };
+  }
+  if (workflow.run.provider === "openai_custom" && !workflow.run.model.trim()) {
+    return { ready: false, retryWhenReady: false, message: `Choose a model for ${OPENAI_CUSTOM_NAME} in this workflow before running it.` };
   }
   if (workflow.run.provider === "claude" && !current.claudeReady) {
     return { ready: false, retryWhenReady: true, message: "Set up Claude Code and sign in before running this Claude workflow." };
@@ -366,7 +375,7 @@ export function createWorkflowEngine(registry?: AutomationRegistry) {
         }
       }
     },
-    readyKey: (deps) => [deps.runtimeAvailable, deps.chatGptConnected, deps.lmStudioReady, deps.openRouterReady, deps.claudeReady, deps.cursorReady],
+    readyKey: (deps) => [deps.runtimeAvailable, deps.chatGptConnected, deps.lmStudioReady, deps.openRouterReady, deps.openAiCustomReady, deps.claudeReady, deps.cursorReady],
   });
 
   function interruptRecovery(run: WorkflowRunRecord) {
@@ -691,6 +700,7 @@ export function createWorkflowEngine(registry?: AutomationRegistry) {
             customAgents: current.customAgents,
             modelContextWindow: workflow.run.provider === "lmstudio"
               ? current.lmStudioModels?.find((entry) => entry.id === workflow.run.model)?.maxContextLength
+              : workflow.run.provider === "openai_custom" ? current.openAiCustomModels?.find((entry) => entry.id === workflow.run.model)?.contextWindow
               : undefined,
             interactive: source === "manual",
           });

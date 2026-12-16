@@ -8,6 +8,7 @@ const PROVIDERS: Array<{ id: Provider; label: string; detail: string }> = [
   { id: "openai", label: "OpenAI", detail: "ChatGPT plan or API key" },
   { id: "claude", label: "Claude", detail: "Claude Code · subscription or API key" },
   { id: "cursor", label: "Cursor", detail: "Cursor subscription models" },
+  { id: "openai_custom", label: "OpenAI Experimental", detail: "Your API key and base URL" },
   { id: "openrouter", label: "OpenRouter", detail: "API model routing" },
   { id: "lmstudio", label: "LM Studio", detail: "Local models on your computer" },
 ];

@@ -61,7 +61,7 @@ export async function rpc<T = JsonObject>(method: string, params: JsonObject = {
     const thread = (result as { thread?: { id?: string; modelProvider?: string } } | null)?.thread;
     const id = thread?.id ?? params.threadId;
     const providerId = params.modelProvider ?? thread?.modelProvider;
-    const provider = providerId === "openrouter" ? "openrouter" : providerId === LM_STUDIO_RUNTIME_PROVIDER_ID ? "lmstudio" : providerId === "openai" ? "openai" : undefined;
+    const provider = providerId === "openrouter" || providerId === "openai_custom" ? providerId : providerId === LM_STUDIO_RUNTIME_PROVIDER_ID ? "lmstudio" : providerId === "openai" ? "openai" : undefined;
     if (typeof id === "string" && provider && typeof params.model === "string") {
       annotateThreadUsage(id, { provider, model: params.model, projectPath: typeof params.cwd === "string" ? params.cwd : undefined });
     }
@@ -159,6 +159,19 @@ export async function hasLmStudioKey(): Promise<boolean> {
 
 export async function listLmStudioModels<T>(baseUrl: string): Promise<T> {
   return invoke<T>("list_lmstudio_models", { baseUrl });
+}
+
+/** "" removes the key. */
+export async function saveOpenAiCustomKey(apiKey: string): Promise<void> {
+  await changeProviderAuth("openai_custom", () => invoke("save_openai_custom_key", { apiKey }));
+}
+
+export async function hasOpenAiCustomKey(): Promise<boolean> {
+  return invoke<boolean>("has_openai_custom_key");
+}
+
+export async function listOpenAiCustomModels(baseUrl: string): Promise<{ data?: { id?: string; owned_by?: string; context_length?: number }[] }> {
+  return invoke("list_openai_custom_models", { baseUrl });
 }
 
 export async function restartRuntime(): Promise<void> {

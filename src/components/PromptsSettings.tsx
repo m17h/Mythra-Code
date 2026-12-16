@@ -216,7 +216,7 @@ export function PromptsSettings({
     {active && <section className="set-group">
       <div className="set-group-head"><h4>What the agent receives</h4>
         <InfoPopover label="How instruction files are read" triggerClassName="prompts-info" trigger={<Info size={14} aria-hidden="true" />}>
-          <p className="prompts-info-text">Files are read fresh at the start of every turn, from the project folder or the thread&rsquo;s worktree. Claude gets CLAUDE.md files: the project&rsquo;s CLAUDE.md (or .claude/CLAUDE.md), then CLAUDE.local.md, including any @path imports. OpenAI, OpenRouter and LM Studio get AGENTS.md; a non-empty AGENTS.override.md takes its place. Cursor gets the global AGENTS.md and reads project files itself. Chats outside a project get only the global file.</p>
+          <p className="prompts-info-text">Files are read fresh at the start of every turn, from the project folder or the thread&rsquo;s worktree. Claude gets CLAUDE.md files: the project&rsquo;s CLAUDE.md (or .claude/CLAUDE.md), then CLAUDE.local.md, including any @path imports. OpenAI, OpenAI Experimental, OpenRouter and LM Studio get AGENTS.md; a non-empty AGENTS.override.md takes its place. Cursor gets the global AGENTS.md and reads project files itself. Chats outside a project get only the global file.</p>
         </InfoPopover>
       </div>
       <div className="set-card prompts-stack">

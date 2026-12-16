@@ -147,7 +147,7 @@ export function sanitizeNativeAgentLinks(value: unknown): Record<string, NativeA
       title: typeof link.title === "string" && link.title.trim() ? link.title.trim() : "Delegated task",
       ...(typeof link.path === "string" && link.path.trim() ? { path: link.path.trim() } : {}),
       createdAt: Number.isFinite(link.createdAt) && Number(link.createdAt) > 0 ? Number(link.createdAt) : Date.now(),
-      ...(link.provider && ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(link.provider) ? { provider: link.provider } : {}),
+      ...(link.provider && ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"].includes(link.provider) ? { provider: link.provider } : {}),
       // An explicit empty model is a cleared-activation evidence marker; do
       // not drop it on reload and later refill it from cached thread metadata.
       ...(typeof link.model === "string" ? { model: link.model.trim() } : {}),

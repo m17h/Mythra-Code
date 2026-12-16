@@ -109,7 +109,7 @@ function truncatedDetail(detail: string | undefined): string | undefined {
 
 export interface CodexEventContext {
   bindingFor: (threadId: string) => string | undefined;
-  providerFor: (threadId: string) => "openai" | "openrouter" | "lmstudio" | undefined;
+  providerFor: (threadId: string) => "openai" | "openai_custom" | "openrouter" | "lmstudio" | undefined;
   respond: (id: number | string, result: JsonObject) => Promise<void>;
   audit: (kind: string, payload: JsonObject, threadId?: string) => void;
   onStatus: (status: string) => void;

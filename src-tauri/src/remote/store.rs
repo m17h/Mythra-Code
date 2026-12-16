@@ -893,7 +893,7 @@ pub(super) fn claim_native_step(connection: &mut Connection, device: &str, op_id
     // provider action. Future parity engines need their own typed provenance
     // adapters before extending this explicit dispatch matrix.
     let operation:String=transaction.query_row("SELECT op FROM remote_op_journal WHERE device_fingerprint=?1 AND op_id=?2 AND op_seq=?3",params![device,op_id,op_seq as i64],|row|row.get(0)).map_err(|_|"That delivery is no longer available.".to_string())?;
-    let allowed=if operation=="engine.prompt"&&receipt["engineSteer"]==true{let expected=match receipt["provider"].as_str(){Some("claude")=>"claude_turn_steer",Some("cursor")=>"cursor_turn_steer",Some("openai"|"openrouter"|"lmstudio")=>"codex_steer",_=>""};!expected.is_empty()&&step==expected&&receipt.get("nativeSteps").and_then(Value::as_array).is_none_or(Vec::is_empty)}else{match step {
+    let allowed=if operation=="engine.prompt"&&receipt["engineSteer"]==true{let expected=match receipt["provider"].as_str(){Some("claude")=>"claude_turn_steer",Some("cursor")=>"cursor_turn_steer",Some("openai"|"openai_custom"|"openrouter"|"lmstudio")=>"codex_steer",_=>""};!expected.is_empty()&&step==expected&&receipt.get("nativeSteps").and_then(Value::as_array).is_none_or(Vec::is_empty)}else{match step {
         "thread/name/set"=>operation=="thread.rename",
         "thread/archive"=>operation=="thread.archive",
         "thread/unarchive"=>operation=="thread.restore",

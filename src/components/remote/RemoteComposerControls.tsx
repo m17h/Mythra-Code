@@ -49,7 +49,7 @@ export function RemoteComposerControls({ device, workspaceId, revision, onOpenTh
   }), [name]);
   const readiness = useMemo<ChildAgentReadiness>(() => {
     const ready = (id: Provider) => Boolean(context?.providers.some((entry) => entry.id === id && entry.ready));
-    return { codexRuntimeAvailable: ready("openai"), openAiSignedIn: ready("openai"), openRouterReady: ready("openrouter"),
+    return { codexRuntimeAvailable: ready("openai"), openAiSignedIn: ready("openai"), openRouterReady: ready("openrouter"), openAiCustomReady: ready("openai_custom"),
       lmStudioReady: ready("lmstudio"), claudeReady: ready("claude"), cursorReady: ready("cursor") };
   }, [context?.providers]);
   // Hosts that keep the Automatic limit apart report it; older hosts don't,

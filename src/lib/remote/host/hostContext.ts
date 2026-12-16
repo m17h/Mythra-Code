@@ -15,7 +15,7 @@ import type { ChildAgentTarget, Project } from "../../../types";
 
 import type { HostResourceSources } from "./resources";
 
-export const wireEfforts = new Set<WireEffort>(["low", "medium", "high", "xhigh", "max"]);
+export const wireEfforts = new Set<WireEffort>(["default", "low", "medium", "high", "xhigh", "max"]);
 export interface HostContextSources extends ExecutionSources, HostResourceSources, HostHeaderSources {
   settleRemoteCheckpoint?(id: string, error: string): void;
   /** Refresh host-owned eligibility after confirmed Git initialization/snapshot. */
@@ -46,13 +46,13 @@ export interface HostContextSources extends ExecutionSources, HostResourceSource
   /** Applies a crew change exactly as the local picker does. */
   stageThreadCrew?(threadId: string, next: { maxConcurrent: number; targets: ChildAgentTarget[] }, dryRun: boolean): "none" | "staged" | "busy" | "not-ready";
 }
-const providers = new Set(["openai", "openrouter", "lmstudio", "claude", "cursor"]);
+const providers = new Set(["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"]);
 function text(value: unknown, maximum: number): string { return typeof value === "string" ? value.slice(0, maximum) : ""; }
 export function publicCatalog(sources: HostContextSources): WireHostProvider[] {
-  return sources.getProviderCatalog().filter((p) => providers.has(p.id)).slice(0, 5).map((p) => ({
+  return sources.getProviderCatalog().filter((p) => providers.has(p.id)).slice(0, 6).map((p) => ({
     id: p.id, name: text(p.name, 80), ready: p.ready === true,
     models: p.models.filter((m) => typeof m.id === "string" && m.id.length > 0 && m.id.length <= 256).slice(0, 128).map((m) => ({ id: m.id, name: text(m.name, 256),
-      efforts: m.efforts.filter((e) => wireEfforts.has(e)).slice(0, 5),
+      efforts: m.efforts.filter((e) => wireEfforts.has(e)).slice(0, 6),
       ...(m.defaultEffort && wireEfforts.has(m.defaultEffort) ? { defaultEffort: m.defaultEffort } : {}) })),
   }));
 }

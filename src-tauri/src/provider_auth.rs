@@ -511,6 +511,13 @@ pub(crate) struct ProviderBillingChoices {
     openrouter_generation: u64,
     /// An OpenRouter key change is in progress.
     openrouter_changing: bool,
+    /// Advances whenever the OpenAI Experimental key is saved, replaced or
+    /// removed, or its saved base URL is seen to have changed. It is always
+    /// API-billed, so every allowance counts only under it.
+    openai_custom_generation: u64,
+    /// An OpenAI Experimental key change is in progress, or its saved base
+    /// URL could not be read.
+    openai_custom_changing: bool,
 }
 
 /// One provider's choice and billing generation, read under a shared
@@ -536,6 +543,7 @@ pub(crate) async fn provider_billing_choices(app: AppHandle) -> ProviderBillingC
     let openai = billing_snapshot(&app, ApiKeyProvider::Openai);
     let claude = billing_snapshot(&app, ApiKeyProvider::Anthropic);
     let (openrouter_generation, openrouter_changing) = crate::openrouter_key_billing_snapshot();
+    let (openai_custom_generation, openai_custom_changing) = crate::openai_custom::billing_snapshot(&app).await;
     ProviderBillingChoices {
         openai_billing: openai.and_then(|(choice, _)| choice),
         claude_billing: claude.and_then(|(choice, _)| choice),
@@ -545,6 +553,8 @@ pub(crate) async fn provider_billing_choices(app: AppHandle) -> ProviderBillingC
         claude_changing: claude.is_none(),
         openrouter_generation,
         openrouter_changing,
+        openai_custom_generation,
+        openai_custom_changing,
     }
 }
 

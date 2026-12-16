@@ -7,6 +7,7 @@ import { friendlyError } from "./errors";
 import { childAgentAutoCompactIssue, childAgentModel } from "./childAgents";
 import { withMythraCodeCompletionInstructions } from "./completionPrompt";
 import { threadResumeParams, threadStartParams, turnStartParams } from "./turnConfig";
+import { isRoutedProvider } from "./providerIds";
 import { planSubagentCapabilities, recordSubagentCapabilities, subagentCapabilitySignature } from "./threadCapabilities";
 import { DEFAULT_CHILD_AGENT_SETTINGS } from "./appConfig";
 import type { ChildAgentLink } from "./childAgents";
@@ -734,7 +735,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     }
   }
 
-  // Codex app-server destinations (OpenAI, OpenRouter, LM Studio).
+  // Codex app-server destinations (OpenAI, OpenAI Experimental, OpenRouter, LM Studio).
   const state = await runtimeThreadState(threadId);
   assertCanStart();
   const signature = childCapabilitySignature(run.autoCompactTokens, launch, {
@@ -745,7 +746,7 @@ export async function continueChildAgentTurn(prompt: string, context: ChildFollo
     throw new Error("This sub-agent is loaded with different runtime capabilities or an older parent messaging bridge. Its existing conversation must be refreshed before continuing.");
   }
   let runtimeModel: string | undefined;
-  if (provider === "openrouter" || provider === "lmstudio" || plan.resume) {
+  if (isRoutedProvider(provider) || plan.resume) {
     const resume = threadResumeParams(run, threadId, context.executionPath, {
       customAgents: [],
       modelContextWindow: context.modelContextWindow,
