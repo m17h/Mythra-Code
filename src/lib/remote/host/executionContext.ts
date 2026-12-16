@@ -1,6 +1,7 @@
 import type { AppSettings, PermissionMode, Provider, ThreadReasoning, ThreadSubagentSettings } from "../../../types";
 import type { TurnRunnerContext } from "../../engine/turnRunner";
 import { settingsWithProjectSubagents, settingsWithoutChildDelegation } from "../../childAgents";
+import { resolveReasoningEffort } from "../../engine/providerSettings";
 import { isSubAgentThread } from "../../threadList";
 import { latestSolModel, modelForProvider, providerFromThread } from "../../threadProvider";
 import { settingsForThreadSubagents, threadOwnSubagentMax } from "../../threadSubagentSettings";
@@ -50,8 +51,7 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
   const projectSettings = settingsWithProjectSubagents(defaults ? { ...app, provider: defaults.provider, model: defaults.model } : app, project?.overrides?.subagents);
   const provider: Provider = thread ? providerFromThread(thread, projectSettings.provider) : draft?.provider ?? projectSettings.provider;
   const remembered = thread ? sources.getThreadReasoning()[thread.id] : undefined;
-  const rawEffort = remembered?.reasoningEffort ?? projectSettings.reasoningEffort;
-  const effort = rawEffort === "ultra" ? "max" : rawEffort;
+  const effort = resolveReasoningEffort(provider, remembered?.reasoningEffort, projectSettings);
   const model = thread ? sources.getThreadModels()[thread.id] ?? projectSettings.model
     : provider === "openai" && !defaults && !projectSettings.defaultModelExplicit && (!projectSettings.model || projectSettings.model === DEFAULT_OPENAI_MODEL)
       ? latestSolModel(sources.getRuntimeModels()) : projectSettings.model;
@@ -63,6 +63,7 @@ export function resolveThreadExecutionContext(sources: ExecutionSources, target:
     permission: grant ? remotePermission(projectSettings.permission, grant) : projectSettings.permission,
   };
   settings = applyHostExecutionPreferences(settings, thread ? getHostThreadPreferences(thread.id) : draft);
+  settings.reasoningEffort = resolveReasoningEffort(settings.provider, settings.reasoningEffort);
   if (grant) settings.permission = remotePermission(settings.permission, grant);
   if (thread && isSubAgentThread(thread, sources.getOwnershipLinks())) settings = settingsWithoutChildDelegation(settings);
   const base = sources.getBaseContext();

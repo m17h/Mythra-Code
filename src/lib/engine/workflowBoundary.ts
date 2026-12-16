@@ -57,8 +57,8 @@ export async function boundaryDigest(workflow: WorkflowDefinition, run: Workflow
     runtimeThreadState(run.threadId), getProviderBillingChoices(),
   ]);
   if (!runtime.loaded || runtime.busy !== false || !runtime.instance
-    || billing.openaiChanging !== false || billing.claudeChanging !== false || billing.openrouterChanging !== false
-    || ![billing.openaiGeneration, billing.claudeGeneration, billing.openrouterGeneration].every(Number.isSafeInteger)) return;
+    || billing.openaiChanging !== false || billing.claudeChanging !== false || billing.openrouterChanging !== false || billing.openaiCustomChanging !== false
+    || ![billing.openaiGeneration, billing.claudeGeneration, billing.openrouterGeneration, billing.openaiCustomGeneration].every(Number.isSafeInteger)) return;
   const serialized = JSON.stringify({ workflow: normalizeWorkflow(workflow), run, runtime: runtime.instance, billing }, (_, value) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);

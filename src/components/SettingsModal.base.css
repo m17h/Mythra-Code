@@ -111,7 +111,7 @@
 .provider-card { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 18px; align-items: center; gap: var(--s-3); min-height: 54px; padding: var(--s-2) var(--s-3); text-align: left; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
 .provider-card > span:nth-child(2) { display: flex; flex-direction: column; gap: 3px; }
 .provider-logo { display: grid; place-items: center; background: var(--panel-3); }
-.provider-logo.openai { color: var(--brand-on-openai); background: var(--brand-openai); }
+:is(.provider-logo.openai, .provider-logo.openai_custom) { color: var(--brand-on-openai); background: var(--brand-openai); }
 .provider-logo.openrouter { color: var(--brand-openrouter); }
 .provider-logo.lmstudio { background: transparent; }
 .provider-logo.claude { color: var(--brand-on-claude); background: var(--brand-claude); }

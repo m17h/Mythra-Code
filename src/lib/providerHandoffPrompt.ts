@@ -6,6 +6,7 @@ const INITIAL_GOAL_BUDGET = 4_000;
 
 function providerName(provider: Provider): string {
   if (provider === "openai") return "OpenAI";
+  if (provider === "openai_custom") return "OpenAI Experimental";
   if (provider === "openrouter") return "OpenRouter";
   if (provider === "lmstudio") return "LM Studio";
   if (provider === "claude") return "Claude";

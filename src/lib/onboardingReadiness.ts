@@ -12,6 +12,7 @@ export function onboardingProviderReadiness(input: {
   account: Pick<Account, "type"> | null;
   openRouterReady: boolean;
   lmStudioReady: boolean;
+  openAiCustomReady?: boolean;
 }): Record<Provider, OnboardingProviderStatus> {
   const codexIssue = !input.runtimeStatus
     ? "Checking Codex CLI…"
@@ -29,6 +30,11 @@ export function onboardingProviderReadiness(input: {
         : input.account?.type === "apiKey"
           ? { ready: true, detail: "OpenAI API key ready" }
           : { ready: false, detail: "Sign in with ChatGPT or add an API key" },
+    openai_custom: codexIssue
+      ? { ready: false, detail: codexIssue }
+      : input.openAiCustomReady
+        ? { ready: true, detail: "OpenAI Experimental ready" }
+        : { ready: false, detail: "Add an API key for OpenAI Experimental" },
     openrouter: codexIssue
       ? { ready: false, detail: codexIssue }
       : input.openRouterReady

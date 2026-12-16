@@ -21,7 +21,7 @@ import { previewUsageSource, type UsageDashboardSource } from "./usageDashboardP
 import "./UsageDashboard.css";
 
 const LABELS: Record<UsageProvider, string> = {
-  openai: "OpenAI", claude: "Claude Code", openrouter: "OpenRouter",
+  openai: "OpenAI", claude: "Claude Code", openai_custom: "OpenAI Experimental", openrouter: "OpenRouter",
   cursor: "Cursor", lmstudio: "LM Studio", unknown: "Unattributed",
 };
 const number = (value: number) => Math.round(value).toLocaleString();

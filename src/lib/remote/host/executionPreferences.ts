@@ -34,9 +34,9 @@ export function validateExecutionSettings(value: unknown, sources?: HostContextS
   const raw = objectArgs(value), result: WireExecutionSettings = {};
   if (Object.keys(raw).some((key) => !["provider", "model", "effort", "permission", "serviceTier", "subagents", "isolated", "crew"].includes(key))) throw invalid();
   if (raw.crew !== undefined) result.crew = validCrew(raw.crew);
-  if (raw.provider !== undefined) { if (!["openai", "openrouter", "lmstudio", "claude", "cursor"].includes(String(raw.provider))) throw invalid(); result.provider = raw.provider as WireExecutionSettings["provider"]; }
+  if (raw.provider !== undefined) { if (!["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"].includes(String(raw.provider))) throw invalid(); result.provider = raw.provider as WireExecutionSettings["provider"]; }
   if (raw.model !== undefined) { if (typeof raw.model !== "string" || !raw.model || raw.model.length > 256) throw invalid(); result.model = raw.model; }
-  if (raw.effort !== undefined) { if (!["low", "medium", "high", "xhigh", "max"].includes(String(raw.effort))) throw invalid(); result.effort = raw.effort as WireExecutionSettings["effort"]; }
+  if (raw.effort !== undefined) { if (!["default", "low", "medium", "high", "xhigh", "max"].includes(String(raw.effort))) throw invalid(); result.effort = raw.effort as WireExecutionSettings["effort"]; }
   if (raw.permission !== undefined) { if (!["read-only", "ask", "full"].includes(String(raw.permission))) throw invalid(); result.permission = raw.permission as WireExecutionSettings["permission"]; }
   if (raw.serviceTier !== undefined) { if (raw.serviceTier !== null && raw.serviceTier !== "standard" && raw.serviceTier !== "fast") throw invalid(); result.serviceTier = raw.serviceTier; }
   if (raw.isolated !== undefined) { if (typeof raw.isolated !== "boolean") throw invalid(); result.isolated = raw.isolated; }

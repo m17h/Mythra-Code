@@ -32,7 +32,7 @@ const writes: Record<string, readonly string[]> = {
 };
 export const isParityOperation = (op: string): op is HostParityOperation => reads.has(op) || Object.hasOwn(writes, op);
 export const isParityRead = (op: string): boolean => reads.has(op);
-const providers = new Set(["openai", "openrouter", "lmstudio", "claude", "cursor"]);
+const providers = new Set(["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"]);
 const instructionFamilies = new Set(["codex", "claude"]);
 /** Every project instruction file a remote device may read or write, by family. */
 export const REMOTE_INSTRUCTION_FILE_PATHS: Readonly<Record<string, readonly string[]>> = {
@@ -44,7 +44,7 @@ export const MAX_REMOTE_INSTRUCTION_FILE_BYTES = 128 * 1024;
 export const isInstructionFileOp = (op: string): boolean => op === "projects.instructionFiles.save" || op === "projects.instructionFiles.create";
 /** Ops that name one instruction file by family and project-relative path. */
 const namesInstructionFile = (op: string) => isInstructionFileOp(op) || op === "projects.instructionFiles.readFile";
-const efforts = new Set(["low", "medium", "high", "xhigh", "max"]);
+const efforts = new Set(["default", "low", "medium", "high", "xhigh", "max"]);
 const invalid = () => new HostReadError("unsupported", "This action is not valid.");
 /** Parents now start sub-agents by provider and model, so there is no approved
  * destination to restart a stopped child on. */

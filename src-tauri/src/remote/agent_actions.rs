@@ -14,12 +14,12 @@ fn stop_link(db:&Connection,stamp:&Stamp,child:&str,target:&work::Target)->Resul
  let managed=commit::state_row(db,"kiwi.childAgentLinks")?;if managed["value"].get(child).is_some(){return Ok((link(db,stamp,child)?,None));}
  let native=commit::state_row(db,"kiwi.nativeAgentLinks")?;let native=native["value"].get(child).filter(|l|l["childThreadId"]==child&&l["rootThreadId"].as_str()==stamp.thread_id.as_deref()).ok_or_else(stale)?;
  if native["runtime"]=="claude"||child.starts_with("claude-native:"){return Err(work::refused("unsupported"));}
- if native["runtime"].as_str().is_some_and(|v|v!="codex")||!matches!(target.provider.as_deref(),Some("openai"|"openrouter"|"lmstudio")){return Err(stale());}
+ if native["runtime"].as_str().is_some_and(|v|v!="codex")||!matches!(target.provider.as_deref(),Some("openai"|"openai_custom"|"openrouter"|"lmstudio")){return Err(stale());}
  let activation=native["activationId"].as_str().filter(|s|!s.is_empty()).ok_or_else(stale)?;let alias=native["activationAliasId"].as_str();
  Ok((native.clone(),Some(json!({"parent":stamp.thread_id,"child":child,"activation":activation,"alias":alias,"runtimeOwner":target.owner}))))
 }
 fn binding(db:&Connection,stamp:&Stamp,link:&Value)->Result<(String,String),String>{
- let provider=link["provider"].as_str().filter(|p|matches!(*p,"openai"|"openrouter"|"lmstudio"|"claude"|"cursor")).ok_or_else(stale)?.to_owned();let child=link["childThreadId"].as_str().ok_or_else(stale)?;
+ let provider=link["provider"].as_str().filter(|p|matches!(*p,"openai"|"openai_custom"|"openrouter"|"lmstudio"|"claude"|"cursor")).ok_or_else(stale)?.to_owned();let child=link["childThreadId"].as_str().ok_or_else(stale)?;
  let projects=commit::state_row(db,"kiwi.projects")?;let workspace=stamp.workspace_id.as_deref().ok_or_else(stale)?;
  let project=projects["value"].as_array().and_then(|p|p.iter().find(|p|p["id"]==workspace));
  let paths=commit::state_row(db,"kiwi.threadProjects")?;let known=commit::state_row(db,"kiwi.knownThreads")?;let trees=commit::state_row(db,"kiwi.threadWorktrees")?;

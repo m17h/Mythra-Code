@@ -59,6 +59,7 @@ mod markdown_image;
 mod companion;
 mod normal_chat;
 mod official_skills;
+mod openai_custom;
 mod openrouter_relay;
 mod openrouter_usage;
 mod persistence;
@@ -3535,6 +3536,9 @@ struct ProviderRelayState {
     lmstudio_key: StdMutex<LmStudioKeyCache>,
     /// LM Studio base URLs registered by thread start/resume/fork, by id.
     lmstudio_upstreams: StdMutex<HashMap<String, reqwest::Url>>,
+    /// OpenAI Experimental: a found key only. Not warmed at startup, since
+    /// most profiles never save one.
+    openai_custom_key: StdMutex<Option<String>>,
     /// Memory shared by every buffered OpenRouter request.
     request_budget: Arc<tokio::sync::Semaphore>,
     path_token: String,
@@ -3841,6 +3845,10 @@ async fn proxy_provider_request(
         return proxy_response(StatusCode::NOT_FOUND, "Not found");
     }
 
+    if let Some(path) = relay_path.strip_prefix(openai_custom::RELAY_PATH) {
+        return openai_custom::relay(&state, method, path, uri.query(), &headers, body).await;
+    }
+
     if let Some(rest) = relay_path.strip_prefix("/lmstudio/") {
         let (id, upstream_path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
         let upstream = state
@@ -4112,6 +4120,7 @@ async fn start_provider_relay(app: AppHandle) -> Result<ProviderRelay, String> {
         openrouter_key: StdMutex::new(None),
         lmstudio_key: StdMutex::new(LmStudioKeyCache::default()),
         lmstudio_upstreams: StdMutex::new(HashMap::new()),
+        openai_custom_key: StdMutex::new(None),
         request_budget: Arc::new(openrouter_relay::request_budget()),
         path_token: path_token.clone(),
     });
@@ -10585,12 +10594,14 @@ async fn spawn_server(app: &AppHandle, state: &RuntimeState, slot: &mut Option<A
     // than leaving OpenRouter unconfigured until a restart.
     command
         .env("OPENROUTER_API_KEY", OPENROUTER_ENV_PLACEHOLDER)
-        .env(LMSTUDIO_ENV_KEY, LMSTUDIO_ENV_PLACEHOLDER);
+        .env(LMSTUDIO_ENV_KEY, LMSTUDIO_ENV_PLACEHOLDER)
+        .env(openai_custom::ENV_KEY, openai_custom::ENV_PLACEHOLDER);
     let provider_relay = match start_provider_relay(app.clone()).await {
         Ok(relay) => Some(relay),
         Err(error) => {
             // OpenRouter and token-protected LM Studio servers then reject
-            // the placeholder; every other provider keeps working.
+            // the placeholder, and OpenAI Experimental threads are refused;
+            // every other provider keeps working.
             eprintln!("Mythra Code: {error}");
             None
         }
@@ -11438,6 +11449,7 @@ async fn codex_rpc(
     validate_native_codex_runtime(&method, &params, &server.runtime_version).map_err(native_predispatch_refusal)?;
     // Use native thread metadata, not a renderer-supplied billing hint. This
     // also covers compaction/review and direct tool-invoked turn requests.
+    let mut thread_provider = None;
     if matches!(method.as_str(), "thread/start" | "thread/resume" | "thread/fork" | "turn/start" | "review/start" | "thread/compact/start") {
         let explicit = params.get("modelProvider").and_then(Value::as_str)
             .or_else(|| params.pointer("/config/model_provider").and_then(Value::as_str));
@@ -11455,10 +11467,13 @@ async fn codex_rpc(
         // Only the destinations Mythra Code configures itself bill elsewhere.
         // Any other provider name, including a custom one defined through
         // `config`, may use Codex's OpenAI credential, so it is checked too.
-        if !matches!(provider.as_str(), "openrouter" | "lmstudio" | "lmstudio_openkiwi" | "openkiwi-lmstudio") {
+        // OpenAI Experimental is exempt only because its provider table is
+        // always replaced below by one that points at the native relay.
+        if !matches!(provider.as_str(), openai_custom::PROVIDER | "openrouter" | "lmstudio" | "lmstudio_openkiwi" | "openkiwi-lmstudio") {
             let account = server.request("account/read", json!({ "refreshToken": false })).await.map_err(native_predispatch_refusal)?;
             provider_auth::assert_openai_account(&app, &account).map_err(native_predispatch_refusal)?;
         }
+        thread_provider = Some(provider);
     }
     if requests_native_codex(&method, &params) {
         let cwd = params.get("cwd").and_then(Value::as_str).filter(|cwd| !cwd.is_empty())
@@ -11483,6 +11498,13 @@ async fn codex_rpc(
             server.provider_relay.as_ref(),
             configured_lmstudio.as_ref(),
         );
+        if thread_provider.as_deref() == Some(openai_custom::PROVIDER) {
+            let relay = server.provider_relay.as_ref().ok_or_else(|| {
+                native_predispatch_refusal("OpenAI Experimental is unavailable because Mythra Code could not start its local relay. Restart Mythra Code and try again.".into())
+            })?;
+            let upstream = openai_custom::configured_base_url(&app).await.map_err(native_predispatch_refusal)?;
+            openai_custom::inject_config(&mut params, &relay.base_url, &upstream).map_err(native_predispatch_refusal)?;
+        }
     }
     // Only a retryable read can be re-sent, so only it keeps a copy (turn and
     // config payloads can be large).
@@ -11607,18 +11629,19 @@ pub(crate) fn openrouter_key_billing_snapshot() -> (u64, bool) {
     (OPENROUTER_KEY_GENERATION.load(Ordering::Acquire), changing)
 }
 
-struct OpenRouterKeyChange;
+/// Counts one provider key change as in progress until dropped.
+struct ProviderKeyChange(&'static std::sync::atomic::AtomicUsize);
 
-impl OpenRouterKeyChange {
-    fn begin() -> Self {
-        OPENROUTER_KEY_CHANGES.fetch_add(1, Ordering::AcqRel);
-        Self
+impl ProviderKeyChange {
+    fn begin(changes: &'static std::sync::atomic::AtomicUsize) -> Self {
+        changes.fetch_add(1, Ordering::AcqRel);
+        Self(changes)
     }
 }
 
-impl Drop for OpenRouterKeyChange {
+impl Drop for ProviderKeyChange {
     fn drop(&mut self) {
-        OPENROUTER_KEY_CHANGES.fetch_sub(1, Ordering::AcqRel);
+        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -11631,7 +11654,7 @@ async fn save_openrouter_key(
     let _restart_guard = state.lifecycle.begin_generic_restart()?;
     // Held through the runtime restart, so no paid start is admitted while
     // the old key may still be in use.
-    let _key_change = OpenRouterKeyChange::begin();
+    let _key_change = ProviderKeyChange::begin(&OPENROUTER_KEY_CHANGES);
     let trimmed = api_key.trim().to_string();
     let saved_key = (!trimmed.is_empty()).then(|| trimmed.clone());
     let written = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
@@ -12513,6 +12536,7 @@ pub fn run() {
                     engine_turns::codex_observe_completion,
                     save_openrouter_key,
                     save_lmstudio_key,
+                    openai_custom::save_openai_custom_key,
                     save_pasted_image,
                     project_preview::capture_project_preview,
                     prepare_image_preview,
@@ -12522,9 +12546,11 @@ pub fn run() {
                     openrouter_key_check,
                     openrouter_credits,
                     has_lmstudio_key,
+                    openai_custom::has_openai_custom_key,
                     list_openrouter_models,
                     openrouter_model,
                     list_lmstudio_models,
+                    openai_custom::list_openai_custom_models,
                     child_agent_session_start,
                     child_agent_session_end,
                     child_agent_revoke_root_registration,
@@ -12787,7 +12813,7 @@ pub(crate) async fn remote_native_owner(app:&AppHandle,target:&mut remote::work:
             }
             Ok(format!("claude:{}",turn.turn_id))
         },
-        Some("openai"|"openrouter"|"lmstudio")=>{
+        Some("openai"|"openai_custom"|"openrouter"|"lmstudio")=>{
             let state=app.state::<RuntimeState>();let server=state.server.lock().await.as_ref().filter(|server|server.is_alive()).cloned().ok_or_else(stale)?;
             if ["approval","question"].contains(&target.kind.as_str()){
                 let id=target.request_id.as_ref().ok_or_else(stale)?.to_string();let requests=server.server_requests.lock().await;
@@ -12922,7 +12948,7 @@ pub(crate) async fn remote_native_claim(app:&AppHandle,target:&remote::work::Tar
         Some("claude")=>{let state=app.state::<ClaudeState>();if target.kind=="start"{return state.starts.with_remote_owner(thread,target.turn_id.as_deref(),target.start_request_id.as_deref(),||remote::work::claim_target(app,meta,handle));}
             let turns=state.turns.lock().await;let turn=turns.get(thread).filter(|turn|turn.alive.load(Ordering::Acquire)&&target.turn_id.as_deref()==Some(turn.turn_id.as_str())&&target.owner==format!("claude:{}",turn.turn_id)).ok_or_else(stale)?;
             let _=turn;remote::work::claim_target(app,meta,handle)},
-        Some("openai"|"openrouter"|"lmstudio")=>{let state=app.state::<RuntimeState>();let servers=state.server.lock().await;let server=servers.as_ref().filter(|server|server.is_alive()&&target.owner==format!("codex:{}",server.instance)).ok_or_else(stale)?;
+        Some("openai"|"openai_custom"|"openrouter"|"lmstudio")=>{let state=app.state::<RuntimeState>();let servers=state.server.lock().await;let server=servers.as_ref().filter(|server|server.is_alive()&&target.owner==format!("codex:{}",server.instance)).ok_or_else(stale)?;
             let owner=server.lifecycle.lock();if owner.instance.as_deref()!=Some(server.instance.as_str())||owner.remote_turn_owners.get(thread)!=target.turn_id.as_ref(){return Err(stale());}remote::work::claim_target(app,meta,handle)},_=>Err(stale())
     }
 }
@@ -12946,7 +12972,7 @@ pub(crate) async fn remote_owned_child_ended(app:&AppHandle,target:&mut remote::
   let turn=turns.get(thread).cloned();if let Some(turn)=turn.filter(|turn|Some(&turn.turn_id)==target.turn_id.as_ref()){
    if turn.cutoff_uncertain.load(Ordering::Acquire){return Err(stale());}if !turn.alive.load(Ordering::Acquire){return Ok(true);}target.kind="turn".into();target.owner=format!("claude:{}",turn.turn_id);Ok(false)
   }else{Ok(true)}},
- Some("openai"|"openrouter"|"lmstudio")=>{
+ Some("openai"|"openai_custom"|"openrouter"|"lmstudio")=>{
   let state=app.state::<RuntimeState>();let servers=state.server.lock().await;
   let instance=target.owner.strip_prefix("codex:").filter(|id|!id.is_empty()).ok_or_else(stale)?;
   let owner=state.lifecycle.lock();
@@ -12971,7 +12997,7 @@ pub(crate) async fn remote_owned_child_retry_stop(app: &AppHandle, target: &remo
     match target.provider.as_deref() {
         Some("claude") => claude_turn_kill(app.state::<ClaudeState>(), thread, Some(turn), target.start_request_id.clone()).await,
         Some("cursor") => cursor::cursor_turn_kill(app.state::<CursorState>(), thread, Some(turn), target.start_request_id.clone()).await,
-        Some("openai" | "openrouter" | "lmstudio") => {
+        Some("openai" | "openai_custom" | "openrouter" | "lmstudio") => {
             let instance = target.owner.strip_prefix("codex:").filter(|id| !id.is_empty()).ok_or_else(stale)?;
             {
                 let state = app.state::<RuntimeState>();

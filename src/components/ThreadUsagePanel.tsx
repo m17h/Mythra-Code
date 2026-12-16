@@ -5,6 +5,7 @@ import type { Provider } from "../types";
 import { threadUsageSummary, type ThreadUsageAmounts, type ThreadUsageSummary } from "../lib/threadUsage";
 import type { NativeAgentLink, OwnershipLinks } from "../lib/nativeAgentLinks";
 import { readClaudeThreadContext, type ClaudeThreadContextResult } from "../lib/threadContext";
+import { isRoutedProvider } from "../lib/providerIds";
 import { contextUsagePercent } from "../lib/contextUsage";
 import { formatEstimatedCost, getUsageRevision, subscribeUsage } from "../lib/usageLedger";
 import { ThreadSpendingLimits } from "./SpendingLimits";
@@ -77,7 +78,7 @@ const subscribeNoUsage = () => () => {};
 
 /** Whether Mythra Code can compact this provider's context (others manage their own). */
 export function threadUsageCanCompact(provider: Provider | undefined): boolean {
-  return provider === "openai" || provider === "openrouter" || provider === "lmstudio";
+  return provider === "openai" || Boolean(provider && isRoutedProvider(provider));
 }
 
 export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, threadTitle, nativeLinks, managedLinks, context, visibleAttachments, onCompact, onRefresh, hostSummary, hideToolbar }: ThreadUsagePanelProps) {

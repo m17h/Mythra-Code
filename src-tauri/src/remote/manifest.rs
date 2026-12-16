@@ -741,13 +741,14 @@ pub(super) fn validate(op: &str, args: &Value) -> Result<bool, WireError> {
     if (!instruction_file && args.get("provider").is_some_and(|value| {
         !matches!(
             value.as_str(),
-            Some("openai" | "claude" | "cursor" | "openrouter" | "lmstudio")
+            Some("openai" | "openai_custom" | "claude" | "cursor" | "openrouter" | "lmstudio")
         )
-    })) || args.get("effort").is_some_and(|value| {
-        !matches!(
-            value.as_str(),
-            Some("low" | "medium" | "high" | "xhigh" | "max")
-        )
+    })) || args.get("effort").is_some_and(|value| match value.as_str() {
+        Some("low" | "medium" | "high" | "xhigh" | "max") => false,
+        // OpenAI Experimental only: send no effort. A change that names no
+        // provider is checked by the host against the thread's own.
+        Some("default") => args.get("provider").is_some_and(|provider| provider != "openai_custom"),
+        _ => true,
     }) || args
         .get("mode")
         .is_some_and(|value| !matches!(value.as_str(), Some("append" | "replace")))

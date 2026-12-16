@@ -6,7 +6,7 @@ import { RUN_COMMAND_TOOL } from "./projectRun";
 import { CHECK_COMMAND_TOOL } from "./projectChecks";
 import { APP_TOOLS, appToolsPromptState } from "./appTools/tools";
 import { DEFAULT_LM_STUDIO_BASE_URL } from "./appConfig";
-import { LM_STUDIO_RUNTIME_PROVIDER_ID, runtimeModelProviderId } from "./providerIds";
+import { isRoutedProvider, LM_STUDIO_RUNTIME_PROVIDER_ID, runtimeModelProviderId } from "./providerIds";
 import { nativeSubagentOptionsError, nativeSubagentVersionAtLeast, parentAutoCompactionUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions } from "./threadSubagentSettings";
 
 /** First runtime whose V2 config and spawn model overrides we have verified. */
@@ -204,6 +204,7 @@ export function threadRuntimeConfig(run: ScheduleRunSettings, options: Partial<P
   if (nativeDelegation && mythraDelegation) {
     throw new Error("Native sub-agents cannot share a thread with the Mythra Code spawning bridge. Refresh this thread's sub-agent setup before sending.");
   }
+  const effort = runEffort(run);
   return {
     ...childAgentMcpConfig(options.childAgentBridge, options.codexVersion),
     ...lmStudioProviderConfig(run),
@@ -221,14 +222,14 @@ export function threadRuntimeConfig(run: ScheduleRunSettings, options: Partial<P
         : { custom: mythraDelegation ? MYTHRA_CODE_NATIVE_DELEGATION_POLICY : MYTHRA_CODE_NO_DELEGATION_POLICY },
     } : {}),
     developer_instructions: mythraCodeDeveloperInstructions(mythraDelegation, mythraSettings, runButtonContext(options), checkButtonContext(options), nativeDelegation, collaborationV2, false, themeToolsContext(options)),
-    model_reasoning_effort: run.ultra ? "ultra" : run.reasoningEffort,
+    ...(effort ? { model_reasoning_effort: effort } : {}),
     ...(run.autoCompactTokens !== undefined ? {
       // Own context only. Native Codex workers inherit this runtime policy;
       // separate Mythra workers supply their own approved target preference.
       model_auto_compact_token_limit: run.autoCompactTokens,
       model_auto_compact_token_limit_scope: "total",
     } : {}),
-    ...((run.provider === "openrouter" || run.provider === "lmstudio") && Number.isFinite(contextWindow) && contextWindow > 0
+    ...(isRoutedProvider(run.provider) && Number.isFinite(contextWindow) && contextWindow > 0
       ? { model_context_window: Math.floor(contextWindow) }
       : {}),
     agents: {
@@ -256,9 +257,9 @@ export function threadRuntimeConfig(run: ScheduleRunSettings, options: Partial<P
         // Codex 0.161 V2 counts the root, unlike agents' child-only limit.
         max_concurrent_threads_per_session: nativeMax + 1,
       } : false,
-      ...(run.provider === "openrouter" || run.provider === "lmstudio" ? { apps: false, remote_plugin: false } : {}),
+      ...(isRoutedProvider(run.provider) ? { apps: false, remote_plugin: false } : {}),
     },
-    ...(run.provider === "openrouter" || run.provider === "lmstudio" ? { apps: { _default: { enabled: false } } } : {}),
+    ...(isRoutedProvider(run.provider) ? { apps: { _default: { enabled: false } } } : {}),
   };
 }
 
@@ -336,7 +337,7 @@ export function threadResumeParams(
     developerInstructions,
     ...(options.excludeTurns ? { excludeTurns: true } : {}),
     ...(modelProvider ? { modelProvider } : {}),
-    ...(run.provider === "openrouter" || run.provider === "lmstudio" || run.subagentEngine === "native" || options.childAgentBridge || options.refreshRuntimeConfig
+    ...(isRoutedProvider(run.provider) || run.subagentEngine === "native" || options.childAgentBridge || options.refreshRuntimeConfig
       ? { config: threadRuntimeConfig(run, options) }
       : {}),
   };
@@ -393,6 +394,17 @@ export function withCurrentSystemPrompt(params: JsonObject, systemPrompt: string
   };
 }
 
+/**
+ * The effort a run sends, or undefined for none. "default" leaves it to the
+ * model. Codex quietly turns `ultra` into `medium` for a model it doesn't
+ * know, so OpenAI Experimental stops at `max`.
+ */
+function runEffort(run: Pick<ScheduleRunSettings, "provider" | "reasoningEffort" | "ultra">): string | undefined {
+  if (run.reasoningEffort === "default" && !run.ultra) return undefined;
+  const ultra = run.ultra || run.reasoningEffort === "ultra";
+  return ultra ? run.provider === "openai_custom" ? "max" : "ultra" : run.reasoningEffort;
+}
+
 export function turnStartParams(
   run: ScheduleRunSettings,
   threadId: string,
@@ -413,14 +425,17 @@ export function turnStartParams(
     approvalPolicy: interactive && run.permission === "ask" ? "on-request" : "never",
     sandboxPolicy: commandSandbox(run.permission, cwd, additionalWritableRoots),
     model: run.model.trim() || undefined,
-    effort: run.ultra ? "ultra" : run.reasoningEffort,
+    effort: runEffort(run),
     serviceTier: run.serviceTier,
   };
-  return instructions.systemPrompt === undefined ? params : withCurrentSystemPrompt(params, instructions.systemPrompt, instructions.model,
+  // An omitted effort keeps the thread's previous one. Only the null that
+  // collaborationMode carries clears it, so this provider always sends one.
+  const systemPrompt = instructions.systemPrompt ?? (run.provider === "openai_custom" ? run.systemPrompt : undefined);
+  return systemPrompt === undefined ? params : withCurrentSystemPrompt(params, systemPrompt, instructions.model,
     instructions.developerInstructions ?? mythraCodeDeveloperInstructions(false, false, undefined, undefined, nativeCodexDelegation(run)));
 }
 
-export function scheduleRunSnapshot(settings: ScheduleRunSettings): ScheduleRunSettings {
+export function scheduleRunSnapshot(settings: ScheduleRunSettings & { openaiCustomEffort?: ScheduleRunSettings["reasoningEffort"] }): ScheduleRunSettings {
   const compactError = parentAutoCompactionUnavailableReason(settings.provider, settings.autoCompactTokens);
   if (compactError) throw new Error(compactError);
   const nativeOptionsError = nativeCodexDelegation(settings) ? nativeSubagentOptionsError(settings.provider, settings.nativeSubagentOptions) : null;
@@ -438,7 +453,8 @@ export function scheduleRunSnapshot(settings: ScheduleRunSettings): ScheduleRunS
     subagentEngine: settings.subagentEngine,
     nativeSubagentMax: settings.nativeSubagentMax,
     nativeSubagentOptions: sanitizeNativeSubagentOptions(settings.nativeSubagentOptions),
-    reasoningEffort: settings.reasoningEffort,
+    // Taken from app settings, where this provider keeps its own effort.
+    reasoningEffort: settings.provider === "openai_custom" ? settings.openaiCustomEffort ?? "default" : settings.reasoningEffort,
     ultra: settings.ultra,
     serviceTier: settings.serviceTier,
   };

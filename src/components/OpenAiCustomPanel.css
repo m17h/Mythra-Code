@@ -1,0 +1,10 @@
+.openai-custom-panel > .field-label { margin-top: var(--s-2); }
+.app-shell[data-theme][data-color-scheme] .openai-custom-panel .provider-api-error { color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .openai-custom-panel .key-input-row input[aria-invalid="true"] { border-color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .openai-custom-panel .key-input-row .openai-custom-context { flex: 0 1 136px; }
+.openai-custom-panel > .credential-status { gap: var(--s-3); }
+.openai-custom-models { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.openai-custom-models > li { min-width: 0; min-height: 32px; display: flex; align-items: center; gap: var(--s-2); padding: 0 4px 0 11px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.openai-custom-models > li > span { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-size: var(--fs-meta); white-space: nowrap; text-overflow: ellipsis; }
+.openai-custom-models > li > small { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .openai-custom-models .icon-button { width: 24px; height: 24px; border: 0; background: none; }

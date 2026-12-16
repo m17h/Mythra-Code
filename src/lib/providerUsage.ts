@@ -498,6 +498,7 @@ export function providerAccountUsage(
     openRouterCreditsRead?: boolean;
     openRouterCreditsError?: string;
     lmStudioReady?: boolean;
+    openAiCustomReady?: boolean;
     usageDisplay?: UsageDisplayMode;
     now?: number;
   },
@@ -579,6 +580,12 @@ export function providerAccountUsage(
     return {
       label: "OpenRouter usage",
       summary: options.openRouterReady ? "Pay as you go · tracked spend below" : "Add an OpenRouter API key to track spend",
+    };
+  }
+  if (provider === "openai_custom") {
+    return {
+      label: "OpenAI Experimental API key",
+      summary: options.openAiCustomReady ? "Billed per token to this API key · tracked tokens below have no known price" : "Add an API key in Models & accounts",
     };
   }
   if (provider === "lmstudio") {

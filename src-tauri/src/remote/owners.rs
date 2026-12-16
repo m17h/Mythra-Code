@@ -936,10 +936,10 @@ pub(crate) async fn remote_work_engine_step(
         || !matches!(kind.as_str(), "prompt" | "command")
         || !matches!(
             provider.as_str(),
-            "openai" | "openrouter" | "lmstudio" | "claude" | "cursor"
+            "openai" | "openai_custom" | "openrouter" | "lmstudio" | "claude" | "cursor"
         )
         || !matches!(permission.as_str(), "read-only" | "ask" | "full")
-        || kind == "command" && !matches!(provider.as_str(), "openai" | "openrouter" | "lmstudio")
+        || kind == "command" && !matches!(provider.as_str(), "openai" | "openai_custom" | "openrouter" | "lmstudio")
     {
         return Err(stale());
     }

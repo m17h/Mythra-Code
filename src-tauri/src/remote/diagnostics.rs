@@ -380,7 +380,7 @@ pub(super) fn network_outcome(error:&std::io::Error)->&'static str{match error.k
 #[tauri::command]
 pub(crate) fn remote_host_provider_status(state:tauri::State<'_,super::RemoteState>,window:tauri::WebviewWindow,generation:u64,ready_providers:u8,total_providers:u8)->Result<(),super::wire::WireError>{
  super::hostbridge::window_is_host(&window)?;super::hostbridge::check_generation(&state.inner.lock(),generation)?;
- if total_providers>5||ready_providers>total_providers{return Err(super::wire::WireError::new("invalid","That provider status isn't valid."));}
+ if total_providers>6||ready_providers>total_providers{return Err(super::wire::WireError::new("invalid","That provider status isn't valid."));}
  record(Event::Readiness,0,0,total_providers as u64,ready_providers as usize,"providers",if ready_providers==0{"none_reported"}else{"ready_reported"});Ok(())
 }
 #[cfg(test)]

@@ -22,6 +22,7 @@ import {
   type ChildAgentReadiness,
 } from "../lib/childAgents";
 import { favoriteModels, type ModelFavorites } from "../lib/modelFavorites";
+import { isRelayProvider } from "../lib/providerIds";
 import type { ChildAgentPreset, ChildAgentTarget, Provider, SubagentCrewEdit } from "../types";
 import "./SubAgentCrews.css";
 
@@ -206,10 +207,11 @@ export function CrewMemberList(props: MemberListProps) {
                       onCommit={(label) => update(member.id, { label })}
                     />
                   ) : <strong title={member.label || member.id}>{member.label || member.id}</strong>}
-                  {(signIn || apiBilled || member.provider === "openrouter") && (
+                  {(signIn || apiBilled || isRelayProvider(member.provider)) && (
                     <span className="crew-member-flags">
                       {signIn && <span className="crew-flag warn" title={signIn}><AlertTriangle size={10} aria-hidden="true" /> Not signed in</span>}
                       {apiBilled && <span className="crew-flag cost" title="This provider bills your API key. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
+                      {member.provider === "openai_custom" && <span className="crew-flag cost" title="OpenAI Experimental bills its API key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
                       {member.provider === "openrouter" && <span className="crew-flag cost" title="OpenRouter bills your OpenRouter key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it, unless the model is one of OpenRouter's free models (ending in :free)."><CreditCard size={10} aria-hidden="true" /> Per token · asks first</span>}
                     </span>
                   )}
@@ -226,7 +228,7 @@ export function CrewMemberList(props: MemberListProps) {
                     favorites={favoriteModels(props.modelFavorites ?? {}, member.provider)}
                     {...(props.onToggleModelFavorite ? { onToggleFavorite: (value: string) => props.onToggleModelFavorite?.(member.provider, value) } : {})}
                     placeholder={member.provider === "openrouter" ? "Choose an OpenRouter model" : member.provider === "lmstudio" ? "Choose an LM Studio model" : "Choose a model"}
-                    emptyMessage="No models are listed for this provider. Refresh models in Settings."
+                    emptyMessage={member.provider === "openai_custom" ? "No models yet. Add one by ID in Settings → Models & accounts." : "No models are listed for this provider. Refresh models in Settings."}
                     onChange={(value) => update(member.id, { model: value })}
                   />}
                 </span>
@@ -237,7 +239,7 @@ export function CrewMemberList(props: MemberListProps) {
                     portal
                     ariaLabel={`Reasoning for ${member.label || member.id}`}
                     value={reasoningValue(member)}
-                    options={REASONING_CHOICES}
+                    options={member.provider === "openai_custom" ? REASONING_CHOICES.filter((option) => !option.value.endsWith(":ultra")) : REASONING_CHOICES}
                     onChange={(value) => onChange(members.map((entry) => entry.id === member.id ? withReasoning(entry, value) : entry))}
                   />}
                 </span>
@@ -329,6 +331,7 @@ function AddMemberMenu({ readiness, modelCatalogs, onAdd, onUnavailable }: {
                     <strong>{providerDisplayName(provider)}</strong>
                     <small>{issue || (apiBilled ? "Your API key · asks before starting"
                       : provider === "openrouter" ? "Per token · asks first unless :free"
+                        : provider === "openai_custom" ? "Your API key · asks before starting"
                         : provider === "lmstudio" ? "Local model on this computer"
                           : "Your subscription")}</small>
                   </span>

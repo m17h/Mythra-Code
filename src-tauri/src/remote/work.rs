@@ -866,7 +866,7 @@ pub(super) async fn prepare_native_inner(
         return Err(refused("stale_target"));
     }
     if receipt["engineSteer"]==true&&(receipt.get("steerTarget").and_then(Value::as_str)!=target.as_deref()||!matches!(step,"claude_turn_steer"|"cursor_turn_steer"|"codex_steer")){return Err(refused("stale_target"));}
-    if receipt.get("engineKind").is_some(){let expected=match step{"claude_prompt"|"claude_turn_steer"=>Some("claude"),"cursor_prompt"|"cursor_turn_steer"=>Some("cursor"),"turn/start"|"thread/start"|"thread/resume"|"command/exec"|"codex_steer"=>Some("openai"),_=>None};let actual=receipt.get("provider").and_then(Value::as_str).map(|p|if matches!(p,"openrouter"|"lmstudio"){"openai"}else{p});if expected!=actual{return Err(refused("stale_target"));}}
+    if receipt.get("engineKind").is_some(){let expected=match step{"claude_prompt"|"claude_turn_steer"=>Some("claude"),"cursor_prompt"|"cursor_turn_steer"=>Some("cursor"),"turn/start"|"thread/start"|"thread/resume"|"command/exec"|"codex_steer"=>Some("openai"),_=>None};let actual=receipt.get("provider").and_then(Value::as_str).map(|p|if matches!(p,"openai_custom"|"openrouter"|"lmstudio"){"openai"}else{p});if expected!=actual{return Err(refused("stale_target"));}}
     if let Some(permission) = permission {
         let saved = receipt
             .get("permission")

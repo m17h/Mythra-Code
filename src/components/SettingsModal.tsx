@@ -46,6 +46,8 @@ import { useSettingsSheetResize } from "../hooks/useSettingsSheetResize";
 import { SETTINGS_PANE_ICONS } from "./settingsPaneIcons";
 import { AnthropicLogo, ClaudeLogo, CodexLogo, CursorDarkAppIcon, CursorLogo, LmStudioLogo, OpenAILogo, OpenRouterLogo, ProviderLogo } from "./BrandLogos";
 import type { LMStudioModel } from "../lib/lmStudio";
+import { mergeOpenAiCustomModels, normalizeOpenAiCustomBaseUrl, OPENAI_CUSTOM_NAME, OPENAI_CUSTOM_NO_MODELS, openAiCustomModelDetail, type OpenAiCustomModel } from "../lib/openaiCustom";
+import { OpenAiCustomPanel, type OpenAiCustomConnection } from "./OpenAiCustomPanel";
 import { updateProgress, type AppUpdater } from "../lib/appUpdater";
 import {
   projectSubagentSettingsFromApp,
@@ -168,7 +170,7 @@ const SETTINGS_NAV: ReadonlyArray<{ group: string; items: ReadonlyArray<Settings
   {
     group: "AI",
     items: [
-      { id: "models", label: "Models & accounts", icon: SETTINGS_PANE_ICONS["models"], detail: "Connect your accounts and choose the default provider and model.", keywords: "model provider account accounts sign in login api key openai chatgpt codex anthropic claude cursor openrouter lm studio subscription credentials token default service tier speed fast priority max reasoning warning" },
+      { id: "models", label: "Models & accounts", icon: SETTINGS_PANE_ICONS["models"], detail: "Connect your accounts and choose the default provider and model.", keywords: "model provider account accounts sign in login api key openai chatgpt codex anthropic claude cursor openrouter lm studio openai experimental custom base url endpoint subscription credentials token default service tier speed fast priority max reasoning warning" },
       { id: "prompts", label: "Instructions", icon: SETTINGS_PANE_ICONS["prompts"], detail: "What every agent is told before your message.", keywords: "prompt prompts system instructions agents.md claude.md guidance context profile profiles preset global codex claude layer" },
       { id: "memory", label: "Memory", icon: SETTINGS_PANE_ICONS["memory"], detail: "Optionally learn how you like to work from your conversations.", keywords: "memory learning learned preferences history personalize personalization remember experimental" },
     ],
@@ -215,7 +217,7 @@ type SettingsRow = {
   label: string;
   keywords?: string;
   /** Stable target for controls outside the shared setting-row markup. */
-  target?: "openrouter-key" | "lmstudio-server" | "transcription-key" | "openai-api-key" | "claude-billing" | "general-shortcuts" | "appearance-theme-tools";
+  target?: "openrouter-key" | "lmstudio-server" | "openai-custom-key" | "transcription-key" | "openai-api-key" | "claude-billing" | "general-shortcuts" | "appearance-theme-tools";
   accountProvider?: Provider;
 };
 
@@ -247,6 +249,7 @@ const SETTINGS_ROWS: ReadonlyArray<SettingsRow> = [
   { id: "models.claude-api-key-and-billing", pane: "models", label: "Claude API key and billing", keywords: "anthropic claude api key billing subscription console", target: "claude-billing", accountProvider: "claude" },
   { id: "models.openrouter-api-key", pane: "models", label: "OpenRouter API key", keywords: "key token openrouter", target: "openrouter-key", accountProvider: "openrouter" },
   { id: "models.lm-studio-local-server", pane: "models", label: "LM Studio local server", keywords: "lm studio local url token", target: "lmstudio-server", accountProvider: "lmstudio" },
+  { id: "models.openai-experimental", pane: "models", label: "OpenAI Experimental", keywords: "custom api key base url endpoint server compatible model id", target: "openai-custom-key", accountProvider: "openai_custom" },
   { id: "models.defaults-for-new-threads", pane: "models", label: "Defaults for new threads", keywords: "default provider model" },
   { id: "models.openai-speed", pane: "models", label: "OpenAI speed", keywords: "service tier fast priority standard" },
   { id: "models.warn-before-using-max-reasoning", pane: "models", label: "Warn before using Max reasoning", keywords: "reasoning effort warning" },
@@ -350,6 +353,7 @@ const PROJECT_PROVIDER_OPTIONS: AppSelectOption[] = [
   { value: "cursor", label: "Cursor", detail: "Cursor subscription", icon: <ProviderLogo provider="cursor" size={15} /> },
   { value: "openrouter", label: "OpenRouter", detail: "API model routing", icon: <ProviderLogo provider="openrouter" size={15} /> },
   { value: "lmstudio", label: "LM Studio", detail: "Local models", icon: <ProviderLogo provider="lmstudio" size={15} /> },
+  { value: "openai_custom", label: OPENAI_CUSTOM_NAME, detail: "Your own API key and base URL", keywords: "custom endpoint", icon: <ProviderLogo provider="openai_custom" size={15} /> },
 ];
 
 type ModelCatalogs = {
@@ -358,6 +362,7 @@ type ModelCatalogs = {
   cursorModels: CursorModel[];
   openRouterModels: OpenRouterModel[];
   lmStudioModels: LMStudioModel[];
+  openAiCustomModels: OpenAiCustomModel[];
 };
 
 function savedClaudeModelDisplay(provider: Provider, selectedModel: string, catalogs: ModelCatalogs): Omit<AppSelectOption, "value"> | undefined {
@@ -394,6 +399,8 @@ function modelOptionsForProvider(provider: Provider, selectedModel: string, cata
       label: entry.displayName || entry.id,
       detail: `${entry.publisher}${entry.trainedForToolUse ? " · tool use" : ""}`,
     }));
+  } else if (provider === "openai_custom") {
+    options = catalogs.openAiCustomModels.map((entry) => ({ value: entry.id, label: entry.id, detail: openAiCustomModelDetail(entry) }));
   } else {
     options = catalogs.openRouterModels.map((entry) => ({
       value: entry.id,
@@ -542,6 +549,7 @@ export function SettingsModal({
   lmStudioTokenStored = false,
   lmStudioModels = [],
   lmStudioModelsError = "",
+  openAiCustom,
   runtimeModels = [],
   openRouterModels = [],
   cursorModels = [],
@@ -670,6 +678,7 @@ export function SettingsModal({
   lmStudioTokenStored?: boolean;
   lmStudioModels?: LMStudioModel[];
   lmStudioModelsError?: string;
+  openAiCustom?: OpenAiCustomConnection;
   runtimeModels?: RuntimeModel[];
   openRouterModels?: OpenRouterModel[];
   cursorModels?: CursorModel[];
@@ -829,6 +838,7 @@ export function SettingsModal({
   const [terminalTimeoutText, setTerminalTimeoutText] = useState<string | null>(null);
   // Same convention for the follow-up limit: while Unlimited, keeps the last limit.
   const [followUpLimitText, setFollowUpLimitText] = useState<string | null>(null);
+  const [openAiCustomUrlText, setOpenAiCustomUrlText] = useState<string | null>(null);
   const followUpLimitId = useId();
   const managedSubagentV2Id = useId();
   // Set when the app turned down a V2 switch (a run is still preparing); the
@@ -891,13 +901,19 @@ export function SettingsModal({
   const updatesRef = useRef({ appUpdater, developerRuntimeUpdater });
   updatesRef.current = { appUpdater, developerRuntimeUpdater };
 
+  // The draft's own models, so one just added can be picked before it saves.
+  const openAiCustomModels = useMemo(
+    () => mergeOpenAiCustomModels(local.openaiCustomModels, (openAiCustom?.models ?? []).filter((model) => !model.added)),
+    [local.openaiCustomModels, openAiCustom?.models],
+  );
   const modelCatalogs = useMemo<ModelCatalogs>(() => ({
     runtimeModels,
     claudeModels,
     cursorModels,
     openRouterModels,
     lmStudioModels,
-  }), [claudeModels, cursorModels, lmStudioModels, openRouterModels, runtimeModels]);
+    openAiCustomModels,
+  }), [claudeModels, cursorModels, lmStudioModels, openAiCustomModels, openRouterModels, runtimeModels]);
 
   const themeDesigner = useMemo(() => {
     const models = (provider: Provider) => modelOptionsForProvider(provider, "", modelCatalogs).filter((option) => option.value);
@@ -959,7 +975,8 @@ export function SettingsModal({
       label: entry.displayName || entry.id,
       detail: `${entry.publisher}${entry.trainedForToolUse ? " · tool use" : ""}`,
     })),
-  }), [claudeModels, cursorModels, lmStudioModels, openRouterModels, runtimeModels, subAgentModelUnavailable]);
+    openai_custom: openAiCustomModels.map((entry) => ({ id: entry.id, label: entry.id, detail: openAiCustomModelDetail(entry), added: entry.added })),
+  }), [claudeModels, cursorModels, lmStudioModels, openAiCustomModels, openRouterModels, runtimeModels, subAgentModelUnavailable]);
 
   // Learning's automatic default must use the live catalog, never the picker fallback.
   const learningModelCatalogs = useMemo(() => ({
@@ -971,6 +988,8 @@ export function SettingsModal({
     ? "Search the live OpenRouter catalog. New threads will start with this model."
     : local.provider === "lmstudio"
       ? "Choose from the models reported by the configured LM Studio server."
+      : local.provider === "openai_custom"
+        ? "Models you added, plus the ones your server lists. Billed to your API key."
       : local.provider === "claude"
         ? "Live catalog from your Claude Code CLI."
         : local.provider === "cursor"
@@ -1004,13 +1023,16 @@ export function SettingsModal({
   const settingsDraftChanged = useMemo(() => open && local !== settings && JSON.stringify(local) !== JSON.stringify(settings), [open, local, settings]);
   const projectsDraftChanged = useMemo(() => open && localProjects !== projects && JSON.stringify(localProjects) !== JSON.stringify(projects), [open, localProjects, projects]);
   const profilesDraftChanged = useMemo(() => open && localProfiles !== profiles && JSON.stringify(localProfiles) !== JSON.stringify(profiles), [open, localProfiles, profiles]);
-  const pendingChanges = open && (settingsDraftChanged || projectsDraftChanged || profilesDraftChanged || terminalTimeoutInvalid || followUpLimitInvalid);
+  const openAiCustomTypedUrl = openAiCustomUrlText === null ? null : normalizeOpenAiCustomBaseUrl(openAiCustomUrlText);
+  const openAiCustomUrlHeld = openAiCustomTypedUrl !== null && (!openAiCustomTypedUrl.ok || openAiCustomTypedUrl.url !== local.openaiCustomBaseUrl);
+  const pendingChanges = open && (settingsDraftChanged || projectsDraftChanged || profilesDraftChanged || terminalTimeoutInvalid || followUpLimitInvalid || openAiCustomUrlHeld);
   const activeProjectAppearance = localProjects.find((project) => project.id === activeProjectId)?.overrides?.defaults;
   const activeProjectHasAppearanceOverride = Boolean(activeProjectAppearance?.theme || activeProjectAppearance?.chatFont || activeProjectAppearance?.effortSlider);
   const incompleteProjects = localProjects.filter((project) => project.overrides?.defaults && !project.overrides.defaults.model.trim());
   const heldEdits: { pane: SettingsPane; reason: string }[] = [];
   if (terminalTimeoutInvalid) heldEdits.push({ pane: "system", reason: "The command time limit in Advanced isn’t a valid number of minutes." });
   if (followUpLimitInvalid) heldEdits.push({ pane: "agents", reason: "The automatic follow-up limit in Sub-agents isn’t a valid number." });
+  if (openAiCustomUrlHeld) heldEdits.push({ pane: "models", reason: `The new ${OPENAI_CUSTOM_NAME} base URL isn’t saved.` });
   if (incompleteProjects.length) {
     const names = incompleteProjects.map((project) => `“${project.name}”`).join(", ");
     heldEdits.push({ pane: "projects", reason: `Choose a model for the project overrides for ${names}.` });
@@ -1111,6 +1133,7 @@ export function SettingsModal({
       setGuidanceDraft(null);
       setTerminalTimeoutText(null);
       setFollowUpLimitText(null);
+      setOpenAiCustomUrlText(null);
       const activeDefaults = projects.find((project) => project.id === activeProjectId)?.overrides?.defaults;
       onThemePreview(activeDefaults?.theme ?? seeded.theme);
       onEffortSliderPreview(activeDefaults?.effortSlider ?? seeded.effortSlider);
@@ -1789,6 +1812,14 @@ export function SettingsModal({
       status: <span className={`provider-status ${lmStudioReady ? "on" : lmStudioNoModels ? "warn" : ""}`}>{lmStudioReady ? "Connected" : lmStudioNoModels ? "Server online · load a model" : "Not set up"}</span>,
       action: lmStudioReady || lmStudioNoModels ? null : <button type="button" className="secondary-button" onClick={() => expandAccount("lmstudio")}>Set up</button>,
     },
+    ...(openAiCustom ? [{
+      id: "openai_custom" as const,
+      name: OPENAI_CUSTOM_NAME,
+      detail: "Your own API key and base URL",
+      logo: <span className="provider-logo openai_custom"><OpenAILogo size={17} /></span>,
+      status: <span className={`provider-status ${openAiCustom.ready ? "on" : openAiCustom.keyStored ? "warn" : ""}`}>{openAiCustom.ready ? "Ready" : openAiCustom.keyStored ? "Fix base URL" : "No key"}</span>,
+      action: openAiCustom.keyStored ? null : <button type="button" className="secondary-button" onClick={() => expandAccount("openai_custom")}>Add key</button>,
+    }] : []),
   ];
   // Each row owns its panel instance even while another row is expanded.
   const accountDetail = (provider: Provider): ReactNode => provider === "openai" ? (
@@ -1847,6 +1878,8 @@ export function SettingsModal({
                   <button className="secondary-button" onClick={() => void testLmStudioConnection()} disabled={busy}>{busy ? <LoaderCircle className="spin" size={13} /> : <RotateCcw size={13} />} Test connection</button>
                 </div>
               </div>
+            ) : provider === "openai_custom" ? (
+              openAiCustom && <OpenAiCustomPanel visible={open} connection={openAiCustom} settings={local} urlText={openAiCustomUrlText} onUrlText={setOpenAiCustomUrlText} onChange={setLocal} />
             ) : provider === "claude" ? (
               <>
               <ClaudeBillingPanel visible={open} claudeStatus={claudeStatus} operation={claudeAuthOperation} disabled={claudeLoginStarting} onChanged={onClaudeBillingChanged ?? onClaudeRefresh} />
@@ -2433,6 +2466,7 @@ export function SettingsModal({
             cursorModels={cursorModels}
             openRouterModels={openRouterModels}
             lmStudioModels={lmStudioModels}
+            openAiCustomModels={openAiCustomModels}
             modelFavorites={modelFavorites}
             onToggleModelFavorite={onToggleModelFavorite}
             onDiscoverOpenRouterModels={onDiscoverOpenRouterModels}
@@ -2932,15 +2966,15 @@ export function SettingsModal({
                 value={displayedDefaultModel}
                 options={defaultModelOptions}
                 selectedDisplay={defaultModelSelectedDisplay}
-                ariaLabel={`Default ${local.provider === "openai" ? "OpenAI" : local.provider === "openrouter" ? "OpenRouter" : local.provider === "lmstudio" ? "LM Studio" : local.provider === "claude" ? "Claude" : "Cursor"} model`}
+                ariaLabel={`Default ${TITLE_PROVIDER_LABELS[local.provider]} model`}
                 placeholder="Choose a default model"
-                searchable={defaultModelOptions.length > 8 || local.provider === "openrouter" || local.provider === "lmstudio" || local.provider === "cursor"}
+                searchable={defaultModelOptions.length > 8 || local.provider === "openrouter" || local.provider === "lmstudio" || local.provider === "cursor" || local.provider === "openai_custom"}
                 menuPlacement="top"
                 portal
                 favorites={favoriteModels(modelFavorites, local.provider)}
                 {...(onToggleModelFavorite ? { onToggleFavorite: (model: string) => onToggleModelFavorite(local.provider, model) } : {})}
                 {...(local.provider === "openrouter" && onDiscoverOpenRouterModels ? { onSearch: onDiscoverOpenRouterModels } : {})}
-                emptyMessage={local.provider === "lmstudio" ? "Connect LM Studio and refresh its catalog first." : "No models are currently available for this provider."}
+                emptyMessage={local.provider === "lmstudio" ? "Connect LM Studio and refresh its catalog first." : local.provider === "openai_custom" ? OPENAI_CUSTOM_NO_MODELS : "No models are currently available for this provider."}
                 onChange={(model) => setLocal((current) => ({ ...current, model, defaultModelExplicit: true }))}
               />
               </div>
@@ -3171,7 +3205,7 @@ function UsageDisplaySettings({ value, onChange }: { value: UsageDisplayMode; on
   </section>;
 }
 
-function ProjectDefaultsSettings({ active, projects, activeProjectId, settings, runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels, modelFavorites, onToggleModelFavorite, onDiscoverOpenRouterModels, onProjects, onThemePreview, onEffortSliderPreview, onChatFontPreview }: {
+function ProjectDefaultsSettings({ active, projects, activeProjectId, settings, runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels, openAiCustomModels, modelFavorites, onToggleModelFavorite, onDiscoverOpenRouterModels, onProjects, onThemePreview, onEffortSliderPreview, onChatFontPreview }: {
   active: boolean;
   projects: Project[];
   activeProjectId: string | null;
@@ -3181,6 +3215,7 @@ function ProjectDefaultsSettings({ active, projects, activeProjectId, settings, 
   cursorModels: CursorModel[];
   openRouterModels: OpenRouterModel[];
   lmStudioModels: LMStudioModel[];
+  openAiCustomModels: OpenAiCustomModel[];
   modelFavorites: ModelFavorites;
   onToggleModelFavorite?: (provider: Provider, model: string) => void;
   onDiscoverOpenRouterModels?: (query: string) => void;
@@ -3195,7 +3230,7 @@ function ProjectDefaultsSettings({ active, projects, activeProjectId, settings, 
   const [projectToAdd, setProjectToAdd] = useState("");
   const configured = projects.filter((project) => project.overrides?.defaults);
   const available = projects.filter((project) => !project.overrides?.defaults);
-  const catalogs = { runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels };
+  const catalogs = { runtimeModels, claudeModels, cursorModels, openRouterModels, lmStudioModels, openAiCustomModels };
   const projectOptions = available.map((project) => ({
     value: project.id,
     label: project.name,
@@ -3334,6 +3369,7 @@ const TITLE_PROVIDER_LABELS: Record<Provider, string> = {
   cursor: "Cursor",
   openrouter: "OpenRouter",
   lmstudio: "LM Studio",
+  openai_custom: OPENAI_CUSTOM_NAME,
 };
 
 /** Whether the *chosen* provider is connected. Picking Claude here must never
@@ -3343,6 +3379,7 @@ function titleProviderReady(provider: Provider, readiness: ChildAgentReadiness):
   if (provider === "claude") return readiness.claudeReady;
   if (provider === "cursor") return readiness.cursorReady;
   if (provider === "openrouter") return readiness.openRouterReady;
+  if (provider === "openai_custom") return readiness.openAiCustomReady === true;
   // LM Studio does not always report readiness, and an unreported answer is no
   // reason to tell someone their local server is missing.
   return readiness.lmStudioReady !== false;
@@ -3429,7 +3466,7 @@ function ThreadTitleFields({ settings, catalogs, readiness, onChange, onAccounts
           searchable={options.length > 8 || provider === "openrouter" || provider === "lmstudio"}
           emptyMessage={provider === "lmstudio"
             ? "Connect LM Studio and refresh its catalog first."
-            : "No models are currently available for this provider."}
+            : provider === "openai_custom" ? OPENAI_CUSTOM_NO_MODELS : "No models are currently available for this provider."}
           onChange={(value) => onChange({ ...settings, threadTitleModel: value })}
         />
       </div>

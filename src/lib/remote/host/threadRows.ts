@@ -189,7 +189,8 @@ export async function executeThreadRow(op: ThreadEffectOperation, args: Readonly
         : op === "thread.fork" ? { ...(args.checkpointId !== undefined ? { checkpointId: idArg(args.checkpointId) } : {}), model: settings.model, ...(modelProvider ? { modelProvider } : {}),
           config: threadRuntimeConfig({ ...settings, subagentsEnabled: false }, { customAgents: context.customAgents,
             modelContextWindow: provider === "openrouter" ? context.openRouterModels.find((entry) => entry.id === settings.model)?.context_length
-              : provider === "lmstudio" ? context.lmStudioModels?.find((entry) => entry.id === settings.model)?.maxContextLength : undefined }),
+              : provider === "lmstudio" ? context.lmStudioModels?.find((entry) => entry.id === settings.model)?.maxContextLength
+              : provider === "openai_custom" ? context.openAiCustomModels?.find((entry) => entry.id === settings.model)?.contextWindow : undefined }),
           baseInstructions: "", developerInstructions: mythraCodeDeveloperInstructions(false),
           reasoning: { reasoningEffort: settings.reasoningEffort, ultra: settings.ultra }, autoCompactTokens: settings.autoCompactTokens } : {};
       const invokeArgs = { stamp, provider, root, args: nativeArgs, bookkeeping: { version: 1, rows: snapshot.rows } };

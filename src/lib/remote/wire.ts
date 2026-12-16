@@ -4,7 +4,7 @@ import type { StudioResult, ProjectNavigationResult } from "./wire-studio";
 /** Phase 2 protocol. These are allowlists, never serialized local store objects. */
 import type { DeviceGrant } from "./types";
 
-export type WireProvider = "openai" | "openrouter" | "lmstudio" | "claude" | "cursor";
+export type WireProvider = "openai" | "openai_custom" | "openrouter" | "lmstudio" | "claude" | "cursor";
 export type WireTaskStatus = "idle" | "starting" | "running" | "completed" | "interrupted" | "error";
 export type WireTurnStatus = "inProgress" | "completed" | "interrupted" | "failed";
 export type WireAvailability = "ready" | "recovering";
@@ -166,7 +166,7 @@ export interface WireWorkCapabilities {
 
 // Same-app host context: explicit public fields, never AppSettings, raw model
 // configuration, native paths, account records, tool inputs or credentials.
-export type WireEffort = "low" | "medium" | "high" | "xhigh" | "max";
+export type WireEffort = "default" | "low" | "medium" | "high" | "xhigh" | "max";
 export interface WireHostModel { id: string; name: string; efforts: WireEffort[]; defaultEffort?: WireEffort }
 export interface WireHostProvider { id: WireProvider; name: string; ready: boolean; models: WireHostModel[] }
 export interface WireHostSkill { id: string; name: string; description: string; enabled: boolean }
@@ -191,7 +191,7 @@ export interface HostContextResult {
   skills: WireHostSkill[]; workflows: WireHostWorkflow[];
   run?: { command: string; setupCommand?: string; label?: string };
   check?: { command: string }; usage: WireHostUsage | null;
-  discovery?: { provider: WireProvider; model: string; effort: WireEffort | "default"; fast: boolean };
+  discovery?: { provider: WireProvider; model: string; effort: WireEffort; fast: boolean };
   capabilities: WireRemoteCapabilities; truncated: boolean;
 }
 export interface FilesSearchArgs { workspaceId: string; threadId?: string; query: string }

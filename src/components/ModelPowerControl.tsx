@@ -11,7 +11,8 @@ import { ModelCatalogHeader } from "./ModelCatalogHeader";
 import { useMenuKeyboard } from "../hooks/useMenuKeyboard";
 
 export type ModelKind = "sol" | "terra" | "luna" | "astra" | "generic";
-export type ReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+/** "default" sends no effort, so the model decides. Only OpenAI Experimental offers it. */
+export type ReasoningEffort = "default" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 
 export interface RuntimeModel {
   id: string;

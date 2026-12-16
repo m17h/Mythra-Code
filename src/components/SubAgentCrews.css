@@ -110,6 +110,8 @@
   color: var(--text);
   background: var(--field, var(--bg));
 }
+/* The OpenAI mark ships white; on these light surfaces it takes the ink. */
+.app-shell[data-color-scheme="light"] :is(.crew-member-mark, .crew-add-menu) .openai-logo-option { fill: var(--text); }
 .crew-member-mark.claude { color: var(--brand-on-claude, #fff); background: var(--brand-claude, #d97757); }
 .crew-member-name { display: grid; gap: 2px; min-width: 0; }
 .crew-member-name strong { overflow: hidden; color: var(--text); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

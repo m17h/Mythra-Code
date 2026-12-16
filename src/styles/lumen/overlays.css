@@ -730,7 +730,7 @@
    Settings → Models & accounts (the .provider-logo tiles), in every theme,
    so a provider looks the same on first run and later. The saved Claude and
    Cursor logo choices apply here too (styles.css data-*-logo rules). */
-.app-shell[data-theme][data-color-scheme] .ob-tile-logo.openai { color: var(--brand-on-openai); background: var(--brand-openai); }
+.app-shell[data-theme][data-color-scheme] :is(.ob-tile-logo.openai, .ob-tile-logo.openai_custom) { color: var(--brand-on-openai); background: var(--brand-openai); }
 .app-shell[data-theme][data-color-scheme] .ob-tile-logo.claude { color: var(--brand-on-claude); background: var(--brand-claude); }
 .app-shell[data-theme][data-color-scheme] .ob-tile-logo.cursor { color: var(--brand-on-cursor); background: var(--brand-cursor); }
 .app-shell[data-theme][data-color-scheme] .ob-tile-logo.openrouter { color: var(--brand-openrouter); background: var(--panel-3); }

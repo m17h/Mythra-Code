@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Project, ScheduleRunSettings } from "../../../types";
+import { isRoutedProvider } from "../../providerIds";
 import { flushPendingStateWrites } from "../../storage";
 import type { WorkflowDefinition } from "../../workflows";
 import type { HostContextSources } from "./hostContext";
@@ -63,7 +64,7 @@ export function createWorkflowExecution(sources: HostContextSources,
     type Reply = { state: string; delivery: { device: string; opId: string; opSeq: number; attemptId: string; messageId: string } };
     let reply: Reply;
     try { reply = await invoke("remote_work_engine_step", { generation: operation.generation, ownerHandle: handle, stepId, kind,
-      threadId: nativeLocalProvider && !threadBound ? undefined : targetThread, provider: kind === "command" || run.provider === "openrouter" || run.provider === "lmstudio" ? "openai" : run.provider, permission }); }
+      threadId: nativeLocalProvider && !threadBound ? undefined : targetThread, provider: kind === "command" || isRoutedProvider(run.provider) ? "openai" : run.provider, permission }); }
     catch (reason) {
       if (typeof reason === "string" && /not found|unknown command/i.test(reason)) throw new HostReadError("unsupported", "The other device has not installed per-step workflow admission.");
       throw nativeRefusal(reason);

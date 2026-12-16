@@ -113,7 +113,10 @@ import { clearProviderStopIntent, markProviderStopIntent } from "../providerStop
 import { sealStoppedTurn } from "../stopTurnHistory";
 import { proveThreadWorkSettled } from "../parentRunRecovery";
 import type { OpenRouterModel } from "../../components/OpenRouterModelControl";
+import { isRelayProvider } from "../providerIds";
+import { settleStateWrite } from "../storage";
 import type { LMStudioModel } from "../lmStudio";
+import type { OpenAiCustomModel } from "../openaiCustom";
 import { MAX_RUN_COMMAND_LENGTH, sanitizeProjectRunCommand } from "../projectRun";
 import { MAX_CHECK_COMMAND_LENGTH, sanitizeProjectCheckCommand } from "../projectChecks";
 import type { ProjectTerminalSnapshot } from "../terminalSnapshot";
@@ -183,6 +186,7 @@ export interface ChildAgentContext {
   /** "crews": the parallel limit belongs to the thread's crew, not the project. */
   subagentCrewMode?: "automatic" | "crews";
   lmStudioModels?: LMStudioModel[];
+  openAiCustomModels?: OpenAiCustomModel[];
   lmStudioBaseUrl?: string;
   readiness: ChildAgentReadiness;
   /** Logical project path a thread is bound to, before worktree resolution. */
@@ -704,12 +708,12 @@ function apiBillingKey(rootThreadId: string, provider: Provider): string {
   return `${rootThreadId}\u0000${provider}`;
 }
 
-function apiBillingAuthProvider(provider: Provider): "openai" | "anthropic" | "openrouter" | null {
-  return provider === "openai" ? "openai" : provider === "claude" ? "anthropic" : provider === "openrouter" ? "openrouter" : null;
+function apiBillingAuthProvider(provider: Provider): "openai" | "anthropic" | "openrouter" | "openai_custom" | null {
+  return provider === "claude" ? "anthropic" : provider === "openai" || isRelayProvider(provider) ? provider as "openai" | "openrouter" | "openai_custom" : null;
 }
 
 function apiBillingKeyName(provider: Provider): string {
-  return provider === "claude" ? "Anthropic API key" : provider === "openrouter" ? "OpenRouter API key" : "OpenAI API key";
+  return provider === "claude" ? "Anthropic API key" : provider === "openrouter" ? "OpenRouter API key" : provider === "openai_custom" ? "OpenAI Experimental API key" : "OpenAI API key";
 }
 
 /**
@@ -778,7 +782,9 @@ function apiBillingAllowed(allowed: ReadonlyMap<string, number>, rootThreadId: s
  *
  * OpenRouter always bills the user's OpenRouter key, so it counts for every
  * model that is not a `:free` variant (a zero catalog price is not trusted);
- * its generation advances on each key change.
+ * its generation advances on each key change. OpenAI Experimental always bills
+ * its key with no exemption, and its generation also advances when the base URL
+ * changes, so an allowance never carries over to another endpoint.
  */
 async function providerBillsApiKey(provider: Provider, readiness: () => ChildAgentReadiness, subject: BillingSubject): Promise<{ billsApiKey: boolean; generation: number }> {
   const auth = apiBillingAuthProvider(provider);
@@ -794,15 +800,19 @@ async function providerBillsApiKey(provider: Provider, readiness: () => ChildAge
   if (providerAuthChanging(auth)) throw changing();
   let choices;
   try {
+    // Native compares the saved base URL, so a change made a moment ago has to
+    // reach it before its generation is read.
+    if (provider === "openai_custom") await settleStateWrite("kiwi.settings");
     choices = await getProviderBillingChoices();
   } catch {
     throw new Error(`Mythra Code couldn't read how ${name} is billed, so nothing was started. Try again in a moment.`);
   }
-  if (provider === "openrouter") {
-    const generation = choices.openrouterGeneration;
+  if (provider === "openrouter" || provider === "openai_custom") {
+    const custom = provider === "openai_custom";
+    const generation = custom ? choices.openaiCustomGeneration : choices.openrouterGeneration;
     if (typeof generation !== "number") throw new Error(`Mythra Code couldn't read how ${name} is billed, so nothing was started. Try again in a moment.`);
     lastNativeBillingGenerations.set(provider, generation);
-    if (providerAuthChanging(auth) || choices.openrouterChanging) throw changing();
+    if (providerAuthChanging(auth) || (custom ? choices.openaiCustomChanging : choices.openrouterChanging)) throw changing();
     return { billsApiKey: true, generation };
   }
   const openai = provider === "openai";
@@ -834,6 +844,9 @@ function apiBillingNotAllowedReason(provider: Provider, action: "started" | "con
   const outcome = action === "guided" ? "this message was not delivered to the sub-agent" : `this sub-agent was not ${action}`;
   if (provider === "openrouter") {
     return `This OpenRouter model isn't one of OpenRouter's free (\`:free\`) models, so it bills the user's OpenRouter API key, and the user has not allowed paid OpenRouter sub-agents in this thread (an allowance lasts until Mythra Code restarts or the OpenRouter API key changes in Settings), so ${outcome}. Send it the message again with send_agent_message (or spawn again) to show the user the approval card, or ask the user how to continue.`;
+  }
+  if (provider === "openai_custom") {
+    return `${name} always bills the user's ${apiBillingKeyName(provider)}, and the user has not allowed ${name} sub-agents in this thread (an allowance lasts until Mythra Code restarts or the API key or base URL changes in Settings), so ${outcome}. Send it the message again with send_agent_message (or spawn again) to show the user the approval card, or ask the user how to continue.`;
   }
   return `${name} is set to bill the user's ${apiBillingKeyName(provider)}, and the user has not allowed API-billed ${name} sub-agents in this thread (an allowance lasts until Mythra Code restarts or the billing choice or API key changes in Settings), so ${outcome}. Send it the message again with send_agent_message (or spawn again) to show the user the approval card, or ask the user how to continue.`;
 }
@@ -1955,6 +1968,7 @@ export function createChildAgentOrchestrator(ports: ChildAgentPorts) {
     const name = providerDisplayName(provider);
     const keyName = apiBillingKeyName(provider);
     const openRouter = provider === "openrouter";
+    const custom = provider === "openai_custom";
     const again = action === "continue" ? "Send the message again with send_agent_message" : "Spawn again";
     // Stop (and archive or delete) advances this synchronously, before it
     // revokes the bridge registration natively.
@@ -1970,7 +1984,7 @@ export function createChildAgentOrchestrator(ports: ChildAgentPorts) {
         ? `The user did not allow paid OpenRouter sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry a paid OpenRouter model. Ask the user how they want to continue: another provider, a free OpenRouter model (its ID ends in \`:free\`), or doing the work yourself.`
         : `The user didn't answer the approval card for paid OpenRouter sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`
       : outcome === "declined"
-        ? `The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider, doing the work yourself, or switching ${name} to subscription billing in Settings.`
+        ? `The user did not allow ${name} sub-agents billed to their ${keyName} in this thread, so nothing was started or sent. Don't retry ${name}. Ask the user how they want to continue: another provider${custom ? " or" : ","} doing the work yourself${custom ? "" : `, or switching ${name} to subscription billing in Settings`}.`
         : `The user didn't answer the approval card for ${name} sub-agents billed to their ${keyName}, so nothing was started or sent. Tell the user the approval is needed, or ask whether to use another provider instead.`);
     for (;;) {
       // The native generation is read before any card is shown; the answer
@@ -2025,6 +2039,16 @@ export function createChildAgentOrchestrator(ports: ChildAgentPorts) {
               "Allowing covers every OpenRouter model you chose for sub-agents, in this thread only, until Mythra Code restarts or you change your OpenRouter API key in Settings. Only OpenRouter's free models (ending in `:free`) skip this.",
             ].join("\n"),
             remoteSummary: "Waiting for approval on the host to use paid OpenRouter sub-agents.",
+          } : custom ? {
+            title: `Allow ${name} sub-agents?`,
+            reason: `The agent wants to ${verb} an ${name} sub-agent${model ? ` on \`${model}\`` : ""}. ${name} bills your ${keyName} for every token it uses.`,
+            command: [
+              `Provider: ${name}`,
+              ...(model ? [`Model: ${model}`] : []),
+              `Billing: your ${keyName}, per token`,
+              `Allowing covers every ${name} model, in this thread only, until Mythra Code restarts or you change its API key or base URL in Settings.`,
+            ].join("\n"),
+            remoteSummary: `Waiting for approval on the host to use ${name} sub-agents.`,
           } : {
             title: `Allow ${name} sub-agents billed to your API key?`,
             reason: `The agent wants to ${verb} a ${name} sub-agent. ${name} is set to bill your ${keyName} in Settings, so every sub-agent on it costs money per token.`,
@@ -2092,6 +2116,7 @@ export function createChildAgentOrchestrator(ports: ChildAgentPorts) {
           // straight through; an API key shows a new card).
           throw new Error(openRouter
             ? `The OpenRouter API key changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again for a paid model.`
+            : custom ? `The ${name} API key or base URL changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again.`
             : `${name} billing or credentials changed in Settings while the approval card was open, so nothing was started or sent. ${again} if the work is still needed; the user is asked again only if ${name} still bills an API key.`);
         }
         if (outcome === "approved") {
@@ -2279,6 +2304,7 @@ export function createChildAgentOrchestrator(ports: ChildAgentPorts) {
           ? ctx.openRouterModels.find((entry) => entry.id === childAgentModel(target))?.context_length
           : target.provider === "lmstudio"
             ? ctx.lmStudioModels?.find((entry) => entry.id === childAgentModel(target))?.maxContextLength
+            : target.provider === "openai_custom" ? ctx.openAiCustomModels?.find((entry) => entry.id === childAgentModel(target))?.contextWindow
             : undefined,
         lmStudioBaseUrl: ctx.lmStudioBaseUrl,
         initialMessageId,
@@ -3560,6 +3586,7 @@ export function createChildAgentOrchestrator(ports: ChildAgentPorts) {
           ? ctx.openRouterModels.find((entry) => entry.id === link.model)?.context_length
           : link.provider === "lmstudio"
             ? ctx.lmStudioModels?.find((entry) => entry.id === link.model)?.maxContextLength
+            : link.provider === "openai_custom" ? ctx.openAiCustomModels?.find((entry) => entry.id === link.model)?.contextWindow
             : undefined,
         lmStudioBaseUrl: ctx.lmStudioBaseUrl,
         cursorSessionId: ctx.cursorSessionIdsRef.current[childThreadId],

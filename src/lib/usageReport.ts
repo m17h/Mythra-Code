@@ -76,14 +76,15 @@ const PROVIDER_ALIASES: Record<string, string> = {
 };
 const PROVIDER_LABELS: Record<string, string> = {
   claude: "Claude", openai: "OpenAI", openrouter: "OpenRouter", lmstudio: "LM Studio", cursor: "Cursor",
+  openai_custom: "OpenAI Experimental",
   ollama: "Ollama", azure: "Azure OpenAI", oss: "Local (oss)", unknown: "Unknown provider",
 };
 /** Listing order for providers in tables, legends and stacks. */
-const PROVIDER_ORDER = ["claude", "openai", "openrouter", "cursor", "lmstudio"];
+const PROVIDER_ORDER = ["claude", "openai", "openai_custom", "openrouter", "cursor", "lmstudio"];
 /** Fixed series slot per provider, so colour follows the entity, never its
  * rank: Claude takes the theme's orange series (--chart-2), OpenAI its blue
  * (--chart-1). */
-const PROVIDER_SLOTS: Record<string, number> = { claude: 2, openai: 1, openrouter: 3, cursor: 4, lmstudio: 5 };
+const PROVIDER_SLOTS: Record<string, number> = { claude: 2, openai: 1, openrouter: 3, cursor: 4, lmstudio: 5, openai_custom: 6 };
 
 export function normalizeProvider(provider: string): string {
   const value = provider.trim().toLowerCase();
@@ -232,6 +233,8 @@ export function resolveRate(provider: string, model: string, rawTier: string, ov
   const custom = overrides.get(key);
   if (custom) return { key, kind: "custom", pricing: overridePricing(custom, provider) };
   if (provider === "lmstudio") return { key, kind: "local", pricing: { inputPerMillion: 0, outputPerMillion: 0, source: "OpenAI", asOf: "local" } };
+  // The endpoint sets its own price, so a familiar model name never borrows OpenAI's rate.
+  if (provider === "openai_custom") return { key, kind: "none", reason: "OpenAI Experimental doesn’t publish its prices" };
   if (!model) return { key, kind: "none", reason: "Model not reported" };
   if (model === "unattributed" || model === "<synthetic>") return { key, kind: "none", reason: "Model not attributable" };
   if (provider === "cursor" && model.trim().toLowerCase() === "auto") return { key, kind: "none", reason: "Auto doesn’t report which model served it" };

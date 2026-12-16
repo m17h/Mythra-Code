@@ -321,6 +321,12 @@ export function hasPendingStateWrites(): boolean {
   return unacknowledgedNativeState.size > 0 || remoteStateFences.size > 0;
 }
 
+/** Resolves once native storage holds this key's latest value; rejects if it can't. */
+export async function settleStateWrite(key: string): Promise<void> {
+  for (let queue = nativeWriteQueues.get(key); queue; queue = nativeWriteQueues.get(key)) await queue.catch(() => undefined);
+  if (unacknowledgedNativeState.has(key)) throw new Error("A change could not be saved.");
+}
+
 export function flushPendingStateWrites(): Promise<void> {
   if (remoteStateFences.size) return Promise.reject(new Error("Remote state is still being committed or recovered. Try again after it settles."));
   if (nativeFlush) return nativeFlush;

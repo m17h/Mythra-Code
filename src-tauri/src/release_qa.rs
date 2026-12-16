@@ -508,7 +508,7 @@ pub(crate) fn offline_status(command: &str) -> Option<Value> {
         "cursor_runtime_status" => Some(
             json!({"available":false,"path":null,"version":null,"loggedIn":false,"email":null,"subscriptionType":null,"warning":warning}),
         ),
-        "has_openrouter_key" | "has_lmstudio_key" | "claude_turn_active" | "cursor_turn_active" => {
+        "has_openrouter_key" | "has_lmstudio_key" | "has_openai_custom_key" | "claude_turn_active" | "cursor_turn_active" => {
             Some(json!(false))
         }
         "claude_models" | "cursor_models" => Some(json!([])),

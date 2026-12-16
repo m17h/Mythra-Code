@@ -3,7 +3,7 @@ import { customThemeIdOf, customThemeSetting, parseEffortSlider, sanitizeChatFon
 import { modelForProvider } from "./threadProvider";
 import { sanitizeProjectPromptProfileOverrides } from "./projectPromptProfiles";
 
-const PROJECT_DEFAULT_PROVIDERS: Provider[] = ["openai", "claude", "cursor", "openrouter", "lmstudio"];
+const PROJECT_DEFAULT_PROVIDERS: Provider[] = ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"];
 
 /**
  * Project defaults are persisted user input. Validate them before they can

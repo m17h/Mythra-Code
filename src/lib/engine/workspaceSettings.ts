@@ -12,11 +12,12 @@ import {
 import { sanitizeProjectDefaultOverrides } from "../projectDefaults";
 import { sanitizeProjectRunOverrides } from "../projectRun";
 import { sanitizeProjectCheckOverrides } from "../projectChecks";
+import { sanitizeOpenAiCustomBaseUrl, sanitizeOpenAiCustomModels } from "../openaiCustom";
 import { sortProjectsByPin } from "../projectOrdering";
 import { sanitizeUsageDisplay } from "../providerUsage";
 import { modelForProvider } from "../threadProvider";
 import { sanitizeTranscriptionSettings } from "../transcription";
-import { sanitizeComposerReasoningEffort } from "./providerSettings";
+import { resolveReasoningEffort, sanitizeComposerReasoningEffort } from "./providerSettings";
 
 export function normalizeProjects(projects: Project[]): Project[] {
   const defaults = sanitizeProjectDefaultOverrides(sanitizeProjectSubagentOverrides(projects));
@@ -41,7 +42,7 @@ export function normalizeWorkspaceSettings(raw: Partial<AppSettings>): AppSettin
     escapeStopsRun: sanitizeEscapeStopsRun(stored.escapeStopsRun),
     terminalTimeoutMinutes: sanitizeTerminalTimeoutMinutes(stored.terminalTimeoutMinutes),
     automaticThreadTitles: stored.automaticThreadTitles === true,
-    threadTitleProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(stored.threadTitleProvider ?? "") ? stored.threadTitleProvider! : "openai",
+    threadTitleProvider: ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"].includes(stored.threadTitleProvider ?? "") ? stored.threadTitleProvider! : "openai",
     threadTitleModel: typeof stored.threadTitleModel === "string" ? stored.threadTitleModel.slice(0, 160) : "",
     openAiLogo: stored.openAiLogo === "codex" ? "codex" : "openai",
     claudeLogo: stored.claudeLogo === "anthropic" ? "anthropic" : "claude",
@@ -59,6 +60,9 @@ export function normalizeWorkspaceSettings(raw: Partial<AppSettings>): AppSettin
     reasoningEffort: sanitizeComposerReasoningEffort(stored.reasoningEffort),
     ultra: false,
     lmStudioBaseUrl: stored.lmStudioBaseUrl?.trim() || DEFAULT_LM_STUDIO_BASE_URL,
+    openaiCustomBaseUrl: sanitizeOpenAiCustomBaseUrl(stored.openaiCustomBaseUrl),
+    openaiCustomModels: sanitizeOpenAiCustomModels(stored.openaiCustomModels),
+    openaiCustomEffort: stored.openaiCustomEffort === undefined ? undefined : resolveReasoningEffort("openai_custom", stored.openaiCustomEffort),
     theme: sanitizeThemeId(stored.theme),
     themeMotion: stored.themeMotion === "paused" ? "paused" : "on",
     themePauseInBackground: stored.themePauseInBackground !== false,
@@ -66,7 +70,7 @@ export function normalizeWorkspaceSettings(raw: Partial<AppSettings>): AppSettin
     projectControlTools: stored.projectControlTools !== false,
     autoLoadWebImages: stored.autoLoadWebImages !== false,
     customThemeScreenshots: stored.customThemeScreenshots !== false,
-    themeDesignerProvider: ["openai", "claude", "cursor", "openrouter", "lmstudio"].includes(stored.themeDesignerProvider ?? "") ? stored.themeDesignerProvider : undefined,
+    themeDesignerProvider: ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"].includes(stored.themeDesignerProvider ?? "") ? stored.themeDesignerProvider : undefined,
     themeDesignerModel: typeof stored.themeDesignerModel === "string" ? stored.themeDesignerModel.slice(0, 160) : undefined,
     effortSlider: sanitizeEffortSlider(stored.effortSlider),
     chatFont: sanitizeChatFont(stored.chatFont),

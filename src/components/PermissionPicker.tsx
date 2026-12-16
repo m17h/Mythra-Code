@@ -24,7 +24,7 @@ const LOCAL_DESCRIPTION: Record<PermissionMode, string> = {
 /** What "Ask to act" means for each provider's own permission model (M03). */
 export function permissionDescriptions(provider: string): Record<PermissionMode, string> {
   if (provider === "claude") return { ...LOCAL_DESCRIPTION, ask: "Asks before each file edit or command" };
-  if (provider === "openai" || provider === "openrouter" || provider === "lmstudio") {
+  if (provider === "openai" || provider === "openai_custom" || provider === "openrouter" || provider === "lmstudio") {
     return { ...LOCAL_DESCRIPTION, ask: "Edits in this project; asks before commands that need more access" };
   }
   return LOCAL_DESCRIPTION;

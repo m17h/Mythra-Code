@@ -265,6 +265,7 @@ export function SubagentModelGuidanceEditor({ addRef, value, draft, onDraftChang
                 ? "No OpenRouter models are available. Check the API key and refresh in Settings."
                 : entry.provider === "lmstudio"
                   ? "No LM Studio models are available. Start the server and refresh in Settings."
+                  : entry.provider === "openai_custom" ? "No models yet. Add one by ID in Settings → Models & accounts."
                   : "No models are available for this provider."}
               onChange={(next) => updateDraft({ model: next })}
             />

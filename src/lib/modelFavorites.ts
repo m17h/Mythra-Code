@@ -11,7 +11,7 @@ export const MODEL_FAVORITES_KEY = "kiwi.modelFavorites";
 
 export const EMPTY_MODEL_FAVORITES: ModelFavorites = {};
 
-const PROVIDERS: Provider[] = ["openai", "openrouter", "lmstudio", "claude", "cursor"];
+const PROVIDERS: Provider[] = ["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"];
 
 /** Stored favorites come from disk and can be any shape after a downgrade. */
 export function sanitizeModelFavorites(value: unknown): ModelFavorites {

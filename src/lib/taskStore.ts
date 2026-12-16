@@ -86,7 +86,7 @@ function restoredLocalTarget(value: unknown): LocalQueueTarget | null {
     || typeof workspacePath !== "string" || !workspacePath.trim()
     || typeof executionPath !== "string" || !executionPath.trim()
     || (provider !== "openai" && provider !== "claude" && provider !== "cursor"
-      && provider !== "openrouter" && provider !== "lmstudio")) return null;
+      && provider !== "openrouter" && provider !== "lmstudio" && provider !== "openai_custom")) return null;
   return { workspaceId, workspacePath, executionPath, provider };
 }
 

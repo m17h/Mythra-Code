@@ -103,7 +103,7 @@ const FIELDS = Object.keys(THREAD_REGISTRY_KEYS) as ThreadRegistryField[];
 // Mirrors of logic that is private to App.tsx or React-bound modules
 // ---------------------------------------------------------------------------
 
-const COMPOSER_REASONING_EFFORTS: ThreadReasoning["reasoningEffort"][] = ["low", "medium", "high", "xhigh", "max"];
+const COMPOSER_REASONING_EFFORTS: ThreadReasoning["reasoningEffort"][] = ["default", "low", "medium", "high", "xhigh", "max"];
 
 /** Migrate the legacy ultra effort when opening stored thread settings. */
 export function sanitizeThreadReasoningRecords(value: unknown): Record<string, ThreadReasoning> {

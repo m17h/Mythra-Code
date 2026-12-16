@@ -47,9 +47,9 @@ export interface NewThreadTimedPrompt extends QueuedTurn {
 }
 
 const STORAGE_KEY = "kiwi.newThreadTimedPrompts";
-const PROVIDERS = new Set<Provider>(["openai", "claude", "cursor", "openrouter", "lmstudio"]);
+const PROVIDERS = new Set<Provider>(["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"]);
 const PERMISSIONS = new Set<PermissionMode>(["read-only", "ask", "full"]);
-const EFFORTS = new Set<ReasoningEffort>(["low", "medium", "high", "xhigh", "max", "ultra"]);
+const EFFORTS = new Set<ReasoningEffort>(["default", "low", "medium", "high", "xhigh", "max", "ultra"]);
 
 /** Legacy path spellings can coexist; every matching schedule remains actionable. */
 export function newThreadPromptsForWorkspace(prompts: Readonly<Record<string, readonly NewThreadTimedPrompt[]>>, path: string): NewThreadTimedPrompt[] {

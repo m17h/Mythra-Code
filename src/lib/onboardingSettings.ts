@@ -24,7 +24,8 @@ export function settingsWithDefaultProvider(settings: AppSettings, provider: Pro
     : provider === "claude" ? (sameProvider && settings.model ? settings.model : DEFAULT_CLAUDE_MODEL)
       : provider === "cursor" ? (sameProvider ? settings.model : DEFAULT_CURSOR_MODEL)
         : provider === "lmstudio" ? (sameProvider ? settings.model : firstLmStudioModel)
-          : (sameProvider ? settings.model : "");
+          : provider === "openai_custom" ? (sameProvider ? settings.model : settings.openaiCustomModels[0]?.id ?? "")
+            : (sameProvider ? settings.model : "");
   return { ...settings, provider, model, defaultModelExplicit: sameProvider ? settings.defaultModelExplicit : false, ultra: false };
 }
 

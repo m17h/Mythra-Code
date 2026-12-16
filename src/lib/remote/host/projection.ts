@@ -90,7 +90,7 @@ export function projectActivity(activity: Activity, order: number): WireActivity
   if (activity.agent) {
     const agent = activity.agent;
     result.agent = { action: agent.action,
-      ...(["openai", "openrouter", "lmstudio", "claude", "cursor"].includes(agent.provider ?? "") ? { provider: agent.provider } : {}),
+      ...(["openai", "openai_custom", "openrouter", "lmstudio", "claude", "cursor"].includes(agent.provider ?? "") ? { provider: agent.provider } : {}),
       ...(agent.model ? { model: boundedText(agent.model, 128) } : {}),
       ...(finite(agent.count) ? { count: agent.count } : {}) };
   }

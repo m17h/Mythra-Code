@@ -26,11 +26,12 @@ export const MAX_INSTRUCTION_FILE_BYTES = 128 * 1024;
 /** Which chat providers read each file family. Cursor reads project files itself. */
 export const INSTRUCTION_FAMILY_PROVIDERS: Record<InstructionFileFamily, { global: Provider[]; project: Provider[] }> = {
   claude: { global: ["claude"], project: ["claude"] },
-  codex: { global: ["openai", "openrouter", "lmstudio", "cursor"], project: ["openai", "openrouter", "lmstudio"] },
+  codex: { global: ["openai", "openai_custom", "openrouter", "lmstudio", "cursor"], project: ["openai", "openai_custom", "openrouter", "lmstudio"] },
 };
 
 export const PROVIDER_DISPLAY_NAMES: Record<Provider, string> = {
   openai: "OpenAI",
+  openai_custom: "OpenAI Experimental",
   openrouter: "OpenRouter",
   lmstudio: "LM Studio",
   claude: "Claude",
