@@ -211,7 +211,7 @@ export function CrewMemberList(props: MemberListProps) {
                     <span className="crew-member-flags">
                       {signIn && <span className="crew-flag warn" title={signIn}><AlertTriangle size={10} aria-hidden="true" /> Not signed in</span>}
                       {apiBilled && <span className="crew-flag cost" title="This provider bills your API key. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
-                      {member.provider === "openai_custom" && <span className="crew-flag cost" title="OpenAI Experimental bills its API key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
+                      {member.provider === "openai_custom" && <span className="crew-flag cost" title="Experiential Labs bills your API key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
                       {member.provider === "openrouter" && <span className="crew-flag cost" title="OpenRouter bills your OpenRouter key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it, unless the model is one of OpenRouter's free models (ending in :free)."><CreditCard size={10} aria-hidden="true" /> Per token · asks first</span>}
                     </span>
                   )}

@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasOpenAiCustomKey } from "../lib/codex";
 import { fetchOpenAiCustomModels, mergeOpenAiCustomModels, normalizeOpenAiCustomBaseUrl, openAiCustomErrorText, type OpenAiCustomModel } from "../lib/openaiCustom";
 import { noteProviderAuthChanged } from "../lib/providerAuth";
+import { settleStateWrite } from "../lib/storage";
 import type { AppSettings } from "../types";
 
 export type OpenAiCustomCheck = { ok: true; models: number } | { ok: false; error: string };
 
-/** OpenAI Experimental's key state and catalog, for the saved base URL. */
+/** Experiential Labs' key state and catalog, for the saved base URL. */
 export function useOpenAiCustom(settings: Pick<AppSettings, "openaiCustomBaseUrl" | "openaiCustomModels">) {
   const { openaiCustomBaseUrl, openaiCustomModels } = settings;
   const savedUrl = useMemo(() => {
@@ -22,9 +23,13 @@ export function useOpenAiCustom(settings: Pick<AppSettings, "openaiCustomBaseUrl
   const savedUrlRef = useRef(savedUrl);
   const requestRef = useRef(0);
 
+  // Whether the key counts as saved depends on the saved URL, so ask again when it moves.
   useEffect(() => {
-    void hasOpenAiCustomKey().then(setKeyStored).catch(() => setKeyStored(false));
-  }, []);
+    let current = true;
+    void settleStateWrite("kiwi.settings").catch(() => undefined).then(hasOpenAiCustomKey).catch(() => false)
+      .then((stored) => { if (current) setKeyStored(stored); });
+    return () => { current = false; };
+  }, [savedUrl]);
 
   useEffect(() => {
     if (savedUrlRef.current === savedUrl) return;

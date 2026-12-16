@@ -3,7 +3,7 @@ import { DEFAULT_OPENAI_CUSTOM_BASE_URL } from "./appConfig";
 import { listOpenAiCustomModels } from "./codex";
 import { safeErrorText } from "./errors";
 
-export const OPENAI_CUSTOM_NAME = "OpenAI Experimental";
+export const OPENAI_CUSTOM_NAME = "Experiential Labs";
 const MAX_MODELS = 64;
 /** The shortest limit among everything that takes a model ID (sub-agents). */
 const MAX_ADDED_MODEL_ID = 128;
@@ -30,12 +30,11 @@ function privateHost(hostname: string): boolean {
   return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
 }
 
-/** The same rules native applies before it sends a key anywhere. */
-export function normalizeOpenAiCustomBaseUrl(value: string): OpenAiCustomBaseUrl {
+function parseBaseUrl(value: string): OpenAiCustomBaseUrl {
   const typed = value.trim().replace(/\/+$/, "");
   if (!typed) return { ok: true, url: DEFAULT_OPENAI_CUSTOM_BASE_URL };
   let url: URL;
-  try { url = new URL(typed); } catch { return { ok: false, error: "Enter a full URL, such as https://api.openai.com/v1." }; }
+  try { url = new URL(typed); } catch { return { ok: false, error: `Enter a full URL, such as ${DEFAULT_OPENAI_CUSTOM_BASE_URL}.` }; }
   if (url.protocol !== "https:" && url.protocol !== "http:") return { ok: false, error: "The URL must start with https://." };
   if (url.username || url.password) return { ok: false, error: "Remove the username or password from the URL." };
   if (typed.includes("?") || typed.includes("#")) return { ok: false, error: "Remove everything after ? or # in the URL." };
@@ -46,8 +45,23 @@ export function normalizeOpenAiCustomBaseUrl(value: string): OpenAiCustomBaseUrl
   return { ok: true, url: `${url.origin}${path || "/v1"}` };
 }
 
+/** The same rules native applies before it sends a key anywhere. */
+export function normalizeOpenAiCustomBaseUrl(value: string): OpenAiCustomBaseUrl {
+  const parsed = parseBaseUrl(value);
+  if (parsed.ok && new URL(parsed.url).hostname.replace(/\.+$/, "") === "api.openai.com") {
+    return { ok: false, error: `OpenAI keys go in the OpenAI section. Use an ${OPENAI_CUSTOM_NAME} address here.` };
+  }
+  return parsed;
+}
+
+/** The default that 1.36.0 wrote into settings, before this provider had its own address. */
+const OLD_DEFAULT_BASE_URL = "https://api.openai.com/v1";
+
+/** Reads the saved URL. 1.36.0's default becomes the current one, as in native. */
 export function sanitizeOpenAiCustomBaseUrl(value: unknown): string {
-  return typeof value === "string" && value.trim() ? value.trim() : DEFAULT_OPENAI_CUSTOM_BASE_URL;
+  const saved = typeof value === "string" ? value.trim() : "";
+  const parsed = parseBaseUrl(saved);
+  return !saved || (parsed.ok && parsed.url === OLD_DEFAULT_BASE_URL) ? DEFAULT_OPENAI_CUSTOM_BASE_URL : saved;
 }
 
 function contextWindow(value: unknown): number | undefined {

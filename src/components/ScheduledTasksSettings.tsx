@@ -348,7 +348,7 @@ function ScheduleEditor({ initial, settings, projects, modelCatalogs, onDiscover
         {folder && draft.projectId === initial.projectId && automationFolderChanged(initial.savedProjectPath, folder) &&
           <p role="alert" className="scheduled-task-error" style={{ overflowWrap: "anywhere" }}>The project folder changed. Saving will use {folder} and start a new conversation on the next run.</p>}
         {projectMissing && <p role="alert" className="scheduled-task-error">This project is no longer available. Choose Chats or another project.</p>}
-        {providerUnsupported && <p role="alert" className="scheduled-task-error">Choose OpenAI, OpenAI Experimental, OpenRouter, or LM Studio for scheduled tasks.</p>}
+        {providerUnsupported && <p role="alert" className="scheduled-task-error">Choose OpenAI, Experiential Labs, OpenRouter, or LM Studio for scheduled tasks.</p>}
         {error && <p role="alert" className="scheduled-task-error">{error}</p>}
       </div>
       <footer><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="submit" className="primary-button" disabled={!valid || closing}>{initial.id ? <Check size={14} /> : <Plus size={14} />}{initial.id ? "Save changes" : "Create prompt"}</button></footer>

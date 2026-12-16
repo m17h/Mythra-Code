@@ -713,7 +713,7 @@ function apiBillingAuthProvider(provider: Provider): "openai" | "anthropic" | "o
 }
 
 function apiBillingKeyName(provider: Provider): string {
-  return provider === "claude" ? "Anthropic API key" : provider === "openrouter" ? "OpenRouter API key" : provider === "openai_custom" ? "OpenAI Experimental API key" : "OpenAI API key";
+  return provider === "claude" ? "Anthropic API key" : provider === "openrouter" ? "OpenRouter API key" : provider === "openai_custom" ? "Experiential Labs API key" : "OpenAI API key";
 }
 
 /**
@@ -782,7 +782,7 @@ function apiBillingAllowed(allowed: ReadonlyMap<string, number>, rootThreadId: s
  *
  * OpenRouter always bills the user's OpenRouter key, so it counts for every
  * model that is not a `:free` variant (a zero catalog price is not trusted);
- * its generation advances on each key change. OpenAI Experimental always bills
+ * its generation advances on each key change. Experiential Labs always bills
  * its key with no exemption, and its generation also advances when the base URL
  * changes, so an allowance never carries over to another endpoint.
  */

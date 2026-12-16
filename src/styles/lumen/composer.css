@@ -430,11 +430,7 @@
 .app-shell[data-theme][data-color-scheme] .composer .provider-pill > svg:last-child,
 .app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger > svg:last-child,
 .app-shell[data-theme][data-color-scheme] .composer .model-picker-chevron { flex: none; width: 13px; height: 13px; margin-left: auto; color: var(--muted-2); }
-/* "OpenAI Experimental" is the longest provider name. Tighter spacing inside
-   the same 181px button keeps it whole. */
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill:has(> .provider-mark.openai_custom) { gap: 3px; padding: 0 4px; letter-spacing: -.01em; }
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill:has(> .provider-mark.openai_custom) strong { letter-spacing: inherit; }
-/* Its first level, "Default", is too wide to centre under the first dot
+/* Experiential Labs' first level, "Default", is too wide to centre under the first dot
    without touching the divider, so it starts where the heading does. */
 .app-shell[data-theme][data-color-scheme]:is([data-effort-slider="studio"], [data-effort-slider="poet"]) .composer .openai-custom-control .openrouter-reasoning-labels span:first-child { justify-content: flex-start; margin: 0 8px 0 -8px; }
 /* Field captions elsewhere (onboarding preview): sentence case, quiet. */
@@ -967,6 +963,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 
 /* Generic (unnamed) OpenAI models: the white mark in dark themes, as before, and dark ink in light ones. */
 .app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-art .openai-logo-option { fill: var(--text); }
+.app-shell[data-theme][data-color-scheme] .composer-zone .openai-custom-model-menu .openrouter-provider-mark { color: var(--text); }
 
 /* ---- Sub-agents popover, round 4 (D7 / M07) ----
    Mode, on/off, limit and preset lead; crew editing and live detail follow

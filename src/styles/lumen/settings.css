@@ -483,7 +483,8 @@
 /* Provider rows on Models & accounts and Voice input. */
 .app-shell[data-theme][data-color-scheme] .provider-card { min-height: 52px; padding: 8px 12px 8px 10px; }
 .app-shell[data-theme][data-color-scheme] .provider-logo { width: 30px; height: 30px; border-radius: var(--r-md); }
-/* The OpenAI mark ships white, so its tile stays dark in light themes too. */
+/* The OpenAI mark ships white, so its tile stays dark in light themes too.
+   Experiential Labs uses the same near-black tile. */
 .app-shell[data-theme][data-color-scheme] :is(.provider-logo.openai, .provider-logo.openai_custom) { color: var(--brand-on-openai); background: var(--brand-openai); }
 .app-shell[data-theme][data-color-scheme] .provider-logo-preview { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .provider-status {

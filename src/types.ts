@@ -2,7 +2,7 @@ import type { ReasoningEffort } from "./components/ModelPowerControl";
 import type { JsonObject } from "./lib/codex";
 
 export type Provider = "openai" | "openai_custom" | "openrouter" | "lmstudio" | "claude" | "cursor";
-/** A model added by hand to OpenAI Experimental. */
+/** A model added by hand to Experiential Labs. */
 export interface OpenAiCustomModelEntry { id: string; contextWindow?: number }
 /** Numeric counters remain additive; availability is independent of zero. */
 export interface UsageEvidence {
@@ -643,11 +643,11 @@ export interface AppSettings {
   defaultModelExplicit?: boolean;
   /** OpenAI-compatible Responses endpoint exposed by LM Studio. */
   lmStudioBaseUrl: string;
-  /** Where the OpenAI Experimental provider sends requests. Native reads the saved value for every request. */
+  /** Where the Experiential Labs provider sends requests. Native reads the saved value for every request. */
   openaiCustomBaseUrl: string;
-  /** Models typed by hand for OpenAI Experimental; they work even when its endpoint does not list them. */
+  /** Models typed by hand for Experiential Labs; they work even when its endpoint does not list them. */
   openaiCustomModels: OpenAiCustomModelEntry[];
-  /** The last effort chosen on an OpenAI Experimental draft. Absent sends none. */
+  /** The last effort chosen on an Experiential Labs draft. Absent sends none. */
   openaiCustomEffort?: ReasoningEffort;
   permission: PermissionMode;
   /**

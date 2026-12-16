@@ -37,6 +37,7 @@ export function isRoutedProvider(provider: Provider): boolean {
 /** Provider ID sent to the Codex App Server for custom provider routes. */
 export function runtimeModelProviderId(provider: Provider): string | undefined {
   if (provider === "openrouter") return "openrouter";
+  // Experiential Labs. The ID dates from 1.36.0, and saved threads still carry it.
   if (provider === "openai_custom") return "openai_custom";
   if (provider === "lmstudio") return LM_STUDIO_RUNTIME_PROVIDER_ID;
   return undefined;

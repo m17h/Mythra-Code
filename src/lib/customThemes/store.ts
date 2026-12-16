@@ -167,7 +167,7 @@ function authorLabel(by: ThemeAuthor): string {
 }
 
 export function providerName(provider: Provider): string {
-  return provider === "openai" ? "OpenAI" : provider === "claude" ? "Claude" : provider === "cursor" ? "Cursor" : provider === "openrouter" ? "OpenRouter" : provider === "openai_custom" ? "OpenAI Experimental" : "LM Studio";
+  return provider === "openai" ? "OpenAI" : provider === "claude" ? "Claude" : provider === "cursor" ? "Cursor" : provider === "openrouter" ? "OpenRouter" : provider === "openai_custom" ? "Experiential Labs" : "LM Studio";
 }
 
 function withRecord(library: CustomThemeLibrary, record: CustomThemeRecord): CustomThemeLibrary {

@@ -44,7 +44,7 @@ export function providerAuthChanging(provider: AuthPreparationProvider): boolean
 }
 
 function providerName(provider: AuthPreparationProvider): string {
-  return { openai: "OpenAI", anthropic: "Claude", cursor: "Cursor", openrouter: "OpenRouter", lmstudio: "LM Studio", openai_custom: "OpenAI Experimental" }[provider];
+  return { openai: "OpenAI", anthropic: "Claude", cursor: "Cursor", openrouter: "OpenRouter", lmstudio: "LM Studio", openai_custom: "Experiential Labs" }[provider];
 }
 
 /** Acquire synchronously before any turn/steer preparation await. */
@@ -149,7 +149,7 @@ export interface ProviderBillingChoices {
   openrouterGeneration: number;
   /** An OpenRouter key change is in progress natively. */
   openrouterChanging: boolean;
-  /** The same pair for OpenAI Experimental; its base URL counts as part of the billing. */
+  /** The same pair for Experiential Labs; its base URL counts as part of the billing. */
   openaiCustomGeneration: number;
   openaiCustomChanging: boolean;
 }

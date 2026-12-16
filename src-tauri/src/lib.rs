@@ -3536,7 +3536,7 @@ struct ProviderRelayState {
     lmstudio_key: StdMutex<LmStudioKeyCache>,
     /// LM Studio base URLs registered by thread start/resume/fork, by id.
     lmstudio_upstreams: StdMutex<HashMap<String, reqwest::Url>>,
-    /// OpenAI Experimental: a found key only. Not warmed at startup, since
+    /// Experiential Labs: a found key only. Not warmed at startup, since
     /// most profiles never save one.
     openai_custom_key: StdMutex<Option<String>>,
     /// Memory shared by every buffered OpenRouter request.
@@ -10600,7 +10600,7 @@ async fn spawn_server(app: &AppHandle, state: &RuntimeState, slot: &mut Option<A
         Ok(relay) => Some(relay),
         Err(error) => {
             // OpenRouter and token-protected LM Studio servers then reject
-            // the placeholder, and OpenAI Experimental threads are refused;
+            // the placeholder, and Experiential Labs threads are refused;
             // every other provider keeps working.
             eprintln!("Mythra Code: {error}");
             None
@@ -11467,7 +11467,7 @@ async fn codex_rpc(
         // Only the destinations Mythra Code configures itself bill elsewhere.
         // Any other provider name, including a custom one defined through
         // `config`, may use Codex's OpenAI credential, so it is checked too.
-        // OpenAI Experimental is exempt only because its provider table is
+        // Experiential Labs is exempt only because its provider table is
         // always replaced below by one that points at the native relay.
         if !matches!(provider.as_str(), openai_custom::PROVIDER | "openrouter" | "lmstudio" | "lmstudio_openkiwi" | "openkiwi-lmstudio") {
             let account = server.request("account/read", json!({ "refreshToken": false })).await.map_err(native_predispatch_refusal)?;
@@ -11500,7 +11500,7 @@ async fn codex_rpc(
         );
         if thread_provider.as_deref() == Some(openai_custom::PROVIDER) {
             let relay = server.provider_relay.as_ref().ok_or_else(|| {
-                native_predispatch_refusal("OpenAI Experimental is unavailable because Mythra Code could not start its local relay. Restart Mythra Code and try again.".into())
+                native_predispatch_refusal("Experiential Labs is unavailable because Mythra Code could not start its local relay. Restart Mythra Code and try again.".into())
             })?;
             let upstream = openai_custom::configured_base_url(&app).await.map_err(native_predispatch_refusal)?;
             openai_custom::inject_config(&mut params, &relay.base_url, &upstream).map_err(native_predispatch_refusal)?;

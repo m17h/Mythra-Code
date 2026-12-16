@@ -37,7 +37,7 @@ export function RemoteModelControls({ context, chosen, name, provider, running, 
   const unavailable = useMemo(() => Object.fromEntries((context?.providers ?? []).filter((entry) => !entry.ready)
     .map((entry) => [entry.id, `${entry.name} isn't signed in on ${name}. Sign in on that device first.`])) as Partial<Record<Provider, string>>, [context?.providers, name]);
   const model = chosen?.model ?? context?.selected.model ?? "";
-  // Only OpenAI Experimental has "default" (send none), so it never carries over to or from another provider.
+  // Only Experiential Labs has "default" (send none), so it never carries over to or from another provider.
   const inherited = context?.selected.effort;
   const effort: ReasoningEffort = chosen?.effort
     ?? (provider === "openai_custom" ? context?.selected.provider === provider && inherited || "default" : inherited === "default" ? "medium" : inherited ?? "medium");

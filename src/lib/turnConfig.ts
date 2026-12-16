@@ -397,7 +397,7 @@ export function withCurrentSystemPrompt(params: JsonObject, systemPrompt: string
 /**
  * The effort a run sends, or undefined for none. "default" leaves it to the
  * model. Codex quietly turns `ultra` into `medium` for a model it doesn't
- * know, so OpenAI Experimental stops at `max`.
+ * know, so Experiential Labs stops at `max`.
  */
 function runEffort(run: Pick<ScheduleRunSettings, "provider" | "reasoningEffort" | "ultra">): string | undefined {
   if (run.reasoningEffort === "default" && !run.ultra) return undefined;

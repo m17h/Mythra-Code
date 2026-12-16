@@ -3,20 +3,20 @@ import assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "./appConfig.ts";
 import { childAgentReasoningEffort, childAgentTurnBillsApiKey } from "./childAgents.ts";
 import { turnStartParams } from "./turnConfig.ts";
-import { isTextModelId, mergeOpenAiCustomModels, normalizeOpenAiCustomBaseUrl, openAiCustomModelError, sanitizeOpenAiCustomModels } from "./openaiCustom.ts";
+import { isTextModelId, mergeOpenAiCustomModels, normalizeOpenAiCustomBaseUrl, openAiCustomModelError, sanitizeOpenAiCustomBaseUrl, sanitizeOpenAiCustomModels } from "./openaiCustom.ts";
 
-const DEFAULT = "https://api.openai.com/v1";
+const DEFAULT = "https://api.experientiallabs.ai/v1";
 
 // The same cases as native's `base_urls_normalize_without_forcing_v1`. Settings
 // must accept and store exactly what the relay will send the key to.
 test("a base URL normalizes the way the relay does", () => {
   for (const [typed, expected] of [
     ["", DEFAULT],
-    ["  https://api.openai.com/  ", DEFAULT],
-    ["https://api.openai.com/v1/", DEFAULT],
-    ["https://api.openai.com/v1/responses", DEFAULT],
-    ["https://api.openai.com/v1/chat/completions/", DEFAULT],
-    ["https://api.openai.com/models", DEFAULT],
+    ["  https://api.experientiallabs.ai/  ", DEFAULT],
+    ["https://api.experientiallabs.ai/v1/", DEFAULT],
+    ["https://api.experientiallabs.ai/v1/responses", DEFAULT],
+    ["https://api.experientiallabs.ai/v1/chat/completions/", DEFAULT],
+    ["https://api.experientiallabs.ai/models", DEFAULT],
     ["https://proxy.example/openai/beta", "https://proxy.example/openai/beta"],
     ["https://proxy.example/x/models/responses", "https://proxy.example/x/models"],
     ["http://127.0.0.1:8080", "http://127.0.0.1:8080/v1"],
@@ -28,15 +28,30 @@ test("a base URL normalizes the way the relay does", () => {
 
 test("a base URL that could leak the key is refused", () => {
   for (const typed of [
-    "api.openai.com/v1",
-    "ftp://api.openai.com",
-    "http://api.openai.com/v1",
+    "api.experientiallabs.ai/v1",
+    "ftp://api.experientiallabs.ai",
+    "http://api.experientiallabs.ai/v1",
     "http://8.8.8.8/v1",
     "http://127.0.0.1.example.com/v1",
-    "https://user:pass@api.openai.com/v1",
-    "https://api.openai.com/v1?key=1",
-    "https://api.openai.com/v1#x",
+    "https://user:pass@api.experientiallabs.ai/v1",
+    "https://api.experientiallabs.ai/v1?key=1",
+    "https://api.experientiallabs.ai/v1#x",
   ]) assert.equal(normalizeOpenAiCustomBaseUrl(typed).ok, false, typed);
+});
+
+test("OpenAI's address is refused when typed, and 1.36.0's saved default becomes the new one", () => {
+  for (const url of ["https://api.openai.com/v1", "https://API.openai.com", " https://api.openai.com/v1/responses/ "]) {
+    const typed = normalizeOpenAiCustomBaseUrl(url);
+    assert.equal(typed.ok, false, url);
+    assert.match(typed.error, /OpenAI keys go in the OpenAI section/);
+    assert.equal(sanitizeOpenAiCustomBaseUrl(url), DEFAULT, url);
+  }
+  assert.equal(sanitizeOpenAiCustomBaseUrl(""), DEFAULT);
+  assert.equal(sanitizeOpenAiCustomBaseUrl(undefined), DEFAULT);
+  // Any other saved address is the user's own and stays.
+  assert.equal(sanitizeOpenAiCustomBaseUrl("https://proxy.example/v1"), "https://proxy.example/v1");
+  assert.equal(sanitizeOpenAiCustomBaseUrl("https://api.openai.com/v2"), "https://api.openai.com/v2");
+  assert.equal(normalizeOpenAiCustomBaseUrl("https://api.openai.com./v2").ok, false);
 });
 
 test("added models lead the list, win over the server's entry and are never hidden", () => {

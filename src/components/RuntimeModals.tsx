@@ -42,7 +42,7 @@ export function RuntimeSetupModal({
   onRetry: () => void;
 }) {
   return (
-    <RuntimeDialog open={open} onClose={onClose} mark={<TerminalSquare size={25} />} eyebrow="One-time setup" title="Install the Codex CLI" description="Mythra Code uses the Codex CLI to run OpenAI, OpenAI Experimental, OpenRouter and LM Studio models. Install it, then check again here. Claude and Cursor don’t need it.">
+    <RuntimeDialog open={open} onClose={onClose} mark={<TerminalSquare size={25} />} eyebrow="One-time setup" title="Install the Codex CLI" description="Mythra Code uses the Codex CLI to run OpenAI, Experiential Labs, OpenRouter and LM Studio models. Install it, then check again here. Claude and Cursor don’t need it.">
         {/* The install guide is the step that fixes this, so it leads; the
             card is that same link, not a decorative option. */}
         <div className="runtime-options">

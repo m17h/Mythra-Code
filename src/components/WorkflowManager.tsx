@@ -386,7 +386,7 @@ export function WorkflowManager({
 
           {draft.trigger.type !== "manual" && <p>Automatic runs use the default project and the settings below. Select Manual to keep this workflow in the Library without a schedule.</p>}
           <div className="workflow-runtime-summary">
-            <span><Bot size={12} /> {draft.run.provider === "openai" ? "OpenAI" : draft.run.provider === "claude" ? "Claude" : draft.run.provider === "cursor" ? "Cursor" : draft.run.provider === "lmstudio" ? "LM Studio" : draft.run.provider === "openai_custom" ? "OpenAI Experimental" : "OpenRouter"} · {draft.run.model || (draft.run.provider === "openai_custom" ? "No model chosen" : "Default model")}</span>
+            <span><Bot size={12} /> {draft.run.provider === "openai" ? "OpenAI" : draft.run.provider === "claude" ? "Claude" : draft.run.provider === "cursor" ? "Cursor" : draft.run.provider === "lmstudio" ? "LM Studio" : draft.run.provider === "openai_custom" ? "Experiential Labs" : "OpenRouter"} · {draft.run.model || (draft.run.provider === "openai_custom" ? "No model chosen" : "Default model")}</span>
             <span>{draft.run.reasoningEffort}{draft.run.ultra ? " + Ultra" : ""}</span>
             <span>{draft.run.permission}</span>
             <button onClick={() => setDraft({ ...draft, run: scheduleRunSnapshot(settings) })}><RotateCcw size={10} /> Use current settings</button>
