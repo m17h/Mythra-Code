@@ -1,0 +1,85 @@
+/* SegmentedControl (switch the view of one thing) and Tabs (navigate
+   between sections). 02 §9.5–9.6. Components: ui/SegmentedControl.tsx,
+   ui/Tabs.tsx. Never stack Tabs and a segmented control in one header. */
+.app-shell[data-theme][data-color-scheme] .ui-segmented {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--ctl-md);
+  max-width: 100%;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--surface-pressed);
+}
+.app-shell[data-theme][data-color-scheme] .ui-segmented-sm { height: var(--ctl-sm); }
+.app-shell[data-theme][data-color-scheme] .ui-segmented.is-fill { display: flex; width: 100%; }
+.app-shell[data-theme][data-color-scheme] .ui-segmented.is-fill .ui-segment { flex: 1 1 0; }
+.app-shell[data-theme][data-color-scheme] .ui-segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--ink-tertiary);
+  background: transparent;
+  font: var(--type-ui-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-segmented-sm .ui-segment { padding: 0 8px; font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-segment-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .ui-segment:hover:not(:disabled) { color: var(--ink-primary); }
+.app-shell[data-theme][data-color-scheme] .ui-segment.is-selected { color: var(--ink-primary); background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
+.app-shell[data-theme][data-color-scheme] .ui-segment:disabled { opacity: .45; cursor: default; }
+
+.app-shell[data-theme][data-color-scheme] .ui-tabs { display: flex; align-items: stretch; gap: 16px; min-width: 0; border-bottom: 1px solid var(--border); }
+.app-shell[data-theme][data-color-scheme] .ui-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-bottom: -1px;
+  padding: 0;
+  border: 0;
+  color: var(--ink-tertiary);
+  background: transparent;
+  font: var(--type-ui-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-tab:hover:not(:disabled) { color: var(--ink-primary); }
+.app-shell[data-theme][data-color-scheme] .ui-tab.is-selected { color: var(--ink-primary); }
+.app-shell[data-theme][data-color-scheme] .ui-tabs-line .ui-tab.is-selected::after {
+  content: "";
+  position: absolute;
+  right: 0; bottom: 0; left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.app-shell[data-theme][data-color-scheme] .ui-tab:disabled { opacity: .45; cursor: default; }
+/* Rail: vertical, icon over a caption, selected = selected fill. */
+.app-shell[data-theme][data-color-scheme] .ui-tabs-rail { flex-direction: column; gap: 2px; border-bottom: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-tabs-rail .ui-tab {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 4px;
+  border-radius: var(--radius-control);
+  font: var(--type-caption);
+}
+.app-shell[data-theme][data-color-scheme] .ui-tabs-rail .ui-tab:hover:not(:disabled) { background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-tabs-rail .ui-tab.is-selected { background: var(--surface-selected); }
+.app-shell[data-theme][data-color-scheme] .ui-tabs-rail .ui-tab.is-selected svg { color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .ui-segment, .app-shell[data-theme][data-color-scheme] .ui-tab { transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-base) var(--ease-in-out), box-shadow var(--dur-base) var(--ease-in-out); }
+}

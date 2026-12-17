@@ -1,0 +1,171 @@
+/* Tooltip, Dialog and Toast (02 §9.11, §9.13, §9.14).
+   Components: ui/Tooltip.tsx, ui/Dialog.tsx, ui/Toast.tsx.
+   Overlay rules: no backdrop blur by default (a theme or the Windows
+   "always" setting opts in through [data-backdrop-blur]); dialogs sit
+   top-anchored, so a growing dialog never jumps. */
+.app-shell[data-theme][data-color-scheme] .ui-tooltip {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: var(--tooltip-max);
+  padding: 4px 8px;
+  border: 1px solid var(--popover-edge);
+  border-radius: var(--radius-tooltip);
+  color: var(--ink-primary);
+  background: var(--surface-menu);
+  box-shadow: var(--shadow-popover);
+  font: var(--type-small);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: var(--z-top);
+}
+.app-shell[data-theme][data-color-scheme] .ui-tooltip .ui-kbd { flex: none; }
+
+/* Dialog. */
+.app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: max(48px, 10vh) 16px 16px;
+  overflow-y: auto;
+  background: var(--scrim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.app-shell[data-theme][data-color-scheme][data-backdrop-blur] .ui-dialog-backdrop, .app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop[data-backdrop-blur] { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--dialog-md);
+  max-width: 100%;
+  max-height: calc(100vh - max(48px, 10vh) - 16px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-dialog);
+  color: var(--ink-primary);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-dialog);
+  font: var(--type-ui);
+  outline: none;
+}
+.app-shell[data-theme][data-color-scheme] .ui-dialog-sm { width: var(--dialog-sm); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-lg { width: var(--dialog-lg); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-xl { width: var(--dialog-xl); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-header { display: flex; align-items: flex-start; gap: 12px; padding: 20px 20px 8px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  color: var(--ink-secondary);
+  background: var(--surface-raised);
+}
+.app-shell[data-theme][data-color-scheme] .ui-dialog.tone-danger .ui-dialog-icon { color: var(--danger); background: var(--danger-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog.tone-warning .ui-dialog-icon { color: var(--warning); background: var(--warning-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog.tone-info .ui-dialog-icon { color: var(--info-ink); background: var(--info-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog.tone-success .ui-dialog-icon { color: var(--success); background: var(--success-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-heading { flex: 1 1 auto; min-width: 0; padding-top: 1px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-icon + .ui-dialog-heading { padding-top: 5px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-title { margin: 0; color: var(--ink-primary); font: var(--type-heading); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-description { margin: 4px 0 0; color: var(--ink-secondary); font: var(--type-ui); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-close { margin: -8px -8px 0 0; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 8px 20px; overflow-y: auto; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-header + .ui-dialog-body { padding-top: 8px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px 20px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-footer-start, .app-shell[data-theme][data-color-scheme] .ui-dialog-footer-end { display: flex; align-items: center; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-footer-end { margin-left: auto; }
+
+/* Toasts: top-right of the stage, below the header, newest first, at most
+   three visible. --toast-inset-right lets the shell keep them clear of the
+   Tools panel. */
+.app-shell[data-theme][data-color-scheme] .ui-toast-region {
+  position: fixed;
+  top: calc(var(--topbar-h) + 12px);
+  right: calc(var(--toast-inset-right, 0px) + 16px);
+  bottom: auto;
+  left: auto;
+  z-index: var(--z-toast);
+  box-sizing: border-box;
+  width: var(--toast-w);
+  max-width: calc(100vw - 32px);
+  inset-inline-start: auto;
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .ui-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--popover-edge);
+  border-radius: var(--radius-popover);
+  color: var(--ink-primary);
+  background: var(--surface-menu);
+  box-shadow: var(--shadow-popover);
+  font: var(--type-ui);
+  pointer-events: auto;
+}
+.app-shell[data-theme][data-color-scheme] .ui-toast + .ui-toast, .app-shell[data-theme][data-color-scheme] .ui-toast + .ui-toast-more { margin-top: 8px; }
+.app-shell[data-theme][data-color-scheme] .ui-toast-icon { display: inline-grid; place-items: center; flex: none; width: 16px; height: 18px; color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-toast.success .ui-toast-icon { color: var(--success); }
+.app-shell[data-theme][data-color-scheme] .ui-toast.info .ui-toast-icon { color: var(--info-ink); }
+.app-shell[data-theme][data-color-scheme] .ui-toast.warning .ui-toast-icon { color: var(--warning); }
+.app-shell[data-theme][data-color-scheme] .ui-toast.error .ui-toast-icon { color: var(--danger); }
+.app-shell[data-theme][data-color-scheme] .ui-toast-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; padding-top: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-toast-title { color: var(--ink-primary); font: var(--type-ui-strong); overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .ui-toast-detail { color: var(--ink-secondary); font: var(--type-small); overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .ui-toast-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0 -8px; }
+.app-shell[data-theme][data-color-scheme] .ui-toast-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  margin: -3px 0 -3px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-tertiary);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-toast-close:hover { color: var(--ink-primary); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-toast-close:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .ui-toast-close:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-toast-more {
+  display: block;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--popover-edge);
+  border-radius: var(--r-pill);
+  color: var(--ink-secondary);
+  background: var(--surface-menu);
+  box-shadow: var(--shadow-popover);
+  font: var(--type-small-strong);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.app-shell[data-theme][data-color-scheme] .ui-toast-more:hover { color: var(--ink-primary); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .ui-tooltip { animation: ui-fade-in var(--dur-fast) var(--ease-out) both; }
+  .app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop { animation: ui-fade-in var(--dur-base) var(--ease-out) both; }
+  .app-shell[data-theme][data-color-scheme] .ui-dialog { animation: ui-dialog-in var(--dur-slow) var(--ease-out) both; }
+  .app-shell[data-theme][data-color-scheme] .ui-toast { animation: ui-toast-in var(--dur-slow) var(--ease-out) both; }
+  @keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ui-dialog-in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes ui-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] .ui-tooltip, .app-shell[data-theme][data-color-scheme] .ui-toast { animation: ui-fade-quick 100ms linear both; }
+  @keyframes ui-fade-quick { from { opacity: 0; } to { opacity: 1; } }
+}

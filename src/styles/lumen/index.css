@@ -13,5 +13,6 @@
 @import "./settings.css";
 @import "./overlays.css";
 @import "./primitives.css";
+@import "../ui/index.css";
 @import "./custom-themes.css";
 @import "./responsive.css";

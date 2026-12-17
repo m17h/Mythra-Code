@@ -1,0 +1,88 @@
+/* EmptyState, Skeleton, ProviderMark (02 §9.15–9.16, 06 A.8).
+   Components: ui/EmptyState.tsx (legacy lm-empty-* classes kept for themes),
+   ui/Skeleton.tsx, ui/ProviderMark.tsx. */
+.app-shell[data-theme][data-color-scheme] .lm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 32px 24px;
+  color: var(--ink-tertiary);
+  text-align: center;
+}
+.app-shell[data-theme][data-color-scheme] .lm-empty-icon { display: inline-flex; margin-bottom: 2px; color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .lm-empty-title { color: var(--ink-primary); font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .lm-empty-text { max-width: 40ch; margin: 0; color: var(--ink-tertiary); font: var(--type-small); overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-action { margin-top: 6px; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-details { max-width: 52ch; margin-top: 4px; color: var(--ink-tertiary); font: var(--type-small); text-align: left; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-details > summary { color: var(--ink-secondary); cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-details pre { max-height: 160px; margin: 6px 0 0; padding: 8px; overflow: auto; border-radius: var(--r-sm); background: var(--surface-code); font: var(--type-mono-ui); white-space: pre-wrap; }
+.app-shell[data-theme][data-color-scheme] .lm-empty.is-danger .lm-empty-icon { color: var(--danger); }
+/* lg: a pane's empty state, with the icon in a tile. */
+.app-shell[data-theme][data-color-scheme] .ui-empty-lg { gap: 8px; padding: 48px 24px; }
+.app-shell[data-theme][data-color-scheme] .ui-empty-lg .lm-empty-icon { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-bottom: 4px; border-radius: var(--r-lg); background: var(--surface-raised); }
+.app-shell[data-theme][data-color-scheme] .ui-empty-lg .lm-empty-title { font: var(--type-heading); }
+.app-shell[data-theme][data-color-scheme] .ui-empty-lg .lm-empty-text { max-width: 44ch; font: var(--type-ui); }
+/* Compact (legacy): a dense md. */
+.app-shell[data-theme][data-color-scheme] .lm-empty-compact { gap: 4px; padding: 18px 14px; }
+/* inline: one line in a list or a panel section. */
+.app-shell[data-theme][data-color-scheme] .lm-empty-inline { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; padding: 8px 12px; text-align: left; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-inline .lm-empty-icon { margin: 0; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-inline .lm-empty-title { color: var(--ink-secondary); font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .lm-empty-inline .lm-empty-text { flex-basis: 100%; padding-left: 22px; }
+/* Placements. Grid lists span the empty state across every column. */
+.app-shell[data-theme][data-color-scheme] .cursor-model-options > .lm-empty { grid-column: 1 / -1; min-height: 150px; }
+.app-shell[data-theme][data-color-scheme] .model-menu-empty { min-height: 120px; }
+.app-shell[data-theme][data-color-scheme] .palette-empty { padding: 36px 20px; }
+.app-shell[data-theme][data-color-scheme] .sidebar-empty { margin: 4px 0; padding: 16px 12px; }
+/* In a source list the empty line is secondary text, not a headline. */
+.app-shell[data-theme][data-color-scheme] .sidebar-empty .lm-empty-title { color: var(--ink-tertiary); font: var(--type-small-strong); }
+
+/* Skeleton: only where the final layout is known. */
+.app-shell[data-theme][data-color-scheme] .ui-skeleton { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-skeleton-rows { gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .ui-skeleton-line, .app-shell[data-theme][data-color-scheme] .ui-skeleton-row, .app-shell[data-theme][data-color-scheme] .ui-skeleton-block {
+  display: block;
+  border-radius: var(--r-xs);
+  background-color: var(--skeleton);
+  background-image: linear-gradient(90deg, transparent 0%, var(--skeleton-sheen) 50%, transparent 100%);
+  background-repeat: no-repeat;
+  background-size: 60% 100%;
+  background-position: -80% 0;
+}
+.app-shell[data-theme][data-color-scheme] .ui-skeleton-line { height: 10px; }
+.app-shell[data-theme][data-color-scheme] .ui-skeleton-row { height: 52px; border-radius: var(--radius-control); }
+.app-shell[data-theme][data-color-scheme] .ui-skeleton-block { width: 100%; height: 100%; min-height: 64px; border-radius: var(--r-md); }
+.app-shell[data-theme][data-color-scheme] .ui-skeleton-slow { display: flex; align-items: center; gap: 8px; padding: 8px 0; color: var(--ink-tertiary); font: var(--type-small); }
+
+/* ProviderMark: the brand plate, never recoloured by themes. Size comes
+   from --mark-size (14 / 20 / 28); the glyph is 62% of the plate; app icons
+   (images) fill it. */
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--mark-size, 14px);
+  height: var(--mark-size, 14px);
+  overflow: hidden;
+  border-radius: calc(var(--mark-size, 14px) * .25);
+  color: var(--brand-on-tile-light);
+  background: var(--brand-tile-light);
+  line-height: 0;
+}
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark > * { grid-area: 1 / 1; }
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark img { width: var(--mark-size, 14px); height: var(--mark-size, 14px); }
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark[data-provider="claude"] { color: var(--brand-on-claude); background: var(--brand-claude); }
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark[data-provider="openai"], .app-shell[data-theme][data-color-scheme] .ui-provider-mark[data-provider="openai_custom"] { color: var(--brand-on-openai); background: var(--brand-openai); }
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark[data-provider="cursor"] { color: var(--brand-on-cursor); background: var(--brand-cursor); }
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark[data-provider="openrouter"] { color: var(--brand-on-openrouter); background: var(--brand-openrouter); }
+.app-shell[data-theme][data-color-scheme] .ui-provider-mark[data-provider="lmstudio"] { color: var(--brand-on-lmstudio); background: var(--brand-lmstudio); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .lm-empty { animation: lm-fade var(--dur-base) var(--ease-out) backwards; }
+  .app-shell[data-theme][data-color-scheme] .ui-skeleton-line, .app-shell[data-theme][data-color-scheme] .ui-skeleton-row, .app-shell[data-theme][data-color-scheme] .ui-skeleton-block { animation: lm-shimmer 1.4s linear infinite; }
+}

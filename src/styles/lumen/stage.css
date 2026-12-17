@@ -403,21 +403,6 @@
 .app-shell[data-theme][data-color-scheme] .app-update-notice.failed .app-update-notice-icon { color: var(--red); background: var(--red-soft); }
 .app-shell[data-theme][data-color-scheme] .app-update-notice.failed .app-update-notice-action { color: var(--text); background: var(--panel-3); }
 
-/* ---- Toast: a compact HUD that drops from the top edge ---- */
-.app-shell[data-theme][data-color-scheme] .app-toast {
-  top: 14px;
-  min-height: 40px;
-  padding: 5px 5px 5px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .app-toast.success { border-color: var(--line); }
-.app-shell[data-theme][data-color-scheme] .app-toast-icon { width: 26px; height: 26px; border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .app-toast.info .app-toast-icon { color: var(--ink-2); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .app-toast > button { width: 26px; height: 26px; border-radius: var(--r-control); }
 
 /* ---- Header collapse ladder ------------------------------------------------
    Diagnosis (Morgan's 1500x1000 renderer screenshot, navigator and dock open):

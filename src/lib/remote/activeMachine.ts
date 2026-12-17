@@ -123,7 +123,7 @@ function dismissLocalSurfaces(): void {
   // The selector below is a syntax error where popovers don't exist.
   if (typeof HTMLElement.prototype.showPopover !== "function") return;
   for (const element of document.querySelectorAll<HTMLElement>("[popover]:popover-open")) {
-    if (!element.classList.contains("app-toast")) element.hidePopover();
+    if (!element.classList.contains("app-toast") && !element.classList.contains("app-toast-region")) element.hidePopover();
   }
 }
 

@@ -230,27 +230,6 @@
 .app-shell[data-theme][data-color-scheme] .settings-footnote { color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .settings-notice { border-radius: var(--r-md); font-size: 12px; }
 
-/* ---- Switches ----
-   An accent track when on, with an --on-accent knob that keeps at least 3:1
-   against it. Off: a recessed neutral track with a light knob. */
-.app-shell[data-theme][data-color-scheme] .toggle-switch {
-  width: 34px;
-  height: 20px;
-  padding: 2px;
-  border-radius: var(--r-pill);
-  background: var(--panel-3);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.app-shell[data-theme][data-color-scheme] .toggle-switch span { width: 16px; height: 16px; background: var(--lm-knob); box-shadow: var(--lm-knob-shadow); }
-.app-shell[data-theme][data-color-scheme] .toggle-switch.on { background: var(--lm-fill); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .toggle-switch.on span { background: var(--on-accent); transform: translateX(14px); }
-.app-shell[data-theme][data-color-scheme="light"] .toggle-switch { background: var(--lm-switch-off); box-shadow: inset 0 0 0 1px var(--lm-switch-off-edge); }
-.app-shell[data-theme][data-color-scheme="light"] .toggle-switch span { background: var(--lm-knob); box-shadow: var(--lm-knob-shadow); }
-.app-shell[data-theme][data-color-scheme="light"] .toggle-switch.on { background: var(--lm-fill); }
-/* Every light accent fill keeps at least 3:1 against white, so light themes
-   use the native white knob. */
-.app-shell[data-theme][data-color-scheme="light"] .toggle-switch.on span { background: var(--lm-knob-on); }
-
 /* ---- Fields and pop-up buttons ---- */
 .app-shell[data-theme][data-color-scheme] .app-select-trigger {
   min-height: 30px;
@@ -693,8 +672,6 @@
   .app-shell[data-theme][data-color-scheme] .settings-pane-heading > div { animation: lm-fade var(--lm-d-2) var(--lm-ease-out) backwards; }
   .app-shell[data-theme][data-color-scheme] .settings-search { transition: border-color var(--lm-d-2) ease, box-shadow var(--lm-d-2) ease, background-color var(--lm-d-2) ease; }
 
-  .app-shell[data-theme][data-color-scheme] .toggle-switch { transition: background-color var(--lm-d-2) ease; }
-  .app-shell[data-theme][data-color-scheme] .toggle-switch span { transition: transform var(--lm-d-2) var(--lm-ease-out), background-color var(--lm-d-2) ease; }
   .app-shell[data-theme][data-color-scheme] .theme-card,
   .app-shell[data-theme][data-color-scheme] .slider-style-card,
   .app-shell[data-theme][data-color-scheme] .provider-card { transition: color var(--lm-d-1) ease, border-color var(--lm-d-1) ease, box-shadow var(--lm-d-1) ease; }

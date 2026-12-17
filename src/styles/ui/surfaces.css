@@ -1,0 +1,150 @@
+/* Card, ListRow, Banner (02 §9.9, §9.10, §9.14). Components: ui/Card.tsx,
+   ui/ListRow.tsx, ui/Banner.tsx. No card ever sits inside another card. */
+.app-shell[data-theme][data-color-scheme] .ui-card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--ink-primary);
+  background: var(--surface-card);
+}
+.app-shell[data-theme][data-color-scheme] .ui-card.is-compact { padding: 12px; }
+.app-shell[data-theme][data-color-scheme] .ui-card-header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.app-shell[data-theme][data-color-scheme] .ui-card-heading { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-card-title { margin: 0; color: var(--ink-primary); font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-card-description { margin: 4px 0 0; color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .ui-card-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.app-shell[data-theme][data-color-scheme] .ui-card.is-selectable { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .ui-card.is-selectable:hover { border-color: var(--border-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-card.is-selected, .app-shell[data-theme][data-color-scheme] .ui-card.is-selected:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* Rows inside a card run full-bleed with hairline separators. */
+.app-shell[data-theme][data-color-scheme] .ui-card-row { display: flex; align-items: center; gap: 16px; box-sizing: border-box; min-height: 52px; margin: 0 -16px; padding: 12px 16px; }
+.app-shell[data-theme][data-color-scheme] .ui-card.is-compact .ui-card-row { margin: 0 -12px; padding: 10px 12px; }
+.app-shell[data-theme][data-color-scheme] .ui-card-row + .ui-card-row { border-top: 1px solid var(--border-subtle); }
+.app-shell[data-theme][data-color-scheme] .ui-card-row:first-child { margin-top: -16px; }
+.app-shell[data-theme][data-color-scheme] .ui-card-row:last-child { margin-bottom: -16px; }
+.app-shell[data-theme][data-color-scheme] .ui-card.is-compact .ui-card-row:first-child { margin-top: -12px; }
+.app-shell[data-theme][data-color-scheme] .ui-card.is-compact .ui-card-row:last-child { margin-bottom: -12px; }
+.app-shell[data-theme][data-color-scheme] .ui-card-header + .ui-card-row { margin-top: 0; border-top: 1px solid var(--border-subtle); }
+.app-shell[data-theme][data-color-scheme] .ui-card-row-copy { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-card-row-title { color: var(--ink-primary); font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-card-row-description { margin-top: 2px; color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .ui-card-row-control { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* ListRow: single (32) or double (52). Hover actions overlay the end of the
+   row so the label width never changes. */
+.app-shell[data-theme][data-color-scheme] .ui-list-row { position: relative; min-width: 0; border-radius: var(--radius-control); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--row-md);
+  padding: 0 8px;
+  border: 0;
+  border-radius: inherit;
+  color: var(--ink-secondary);
+  background: transparent;
+  font: var(--type-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-list-row-double .ui-list-row-main { align-items: flex-start; min-height: var(--row-lg); padding: 8px 10px; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-status { display: inline-grid; place-items: center; flex: none; width: 16px; height: 18px; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-icon { display: inline-grid; place-items: center; flex: none; width: 16px; height: 18px; color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-label { color: inherit; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-double .ui-list-row-label { color: var(--ink-primary); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-context { color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-single .ui-list-row-end { flex-direction: row; align-items: center; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-mark { display: inline-flex; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-meta { color: var(--ink-tertiary); font: var(--type-small); white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 8px;
+  border-radius: inherit;
+  background: linear-gradient(to right, transparent, var(--ui-row-bg, var(--surface-source)) 8px);
+  opacity: 0;
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .ui-list-row-single .ui-list-row-actions { top: 50%; margin-top: -12px; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row:hover .ui-list-row-actions, .app-shell[data-theme][data-color-scheme] .ui-list-row:focus-within .ui-list-row-actions { opacity: 1; pointer-events: auto; }
+.app-shell[data-theme][data-color-scheme] .ui-list-row:hover .ui-list-row-main { color: var(--ink-primary); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row:hover .ui-list-row-icon { color: var(--ink-secondary); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row.is-selected .ui-list-row-main, .app-shell[data-theme][data-color-scheme] .ui-list-row.is-current .ui-list-row-main { color: var(--ink-primary); background: var(--surface-selected); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row.is-selected .ui-list-row-label, .app-shell[data-theme][data-color-scheme] .ui-list-row.is-current .ui-list-row-label { font-weight: var(--fw-medium); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row.is-selected .ui-list-row-icon, .app-shell[data-theme][data-color-scheme] .ui-list-row.is-current .ui-list-row-icon { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .ui-list-row.is-selected:hover .ui-list-row-main, .app-shell[data-theme][data-color-scheme] .ui-list-row.is-current:hover .ui-list-row-main { background: var(--surface-selected-hover); }
+/* Nav lists mark the current row with a 3×16 accent bar. */
+.app-shell[data-theme][data-color-scheme] .ui-list-row.is-nav.is-current::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+.app-shell[data-theme][data-color-scheme] .ui-list-row-double.is-nav.is-current::before { top: 10px; margin-top: 0; }
+
+/* Banner: full-width inline message within its container. */
+.app-shell[data-theme][data-color-scheme] .ui-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--ink-secondary);
+  background: var(--surface-raised);
+  font: var(--type-small);
+}
+.app-shell[data-theme][data-color-scheme] .ui-banner-icon { display: inline-grid; place-items: center; flex: none; height: 16px; margin-top: 0; color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-banner-copy { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-banner-title { color: var(--ink-primary); font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-banner-text { overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .ui-banner-title + .ui-banner-text { margin-top: 2px; }
+.app-shell[data-theme][data-color-scheme] .ui-banner-action { display: flex; align-items: center; gap: 6px; flex: none; margin: -4px 0; }
+.app-shell[data-theme][data-color-scheme] .ui-banner-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-tertiary);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-banner-close:hover { color: var(--ink-primary); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-banner-close:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .ui-banner-close:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-info { border-color: var(--info-line); background: var(--info-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-info .ui-banner-icon { color: var(--info-ink); }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-success { border-color: var(--success-line); background: var(--success-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-success .ui-banner-icon { color: var(--success); }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-warning { border-color: var(--warning-line); background: var(--warning-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-warning .ui-banner-icon { color: var(--warning); }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-danger { border-color: var(--danger-line); background: var(--danger-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-banner.tone-danger .ui-banner-icon { color: var(--danger); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .ui-card.is-selectable { transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .app-shell[data-theme][data-color-scheme] .ui-list-row-main { transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .app-shell[data-theme][data-color-scheme] .ui-list-row-actions { transition: opacity var(--dur-fast) var(--ease-out); }
+}

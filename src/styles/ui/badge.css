@@ -1,0 +1,57 @@
+/* Badge, GitStatusBadge, Kbd (02 §9.8, §9.12). Components: ui/Badge.tsx, ui/Kbd.tsx. */
+.app-shell[data-theme][data-color-scheme] .ui-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  box-sizing: border-box;
+  height: 16px;
+  min-width: 16px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-chip);
+  color: var(--ink-secondary);
+  background: var(--surface-pressed);
+  font: var(--type-caption);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] .ui-badge-status { height: 20px; padding: 0 6px; font-weight: var(--fw-medium); }
+.app-shell[data-theme][data-color-scheme] .ui-badge-tag { width: 16px; padding: 0; font: var(--type-mono-ui); font-size: var(--fs-micro); font-weight: var(--fw-semibold); }
+.app-shell[data-theme][data-color-scheme] .ui-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.app-shell[data-theme][data-color-scheme] .ui-badge.tone-accent { color: var(--accent-ink); background: var(--accent-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.tone-success { color: var(--success); background: var(--success-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.tone-warning { color: var(--warning); background: var(--warning-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.tone-danger { color: var(--danger); background: var(--danger-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.tone-info { color: var(--info-ink); background: var(--info-soft); }
+.app-shell[data-theme][data-color-scheme][data-color-scheme="light"] .ui-badge.tone-accent { border-color: var(--accent-line); }
+.app-shell[data-theme][data-color-scheme][data-color-scheme="light"] .ui-badge.tone-success { border-color: var(--success-line); }
+.app-shell[data-theme][data-color-scheme][data-color-scheme="light"] .ui-badge.tone-warning { border-color: var(--warning-line); }
+.app-shell[data-theme][data-color-scheme][data-color-scheme="light"] .ui-badge.tone-danger { border-color: var(--danger-line); }
+.app-shell[data-theme][data-color-scheme][data-color-scheme="light"] .ui-badge.tone-info { border-color: var(--info-line); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.is-outline { border-color: var(--border-strong); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .ui-badge.is-outline.tone-accent { border-color: var(--accent-line); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.is-outline.tone-success { border-color: var(--success-line); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.is-outline.tone-warning { border-color: var(--warning-line); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.is-outline.tone-danger { border-color: var(--danger-line); }
+.app-shell[data-theme][data-color-scheme] .ui-badge.is-outline.tone-info { border-color: var(--info-line); }
+/* Git letters read the --git-* tokens (custom themes may set them). */
+.app-shell[data-theme][data-color-scheme] .ui-git-status { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--muted-2); font: var(--type-mono-ui); font-size: var(--fs-micro); font-weight: var(--fw-semibold); }
+
+/* Kbd: plain inline text by default; boxed only in legends. */
+.app-shell[data-theme][data-color-scheme] .ui-kbd { display: inline; padding: 0; border: 0; color: var(--ink-tertiary); background: none; font: var(--type-small); font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .ui-kbd-boxed {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  color: var(--ink-secondary);
+  background: var(--surface-raised);
+  font: var(--type-caption);
+}

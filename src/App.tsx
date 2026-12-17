@@ -29,7 +29,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { Archive, ArchiveRestore, BookOpen, Inbox, Smartphone, Check, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, ListFilter, LoaderCircle, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Inbox, Smartphone, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, ListFilter, LoaderCircle, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
 import { getCodexRuntimeStatus, refreshCodexRuntimeStatus, reserveRuntimeRestart, RuntimeRestartBusyError, releaseRuntimeRestart, restartRuntimeReserved, auditEvent, exportTextFile, getOpenRouterCredits, hasLmStudioKey, hasOpenRouterKey, respond, restartRuntime, rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus, type JsonObject, type OpenRouterCreditBalance } from "./lib/codex";
 import { deleteClaudeTranscript, getClaudeRateLimits, getClaudeRuntimeStatus, isClaudeDefaultModel, isClaudeTurnActive, listClaudeModels, loadClaudeTranscript, loadClaudeTranscriptPage, respondClaudeControlError, startClaudeLogin, visibleClaudeModels, CLAUDE_LOGIN_CANCELLED, type ClaudeModel, type ClaudeRuntimeStatus } from "./lib/claude";
 import { beginProviderAuthChange, claudeUsesApiKey, codexAccountReady, providerAuthChanging } from "./lib/providerAuth";
@@ -43,7 +43,6 @@ import { loadStored, readStoredRaw, storeValue } from "./lib/storage";
 import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_PROMPT_PROFILES, DEFAULT_SETTINGS, sanitizeParentFollowUpLimit, customThemeIdOf } from "./lib/appConfig";
 import { armBootGuard, checkBootGuard, getCustomTheme, pendingThemeDesigner, resolveThemeSetting, setPendingThemeDesigner, settleBootGuard, themeDesignerPurpose, useCustomThemes } from "./lib/customThemes/store";
 import { useCustomThemeHost, type ThemeToastAction } from "./hooks/useCustomThemeHost";
-import "./components/AppToastActions.css";
 import { CustomThemeStyle } from "./components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "./components/ThemeEffectsLayer";
 import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusAnnouncement, RuntimeStatusIndicator, RuntimeStatusWords, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "./components/AppChrome";
@@ -282,6 +281,7 @@ import { containTab, hasModalLayer, reachableFocusables } from "./hooks/useModal
 import { useTopbarFit } from "./hooks/useTopbarFit";
 import { attentionIdsFromKey, attentionThreadKey, countAttentionByWorkspace, projectIndicator } from "./lib/sidebarAttention";
 import { PixelWorkingMark } from "./components/PixelWorkingMark";
+import { toast, ToastViewport } from "./components/ui/Toast";
 import { TOPBAR_SHED_PULL_REQUESTS, TOPBAR_SHED_SHORT_STATUS, TOPBAR_SHED_USAGE } from "./lib/topbarFit";
 import {
   deleteCheckpointSnapshot,
@@ -963,15 +963,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [gitInitializing, setGitInitializing] = useState(false);
   /** The project path the composer's Initialize Git action is working on. */
   const gitInitializingPathRef = useRef<string | null>(null);
-  const [successToast, setSuccessToast] = useState<string | null>(null);
-  const [toastKind, setToastKind] = useState<"success" | "info">("success");
-  const [toastActions, setToastActions] = useState<ThemeToastAction[] | null>(null);
-  const successToastTimerRef = useRef<number | null>(null);
-  const toastRef = useRef<HTMLDivElement | null>(null);
-  const mountToast = useCallback((node: HTMLDivElement | null) => {
-    toastRef.current = node;
-    node?.showPopover?.();
-  }, []);
   const [worktreeStatus, setWorktreeStatus] = useState<WorktreeStatus | null>(null);
   const [worktreeBusy, setWorktreeBusy] = useState(false);
   const [previewTheme, setPreviewTheme] = useState<ThemeId | null>(null);
@@ -2406,27 +2397,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // Refresh that capability alongside the Git panel's confirmed completion.
   }, [activeProject, gitCommitSuccessRevision, publishWorkspaceGitInfo, workspaceGitReadRequest]);
 
-  useEffect(() => () => {
-    if (successToastTimerRef.current !== null) {
-      window.clearTimeout(successToastTimerRef.current);
-    }
-  }, []);
-
-  const showToast = useCallback((message: string, kind: "success" | "info", options?: { actions?: ThemeToastAction[]; durationMs?: number }) => {
-    if (successToastTimerRef.current !== null) {
-      window.clearTimeout(successToastTimerRef.current);
-    }
-    // Bring an existing notification above any newer top-layer select menu.
-    toastRef.current?.hidePopover?.();
-    toastRef.current?.showPopover?.();
-    setSuccessToast(message);
-    setToastKind(kind);
-    setToastActions(options?.actions?.length ? options.actions : null);
-    successToastTimerRef.current = window.setTimeout(() => {
-      setSuccessToast(null);
-      setToastActions(null);
-      successToastTimerRef.current = null;
-    }, options?.durationMs ?? 4_500);
+  /** The app's one toast queue (components/ui/Toast.tsx); kept as a callback
+   *  so every existing caller and the custom-theme host keep their signature. */
+  const showToast = useCallback((message: string, kind: "success" | "info" | "warning" | "error", options?: { actions?: ThemeToastAction[]; durationMs?: number }) => {
+    toast.show({ kind, title: message, actions: options?.actions?.length ? options.actions : undefined, durationMs: options?.durationMs });
   }, []);
   const showSuccessToast = useCallback((message: string) => showToast(message, "success"), [showToast]);
   useEffect(() => {
@@ -2438,7 +2412,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       const message = payload.message.slice(0, 300);
       // The banner stays until dismissed; the toast shows over any machine.
       setError(message);
-      showToast(message, "info");
+      showToast(message, "warning");
     }).then((unlisten) => { if (disposed) unlisten(); else stop = unlisten; }, () => undefined);
     return () => { disposed = true; stop?.(); };
   }, [showToast]);
@@ -2451,14 +2425,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     onError: setGithubSignInError,
   });
 
-  const dismissSuccessToast = useCallback(() => {
-    if (successToastTimerRef.current !== null) {
-      window.clearTimeout(successToastTimerRef.current);
-      successToastTimerRef.current = null;
-    }
-    setSuccessToast(null);
-    setToastActions(null);
-  }, []);
 
   const {
     checkpointGitNotice,
@@ -8626,7 +8592,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           push = await pushGitWorkspace(commandPath, commit.headOid, commit.branch, githubRepoStatus!.remoteUrl!, githubRepoStatus!.repository!);
         } catch (reason) {
           setGitOutput(`${commitOutput}\n\nGitHub push needs attention:\n${formatGitError(reason)}`);
-          if (isCurrentProject()) { showToast("Changes committed locally; GitHub push needs attention", "info"); void refreshGitHubRepo(commandPath); }
+          if (isCurrentProject()) { showToast("Changes committed locally; GitHub push needs attention", "warning"); void refreshGitHubRepo(commandPath); }
           return;
         }
         const output = `${commitOutput}\n\nPushed saved commit ${commit.headOid.slice(0, 7)} from ${commit.branch}:\n${push.stdout}${push.stderr}\n[exit 0]`;
@@ -9976,18 +9942,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       <MaxReasoningWarningContext.Provider value={maxReasoningWarning}>
       <FeedbackProvider enabled={(remoteActive ? Boolean(remoteFeedbackScope) : Boolean(activeThread)) && !settingsOpen && !onboardingOpen} scopeKey={remoteActive ? remoteFeedbackScope ?? "" : feedbackScope} onAdd={(anchor, comment) => remoteActive ? addRemoteFeedback(anchor, comment) : Boolean(feedback.addNote(anchor, comment))}>
       {remoteUi && <remoteUi.RemoteNotices />}
-      {successToast && (
-        <div ref={mountToast} popover={typeof HTMLElement.prototype.showPopover === "function" ? "manual" : undefined} className={`app-toast ${toastKind}`} role="status" aria-live="polite" data-overlay-exempt="">
-          <span className="app-toast-icon">{toastKind === "success" ? <Check size={14} strokeWidth={2.5} /> : <MessageSquare size={14} />}</span>
-          <span>{successToast}</span>
-          {toastActions && <span className="app-toast-actions">
-            {toastActions.map((action) => <button type="button" key={action.label} onClick={() => { dismissSuccessToast(); action.run(); }}>{action.label}</button>)}
-          </span>}
-          <button onClick={dismissSuccessToast} aria-label="Dismiss notification">
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <ToastViewport />
       {/* While Settings or Onboarding is open, the content behind the dialog
           is inert so keyboard and assistive-tech focus cannot reach it. The
           studio dock and remaining modals are covered by the full-screen

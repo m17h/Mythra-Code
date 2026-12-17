@@ -59,7 +59,6 @@
   /* Travel no further than legacy's 6px, so the card never rises over the
      header it floats beneath. */
   @keyframes update-notice-arrive { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-  @keyframes toast-arrive { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
   /* ---- Universal button physics ----
      Deliberately lighter than the shell scope, (0,3,1), so the transitions on
