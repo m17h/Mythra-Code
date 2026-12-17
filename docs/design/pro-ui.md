@@ -5,6 +5,45 @@ Apple app, with ideas from pro tools such as Linear, Raycast and Xcode.
 Density is balanced, like Xcode or Finder. All six built-in themes stay, and
 each keeps its accent.
 
+## Owner rules (read first; they override anything below)
+
+Morgan set these after the December 2026 redesign undid several of them.
+Every UI change, and especially any future redesign, must keep them. Change
+one only when Morgan explicitly asks for that change.
+
+1. **No coloured lines or bars at a row's left edge**: not for selection,
+   focus, hover, a working state or a highlight, anywhere (sidebar, Settings
+   rail, lists, menus, queues). Never an outline or focus ring around the
+   selected sidebar thread. Selection is a background fill, plus a heavier
+   title in the sidebar.
+2. **Agent work stays condensed.** In the conversation, a run is one line
+   ("Worked for 3m 4s · 2 commands · 2 files +8 −1 · Work log ›"; while it
+   works, one line with the current step). Every step lives in the **Work
+   log** window. Never list, stream or expand steps in the chat.
+3. **Keep names as they are.** Don't rename features, panels, sections,
+   buttons or settings unless Morgan asks. Current names: **Tools** (right
+   panel, never "Workspace"), **Activity** (sidebar row for threads across
+   projects and computers), **Work log** (per-run window), **Chats**,
+   **Settings** and its section names, **Skills & MCP**. Two features must
+   never share a name.
+4. **Don't break the effort sliders.** The reasoning slider stays inline in
+   the composer and visible at every width. Every slider style (Studio,
+   Aurora, Astra, Pixel, Ink, Reactor, Comet, Coil, Poet) must look and
+   animate exactly as in the last release, including the Settings previews
+   and per-project overrides. Before shipping a composer change, check every
+   style in dark and light against the last release.
+5. **Keep what exists.** A redesign may move or restyle a feature but must
+   not remove it or change how it behaves without asking. Compare the
+   behaviour of each surface with the last release before calling it done.
+6. **Fixed look-and-feel decisions:** the animated logo on the new-thread
+   screen stays as is; the working mark is the dot-matrix (never a spinner);
+   sidebar thread cards are two-line; projects in the sidebar collapse and
+   remember it; the composer never shifts or changes height; dialogs dim with
+   `--scrim` and blur 6px, identically on macOS and Windows (no platform or
+   reduced-transparency carve-outs).
+7. **Showing work to Morgan:** a curated set of about 15 key screens with a
+   Before/After toggle, not hundreds of screenshots.
+
 This is the reference for everything drawn in the app:
 
 | What | Where |
