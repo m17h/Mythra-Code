@@ -1,22 +1,19 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Blocks, Check, ChevronRight, CircleStop, Info, UsersRound } from "lucide-react";
+import { ArrowUpRight, Blocks, Check, ChevronRight, CircleStop, Info, UsersRound } from "lucide-react";
 import type { SettingsSection } from "../../types";
 import type { AgentRecord, McpView, SkillView } from "../StudioDock";
 import { isActiveAgentRecord, subAgentStatusLabel, workerStatusFromAgentRecord } from "../../lib/subAgentActivity";
 import { mcpServerConnected, mcpStatusLabel } from "../../lib/statusLabels";
+import { modelLabel } from "../../lib/turnMeta";
 import type { StudioSection } from "../../lib/studioTabs";
 import { InfoPopover } from "../InfoPopover";
 import { Switch } from "../Switch";
 import { Button, IconButton, PixelStatus, type PixelState } from "../ui";
 import { Empty, SectionHeading, ToolToolbar } from "./ToolFrame";
 
-/** Display names for the model ids runs report, e.g. gpt-5.6-sol → GPT-5.6 Sol. */
+/** Display names for the model ids runs report, e.g. gpt-5.6-sol-mini → GPT-5.6 Sol Mini (the transcript's own labels). */
 export function friendlyModelName(model: string): string {
-  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(model);
-  if (claude) return `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
-  const gpt = /^gpt-([\d.]+)(?:-([a-z]+))?$/.exec(model);
-  if (gpt) return `GPT-${gpt[1]}${gpt[2] ? ` ${gpt[2][0].toUpperCase()}${gpt[2].slice(1)}` : ""}`;
-  return model;
+  return modelLabel(model) ?? model;
 }
 
 const PIXEL_FOR_STATUS: Record<string, PixelState> = {
@@ -51,13 +48,18 @@ function SubAgentRow({ agent, onOpen, onStop, onAccept, detail }: {
     : `The provider chooses the model · ${agent.id.slice(0, 8)}`;
   const hasDetail = Boolean(agent.task || agent.progress || agent.result || detail);
   const name = agent.prompt || "Delegated task";
+  // 06 B.7 #110: "Working · GPT-5.6 Sol · OpenAI" — status first, raw ids only in the tooltip.
+  const meta = `${subAgentStatusLabel(status)}${model ? ` · ${model}` : ""}${agent.model ? ` · ${providerName(agent)}` : ""}`;
   return <li className={`subagent-row status-${status}`}>
     <PixelStatus className="subagent-row-mark" state={PIXEL_FOR_STATUS[status] ?? "unknown"} size="sm" label={subAgentStatusLabel(status)} />
     <div className="subagent-row-copy">
       {hasDetail ? (
         <details>
-          <summary title={name}><span className="subagent-row-title">{name}</span><ChevronRight size={12} aria-hidden="true" className="lm-chevron" /></summary>
-          <span className="subagent-row-meta" title={provenance}>{subAgentStatusLabel(status)}{model ? ` · ${model}` : ""}{agent.model ? ` · ${providerName(agent)}` : ""}</span>
+          {/* The meta line sits in the summary, so it shows while the row is closed. */}
+          <summary title={name}>
+            <span className="subagent-row-line"><span className="subagent-row-title">{name}</span><ChevronRight size={12} aria-hidden="true" className="lm-chevron" /></span>
+            <span className="subagent-row-meta" title={provenance}>{meta}</span>
+          </summary>
           <div className="subagent-row-detail">
             {agent.task && <div><small>Assigned task</small><p>{agent.task}</p></div>}
             {agent.progress && <div><small>Latest reported progress</small><p>{agent.progress}</p></div>}
@@ -68,13 +70,13 @@ function SubAgentRow({ agent, onOpen, onStop, onAccept, detail }: {
         </details>
       ) : <>
         <span className="subagent-row-title" title={name}>{name}</span>
-        <span className="subagent-row-meta" title={provenance}>{subAgentStatusLabel(status)}{model ? ` · ${model}` : ""}{agent.model ? ` · ${providerName(agent)}` : ""}</span>
+        <span className="subagent-row-meta" title={provenance}>{meta}</span>
       </>}
     </div>
     <div className="subagent-row-actions">
       {agent.canStop !== false && agent.runtime !== "claude" && active && <IconButton size="sm" className="danger" icon={CircleStop} label={`Stop sub-agent ${agent.id.slice(0, 8)}`} onClick={() => onStop(agent.id)} />}
       {agent.canAccept && onAccept && <IconButton size="sm" icon={Check} label={`Sign off sub-agent ${agent.id.slice(0, 8)}`} onClick={() => onAccept(agent.id)} />}
-      {agent.canOpen !== false && agent.runtime !== "claude" && <IconButton size="sm" icon={ChevronRight} label={`Open sub-agent ${agent.id.slice(0, 8)}`} onClick={() => onOpen(agent.id)} />}
+      {agent.canOpen !== false && agent.runtime !== "claude" && <IconButton size="sm" icon={ArrowUpRight} label="Open its conversation" onClick={() => onOpen(agent.id)} />}
     </div>
   </li>;
 }
@@ -131,8 +133,10 @@ export function CapabilitiesSummary({ skills, mcpServers, onToggleSkill, onConne
       ? <Empty compact icon={Blocks} title="No skills or MCP servers" text="Add skills and MCP servers in Settings › Skills & MCP." action={onOpenSettings ? { label: "Open Skills & MCP", onClick: () => onOpenSettings("skills") } : undefined} />
       : <ul className="capability-list">
         {skills.map((skill) => <li key={`${skill.name}-${skill.path}`} className={`capability-row${skill.enabled === false ? " off" : ""}`}>
-          <span className="capability-name">@{skill.name}</span>
-          <span className="capability-detail" title={skill.description || skill.path}>{skill.description || "Reusable workflow"}</span>
+          <span className="capability-copy">
+            <span className="capability-name">@{skill.name}</span>
+            <span className="capability-detail" title={skill.description || skill.path}>{skill.description || "Reusable workflow"}</span>
+          </span>
           {onToggleSkill
             ? <Switch size="sm" checked={skill.enabled !== false} onChange={() => onToggleSkill(skill.path)} title={skill.enabled === false ? "Off in every project. Turn on to let the agent use it." : "On in every project. Turn off to hide it from the agent."} label={`@${skill.name}, on in every project`} />
             : <span className="capability-state" title={readOnlyReason}>{skill.enabled === false ? "Off" : "On"}</span>}
@@ -141,8 +145,10 @@ export function CapabilitiesSummary({ skills, mcpServers, onToggleSkill, onConne
           const connected = mcpServerConnected(server.status);
           return <li key={server.name} className="capability-row mcp">
             <span className={`capability-dot ${connected ? "on" : server.status}`} aria-hidden="true" />
-            <span className="capability-name">{server.name}</span>
-            <span className="capability-detail">{mcpStatusLabel(server.status)} · {server.tools} tool{server.tools === 1 ? "" : "s"}</span>
+            <span className="capability-copy">
+              <span className="capability-name">{server.name}</span>
+              <span className="capability-detail">{mcpStatusLabel(server.status)} · {server.tools} tool{server.tools === 1 ? "" : "s"}</span>
+            </span>
             {!connected && onConnectMcp && <Button variant="ghost" size="sm" onClick={() => onConnectMcp(server)} aria-label={`Connect ${server.name}`}>Connect</Button>}
           </li>;
         })}

@@ -1,9 +1,8 @@
-import { GitCommitHorizontal, History, RefreshCw } from "lucide-react";
+import { ArrowUp, GitCommitHorizontal, RefreshCw } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { relativeAge } from "../lib/gitChanges";
 import { FriendlyGitError, GitUpdatedAt } from "./GitChangesView";
 import type { useProjectGitHistory } from "../hooks/useProjectGitHistory";
-import type { StudioDestination } from "../lib/studioTabs";
 
 /**
  * Real Git commits on the checked-out branch, one bounded page at a time.
@@ -18,11 +17,15 @@ export function GitHistoryView(props: {
   /** False while no checkout summary has arrived; null HEAD can mean unborn. */
   currentHeadKnown?: boolean;
   absent: boolean;
-  onOpenTool?: (tab: StudioDestination) => void;
+  /** Commits on this branch that its upstream doesn't have yet (last read), or null when unknown. */
+  ahead?: number | null;
 }) {
   const { history } = props;
   const moved = Boolean(history.loaded && props.currentHeadKnown && props.currentHeadOid !== history.headOid);
   const pinnedHead = moved ? history.headOid?.slice(0, 7) : null;
+  // 04 P9: the newest commits that aren't on the upstream yet, and where HEAD
+  // is. Only while the list is the current one; a moved branch has neither.
+  const unpushed = !moved && typeof props.ahead === "number" ? props.ahead : 0;
   const listLabel = moved ? pinnedHead ? `Commits at ${pinnedHead}` : "Previously read commits"
     : props.branch ? `Commits on ${props.branch}` : "Commits";
   return (
@@ -62,15 +65,25 @@ export function GitHistoryView(props: {
           )}
           {history.entries.length > 0 && (
             <ol className="git-history-list" aria-label={listLabel}>
-              {history.entries.map((entry) => (
-                <li key={entry.oid}>
-                  {/* The subject leads; the hash is a detail at the end of the meta line. */}
-                  <div>
-                    <strong title={entry.subject}>{entry.subject || "(no message)"}</strong>
-                    <small>{entry.authorName}{relativeAge(entry.authoredAt) ? ` · ${relativeAge(entry.authoredAt)}` : ""} · <code className="git-history-oid" title={entry.oid}>{entry.shortOid}</code></small>
-                  </div>
-                </li>
-              ))}
+              {history.entries.map((entry, index) => {
+                const notPushed = index < unpushed;
+                const head = index === 0 && !moved;
+                return (
+                  <li key={entry.oid} className={notPushed ? "not-pushed" : undefined}>
+                    {/* The subject leads; the hash is a detail at the end of the meta line. */}
+                    <div>
+                      <strong title={entry.subject}>{entry.subject || "(no message)"}</strong>
+                      <small>{entry.authorName}{relativeAge(entry.authoredAt) ? ` · ${relativeAge(entry.authoredAt)}` : ""} · <code className="git-history-oid" title={entry.oid}>{entry.shortOid}</code></small>
+                    </div>
+                    {(head || notPushed) && (
+                      <span className="git-history-marks">
+                        {notPushed && <span className="git-history-mark unpushed" title="This commit isn't on the upstream branch yet. Push publishes it."><ArrowUp size={12} aria-hidden="true" />Not pushed</span>}
+                        {head && <span className="git-history-mark head" title="The checked-out commit">HEAD</span>}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           )}
           {history.truncated && <p className="git-fineprint">Some commit details were too large to list here.</p>}
@@ -82,12 +95,6 @@ export function GitHistoryView(props: {
         </>
       )}
 
-      {props.onOpenTool && (
-        <p className="git-history-tools">
-          <History size={12} aria-hidden="true" />
-          <span>AI run snapshots are in Changes → <button type="button" className="thread-pr-inline-button" onClick={() => props.onOpenTool?.("checkpoints")}>Checkpoints</button>; isolated branches in <button type="button" className="thread-pr-inline-button" onClick={() => props.onOpenTool?.("worktrees")}>Worktree</button>.</span>
-        </p>
-      )}
     </div>
   );
 }

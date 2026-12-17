@@ -10941,7 +10941,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             onCheckpointAccept={toggleCheckpointAccepted}
             onCheckpointPreview={(checkpoint) => void previewCheckpoint(checkpoint)}
             onCheckpointDelete={(checkpoint) => void removeCheckpoint(checkpoint)}
-            onRollback={() => void rollbackTurn()}
             onWorktreeReview={() => {
               setStudioTab("changes");
               void refreshDiff();

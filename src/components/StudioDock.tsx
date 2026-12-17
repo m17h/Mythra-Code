@@ -367,7 +367,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                   )}
                 </article>
               );
-            }) : props.checkpoints.length ? null : <Empty icon={History} title="No checkpoints yet" text="Each model run saves one, so you can roll the project's files back." />}
+            }) : props.checkpoints.length ? null : <Empty icon={History} title="No checkpoints yet" text="A model run that changes files saves one here, so you can roll the project's files back." />}
             {hiddenCount > 0 && (
               <button type="button" className="checkpoint-unchanged-toggle" onClick={() => setShowUnchanged(true)}>
                 {hiddenCount} run{hiddenCount === 1 ? "" : "s"} with no file changes · Show
@@ -377,11 +377,15 @@ export function CheckpointsView(props: CheckpointsViewProps) {
               <button type="button" className="checkpoint-unchanged-toggle" onClick={() => setShowUnchanged(false)}>Hide runs with no file changes</button>
             )}
           </div>
-          <SectionHeading>This thread</SectionHeading>
-          <div className="tool-button-row">
-            <Button size="sm" icon={GitFork} onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation">Fork thread</Button>
-            <Button size="sm" icon={RotateCcw} onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are.">Undo last turn</Button>
-          </div>
+          {/* The desktop keeps Fork and Undo in the thread's ··· menu (06 B.7 #104);
+              a remote device's Tools still offers them here. */}
+          {props.onRollback && <>
+            <SectionHeading>This thread</SectionHeading>
+            <div className="tool-button-row">
+              <Button size="sm" icon={GitFork} onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation">Fork thread</Button>
+              <Button size="sm" icon={RotateCcw} onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are.">Undo last turn</Button>
+            </div>
+          </>}
         </div>;
 }
 
@@ -415,11 +419,14 @@ export function WorktreeSection(props: WorktreeSectionProps) {
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, onFocusHandled]);
   if (!props.worktree) {
+    // One hairline row of the checkout card (06 B.7 #102), not a card of its own.
     return <section className="worktree-section shared" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
-      <DockNote icon={GitFork} info="An isolated worktree gives a thread its own branch and folder, so the shared project stays untouched until you copy or merge its changes. It is chosen when a new thread starts.">
-        <strong id={headingId}>No worktree.</strong> This thread edits the shared project folder.
-        {props.onNewIsolatedThread && <>{" "}<button type="button" className="dock-note-link" onClick={props.onNewIsolatedThread}>New isolated thread</button></>}
-      </DockNote>
+      <GitFork size={14} aria-hidden="true" className="worktree-shared-icon" />
+      <p className="worktree-shared-copy"><strong id={headingId}>No worktree</strong><span>This thread edits the shared folder.</span></p>
+      {props.onNewIsolatedThread && <button type="button" className="worktree-shared-action" onClick={props.onNewIsolatedThread}>New isolated thread</button>}
+      <InfoPopover label="About worktrees" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
+        An isolated worktree gives a thread its own branch and folder, so the shared project stays untouched until you copy or merge its changes. It is chosen when a new thread starts.
+      </InfoPopover>
     </section>;
   }
   return <section className="worktree-section" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
@@ -601,7 +608,8 @@ export function StudioDock(props: {
   onCheckpointAccept: (checkpoint: CheckpointRecord) => void;
   onCheckpointPreview: (checkpoint: CheckpointRecord) => void;
   onCheckpointDelete: (checkpoint: CheckpointRecord) => void;
-  onRollback: () => void;
+  /** Only where the thread has no ··· menu of its own (remote devices). */
+  onRollback?: () => void;
   onWorktreeReview: () => void;
   onWorktreeApply: () => void;
   onWorktreeMerge: () => void;
@@ -1201,6 +1209,7 @@ export function StudioDock(props: {
       renderCheckpoints={surface === "changes" ? () => <CheckpointsView {...props} /> : undefined}
       // Without Git the panel's Initialize state already explains worktrees;
       // a worktree the thread still has stays reachable for clean-up.
+      worktreeInCard={!props.worktree}
       worktreeSection={surface === "repository" && (props.worktree || (props.activeThread && props.gitRepositoryState !== "absent")) ? (
         <WorktreeSection
           {...props}

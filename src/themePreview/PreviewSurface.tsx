@@ -166,7 +166,7 @@ function SampleTools({ open, covered, tab, dockRef, provider }: {
     onTab={noop} onClose={noop} onRefreshDiff={noop} onReview={noop} onOpenAgent={noop} onStopAgent={noop}
     onRunTerminal={noop} onStopTerminal={noop} onClearTerminal={noop} onTerminalInput={noop} onTerminalResize={noop}
     onCheckpoint={noop} onFork={noop} onCheckpointRestore={noop} onCheckpointAccept={noop} onCheckpointPreview={noop} onCheckpointDelete={noop}
-    onRollback={noop} onWorktreeReview={noop} onWorktreeApply={noop} onWorktreeMerge={noop} onWorktreeReveal={noop} onWorktreeRefresh={noop}
+    onWorktreeReview={noop} onWorktreeApply={noop} onWorktreeMerge={noop} onWorktreeReveal={noop} onWorktreeRefresh={noop}
     onWorktreeRemove={noop} onWorktreeRecreate={noop} onWorktreeContinueShared={noop} onRefreshUsage={noop} onCompact={noop} onRefreshTools={noop}
     onGitAction={noop} onInitializeGit={noop} onGitHubAttach={noop} onGitHubCreate={noop} onOpenGitHubSettings={noop} onGitPathAction={noop}
     onAttachPath={noop} onProjectAction={noop} onRunWorkflow={noop} onStopWorkflow={noop} onOpenWorkflowRun={noop} onToggleSkill={noop} onConnectMcp={noop}

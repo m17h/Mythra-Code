@@ -83,7 +83,6 @@ function TerminalPanelInner(props: TerminalPanelProps) {
         ))}</div>)}
         <XtermPanel
           outputStore={props.outputStore}
-          placeholder={`${props.scopeLabel} · ${props.shell ?? shellLabel()}\n`}
           running={props.running}
           onInput={allowedToControl ? props.onInput : ignoreInput}
           onResize={props.onResize}
