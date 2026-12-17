@@ -9,7 +9,7 @@ export { Select, type SelectOption } from "./Select";
 export { SegmentedControl, type SegmentOption } from "./SegmentedControl";
 export { Tabs, type TabItem } from "./Tabs";
 export { Switch, SwitchTrack, Checkbox, Radio, type SwitchSize } from "./Switch";
-export { Badge, GitStatusBadge, type Tone } from "./Badge";
+export { Badge, GitStatusBadge, gitStatusToken, type Tone } from "./Badge";
 export { Card, CardRow } from "./Card";
 export { ListRow } from "./ListRow";
 export { Tooltip, useTooltip, type TooltipOptions } from "./Tooltip";

@@ -232,3 +232,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   font-size: var(--fs-meta);
 }
 
+
+/* A changed file's name takes its Git colour (the letter beside it carries the meaning). */
+.app-shell[data-theme][data-color-scheme] .files-row[data-git] .files-row-name { color: var(--files-git, inherit); }
+.app-shell[data-theme][data-color-scheme] .files-row[data-git] .files-row-icon { color: var(--files-git, inherit); opacity: .8; }

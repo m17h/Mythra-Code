@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { projectChangesStore } from "../hooks/useProjectGitChanges";
+import { useScopedStore } from "../lib/scopedStore";
+import { normalizedProjectPath } from "../lib/paths";
 import type { Provider, ProjectRunCommand, SettingsSection, UsageEvidence } from "../types";
 import type { NativeAgentLink, NativeAgentReadout, OwnershipLinks } from "../lib/nativeAgentLinks";
 import {
@@ -868,6 +871,18 @@ export function StudioDock(props: {
 
   // New files in Diff read their contents through the same bounded native read as Files.
   const inspection = props.projectGitInspection;
+  // Files colours what Changes last read (in memory; no extra Git read).
+  // Paths are relative to the repository; the tree keys files the same way
+  // when the project is the repository root.
+  const changesScope = inspection && props.projectPath && normalizedProjectPath(inspection.cwd) === normalizedProjectPath(props.projectPath) ? normalizedProjectPath(inspection.cwd) : "";
+  const changeRows = useScopedStore(projectChangesStore, changesScope).changes?.rows;
+  const fileGitStatus = useMemo(() => {
+    if (!changesScope || !changeRows?.length) return undefined;
+    const map = new Map<string, string>();
+    // Staged rows come first in Git's list; a file in both areas shows its working state.
+    for (const row of changeRows) map.set(row.path.replace(/\\/g, "/"), row.status === "?" ? "U" : row.status);
+    return map;
+  }, [changesScope, changeRows]);
   const loadNewFile = useMemo(() => inspection
     ? (path: string) => inspection.getFileDiff(inspection.cwd, path, "untracked")
     : undefined, [inspection]);
@@ -1306,7 +1321,7 @@ export function StudioDock(props: {
         {props.tab === "git" && gitPanel("repository")}
 
         {props.tab === "files" && (props.projectPath
-          ? <FileBrowser root={props.projectPath} onAttach={props.onAttachPath} source={props.fileSource} />
+          ? <FileBrowser root={props.projectPath} onAttach={props.onAttachPath} source={props.fileSource} gitStatus={fileGitStatus} />
           : <><ToolToolbar label="Files" /><div className="tool-body"><Empty icon={FolderTree} title="No project folder" text="Open a project to browse its files." /></div></>)}
 
         {props.tab === "terminal" && (
