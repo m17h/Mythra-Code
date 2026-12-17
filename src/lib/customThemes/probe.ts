@@ -23,7 +23,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: "selected row title", selector: ".thread-row-wrap.active .thread-card-title" },
   { name: "top bar title", selector: ".topbar .project-heading" },
   { name: "menu item", selector: '[role="menu"] [role^="menuitem"]' },
-  { name: "settings copy", selector: ".settings-pane p" },
+  { name: "settings copy", selector: ".settings-page p" },
   { name: "settings row", selector: ".set-row" },
   { name: "send button", selector: ".send-button:not(:disabled)" },
   { name: "landing title", selector: ".thread-empty-state h1" },

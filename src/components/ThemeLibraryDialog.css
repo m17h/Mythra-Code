@@ -34,9 +34,9 @@
 .app-shell[data-theme][data-color-scheme][data-ct-library-open] > .ct-fx-layer *,
 .app-shell[data-theme][data-color-scheme][data-ct-library-open]::before,
 .app-shell[data-theme][data-color-scheme][data-ct-library-open]::after,
-.app-shell[data-theme][data-color-scheme][data-ct-library-open] .settings-modal *,
-.app-shell[data-theme][data-color-scheme][data-ct-library-open] .settings-modal *::before,
-.app-shell[data-theme][data-color-scheme][data-ct-library-open] .settings-modal *::after { animation-play-state: paused !important; }
+.app-shell[data-theme][data-color-scheme][data-ct-library-open] .settings-surface *,
+.app-shell[data-theme][data-color-scheme][data-ct-library-open] .settings-surface *::before,
+.app-shell[data-theme][data-color-scheme][data-ct-library-open] .settings-surface *::after { animation-play-state: paused !important; }
 
 .app-shell[data-theme][data-color-scheme] .ct-lib {
   width: min(1120px, 100%);

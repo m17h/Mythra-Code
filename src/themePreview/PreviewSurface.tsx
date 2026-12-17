@@ -256,7 +256,7 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
         : { name: SAMPLE_PROJECT.name, detail: <>New thread <span className="project-heading-path">· {SAMPLE_PROJECT.path}</span></>, detailTitle: SAMPLE_PROJECT.path };
 
   return (
-    <div className="app-shell" inert data-tools-overlay={toolsNeedOverlay(windowWidth, job.uiScale) || undefined}
+    <div className="app-shell" inert data-settings-open={modalOpen || undefined} data-tools-overlay={toolsNeedOverlay(windowWidth, job.uiScale) || undefined}
       data-effort-slider={sanitizeEffortSlider(job.effortSlider)}
       {...shellThemeAttributes({
         base: job.theme.base, customThemeId: custom?.id, motion, effects: themeEffectNames(spec), provider,

@@ -108,7 +108,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* :where() keeps this at the same specificity as the state classes further
    down, so an enabled row or a failed worker still wins in Daylight. */
 .app-shell[data-color-scheme="light"] :where(.sa-tile, .sa-row, .sa-worker) { background: rgba(25,35,20,.02); }
-.app-shell[data-color-scheme="light"] .settings-nav button.active, .app-shell[data-color-scheme="light"] .thread-row-wrap.active, .app-shell[data-color-scheme="light"] .studio-tabs button.active { background: rgba(0,0,0,.06); }
+.app-shell[data-color-scheme="light"] .thread-row-wrap.active, .app-shell[data-color-scheme="light"] .studio-tabs button.active { background: rgba(0,0,0,.06); }
 .app-shell[data-color-scheme="light"] .composer-attachments > span:hover, .app-shell[data-color-scheme="light"] .toolbar-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .studio-list-row > button:hover, .app-shell[data-color-scheme="light"] .openrouter-search-row button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .palette-search button:hover { background: rgba(0,0,0,.05); }
 .app-shell[data-color-scheme="light"] .secondary-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .empty-state-actions button:hover, .app-shell[data-color-scheme="light"] .new-thread-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .provider-pill:hover, .app-shell[data-color-scheme="light"] .topbar-usage-chip:hover, .app-shell[data-color-scheme="light"] .command-palette-trigger:hover, .app-shell[data-color-scheme="light"] .workspace-tools-trigger:hover:not(:disabled) { background: rgba(0,0,0,.05); }
 /* Outlined actions keep the accent on ink and edge; on white the ink is
@@ -949,34 +949,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .error-banner button:hover { color: color-mix(in srgb, var(--red) 55%, var(--text)); }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 30px; background: rgba(2,3,4,.68); }
-.settings-backdrop { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 210ms ease, visibility 0s linear 300ms; }
-.settings-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; animation: settings-backdrop-enter 210ms ease both; transition-delay: 0s; }
-
-/* The usage dashboard's charts and tables get a wider sheet; other sections keep the reading width.
-   The real box resizes (the backdrop grid keeps it centred) so text never scales. Sizes are
-   percentages of the backdrop's padded grid area rather than vh, so they stay inside the window
-   under the shell's UI-scale zoom. useSettingsSheetResize animates the switch, not a CSS transition:
-   a width/height transition would re-lay out and repaint the newly mounted pane body every frame. */
-
-/* While the sheet resizes, the pane body keeps the box it was laid out in at the destination,
-   isolated on its own layer, and the clipped sheet reveals or covers it. Only the frame, navigation,
-   header and footer follow the moving edges; the footer rides the bottom edge so Cancel and Save stay
-   in place. The hold lasts one resize, so fixed-position descendants are briefly contained. */
-
-
-
-/* The entrance only fills backwards: its last frame equals the open style, so once it ends it
-   releases the sheet instead of holding transform and filter over every later resize. */
-
-.settings-backdrop.closed { animation: settings-backdrop-exit 240ms ease both; transition: none; }
-
-@keyframes settings-backdrop-exit { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
-@keyframes settings-modal-exit { from { opacity: 1; transform: translateY(0) scale(1); filter: saturate(1); } to { opacity: 0; transform: translateY(14px) scale(.975); filter: saturate(.72); } }
-@media (prefers-reduced-motion: reduce) {
-  .settings-backdrop.open, .settings-backdrop.closed, .settings-backdrop.open .settings-modal, .settings-backdrop.closed .settings-modal { animation: none; transition: none; }
-}
-@keyframes settings-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
-@keyframes settings-modal-enter { from { opacity: 0; transform: translateY(22px) scale(.965); filter: saturate(.72); } to { opacity: 1; transform: translateY(0) scale(1); filter: saturate(1); } }
 .runtime-setup-backdrop { z-index: 70; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 210ms ease, visibility 0s linear 280ms; }
 .runtime-setup-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 .runtime-setup-modal { position: relative; width: min(570px, 100%); padding: 27px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 18px; background: radial-gradient(circle at 50% -18%, color-mix(in srgb, var(--text) 5%, transparent), transparent 43%), var(--panel); box-shadow: 0 30px 90px rgba(0,0,0,.58); opacity: 0; transform: translateY(20px) scale(.965); transition: opacity 190ms ease, transform 300ms cubic-bezier(.2,.86,.24,1), background 260ms ease; }
@@ -1002,155 +974,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .auth-required-detail { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 9px; align-items: start; margin-top: 19px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink-2); background: rgba(255,255,255,.02); }
 .auth-required-detail > div { display: flex; flex-direction: column; gap: 3px; }
 .auth-required-detail small { color: var(--muted); font-size: var(--fs-meta); line-height: 1.5; }
-/* ===== Settings =====
-   One structure, everywhere: a full-height sidebar you can search, a pane
-   whose title lives in its own sticky header, and a body built from exactly
-   two primitives — a labelled group (.set-group) holding rows (.set-row).
-   Every individual setting is a row: copy on the left, control on the right,
-   hairline between neighbours. Controls never float loose on the pane
-   background, which is what previously made each pane look like a different
-   product. */
-
-
-/* -- Sidebar -- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -- Pane -- */
-
-
-
-
-
-
-
-/* Reserve only the scrolling body at its destination width. Header and footer
-   follow the visible sheet so Close, Cancel and Save remain reachable during
-   expansion. Without a measured backdrop (standalone fixtures), width is auto. */
-
-/* Sticky fade that only shows while there is more pane below the fold. Sticky
-   offsets start inside the scroller's padding, so the fade cancels exactly that
-   padding to meet the clipped edge; themes change it via --settings-content-end. */
-
-
-
-
-/* -- The two primitives every pane is built from -- */
-/* A labelled group of related settings. The label is the only heading level
-   inside a pane, so scanning a pane is reading one column of short captions. */
-
-
-
-/* A note or an action beside a group label is always a *sibling* of the
-   heading, never a child: a heading whose accessible name reads "Sub-agent
-   presets 0 of 12" is no longer a heading anyone can navigate by. */
-
-
-
-
-
-
-/* The card. Rows inside are separated by hairlines, never by gaps, so a group
-   reads as one object instead of a pile of boxes. */
-
-
-/* One setting. Copy claims the space; the control takes only what it needs. */
-.set-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); }
-
-
-
-
-
-/* A line of help under a stacked control, in the muted voice of a caption. */
-
-/* Controls too big to sit beside their label drop underneath it instead. */
-.set-row.stack { grid-template-columns: minmax(0,1fr); }
-
-
-/* Some groups are a chooser grid, not a list of rows. Those already carry
-   their own card-shaped options, so the group drops its container rather than
-   drawing a box around a box. */
-
-
-/* Loose form rows that belong to a group — an "add" row, a list of saved
-   things, a create form — are given the card's own surface rather than being
-   left to float on the pane background, which is what made half the panes
-   read as unfinished. */
-
-/* A list followed by its own "add" row is one object with one seam. */
-
-
-
-/* Existing MCP connections and the add-server form are separate sections,
-   not the joined list/add-row treatment used by other managers. */
-
-
-/* An empty list is not an empty box: nothing saved yet means nothing drawn. */
-
-/* A region of card that is pure content — a chooser grid, a table, a list —
-   rather than a labelled row. */
-
-
-
-
-/* Panels that render themselves (diagnostics, rosters) sit in a card as their
-   own row and inherit its padding rather than carrying separate margins. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 .prompt-editor { width: 100%; resize: vertical; min-height: 118px; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); outline: 0; color: var(--text); background: var(--field); font: 11px/1.6 var(--font-mono); transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease; }
 .prompt-editor:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent); }
 .prompt-editor::placeholder { color: var(--muted-2); }
@@ -2058,9 +1881,8 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   .studio-dock { transition: none; animation: none; }
-  .command-palette, .model-menu, .openrouter-menu, .thread-provider-menu, .settings-backdrop, .runtime-setup-modal, .studio-list-row, .update-progress > span { transition: none; animation: none; }
+  .command-palette, .model-menu, .openrouter-menu, .thread-provider-menu, .runtime-setup-modal, .studio-list-row { transition: none; animation: none; }
   .status-orb.inProgress, .status-orb.started { animation: none; }
-  .update-progress.indeterminate > span { animation: none; width: 100%; }
 }
 
 @media (max-width: 760px) {
@@ -2071,12 +1893,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
   .model-power-control { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .reasoning-control { grid-column: 1 / -1; }
   .model-picker-copy em { display: none; }
-  /* Narrow rows put the control under its label instead of squeezing both —
-     except a toggle, which is small enough to stay on the right where the
-     eye already expects to find it. */
-  .set-row { grid-template-columns: minmax(0,1fr); }
-  .set-row:has(> .set-control > .toggle-switch) { grid-template-columns: minmax(0,1fr) auto; }
-  .set-row:has(> .set-control > .toggle-switch) > .set-control { justify-self: end; }
   .inline-create.two, .schedule-create-grid { grid-template-columns: 1fr; }
 }
 

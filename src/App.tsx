@@ -333,7 +333,7 @@ const Welcome = lazy(() => import("./components/Welcome").then((module) => ({ de
 const PerformanceOverlay = lazy(() => import("./components/PerformanceOverlay"));
 const ProjectPreview = lazy(() => import("./components/ProjectPreview"));
 let settingsModalPromise: ReturnType<typeof importSettingsModal> | null = null;
-type SettingsModalComponent = typeof import("./components/SettingsModal").SettingsModal;
+type SettingsModalComponent = typeof import("./components/settings/SettingsSurface").SettingsSurface;
 let loadedSettingsModal: SettingsModalComponent | null = null;
 /**
  * Name exactly which paths are restored and which stay as new files. Native
@@ -351,9 +351,9 @@ function gitRevertConfirmation(preview: GitWorkspaceRevertPreview): string {
 }
 
 function importSettingsModal() {
-  return import("./components/SettingsModal").then((module) => {
-    loadedSettingsModal = module.SettingsModal;
-    return { default: module.SettingsModal };
+  return import("./components/settings/SettingsSurface").then((module) => {
+    loadedSettingsModal = module.SettingsSurface;
+    return { default: module.SettingsSurface };
   });
 }
 function loadSettingsModal() {
@@ -9925,7 +9925,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     markThreadNameSaved, forgetQueuedDeliveries,
   };
   const surface = () => (
-    <div className="app-shell" data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={activeEffortSlider} {...shellThemeAttributes({
+    <div className="app-shell" data-settings-open={settingsOpen || undefined} data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={activeEffortSlider} {...shellThemeAttributes({
       base: activeBaseTheme, customThemeId: activeCustomTheme?.id, motion: themeMotion, effects: activeThemeEffects, provider: effectiveSettings.provider,
       chatFont: activeChatFont, chatFontFamily: activeChatFont.startsWith("custom:") ? chatFontCss(activeChatFont, customFonts) : undefined,
       logos: { openai: settings.openAiLogo, claude: settings.claudeLogo, cursor: settings.cursorLogo }, uiScale: ((previewUiScale ?? settings.uiScale) || 100) / 100,
@@ -11180,6 +11180,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         onOpenShortcuts={() => {
           closeSettings();
           setShortcutsOpen(true);
+        }}
+        onSearchEverywhere={() => {
+          closeSettings();
+          setCommandPaletteOpen(true);
         }}
         projectInstructionsTarget={activeProject ? { name: activeProject.name, open: () => {
           closeSettings();

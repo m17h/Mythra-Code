@@ -130,7 +130,7 @@ export function InfoPopover({ label, className, triggerClassName, children, trig
   useLayoutEffect(() => {
     if (topLayer || !open) return;
     const root = rootRef.current;
-    setHost(root?.closest<HTMLElement>("dialog[open]") ?? root?.closest<HTMLElement>(".settings-backdrop") ?? null);
+    setHost(root?.closest<HTMLElement>("dialog[open]") ?? root?.closest<HTMLElement>(".settings-surface") ?? null);
   }, [open, topLayer]);
 
   const position = useCallback(() => {

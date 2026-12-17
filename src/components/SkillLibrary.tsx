@@ -667,7 +667,7 @@ export function SkillLibrary({
           // A focused field can scroll a transformed, overflow-hidden sheet
           // in WebKit. Keep this modal above that scrolling surface while
           // inheriting the backdrop's live theme and UI scale.
-          libraryRef.current?.closest(".settings-backdrop") ?? libraryRef.current ?? document.body,
+          libraryRef.current?.closest(".settings-surface") ?? libraryRef.current ?? document.body,
         )}
 
         {pendingRemoval && (
