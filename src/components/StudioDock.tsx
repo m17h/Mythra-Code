@@ -42,7 +42,7 @@ import { ThreadCompactionControl, type ThreadCompactionSetting } from "./ThreadC
 import { CHANGES_SCOPE_LABELS, STAGED_DIFF_FILE_LIMIT, STAGED_VIEW_LABEL, diffEmptyCopy, diffReadState, partialCommitNote, projectRelativePath, stagedDiffSections, type ChangesScope, type StagedDiffResult } from "../lib/changesScope";
 import { useTaskStore } from "../lib/taskStore";
 import { FileBrowser, type FileBrowserSource } from "./FileBrowser";
-import { DiffFileSections, DiffText, setDiffWrap, useDiffWrap } from "./DiffView";
+import { DiffFileSections, DiffText, DiffWrapToolbar, setDiffWrap, useDiffWrap } from "./DiffView";
 import { splitChangePath } from "../lib/gitChanges";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { GitPanel, type ChangesMode, type GitPanelAction, type GitPanelDraft, type GitRepositoryState } from "./GitPanel";
@@ -874,15 +874,16 @@ export function StudioDock(props: {
   // Files colours what Changes last read (in memory; no extra Git read).
   // Paths are relative to the repository; the tree keys files the same way
   // when the project is the repository root.
-  const changesScope = inspection && props.projectPath && normalizedProjectPath(inspection.cwd) === normalizedProjectPath(props.projectPath) ? normalizedProjectPath(inspection.cwd) : "";
+  const changesScope = inspection ? normalizedProjectPath(inspection.cwd) : "";
+  const filesAtRoot = Boolean(changesScope && props.projectPath && changesScope === normalizedProjectPath(props.projectPath));
   const changeRows = useScopedStore(projectChangesStore, changesScope).changes?.rows;
   const fileGitStatus = useMemo(() => {
-    if (!changesScope || !changeRows?.length) return undefined;
+    if (!filesAtRoot || !changeRows?.length) return undefined;
     const map = new Map<string, string>();
     // Staged rows come first in Git's list; a file in both areas shows its working state.
     for (const row of changeRows) map.set(row.path.replace(/\\/g, "/"), row.status === "?" ? "U" : row.status);
     return map;
-  }, [changesScope, changeRows]);
+  }, [filesAtRoot, changeRows]);
   const loadNewFile = useMemo(() => inspection
     ? (path: string) => inspection.getFileDiff(inspection.cwd, path, "untracked")
     : undefined, [inspection]);
@@ -963,6 +964,10 @@ export function StudioDock(props: {
     onSelect: choice.select,
   }));
   const scopeLabel = stagedView ? STAGED_VIEW_LABEL.label : CHANGES_SCOPE_LABELS[scope].label;
+  // Since last push: how many of the pushed files also have edits now (the Files list).
+  const pushedLiveCount = scope === "pushed" && changeRows
+    ? (() => { const live = new Set(changeRows.map((row) => row.path)); return new Set(diffSections.map((section) => section.path).filter((path): path is string => Boolean(path && live.has(path)))).size; })()
+    : null;
   const diffSummary = (liveCount: number | null) => viewError
     ? "Diff unavailable"
     : viewCount
@@ -1008,7 +1013,9 @@ export function StudioDock(props: {
   // compare, and, below a hairline, the project's checkpoints.
   const showingCheckpoints = changesMode === "checkpoints";
   const scopeMenuItems: AppActionMenuItem[] = [
-    ...scopeItems.map((item) => ({ ...item, onSelect: () => { item.onSelect(); if (item.id !== "working" && changesMode !== "diff") setChangesMode("diff"); else if (showingCheckpoints) setChangesMode("list"); } })),
+    // An unreadable diff with nothing else to compare disables the scope
+    // items only: Checkpoints below stays reachable (m-L3).
+    ...scopeItems.map((item) => ({ ...item, ...(scopeBlockedReason && scopeChoices.length < 2 ? { disabled: true, title: scopeBlockedReason } : {}), onSelect: () => { item.onSelect(); if (item.id !== "working" && changesMode !== "diff") setChangesMode("diff"); else if (showingCheckpoints) setChangesMode("list"); } })),
     {
       id: "checkpoints",
       label: "Checkpoints",
@@ -1025,10 +1032,9 @@ export function StudioDock(props: {
       ariaLabel={`Showing ${showingCheckpoints ? "checkpoints" : scopeLabel}. Change what Changes shows`}
       items={scopeMenuItems}
       align="start"
-      disabled={Boolean(scopeBlockedReason) && !showingCheckpoints && scopeChoices.length < 2}
       triggerTitle={scopeBlockedReason || undefined}
     />
-    {!showingCheckpoints && props.gitRepositoryState !== "absent" && <span className="diff-summary-meta" title={stagedView ? "The staged version of each file, compared with the last commit" : `Compared with ${props.reviewDiff.baseline}`}>{diffSummary(null)}</span>}
+    {!showingCheckpoints && props.gitRepositoryState !== "absent" && <span className="diff-summary-meta" title={stagedView ? "The staged version of each file, compared with the last commit" : `Compared with ${props.reviewDiff.baseline}`}>{diffSummary(pushedLiveCount)}</span>}
   </>;
   const changesToolbarActions = showingCheckpoints ? null : <>
     {props.activeThread && <IconButton
@@ -1208,7 +1214,7 @@ export function StudioDock(props: {
     <GitPanel
       key={props.projectPath ?? ""}
       surface={surface}
-      renderDiff={surface === "changes" ? renderChangesDiff : undefined}
+      renderDiff={surface === "changes" ? (context) => <DiffWrapToolbar.Provider value>{renderChangesDiff(context)}</DiffWrapToolbar.Provider> : undefined}
       diffCount={surface === "changes" ? viewCount : undefined}
       toolbarExtra={surface === "changes" ? props.checksControl : undefined}
       onChangesLoaded={surface === "changes" ? onChangesLoaded : undefined}

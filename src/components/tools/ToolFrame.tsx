@@ -291,9 +291,13 @@ export function StudioDockFrame({ children, ...props }: {
           tabIndex={reachable ? 0 : -1}
         />
       )}
-      <div className="tools-header">
+      {/* With the overlay title bar (macOS) the header row is window chrome:
+          its empty space drags the window. The attribute applies only to the
+          element that carries it, so the tab strip's gaps get it too. */}
+      <div className="tools-header" data-tauri-drag-region>
         <div
           className="studio-tabs"
+          data-tauri-drag-region
           role="tablist"
           aria-orientation="horizontal"
           aria-label="Tools"

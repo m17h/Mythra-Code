@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, MessageSquarePlus, Minus, Plus, Undo2 } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronRight, MessageSquarePlus, Minus, Plus, Undo2, WrapText } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { splitChangePath } from "../lib/gitChanges";
 import type { DiffSection, ReviewDiff } from "../lib/gitDiff";
@@ -45,6 +45,11 @@ export function useDiffWrap(): boolean {
     () => false,
   );
 }
+
+/** True where a toolbar above the diff already offers Wrap long lines (Tools ›
+ *  Changes in Diff view). Elsewhere (a file preview, the work log, a remote
+ *  turn diff) a diff with long lines offers its own small Wrap button. */
+export const DiffWrapToolbar = createContext(false);
 
 const ROW_CLASS: Record<DiffRowInfo["kind"], string> = {
   add: "diff-line-add",
@@ -143,6 +148,7 @@ export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, sc
   const openRange = useFeedbackRangeOpener();
   const canComment = Boolean(feedbackRef && openRange);
   const wrap = useDiffWrap();
+  const wrapInToolbar = useContext(DiffWrapToolbar);
   const lines = useMemo(() => text.split("\n"), [text]);
   const rows = useMemo(() => numberDiffLines(lines), [lines]);
   const digits = useMemo(() => gutterDigits(rows), [rows]);
@@ -320,6 +326,16 @@ export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, sc
         </button>
       )}
       {overflow.wide && !overflow.atEnd && <span className="diff-edge-fade" aria-hidden="true" style={{ height: overflow.height }} />}
+      {overflow.wide && !wrapInToolbar && (
+        <p className="diff-overflow-hint">
+          <button type="button" className="diff-overflow-wrap" title="Wrap long lines in every diff. Remembered." onClick={() => {
+            const pre = preRef.current;
+            setDiffWrap(true);
+            // The button goes once lines wrap: keep focus on the code, not <body>.
+            requestAnimationFrame(() => { if (pre?.isConnected && pre.tabIndex >= 0) pre.focus({ preventScroll: true }); });
+          }}><WrapText size={12} aria-hidden="true" /> Wrap long lines</button>
+        </p>
+      )}
       {canComment && (
         <p className="diff-keyboard-hint" id={hintId} hidden={!focused}>
           <span><kbd>↑</kbd><kbd>↓</kbd> choose a line</span><span aria-hidden="true">·</span><span><kbd>⇧</kbd> extend</span><span aria-hidden="true">·</span><span><kbd>Return</kbd> add feedback</span>

@@ -330,7 +330,7 @@ export function ProjectRunControl({
           <div className="project-prompt-actions run-popover-actions">
             {onPreview && (
               <button type="button" className="secondary-button run-popover-preview"
-                disabled={discovery.pending || dirty || !ready}
+                disabled={discovery.pending || dirty}
                 title={dirty ? "Save changes to this command first" : "Preview a local server"}
                 onClick={() => { setOpen(false); onPreview(); }}>
                 <Monitor size={14} aria-hidden="true" /> Preview

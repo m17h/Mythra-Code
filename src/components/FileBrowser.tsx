@@ -52,6 +52,9 @@ type PreviewState =
 const EXPANDED_KEY = "kiwi.files.expanded:";
 const SPLIT_KEY = "kiwi.files.split";
 const MAX_REMEMBERED = 300;
+/** Folder reads at once: restoring a deep tree (a remote host's especially)
+ *  reads in small waves instead of hundreds of parallel requests. */
+const MAX_PARALLEL_READS = 6;
 /** Longer previews stay plain text: colouring them costs more than it helps. */
 const MAX_HIGHLIGHT_CHARS = 60_000;
 
@@ -157,6 +160,7 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
   // never lands in the next project's tree.
   const generationRef = useRef(0);
   const requestedRef = useRef(new Set<string>());
+  const readingRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -182,6 +186,7 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
   const loadFolder = useCallback((path: string) => {
     const generation = generationRef.current;
     requestedRef.current.add(path);
+    readingRef.current += 1;
     setFolders((current) => ({ ...current, [path]: { status: "loading" } }));
     void source.list(path)
       .then((value) => {
@@ -191,13 +196,15 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
       .catch((reason) => {
         if (generationRef.current !== generation) return;
         setFolders((current) => ({ ...current, [path]: { status: "error", error: `Couldn’t open this folder. ${friendlyError(reason)}` } }));
-      });
+      })
+      .finally(() => { if (generationRef.current === generation) readingRef.current -= 1; });
   }, [source]);
 
   // A new source (another machine reconnecting) reads every folder again.
   useEffect(() => {
     generationRef.current += 1;
     requestedRef.current = new Set();
+    readingRef.current = 0;
     setFolders({});
   }, [source]);
 
@@ -235,7 +242,11 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
   }, [expanded, folders, normalizedRoot, rootIsCurrent, sortEntries]);
 
   useEffect(() => {
-    for (const path of needed) if (!requestedRef.current.has(path)) loadFolder(path);
+    // Each finished read changes `folders`, so this runs again for the rest.
+    for (const path of needed) {
+      if (readingRef.current >= MAX_PARALLEL_READS) break;
+      if (!requestedRef.current.has(path)) loadFolder(path);
+    }
   }, [loadFolder, needed]);
 
   useEffect(() => { if (rootIsCurrent) writeExpanded(normalizedRoot, expanded); }, [expanded, normalizedRoot, rootIsCurrent]);
