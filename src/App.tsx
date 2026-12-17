@@ -2015,6 +2015,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       childThreadRootIds,
     );
   }, [activeWorkspace, childThreadLinks, childThreadRootIds, threadKindView, threads, sidebarThreadBindings]);
+  /** The new-thread landing's "Continue where you left off" candidates. */
+  const landingThreads = useMemo(
+    () => workspaceKindThreads.slice(0, 40).map((thread) => ({ id: thread.id, title: thread.name || thread.preview || "Untitled thread" })),
+    [workspaceKindThreads],
+  );
   // Display-only parent names for the Sub-agents inbox, read from the
   // existing ownership graph and thread caches. Never fed to a model.
   const subAgentParentContext = useMemo((): Omit<SubAgentParentSources, "threads" | "remembered" | "archived" | "bindings"> => ({
@@ -10511,7 +10516,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                     initializing: gitInitializing,
                     onInitializeGit: () => void initializeActiveProjectGit(),
                   }}
-                  onOpenTool={activeWorkspace.isChat || pendingHandoffForWorkspace?.worktree ? undefined : openStudio}
+                  branch={activeWorkspace.isChat ? null : workspaceGitInfo?.branch ?? null}
+                  onOpenGit={activeWorkspace.isChat ? undefined : () => openStudio("git")}
+                  shortcuts={[
+                    { id: "palette", label: "Commands", run: () => setCommandPaletteOpen(true) },
+                    ...(activeWorkspace.isChat ? [] : [{ id: "toggleWorkspace" as const, label: "Tools", run: () => openStudio(studioTab) }]),
+                    { id: "modelPicker", label: "Model", run: openModelPicker },
+                    { id: "shortcuts", label: "Shortcuts", run: () => setShortcutsOpen(true) },
+                  ]}
+                  recent={landingThreads}
+                  onOpenThread={(threadId) => { const thread = threads.find((entry) => entry.id === threadId); if (thread) void selectThread(thread); }}
                 />
               ) : (
                 <ErrorBoundary label="conversation" key={timelineView.attempt} resetKey={activeThreadId} onError={() => reportThemeRenderErrorRef.current()} onRetry={() => setTimelineView((current) => ({ View: lazy(loadChatTimeline), attempt: current.attempt + 1 }))}>

@@ -479,13 +479,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
    window, enlarged UI or provider handoff leaves less vertical space. */
 .thread-empty-state { min-height: 0; overflow-y: auto; justify-content: flex-start; }
 .thread-empty-state > * { flex-shrink: 0; }
-.thread-empty-state > :first-child { margin-top: auto; }
-.isolation-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(560px, 100%); gap: var(--s-2); margin: var(--s-3) 0 var(--s-4); text-align: left; }
-.isolation-choice > button.git-initialize-choice { border-color: var(--line-strong); color: var(--accent); background: var(--surface-quiet); cursor: pointer; }
-.isolation-choice > button.git-initialize-choice:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: var(--surface-selected); }
-.isolation-choice > button > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.isolated-worktree-title { transform: translateX(-3px); }
-.isolation-choice small { color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.35; }
 .isolation-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 110px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: 999px; color: var(--info); background: color-mix(in srgb, var(--info) 7%, transparent); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; }
 .handoff-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 132px; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 999px; color: var(--accent); background: var(--surface-quiet); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .handoff-chip:hover { border-color: color-mix(in srgb, var(--accent) 46%, var(--line)); background: var(--surface-selected); }
@@ -502,8 +495,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .handoff-draft-banner label { display: flex; align-items: center; gap: 6px; padding: 3px 0; color: var(--text); overflow-wrap: anywhere; }
 .trust-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-4); color: var(--muted-2); font-size: var(--fs-meta); }
 .trust-strip span { display: flex; align-items: center; gap: 5px; }
-.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: var(--s-5); }
-.empty-state-actions button { min-height: var(--ctl-md); display: flex; align-items: center; gap: 6px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); background: transparent; font-size: var(--fs-meta); letter-spacing: var(--track-tight); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
 .timeline { width: 100%; margin: 0; padding: 0; }
 .message { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: var(--s-3); }
 .message.user .message-avatar { display: none; }

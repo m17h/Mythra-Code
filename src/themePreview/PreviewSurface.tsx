@@ -343,7 +343,14 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
                 isChat={inChats}
                 project={inChats ? undefined : SAMPLE_PROJECT}
                 isolation={inChats ? undefined : { isolated: false, onChange: noop, git: SAMPLE_WORKSPACE_GIT, initializing: false, onInitializeGit: noop }}
-                onOpenTool={inChats ? undefined : noop}
+                branch={inChats ? null : SAMPLE_WORKSPACE_GIT.branch ?? null}
+                onOpenGit={inChats ? undefined : noop}
+                shortcuts={[
+                  { id: "palette", label: "Commands", run: noop },
+                  ...(inChats ? [] : [{ id: "toggleWorkspace" as const, label: "Tools", run: noop }]),
+                  { id: "modelPicker", label: "Model", run: noop },
+                  { id: "shortcuts", label: "Shortcuts", run: noop },
+                ]}
                 logoMotionSnapshot={job.motion.reducedMotion ? "still" : "idle"}
               />
             )}

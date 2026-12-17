@@ -1390,29 +1390,36 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             <span><strong>{providerDisplayName(compose.handoff.from)} → {providerDisplayName(provider)}</strong>
               <small>{compose.handoff.isolated ? "Sending creates an isolated copy on the other computer." : "Review the context before sending."} Reattach any images you want to share.</small></span>
           </div>}
-          {!guideCard && <>
+          {!guideCard && <div className="landing-hero">
             <AnimatedMythraLogo />
             <h1>{workspace?.isChat ? "What should we talk about?" : "What should we build?"}</h1>
-            <p>This conversation runs on {name}, with its files and accounts.</p>
-          </>}
-          <div className="trust-strip">
-            <span><Check size={14} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
-            <span><Check size={14} /> Approval controls</span>
-          </div>
-          {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="isolation-choice" aria-label="Thread workspace mode">
-            <button className={!chosen?.isolated ? "active" : ""} aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })}>
-              <Folder size={16} /><span><strong>Shared project</strong><small>Work directly in {workspace.name}</small></span>
-            </button>
-            {initChoice ? <button className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
-              title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
-              {gitInitializing ? <PixelWorkingMark size="md" /> : <GitBranch size={16} />}
-              <span><strong>{initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong>
-                <small>{gitInitializing ? "Preparing this project…" : "Local only; respects .gitignore"}</small></span>
-            </button> : <button className={chosen?.isolated ? "active" : ""} aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}
-              title={!canRun ? accessReason(name, "create worktrees", "Terminal") : isolationReason} onClick={() => changeSettings({ isolated: true })}>
-              <GitBranch size={16} /><span><strong>Isolated worktree</strong><small>{isolationReason ?? (chosen?.isolated && draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}`)}</small></span>
-            </button>}
+            <p className="landing-context-note">This conversation runs on {name}, with its files and accounts.</p>
+            <div className="trust-strip">
+              <span><Check size={14} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
+              <span><Check size={14} /> Approval controls</span>
+            </div>
           </div>}
+          {/* 03 P6: where the thread works sits right above the composer. */}
+          {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="landing-foot"><div className="landing-work-in">
+            <span className="landing-work-in-label" id="remote-work-in-label">Work in</span>
+            <div className="isolation-choice" role="group" aria-labelledby="remote-work-in-label">
+              <button type="button" className={!chosen?.isolated ? "active" : ""} data-ct-control="isolation-choice" aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })} title={`Work directly in ${workspace.name}`}>
+                <Folder size={14} /><span><strong>This checkout</strong></span>
+              </button>
+              {initChoice ? <button type="button" className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
+                title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Local only; respects .gitignore. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
+                {gitInitializing ? <PixelWorkingMark size="sm" /> : <GitBranch size={14} />}
+                <span><strong>{gitInitializing ? "Preparing Git…" : initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong></span>
+              </button> : <button type="button" className={chosen?.isolated ? "active" : ""} data-ct-control="isolation-choice" aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}
+                title={!canRun ? accessReason(name, "create worktrees", "Terminal") : isolationReason ?? `A separate branch and folder on ${name}`} onClick={() => changeSettings({ isolated: true })}>
+                <GitBranch size={14} /><span><strong>New worktree</strong></span>
+              </button>}
+            </div>
+            <small className="isolation-caption" aria-live="polite">{isolationReason
+              ?? (chosen?.isolated
+                ? draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}.`
+                : `Edits go straight into ${workspace.name} on ${name}.`)}</small>
+          </div></div>}
         </div> : known ? <RemoteMachineName.Provider value={name}><RemoteThreadContext.Provider value={scope}><RemoteSteers.Provider value={steerControls}><TimelinePresentation key={`${device}:${compose ? "new" : thread?.id}`} environment={timelineEnvironment}
           messages={projectedMessages} activities={projectedActivities} provider={thread?.provider ?? provider}
           running={running} activeTurnId={timeline?.activeTurnId ?? undefined} awaitingState={awaiting}
