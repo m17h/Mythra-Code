@@ -164,14 +164,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Atari: warm console-era parchment and oxblood, not bright white with a red
    button. The shared light treatment still owns provider marks and diff status. */
 .app-shell[data-theme="atari"] :is(.permission-menu, .approval-modal, .model-menu, .openrouter-menu, .mention-menu, .subagent-panel, .app-select-menu, .row-menu-list) { background: var(--menu-surface); }
-.app-shell[data-theme="atari"] :is(.file-search, .number-stepper) { background: var(--field); }
+.app-shell[data-theme="atari"] .number-stepper { background: var(--field); }
 /* Compact forms render unboxed provider glyphs, unlike the branded tiles. */
 .app-shell[data-theme="atari"] :is(.app-select, .sa-add-row) .claude-logo-option { fill: #a34d37; }
 .app-shell[data-theme="atari"] :is(.app-select, .sa-add-row) .openai-logo-option { fill: #1a1d18; }
 .app-shell[data-theme="atari"] .message.user .message-avatar { background: var(--panel-3); }
-.app-shell[data-theme="atari"] :is(.code-block pre, .approval-command, .file-preview, .diff-view, .git-screen) { background: var(--field); color: var(--ink-2); }
+.app-shell[data-theme="atari"] :is(.code-block pre, .approval-command, .diff-view, .git-screen) { background: var(--field); color: var(--ink-2); }
 .app-shell[data-theme="atari"] :is(.secondary-button, .new-thread-button, .workspace-row, .thread-row, .provider-card, .openrouter-options strong, .studio-list-row strong) { color: var(--ink-2); }
-.app-shell[data-theme="atari"] :is(.studio-tabs button, .studio-actions button, .toolbar-button, .reasoning-text, .activity-copy > span, .activity-toggle span, .permission-menu button, .model-menu-option, .model-menu-option small, .model-menu-heading, .composer-caption, .file-preview pre) { color: var(--muted); }
+.app-shell[data-theme="atari"] :is(.studio-tabs button, .studio-actions button, .toolbar-button, .reasoning-text, .activity-copy > span, .activity-toggle span, .permission-menu button, .model-menu-option, .model-menu-option small, .model-menu-heading, .composer-caption) { color: var(--muted); }
 .app-shell[data-theme="atari"] :is(.composer textarea, .prompt-editor)::placeholder { color: var(--muted-2); }
 .app-shell[data-theme="atari"] :is(.toggle-switch, .mini-toggle, .sa-tile-switch):not(.on) { background: var(--panel-3); }
 .app-shell[data-theme="atari"] :is(.reasoning-ticks i, .openrouter-reasoning-ticks i) { border-color: var(--line-strong); background: var(--panel-2); }
@@ -382,28 +382,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .project-prompt-layer-toggle small { color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.4; }
 .project-prompt-global-link { display: flex; align-items: center; gap: 6px; margin-top: var(--s-2); padding: 5px 2px; border: 0; color: var(--muted); background: transparent; font-size: var(--fs-meta); cursor: pointer; }
 .project-prompt-actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
-/* Top-bar Run button: grey until the project has a command, lit when it does,
-   amber while that command is running in the Terminal panel. */
-.project-run-control { position: relative; flex: 0 0 auto; display: flex; align-items: center; }
-.project-run-trigger { height: var(--ctl-md); display: flex; align-items: center; gap: 6px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-sm) 0 0 var(--r-sm); color: var(--muted-2); background: transparent; font-size: var(--fs-meta); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease, box-shadow var(--t-fast) ease; }
-.project-run-trigger > svg { flex: 0 0 auto; color: var(--muted-2); transition: color var(--t-fast) ease; }
-.project-run-trigger small { max-width: 150px; overflow: hidden; padding: 2px 5px; border-radius: 4px; color: var(--muted-2); background: rgba(255,255,255,.045); font-size: var(--fs-micro); text-overflow: ellipsis; white-space: nowrap; }
-.project-run-trigger.ready { color: var(--text); border-color: var(--accent-line); background: var(--surface-quiet); box-shadow: none; }
-.project-run-trigger.ready > svg { color: var(--accent); }
-.project-run-trigger.ready small { color: var(--ink-2); background: color-mix(in srgb, var(--text) 7%, transparent); }
-.project-run-trigger.ready:hover { border-color: color-mix(in srgb, var(--accent) 44%, var(--line-strong)); background: var(--surface-selected); box-shadow: none; }
-.project-run-trigger.running { color: var(--text); border-color: color-mix(in srgb, var(--amber) 48%, var(--line)); background: color-mix(in srgb, var(--amber) 10%, transparent); box-shadow: none; }
-.project-run-trigger.running > svg { color: var(--amber); animation: project-run-pulse 1.4s ease-in-out infinite; }
-.project-run-trigger.running small { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
 @keyframes project-run-pulse { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .project-run-trigger.running > svg { animation: none; } }
-.project-run-edit { height: var(--ctl-md); width: 24px; display: grid; place-items: center; margin-left: -1px; padding: 0; border: 1px solid var(--line); border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--muted-2); background: transparent; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.project-run-control.ready .project-run-edit { border-color: var(--accent-line); }
-.project-run-control.running .project-run-edit { border-color: color-mix(in srgb, var(--amber) 48%, var(--line)); }
-.project-run-popover { width: min(470px, calc(100vw - 36px)); }
-.project-run-popover .project-prompt-editor textarea { min-height: 76px; font-family: var(--font-mono); font-size: var(--fs-meta); }
-.project-run-popover .project-prompt-editor input { height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-sm); outline: none; color: var(--text); background: var(--field); font-size: var(--fs-meta); }
-.project-run-popover .project-prompt-editor em { color: var(--muted-2); font-style: normal; font-weight: 400; }
 .project-run-clear { margin-right: auto; }
 .runtime-status { display: flex; align-items: center; gap: 6px; max-width: 240px; color: var(--muted-2); font-size: var(--fs-meta); }
 .runtime-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1837,31 +1816,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .studio-actions button.danger-action:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 32%, var(--line)); background: color-mix(in srgb, var(--red) 9%, transparent); }
 .diff-summary { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--muted); font-size: var(--fs-meta); }
 .diff-summary span { display: flex; align-items: center; gap: 5px; }
-.diff-view, .git-screen { overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: #aeb5b0; background: #202327; font: 11px/1.5 ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: pre-wrap; }
-.diff-view { min-height: 290px; max-height: calc(100vh - 160px); }
-.file-browser { height: calc(100vh - 86px); display: flex; flex-direction: column; min-height: 0; }
-.file-browser-toolbar { min-height: 29px; display: grid; grid-template-columns: 27px minmax(0,1fr) 27px; align-items: center; gap: 4px; margin-bottom: 6px; }
-.file-nav-button { width: 27px; height: 27px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: rgba(255,255,255,.018); cursor: pointer; }
-.file-nav-button:hover:not(:disabled), .file-nav-button.active { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.045); }
-.file-nav-button:disabled { opacity: .3; cursor: default; }
-.file-breadcrumbs { min-width: 0; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.file-breadcrumbs::-webkit-scrollbar { display: none; }
-.file-breadcrumbs > span { min-width: 0; display: flex; align-items: center; color: var(--muted-2); }
-.file-breadcrumbs button { min-width: 0; height: 27px; display: flex; align-items: center; gap: 4px; padding: 0 5px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font-size: var(--fs-meta); white-space: nowrap; cursor: pointer; }
-.file-breadcrumbs button span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
-.file-search { height: 35px; flex: 0 0 auto; display: grid; grid-template-columns: 20px minmax(0,1fr) 22px; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted-2); background: var(--field); }
-.file-search input { min-width: 0; height: 100%; border: 0; outline: 0; color: var(--text); background: transparent; font-size: var(--fs-meta); }
-.file-search button { display: grid; place-items: center; padding: 0; border: 0; color: var(--muted); background: transparent; cursor: pointer; }
-.file-browser-body { min-height: 0; flex: 1; display: grid; grid-template-rows: minmax(100px, 38%) minmax(0, 62%); gap: 7px; margin-top: 7px; }
-.file-results { min-height: 0; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.01); }
-.file-results button { width: 100%; min-height: 30px; display: grid; grid-template-columns: 18px minmax(0,1fr) 13px; align-items: center; gap: 4px; padding: 0 6px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; text-align: left; cursor: pointer; }
-.file-results button span { overflow: hidden; font-size: var(--fs-meta); white-space: nowrap; text-overflow: ellipsis; }
-.file-empty { display: block; padding: var(--s-5); color: var(--muted-2); font-size: var(--fs-meta); text-align: center; }
-.file-preview { min-height: 0; overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: #202327; }
-.file-preview-bar { height: 33px; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 7px 0 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-meta); }
-.file-preview-bar span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.file-preview-bar button { height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--accent); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: var(--fs-micro); cursor: pointer; }
-.file-preview pre { flex: 1; overflow: auto; margin: 0; padding: 10px; color: #aeb5b0; font: 11px/1.5 ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: pre; }
+.git-screen { overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: #aeb5b0; background: #202327; font: 11px/1.5 ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: pre-wrap; }
 .git-screen { min-height: 210px; max-height: 390px; margin-bottom: 12px; }
 .git-commit-card { display: grid; gap: var(--s-3); margin-bottom: var(--s-3); padding: var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-quiet); }
 .git-commit-success > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2181,11 +2136,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .diff-file summary code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .diff-file-stats { flex: 0 0 auto; display: flex; gap: 6px; font-size: var(--fs-meta); }
 .diff-file .diff-view { min-height: 0; max-height: 420px; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-.diff-body { display: flex; flex-direction: column; }
-.diff-more { display: flex; align-items: center; gap: var(--s-2); padding: 6px 9px; border-top: 1px solid var(--line); color: var(--muted-2); background: rgba(255,255,255,.015); font-size: var(--fs-meta); }
-.diff-more span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.diff-more button { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-xs); color: var(--ink-2); background: transparent; font-size: var(--fs-meta); cursor: pointer; }
-.diff-more button:hover { border-color: var(--line-strong); background: rgba(255,255,255,.05); }
 .diff-file-actions em { color: var(--muted-2); font-size: var(--fs-micro); font-style: normal; white-space: nowrap; }
 
 /* Running composer: one follow-up button does the saved default (Queue or Steer). */

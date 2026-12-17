@@ -167,7 +167,9 @@ export function XtermPanel({
       if (generation !== generationRef.current) {
         generationRef.current = generation;
         cursorRef.current = 0;
-        terminal.reset();
+        // Through the write queue (see below), so output still queued from
+        // before the clear can't land on the fresh screen.
+        terminal.write("\x1bc");
         placeholderShown = false;
         setHasLinks(false);
       }
@@ -176,8 +178,6 @@ export function XtermPanel({
       if (!text) return;
       if (/\bhttps?:\/\/\S/.test(text)) setHasLinks(true);
       if (placeholderShown) {
-        // Through the write queue, so it lands after the queued placeholder
-        // rather than before it (reset() is immediate; writes are not).
         terminal.write("\x1bc");
         placeholderShown = false;
       }
@@ -185,7 +185,10 @@ export function XtermPanel({
     };
     cursorRef.current = 0;
     generationRef.current = outputStore.generation();
-    terminalRef.current?.reset();
+    // Clear through the write queue, never with reset(): reset() is
+    // immediate while writes are not, so a placeholder still queued by the
+    // previous run of this effect would land after it and print twice.
+    terminalRef.current?.write("\x1bc");
     if (!outputStore.appendedLength() && placeholder) {
       terminalRef.current?.write(placeholder.replace(/\n/g, "\r\n"));
       placeholderShown = true;

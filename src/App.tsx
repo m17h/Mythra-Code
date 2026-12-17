@@ -10375,20 +10375,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           </div>
         </header>
 
-        <div className="app-checkpoint-notice-stack">
-          <UpdateNotice update={updateNoticePreview ?? appUpdater} onOpen={() => openSettings("updates")} />
-          {/* Always mounted so the notice is announced politely when it arrives. */}
-          <div className="checkpoint-git-toast-region" aria-live="polite">
-            {checkpointGitNotice && (
-              <CheckpointGitToast
-                key={checkpointGitNotice.key}
-                notice={checkpointGitNotice}
-                onInitialize={(key) => void initializeCheckpointGit(key)}
-                onDismiss={dismissCheckpointGitNotice}
-              />
-            )}
-          </div>
-        </div>
+        <UpdateNotice update={updateNoticePreview ?? appUpdater} onOpen={() => openSettings("updates")} />
+        {/* Shown on the shared toast queue; renders nothing here. */}
+        {checkpointGitNotice && (
+          <CheckpointGitToast
+            key={checkpointGitNotice.key}
+            notice={checkpointGitNotice}
+            onInitialize={(key) => void initializeCheckpointGit(key)}
+            onDismiss={dismissCheckpointGitNotice}
+          />
+        )}
 
         {!activeWorkspace ? (
           <WelcomeLanding

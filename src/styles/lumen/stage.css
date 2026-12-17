@@ -101,17 +101,6 @@
 /* Left-side toolbar items: borderless until hovered. */
 .app-shell[data-theme][data-color-scheme] .isolation-chip,
 .app-shell[data-theme][data-color-scheme] .handoff-chip { height: 28px; padding: 0 9px; border-radius: var(--r-control); font-size: 12px; }
-/* Pull-request chip and its lazily loaded panel (thread-pull-request*.css):
-   a toolbar item whose state shows in its ink, not a coloured outline. */
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip { padding: 0 8px; border: 0; border-radius: var(--r-control); background: transparent; font-size: 13px; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.empty { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.open,
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.merged,
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.closed { background: transparent; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.candidate { border: 1px dashed var(--line-strong); }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip > em { padding: 0 4px; color: var(--muted-2); background: var(--lm-press); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip > em,
 .app-shell[data-theme][data-color-scheme] .thread-pr-fact,
 .app-shell[data-theme][data-color-scheme] .thread-pr-state,
 .app-shell[data-theme][data-color-scheme] .thread-pr-help-button { border-radius: var(--r-chip); }
@@ -131,8 +120,7 @@
 .app-shell[data-theme][data-color-scheme] .project-prompt-trigger.custom:hover { background: var(--lm-hover); }
 /* Inline tags inside toolbar items ("Inherited", "Dev server"): plain
    secondary text, not boxed monospace chips. */
-.app-shell[data-theme][data-color-scheme] .project-prompt-trigger small,
-.app-shell[data-theme][data-color-scheme] .project-run-trigger small {
+.app-shell[data-theme][data-color-scheme] .project-prompt-trigger small{
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -143,31 +131,6 @@
   font-weight: 400;
   letter-spacing: 0;
 }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger {
-  height: 28px;
-  padding: 0 8px 0 9px;
-  border: 0;
-  border-radius: var(--r-control) 0 0 var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-  font-size: 13px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .project-run-edit {
-  width: 22px;
-  height: 28px;
-  border: 0;
-  border-radius: 0 var(--r-control) var(--r-control) 0;
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .project-run-trigger:hover,
-.app-shell[data-theme][data-color-scheme] .project-run-edit:hover { color: var(--text); border-color: transparent; background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.ready { color: var(--text); border-color: transparent; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.ready > svg:first-child { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.ready:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.running { color: var(--text); border-color: transparent; background: var(--orange-soft); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.running > svg:first-child { color: var(--amber); }
 
 /* ---- Conversation search: a find bar under the toolbar ---- */
 .app-shell[data-theme][data-color-scheme] .conv-search-bar {
@@ -427,7 +390,6 @@
 .app-shell[data-theme][data-color-scheme] .topbar-right { flex: 0 0 auto; }
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip { max-width: 190px; }
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip { height: 28px; flex-shrink: 0; }
 
 /* Spacing tightens with the column; what is shown is decided by the measured
    shedding ladder below (data-shed), not by these breakpoints. */
@@ -469,32 +431,23 @@
   .app-shell[data-theme][data-color-scheme] .project-prompt-trigger > span,
   .app-shell[data-theme][data-color-scheme] .project-prompt-trigger small,
   .app-shell[data-theme][data-color-scheme] .project-prompt-trigger > svg:last-child,
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger > span,
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger small,
   .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > span,
   .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > svg:not(:first-child),
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip.empty > span,
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip > em,
   .app-shell[data-theme][data-color-scheme] .isolation-chip > span,
   .app-shell[data-theme][data-color-scheme] .handoff-chip > span { display: none; }
   .app-shell[data-theme][data-color-scheme] .command-palette-trigger,
   .app-shell[data-theme][data-color-scheme] .workspace-tools-trigger,
   .app-shell[data-theme][data-color-scheme] .project-prompt-trigger,
   .app-shell[data-theme][data-color-scheme] .topbar-usage-chip,
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip.empty,
   .app-shell[data-theme][data-color-scheme] .isolation-chip,
   .app-shell[data-theme][data-color-scheme] .handoff-chip { width: 28px; padding: 0; justify-content: center; }
   .app-shell[data-theme][data-color-scheme] .command-palette-trigger { display: flex; }
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger { width: 32px; padding: 0; justify-content: center; }
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip:not(.empty) { max-width: 92px; padding: 0 8px; }
-}
+    }
 
 /* ---- Motion ---- */
 @media (prefers-reduced-motion: no-preference) {
   .app-shell[data-theme][data-color-scheme] .topbar-right > *,
   .app-shell[data-theme][data-color-scheme] .project-prompt-trigger,
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger,
-  .app-shell[data-theme][data-color-scheme] .project-run-edit,
   .app-shell[data-theme][data-color-scheme] .isolation-chip,
   .app-shell[data-theme][data-color-scheme] .handoff-chip {
     transition: color var(--lm-d-1) ease, background var(--lm-d-1) ease, border-color var(--lm-d-1) ease;
@@ -672,10 +625,6 @@
 .app-shell[data-theme][data-color-scheme] .runtime-status-action.setup { background: transparent; box-shadow: inset 0 0 0 1px var(--orange-line); }
 .app-shell[data-theme][data-color-scheme] .runtime-status-action.setup:hover { background: var(--orange-soft); }
 .app-shell[data-theme][data-color-scheme] .runtime-status-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* Run before it is set up: the same word, quieter, opening its setup. */
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.unset { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.unset > svg:first-child { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.unset:hover { color: var(--text); }
 /* Usage: the figure is the point; the window name and "left" are extras. */
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > .usage-chip-text { display: inline-flex; min-width: 0; white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .usage-chip-value { font-variant-numeric: tabular-nums; }

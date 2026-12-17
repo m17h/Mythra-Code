@@ -311,9 +311,6 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
               {inProject && <ToolsToggleButton open={toolsOpen} onClick={noop} />}
             </div>
           </header>
-          <div className="app-checkpoint-notice-stack">
-            <div className="checkpoint-git-toast-region" aria-live="polite" />
-          </div>
 
           {!hasWorkspace ? <WelcomeLanding onOpenProject={noop} onOpenChats={noop} /> : <>
           <section className="conversation">

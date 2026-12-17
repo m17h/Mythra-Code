@@ -284,16 +284,13 @@
 .app-shell[data-theme][data-color-scheme] .project-prompt-modes strong { font-size: var(--fs-ui); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-modes small { color: var(--muted-2); font-size: var(--fs-meta); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-editor { gap: 6px; margin-top: 12px; color: var(--muted); font-size: 12px; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-editor textarea,
-.app-shell[data-theme][data-color-scheme] .project-run-popover .project-prompt-editor input {
+.app-shell[data-theme][data-color-scheme] .project-prompt-editor textarea{
   border: 1px solid var(--line);
   border-radius: var(--r-control);
   background: var(--field);
   box-shadow: none;
 }
-.app-shell[data-theme][data-color-scheme] .project-run-popover .project-prompt-editor input { height: 30px; padding: 0 9px; font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .project-prompt-editor textarea:focus,
-.app-shell[data-theme][data-color-scheme] .project-run-popover .project-prompt-editor input:focus { border-color: var(--accent-line); box-shadow: var(--ring); }
+.app-shell[data-theme][data-color-scheme] .project-prompt-editor textarea:focus{ border-color: var(--accent-line); box-shadow: var(--ring); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-editor small { color: var(--muted-2); font-size: var(--fs-meta); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-layer-toggle { padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--r-lg); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-layer-toggle:hover,
@@ -301,7 +298,6 @@
 .app-shell[data-theme][data-color-scheme] .project-prompt-global-link { margin-top: 8px; padding: 4px 0; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-global-link:hover { color: var(--text); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-actions { gap: 8px; margin-top: 12px; padding-top: 12px; border-top-color: var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .project-run-popover .project-prompt-actions { background: var(--menu-surface); }
 .app-shell[data-theme][data-color-scheme] .run-discovery { border-top-color: var(--line-quiet); }
 .app-shell[data-theme][data-color-scheme] .run-discovery-settings,
 .app-shell[data-theme][data-color-scheme] .run-discovery-result { border-color: var(--line); border-radius: var(--r-lg); background: transparent; }
