@@ -85,6 +85,7 @@ import { RemoteMessageQuestions, RemoteRequests, RemoteThreadContext, type Remot
 export { RemoteStudio } from "./RemoteStudio";
 export { RemoteNotices } from "./RemoteNotices";
 import "./RemoteShell.css";
+import { requestStudioSection } from "../../lib/studioSections";
 
 // Weak identity caches preserve memoized local row behavior without ever putting
 // host content into the task store or retaining a second durable transcript.
@@ -1343,11 +1344,11 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? (() => {
           const popover = <UsagePopover key={provider} variant={meterSlot ? "meter" : "chip"} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
             selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
-            onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("usage")}
+            onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => { requestStudioSection("context"); onOpenTool("agents"); }}
             onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />;
           return meterSlot ? createPortal(popover, meterSlot) : popover;
         })()
-        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("usage")}>
+        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => { requestStudioSection("context"); onOpenTool("agents"); }}>
           <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}
       </>}

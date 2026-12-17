@@ -85,6 +85,7 @@ export function ProjectRunControl({
   const setupId = useId();
   const titleId = useId();
   const reasonId = useId();
+  const commandId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -210,10 +211,12 @@ export function ProjectRunControl({
             <button type="button" className="run-popover-close" aria-label="Close" onClick={() => setOpen(false)}><X size={14} aria-hidden="true" /></button>
           </div>
 
+          <label className="run-popover-field-label" htmlFor={commandId}>Command</label>
           <div className="run-popover-command">
             {multiline ? (
               <textarea
                 ref={commandRef}
+                id={commandId}
                 value={command}
                 disabled={discovery.pending}
                 onChange={(event) => setCommand(event.target.value.slice(0, MAX_RUN_COMMAND_LENGTH))}
@@ -225,6 +228,7 @@ export function ProjectRunControl({
             ) : (
               <input
                 ref={commandRef}
+                id={commandId}
                 value={command}
                 disabled={discovery.pending}
                 onChange={(event) => setCommand(event.target.value.slice(0, MAX_RUN_COMMAND_LENGTH))}
@@ -269,20 +273,19 @@ export function ProjectRunControl({
               </button>
             )}
             {canDiscover && !discoveryModelNote && (
-              <button type="button" className="run-detect-settings" aria-label="Detect model settings" aria-expanded={modelOpen} title={detect.summary} onClick={() => setModelOpen((value) => !value)}>
+              <button type="button" className="run-detect-settings" aria-label="Discovery settings" aria-expanded={modelOpen} title={`Discovery settings · ${detect.summary}`} onClick={() => setModelOpen((value) => !value)}>
                 <Settings2 size={14} aria-hidden="true" />
               </button>
             )}
           </div>
 
           <label className="run-popover-field">
-            <span>Label</span>
+            <span>Button label <em>(optional)</em></span>
             <input
               value={label}
               disabled={discovery.pending}
               onChange={(event) => setLabel(event.target.value.slice(0, MAX_RUN_LABEL_LENGTH))}
-              aria-label="Run button label"
-              placeholder="Dev server (optional)"
+              placeholder="Dev server"
             />
           </label>
 
@@ -321,14 +324,13 @@ export function ProjectRunControl({
           <small className="run-popover-meta">Runs in the Terminal from the project folder (or the thread’s worktree). Every thread in {projectName} shares it.</small>
 
           {canDiscover && <Suspense fallback={null}>
-            <RunCommandDiscovery inline settingsOpen={modelOpen} discovery={discovery} catalogs={discoveryCatalogs} onAccounts={onDiscoveryAccounts} onFound={onDiscovered ?? onSave} savedModelNote={discoveryModelNote} />
+            <RunCommandDiscovery inline settingsOpen={modelOpen} onChooseModel={() => setModelOpen(true)} discovery={discovery} catalogs={discoveryCatalogs} onAccounts={onDiscoveryAccounts} onFound={onDiscovered ?? onSave} savedModelNote={discoveryModelNote} />
           </Suspense>}
 
-          {disabledReason && <small className="run-popover-reason" id={reasonId}>{disabledReason}</small>}
           <div className="project-prompt-actions run-popover-actions">
             {onPreview && (
               <button type="button" className="secondary-button run-popover-preview"
-                disabled={discovery.pending || dirty || !ready}
+                disabled={discovery.pending || dirty}
                 title={dirty ? "Save changes to this command first" : "Preview a local server"}
                 onClick={() => { setOpen(false); onPreview(); }}>
                 <Monitor size={14} aria-hidden="true" /> Preview
@@ -349,6 +351,7 @@ export function ProjectRunControl({
               </button>
             )}
             <span className="run-popover-spacer" />
+            {disabledReason && <small className="run-popover-reason" id={reasonId}>{disabledReason}</small>}
             <button type="button" className="secondary-button" disabled={Boolean(disabledReason)} onClick={() => save(false)}>Save</button>
             <button type="button" className="primary-button" disabled={Boolean(disabledReason) || running} aria-describedby={disabledReason ? reasonId : undefined} onClick={() => save(true)}>
               Save and run

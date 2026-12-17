@@ -880,7 +880,9 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
           {card !== "create" && (
             <button
               type="button"
-              className="thread-pr-wide-button primary"
+              // One primary per surface: a pull request already found for
+              // this branch (or linked) keeps Attach as the main action.
+              className={`thread-pr-wide-button${candidate || linked ? "" : " primary"}`}
               onClick={openCreate}
               aria-expanded={false}
               disabled={busy}
@@ -1055,29 +1057,30 @@ function AttachByReference({ label, repository, value, onChange, busy, disabled,
       className="thread-pr-slot"
       onSubmit={(event) => { event.preventDefault(); if (parsed) onAttach(trimmed); }}
     >
-      <label className="thread-pr-field" htmlFor="thread-pr-reference">
-        <span>{label}</span>
+      <label className="thread-pr-field-label" htmlFor="thread-pr-reference">{label}</label>
+      {/* The field and its button share one row: Attach is not a second
+          full-width call to action under Create (06 A.9). */}
+      <div className="thread-pr-attach-row">
         <input
           id="thread-pr-reference"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="#123 or https://github.com/owner/repo/pull/123"
-          aria-label="Pull request number or link"
+          placeholder="#123 or a pull request link"
           aria-invalid={unreadable}
           spellCheck={false}
         />
-      </label>
+        <button
+          type="submit"
+          className="thread-pr-attach-button"
+          disabled={disabled || !parsed || busy}
+          aria-busy={busy}
+          title={!parsed ? "Enter a pull request number or link first" : "Link this pull request to the thread."}
+        >
+          {busy ? <PixelWorkingMark size="sm" /> : <Link2 size={14} aria-hidden="true" />} Attach
+        </button>
+      </div>
       {unreadable && <p className="thread-pr-fineprint bad" role="alert">Enter a pull request number like #123, or a full link to one.</p>}
       {parsed && <p className="thread-pr-fineprint">Attaches {parsed.repository} #{parsed.number} to this thread.</p>}
-      <button
-        type="submit"
-        className="thread-pr-wide-button"
-        disabled={disabled || !parsed || busy}
-        aria-busy={busy}
-        title="Link this pull request to the thread."
-      >
-        {busy ? <PixelWorkingMark size="md" /> : <Link2 size={14} aria-hidden="true" />} Attach
-      </button>
       {onCancel && <button type="button" className="thread-pr-inline-button" onClick={onCancel} disabled={busy}>Cancel</button>}
     </form>
   );

@@ -106,7 +106,9 @@ function appStatus(appUpdater: AppUpdater, progress: number | null): { tone: Sta
   }
 }
 
-function RuntimeRow({ target, name, status, updater }: {
+function RuntimeRow({ target, name, status, updater, warning }: {
+  /** The running runtime's own warning (it was in Advanced › Diagnostics). */
+  warning?: string | null;
   target: DeveloperRuntimeTarget;
   name: string;
   status: DeveloperRuntimeTargetStatus | null;
@@ -148,6 +150,7 @@ function RuntimeRow({ target, name, status, updater }: {
         {detail}
         {target === "codex" && status?.runningVersion && status.runningVersion !== status.currentVersion && <> · Running {status.runningVersion}</>}
         {status?.notice && <> · {status.installedVersionStale ? `Previously reported: ${status.notice}` : status.notice}</>}
+        {warning && <> · {warning}</>}
       </>}
       status={<SettingStatus tone={tone}>{statusText}</SettingStatus>}
       control={status && (status.error || stale) ? <Button size="sm" icon={RotateCcw} disabled={busy} onClick={() => void updater.checkForUpdates()}>Try again</Button>
@@ -171,7 +174,7 @@ function RuntimeRow({ target, name, status, updater }: {
  * Updates (05 P6): one hero row for Mythra Code with its version, status and
  * the one action that applies, then a row per agent runtime.
  */
-export function UpdatesPage({ appUpdater, runtimes }: { appUpdater: AppUpdater; runtimes: DeveloperRuntimeUpdater }) {
+export function UpdatesPage({ appUpdater, runtimes, codexWarning }: { appUpdater: AppUpdater; runtimes: DeveloperRuntimeUpdater; codexWarning?: string | null }) {
   const progress = updateProgress(appUpdater.downloadedBytes, appUpdater.totalBytes);
   const status = appStatus(appUpdater, progress);
   const action = appUpdater.phase === "available"
@@ -205,7 +208,7 @@ export function UpdatesPage({ appUpdater, runtimes }: { appUpdater: AppUpdater; 
     </SettingsGroup>
     <SettingsGroup title="Agent runtimes" note="Claude Code and the Codex CLI run your agents. Mythra Code can update them for you.">
       <RuntimeRow target="claude" name="Claude Code" status={runtimes.status?.claude ?? null} updater={runtimes} />
-      <RuntimeRow target="codex" name="Codex CLI" status={runtimes.status?.codex ?? null} updater={runtimes} />
+      <RuntimeRow target="codex" name="Codex CLI" status={runtimes.status?.codex ?? null} updater={runtimes} warning={codexWarning} />
       {runtimes.error && <div className="set-row-message is-error" role="alert">{runtimes.error}</div>}
       {runtimes.message && <div className="set-row-message" role="status">{runtimes.message.slice(-2_000)}</div>}
     </SettingsGroup>

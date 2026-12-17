@@ -236,12 +236,12 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
         <div className="set-control">
           {/* M10 (round 6): the remedy sits beside the blocked switch. It
               opens the learning-model menu below; nothing is turned on. */}
-          {!scope.enabled && !usableModel && <button type="button" className="secondary-button preference-learning-remedy" onClick={() => {
+          {!scope.enabled && !usableModel && <button type="button" className="secondary-button preference-learning-remedy" title="Opens the learning model menu below" onClick={() => {
             const trigger = modelRowRef.current?.querySelector<HTMLButtonElement>(".set-control button");
             trigger?.scrollIntoView?.({ block: "nearest" });
             trigger?.focus();
             trigger?.click();
-          }}>Choose a learning model</button>}
+          }}>Choose model</button>}
           <Switch checked={scope.enabled} label="Automatically learn preferences" disabled={!scope.enabled && !usableModel} onChange={() => void run(() => configurePreferenceLearning(scopeKey, { enabled: !scope.enabled }), `Preference learning ${scope.enabled ? "disabled" : "enabled"} for ${scopeName}.`)} /></div>
       </div>
       <div className="set-row">

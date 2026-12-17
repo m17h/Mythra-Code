@@ -212,10 +212,6 @@
 .git-history-list small { color: var(--muted-2); font-size: var(--fs-micro); }
 .git-history-oid { color: var(--muted); font: var(--fs-micro) var(--font-mono); }
 .git-history-more { justify-self: center; margin-bottom: var(--s-3); }
-.git-history-tools { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 4px var(--s-2); align-items: start; margin-top: var(--s-1); padding: var(--s-2) 10px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-meta); line-height: 1.5; }
-.git-history-tools > svg { margin-top: 3px; color: var(--muted-2); }
-.git-history-tools p { margin: 0; }
-.git-history-tools b { color: var(--ink-2); font-weight: 600; }
 
 /* ---- Pull requests ---- */
 

@@ -24,7 +24,7 @@ import {
   Upload,
 } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
-import { IconButton } from "./ui";
+import { IconButton, SegmentedControl } from "./ui";
 import { ToolMenu, ToolToolbar } from "./tools/ToolFrame";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { AppSelectMenu } from "./AppSelectMenu";
@@ -153,6 +153,8 @@ export interface GitPanelProps {
    * the thread still has a worktree to clean up.
    */
   worktreeSection?: ReactNode;
+  /** The section is one row (no worktree): it joins the checkout card. */
+  worktreeInCard?: boolean;
   /** Changes surface only: a line above the commit bar when the diff shows something other than what Commit records. */
   commitContextNote?: ReactNode;
   /**
@@ -180,6 +182,8 @@ export interface GitPanelProps {
   toolbarExtra?: ReactNode;
   /** Changes surface only: the toolbar's selector (the scope menu and summary). */
   toolbarStart?: ReactNode;
+  /** Changes surface only: the toolbar's trailing meta ("On <device>" on a remote machine). */
+  toolbarMeta?: string;
   /** Changes surface only: icon actions after the list/diff toggle (review, wrap, widen). */
   toolbarActions?: ReactNode;
   /** Changes surface only: reports each settled read of the file list. */
@@ -280,6 +284,7 @@ function GitPanelInner(props: GitPanelProps) {
   }, [onDraftChange]);
   const updateDraft = (patch: Partial<GitPanelDraft>) => setDraft({ ...draft, ...patch });
   const messageRef = useRef<HTMLTextAreaElement>(null);
+  const subjectHintId = useId();
   // In the Changes tab the commit bar rests as one line (message + button) and
   // opens into the full editor while the message field has focus.
   const [commitEditing, setCommitEditing] = useState(false);
@@ -731,7 +736,6 @@ function GitPanelInner(props: GitPanelProps) {
         : `Commit${commitStaged ? " the staged files" : " every current change"} and push it to ${repository}`,
     onSelect: () => void commit(commitStaged ? "commitStagedPush" : "commitPush"),
   }] : [];
-  const generateLabel = props.commitSuggestion ? "Write a new message" : "Generate message";
   const commitSuccessNote = props.gitCommitSuccess ? (
     <div className="git-commit-success" role="status" aria-live="polite">
       <CheckCircle2 size={14} aria-hidden="true" />
@@ -763,6 +767,9 @@ function GitPanelInner(props: GitPanelProps) {
     </p>
   ) : null;
   commitCollapsedRef.current = commitCollapsed;
+  // 04 P6: the subject is the first line; past 50 characters say how long it is.
+  const subjectLength = commitMessage.split("\n", 1)[0].length;
+  const subjectHint = !commitCollapsed && !commitProgress && subjectLength > 50;
   const commitCard = nothingToCommit && !commitProgress ? null : (
     <form
       className={`git-commit-card git-commit-bar${commitCollapsed ? " collapsed" : ""}${surface === "changes" && props.diffUnavailable && changesMode === "diff" ? " diff-unavailable" : ""}`}
@@ -790,18 +797,8 @@ function GitPanelInner(props: GitPanelProps) {
         <button type="button" onClick={() => setChangesMode("list")}>Show changed files</button>
       </p>}
       {commitTargetNote}
-      {hasStaged && !commitCollapsed && <div className="git-commit-scope" role="group" aria-label="Changes to commit">
-        <button type="button" aria-pressed={commitStaged} disabled={mutationBusy} onClick={() => updateDraft({ commitScope: "staged" })}>Staged ({staged})</button>
-        <button type="button" aria-pressed={!commitStaged} disabled={mutationBusy} onClick={() => {
-          updateDraft({ commitScope: "all" });
-          // Sol R6 B01: committing everything while the staged-only patch is
-          // on screen would contradict what's shown, so the review follows
-          // the commit target. The draft and focus stay where they are.
-          if (stagedReview?.active) stagedReview.onChange(false);
-        }}>All changes{changed ? ` (${changed})` : ""}</button>
-      </div>}
-      <div className={`git-commit-field${draft.commitMessageSuggestionId && !draft.commitMessageEdited ? " suggested" : ""}`}>
-        <textarea ref={messageRef} className="git-commit-message" rows={commitCollapsed ? 1 : 2} wrap={commitCollapsed ? "off" : "soft"} maxLength={8000} value={commitMessage} readOnly={commitProgress} aria-label="Commit message" onChange={(event) => {
+      <div className={`git-commit-field${draft.commitMessageSuggestionId && !draft.commitMessageEdited ? " suggested" : ""}${props.onRegenerateCommitMessage ? " has-generate" : ""}`}>
+        <textarea ref={messageRef} className="git-commit-message" rows={commitCollapsed ? 1 : 2} wrap={commitCollapsed ? "off" : "soft"} maxLength={8000} value={commitMessage} readOnly={commitProgress} aria-label="Commit message" aria-describedby={subjectHint ? subjectHintId : undefined} onChange={(event) => {
           setCommitDraftNotice("");
           updateDraft({ commitMessage: event.target.value, commitMessageEdited: true });
         }} onKeyDown={(event) => {
@@ -810,40 +807,67 @@ function GitPanelInner(props: GitPanelProps) {
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
         }} placeholder={commitCollapsed ? "Commit message" : "Commit message (optional)"} data-git-focus="commit" />
-        {!commitCollapsed && (props.onRegenerateCommitMessage || (suggestedMessage && draft.commitMessageEdited) || (draft.commitMessageSuggestionId && !draft.commitMessageEdited)) && <div className="git-commit-field-actions">
-          {draft.commitMessageSuggestionId && !draft.commitMessageEdited && <span className="git-commit-suggested">Suggested</span>}
+        {/* 04 P6: the agent's message is one click inside the field, at rest too. */}
+        {props.onRegenerateCommitMessage && !commitProgress && (
+          <IconButton
+            className="git-commit-generate"
+            size="sm"
+            label={props.commitSuggestionBusy ? "The agent is busy. Write a message when it finishes." : props.commitSuggestion ? "Write a new message from the changes" : "Write a message from the changes"}
+            icon={Sparkles}
+            disabled={mutationBusy || props.commitSuggestionBusy}
+            onClick={props.onRegenerateCommitMessage}
+          />
+        )}
+        {!commitCollapsed && ((suggestedMessage && draft.commitMessageEdited) || (draft.commitMessageSuggestionId && !draft.commitMessageEdited)) && <div className="git-commit-field-actions">
+          {draft.commitMessageSuggestionId && !draft.commitMessageEdited && <span className="git-commit-suggested"><Sparkles size={12} aria-hidden="true" /> Written by the agent</span>}
           {suggestedMessage && draft.commitMessageEdited && <button type="button" className="git-commit-field-button" disabled={mutationBusy} onClick={() => {
             const suggestion = props.commitSuggestion!;
             updateDraft({ commitMessage: suggestedMessage, commitMessageEdited: false, commitMessageSuggestionId: suggestion.id, commitMessageToken: commitStaged ? suggestion.context.stagedToken : suggestion.context.changesToken });
             setCommitDraftNotice("");
-          }}>Use suggestion</button>}
-          {props.onRegenerateCommitMessage && <button
-            type="button"
-            className="git-commit-field-button"
-            disabled={mutationBusy || props.commitSuggestionBusy}
-            onClick={props.onRegenerateCommitMessage}
-            title={props.commitSuggestionBusy ? "The agent is busy. Generate a message when it finishes." : "Ask the agent to write a message for these changes"}
-          ><Sparkles size={12} aria-hidden="true" /> {generateLabel}</button>}
+          }}>Use the agent's message</button>}
         </div>}
       </div>
+      {subjectHint && <p id={subjectHintId} className={`git-commit-subject-hint${subjectLength > 72 ? " over" : ""}`}><span className="ui-num">{subjectLength}/72</span>{subjectLength > 72 ? " · Git tools cut subjects after 72 characters" : " · keep the first line short"}</p>}
       {commitDraftNotice && <p className="git-local-note bad" role="status">{commitDraftNotice}</p>}
-      <div className="git-commit-actions">
-        {commitProgress ? (
-          <button className="git-commit-button" type="button" disabled>
-            <PixelWorkingMark size="md" />
-            {props.gitCommitBusy ? "Committing…" : "Working…"}
-          </button>
-        ) : (
-          <button className="git-commit-button" type="submit" disabled={mutationDisabled} title={commitTitle} aria-keyshortcuts="Meta+Enter Control+Enter">
-            <GitCommitHorizontal size={14} aria-hidden="true" />
-            {commitLabel}
-          </button>
-        )}
-        {commitMenuItems.length > 0 && !commitProgress && (
-          <AppActionMenu className="git-commit-more" label="" ariaLabel="More ways to commit" items={commitMenuItems} disabled={mutationDisabled} />
-        )}
+      <div className="git-commit-row">
+        {hasStaged ? (
+          <SegmentedControl
+            className="git-commit-scope"
+            size="sm"
+            label="Changes to commit"
+            value={commitStaged ? "staged" : "all"}
+            options={[
+              { value: "all", label: "All", count: changed || undefined, disabled: mutationBusy },
+              { value: "staged", label: "Staged", count: staged, disabled: mutationBusy },
+            ]}
+            onChange={(scope) => {
+              updateDraft({ commitScope: scope });
+              // Sol R6 B01: committing everything while the staged-only patch is
+              // on screen would contradict what's shown, so the review follows
+              // the commit target. The draft and focus stay where they are.
+              if (scope === "all" && stagedReview?.active) stagedReview.onChange(false);
+            }}
+          />
+        ) : !commitProgress && !commitCollapsed ? <CommitIncludes plan={plan} /> : <span />}
+        <div className="git-commit-actions">
+          {commitProgress ? (
+            <button className="git-commit-button" type="button" disabled>
+              <PixelWorkingMark size="sm" />
+              {props.gitCommitBusy ? "Committing…" : "Working…"}
+            </button>
+          ) : (
+            <button className="git-commit-button" type="submit" disabled={mutationDisabled} title={commitTitle} aria-keyshortcuts="Meta+Enter Control+Enter">
+              <GitCommitHorizontal size={14} aria-hidden="true" />
+              {commitLabel}
+            </button>
+          )}
+          {commitMenuItems.length > 0 && !commitProgress && (
+            <AppActionMenu className="git-commit-more" label="" ariaLabel="More ways to commit" items={commitMenuItems} disabled={mutationDisabled} />
+          )}
+        </div>
       </div>
-      {!commitProgress && !commitCollapsed && <CommitIncludes plan={plan} />}
+      {hasStaged && !commitProgress && !commitCollapsed && <CommitIncludes plan={plan} />}
+      {localDisabled && !commitProgress && !nothingToCommit && <p className="git-commit-reason">{mutationDisabledReason}</p>}
       {!commitProgress && autoPublish?.enabled && (
         <p className="git-commit-publish"><Upload size={12} aria-hidden="true" /> Publishing is on: the commit is also pushed to {autoPublish.repository || repository || "GitHub"}.</p>
       )}
@@ -923,7 +947,7 @@ function GitPanelInner(props: GitPanelProps) {
   ) : null;
   const changesToolbar = surface === "changes" ? (
     <>
-      <ToolToolbar label="Changes" start={props.toolbarStart}>
+      <ToolToolbar label="Changes" start={props.toolbarStart} meta={props.toolbarMeta}>
         {changesModeToggle}
         {props.toolbarActions}
       </ToolToolbar>
@@ -1076,10 +1100,11 @@ function GitPanelInner(props: GitPanelProps) {
               disabledReason={props.readOnly ? READ_ONLY_REASON : outsideRepositoryRoot && !autoPublish.enabled ? rootRequiredReason : undefined}
             />
           )}
+          {surface === "repository" && props.worktreeInCard && props.worktreeSection}
         </section>
       )}
 
-      {surface === "repository" && props.worktreeSection}
+      {surface === "repository" && (!props.worktreeInCard || absent) && props.worktreeSection}
 
       {/* Publishing this project to GitHub is optional and stays folded away
           until asked for. It is not a step anyone is behind on. */}
@@ -1190,7 +1215,7 @@ function GitPanelInner(props: GitPanelProps) {
           </Suspense>
         )}
         {view === "history" && (
-          <GitHistoryView history={history} branch={branch} currentHeadOid={snapshot?.headOid ?? null} currentHeadKnown={snapshot !== null} absent={absent} onOpenTool={props.onOpenTool} />
+          <GitHistoryView history={history} branch={branch} currentHeadOid={snapshot?.headOid ?? null} currentHeadKnown={snapshot !== null} absent={absent} ahead={upstream ? ahead : null} />
         )}
       </div>
       </>}

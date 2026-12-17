@@ -83,7 +83,10 @@ export function CustomThemesSettings({
   // Open with an optional theme to land on; null while closed.
   const [libraryOpen, setLibraryOpen] = useState<{ focus: ThemeLibraryFocus | null } | null>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
-  const libraryButtonRef = useRef<HTMLButtonElement>(null);
+  // Without an opener (the palette's "Open theme library"), focus returns to
+  // the Theme library row, or the section, never to <body>.
+  const libraryFallback = () => sectionRef.current?.querySelector<HTMLElement>('[data-settings-row="appearance.custom-themes"] button, [data-settings-row="appearance.custom-themes"]')
+    ?? sectionRef.current?.querySelector<HTMLElement>(".set-group-title") ?? null;
   const libraryOpenerRef = useRef<HTMLElement | null>(null);
   const designId = useId();
   const reducedMotion = useReducedMotion();
@@ -91,7 +94,7 @@ export function CustomThemesSettings({
   const motionAllowed = active && !motionPaused && !reducedMotion;
 
   const openLibrary = useCallback((focus: ThemeLibraryFocus | null = null, opener?: HTMLElement | null) => {
-    libraryOpenerRef.current = opener ?? libraryButtonRef.current;
+    libraryOpenerRef.current = opener ?? null;
     setLibraryOpen({ focus });
   }, []);
   // The palette's "Open theme library" arrives as a new request number. It is
@@ -201,7 +204,7 @@ export function CustomThemesSettings({
           ? <SettingRow id="appearance.custom-themes" label="Theme library" description={`${inUse ? `Using “${headSpec(inUse).name}”. ` : ""}Preview, use and manage the themes you’ve designed.`}
             value={`${themes.length} ${themes.length === 1 ? "theme" : "themes"}`} onOpen={() => openLibrary(null, document.activeElement as HTMLElement | null)} />
           : <SettingsBlock id="appearance.custom-themes">
-            <SettingsEmptyRow icon={Sparkles} title="No custom themes yet" detail="Describe a look and a model builds it: colours, fonts and optional animations."
+            <SettingsEmptyRow icon={Sparkles} title="No custom themes yet" detail="Describe a look and a model builds it: colors, fonts and optional animations."
               action={<Button size="sm" icon={Sparkles} aria-controls={designId} aria-expanded={designOpen} onClick={() => openDesigner()}>Design a theme</Button>} />
           </SettingsBlock>}
       </SettingsGroup>
@@ -214,7 +217,7 @@ export function CustomThemesSettings({
         host={sectionRef.current?.closest<HTMLElement>(".settings-surface") ?? null}
         returnFocus={() => {
           const opener = libraryOpenerRef.current;
-          return opener && opener.isConnected ? opener : libraryButtonRef.current;
+          return opener && opener.isConnected && opener !== document.body ? opener : libraryFallback();
         }}
         onUse={(id) => onSelectTheme(customThemeSetting(id))}
         onDesign={(target) => {

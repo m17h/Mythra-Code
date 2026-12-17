@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { projectChangesStore } from "../hooks/useProjectGitChanges";
+import { useScopedStore } from "../lib/scopedStore";
+import { normalizedProjectPath } from "../lib/paths";
 import type { Provider, ProjectRunCommand, SettingsSection, UsageEvidence } from "../types";
 import type { NativeAgentLink, NativeAgentReadout, OwnershipLinks } from "../lib/nativeAgentLinks";
 import {
@@ -39,7 +42,7 @@ import { ThreadCompactionControl, type ThreadCompactionSetting } from "./ThreadC
 import { CHANGES_SCOPE_LABELS, STAGED_DIFF_FILE_LIMIT, STAGED_VIEW_LABEL, diffEmptyCopy, diffReadState, partialCommitNote, projectRelativePath, stagedDiffSections, type ChangesScope, type StagedDiffResult } from "../lib/changesScope";
 import { useTaskStore } from "../lib/taskStore";
 import { FileBrowser, type FileBrowserSource } from "./FileBrowser";
-import { DiffFileSections, DiffText, setDiffWrap, useDiffWrap } from "./DiffView";
+import { DiffFileSections, DiffText, DiffWrapToolbar, setDiffWrap, useDiffWrap } from "./DiffView";
 import { splitChangePath } from "../lib/gitChanges";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { GitPanel, type ChangesMode, type GitPanelAction, type GitPanelDraft, type GitRepositoryState } from "./GitPanel";
@@ -367,7 +370,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                   )}
                 </article>
               );
-            }) : props.checkpoints.length ? null : <Empty icon={History} title="No checkpoints yet" text="Each model run saves one, so you can roll the project's files back." />}
+            }) : props.checkpoints.length ? null : <Empty icon={History} title="No checkpoints yet" text="A model run that changes files saves one here, so you can roll the project's files back." />}
             {hiddenCount > 0 && (
               <button type="button" className="checkpoint-unchanged-toggle" onClick={() => setShowUnchanged(true)}>
                 {hiddenCount} run{hiddenCount === 1 ? "" : "s"} with no file changes · Show
@@ -377,11 +380,15 @@ export function CheckpointsView(props: CheckpointsViewProps) {
               <button type="button" className="checkpoint-unchanged-toggle" onClick={() => setShowUnchanged(false)}>Hide runs with no file changes</button>
             )}
           </div>
-          <SectionHeading>This thread</SectionHeading>
-          <div className="tool-button-row">
-            <Button size="sm" icon={GitFork} onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation">Fork thread</Button>
-            <Button size="sm" icon={RotateCcw} onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are.">Undo last turn</Button>
-          </div>
+          {/* The desktop keeps Fork and Undo in the thread's ··· menu (06 B.7 #104);
+              a remote device's Tools still offers them here. */}
+          {props.onRollback && <>
+            <SectionHeading>This thread</SectionHeading>
+            <div className="tool-button-row">
+              <Button size="sm" icon={GitFork} onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation">Fork thread</Button>
+              <Button size="sm" icon={RotateCcw} onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are.">Undo last turn</Button>
+            </div>
+          </>}
         </div>;
 }
 
@@ -415,11 +422,14 @@ export function WorktreeSection(props: WorktreeSectionProps) {
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, onFocusHandled]);
   if (!props.worktree) {
+    // One hairline row of the checkout card (06 B.7 #102), not a card of its own.
     return <section className="worktree-section shared" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
-      <DockNote icon={GitFork} info="An isolated worktree gives a thread its own branch and folder, so the shared project stays untouched until you copy or merge its changes. It is chosen when a new thread starts.">
-        <strong id={headingId}>No worktree.</strong> This thread edits the shared project folder.
-        {props.onNewIsolatedThread && <>{" "}<button type="button" className="dock-note-link" onClick={props.onNewIsolatedThread}>New isolated thread</button></>}
-      </DockNote>
+      <GitFork size={14} aria-hidden="true" className="worktree-shared-icon" />
+      <p className="worktree-shared-copy"><strong id={headingId}>No worktree</strong><span>This thread edits the shared folder.</span></p>
+      {props.onNewIsolatedThread && <button type="button" className="worktree-shared-action" onClick={props.onNewIsolatedThread}>New isolated thread</button>}
+      <InfoPopover label="About worktrees" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
+        An isolated worktree gives a thread its own branch and folder, so the shared project stays untouched until you copy or merge its changes. It is chosen when a new thread starts.
+      </InfoPopover>
     </section>;
   }
   return <section className="worktree-section" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
@@ -601,7 +611,8 @@ export function StudioDock(props: {
   onCheckpointAccept: (checkpoint: CheckpointRecord) => void;
   onCheckpointPreview: (checkpoint: CheckpointRecord) => void;
   onCheckpointDelete: (checkpoint: CheckpointRecord) => void;
-  onRollback: () => void;
+  /** Only where the thread has no ··· menu of its own (remote devices). */
+  onRollback?: () => void;
   onWorktreeReview: () => void;
   onWorktreeApply: () => void;
   onWorktreeMerge: () => void;
@@ -860,6 +871,19 @@ export function StudioDock(props: {
 
   // New files in Diff read their contents through the same bounded native read as Files.
   const inspection = props.projectGitInspection;
+  // Files colours what Changes last read (in memory; no extra Git read).
+  // Paths are relative to the repository; the tree keys files the same way
+  // when the project is the repository root.
+  const changesScope = inspection ? normalizedProjectPath(inspection.cwd) : "";
+  const filesAtRoot = Boolean(changesScope && props.projectPath && changesScope === normalizedProjectPath(props.projectPath));
+  const changeRows = useScopedStore(projectChangesStore, changesScope).changes?.rows;
+  const fileGitStatus = useMemo(() => {
+    if (!filesAtRoot || !changeRows?.length) return undefined;
+    const map = new Map<string, string>();
+    // Staged rows come first in Git's list; a file in both areas shows its working state.
+    for (const row of changeRows) map.set(row.path.replace(/\\/g, "/"), row.status === "?" ? "U" : row.status);
+    return map;
+  }, [filesAtRoot, changeRows]);
   const loadNewFile = useMemo(() => inspection
     ? (path: string) => inspection.getFileDiff(inspection.cwd, path, "untracked")
     : undefined, [inspection]);
@@ -940,6 +964,10 @@ export function StudioDock(props: {
     onSelect: choice.select,
   }));
   const scopeLabel = stagedView ? STAGED_VIEW_LABEL.label : CHANGES_SCOPE_LABELS[scope].label;
+  // Since last push: how many of the pushed files also have edits now (the Files list).
+  const pushedLiveCount = scope === "pushed" && changeRows
+    ? (() => { const live = new Set(changeRows.map((row) => row.path)); return new Set(diffSections.map((section) => section.path).filter((path): path is string => Boolean(path && live.has(path)))).size; })()
+    : null;
   const diffSummary = (liveCount: number | null) => viewError
     ? "Diff unavailable"
     : viewCount
@@ -985,7 +1013,9 @@ export function StudioDock(props: {
   // compare, and, below a hairline, the project's checkpoints.
   const showingCheckpoints = changesMode === "checkpoints";
   const scopeMenuItems: AppActionMenuItem[] = [
-    ...scopeItems.map((item) => ({ ...item, onSelect: () => { item.onSelect(); if (item.id !== "working" && changesMode !== "diff") setChangesMode("diff"); else if (showingCheckpoints) setChangesMode("list"); } })),
+    // An unreadable diff with nothing else to compare disables the scope
+    // items only: Checkpoints below stays reachable (m-L3).
+    ...scopeItems.map((item) => ({ ...item, ...(scopeBlockedReason && scopeChoices.length < 2 ? { disabled: true, title: scopeBlockedReason } : {}), onSelect: () => { item.onSelect(); if (item.id !== "working" && changesMode !== "diff") setChangesMode("diff"); else if (showingCheckpoints) setChangesMode("list"); } })),
     {
       id: "checkpoints",
       label: "Checkpoints",
@@ -1002,10 +1032,9 @@ export function StudioDock(props: {
       ariaLabel={`Showing ${showingCheckpoints ? "checkpoints" : scopeLabel}. Change what Changes shows`}
       items={scopeMenuItems}
       align="start"
-      disabled={Boolean(scopeBlockedReason) && !showingCheckpoints && scopeChoices.length < 2}
       triggerTitle={scopeBlockedReason || undefined}
     />
-    {!showingCheckpoints && props.gitRepositoryState !== "absent" && <span className="diff-summary-meta" title={stagedView ? "The staged version of each file, compared with the last commit" : `Compared with ${props.reviewDiff.baseline}`}>{diffSummary(null)}</span>}
+    {!showingCheckpoints && props.gitRepositoryState !== "absent" && <span className="diff-summary-meta" title={stagedView ? "The staged version of each file, compared with the last commit" : `Compared with ${props.reviewDiff.baseline}`}>{diffSummary(pushedLiveCount)}</span>}
   </>;
   const changesToolbarActions = showingCheckpoints ? null : <>
     {props.activeThread && <IconButton
@@ -1185,7 +1214,7 @@ export function StudioDock(props: {
     <GitPanel
       key={props.projectPath ?? ""}
       surface={surface}
-      renderDiff={surface === "changes" ? renderChangesDiff : undefined}
+      renderDiff={surface === "changes" ? (context) => <DiffWrapToolbar.Provider value>{renderChangesDiff(context)}</DiffWrapToolbar.Provider> : undefined}
       diffCount={surface === "changes" ? viewCount : undefined}
       toolbarExtra={surface === "changes" ? props.checksControl : undefined}
       onChangesLoaded={surface === "changes" ? onChangesLoaded : undefined}
@@ -1201,6 +1230,7 @@ export function StudioDock(props: {
       renderCheckpoints={surface === "changes" ? () => <CheckpointsView {...props} /> : undefined}
       // Without Git the panel's Initialize state already explains worktrees;
       // a worktree the thread still has stays reachable for clean-up.
+      worktreeInCard={!props.worktree}
       worktreeSection={surface === "repository" && (props.worktree || (props.activeThread && props.gitRepositoryState !== "absent")) ? (
         <WorktreeSection
           {...props}
@@ -1297,7 +1327,7 @@ export function StudioDock(props: {
         {props.tab === "git" && gitPanel("repository")}
 
         {props.tab === "files" && (props.projectPath
-          ? <FileBrowser root={props.projectPath} onAttach={props.onAttachPath} source={props.fileSource} />
+          ? <FileBrowser root={props.projectPath} onAttach={props.onAttachPath} source={props.fileSource} gitStatus={fileGitStatus} />
           : <><ToolToolbar label="Files" /><div className="tool-body"><Empty icon={FolderTree} title="No project folder" text="Open a project to browse its files." /></div></>)}
 
         {props.tab === "terminal" && (

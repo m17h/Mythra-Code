@@ -353,7 +353,7 @@ export function DevicesSettings({ projects }: { projects: readonly Project[] }) 
       )}
       <DeclineUndo />
 
-      <div className="set-group">
+      <div className="set-group" data-settings-row="devices.use-another-computer">
         <h4>Use another computer</h4>
         {outgoing.length > 0 && <div className="access-list">{outgoing.map((request) => <OutgoingRequestCard key={request.requestId} request={request} />)}</div>}
         <div className="set-card">

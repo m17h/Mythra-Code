@@ -358,7 +358,7 @@ function ChangePreview({ state, row, discardReason }: { state: GitChangesViewPro
         row.area === "untracked"
           ? <pre className="diff-view git-change-raw" tabIndex={0} role="region" aria-label={`New file contents for ${row.path}`}>{diff.text ? <HighlightedCode code={diff.text} path={row.path} /> : "Empty file."}</pre>
           : diff.text.trim()
-            ? <DiffText text={diff.text} initialLines={300} path={row.path} scrollLabel={`Diff preview for ${row.path}`} />
+            ? <DiffText text={diff.text} initialLines={300} path={row.path} hideFileHeader scrollLabel={`Diff preview for ${row.path}`} />
             : <p className="git-change-meta">No textual difference (for example, only file mode changed).</p>
       )}
     </>

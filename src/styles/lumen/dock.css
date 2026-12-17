@@ -138,7 +138,6 @@
 .app-shell[data-theme][data-color-scheme] .git-local-note,
 .app-shell[data-theme][data-color-scheme] .git-blocked-reason,
 .app-shell[data-theme][data-color-scheme] .thread-pr-note,
-.app-shell[data-theme][data-color-scheme] .git-history-tools,
 .app-shell[data-theme][data-color-scheme] .worktree-note {
   padding: 9px 11px;
   border: 0;
@@ -151,8 +150,7 @@
 }
 .app-shell[data-theme][data-color-scheme] .history-warning > svg,
 .app-shell[data-theme][data-color-scheme] .git-local-note > svg,
-.app-shell[data-theme][data-color-scheme] .thread-pr-note svg,
-.app-shell[data-theme][data-color-scheme] .git-history-tools > svg { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-note svg { color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .git-blocked-reason { margin: 0 0 10px; }
 /* Status tints for notes: ink and a faint wash, never a coloured edge. */
 .app-shell[data-theme][data-color-scheme] .git-local-note.bad,
@@ -582,7 +580,6 @@
 .app-shell[data-theme][data-color-scheme] .git-history-list strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .git-history-list small { color: var(--muted-2); font-size: 11px; }
 .app-shell[data-theme][data-color-scheme] .git-history-oid { color: var(--muted); font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools b { color: var(--ink-2); font-weight: 600; }
 
 /* ---- Git: console ---- */
 .app-shell[data-theme][data-color-scheme] .git-console { border-color: var(--line); border-radius: var(--r-lg); }
@@ -1035,17 +1032,6 @@
 }
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-info:hover,
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-info[aria-expanded="true"] { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .git-history-tools {
-  display: flex;
-  gap: 6px;
-  margin: 4px 2px 0;
-  padding: 0;
-  border: 0;
-  color: var(--muted-2);
-  background: transparent;
-  font-size: 12px;
-}
-.app-shell[data-theme][data-color-scheme] .git-history-tools .thread-pr-inline-button { padding: 0; font-size: 12px; }
 
 /* ---- Checkpoints ---- */
 .app-shell[data-theme][data-color-scheme] .checkpoint-card-head { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; }
@@ -1099,10 +1085,6 @@
 /* Round 2 fixes after the first look. */
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-row { flex-wrap: nowrap; }
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-row .git-auto-publish-toggle { flex: 1 1 0; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools { align-items: flex-start; line-height: 1.5; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools > svg { margin-top: 3px; flex: 0 0 auto; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools .thread-pr-inline-button { min-height: 0; border: 0; color: var(--ink-2); background: transparent; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools .thread-pr-inline-button:hover { color: var(--text); text-decoration-color: currentColor; }
 /* Full-diff file headers: the same quiet discard as the Files list. */
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action { transition: opacity var(--t-fast) ease; }
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file > summary:hover .danger-action { opacity: 1; }
@@ -1172,8 +1154,8 @@
 .app-shell[data-theme][data-color-scheme] .diff-file-toggle:hover { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .diff-file-chevron { grid-row: 1 / span 2; color: var(--muted-2); transition: transform 160ms var(--ease); }
 .app-shell[data-theme][data-color-scheme] .diff-file.open .diff-file-chevron { transform: rotate(90deg); color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .diff-file-name { grid-column: 2; min-width: 0; overflow: hidden; color: var(--text); font: 500 12px/1.35 var(--font-mono); white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .diff-file-dir { grid-column: 2; min-width: 0; overflow: hidden; color: var(--muted-2); font: 11px/1.35 var(--font-mono); white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.app-shell[data-theme][data-color-scheme] .diff-file-name { grid-column: 2; min-width: 0; overflow: hidden; color: var(--text); font: 500 13px/18px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .diff-file-dir { grid-column: 2; min-width: 0; overflow: hidden; color: var(--muted-2); font: 12px/16px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats { display: flex; justify-content: flex-end; gap: 5px; min-width: 40px; padding-left: 4px; font: 500 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em { font-style: normal; }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em.new { padding: 2px 6px; border-radius: var(--r-chip); color: var(--muted); background: var(--lm-press); font-size: 11px; }
@@ -1195,11 +1177,6 @@
 }
 
 /* ---- Commit bar: a quiet, right-aligned primary; "what it includes" beside it ---- */
-.app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense; align-items: center; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > * { grid-column: 1 / -1; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-actions { grid-column: 2; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-includes { grid-column: 1; align-self: center; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-includes[open] { grid-column: 1 / -1; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-actions { gap: 0; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-actions .git-commit-button {
   flex: 0 0 auto;
@@ -1251,16 +1228,10 @@
 .app-shell[data-theme][data-color-scheme] .git-folder-label { color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .git-folder-label.isolated { color: var(--info); }
 .app-shell[data-theme][data-color-scheme] .git-remote-actions button > b { margin-left: 2px; padding: 0 5px; border-radius: var(--r-chip); color: var(--accent); background: var(--accent-soft); font-size: 11px; font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .git-history-list > li { grid-template-columns: minmax(0, 1fr); }
+.app-shell[data-theme][data-color-scheme] .git-history-list > li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .app-shell[data-theme][data-color-scheme] .git-history-list small .git-history-oid { color: var(--muted-2); font: 11px var(--font-mono); }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes > summary { white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .diff-scope-icon-slot { display: inline-block; width: 13px; height: 13px; flex: 0 0 auto; }
-/* A narrow dock stacks "What's included" under the commit button instead of beside it. */
-.app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar { container: commit-bar / inline-size; }
-@container commit-bar (max-width: 300px) {
-  .app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-actions { grid-column: 1 / -1; justify-content: flex-end; }
-  .app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-includes { grid-column: 1 / -1; }
-}
 .app-shell[data-theme][data-color-scheme] .git-commit-publish { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .git-commit-publish > svg { flex: 0 0 auto; color: var(--accent); }
 
@@ -1385,21 +1356,17 @@
 .app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-changes-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  margin: 0 -14px;
-  padding: 0 14px 14px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-commit-card.git-commit-bar {
   position: static;
-  margin: 0 -14px;
-  padding: 10px 14px 12px;
+  margin: 0;
+  padding: 12px;
 }
 /* At rest the bar is one line: message field and the commit button. */
 .app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar.collapsed { gap: 6px 8px; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed > .git-commit-field { grid-column: 1; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed > .git-commit-actions { grid-column: 2; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed .git-commit-field .git-commit-message,
 .app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed .git-commit-field .git-commit-message:focus {
   min-height: 30px;
@@ -1412,9 +1379,6 @@
   white-space: pre;
   text-overflow: ellipsis;
   field-sizing: fixed;
-}
-@container commit-bar (max-width: 300px) {
-  .app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed > .git-commit-actions { grid-column: 2; }
 }
 .app-shell[data-theme][data-color-scheme] .git-commit-context { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .app-shell[data-theme][data-color-scheme] .git-commit-context strong { color: var(--ink-2); font-weight: 600; }

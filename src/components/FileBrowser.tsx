@@ -9,7 +9,7 @@ import { highlightLines, languageForPath } from "../lib/syntaxHighlight";
 import { isWindowsPlatform, primaryModifierLabel, primaryModifierPressed } from "../lib/platform";
 import { basename, isAbsolutePath, joinPath, parentPath, pathSegments, relativeDisplayPath, stripTrailingSeparator } from "../lib/paths";
 import { renderSyntaxTokens } from "./SyntaxCode";
-import { Button, EmptyState, GitStatusBadge, IconButton, Menu, MenuItem, MenuSeparator, SearchField, Skeleton } from "./ui";
+import { Button, EmptyState, GitStatusBadge, gitStatusToken, IconButton, Menu, MenuItem, MenuSeparator, SearchField, Skeleton } from "./ui";
 import "./FileBrowser.css";
 
 export interface FileResult { root: string; path: string; file_name: string; score: number }
@@ -52,6 +52,9 @@ type PreviewState =
 const EXPANDED_KEY = "kiwi.files.expanded:";
 const SPLIT_KEY = "kiwi.files.split";
 const MAX_REMEMBERED = 300;
+/** Folder reads at once: restoring a deep tree (a remote host's especially)
+ *  reads in small waves instead of hundreds of parallel requests. */
+const MAX_PARALLEL_READS = 6;
 /** Longer previews stay plain text: colouring them costs more than it helps. */
 const MAX_HIGHLIGHT_CHARS = 60_000;
 
@@ -157,6 +160,7 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
   // never lands in the next project's tree.
   const generationRef = useRef(0);
   const requestedRef = useRef(new Set<string>());
+  const readingRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -182,6 +186,7 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
   const loadFolder = useCallback((path: string) => {
     const generation = generationRef.current;
     requestedRef.current.add(path);
+    readingRef.current += 1;
     setFolders((current) => ({ ...current, [path]: { status: "loading" } }));
     void source.list(path)
       .then((value) => {
@@ -191,13 +196,15 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
       .catch((reason) => {
         if (generationRef.current !== generation) return;
         setFolders((current) => ({ ...current, [path]: { status: "error", error: `Couldn’t open this folder. ${friendlyError(reason)}` } }));
-      });
+      })
+      .finally(() => { if (generationRef.current === generation) readingRef.current -= 1; });
   }, [source]);
 
   // A new source (another machine reconnecting) reads every folder again.
   useEffect(() => {
     generationRef.current += 1;
     requestedRef.current = new Set();
+    readingRef.current = 0;
     setFolders({});
   }, [source]);
 
@@ -235,7 +242,11 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
   }, [expanded, folders, normalizedRoot, rootIsCurrent, sortEntries]);
 
   useEffect(() => {
-    for (const path of needed) if (!requestedRef.current.has(path)) loadFolder(path);
+    // Each finished read changes `folders`, so this runs again for the rest.
+    for (const path of needed) {
+      if (readingRef.current >= MAX_PARALLEL_READS) break;
+      if (!requestedRef.current.has(path)) loadFolder(path);
+    }
   }, [loadFolder, needed]);
 
   useEffect(() => { if (rootIsCurrent) writeExpanded(normalizedRoot, expanded); }, [expanded, normalizedRoot, rootIsCurrent]);
@@ -489,7 +500,9 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES, gitStatus, t
                 aria-selected={selected === row.path}
                 tabIndex={row.path === rovingPath ? 0 : -1}
                 title={relativeDisplayPath(normalizedRoot, row.path) || row.path}
-                style={{ paddingLeft: 8 + row.depth * 12 }}
+                // Changed files take their Git colour, as in the Changes list (04 P10).
+                data-git={status ? "" : undefined}
+                style={status ? { paddingLeft: 8 + row.depth * 12, ["--files-git" as string]: `var(${gitStatusToken(status)})` } : { paddingLeft: 8 + row.depth * 12 }}
                 onFocus={() => setActivePath(row.path)}
                 onClick={() => activate(row)}
                 onContextMenu={(event) => { event.preventDefault(); setActivePath(row.path); setMenuPath(row.path); }}

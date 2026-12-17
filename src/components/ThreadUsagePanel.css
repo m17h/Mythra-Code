@@ -64,9 +64,6 @@
 .thread-usage-native-attachments dl { display: grid; gap: var(--s-1); color: var(--muted); }
 .thread-usage .unavailable { color: var(--muted); font-weight: 400; }
 .thread-usage .thread-usage-context-warning { margin-top: var(--s-3); padding: var(--s-2); border-radius: var(--r-sm); background: var(--dock-orange-soft, color-mix(in srgb, var(--orange) 10%, transparent)); color: var(--ink-2); font-size: var(--fs-meta); line-height: 1.5; }
-.thread-usage-empty { justify-items: center; gap: var(--s-2); padding: var(--s-8) var(--s-4); text-align: center; color: var(--muted); }
-.thread-usage-empty strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
-.thread-usage-empty p { max-width: 28ch; font-size: var(--fs-meta); line-height: 1.55; }
 @container (min-width: 460px) {
   .thread-usage-card { padding: var(--s-4); }
   .thread-usage-cost-value { font-size: 34px; }

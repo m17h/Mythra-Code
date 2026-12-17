@@ -45,6 +45,11 @@ const GIT: Record<string, { letter: string; label: string; token: string }> = {
   "!": { letter: "!", label: "Conflict", token: "--git-conflict" },
 };
 
+/** The `--git-*` token for a status letter, for tinting a file name beside its badge. */
+export function gitStatusToken(status: string): string {
+  return GIT[status]?.token ?? "--muted";
+}
+
 /** A bare Git status letter in its `--git-*` colour; the meaning is the accessible name. */
 export function GitStatusBadge({ status, label }: { status: string; label?: string }) {
   const entry = GIT[status] ?? { letter: status.slice(0, 1).toUpperCase(), label: status, token: "--muted" };

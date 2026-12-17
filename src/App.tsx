@@ -132,6 +132,7 @@ import {
 import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
 import type { Account, Activity, AppSettings, ChildAgentTarget, SubagentCrewEdit, SubagentCrewMode, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId } from "./types";
 import { settingsWithDefaultProvider, type OnboardingSettingsDraft } from "./lib/onboardingSettings";
+import type { SettingsOpenTarget } from "./components/settings/settingsIndex";
 import type { FollowUpMode, ProjectRunCommand } from "./types";
 import { PendingTurnStarts } from "./lib/pendingTurnStarts";
 import { captureHistoryReadBoundary, selectInlineApproval, selectPendingApproval, selectPendingApprovalCount, storedPendingTimedTurns, threadsHeldForUser, useTaskStore, type QueuedTurn, type TaskStatus } from "./lib/taskStore";
@@ -1065,7 +1066,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   }), []);
   const [studioView, setStudioView] = useState(() => ({ View: StudioDock, attempt: 0 }));
   const StudioDockView = studioView.View;
-  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection>("general");
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsOpenTarget>("general");
+  const [settingsSectionRequest, setSettingsSectionRequest] = useState(0);
   const [settingsInitialDraft, setSettingsInitialDraft] = useState<OnboardingSettingsDraft | undefined>();
   const [onboardingOpen, setOnboardingOpen] = useState(initialOnboardingOpen);
   const [onboardingMounted, setOnboardingMounted] = useState(initialOnboardingOpen);
@@ -2903,20 +2905,23 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setTransientStatus,
   ]);
 
-  const openSettings = useCallback((section: SettingsSection = "general", draft?: OnboardingSettingsDraft) => {
+  const openSettings = useCallback((section: SettingsOpenTarget = "general", draft?: OnboardingSettingsDraft) => {
     if (isVoiceInputLocked()) return;
     void preloadSettingsModal();
     setSettingsMounted(true);
     setSettingsInitialSection(section);
+    setSettingsSectionRequest((request) => request + 1);
     setSettingsInitialDraft(draft);
     setSettingsOpen(true);
   }, []);
 
   // Usage lives in Settings; every "usage details" entry point opens it there.
   const openUsage = useCallback(() => openSettings("usage"), [openSettings]);
+  // Plan limits and spending caps are on Usage › Limits.
+  const openUsageLimits = useCallback(() => openSettings("limits"), [openSettings]);
   useEffect(() => subscribeSpendingNotices((message) => showToast(message, "info", {
-    actions: [{ label: "View limits", run: openUsage }], durationMs: 10_000,
-  })), [openUsage, showToast]);
+    actions: [{ label: "View limits", run: openUsageLimits }], durationMs: 10_000,
+  })), [openUsageLimits, showToast]);
 
   const openSkillInSettings = useCallback((path: string) => {
     if (localInputBlocked()) return;
@@ -8338,12 +8343,15 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const gitWorkspace = useGitWorkspace({
     cwd: activeProject && !activeWorkspace?.isChat ? activeExecutionPath || activeProject.path : null,
     projectPath: activeProject?.path ?? null,
-    // Also read while Tools is closed: the header's Tools toggle shows the
-    // changed-file count then (01 P9). Closed, it rereads on window focus,
-    // when Tools opens and when a turn ends (below), not on a timer; the
-    // 10s poll runs only while a Git tool is on screen.
-    enabled: Boolean(activeProject && !activeWorkspace?.isChat && (!studioOpen || ["git", "changes", "pulls"].includes(studioTab))),
+    // Also read while Tools is closed or on another tool: the header's Tools
+    // toggle and the tab badges show the changed-file count then (01 P9).
+    // Then it rereads on window focus, when Tools opens and when a turn in
+    // this project ends (below), not on a timer, and quietly: a read that
+    // changes nothing doesn't re-render the app. The 10s poll runs only while
+    // a Git tool is on screen. A remote machine on screen reads nothing here.
+    enabled: Boolean(activeProject && !activeWorkspace?.isChat && !remoteActive),
     poll: studioOpen && ["git", "changes", "pulls"].includes(studioTab),
+    quiet: !(studioOpen && ["git", "changes", "pulls"].includes(studioTab)),
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     blocked: (paths) => {
       if (effectiveSettings.permission === "read-only") return "Switch this thread to Ask to act or Full access before changing Git.";
@@ -8373,11 +8381,23 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // count and the Changes badge (both gitWorkspace.snapshot.changedFiles)
   // are current without a background poll.
   const refreshGitIfIdle = gitWorkspace.refreshIfIdle;
-  const gitTurnRunningRef = useRef(running);
+  // Any turn in this project counts, not only the open thread's.
+  const gitProjectScope = activeProject ? normalizedProjectPath(activeProject.path) : "";
+  const projectTurnsRunning = useTaskStore((state) => {
+    if (!gitProjectScope) return 0;
+    const bindings = threadProjectBindingsRef.current ?? {};
+    let count = 0;
+    for (const [threadId, status] of Object.entries(state.statuses)) {
+      if ((status === "starting" || status === "running") && bindings[threadId] && normalizedProjectPath(bindings[threadId]) === gitProjectScope) count++;
+    }
+    return count;
+  });
+  const gitTurnRunningRef = useRef({ running, projectTurnsRunning });
   useEffect(() => {
-    if (gitTurnRunningRef.current && !running) refreshGitIfIdle();
-    gitTurnRunningRef.current = running;
-  }, [running, refreshGitIfIdle]);
+    const previous = gitTurnRunningRef.current;
+    if ((previous.running && !running) || projectTurnsRunning < previous.projectTurnsRunning) refreshGitIfIdle();
+    gitTurnRunningRef.current = { running, projectTurnsRunning };
+  }, [running, projectTurnsRunning, refreshGitIfIdle]);
   const gitWorkflow = useMemo<GitWorkflowControls>(() => ({
     snapshot: gitWorkspace.snapshot,
     readRevision: gitWorkspace.readRevision,
@@ -10288,7 +10308,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     { id: "reset-theme", label: "Reset to default theme", detail: "Switches back to Mythra", group: "Appearance", icon: RotateCcw, shortcut: formatShortcut("resetTheme"), keywords: "use default theme reset safe mythra unreadable", run: () => resetThemeRef.current("palette") },
     ...(customThemeLibrary.themes.length ? [{ id: "theme-motion", label: settings.themeMotion === "paused" ? "Resume theme animations" : "Pause theme animations", group: "Appearance", icon: settings.themeMotion === "paused" ? Circle : CircleStop, keywords: "motion animation custom theme",
       run: () => persistSettings((current) => ({ ...current, themeMotion: current.themeMotion === "paused" ? "on" : "paused" })) }] : []),
-    { id: "custom-themes", label: "Custom themes", detail: "Settings > Appearance", group: "Appearance", icon: Settings, keywords: "design theme ai colours look", run: () => openSettings("appearance", { row: "appearance.custom-themes" }) },
+    { id: "custom-themes", label: "Custom themes", detail: "Settings > Appearance", group: "Appearance", icon: Settings, keywords: "design theme ai colors colours look", run: () => openSettings("appearance", { row: "appearance.custom-themes" }) },
     ...(customThemeLibrary.themes.length ? [{ id: "theme-library", label: "Open theme library", detail: "Settings > Appearance", group: "Appearance", icon: Palette, keywords: "custom themes browse search manage rename history",
       run: () => openSettings("appearance", { themeLibrary: ++themeLibraryRequestRef.current }) }] : []),
     ...(!remoteActive && activeThread ? [
@@ -10434,13 +10454,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
               selectedLabel={headerUsageWindows[effectiveSettings.provider]}
               onSelect={(label) => setHeaderUsageWindows((current) => ({ ...current, [effectiveSettings.provider]: label }))}
               onConnect={() => openSettings("models")}
-              onDetails={openUsage}
+              onDetails={openUsageLimits}
               onOpen={requestUsageRefresh}
               readStatus={usageRefreshEnabled ? usageReadStatus : ""}
             />
           ) : (
             <UsageMeterButton text={headerUsageView.text} title={headerUsageView.title} needsConnection={headerUsageView.needsConnection}
-              onClick={() => { if (headerUsageView.needsConnection) openSettings("models"); else openUsage(); }} />
+              onClick={() => { if (headerUsageView.needsConnection) openSettings("models"); else openUsageLimits(); }} />
           ))} />
       </aside>
 
@@ -10761,7 +10781,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                 newThreadActions={newThreadActions}
                 newThreadPromptDetail={describeNewThreadPrompt}
                 continuationNotice={claudeContinuation && (
-                  <ClaudeContinuationNotice variant={claudeContinuation.kind} rateLimitType={claudeContinuation.rateLimitType} onOpenUsage={openUsage} />
+                  <ClaudeContinuationNotice variant={claudeContinuation.kind} rateLimitType={claudeContinuation.rateLimitType} onOpenUsage={openUsageLimits} />
                 )}
                 voiceInput={voiceInputConfig}
                 onStop={() => void stopTurnAndChildren()}
@@ -11039,7 +11059,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             onCheckpointAccept={toggleCheckpointAccepted}
             onCheckpointPreview={(checkpoint) => void previewCheckpoint(checkpoint)}
             onCheckpointDelete={(checkpoint) => void removeCheckpoint(checkpoint)}
-            onRollback={() => void rollbackTurn()}
             onWorktreeReview={() => {
               setStudioTab("changes");
               void refreshDiff();
@@ -11128,6 +11147,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         onSkillsWatchChange={setSettingsSkillsPollMs}
         open={settingsOpen}
         initialSection={settingsInitialSection}
+        sectionRequest={settingsSectionRequest}
         initialDraft={settingsInitialDraft}
         appUpdater={appUpdater}
         settings={settings}
@@ -11349,7 +11369,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         projectInstructionsTarget={activeProject ? { name: activeProject.name, open: () => {
           closeSettings();
           setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 }));
-        } } : undefined}
+        }, openKnowledge: () => { closeSettings(); setKnowledgeProjectId(activeProject.id); } } : undefined}
           />
         </Suspense>
         </ErrorBoundary>
@@ -11413,6 +11433,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             onSettingsChange={persistSettings}
             onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
             onComplete={completeOnboarding}
+            onMarkDone={() => storeValue("kiwi.onboardingVersion", ONBOARDING_VERSION)}
             onOpenSettings={(section: SettingsSection, draft?: OnboardingSettingsDraft) => {
               resumeOnboardingAfterSettings.current = true;
               setOnboardingOpen(false);

@@ -12,7 +12,8 @@
 .usage-popover-heading strong { font-size: var(--fs-ui); font-weight: 600; }
 .usage-popover-heading small { color: var(--muted-2); font-size: 12px; }
 .usage-popover-windows { display: grid; gap: 2px; margin: 0; padding: 0; min-width: 0; border: 0; list-style: none; }
-.usage-popover-window { display: block; padding: 8px 4px; border: 0; background: transparent; }
+/* Inset like the note below, so both hairlines start at the content edge. */
+.usage-popover-window { display: block; margin: 0 4px; padding: 8px 0; border: 0; background: transparent; }
 .usage-popover-window + .usage-popover-window { border-top: 1px solid var(--line-quiet, var(--line)); }
 .usage-popover-window-body { min-width: 0; display: grid; gap: 8px; }
 .usage-popover-window-heading { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; font-size: var(--fs-ui); }

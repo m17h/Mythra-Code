@@ -172,6 +172,9 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .welcome-footer-inner { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; max-width: calc(600px + 2 * var(--s-6)); min-height: 64px; margin: 0 auto; padding: var(--s-3) var(--s-6); }
 .app-shell[data-theme][data-color-scheme] .welcome-footer-start,
 .app-shell[data-theme][data-color-scheme] .welcome-footer-end { display: flex; align-items: center; gap: var(--s-2); }
+/* A ghost button's text (Skip, Back) lines up with the page's left edge, as
+   Continue's edge does on the right. */
+.app-shell[data-theme][data-color-scheme] .welcome-footer-start > .ui-button-ghost:first-child { margin-left: calc(-1 * var(--welcome-ghost-pad, 11px)); }
 
 @media (max-width: 640px) {
   .app-shell[data-theme][data-color-scheme] .welcome-tiles { grid-template-columns: minmax(0, 1fr); }

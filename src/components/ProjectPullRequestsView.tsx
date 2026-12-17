@@ -293,13 +293,14 @@ function PullRequestRow({ item, context, linked, onOpen }: { item: PullRequestSu
   const updated = relativeAge(item.updatedAt);
   return (
     <li>
-      <button type="button" className="git-pr-row" data-pr-row={targetKey(item)} data-pr-origin="list" onClick={onOpen} aria-label={`#${item.number} ${item.title || "Untitled pull request"}, ${state.label}. Open details`}>
+      <button type="button" className="git-pr-row" data-pr-row={targetKey(item)} data-pr-origin="list" onClick={onOpen} title={item.authorLogin ? `Opened by ${item.authorLogin}` : undefined} aria-label={`#${item.number} ${item.title || "Untitled pull request"}, ${state.label}${item.authorLogin ? `, by ${item.authorLogin}` : ""}. Open details`}>
         <span className={`thread-pr-state ${state.key}`}><state.icon size={12} aria-hidden="true" /></span>
         <span className="git-pr-row-main">
           <strong title={item.title}>{item.title || "Untitled pull request"}</strong>
           <small>
             #{item.number} · <span className="git-pr-ref" title={`${item.headRefName} into ${item.baseRefName}`}>{item.headRefName} → {item.baseRefName}</span>
-            {item.authorLogin ? ` · ${item.authorLogin}` : ""}{updated ? ` · ${updated}` : ""}
+            {/* 06 B.7 #119: the author moves to the tooltip, so the time is never cut. */}
+            {updated ? ` · ${updated}` : ""}
           </small>
         </span>
         {(onThisBranch || linked) && (
@@ -360,7 +361,11 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
   const state = stateOf(detail);
   const checks = checksLine(detail.checks);
   const review = reviewLine(detail.reviewDecision);
-  const mergeState = mergeStateLine(detail);
+  // 06 B.7 #116: GitHub says CLEAN while required checks still run; say what it means.
+  const reportedMerge = mergeStateLine(detail);
+  const mergeState = detail.state === "OPEN" && checks.tone === "wait" && reportedMerge.tone === "good"
+    ? { tone: "wait", text: "Ready when checks pass" }
+    : reportedMerge;
   const context = pr.context;
   const otherRepository = context && !sameRepository(context.repository, detail.repository) ? context.repository : null;
   const otherBranch = context && !otherRepository && context.branch !== detail.headRefName ? context.branch : null;

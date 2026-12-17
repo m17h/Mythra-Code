@@ -62,7 +62,7 @@ import { FrontierPricingSettings } from "../FrontierPricingSettings";
 import { TranscriptionSettings } from "../TranscriptionSettings";
 import type {
   Account, AppSettings, ChatFont, CustomAgentProfile, EffortSliderStyle, Project, ProjectAction, PromptProfile, Provider,
-  ScheduledTask, ScheduleRunRecord, ThemeId, SettingsSection, SkillDependencyReport, UsageDisplayMode,
+  ScheduledTask, ScheduleRunRecord, ThemeId, SkillDependencyReport, UsageDisplayMode,
 } from "../../types";
 import { usagePercentLabel, type UsagePageLimit } from "../../lib/providerUsage";
 import { ErrorBoundary } from "../ErrorBoundary";
@@ -91,7 +91,7 @@ import { useWidthBucket } from "../ui/useWidthBucket";
 import { SettingRow, SettingStatus, SettingsBlock, SettingsFilter, SettingsGroup, type StatusTone } from "./SettingRow";
 import {
   SETTINGS_NAV, SETTINGS_PAGES, SETTINGS_PAGE_ORDER, SETTINGS_ROWS, resolveSettingsTarget, searchSettingsRows,
-  type SettingsPage, type SettingsRowEntry, type UsageTab,
+  type SettingsOpenTarget, type SettingsPage, type SettingsRowEntry, type UsageTab,
 } from "./settingsIndex";
 import { PROVIDER_LABELS, PROVIDER_OPTIONS, modelOptionsForProvider, savedClaudeModelDisplay, sentenceCase, type ModelCatalogs } from "./settingsModels";
 import { ThreadTitlesPage, threadTitlesSummary } from "./ThreadTitlesPage";
@@ -166,7 +166,7 @@ type AccountStatus = { tone: StatusTone; text: string };
 function accountStatus(check: string | undefined, connected: boolean, available: boolean): AccountStatus {
   if (check === "Checking connection…") return { tone: "busy", text: "Checking…" };
   if (check === "Waiting for sign-in…") return { tone: "busy", text: "Signing in…" };
-  if (check && check !== "Needs sign-in") return { tone: "unknown", text: "Can’t verify" };
+  if (check && check !== "Needs sign-in") return { tone: "attention", text: "Can’t verify" };
   return connected ? { tone: "ok", text: "Connected" } : available ? { tone: "attention", text: "Needs sign-in" } : { tone: "unknown", text: "Not set up" };
 }
 
@@ -186,7 +186,10 @@ const SUB_TITLES: Record<string, { title: string; detail: string }> = {
 
 export type SettingsSurfaceProps = {
   open: boolean;
-  initialSection: SettingsSection;
+  initialSection: SettingsOpenTarget;
+  /** Changes on every `openSettings` call, so a link followed while Settings
+   *  is already open still moves it to its page (and Usage tab). */
+  sectionRequest?: number;
   initialDraft?: OnboardingSettingsDraft;
   appUpdater: AppUpdater;
   developerRuntimeUpdater?: DeveloperRuntimeUpdater;
@@ -328,7 +331,7 @@ export type SettingsSurfaceProps = {
   /** Closes Settings and opens the command palette with this query (search found nothing here). */
   onSearchEverywhere?: (query: string) => void;
   /** Closes Settings and opens the open project's instructions editor. */
-  projectInstructionsTarget?: { name: string; open: () => void };
+  projectInstructionsTarget?: { name: string; open: () => void; openKnowledge?: () => void };
   onLearnPastConversations?: (scopeKey: string) => Promise<void>;
   onCancelPreferenceLearning?: (scopeKey: string) => void;
   preferenceHistoryProgress?: PreferenceHistoryProgress | null;
@@ -357,7 +360,7 @@ function overlayAbove(): boolean {
 
 export function SettingsSurface(props: SettingsSurfaceProps) {
   const {
-    open, initialSection, initialDraft, appUpdater, developerRuntimeUpdater: injectedDeveloperRuntimeUpdater, settings, account, accountChecks = {},
+    open, initialSection, sectionRequest = 0, initialDraft, appUpdater, developerRuntimeUpdater: injectedDeveloperRuntimeUpdater, settings, account, accountChecks = {},
     onRefreshAccounts, runtimeStatus, claudeStatus = null, openAiLoginStarting = false, claudeLoginStarting = false, cursorStatus = null,
     cursorLoginStarting = false, openRouterReady, lmStudioReady = false, lmStudioTokenStored = false, lmStudioModels = [], lmStudioModelsError = "",
     openAiCustom, runtimeModels = [], openRouterModels = [], cursorModels = [], claudeModels = [], subAgentModelUnavailable, modelFavorites = {},
@@ -409,7 +412,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
     }
   }, []);
   /** Opens an old pane id (or "pricing") wherever it lives now. */
-  const setSettingsSection = useCallback((section: SettingsSection | "pricing") => {
+  const setSettingsSection = useCallback((section: SettingsOpenTarget) => {
     const target = resolveSettingsTarget(section);
     openPage(target.page, target.sub ?? null);
     if (target.usageTab) setUsageTab(target.usageTab);
@@ -592,6 +595,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
   // while Settings is open can tell "edited here" from "still the original".
   const draftBaselineRef = useRef({ settings, projects, profiles });
   const wasOpenRef = useRef(false);
+  const handledSectionRequestRef = useRef(sectionRequest);
   /** The drafts as last written, so the echo of our own save is adopted. */
   const committedRef = useRef<{ local: string; projects: string; profiles: string } | null>(null);
   /** Fingerprint of the last write; an identical payload is never resent. */
@@ -721,6 +725,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
       return;
     }
     if (!wasOpenRef.current) {
+      handledSectionRequestRef.current = sectionRequest;
       committedRef.current = null;
       lastWrittenRef.current = "";
       setV2Held(false);
@@ -787,6 +792,14 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
     draftBaselineRef.current = { settings, projects, profiles };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProjectId, followUpLimitInvalid, initialDraft, initialSection, lmStudioModels, onChatFontPreview, onEffortSliderPreview, onThemePreview, onUiScalePreview, local, localProfiles, localProjects, open, projects, profiles, settings, terminalTimeoutMinutes, terminalTimeoutTyped]);
+
+  // A link followed while Settings is already open ("View limits" on a toast,
+  // the palette) moves it, as it would on opening.
+  useEffect(() => {
+    if (!open || !wasOpenRef.current || sectionRequest === handledSectionRequestRef.current) return;
+    handledSectionRequestRef.current = sectionRequest;
+    setSettingsSection(initialSection);
+  }, [open, sectionRequest, initialSection, setSettingsSection]);
 
   // Arriving on a page starts its passive checks: accounts, updates, GitHub.
   useEffect(() => {
@@ -1041,6 +1054,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
   const [arrival, setArrival] = useState("");
   const goToRow = useCallback((row: SettingsRowEntry) => {
     openPage(row.page, row.sub ?? null);
+    if (row.usageTab) setUsageTab(row.usageTab);
     setRowFocus((current) => ({ ...row, nonce: (current?.nonce ?? 0) + 1 }));
   }, [openPage]);
 
@@ -1260,7 +1274,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
       status: !openRouterReady ? { tone: "unknown", text: "Not set up" }
         : openRouterKeyCheck === "checking" ? { tone: "busy", text: "Checking…" }
           : openRouterKeyCheck === "invalid" ? { tone: "error", text: "Key rejected" }
-            : openRouterKeyCheck === "unverified" || openRouterKeyCheck === "missing" ? { tone: "unknown", text: "Can’t verify" }
+            : openRouterKeyCheck === "unverified" || openRouterKeyCheck === "missing" ? { tone: "attention", text: "Can’t verify" }
               : { tone: "ok", text: "Connected" },
       title: openRouterReady ? openRouterKeyNote : undefined,
     },
@@ -1570,7 +1584,8 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
       onRefreshGlobalInstructionFiles={onRefreshGlobalInstructionFiles}
       onGlobalInstructionFileSaved={onGlobalInstructionFileSaved}
       onOpenMemory={() => setAnchor((current) => ({ id: "prompts-memory", nonce: (current?.nonce ?? 0) + 1 }))}
-      projectInstructions={projectInstructionsTarget ? { name: projectInstructionsTarget.name, open: () => void (async () => { if (await settleBeforeLeaving()) projectInstructionsTarget.open(); })() } : undefined}
+      projectInstructions={projectInstructionsTarget ? { name: projectInstructionsTarget.name, open: () => void (async () => { if (await settleBeforeLeaving()) projectInstructionsTarget.open(); })(),
+        ...(projectInstructionsTarget.openKnowledge ? { openKnowledge: () => void (async () => { if (await settleBeforeLeaving()) projectInstructionsTarget.openKnowledge?.(); })() } : {}) } : undefined}
     />
     {page === "prompts" && <div id="prompts-memory" className="settings-anchor">
       <PreferenceLearningSettings projects={projects} modelCatalogs={learningModelCatalogs} onLearnPastConversations={onLearnPastConversations} onCancelLearning={onCancelPreferenceLearning} historyProgress={preferenceHistoryProgress} onChanged={onPreferenceLearningChanged} />
@@ -1861,7 +1876,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
         onSignIn={onGitHubSignIn} onRefresh={onGitHubRefresh} onClone={onGitHubClone} />;
       case "devices": return <SettingsBlock id="devices.let-my-other-computers-use-this-one"><DevicesSettings projects={projects} /></SettingsBlock>;
       case "usage": return usagePage();
-      case "updates": return <UpdatesPage appUpdater={appUpdater} runtimes={developerRuntimeUpdater} />;
+      case "updates": return <UpdatesPage appUpdater={appUpdater} runtimes={developerRuntimeUpdater} codexWarning={runtimeStatus?.warning} />;
       case "system": return advanced();
     }
   };
@@ -1939,10 +1954,13 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
   if (!open) return <div ref={surfaceRef} className="settings-surface" hidden />;
 
   return (
-    <div ref={surfaceRef} className={cx("settings-surface", wide && "is-wide")} role="region" aria-label="Settings">
+    // settings-modal, settings-pane and settings-close are the old sheet's
+    // names: custom themes saved before the redesign styled them (m-Th1). No
+    // app CSS uses them; keep them as aliases.
+    <div ref={surfaceRef} className={cx("settings-surface settings-modal", wide && "is-wide")} role="region" aria-label="Settings">
       <nav ref={navRef} className="settings-nav" aria-label="Settings">
         <div className="settings-nav-top" data-tauri-drag-region>
-          <button type="button" className="settings-back" onClick={() => void requestClose()} title="Back to where you were (Esc)">
+          <button type="button" className="settings-back settings-close" onClick={() => void requestClose()} title="Back to where you were (Esc)">
             <ArrowLeft size={14} aria-hidden="true" /><span>Back</span><kbd className="ui-kbd">Esc</kbd>
           </button>
         </div>
@@ -1990,7 +2008,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
         </div>
       </nav>
 
-      <div className="settings-page">
+      <div className="settings-page settings-pane">
         <div className="settings-page-top" data-tauri-drag-region>
           <div className="settings-narrow-nav">
             <Select value={page} options={narrowOptions} label="Settings page" onChange={(value) => openPage(value as SettingsPage)} />

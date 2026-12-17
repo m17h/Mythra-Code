@@ -86,12 +86,16 @@ export type UsageTab = "spending" | "limits" | "prices";
 /** Where an old pane id (or "pricing") lands. */
 export type SettingsTarget = { page: SettingsPage; sub?: string; anchor?: string; usageTab?: UsageTab };
 
-export function resolveSettingsTarget(section: SettingsSection | "pricing"): SettingsTarget {
+/** What `openSettings` takes: a section, or a Usage tab ("pricing", "limits"). */
+export type SettingsOpenTarget = SettingsSection | "pricing" | "limits";
+
+export function resolveSettingsTarget(section: SettingsOpenTarget): SettingsTarget {
   switch (section) {
     case "memory": return { page: "prompts", anchor: "prompts-memory" };
     case "tools": return { page: "skills", anchor: "skills-mcp" };
     case "scheduled-tasks": return { page: "workflows", sub: "schedules" };
     case "pricing": return { page: "usage", usageTab: "prices" };
+    case "limits": return { page: "usage", usageTab: "limits" };
     case "usage": return { page: "usage", usageTab: "spending" };
     default: return { page: section };
   }
@@ -117,6 +121,8 @@ export type SettingsRowEntry = {
   label: string;
   keywords?: string;
   sub?: string;
+  /** Usage only: the tab the row is on. */
+  usageTab?: UsageTab;
   /** Opens this account's sub-page on arrival. */
   accountProvider?: "openai" | "claude" | "cursor" | "openrouter" | "lmstudio" | "openai_custom";
 };
@@ -147,8 +153,7 @@ export const SETTINGS_ROWS: ReadonlyArray<SettingsRowEntry> = [
   // Voice input
   { id: "voice.transcription", page: "voice", label: "Transcription", keywords: "voice dictation speech openai openrouter provider key model whisper transcribe" },
   // Models & accounts
-  { id: "models.accounts", page: "models", label: "Accounts", keywords: "sign in login account connections" },
-  { id: "models.account.openai", page: "models", label: "OpenAI account", sub: "openai", accountProvider: "openai", keywords: "openai chatgpt codex api key billing subscription sign in sign out pay as you go" },
+  { id: "models.account.openai", page: "models", label: "OpenAI account", sub: "openai", accountProvider: "openai", keywords: "openai chatgpt codex api key billing subscription sign in sign out pay as you go accounts login connections" },
   { id: "models.account.claude", page: "models", label: "Claude account", sub: "claude", accountProvider: "claude", keywords: "anthropic claude code api key billing subscription console sign in" },
   { id: "models.account.cursor", page: "models", label: "Cursor account", sub: "cursor", accountProvider: "cursor", keywords: "cursor agent subscription sign in" },
   { id: "models.account.openrouter", page: "models", label: "OpenRouter API key", sub: "openrouter", accountProvider: "openrouter", keywords: "key token openrouter" },
@@ -192,11 +197,12 @@ export const SETTINGS_ROWS: ReadonlyArray<SettingsRowEntry> = [
   { id: "devices.let-my-other-computers-use-this-one", page: "devices", label: "Let my other computers use this one", keywords: "remote host lan local network turn on allow access nearby name" },
   { id: "devices.use-another-computer", page: "devices", label: "Use another computer", keywords: "request access pair nearby code approve allow decline paired" },
   // Usage
-  { id: "usage.read-limits-as", page: "usage", label: "Read limits as", keywords: "quota display remaining consumed percentage used" },
-  { id: "usage.prices", page: "usage", label: "Model prices", keywords: "pricing price rate api list per million token input output cache" },
+  { id: "usage.read-limits-as", page: "usage", usageTab: "limits", label: "Read limits as", keywords: "quota display remaining consumed percentage used" },
+  { id: "usage.prices", page: "usage", usageTab: "prices", label: "Model prices", keywords: "pricing price rate api list per million token input output cache" },
   // Updates
   { id: "updates.mythra-code", page: "updates", label: "Mythra Code version", keywords: "update upgrade version release restart" },
-  { id: "updates.developer-runtimes", page: "updates", label: "Agent runtimes", keywords: "claude code codex cli update install developer runtimes" },
+  { id: "updates.runtime.claude", page: "updates", label: "Claude Code runtime", keywords: "agent runtimes claude code cli update install developer version" },
+  { id: "updates.runtime.codex", page: "updates", label: "Codex CLI runtime", keywords: "agent runtimes codex cli update install developer version" },
   // Advanced
   { id: "system.terminal-history", page: "system", label: "Terminal history", keywords: "terminal scrollback memory buffer" },
   { id: "system.stop-long-running-commands-after", page: "system", label: "Stop long-running commands", keywords: "terminal timeout minutes limit dev server local server" },

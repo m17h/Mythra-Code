@@ -142,8 +142,15 @@
 .app-shell[data-theme][data-color-scheme] .run-detect:hover { color: var(--text); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .run-detect > svg { color: var(--accent); }
 
-.app-shell[data-theme][data-color-scheme] .run-popover-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .run-popover-field > input { height: 28px; padding: 0 8px; font-size: 13px; }
+/* Field labels sit above their fields; the command's label is a sibling so
+   the Detect buttons stay on the field's row. The negative margin pulls it
+   4px from its field instead of the popover's 8px gap. */
+.app-shell[data-theme][data-color-scheme] .run-popover-field-label,
+.app-shell[data-theme][data-color-scheme] .run-popover-field > span { color: var(--ink-2, var(--text)); font-size: 12px; font-weight: 500; line-height: 16px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field-label { margin-bottom: -4px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field > span em { color: var(--muted-2); font-style: normal; font-weight: 400; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field { display: grid; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field > input { height: 32px; padding: 0 10px; font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .run-popover-meta { color: var(--muted-2); font-size: 11px; line-height: 1.45; }
 
 /* Before each run: a disclosure. */
@@ -169,6 +176,10 @@
 .app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-settings { margin: 0 0 6px; }
 .app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline [role="status"],
 .app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline [role="alert"] { margin: 0; padding: 6px 8px; border-radius: var(--r-control); color: var(--text); background: var(--orange-soft, rgba(255, 159, 67, .12)); }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 4px 4px 8px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning > svg { flex: 0 0 auto; color: var(--orange, var(--warning, currentColor)); }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning > span { flex: 1 1 auto; min-width: 0; line-height: 16px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning > button { flex: 0 0 auto; min-height: 28px; }
 .app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-result { margin: 0; padding: 8px; border: 0; background: var(--lm-hover); color: var(--ink-2); }
 .app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-result p { margin: 4px 0 0; }
 .app-shell[data-theme][data-color-scheme] .run-discovery-result pre { margin: 6px 0; }
@@ -179,7 +190,7 @@
 .app-shell[data-theme][data-color-scheme] .run-popover-actions > button { min-height: 28px; }
 .app-shell[data-theme][data-color-scheme] .run-popover-actions .run-popover-preview { display: inline-flex; align-items: center; gap: 6px; }
 .app-shell[data-theme][data-color-scheme] .run-popover-spacer { flex: 1 1 auto; }
-.app-shell[data-theme][data-color-scheme] .run-popover-reason { align-self: flex-end; margin-top: -4px; color: var(--muted-2); font-size: 11px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-reason { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
   .app-shell[data-theme][data-color-scheme] .run-setup-reveal,

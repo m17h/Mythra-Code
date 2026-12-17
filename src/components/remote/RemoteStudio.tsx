@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
-import { Check, ChevronRight, FolderTree, GitCommitHorizontal, History, ListTree, RefreshCw, ShieldCheck, Shrink, Sparkles } from "lucide-react";
-import { DiffFileSections } from "../DiffView";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
+import { Check, ChevronRight, FolderTree, History, ListTree, RefreshCw, ShieldCheck, Shrink, Sparkles, WrapText } from "lucide-react";
+import { DiffFileSections, DiffWrapToolbar, setDiffWrap, useDiffWrap } from "../DiffView";
 import { FileBrowser, type FileBrowserSource } from "../FileBrowser";
 import { ChecksControl } from "../ChecksControl";
 import type { GitPathAction } from "../GitChangesView";
@@ -153,7 +153,13 @@ function useHostGitWrites({ device, name, target, revision, allowed, reason, onR
   return { busy, changeIds, remember, write, revert, pathAction };
 }
 
-function HostChanges({ device, name, target, context, views, onOpenGit }: { device: string; name: string; target: StudioTarget; context: HostContextResult | undefined; views: ReactNode; onOpenGit: () => void }) {
+/** What the remote Changes tool adds to the shared Git panel: checks, the AI
+ *  review, the turn's diff and its notices. The panel itself (list, per-file
+ *  preview, Stage all / Unstage all / Revert all, commit and the AI message)
+ *  is HostGit on its Changes surface, as locally. */
+type HostChangesSlots = Pick<ComponentProps<typeof GitPanel>, "toolbarStart" | "toolbarActions" | "toolbarExtra" | "toolbarMeta" | "diffView" | "diffCount" | "footerNote">;
+
+function HostChanges({ device, name, target, context, views, renderGit }: { device: string; name: string; target: StudioTarget; context: HostContextResult | undefined; views: ReactNode; renderGit: (slots: HostChangesSlots, onChanged: () => void) => ReactNode }) {
   const connected = useRemoteDevices((state) => state.snapshot?.devices.find((entry) => entry.fingerprint === device)?.state === "connected");
   const { handle: checking, latest: lastCheck, set: setChecking } = useRemoteCommand(device, "checks.status", target, connected);
   const revision = context?.revision ?? "";
@@ -168,31 +174,21 @@ function HostChanges({ device, name, target, context, views, onOpenGit }: { devi
   const canCheck = Boolean(context?.capabilities.terminal);
   const canGit = Boolean(context?.capabilities.gitWrite && context.capabilities.terminal);
   const checkRevision = { workspaceId: target.workspaceId, ...(target.threadId ? { threadId: target.threadId } : {}), revision };
+  // The status read gives the summary and the ids the turn diff's stage and discard buttons use.
   const { data: status, failed, reload } = useHostData(() => viewerRequest<GitStatusResult>(device, "git.status", target), panelKey(device, "git.status", target));
-  const [selected, setSelected] = useState<WireGitChange | null>(null);
-  const [diff, setDiff] = useState("");
-  const request = useRef(0);
   const reloadTurnRef = useRef<() => void>(noop);
-  const open = useCallback((change: WireGitChange) => {
-    setSelected(change);
-    setDiff("");
-    const current = ++request.current;
-    viewerRequest<GitDiffResult>(device, "git.diff", { ...target, changeId: change.id })
-      .then((result) => { if (current === request.current) setDiff(result.binary ? "This file is binary." : `${result.text}${result.truncated ? "\n… Diff shortened." : ""}`); })
-      .catch(() => { if (current === request.current) setDiff(`Mythra Code couldn't read that change on ${name}. Try again.`); });
-  }, [device, name, target]);
-  const refresh = useCallback(() => { setSelected(null); setDiff(""); request.current += 1; reload(); reloadTurnRef.current(); }, [reload]);
+  const refresh = useCallback(() => { reload(); reloadTurnRef.current(); }, [reload]);
   const { busy: gitBusy, remember, pathAction } = useHostGitWrites({ device, name, target, revision, allowed: canGit, reason: accessReason(name, "change Git", "Git changes and Terminal"), onResult: setNotice, onChanged: refresh });
   const changes = useMemo(() => Array.isArray(status?.changes) ? status.changes : [], [status?.changes]);
   useEffect(() => { remember(changes); }, [changes, remember]);
-  // What this turn changed, when the host has that. Picking a file shows just that file.
+  // What this turn changed, when the host has that: the Diff view.
   const { data: turn, reload: reloadTurn } = useHostData(target.threadId ? () => hostRead<WireResourceResult>(device, "review.diff", { ...target }) : null, panelKey(device, "review.diff", target));
   reloadTurnRef.current = reloadTurn;
   const turnDiff = turn?.reviewDiff?.text ? turn.reviewDiff : null;
-  const shownDiff = diff || (selected ? "" : turnDiff?.text ?? "");
-  const sections = useMemo(() => parseDiffSections(shownDiff), [shownDiff]);
+  const sections = useMemo(() => parseDiffSections(turnDiff?.text ?? ""), [turnDiff?.text]);
   const stagedPaths = useMemo(() => changes.filter((change) => change.area === "staged").map((change) => change.path), [changes]);
   const [reviewing, setReviewing] = useState(false);
+  const diffWrap = useDiffWrap();
   const review = () => {
     setReviewing(true);
     void hostWrite(device, name, "review.start", { ...checkRevision }).then((outcome) => { setReviewing(false); setNotice(outcome.message); });
@@ -202,33 +198,37 @@ function HostChanges({ device, name, target, context, views, onOpenGit }: { devi
     kind: "check", command: result.command, cwd: result.cwd, checkedAt: result.finishedAt, status: result.status, exitCode: result.exitCode,
     output: result.output, outputTruncated: result.outputTruncated,
   }, result.status === "error" ? "Investigate why this check could not run, fix the cause, and rerun it." : "Investigate and fix this failed check, then rerun it to verify the fix.");
-  return <>
-    <ToolToolbar label="Changes" start={<>{views}<span className="diff-summary-meta">{status ? `${status.changedFiles} file${status.changedFiles === 1 ? "" : "s"} changed` : failed ? "Not available" : "Reading changes…"}</span></>} meta={`On ${name}`}>
-      <IconButton size="sm" icon={Sparkles} onClick={review} disabled={!target.threadId || !context || reviewing} label={target.threadId ? `Ask the model on ${name} to review the working changes` : "Open a thread to request a review"} />
-      <ChecksControl command={context?.check?.command} running={Boolean(checking)} runningCommand={lastCheck?.command} startedAt={checking ? lastCheck?.createdAt ?? null : null} result={checkResult} onAddFeedback={addCheckNote}
-        disabledReason={!canCheck ? accessReason(name, "run checks", "Terminal") : context?.processPolicy?.checksBlockedReason ?? undefined}
-        discovery={canCheck ? discovery : undefined} discoveryModelNote={`The model saved on ${name}${context?.discovery?.model ? ` · ${context.discovery.model}` : ""}`}
-        onRun={() => { void hostWrite<{ processHandle?: string }>(device, name, "checks.start", checkRevision).then((outcome) => { setNotice(outcome.message); if (outcome.ok) setChecking(outcome.result?.processHandle ?? "running"); }); }}
-        onStop={() => { if (checking) void hostWrite(device, name, "checks.stop", { ...checkRevision, processHandle: checking }).then((outcome) => { setNotice(outcome.message); if (outcome.ok) setChecking(null); }); }}
-        onSave={(command) => { void hostProjectWrite(device, name, target.workspaceId, "projects.check.set", { command }).then((outcome) => { setNotice(outcome.message); if (outcome.ok) void refreshRemoteContext(device, target.workspaceId, target.threadId); }); }} />
-      <Button size="sm" variant="ghost" icon={GitCommitHorizontal} onClick={onOpenGit} title="Open Git to see staged and unstaged files separately and commit them">Commit</Button>
-    </ToolToolbar>
-    <ToolMenu label="More change actions" items={[{ id: "refresh", label: "Refresh", icon: <RefreshCw size={14} aria-hidden="true" />, onSelect: refresh }]} />
-    <div className="tool-body">
+  const readOnlyChecks = canCheck && !context?.processPolicy?.checksBlockedReason && context?.processPolicy?.readOnly;
+  const notes = readOnlyChecks || notice || failed ? <>
     {/* Read only still lets checks run, as it does here; it is a warning, not a block. */}
-    {canCheck && !context?.processPolicy?.checksBlockedReason && context?.processPolicy?.readOnly && <Reason text={context.processPolicy.readOnlyReason ?? `This thread is Read only on ${name}. Checks can still run.`} />}
+    {readOnlyChecks && <Reason text={context?.processPolicy?.readOnlyReason ?? `This thread is Read only on ${name}. Checks can still run.`} />}
     <Reason text={notice} />
     {failed && <Reason text={`Mythra Code couldn't read changes on ${name}. Try again.`} />}
-    <p className="tool-section-heading panel-label">{turnDiff?.source === "runtime" && !selected ? "Working changes" : "Repository changes"}</p>
-    <div className="studio-list">{changes.map((change) => <button key={change.id} className="studio-list-row remote-change-row" aria-pressed={selected?.id === change.id} onClick={() => open(change)}>
-      <div><strong>{change.path}</strong><small>{change.status} · {change.area}</small></div>
-    </button>)}</div>
-    {sections.length ? <DiffFileSections sections={sections} readOnly={!canGit || gitBusy} readOnlyReason={canGit ? "Mythra Code is finishing the last change." : accessReason(name, "change Git", "Git changes and Terminal")}
-      stagedPaths={stagedPaths} feedbackDiff={!selected && turnDiff ? { baseline: turnDiff.baseline, source: turnDiff.source } : REVIEW_BASELINE} onPathAction={pathAction} onUnstage={(path) => pathAction("unstage", path)} />
-      : shownDiff && <pre className="diff-view">{shownDiff}</pre>}
-    {turnDiff?.truncated && !selected && <Reason text="This turn's diff is shortened here. Pick a file to read it in full." />}
-    </div>
-  </>;
+  </> : undefined;
+  return <>{renderGit({
+    toolbarStart: <>{views}<span className="diff-summary-meta">{status ? `${status.changedFiles} file${status.changedFiles === 1 ? "" : "s"} changed` : failed ? "Not available" : "Reading changes…"}</span></>,
+    toolbarMeta: `On ${name}`,
+    toolbarActions: <>
+      <IconButton size="sm" icon={Sparkles} onClick={review} disabled={!target.threadId || !context || reviewing} label={target.threadId ? `Ask the model on ${name} to review the working changes` : "Open a thread to request a review"} />
+      {sections.length > 0 && <IconButton size="sm" className="diff-wrap-toggle" icon={WrapText} pressed={diffWrap} label={diffWrap ? "Wrap long lines: on" : "Wrap long lines"} onClick={() => setDiffWrap(!diffWrap)} />}
+    </>,
+    toolbarExtra: <ChecksControl command={context?.check?.command} running={Boolean(checking)} runningCommand={lastCheck?.command} startedAt={checking ? lastCheck?.createdAt ?? null : null} result={checkResult} onAddFeedback={addCheckNote}
+      disabledReason={!canCheck ? accessReason(name, "run checks", "Terminal") : context?.processPolicy?.checksBlockedReason ?? undefined}
+      discovery={canCheck ? discovery : undefined} discoveryModelNote={`The model saved on ${name}${context?.discovery?.model ? ` · ${context.discovery.model}` : ""}`}
+      onRun={() => { void hostWrite<{ processHandle?: string }>(device, name, "checks.start", checkRevision).then((outcome) => { setNotice(outcome.message); if (outcome.ok) setChecking(outcome.result?.processHandle ?? "running"); }); }}
+      onStop={() => { if (checking) void hostWrite(device, name, "checks.stop", { ...checkRevision, processHandle: checking }).then((outcome) => { setNotice(outcome.message); if (outcome.ok) setChecking(null); }); }}
+      onSave={(command) => { void hostProjectWrite(device, name, target.workspaceId, "projects.check.set", { command }).then((outcome) => { setNotice(outcome.message); if (outcome.ok) void refreshRemoteContext(device, target.workspaceId, target.threadId); }); }} />,
+    ...(sections.length ? {
+      diffCount: sections.length,
+      diffView: <DiffWrapToolbar.Provider value>
+        <p className="tool-section-heading panel-label">{turnDiff?.source === "runtime" ? "Working changes" : "Repository changes"}</p>
+        <DiffFileSections sections={sections} readOnly={!canGit || gitBusy} readOnlyReason={canGit ? "Mythra Code is finishing the last change." : accessReason(name, "change Git", "Git changes and Terminal")}
+          stagedPaths={stagedPaths} feedbackDiff={turnDiff ? { baseline: turnDiff.baseline, source: turnDiff.source } : REVIEW_BASELINE} onPathAction={pathAction} onUnstage={(path) => pathAction("unstage", path)} />
+        {turnDiff?.truncated && <Reason text="This turn's diff is shortened here. Pick a file in the list to read it in full." />}
+      </DiffWrapToolbar.Provider>,
+    } : {}),
+    footerNote: notes,
+  }, refresh)}</>;
 }
 
 function HostTerminal({ device, name, target, allowed, policy, taskBar }: { device: string; name: string; target: StudioTarget; allowed: boolean; policy: WireHostProcessPolicy | undefined; taskBar?: ReactNode }) {
@@ -304,15 +304,22 @@ const NOT_HERE_YET = (what: string, name: string) => `${what} on ${name} isn't a
 const HOST_ONLY = "host";
 const checkpointRecord = ({ restorable, status, ...checkpoint }: WireCheckpoint): CheckpointRecord => ({ ...checkpoint, status: status as CheckpointRecord["status"],
   ...(restorable.before ? { workspacePath: HOST_ONLY, beforeCommit: HOST_ONLY } : {}), ...(restorable.after ? { afterCommit: HOST_ONLY } : {}) });
-function HostGit({ device, name, target, revision, allowed, canWork, threadBusy, surface, route, draft, worktreeSection, onDraft, onTab }: {
-  device: string; name: string; target: StudioTarget; revision: string; allowed: boolean; canWork: boolean; threadBusy: boolean; surface: "repository" | "pulls"; route: GitRoute | null;
+function HostGit({ device, name, target, revision, allowed, canWork, threadBusy, surface, route, draft, worktreeSection, changesSlots, onChanged, onDraft, onTab }: {
+  device: string; name: string; target: StudioTarget; revision: string; allowed: boolean; canWork: boolean; threadBusy: boolean; surface: "changes" | "repository" | "pulls"; route: GitRoute | null;
   draft: GitPanelDraft | undefined; worktreeSection?: ReactNode; onDraft: (draft: GitPanelDraft) => void;
+  /** Changes surface: what HostChanges adds (checks, review, the turn's diff). */
+  changesSlots?: HostChangesSlots;
+  /** Called after a Git write here, so the caller's own reads catch up. */
+  onChanged?: () => void;
   onTab: (tab: StudioDestination) => void;
 }) {
   const [output, setOutput] = useState("");
   const reason = accessReason(name, "change Git", "Git changes and Terminal");
   const { data: checkout, reload: reloadCheckout } = useHostData(() => hostRead<WireResourceResult>(device, "git.context", { ...target }), panelKey(device, "git.context", target));
-  const { busy, changeIds, remember, write, revert, pathAction } = useHostGitWrites({ device, name, target, revision, allowed, reason, onResult: setOutput, onChanged: reloadCheckout });
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const afterWrite = useCallback(() => { reloadCheckout(); onChangedRef.current?.(); }, [reloadCheckout]);
+  const { busy, changeIds, remember, write, revert, pathAction } = useHostGitWrites({ device, name, target, revision, allowed, reason, onResult: setOutput, onChanged: afterWrite });
   const inspection = useMemo<ProjectGitInspection>(() => ({
     cwd: `${device}/${target.workspaceId}/${target.threadId ?? ""}`,
     getChanges: async () => {
@@ -529,7 +536,7 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
     }
   };
   return <>
-    <ToolToolbar label={surface === "pulls" ? "Pull request" : "Git"} meta={`On ${name}`} />
+    {surface !== "changes" && <ToolToolbar label={surface === "pulls" ? "Pull request" : "Git"} meta={`On ${name}`} />}
     {recovery && <div className="worktree-note" role="alert"><ShieldCheck size={14} aria-hidden="true" />
       {recovery.kind === "unknown"
         ? <><span>We couldn't confirm whether the GitHub repository was created on {name}. Check this project before trying anything else.</span>
@@ -552,7 +559,8 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
       onOpenTool={onTab} onPathAction={pathAction} onAction={panelAction}
       onInitializeGit={() => { void write("init").then((done) => { if (done) reloadRepository(); }); }} githubBusy={repositoryBusy || recovery?.kind === "unknown"}
       onGitHubAttach={(url) => { if (url.trim()) void changeRepository({ action: "attachRemote", url: url.trim() }, `GitHub repository attached on ${name}.`); }}
-      onGitHubCreate={(repository, visibility) => { if (recovery) { setOutput("Finish checking the last repository first."); return; } if (repository.trim()) void changeRepository({ action: "createRepository", name: repository.trim(), visibility }, `${visibility === "private" ? "Private" : "Public"} GitHub repository created on ${name}.`); }} onOpenGitHubSettings={signInHere} />
+      onGitHubCreate={(repository, visibility) => { if (recovery) { setOutput("Finish checking the last repository first."); return; } if (repository.trim()) void changeRepository({ action: "createRepository", name: repository.trim(), visibility }, `${visibility === "private" ? "Private" : "Public"} GitHub repository created on ${name}.`); }} onOpenGitHubSettings={signInHere}
+      {...changesSlots} />
   </>;
 }
 
@@ -716,10 +724,11 @@ function HostUsage({ device, target, context, name, provider, title, busy }: { d
 }
 
 /** Terminal's task bar (quick actions and workflows), read from the host. */
-function HostTaskBar({ device, name, target, context, onOpenThread }: { device: string; name: string; target: StudioTarget | null; context: HostContextResult | undefined; onOpenThread: (id: string) => void }) {
+function HostTaskBar({ device, name, target, context, rescan, onOpenThread }: { device: string; name: string; target: StudioTarget | null; context: HostContextResult | undefined; rescan: number; onOpenThread: (id: string) => void }) {
   const [notice, setNotice] = useState("");
   const { data: workflows, reload: reloadWorkflows } = useHostData(target ? () => hostRead<WireResourceResult>(device, "workflows.view", { ...target }) : null, target ? panelKey(device, "workflows.view", target) : "tools:none");
-  const { data: actions } = useHostData(target ? () => hostRead<WireResourceResult>(device, "actions.list", { ...target }) : null, target ? panelKey(device, "actions.list", target) : "actions:none");
+  const { data: actions, reload: reloadActions } = useHostData(target ? () => hostRead<WireResourceResult>(device, "actions.list", { ...target }) : null, target ? panelKey(device, "actions.list", target) : "actions:none");
+  useRescan(rescan, () => { reloadWorkflows(); reloadActions(); });
   const revision = context?.revision ?? "";
   const canRun = Boolean(context?.capabilities.terminal);
   const finish = (outcome: { ok: boolean; message: string }) => { setNotice(outcome.message); if (outcome.ok) reloadWorkflows(); };
@@ -758,11 +767,24 @@ function HostTaskBar({ device, name, target, context, onOpenThread }: { device: 
 }
 
 /** Agents › Skills & MCP, read from the host. Switches stay on the other device. */
-function HostCapabilities({ device, name, target, context }: { device: string; name: string; target: StudioTarget | null; context: HostContextResult | undefined }) {
-  const { data: inventory } = useHostData(target ? () => hostRead<WireResourceResult>(device, "tools.mcp.list", { ...target }) : null, target ? panelKey(device, "tools.mcp.list", target) : "mcp:none");
+function HostCapabilities({ device, name, target, context, rescan }: { device: string; name: string; target: StudioTarget | null; context: HostContextResult | undefined; rescan: number }) {
+  const { data: inventory, reload: reloadInventory } = useHostData(target ? () => hostRead<WireResourceResult>(device, "tools.mcp.list", { ...target }) : null, target ? panelKey(device, "tools.mcp.list", target) : "mcp:none");
   const skills = useMemo(() => (context?.skills ?? []).map((skill) => ({ name: skill.name, description: skill.description, path: skill.id, enabled: skill.enabled })), [context?.skills]);
   const servers = useMemo<McpView[]>(() => (inventory?.tools ?? []).map((server) => ({ name: server.name, status: server.status, tools: server.tools })), [inventory?.tools]);
+  useRescan(rescan, reloadInventory);
   return <CapabilitiesSummary skills={skills} mcpServers={servers} readOnlyReason={`Change this on ${name}.`} />;
+}
+
+/** Reloads once each time the dock's "Rescan" bumps `rescan` (not on mount). */
+function useRescan(rescan: number, reload: () => void) {
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  const seen = useRef(rescan);
+  useEffect(() => {
+    if (rescan === seen.current) return;
+    seen.current = rescan;
+    reloadRef.current();
+  }, [rescan]);
 }
 
 /** The real dock and panels, reading this machine's project through the host. */
@@ -829,9 +851,15 @@ export function RemoteStudio({ device, open, covered, rootRef, onResizeStart, on
   />;
   const capabilities = context?.capabilities;
   const revision = context?.revision ?? "";
+  // Rescan rereads quick actions, workflows and MCP servers, and the host's context (skills).
+  const [rescan, setRescan] = useState(0);
+  const rescanItem = (label: string) => ({ id: "rescan", label, icon: <RefreshCw size={14} aria-hidden="true" />, onSelect: () => {
+    setRescan((value) => value + 1);
+    if (workspaceId) void refreshRemoteContext(device, workspaceId, threadId);
+  } });
   const empty = <Empty icon={FolderTree} title="No project selected" text={`Choose a project on ${name}.`} />;
   const onOpenThread = (id: string) => selectRemoteThread(device, id);
-  const gitPanel = (surface: "repository" | "pulls") => target && <HostGit key={`${targetKey}:${surface}`} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.gitWrite && capabilities.terminal)} canWork={Boolean(capabilities)} threadBusy={threadBusy} draft={gitDrafts[targetKey]} onDraft={saveGitDraft} surface={surface} route={gitRoute} onTab={openDestination}
+  const gitPanel = (surface: "changes" | "repository" | "pulls", changesSlots?: HostChangesSlots, onChanged?: () => void) => target && <HostGit key={`${targetKey}:${surface}`} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.gitWrite && capabilities.terminal)} canWork={Boolean(capabilities)} threadBusy={threadBusy} draft={gitDrafts[targetKey]} onDraft={saveGitDraft} surface={surface} route={gitRoute} onTab={openDestination} changesSlots={changesSlots} onChanged={onChanged}
     // Copy, merge and clean-up are gated by the host's Terminal permission.
     worktreeSection={surface === "repository" && target.threadId ? <HostWorktrees key={targetKey} device={device} name={name} target={target} revision={revision} allowed={Boolean(capabilities?.terminal)}
       focusRequest={worktreeFocus} onFocusHandled={clearWorktreeFocus} onReview={() => { setChangesView("files"); onTab("changes"); }} onFiles={() => onTab("files")} /> : undefined} />;
@@ -840,20 +868,22 @@ export function RemoteStudio({ device, open, covered, rootRef, onResizeStart, on
       ? <FileBrowser key={targetKey} root={`/${workspaceName ?? name}`} source={files} onAttach={(path) => { const fileId = files.fileId(path); if (fileId) machineActions()?.attachHostFile(fileId); }} />
       : <><ToolToolbar label="Files" meta={`On ${name}`} /><div className="tool-body">{empty}</div></>)}
     {!target && tab !== "files" && tab !== "agents" && <><ToolToolbar label="Tools" meta={`On ${name}`} /><div className="tool-body">{empty}</div></>}
-    {target && tab === "changes" && changesView === "files" && <HostChanges key={targetKey} device={device} name={name} target={target} context={context} views={changesViews} onOpenGit={() => onTab("git")} />}
+    {target && tab === "changes" && changesView === "files" && <HostChanges key={targetKey} device={device} name={name} target={target} context={context} views={changesViews} renderGit={(slots, onChanged) => gitPanel("changes", slots, onChanged)} />}
     {target && tab === "changes" && changesView === "checkpoints" && <>
       <ToolToolbar label="Changes" start={changesViews} meta={`On ${name}`} />
       {/* Restoring is gated by the host's Restore checkpoints and Terminal permissions. */}
       <div className="tool-body"><HostCheckpoints key={targetKey} device={device} name={name} target={target} revision={revision} threadOpen={Boolean(threadId)} allowed={Boolean(capabilities?.checkpointRestore && capabilities.terminal)} onFork={onFork} /></div>
     </>}
     {target && tab === "terminal" && <HostTerminal key={`${device}:${target.workspaceId}`} device={device} name={name} target={target} allowed={Boolean(capabilities?.terminal)} policy={context?.processPolicy}
-      taskBar={<HostTaskBar device={device} name={name} target={target} context={context} onOpenThread={onOpenThread} />} />}
+      taskBar={<><ToolMenu label="More terminal actions" items={[rescanItem("Rescan quick actions and workflows")]} />
+        <HostTaskBar device={device} name={name} target={target} context={context} rescan={rescan} onOpenThread={onOpenThread} /></>} />}
     {tab === "git" && gitPanel("repository")}
     {tab === "pulls" && gitPanel("pulls")}
     {tab === "agents" && <AgentsTool summary={threadTitle || (target?.threadId ? "This thread" : "No thread open")} meta={`On ${name}`} section={agentsSection?.section} sectionNonce={agentsSection?.nonce}>
       {target && <HostAgents key={targetKey} device={device} name={name} target={target} revision={revision} running={threadBusy} />}
       <HostUsage device={device} target={target} context={context} name={name} provider={threadProvider} title={threadTitle} busy={threadBusy} />
-      <HostCapabilities device={device} name={name} target={target} context={context} />
+      <ToolMenu label="More agent actions" items={[rescanItem("Rescan skills and MCP servers")]} />
+      <HostCapabilities device={device} name={name} target={target} context={context} rescan={rescan} />
     </AgentsTool>}
   </StudioDockFrame>;
 }

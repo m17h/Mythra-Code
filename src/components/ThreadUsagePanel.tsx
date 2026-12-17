@@ -9,6 +9,7 @@ import { isRoutedProvider } from "../lib/providerIds";
 import { contextUsagePercent } from "../lib/contextUsage";
 import { formatEstimatedCost, getUsageRevision, subscribeUsage } from "../lib/usageLedger";
 import { ThreadSpendingLimits } from "./SpendingLimits";
+import { Empty } from "./tools/ToolFrame";
 import "./ThreadUsagePanel.css";
 
 export interface ThreadUsagePanelProps {
@@ -117,11 +118,7 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
   const previousSample = Boolean(nativeContext?.report && contextRead?.key !== requestKey);
   const report = nativeContext?.report;
 
-  if (!activeThread) return <div className="thread-usage thread-usage-empty">
-    <Layers3 size={20} aria-hidden="true" />
-    <strong>No usage yet</strong>
-    <p>Context and cost appear here after the first message.</p>
-  </div>;
+  if (!activeThread) return <Empty compact icon={Layers3} title="No usage yet" text="Context and cost appear here after the first message." />;
 
   const usage = readableUsage(summary?.total);
   const childCount = summary?.descendants.length ?? 0;
@@ -163,6 +160,13 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
     ...(usage.cacheWriteReported !== undefined || (available(usage.cacheWriteInputTokens) && usage.cacheWriteInputTokens > 0) ? [{ label: "Cache write", hint: "within input", value: cacheReading(usage.cacheWriteInputTokens, usage.cacheWriteReported, usage.cacheWriteUnknownTokens) }] : []),
     ...(available(usage.reasoningOutputTokens) && usage.reasoningOutputTokens > 0 ? [{ label: "Reasoning", hint: "within output", value: outputReading(usage.reasoningOutputTokens, usage.outputTokensReported) }] : []),
   ] : [];
+
+  // 06 B.7 #111: until the first reply reports anything, one empty state
+  // instead of a "Not reported yet", a "Not priced", a "—" and a "None yet".
+  if (!report && !available(contextTotal) && !usage && !hasEstimate && !unpriced && !partialHistoryCount) return <div className="thread-usage">
+    <Empty compact icon={Layers3} title="No usage yet" text={childCount ? "Context and cost appear after the first reply reports them. Sub-agents count once each." : "Context and cost appear after the first reply reports them."} />
+    {!remote && threadId && <ThreadSpendingLimits threadId={managedLinks[threadId]?.rootThreadId ?? threadId} />}
+  </div>;
 
   return <div className="thread-usage">
     {!hideToolbar && <div className="thread-usage-toolbar">

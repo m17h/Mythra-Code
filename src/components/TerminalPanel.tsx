@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from "react";
-import { Eraser, Play, Square } from "lucide-react";
-import { IconButton } from "./ui";
+import { Eraser, Play, ShieldCheck, Square } from "lucide-react";
+import { Badge, IconButton } from "./ui";
 import { ToolToolbar } from "./tools/ToolFrame";
 import { XtermPanel } from "./XtermPanel";
 import type { RunningTerminalCommand, TerminalOutputStore } from "../hooks/useTerminal";
@@ -68,6 +68,9 @@ function TerminalPanelInner(props: TerminalPanelProps) {
             : <span className="terminal-session-text">Ready <span className="terminal-shell">{props.shell ?? shellLabel()}</span></span>}
         </span>}
       >
+        {/* Stays in view while the placeholder is replaced by typing. */}
+        {props.readOnly && <Badge tone="warning" icon={ShieldCheck} className="terminal-readonly"
+          title={`Read only: commands run without permission to write inside ${props.scopeLabel}. Switch this thread to Ask to act or Full access before running anything that edits files.`}>Read only</Badge>}
         <IconButton size="sm" icon={Eraser} label="Clear output" onClick={props.onClear} />
       </ToolToolbar>
       {props.taskBar}
@@ -83,7 +86,6 @@ function TerminalPanelInner(props: TerminalPanelProps) {
         ))}</div>)}
         <XtermPanel
           outputStore={props.outputStore}
-          placeholder={`${props.scopeLabel} · ${props.shell ?? shellLabel()}\n`}
           running={props.running}
           onInput={allowedToControl ? props.onInput : ignoreInput}
           onResize={props.onResize}
