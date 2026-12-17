@@ -164,7 +164,7 @@ export function SubagentModelGuidanceEditor({ addRef, value, draft, onDraftChang
   };
 
   const openEditor = async (next: SubagentModelGuidanceDraft, focus: string) => {
-    if (subagentModelGuidanceDraftChanged(draft) && !await confirmDialog("Discard your unsaved model guidance changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing" })) return;
+    if (subagentModelGuidanceDraftChanged(draft) && !await confirmDialog("Discard your unsaved model guidance changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger" })) return;
     setAttempted(false);
     focusNext.current = [focus];
     onDraftChange(next);

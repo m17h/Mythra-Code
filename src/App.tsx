@@ -324,11 +324,11 @@ const ThreadPullRequestPanel = lazy(() => import("./components/ThreadPullRequest
 const ChecksControl = lazy(() => import("./components/ChecksControl").then((module) => ({ default: module.ChecksControl })));
 const loadStudioDock = () => import("./components/StudioDock").then((module) => ({ default: module.StudioDock }));
 const StudioDock = lazy(loadStudioDock);
-const OnboardingModal = lazy(() => import("./components/OnboardingModal").then((module) => ({ default: module.OnboardingModal })));
+const Welcome = lazy(() => import("./components/Welcome").then((module) => ({ default: module.Welcome })));
 const PerformanceOverlay = lazy(() => import("./components/PerformanceOverlay"));
 const ProjectPreview = lazy(() => import("./components/ProjectPreview"));
 let settingsModalPromise: ReturnType<typeof importSettingsModal> | null = null;
-type SettingsModalComponent = typeof import("./components/SettingsModal").SettingsModal;
+type SettingsModalComponent = typeof import("./components/settings/SettingsSurface").SettingsSurface;
 let loadedSettingsModal: SettingsModalComponent | null = null;
 /**
  * Name exactly which paths are restored and which stay as new files. Native
@@ -346,9 +346,9 @@ function gitRevertConfirmation(preview: GitWorkspaceRevertPreview): string {
 }
 
 function importSettingsModal() {
-  return import("./components/SettingsModal").then((module) => {
-    loadedSettingsModal = module.SettingsModal;
-    return { default: module.SettingsModal };
+  return import("./components/settings/SettingsSurface").then((module) => {
+    loadedSettingsModal = module.SettingsSurface;
+    return { default: module.SettingsSurface };
   });
 }
 function loadSettingsModal() {
@@ -10220,7 +10220,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     markThreadNameSaved, forgetQueuedDeliveries,
   };
   const surface = () => (
-    <div className="app-shell" data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={activeEffortSlider} {...shellThemeAttributes({
+    <div className="app-shell" data-settings-open={settingsOpen || undefined} data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={activeEffortSlider} {...shellThemeAttributes({
       base: activeBaseTheme, customThemeId: activeCustomTheme?.id, motion: themeMotion, effects: activeThemeEffects, provider: effectiveSettings.provider,
       chatFont: activeChatFont, chatFontFamily: activeChatFont.startsWith("custom:") ? chatFontCss(activeChatFont, customFonts) : undefined,
       logos: { openai: settings.openAiLogo, claude: settings.claudeLogo, cursor: settings.cursorLogo }, uiScale: ((previewUiScale ?? settings.uiScale) || 100) / 100,
@@ -11224,6 +11224,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           closeSettings();
           setShortcutsOpen(true);
         }}
+        onSearchEverywhere={() => {
+          closeSettings();
+          setCommandPaletteOpen(true);
+        }}
         projectInstructionsTarget={activeProject ? { name: activeProject.name, open: () => {
           closeSettings();
           setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 }));
@@ -11253,18 +11257,39 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       {onboardingMounted && (
         <ErrorBoundary label="onboarding" resetKey={onboardingSession} retryable={false} overlay onDismiss={dismissOnboardingError}>
         <Suspense fallback={null}>
-          <OnboardingModal
+          <Welcome
             key={onboardingSession}
             open={onboardingOpen}
-            preferredProvider={settings.provider}
-            onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
+            settings={settings}
             runtimeStatus={runtimeStatus}
             claudeStatus={claudeStatus}
             cursorStatus={cursorStatus}
             account={account}
+            accountChecks={accountChecks}
             openRouterReady={openRouterReady}
             lmStudioReady={lmStudioReady}
-            openAiCustomReady={openAiCustomReady}
+            openAiCustom={openAiCustom}
+            signingIn={{ openai: loginStarting, claude: claudeLoginStarting, cursor: cursorLoginStarting }}
+            runtimeModels={runtimeModels}
+            claudeModels={claudeModels}
+            cursorModels={cursorModels}
+            openRouterModels={openRouterModels}
+            lmStudioModels={lmStudioModels}
+            lmStudioError={lmStudioModelsError}
+            githubStatus={githubStatus}
+            githubBusy={githubBusy}
+            projectName={activeProject?.name}
+            onSignIn={(provider) => provider === "openai" ? beginChatGptLogin() : provider === "claude" ? beginClaudeLogin() : beginCursorLogin()}
+            onRecheck={(provider) => provider === "claude" ? refreshClaudeStatus() : provider === "cursor" ? refreshCursorStatus() : checkRuntime(false)}
+            onOpenAiBillingChanged={handleOpenAiBillingChanged}
+            onClaudeBillingChanged={handleClaudeBillingChanged}
+            onOpenRouterKeySaved={(ready) => {
+              if (ready && openRouterReady) void refreshOpenRouterCredits();
+              setOpenRouterReady(ready);
+            }}
+            onTestLmStudio={refreshLMStudioModels}
+            onSettingsChange={persistSettings}
+            onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
             onComplete={completeOnboarding}
             onOpenSettings={(section: SettingsSection, draft?: OnboardingSettingsDraft) => {
               resumeOnboardingAfterSettings.current = true;
@@ -11272,7 +11297,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
               openSettings(section, draft);
             }}
             onAddProject={addProject}
+            onCloneProject={cloneGitHubProject}
+            onRefreshGitHub={refreshGitHubAccount}
             onStartChat={startNormalChat}
+            onFinish={() => requestAnimationFrame(() => requestAnimationFrame(focusComposer))}
           />
         </Suspense>
         </ErrorBoundary>

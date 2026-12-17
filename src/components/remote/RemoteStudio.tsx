@@ -141,7 +141,7 @@ function useHostGitWrites({ device, name, target, revision, allowed, reason, onR
     if (!allowed) { onResult(reason); return; }
     hostRead<RevertPreviewResult>(device, "git.revert.preview", { ...target, ...(changeId ? { changeId } : {}) }).then(async (preview) => {
       const kept = preview.preservedPaths.length ? `\n\n${preview.preservedPaths.length} staged ${preview.preservedPaths.length === 1 ? "file stays" : "files stay"} as ${preview.preservedPaths.length === 1 ? "it is" : "they are"}.` : "";
-      if (await confirmDialog(`${question}\n\n${preview.restorePaths.length} ${preview.restorePaths.length === 1 ? "file goes" : "files go"} back to the last commit. This can't be undone.${kept}`)) void write(action, { resourceId: preview.previewId, confirmed: true });
+      if (await confirmDialog(`${question}\n\n${preview.restorePaths.length} ${preview.restorePaths.length === 1 ? "file goes" : "files go"} back to the last commit. This can't be undone.${kept}`, { tone: "danger" })) void write(action, { resourceId: preview.previewId, confirmed: true });
     }, () => onResult(`Mythra Code couldn't check that change on ${name}. Refresh and try again.`));
   }, [allowed, device, name, onResult, reason, target, write]);
   const pathAction = useCallback((action: GitPathAction, path: string) => {
@@ -603,10 +603,10 @@ function HostCheckpoints({ device, name, target, revision, threadOpen, allowed, 
           (result) => setPreview({ id: checkpoint.id, diff: result.text }), () => setNotice(`Mythra Code couldn't read that checkpoint on ${name}.`));
       }}
       onCheckpointDelete={(checkpoint) => {
-        void confirmDialog(`Delete “${checkpoint.label}” on ${name}?\n\nThis can't be undone.`).then((confirmed) => { if (confirmed) run(checkpoint.id, "checkpoint.delete", { checkpointId: checkpoint.id, confirmed: true }); });
+        void confirmDialog(`Delete “${checkpoint.label}” on ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => { if (confirmed) run(checkpoint.id, "checkpoint.delete", { checkpointId: checkpoint.id, confirmed: true }); });
       }}
       onRollback={() => {
-        void confirmDialog(`Undo the last turn on ${name}?\n\nThis permanently removes the latest exchange from the conversation.`).then((confirmed) => { if (confirmed) run("rollback", "thread.rollback", { confirmed: true }); });
+        void confirmDialog(`Undo the last turn on ${name}?\n\nThis permanently removes the latest exchange from the conversation.`, { tone: "danger" }).then((confirmed) => { if (confirmed) run("rollback", "thread.rollback", { confirmed: true }); });
       }} />
   </>;
 }
@@ -618,7 +618,7 @@ function HostWorktrees({ device, name, target, revision, allowed, focusRequest, 
   const [notice, setNotice] = useState("");
   const worktree = useMemo<ThreadWorktreeRecord | undefined>(() => data?.worktree ? { ...data.worktree, status: data.worktree.status as ThreadWorktreeRecord["status"], projectId: "", projectPath: "", gitDir: "" } : undefined, [data?.worktree]);
   const run = (op: "worktree.apply" | "worktree.merge" | "worktree.remove" | "worktree.recreate" | "worktree.continueShared" | "worktree.returnShared", confirmText: string | null, extra: Record<string, unknown> = {}) => {
-    void (confirmText ? confirmDialog(confirmText) : Promise.resolve(true)).then((confirmed) => {
+    void (confirmText ? confirmDialog(confirmText, op === "worktree.remove" || op === "worktree.returnShared" ? { tone: "danger" } : undefined) : Promise.resolve(true)).then((confirmed) => {
       if (!confirmed) return;
       setBusy(true);
       void hostWrite(device, name, op, { ...target, revision, ...extra, ...(op === "worktree.recreate" ? { label: worktree?.branch ?? "" } : { confirmed: true }) }).then((outcome) => { setBusy(false); setNotice(outcome.message); if (outcome.ok) reload(); });

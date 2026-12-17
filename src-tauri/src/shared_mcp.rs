@@ -1,4 +1,4 @@
-//! MCP servers from Settings › MCP & language servers, shared with every
+//! MCP servers from Settings › Skills & MCP, shared with every
 //! provider.
 //!
 //! The Settings pane writes `mcp_servers.*` through Codex's app-server into

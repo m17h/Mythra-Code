@@ -25,7 +25,7 @@ export function ProjectKnowledgeDialog({ project, onClose }: { project: Project;
   const count = knowledgeLength(notes);
 
   const close = async () => {
-    if (!dirty || await confirmDialog("Discard your edits to project knowledge?", { confirmLabel: "Discard edits", cancelLabel: "Keep editing" })) {
+    if (!dirty || await confirmDialog("Discard your edits to project knowledge?", { confirmLabel: "Discard edits", cancelLabel: "Keep editing", tone: "danger" })) {
       if (dialog.current) onClose();
     }
   };
@@ -42,7 +42,7 @@ export function ProjectKnowledgeDialog({ project, onClose }: { project: Project;
     }
   };
   const remove = async () => {
-    if (!await confirmDialog(`Delete all notes for “${project.name}”?\n\nEarlier conversations and instruction records may keep copies already sent.`, { confirmLabel: "Delete notes" }) || !dialog.current) return;
+    if (!await confirmDialog(`Delete all notes for “${project.name}”?\n\nEarlier conversations and instruction records may keep copies already sent.`, { confirmLabel: "Delete notes", tone: "danger" }) || !dialog.current) return;
     try {
       forgetProjectNotes(project);
       onClose();

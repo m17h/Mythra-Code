@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
-import { useModalFocus } from "../hooks/useModalFocus";
-import { formatKeys, shortcutSearchText, SHORTCUTS, splitIntoColumns, type ShortcutDefinition } from "../lib/shortcuts";
+import { Search } from "lucide-react";
+import { isMacPlatform } from "../lib/platform";
+import { shortcutSearchText, SHORTCUTS, splitIntoColumns, type ShortcutDefinition } from "../lib/shortcuts";
 import { matchesSearch, searchWords } from "../lib/searchMatch";
 import { LISTED_TOOL_SHORTCUTS, TOOL_SHORTCUT_NAMES, TOOL_SHORTCUTS } from "../lib/toolShortcuts";
+import { Dialog, Kbd } from "./ui";
 
 /** Fixed keys that belong to a surface rather than the app-level layer. */
 const LOCAL_KEYS: Array<Pick<ShortcutDefinition, "keys" | "label" | "group" | "note" | "alias">> = [
@@ -20,26 +21,75 @@ const GROUPS: ShortcutDefinition["group"][] = ["General", "Conversation", "Threa
 
 type SheetRow = Pick<ShortcutDefinition, "keys" | "label" | "group" | "note" | "alias"> & { id?: ShortcutDefinition["id"] };
 
-/** Rough rendered height of a group, in rows: a heading, one line per
- * shortcut, a second line for a note (a third when it wraps) and the tab
- * legend's lines. Only the ratio between groups matters. */
+/** Rough rendered height of a group, in rows: a heading, one row per
+ * shortcut, a second line for a note and the Tools-tab legend's rows. Only
+ * the ratio between groups matters. */
 function groupWeight(rows: SheetRow[]): number {
   return rows.reduce((sum, row) => sum + 1
-    + (row.note ? (row.note.length > 44 ? 1.1 : 0.55) : 0)
-    + (row.id === "workspaceTab" ? 1.2 : 0), 0.9);
+    + (row.note ? 0.55 : 0)
+    + (row.id === "workspaceTab" ? LISTED_TOOL_SHORTCUTS * 0.85 : 0), 1);
 }
 
-/** Read-only list of every shortcut, opened with ⌘/, the palette, the
- * "…" menu or Settings → General → Help. A filter narrows it with the same
- * word matching as the palette; whole groups are split into two columns of
- * near-equal height (`splitIntoColumns`) and the list
- * scrolls (with edge shadows) when the window is short. */
+/** One keycap per key, in the platform's modifier order (⌃⌥⇧⌘ on macOS,
+ * Ctrl Shift Alt elsewhere), so a chord reads like the keys to press. */
+function keyParts(keys: readonly string[]): string[][] {
+  const order = isMacPlatform() ? ["Ctrl", "Alt", "Shift", "Mod"] : ["Mod", "Ctrl", "Shift", "Alt"];
+  const seen = new Set<string>();
+  const modifiers = order.filter((key) => keys.includes(key));
+  const rest = keys.filter((key) => !order.includes(key));
+  // Mod and Ctrl are both "Ctrl" off macOS: show it once.
+  return [...modifiers, ...rest].filter((key) => {
+    const name = !isMacPlatform() && key === "Mod" ? "Ctrl" : key;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  }).map((key) => [key]);
+}
+
+function Keys({ keys }: { keys: readonly string[] }) {
+  return <span className="shortcuts-keys">{keyParts(keys).map((part, index) => <Kbd key={index} variant="boxed" keys={part} />)}</span>;
+}
+
+/**
+ * Read-only list of every shortcut (05 P19), opened with ⌘/, the palette,
+ * the "…" menu or Settings → General → Help. The filter sits in the header;
+ * typing anywhere in the sheet goes to it, and the first Escape clears it.
+ * Whole groups are split into two columns of near-equal height
+ * (`splitIntoColumns`), one column when the window is narrow.
+ */
 export function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const queryRef = useRef(query);
+  queryRef.current = query;
   const bodyId = useId();
-  useModalFocus(dialogRef, open);
   useEffect(() => { if (!open) setQuery(""); }, [open]);
+
+  // Window capture runs before the dialog's own Escape handler.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      const input = inputRef.current;
+      if (!input || event.defaultPrevented || event.isComposing) return;
+      const sheet = input.closest(".ui-dialog");
+      if (!sheet || !(document.activeElement === document.body || sheet.contains(document.activeElement))) return;
+      if (event.key === "Escape" && queryRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        setQuery("");
+        return;
+      }
+      // Typing anywhere filters: a printable key lands in the field.
+      if (document.activeElement === input || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.length !== 1 || (event.key === " " && document.activeElement instanceof HTMLButtonElement)) return;
+      event.preventDefault();
+      setQuery((current) => current + event.key);
+      input.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
+
   if (!open) return null;
   const terms = searchWords(query);
   const rows: SheetRow[] = [...SHORTCUTS, ...LOCAL_KEYS].filter((row) => matchesSearch(shortcutSearchText(row), terms));
@@ -48,73 +98,67 @@ export function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () =
   // the sheet never ends one column far below the other (O5).
   const columns = splitIntoColumns(visibleGroups, (group) => groupWeight(rows.filter((row) => row.group === group)));
   const renderGroup = (group: ShortcutDefinition["group"]) => (
-    <section key={group} className="shortcuts-group" aria-labelledby={`shortcuts-${group}`}>
-      <h3 id={`shortcuts-${group}`}>{group}</h3>
-      <dl>
+    <section key={group} className="shortcuts-group" aria-labelledby={`${bodyId}-${group}`}>
+      <h3 id={`${bodyId}-${group}`}>{group}</h3>
+      <ul>
         {rows.filter((row) => row.group === group).map((row) => (
-          <div className="shortcuts-row" key={row.label}>
-            <dt>
-              <span>{row.label}</span>
-              {row.note && <small>{row.note}</small>}
-              {"id" in row && row.id === "workspaceTab" && <small className="shortcuts-legend">
-                {TOOL_SHORTCUTS.slice(0, LISTED_TOOL_SHORTCUTS).map((tool, index) => <span key={tool}><b>{index + 1}</b> {TOOL_SHORTCUT_NAMES[tool]}</span>)}
-              </small>}
-            </dt>
-            <dd>
-              <kbd>{formatKeys(row.keys)}</kbd>
-              {row.alias && <><span className="shortcuts-or">or</span><kbd>{formatKeys(row.alias)}</kbd></>}
-            </dd>
-          </div>
+          <li key={row.label}>
+            <div className="shortcuts-row">
+              <span className="shortcuts-label">
+                <span>{row.label}</span>
+                {row.note && <small>{row.note}</small>}
+              </span>
+              <span className="shortcuts-chords">
+                <Keys keys={row.keys} />
+                {row.alias && <><span className="shortcuts-or">or</span><Keys keys={row.alias} /></>}
+              </span>
+            </div>
+            {row.id === "workspaceTab" && <ul className="shortcuts-legend" aria-label="Tools tabs">
+              {TOOL_SHORTCUTS.slice(0, LISTED_TOOL_SHORTCUTS).map((tab, index) => (
+                <li key={tab} className="shortcuts-row is-nested">
+                  <span className="shortcuts-label">{TOOL_SHORTCUT_NAMES[tab]}</span>
+                  <Keys keys={["Mod", "Alt", String(index + 1)]} />
+                </li>
+              ))}
+            </ul>}
+          </li>
         ))}
-      </dl>
+      </ul>
     </section>
   );
   return (
-    <div className="modal-backdrop shortcuts-backdrop" onMouseDown={onClose}>
-      <div
-        ref={dialogRef}
-        className="shortcuts-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="shortcuts-sheet-title"
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || event.defaultPrevented) return;
-          event.preventDefault();
-          event.stopPropagation();
-          // First Escape clears a filter; the next one closes.
-          if (query) setQuery("");
-          else onClose();
-        }}
-      >
-        <header className="shortcuts-sheet-head">
-          <h2 id="shortcuts-sheet-title">Keyboard shortcuts</h2>
-          <label className="shortcuts-filter">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              data-autofocus
-              value={query}
-              placeholder="Filter shortcuts"
-              aria-label="Filter shortcuts"
-              aria-controls={bodyId}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button className="icon-button" onClick={onClose} aria-label="Close keyboard shortcuts">
-            <X size={16} />
-          </button>
-        </header>
-        <span className="sr-only" role="status">{query ? `${rows.length} ${rows.length === 1 ? "shortcut" : "shortcuts"} match` : ""}</span>
-        <div className="shortcuts-sheet-body" id={bodyId} tabIndex={0} role="region" aria-label="Shortcut list">
-          {!visibleGroups.length && <p className="shortcuts-empty">No shortcuts match “{query.trim()}”.</p>}
-          {columns.map((column, index) => column.length > 0 && (
-            <div key={index} className="shortcuts-column">{column.map(renderGroup)}</div>
-          ))}
-        </div>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title="Keyboard shortcuts"
+      closeButton
+      className="shortcuts-sheet"
+      // The panel takes focus, so opening with the mouse shows no ring; the
+      // first printable key moves focus into the filter.
+      initialFocus={() => inputRef.current?.closest<HTMLElement>(".ui-dialog")}
+      headerActions={<label className="shortcuts-filter">
+        <Search size={14} aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="search"
+          value={query}
+          placeholder="Filter shortcuts"
+          aria-label="Filter shortcuts"
+          aria-controls={bodyId}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>}
+    >
+      <span className="sr-only" role="status">{query ? `${rows.length} ${rows.length === 1 ? "shortcut" : "shortcuts"} match` : ""}</span>
+      <div className="shortcuts-sheet-body" id={bodyId} role="region" aria-label="Shortcut list">
+        {!visibleGroups.length && <p className="shortcuts-empty">No shortcuts match “{query.trim()}”.</p>}
+        {columns.map((column, index) => column.length > 0 && (
+          <div key={index} className="shortcuts-column">{column.map(renderGroup)}</div>
+        ))}
       </div>
-    </div>
+    </Dialog>
   );
 }

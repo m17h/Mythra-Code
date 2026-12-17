@@ -1,159 +1,239 @@
 /* ============================================================================
-   Lumen settings (Pro)
-   A System Settings sheet: a source list of categories on --sidebar beside a
-   content pane on --bg. Each page opens with a 20px title; its settings sit in
-   grouped inset lists (a --panel card with hairline-separated rows: copy on
-   the left, the control on the right) under small sentence-case headings.
-   Choice cards (themes, typefaces, providers) are neutral; the selected one
-   takes a firmer grey edge, a faint fill and a small text-coloured check.
-   The app behind the sheet is dimmed and softly blurred.
-   See docs/design/pro-ui.md.
+   Lumen settings (Pro), 05 P1–P4
+   Settings is a full-window page, not a sheet: it covers the sidebar, the
+   stage and Tools (they stay mounted, inert and hidden underneath, so running
+   agents and scroll positions are untouched) and Esc returns to them.
+   A 232px navigation column on --sidebar (Back, search, five groups of
+   pages) beside the page on --bg: a 48px strip, then one column (720px, or
+   1120px for Usage) with a 20px title, a one-sentence description and
+   sections of rows. Every setting is one row: copy on the left, one control
+   on the right, hairlines between rows, a --panel card around them.
+   Width ladder (useWidthBucket on .settings-surface, not media queries, so
+   UI scale is respected): below 1000px the navigation becomes a 56px icon
+   rail; below 760px it is replaced by a page picker in the strip.
    Scope: .app-shell[data-theme][data-color-scheme] (see tokens.css).
-   The short- and narrow-window ladders in responsive.css stay authoritative.
    ========================================================================== */
 
-/* ---- Scrim and sheet ----
-   A plain --scrim, no blur (redesign PLAN, 06 A.10: blur muddies the context
-   and costs GPU on Windows). Themes can opt back in with [data-backdrop-blur]
-   (overlays.css). */
-.app-shell[data-theme][data-color-scheme] .modal-backdrop.settings-backdrop {
-  background: var(--scrim);
-}
-.app-shell[data-theme][data-color-scheme] .settings-modal {
-  border: 0;
-  border-radius: 12px;
+/* ---- The surface ---- */
+.app-shell[data-theme][data-color-scheme] .settings-surface {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-peek);
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  color: var(--text);
   background: var(--bg);
-  box-shadow: var(--lm-pop-shadow);
-  filter: none;
 }
-.app-shell[data-theme][data-color-scheme] .settings-layout { --settings-nav-width: 220px; grid-template-columns: var(--settings-nav-width) minmax(0, 1fr); }
+.app-shell[data-theme][data-color-scheme] .settings-surface[hidden] { display: none; }
+/* What Settings covers stops painting while it is open. */
+.app-shell[data-theme][data-color-scheme][data-settings-open] > .sidebar,
+.app-shell[data-theme][data-color-scheme][data-settings-open] > .main-panel,
+.app-shell[data-theme][data-color-scheme][data-settings-open] > .studio-dock { visibility: hidden; }
+/* `backwards`, never `both`: a finished transform animation that kept its
+   last frame would make every fixed descendant (dialogs, popovers) lay out
+   inside the page instead of the window. */
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .settings-surface:not([hidden]) { animation: settings-fade var(--dur-base, 160ms) var(--ease-out, ease-out) backwards; }
+  .app-shell[data-theme][data-color-scheme] .settings-page-body { animation: settings-page-in var(--dur-base, 160ms) var(--ease-out, ease-out) backwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] .settings-surface:not([hidden]) { animation: settings-fade 120ms linear backwards; }
+}
+@keyframes settings-page-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes settings-fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* ---- Navigation: a source list ---- */
+/* ---- Navigation ---- */
 .app-shell[data-theme][data-color-scheme] .settings-nav {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   border-right: 1px solid var(--line);
   background: var(--sidebar);
 }
-.app-shell[data-theme][data-color-scheme] .settings-nav-head { gap: 10px; padding: 18px 10px 12px; }
-.app-shell[data-theme][data-color-scheme] .settings-nav-head h2 {
-  padding: 0 6px;
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -.005em;
-}
-/* The search field reads like the navigator's thread search. */
-.app-shell[data-theme][data-color-scheme] .settings-search {
-  height: 28px;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  border: 1px solid transparent;
-  border-radius: var(--r-control);
-  background: var(--lm-hover);
-}
-.app-shell[data-theme][data-color-scheme] .settings-search input { font-size: 13px; }
-.app-shell[data-theme][data-color-scheme] .settings-search:focus-within { border-color: var(--accent-line); background: var(--field); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .settings-search-clear { width: 20px; height: 20px; border-radius: var(--r-chip); }
-.app-shell[data-theme][data-color-scheme] .settings-search-clear:hover { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .settings-nav-scroll { gap: 12px; padding: 0 10px 14px; }
-.app-shell[data-theme][data-color-scheme] .settings-nav-group { gap: 1px; }
-.app-shell[data-theme][data-color-scheme] .settings-nav-label { padding: 0 8px 4px; color: var(--muted-2); }
-/* Compact rows with small line icons. The icon box is 22px (a 14px glyph
-   plus padding) so it matches the short- and narrow-window ladders. */
-.app-shell[data-theme][data-color-scheme] .settings-nav button {
-  min-height: 28px;
-  grid-template-columns: 22px minmax(0, 1fr);
+.app-shell[data-theme][data-color-scheme] .settings-nav-top { flex: none; height: 48px; display: flex; align-items: center; padding: 0 10px; }
+.app-shell[data-theme][data-color-scheme] .settings-back {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  padding: 0 8px 0 4px;
-  border-radius: var(--r-sm);
-  color: var(--ink-2);
-  background: transparent;
-  box-shadow: none;
-  font-size: var(--fs-ui);
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .settings-nav button > svg:first-child {
-  width: 22px;
-  height: 22px;
-  padding: 4px;
-  border-radius: 0;
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .settings-nav button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .settings-nav button.active {
-  color: var(--text);
-  font-weight: 500;
-  background: var(--lm-press);
-  background-image: none;
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .settings-nav button.active > svg:first-child { color: var(--accent); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .settings-update-dot { background: var(--accent); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .settings-row-result > small { font-size: var(--fs-meta); }
-/* M10: one ordered results list while searching; setting rows are two lines. */
-.app-shell[data-theme][data-color-scheme] .settings-search-results > button.settings-row-result-button { height: auto; min-height: 34px; padding-top: 5px; padding-bottom: 5px; }
-.app-shell[data-theme][data-color-scheme] .settings-nav-empty { padding: 0 8px; }
-
-/* ---- Pane ---- */
-.app-shell[data-theme][data-color-scheme] .settings-pane { background: var(--bg); }
-.app-shell[data-theme][data-color-scheme] .settings-pane-heading {
-  gap: 12px;
-  padding: 22px 18px 14px 28px;
-  border-bottom: 0;
-  background: none;
-}
-.app-shell[data-theme][data-color-scheme] .settings-pane-heading > div,
-.app-shell[data-theme][data-color-scheme] .settings-heading-copy { gap: 4px; }
-.app-shell[data-theme][data-color-scheme] .settings-pane-heading h3 {
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: var(--fs-title);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -.01em;
-}
-.app-shell[data-theme][data-color-scheme] .settings-pane-heading small { color: var(--muted); font-size: 12px; line-height: 1.45; }
-.app-shell[data-theme][data-color-scheme] .settings-pane-heading > .secondary-button { min-height: 28px; margin-top: 0; }
-/* Close: a borderless toolbar button. */
-.app-shell[data-theme][data-color-scheme] .settings-close {
-  width: 28px;
-  height: 28px;
-  margin-top: -2px;
+  min-height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--r-control);
   color: var(--muted);
   background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
 }
-.app-shell[data-theme][data-color-scheme] .settings-close:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .settings-close:active { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .settings-content { --settings-content-end: 28px; padding: 6px 28px var(--settings-content-end); }
-.app-shell[data-theme][data-color-scheme] .settings-content::after { background: linear-gradient(to bottom, var(--lm-clear), var(--bg)); }
-@supports (color: color-mix(in srgb, red, blue)) {
-  .app-shell[data-theme][data-color-scheme] .settings-content::after { background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg)); }
+.app-shell[data-theme][data-color-scheme] .settings-back:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .settings-back:active { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .settings-back > .ui-kbd { margin-left: 2px; }
+.app-shell[data-theme][data-color-scheme] .settings-nav-search { flex: none; padding: 0 10px 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-nav-search .ui-search-field { width: 100%; }
+/* The field draws its own clear button; hide WebKit's. */
+.app-shell[data-theme][data-color-scheme] .settings-nav-search input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
+.app-shell[data-theme][data-color-scheme] .settings-nav-scroll {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 2px 10px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.app-shell[data-theme][data-color-scheme] .settings-nav-group { display: flex; flex-direction: column; gap: 1px; }
+.app-shell[data-theme][data-color-scheme] .settings-nav-label { padding: 0 8px 4px; color: var(--muted-2); font-size: var(--fs-meta); font-weight: 600; line-height: 1.3; }
+.app-shell[data-theme][data-color-scheme] .settings-nav-item {
+  position: relative;
+  width: 100%;
+  min-height: 30px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .settings-nav-item > svg { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .settings-nav-item:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .settings-nav-item.active { color: var(--text); background: var(--surface-selected); }
+.app-shell[data-theme][data-color-scheme] .settings-nav-item.active > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .settings-nav-item.active::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: -10px;
+  width: 3px;
+  height: 16px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+.app-shell[data-theme][data-color-scheme] .settings-nav-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .settings-nav-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .settings-nav-dot.is-attention { background: var(--amber); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .settings-nav-item,
+  .app-shell[data-theme][data-color-scheme] .settings-back { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
 }
 
-/* Settings saves as you go, so there is no footer. The one confirmation is
-   a quiet "Saved" beside the close button that fades after a moment. */
+/* ---- The page ---- */
+.app-shell[data-theme][data-color-scheme] .settings-page { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.app-shell[data-theme][data-color-scheme] .settings-page-top {
+  flex: none;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px 0 24px;
+  border-bottom: 1px solid transparent;
+}
+.app-shell[data-theme][data-color-scheme] .settings-narrow-nav { display: none; }
+/* The page title returns in the strip once it scrolls away (and while searching). */
+.app-shell[data-theme][data-color-scheme] .settings-compact-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+}
+.app-shell[data-theme][data-color-scheme] .settings-compact-title.show { opacity: 1; }
+/* Settings saves as you go. The one confirmation is a quiet "Saved" that fades. */
 .app-shell[data-theme][data-color-scheme] .settings-saved {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  margin-left: auto;
   min-height: 28px;
-  margin-top: -2px;
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
   opacity: 0;
 }
 .app-shell[data-theme][data-color-scheme] .settings-saved.show { opacity: 1; }
-.app-shell[data-theme][data-color-scheme] .settings-saved > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .settings-saved > svg { color: var(--success); }
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme] .settings-saved { transition: opacity var(--lm-d-2) ease; }
+  .app-shell[data-theme][data-color-scheme] .settings-saved,
+  .app-shell[data-theme][data-color-scheme] .settings-compact-title { transition: opacity var(--lm-d-2) ease; }
+}
+.app-shell[data-theme][data-color-scheme] .settings-remote-note {
+  flex: none;
+  margin: 0 24px 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--muted);
+  background: var(--panel);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .settings-scroll { position: relative; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; scroll-padding-top: 24px; scrollbar-gutter: stable; }
+.app-shell[data-theme][data-color-scheme] .settings-column { box-sizing: border-box; width: 100%; max-width: calc(720px + 80px); margin: 0 auto; padding: 32px 40px 64px; }
+.app-shell[data-theme][data-color-scheme] .settings-column.is-wide { max-width: calc(1120px + 80px); }
+.app-shell[data-theme][data-color-scheme] .settings-page-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 28px; }
+.app-shell[data-theme][data-color-scheme] .settings-breadcrumb { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; color: var(--muted-2); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-breadcrumb > button {
+  min-height: 24px;
+  padding: 0 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: var(--r-xs);
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .settings-breadcrumb > button:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .settings-breadcrumb > [aria-current] { overflow: hidden; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .settings-page-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; }
+.app-shell[data-theme][data-color-scheme] .settings-page-lead { display: inline-flex; flex: none; }
+.app-shell[data-theme][data-color-scheme] .settings-page-title { min-width: 0; margin: 0; color: var(--text); font-family: var(--font-sans); font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
+.app-shell[data-theme][data-color-scheme] .settings-page-title:focus { outline: none; }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .settings-page-title:focus { border-radius: var(--r-xs); box-shadow: var(--ring); }
+.app-shell[data-theme][data-color-scheme] .settings-page-status { display: inline-flex; }
+.app-shell[data-theme][data-color-scheme] .settings-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.app-shell[data-theme][data-color-scheme] .settings-page-description { max-width: 68ch; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+.app-shell[data-theme][data-color-scheme] .settings-page-hint { font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-page-tabs { margin-top: 14px; }
+.app-shell[data-theme][data-color-scheme] .settings-page-banner { margin-bottom: 0; }
+/* Sections are 32px apart, whatever wraps them (a component's own div, a block). */
+.app-shell[data-theme][data-color-scheme] .settings-page-body > * + * { margin-top: 32px; }
+/* Dialogs a page renders inline are fixed layers: the section gap must not push them down. */
+.app-shell[data-theme][data-color-scheme] .settings-page-body > [class*="backdrop"] { margin-top: 0; }
+.app-shell[data-theme][data-color-scheme] .settings-loading { min-height: 200px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-anchor { scroll-margin-top: 24px; }
+.app-shell[data-theme][data-color-scheme] .settings-anchor:not(:first-child) { margin-top: 32px; }
+
+/* Search results: the real rows, grouped by page. */
+.app-shell[data-theme][data-color-scheme] .settings-result-group + .settings-result-group { margin-top: 36px; }
+.app-shell[data-theme][data-color-scheme] .settings-result-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .settings-result-head > h3 { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .settings-result-head > .ui-button { margin-left: auto; }
+.app-shell[data-theme][data-color-scheme] .set-mark { padding: 0 1px; border-radius: 2px; color: inherit; background: var(--accent-soft); }
+
+/* Arriving at a row from search or another page marks it briefly. */
+.app-shell[data-theme][data-color-scheme] .settings-row-highlight { box-shadow: inset 3px 0 0 var(--accent); background: var(--surface-selected); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .set-row { transition: background-color var(--lm-d-3) ease, box-shadow var(--lm-d-3) ease; }
 }
 
-/* Push buttons inside the pane share one compact size. */
-.app-shell[data-theme][data-color-scheme] .settings-content .primary-button,
-.app-shell[data-theme][data-color-scheme] .settings-content .secondary-button {
+/* Push buttons inside the page share one compact size. */
+.app-shell[data-theme][data-color-scheme] .settings-page .primary-button,
+.app-shell[data-theme][data-color-scheme] .settings-page .secondary-button {
   min-height: 28px;
   gap: 6px;
   padding: 0 11px;
@@ -161,60 +241,270 @@
   font-size: 13px;
 }
 
-/* ---- Grouped inset lists ---- */
-.app-shell[data-theme][data-color-scheme] .set-group { gap: 6px; }
-/* `~`, not `+`: some panes render empty wrappers between their groups, and
-   the agents/tools harness wraps its groups in a div of its own. */
+/* ---- Width ladder ---- */
+/* md: a 56px icon rail; the search and group labels step aside. */
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] { grid-template-columns: 56px minmax(0, 1fr); }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-top { justify-content: center; padding: 0 8px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-back { width: 36px; justify-content: center; padding: 0; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-back > span,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-back > .ui-kbd,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-label,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-text { display: none; }
+/* The search collapses to its icon and opens over the page while in use. */
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search { position: relative; display: flex; justify-content: center; padding: 0 8px 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search .ui-search-field { width: 40px; overflow: hidden; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search .ui-field-trailing { display: none; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search:focus-within .ui-search-field,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search.is-searching .ui-search-field { position: absolute; top: 0; left: 8px; z-index: var(--z-sticky); width: 280px; box-shadow: var(--lm-pop-shadow); }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search:focus-within .ui-field-trailing,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search.is-searching .ui-field-trailing { display: flex; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-scroll { gap: 10px; padding: 4px 8px 16px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-group + .settings-nav-group { padding-top: 10px; border-top: 1px solid var(--line-quiet); }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-item { width: 40px; min-height: 34px; grid-template-columns: 16px; justify-content: center; padding: 0; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-item.active::before { left: -8px; top: 9px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-dot { position: absolute; top: 6px; right: 6px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-column { padding: 28px 32px 56px; }
+/* sm: no navigation column; Back and a page picker sit in the strip. */
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+/* Only the search stays of the navigation, as a bar above the page. */
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav { border-right: 0; border-bottom: 1px solid var(--line); }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-top,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-scroll { display: none; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-search { padding: 8px 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-narrow-nav { display: flex; flex: none; align-items: center; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-narrow-nav .ui-select { min-width: 180px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-page-top { padding: 0 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-compact-title { display: none; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-column { padding: 20px 16px 48px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .set-row { grid-template-columns: minmax(0, 1fr); padding: 12px 14px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .set-row.is-toggle,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .set-row.is-nav { grid-template-columns: minmax(0, 1fr) auto; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .set-row:not(.is-toggle):not(.is-nav) > .set-control { justify-self: start; flex-wrap: wrap; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .theme-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* ---- Sections, cards and rows (05 P3/P4) ---- */
+.app-shell[data-theme][data-color-scheme] .set-group { display: flex; flex-direction: column; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .set-group[hidden] { display: none; }
+/* `~`, not `+`: some pages render wrappers between their sections. */
 .app-shell[data-theme][data-color-scheme] .set-group ~ .set-group,
-.app-shell[data-theme][data-color-scheme] .settings-content > div:not([hidden]) + .set-group { margin-top: 24px; }
-/* Section headings: 11px semibold sentence case (shell.css sets the face).
-   The accent dash before them is retired. */
+.app-shell[data-theme][data-color-scheme] .set-block ~ .set-group,
+.app-shell[data-theme][data-color-scheme] .set-group ~ .set-block { margin-top: 32px; }
+.app-shell[data-theme][data-color-scheme] .set-group-head { display: flex; align-items: center; gap: 8px 12px; min-height: 24px; }
+.app-shell[data-theme][data-color-scheme] .set-group-title,
 .app-shell[data-theme][data-color-scheme] .set-group > h4,
-.app-shell[data-theme][data-color-scheme] .set-group-head > h4 { align-items: baseline; padding: 0 2px; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .set-group-head > h4 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 2px; color: var(--text); font-family: var(--font-sans); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.app-shell[data-theme][data-color-scheme] .set-group-title:focus { outline: none; }
 .app-shell[data-theme][data-color-scheme] .set-group > h4::before,
 .app-shell[data-theme][data-color-scheme] .set-group-head > h4::before { content: none; display: none; }
-.app-shell[data-theme][data-color-scheme] .set-group-head { align-items: center; min-height: 24px; }
+.app-shell[data-theme][data-color-scheme] .set-group-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.app-shell[data-theme][data-color-scheme] .set-group-head > button,
+.app-shell[data-theme][data-color-scheme] .set-group-head > .secondary-button { flex: none; margin-left: auto; }
 .app-shell[data-theme][data-color-scheme] .set-group-head > button ~ button,
 .app-shell[data-theme][data-color-scheme] .set-group-head > button ~ .secondary-button { margin-left: 0; }
-.app-shell[data-theme][data-color-scheme] .set-group-note { color: var(--muted-2); font-size: var(--fs-meta); font-weight: 400; }
+.app-shell[data-theme][data-color-scheme] .set-group-note,
 .app-shell[data-theme][data-color-scheme] .set-group > h4 + p,
-.app-shell[data-theme][data-color-scheme] .set-group > .set-group-head + p { margin: 0 2px 4px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.app-shell[data-theme][data-color-scheme] .set-group > .set-group-head + p { max-width: 68ch; margin: -2px 2px 2px; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5; text-wrap: pretty; }
 .app-shell[data-theme][data-color-scheme] .set-card {
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--panel);
   box-shadow: none;
 }
 .app-shell[data-theme][data-color-scheme] .set-card > * + * { border-top: 1px solid var(--line); }
+.app-shell[data-theme][data-color-scheme] .set-card > [hidden] + *,
 .app-shell[data-theme][data-color-scheme] .set-card > .prompts-tabs + * { border-top: 0; }
 .app-shell[data-theme][data-color-scheme] .prompts-layer-name { font-weight: 500; }
-/* A bare card only wraps a grid of tiles that carry their own radius. With
-   no surface it has nothing to clip, so it must not cut the corners (and
-   selection rings) of the tiles in its outer rows and columns. */
+/* A bare card wraps tiles that carry their own radius; it must not clip them. */
 .app-shell[data-theme][data-color-scheme] .set-card.bare { overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .set-row { min-height: 44px; gap: 8px 20px; padding: 10px 14px; }
-.app-shell[data-theme][data-color-scheme] .set-row > .set-copy { gap: 2px; }
-.app-shell[data-theme][data-color-scheme] .set-copy > strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .set-copy > small { color: var(--muted); font-size: 12px; line-height: 1.45; }
-.app-shell[data-theme][data-color-scheme] .set-control-help { color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .set-body { padding: 12px 14px; }
+.app-shell[data-theme][data-color-scheme] .set-row {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 12px 16px;
+}
+.app-shell[data-theme][data-color-scheme] .set-row > :not(.set-copy):not(.set-control) { grid-column: 1 / -1; }
+.app-shell[data-theme][data-color-scheme] .set-row > .set-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.app-shell[data-theme][data-color-scheme] .set-copy > strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; letter-spacing: var(--track-tight); }
+.app-shell[data-theme][data-color-scheme] .set-copy > small { max-width: 68ch; color: var(--muted); font-size: 12px; line-height: 1.45; text-wrap: pretty; }
+.app-shell[data-theme][data-color-scheme] .set-row > .set-control { min-width: 0; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .set-row > .set-control > .app-select { min-width: 190px; }
+.app-shell[data-theme][data-color-scheme] .set-row.stack { grid-template-columns: minmax(0, 1fr); }
+.app-shell[data-theme][data-color-scheme] .set-row.stack > .set-control { justify-self: stretch; display: block; }
+.app-shell[data-theme][data-color-scheme] .set-row.stack > .set-control > .app-select { min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .set-row.is-toggle { min-height: 44px; cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .set-row.is-toggle:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .set-row.is-indented { padding-left: 40px; }
+.app-shell[data-theme][data-color-scheme] .set-row.is-disabled > .set-copy { opacity: .55; }
+.app-shell[data-theme][data-color-scheme] .set-row.is-danger > .set-copy > strong { color: var(--red); }
+/* A row that opens a page: the whole row is the button. */
+.app-shell[data-theme][data-color-scheme] button.set-row.is-nav {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .set-card > * + button.set-row.is-nav { border-top: 1px solid var(--line); }
+.app-shell[data-theme][data-color-scheme] button.set-row.is-nav:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] button.set-row.is-nav:active { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] button.set-row.is-nav:disabled { cursor: default; opacity: .55; }
+.app-shell[data-theme][data-color-scheme] button.set-row.is-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] button.set-row.is-nav:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app-shell[data-theme][data-color-scheme] .set-value { overflow: hidden; max-width: 240px; color: var(--muted); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .set-chevron { flex: none; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .set-control-help { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.app-shell[data-theme][data-color-scheme] .set-body { padding: 12px 16px; }
+.app-shell[data-theme][data-color-scheme] .set-body > p:first-child { margin-top: 0; }
+.app-shell[data-theme][data-color-scheme] .set-body > :last-child { margin-bottom: 0; }
 .app-shell[data-theme][data-color-scheme] .set-card.bare > .set-body { padding: 0; }
-.app-shell[data-theme][data-color-scheme] .set-group > .inline-create,
-.app-shell[data-theme][data-color-scheme] .set-group > .schedule-create,
-.app-shell[data-theme][data-color-scheme] .set-group > .github-clone-grid {
+.app-shell[data-theme][data-color-scheme] .set-block[hidden] { display: none; }
+.app-shell[data-theme][data-color-scheme] .set-block + .set-block { margin-top: 32px; }
+
+/* Status: a 6px dot plus words, never a pill. */
+.app-shell[data-theme][data-color-scheme] .set-status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .set-status-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .set-status.is-ok .set-status-dot { background: var(--success); }
+.app-shell[data-theme][data-color-scheme] .set-status.is-attention { color: var(--ink-2); }
+.app-shell[data-theme][data-color-scheme] .set-status.is-attention .set-status-dot { background: var(--amber); }
+.app-shell[data-theme][data-color-scheme] .set-status.is-error { color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .set-status.is-error .set-status-dot { background: var(--red); }
+
+/* Row parts. */
+.app-shell[data-theme][data-color-scheme] .set-inline-note { color: var(--muted); font-weight: 400; }
+.app-shell[data-theme][data-color-scheme] .set-path-text { display: block; overflow: hidden; font-family: var(--font-mono); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .set-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: var(--r-chip); color: var(--muted); background: var(--lm-hover); font-size: var(--fs-micro); font-weight: 500; vertical-align: 1px; }
+.app-shell[data-theme][data-color-scheme] .set-desc-line { display: block; margin-top: 4px; }
+.app-shell[data-theme][data-color-scheme] .set-label-icon { margin-right: 4px; color: var(--muted); vertical-align: -2px; }
+.app-shell[data-theme][data-color-scheme] .set-row-error,
+.app-shell[data-theme][data-color-scheme] .set-error-text,
+.app-shell[data-theme][data-color-scheme] .set-dialog-error { margin: 0; color: var(--red); font-size: 12px; line-height: 1.45; }
+.app-shell[data-theme][data-color-scheme] .set-warning-text { color: var(--amber); }
+.app-shell[data-theme][data-color-scheme] .set-row-message { margin: 0; padding: 8px 16px; color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .set-row > .set-row-message { padding: 0; }
+.app-shell[data-theme][data-color-scheme] .set-row-message.is-error { color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .set-row-message.is-attention { color: var(--ink-2); }
+.app-shell[data-theme][data-color-scheme] .set-footnote,
+.app-shell[data-theme][data-color-scheme] .settings-footnote { display: flex; align-items: flex-start; gap: 8px; margin: 16px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.app-shell[data-theme][data-color-scheme] .settings-footnote > svg { flex: none; margin-top: 2px; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .settings-footnote strong { color: var(--ink-2); font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .settings-section { padding-bottom: 24px; }
+.app-shell[data-theme][data-color-scheme] .settings-section + .settings-section { padding-top: 24px; border-top: 1px solid var(--line); }
+.app-shell[data-theme][data-color-scheme] .set-input {
+  width: 220px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  color: var(--text);
+  background: var(--field);
+  font: inherit;
+  font-size: 13px;
+}
+.app-shell[data-theme][data-color-scheme][data-color-scheme="light"] .set-input { border-color: var(--line-strong); }
+.app-shell[data-theme][data-color-scheme] .set-input:focus { border-color: var(--accent-line); box-shadow: var(--ring); outline: none; }
+.app-shell[data-theme][data-color-scheme] .set-input-number { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .set-inline-number { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .set-add-row {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 0;
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .set-add-row:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .set-add-row:disabled { cursor: default; opacity: .5; }
+.app-shell[data-theme][data-color-scheme] .set-empty-row,
+.app-shell[data-theme][data-color-scheme] .set-error-row { min-height: 52px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px 16px; }
+.app-shell[data-theme][data-color-scheme] .set-empty-row > .set-copy,
+.app-shell[data-theme][data-color-scheme] .set-error-row > .set-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.app-shell[data-theme][data-color-scheme] .set-empty-row > .set-copy:first-child { grid-column: 1 / 3; }
+.app-shell[data-theme][data-color-scheme] .set-empty-row > .set-control,
+.app-shell[data-theme][data-color-scheme] .set-error-row > .set-control { display: flex; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .set-empty-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-control); color: var(--muted); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .set-error-icon { color: var(--red); }
+/* A disclosure inside a row (runtime locations). */
+.app-shell[data-theme][data-color-scheme] .set-row-more { color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .set-row-more > summary { width: fit-content; min-height: 24px; display: flex; align-items: center; list-style: none; cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .set-row-more > summary::-webkit-details-marker { display: none; }
+.app-shell[data-theme][data-color-scheme] .set-row-more > summary::before { content: "›"; display: inline-block; width: 12px; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .set-row-more[open] > summary::before { transform: rotate(90deg); }
+.app-shell[data-theme][data-color-scheme] .set-row-more > summary:hover { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .set-row-more dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 6px 0 0 12px; }
+.app-shell[data-theme][data-color-scheme] .set-row-more dt { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .set-row-more dd { min-width: 0; margin: 0; overflow: hidden; font-family: var(--font-mono); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .set-row-more p { margin: 6px 0 0 12px; }
+
+/* Updates: the hero row, its progress and notes. */
+.app-shell[data-theme][data-color-scheme] .set-row-hero { min-height: 72px; padding-top: 16px; padding-bottom: 16px; }
+.app-shell[data-theme][data-color-scheme] .set-row-hero > .set-copy > strong { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .set-row-hero-next { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .set-progress { position: relative; height: 4px; overflow: hidden; border-radius: 999px; background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .set-progress > span { position: absolute; inset: 0 auto 0 0; min-width: 2px; border-radius: inherit; background: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .set-progress.is-indeterminate > span { width: 36%; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .set-progress > span { transition: width 150ms ease; }
+  .app-shell[data-theme][data-color-scheme] .set-progress.is-indeterminate > span { animation: settings-progress-sweep 1.15s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] .set-progress.is-indeterminate > span { width: 100%; opacity: .5; }
+}
+@keyframes settings-progress-sweep { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
+.app-shell[data-theme][data-color-scheme] .set-release-notes { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); }
+.app-shell[data-theme][data-color-scheme] .set-release-notes strong { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .set-release-notes small { color: var(--muted-2); font-weight: 400; }
+.app-shell[data-theme][data-color-scheme] .set-release-notes p { max-height: 132px; margin: 0; overflow: auto; color: var(--muted); font-size: 12px; line-height: 1.55; white-space: pre-wrap; }
+
+/* GitHub: the account row, the sign-in command and the clone dialog. */
+.app-shell[data-theme][data-color-scheme] .set-account-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .set-account-name .provider-logo { flex: none; width: 24px; height: 24px; border-radius: var(--r-sm); }
+.app-shell[data-theme][data-color-scheme] .set-account-row > .set-copy > small { padding-left: 34px; }
+.app-shell[data-theme][data-color-scheme] .set-account-avatar { width: 24px; height: 24px; display: grid; place-items: center; flex: none; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); background: var(--field); }
+.app-shell[data-theme][data-color-scheme] .set-account-detail { display: flex; flex-direction: column; gap: 12px; }
+.app-shell[data-theme][data-color-scheme] .set-account-detail > .credential-panel { margin-top: 0; }
+.app-shell[data-theme][data-color-scheme] .set-command { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 6px 6px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); }
+.app-shell[data-theme][data-color-scheme] .set-command > code { min-width: 0; flex: 1; overflow-x: auto; color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .set-dialog-form { display: flex; flex-direction: column; gap: 14px; }
+.app-shell[data-theme][data-color-scheme] .set-path-picker { display: flex; align-items: center; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .set-path { min-width: 0; flex: 1; min-height: 30px; display: flex; align-items: center; padding: 0 9px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-control); color: var(--ink-2); background: var(--field); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .set-dialog-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+/* Advanced: recent errors and thread opens. */
+.app-shell[data-theme][data-color-scheme] .set-log { padding: 12px 16px; }
+.app-shell[data-theme][data-color-scheme] .set-log-title { margin: 0 0 8px; color: var(--text); font-size: 13px; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .set-log-list { max-height: 180px; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); list-style: none; }
+.app-shell[data-theme][data-color-scheme] .set-log-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.app-shell[data-theme][data-color-scheme] .set-log-list > li:last-child { border-bottom: 0; }
+.app-shell[data-theme][data-color-scheme] .set-log-list time { color: var(--muted-2); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .set-log-list span { min-width: 0; color: var(--ink-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Memory nests its rows in fieldsets; give them the same hairlines. */
+.app-shell[data-theme][data-color-scheme] .preference-learning-controls > * + * { border-top: 1px solid var(--line); }
+.app-shell[data-theme][data-color-scheme] .preference-learning-disclosure { padding: 12px 16px; }
+.app-shell[data-theme][data-color-scheme] .set-group > .schedule-create {
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--panel);
 }
-/* Memory nests its rows in fieldsets; give them the same hairlines. */
-.app-shell[data-theme][data-color-scheme] .preference-learning-controls > * + * { border-top: 1px solid var(--line); }
-.app-shell[data-theme][data-color-scheme] .preference-learning-disclosure { padding: 12px 14px; }
-.app-shell[data-theme][data-color-scheme] .settings-section + .settings-section { border-top-color: var(--line); }
 .app-shell[data-theme][data-color-scheme] .field-label { gap: 6px; color: var(--ink-2); font-size: 12px; font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .field-label small { color: var(--muted); font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .settings-footnote { color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .settings-notice { border-radius: var(--r-md); font-size: 12px; }
 
 /* ---- Fields and pop-up buttons ---- */
 .app-shell[data-theme][data-color-scheme] .app-select-trigger {
@@ -237,16 +527,12 @@
 /* Text fields: 30px, --field with a hairline edge and the focus ring. */
 .app-shell[data-theme][data-color-scheme] .field-label input,
 .app-shell[data-theme][data-color-scheme] .key-input-row input,
-.app-shell[data-theme][data-color-scheme] .inline-create input,
-.app-shell[data-theme][data-color-scheme] .inline-create select,
 .app-shell[data-theme][data-color-scheme] .schedule-create input,
 .app-shell[data-theme][data-color-scheme] .schedule-create select,
 .app-shell[data-theme][data-color-scheme] .worker-add input,
 .app-shell[data-theme][data-color-scheme] .worker-field input,
-.app-shell[data-theme][data-color-scheme] .preset-create-card input,
 .app-shell[data-theme][data-color-scheme] .workflow-editor-grid input,
 .app-shell[data-theme][data-color-scheme] .workflow-editor-grid select,
-.app-shell[data-theme][data-color-scheme] .terminal-timeout-detail > input,
 .app-shell[data-theme][data-color-scheme] .usage-range-custom input {
   height: 30px;
   min-height: 30px;
@@ -259,37 +545,29 @@
 }
 .app-shell[data-theme][data-color-scheme="light"] .field-label input,
 .app-shell[data-theme][data-color-scheme="light"] .key-input-row input,
-.app-shell[data-theme][data-color-scheme="light"] .inline-create input,
 .app-shell[data-theme][data-color-scheme="light"] .schedule-create input,
 .app-shell[data-theme][data-color-scheme="light"] .worker-add input,
-.app-shell[data-theme][data-color-scheme="light"] .preset-create-card input,
-.app-shell[data-theme][data-color-scheme="light"] .workflow-editor-grid input,
-.app-shell[data-theme][data-color-scheme="light"] .terminal-timeout-detail > input { border-color: var(--line-strong); }
+.app-shell[data-theme][data-color-scheme="light"] .workflow-editor-grid input { border-color: var(--line-strong); }
 .app-shell[data-theme][data-color-scheme] .field-label input:focus,
 .app-shell[data-theme][data-color-scheme] .key-input-row input:focus,
-.app-shell[data-theme][data-color-scheme] .inline-create input:focus,
 .app-shell[data-theme][data-color-scheme] .schedule-create input:focus,
 .app-shell[data-theme][data-color-scheme] .schedule-create textarea:focus,
 .app-shell[data-theme][data-color-scheme] .worker-add input:focus,
 .app-shell[data-theme][data-color-scheme] .worker-field input:focus,
-.app-shell[data-theme][data-color-scheme] .preset-create-card input:focus,
 .app-shell[data-theme][data-color-scheme] .workflow-editor-grid input:focus,
 .app-shell[data-theme][data-color-scheme] .workflow-step input:focus,
 .app-shell[data-theme][data-color-scheme] .workflow-step textarea:focus,
 .app-shell[data-theme][data-color-scheme] .workflow-variable-row input:focus,
-.app-shell[data-theme][data-color-scheme] .preset-card-rename input:focus,
 .app-shell[data-theme][data-color-scheme] .skill-name-editor input:focus,
-.app-shell[data-theme][data-color-scheme] .terminal-timeout-detail > input:focus,
 .app-shell[data-theme][data-color-scheme] .skill-field input:focus,
 .app-shell[data-theme][data-color-scheme] .skill-field textarea:focus,
 .app-shell[data-theme][data-color-scheme] .model-guidance-note textarea:focus { border-color: var(--accent-line); box-shadow: var(--ring); outline: none; }
-.app-shell[data-theme][data-color-scheme] .settings-modal textarea { border-radius: var(--r-md); }
+.app-shell[data-theme][data-color-scheme] .settings-surface textarea { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .key-input-row { gap: 6px; }
 /* Add buttons beside inline fields: neutral push buttons, not accent ink. */
-.app-shell[data-theme][data-color-scheme] .inline-create button,
+
 .app-shell[data-theme][data-color-scheme] .schedule-create > button,
-.app-shell[data-theme][data-color-scheme] .worker-add > button,
-.app-shell[data-theme][data-color-scheme] .project-default-add > button {
+.app-shell[data-theme][data-color-scheme] .worker-add > button {
   min-height: 30px;
   padding: 0 11px;
   border: 1px solid var(--line);
@@ -299,18 +577,16 @@
   font-size: 13px;
   font-weight: 500;
 }
-.app-shell[data-theme][data-color-scheme="light"] .inline-create button,
+
 .app-shell[data-theme][data-color-scheme="light"] .schedule-create > button,
-.app-shell[data-theme][data-color-scheme="light"] .worker-add > button,
-.app-shell[data-theme][data-color-scheme="light"] .project-default-add > button { border-color: var(--line-strong); background: var(--panel); box-shadow: var(--lm-control-lift); }
-.app-shell[data-theme][data-color-scheme] .inline-create button:hover:not(:disabled),
+.app-shell[data-theme][data-color-scheme="light"] .worker-add > button { border-color: var(--line-strong); background: var(--panel); box-shadow: var(--lm-control-lift); }
+
 .app-shell[data-theme][data-color-scheme] .schedule-create > button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .worker-add > button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .project-default-add > button:hover:not(:disabled) { border-color: var(--line-strong); }
+.app-shell[data-theme][data-color-scheme] .worker-add > button:hover:not(:disabled) { border-color: var(--line-strong); }
 
 /* ---- Segmented controls ----
    A recessed track with a raised selected segment, as in the navigator. */
-.app-shell[data-theme][data-color-scheme] .settings-pane-tabs,
+
 .app-shell[data-theme][data-color-scheme] .prompts-tabs,
 .app-shell[data-theme][data-color-scheme] .usage-segmented,
 .app-shell[data-theme][data-color-scheme] .usage-tabs,
@@ -321,7 +597,7 @@
   border-radius: 6px;
   background: var(--lm-press);
 }
-.app-shell[data-theme][data-color-scheme] .settings-pane-tabs > button,
+
 .app-shell[data-theme][data-color-scheme] .prompts-tabs > button,
 .app-shell[data-theme][data-color-scheme] .usage-segmented > button,
 .app-shell[data-theme][data-color-scheme] .usage-tabs > button,
@@ -335,12 +611,12 @@
   font-size: 12px;
   font-weight: 500;
 }
-.app-shell[data-theme][data-color-scheme] .settings-pane-tabs > button:hover,
+
 .app-shell[data-theme][data-color-scheme] .prompts-tabs > button:hover,
 .app-shell[data-theme][data-color-scheme] .usage-segmented > button:hover,
 .app-shell[data-theme][data-color-scheme] .usage-tabs > button:hover,
 .app-shell[data-theme][data-color-scheme] .frontier-pricing-filter > button:hover { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .settings-pane-tabs > button.selected,
+
 .app-shell[data-theme][data-color-scheme] .prompts-tabs > button.selected,
 .app-shell[data-theme][data-color-scheme] .usage-segmented > button.selected,
 .app-shell[data-theme][data-color-scheme] .usage-tabs > button.selected,
@@ -349,12 +625,11 @@
   background: var(--panel-3);
   box-shadow: var(--lm-seg-shadow);
 }
-.app-shell[data-theme][data-color-scheme="light"] .settings-pane-tabs > button.selected,
+
 .app-shell[data-theme][data-color-scheme="light"] .prompts-tabs > button.selected,
 .app-shell[data-theme][data-color-scheme="light"] .usage-segmented > button.selected,
 .app-shell[data-theme][data-color-scheme="light"] .usage-tabs > button.selected,
 .app-shell[data-theme][data-color-scheme="light"] .frontier-pricing-filter > button.active { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
-.app-shell[data-theme][data-color-scheme] .settings-pane-tabs { margin-bottom: 18px; }
 .app-shell[data-theme][data-color-scheme] .prompts-tabs { margin: 12px 14px 0; }
 .app-shell[data-theme][data-color-scheme] .prompts-tabs.compact { margin: 0 0 8px; }
 
@@ -445,12 +720,38 @@
 .app-shell[data-theme][data-color-scheme] .slider-style-preview { border-radius: var(--r-sm); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .provider-mark-group > span { color: var(--muted-2); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; text-transform: none; }
 
+/* Provider marks and credential panels: the structure, unscoped so the
+   Lumen rules here refine it. Eager because Welcome uses the same panels. */
+.app-shell[data-color-scheme="light"] .provider-logo.openrouter { color: var(--brand-openrouter-light); }
+.app-shell[data-color-scheme="light"] .provider-logo.lmstudio { color: var(--brand-lmstudio-light); }
+.app-shell[data-color-scheme="light"] .provider-logo.claude { color: var(--brand-on-claude); background: var(--brand-claude); }
+.app-shell[data-color-scheme="light"] .provider-logo.cursor { color: var(--brand-on-cursor); background: var(--brand-cursor); }
+.provider-logo { display: grid; place-items: center; background: var(--panel-3); }
+.provider-logo.openai, .provider-logo.openai_custom { color: var(--brand-on-openai); background: var(--brand-openai); }
+.provider-logo.openrouter { color: var(--brand-openrouter); }
+.provider-logo.lmstudio { background: transparent; }
+.provider-logo.claude { color: var(--brand-on-claude); background: var(--brand-claude); }
+.provider-logo.cursor { color: var(--brand-on-cursor); background: var(--brand-cursor); }
+.provider-logo.cursor.app-dark { overflow: hidden; color: var(--brand-on-cursor-dark); background: var(--brand-cursor-dark); }
+.credential-panel { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.credential-panel > div, .credential-status > div { display: flex; flex-direction: column; gap: 3px; }
+.credential-panel strong { font-size: var(--fs-ui); }
+.credential-panel.stacked { align-items: stretch; flex-direction: column; }
+.credential-status { display: flex; align-items: center; justify-content: space-between; }
+.credential-panel > .credential-status { flex-direction: row; align-items: center; text-align: left; }
+.credential-status > .secondary-button { flex: 0 0 auto; white-space: nowrap; }
+.credential-panel .icon-button { flex: 0 0 auto; color: var(--ink-2); }
+.credential-panel .icon-button:hover { border-color: var(--line-strong); color: var(--text); }
+.credential-panel > .credential-actions { flex: 0 0 auto; flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; }
+.key-input-row { display: flex !important; flex-direction: row !important; gap: 7px !important; }
+.key-input-row input { flex: 1; }
 /* Provider rows on Models & accounts and Voice input. */
 .app-shell[data-theme][data-color-scheme] .provider-card { min-height: 52px; padding: 8px 12px 8px 10px; }
 .app-shell[data-theme][data-color-scheme] .provider-logo { width: 30px; height: 30px; border-radius: var(--r-md); }
 /* The OpenAI mark ships white, so its tile stays dark in light themes too.
    Experiential Labs uses the same near-black tile. */
-.app-shell[data-theme][data-color-scheme] :is(.provider-logo.openai, .provider-logo.openai_custom) { color: var(--brand-on-openai); background: var(--brand-openai); }
+.app-shell[data-theme][data-color-scheme] .provider-logo.openai,
+.app-shell[data-theme][data-color-scheme] .provider-logo.openai_custom { color: var(--brand-on-openai); background: var(--brand-openai); }
 .app-shell[data-theme][data-color-scheme] .provider-logo-preview { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .provider-status {
   padding: 2px 6px;
@@ -462,7 +763,6 @@
 }
 .app-shell[data-theme][data-color-scheme] .provider-status.on { border: 0; }
 .app-shell[data-theme][data-color-scheme] .provider-card.selected .provider-status:not(.on) { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .subagent-preview-badge { border: 0; color: var(--muted); background: var(--lm-hover); font-size: var(--fs-meta); }
 .app-shell[data-theme][data-color-scheme] .credential-panel {
   margin-top: 8px;
   padding: 12px 14px;
@@ -486,13 +786,9 @@
 .app-shell[data-theme][data-color-scheme] .skill-card,
 .app-shell[data-theme][data-color-scheme] .skill-folder-card,
 .app-shell[data-theme][data-color-scheme] .skill-create-card,
-.app-shell[data-theme][data-color-scheme] .preset-card,
-.app-shell[data-theme][data-color-scheme] .preset-create-card,
 .app-shell[data-theme][data-color-scheme] .worker-card,
-.app-shell[data-theme][data-color-scheme] .project-default-card,
 .app-shell[data-theme][data-color-scheme] .prompt-file-row,
 .app-shell[data-theme][data-color-scheme] .scheduled-task-card,
-.app-shell[data-theme][data-color-scheme] .update-card,
 .app-shell[data-theme][data-color-scheme] .workflow-step,
 .app-shell[data-theme][data-color-scheme] .workflow-run-inspector {
   border: 1px solid var(--line);
@@ -513,9 +809,7 @@
 .app-shell[data-theme][data-color-scheme] .skill-card:focus-within { border-color: var(--accent-line); }
 .app-shell[data-theme][data-color-scheme] .skill-folder-card.selected,
 .app-shell[data-theme][data-color-scheme] .prompt-file-row.selected { border-color: var(--line); background: var(--panel); }
-.app-shell[data-theme][data-color-scheme] .worker-card.expanded,
-.app-shell[data-theme][data-color-scheme] .preset-card.expanded { border-color: var(--line-strong); background: var(--panel); }
-.app-shell[data-theme][data-color-scheme] .preset-card-body.open .preset-card-editor { background: transparent; }
+.app-shell[data-theme][data-color-scheme] .worker-card.expanded { border-color: var(--line-strong); background: var(--panel); }
 .app-shell[data-theme][data-color-scheme] .workflow-step.agent,
 .app-shell[data-theme][data-color-scheme] .workflow-step.command { border-left-width: 1px; border-left-color: var(--line); }
 .app-shell[data-theme][data-color-scheme] .workflow-step-index,
@@ -544,17 +838,7 @@
 .app-shell[data-theme][data-color-scheme] .workflow-steps-heading button,
 .app-shell[data-theme][data-color-scheme] .workflow-step-title button,
 .app-shell[data-theme][data-color-scheme] .workflow-runtime-summary button { border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .update-card.available { border-color: var(--line); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .update-version-row { padding: 12px 14px; }
-.app-shell[data-theme][data-color-scheme] .update-version-row strong { font-size: var(--fs-ui); font-weight: 600; font-variant-numeric: tabular-nums; }
-.app-shell[data-theme][data-color-scheme] .update-status-row { font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .update-actions button { font-size: 13px; }
-.app-shell[data-theme][data-color-scheme] .update-progress { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .update-progress > span { background: var(--lm-fill); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .update-notes { border-radius: var(--r-md); background: var(--bg); }
-.app-shell[data-theme][data-color-scheme] .recent-errors-list { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .worker-empty { border-radius: var(--r-lg); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .scheduled-task-status { border-radius: var(--r-chip); }
 
 /* ---- Usage dashboard ----
    Flat stat tiles with sentence-case labels and tabular figures. The accent
@@ -647,91 +931,19 @@
 /* Model pricing reference table. */
 .app-shell[data-theme][data-color-scheme] .frontier-pricing-badge { border-radius: var(--r-chip); }
 
-/* ---- Motion ----
-   The sheet's entrance frames live in motion.css (legacy owns the names).
-   A switched page fades in once, with no stagger, lift or icon pop. */
+/* ---- Motion: choice cards and segmented tracks ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme] .settings-backdrop.open .settings-modal { animation-duration: 240ms; animation-timing-function: var(--lm-ease-out); }
-  .app-shell[data-theme][data-color-scheme] .settings-nav button { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
-  .app-shell[data-theme][data-color-scheme] .settings-nav button > svg:first-child { transition: color var(--lm-d-1) ease; }
-  .app-shell[data-theme][data-color-scheme] .settings-content > * { animation: lm-fade var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .settings-pane-heading > div { animation: lm-fade var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .settings-search { transition: border-color var(--lm-d-2) ease, box-shadow var(--lm-d-2) ease, background-color var(--lm-d-2) ease; }
-
   .app-shell[data-theme][data-color-scheme] .theme-card,
   .app-shell[data-theme][data-color-scheme] .slider-style-card,
   .app-shell[data-theme][data-color-scheme] .provider-card { transition: color var(--lm-d-1) ease, border-color var(--lm-d-1) ease, box-shadow var(--lm-d-1) ease; }
-  .app-shell[data-theme][data-color-scheme] .settings-pane-tabs > button,
   .app-shell[data-theme][data-color-scheme] .prompts-tabs > button,
   .app-shell[data-theme][data-color-scheme] .usage-segmented > button,
   .app-shell[data-theme][data-color-scheme] .usage-tabs > button,
   .app-shell[data-theme][data-color-scheme] .frontier-pricing-filter > button { transition: color var(--lm-d-1) ease, background-color var(--lm-d-2) ease, box-shadow var(--lm-d-2) ease; }
 }
 
-/* ---- Accounts & connections: one grouped list, like Internet Accounts ----
-   Each provider is a compact row: mark, name with the signed-in account (or a
-   short hint), status, and, when not connected, its sign-in action right on
-   the row. Clicking a row opens that provider's full controls inline, directly
-   under it, instead of in a panel at the bottom of the page. */
-.app-shell[data-theme][data-color-scheme] .account-list {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
-.app-shell[data-theme][data-color-scheme] .account-row + .account-row { border-top: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .account-row-head {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 0 12px 0 0;
-}
-.app-shell[data-theme][data-color-scheme] .account-row-head:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .account-row.expanded .account-row-head { background: var(--lm-hover); }
-/* The row button fills the whole row (a stretched hit area), so clicking
-   anywhere but the action toggles the row. */
-.app-shell[data-theme][data-color-scheme] .account-row-toggle {
-  position: static;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 10px 0 10px 12px;
-  border: 0;
-  color: var(--text);
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .account-row-toggle::after { content: ""; position: absolute; inset: 0; }
-.app-shell[data-theme][data-color-scheme] .account-row-toggle:focus-visible { outline: none; }
-.app-shell[data-theme][data-color-scheme] .account-row-toggle:focus-visible::after { border-radius: var(--r-md); box-shadow: inset 0 0 0 2px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .account-row-toggle .provider-logo { flex: 0 0 auto; width: 30px; height: 30px; }
-.app-shell[data-theme][data-color-scheme] .account-row-copy { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .account-row-copy strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .account-row-copy small { overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .account-row-toggle .provider-status { flex: 0 0 auto; }
-.app-shell[data-theme][data-color-scheme] .account-row-action { position: relative; z-index: var(--z-raised); display: flex; flex: 0 0 auto; gap: 6px; }
-.app-shell[data-theme][data-color-scheme] .account-row-action button { min-height: 26px; padding: 0 11px; font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .account-row-action button svg { margin-right: 2px; }
-.app-shell[data-theme][data-color-scheme] .account-row-chevron { flex: 0 0 auto; color: var(--muted-2); pointer-events: none; }
-.app-shell[data-theme][data-color-scheme] .account-row.expanded .account-row-chevron { transform: rotate(90deg); }
-
-/* Inline details: the provider's existing panels, flattened into the row. */
-.app-shell[data-theme][data-color-scheme] .account-row-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 4px 14px 14px 52px;
-  background: var(--lm-hover);
-}
-/* Opening and closing a row (SmoothDisclosure): the height eases between 0fr
+/* ---- SmoothDisclosure ----
+   Opening and closing a disclosure: the height eases between 0fr
    and 1fr, and the content fades in while settling 4px. The clip hides the
    overflow only while the size is moving; once open it lets focus rings and
    inline popovers show. Author display rules override the browser's default
@@ -742,30 +954,8 @@
 .app-shell[data-theme][data-color-scheme] .smooth-disclosure-clip { min-height: 0; overflow: hidden; opacity: 0; transform: translateY(-4px); }
 .app-shell[data-theme][data-color-scheme] .smooth-disclosure.open > .smooth-disclosure-clip { opacity: 1; transform: none; }
 .app-shell[data-theme][data-color-scheme] .smooth-disclosure.settled > .smooth-disclosure-clip { overflow: visible; }
-.app-shell[data-theme][data-color-scheme] .account-row-detail .credential-panel {
-  min-height: 0;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line-quiet);
-  border-radius: var(--r-md);
-  background: var(--panel);
-  flex-wrap: wrap;
-}
-.app-shell[data-theme][data-color-scheme] .account-row-detail .credential-panel > div { min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .account-row-detail .credential-panel small { overflow-wrap: anywhere; }
-.app-shell[data-theme][data-color-scheme] .account-row-detail .credential-actions { flex-wrap: wrap; }
-.app-shell[data-theme][data-color-scheme] .account-row-detail .key-input-row { flex-wrap: wrap; }
-.app-shell[data-theme][data-color-scheme] .account-row-detail .key-input-row input { min-width: 0; flex-basis: 140px; }
-/* Lead with the account itself (who is signed in, Sign out), then billing. */
-.app-shell[data-theme][data-color-scheme] .account-row-detail > .provider-api-key { order: 1; }
-.app-shell[data-theme][data-color-scheme] .account-row-detail > .settings-notice { order: 2; }
-/* The row already shows the provider's mark. */
-.app-shell[data-theme][data-color-scheme] .account-row-detail .credential-panel > .provider-logo { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* The chevron turns over the same 240ms as the panel grows. */
-  .app-shell[data-theme][data-color-scheme] .account-row-chevron { transition: transform var(--lm-d-3) var(--lm-ease-out); }
-  .app-shell[data-theme][data-color-scheme] .account-row-head { transition: background-color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .smooth-disclosure { transition: grid-template-rows var(--lm-d-3) var(--lm-ease-out); }
   .app-shell[data-theme][data-color-scheme] .smooth-disclosure-clip { transition: opacity var(--lm-d-2) var(--lm-ease-out), transform var(--lm-d-3) var(--lm-ease-out); }
   /* Closing: the content stays readable while the panel shrinks and fades
@@ -792,38 +982,6 @@
 .app-shell[data-theme][data-color-scheme] .set-info-trigger:hover,
 .app-shell[data-theme][data-color-scheme] .set-info-trigger[aria-expanded="true"] { color: var(--text); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .set-info-body { max-width: 300px; }
-.app-shell[data-theme][data-color-scheme] .set-group-message { margin: 2px 2px 0; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .set-group-message.error { color: var(--red); }
-
-/* A two- or three-way choice: the same recessed segmented track as the pane
-   tabs, sized for a row's control column. */
-.app-shell[data-theme][data-color-scheme] .settings-segmented {
-  display: inline-flex;
-  gap: 0;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--lm-press);
-}
-.app-shell[data-theme][data-color-scheme] .settings-segmented > button {
-  min-height: 24px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 4px;
-  color: var(--muted);
-  background: transparent;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .settings-segmented > button:hover { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .settings-segmented > button.selected {
-  color: var(--text);
-  background: var(--panel-3);
-  box-shadow: var(--lm-seg-shadow);
-}
-.app-shell[data-theme][data-color-scheme="light"] .settings-segmented > button.selected { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
-.app-shell[data-theme][data-color-scheme] .settings-segmented > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.app-shell[data-theme][data-color-scheme] .usage-display-preview { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 0 4px; color: var(--muted-2); font-size: var(--fs-meta); white-space: nowrap; }
 
 /* Small list editors (custom agents, quick actions, MCP servers): rows of
    the inset list, then a labelled add form as the card's last section. */
@@ -866,9 +1024,6 @@
 }
 
 /* Project overrides: a standard section, its cards in one column. */
-.app-shell[data-theme][data-color-scheme] .project-defaults-settings { gap: 8px; }
-.app-shell[data-theme][data-color-scheme] .set-group + .project-defaults-settings { margin-top: 24px; }
-.app-shell[data-theme][data-color-scheme] .prompts-profiles-card { margin-bottom: 2px; }
 /* The usage report's title is a section heading like every other pane's. */
 .app-shell[data-theme][data-color-scheme] .usage-dashboard-heading {
   margin: 0;
@@ -879,15 +1034,7 @@
   font-weight: 600;
   letter-spacing: 0;
 }
-.app-shell[data-theme][data-color-scheme] .settings-content > .settings-pane-tabs[role="tablist"] + .set-group { margin-top: 0; }
 /* The "add a project" row closes the section as a card of its own. */
-.app-shell[data-theme][data-color-scheme] .project-default-add {
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
-.app-shell[data-theme][data-color-scheme] .project-default-add .project-default-field > span { color: var(--ink-2); font-size: 12px; font-weight: 500; }
 
 /* ---- Disclosures ----
    One look for every "show more" in Settings: a muted chevron that turns
@@ -919,7 +1066,7 @@
 /* Multi-select checkboxes (project, skill and import pickers) are drawn in
    Lumen rather than left to the platform's native control. On/off settings
    use the switch instead. */
-.app-shell[data-theme][data-color-scheme] .settings-content input[type="checkbox"] {
+.app-shell[data-theme][data-color-scheme] .settings-page input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
   display: inline-grid;
@@ -933,7 +1080,7 @@
   background: var(--field);
   cursor: pointer;
 }
-.app-shell[data-theme][data-color-scheme] .settings-content input[type="checkbox"]::after {
+.app-shell[data-theme][data-color-scheme] .settings-page input[type="checkbox"]::after {
   content: "";
   width: 8px;
   height: 4px;
@@ -942,10 +1089,10 @@
   transform: translateY(-1px) rotate(-45deg);
   opacity: 0;
 }
-.app-shell[data-theme][data-color-scheme] .settings-content input[type="checkbox"]:checked { border-color: transparent; background: var(--lm-fill); }
-.app-shell[data-theme][data-color-scheme] .settings-content input[type="checkbox"]:checked::after { opacity: 1; }
-.app-shell[data-theme][data-color-scheme] .settings-content input[type="checkbox"]:disabled { cursor: default; opacity: .5; }
-.app-shell[data-theme][data-color-scheme] .settings-content input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-shell[data-theme][data-color-scheme] .settings-page input[type="checkbox"]:checked { border-color: transparent; background: var(--lm-fill); }
+.app-shell[data-theme][data-color-scheme] .settings-page input[type="checkbox"]:checked::after { opacity: 1; }
+.app-shell[data-theme][data-color-scheme] .settings-page input[type="checkbox"]:disabled { cursor: default; opacity: .5; }
+.app-shell[data-theme][data-color-scheme] .settings-page input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- Empty states ----
    The shared EmptyState (primitives.css), laid out for Settings lists: icon
@@ -1021,50 +1168,11 @@
 .app-shell[data-theme][data-color-scheme="light"] .app-select-trigger .claude-logo-option,
 .app-shell[data-theme][data-color-scheme="light"] .app-select-menu .claude-logo-option { fill: var(--brand-claude); }
 
-/* ---- Tour handoffs: opening something is not editing it (B01) ---- */
-/* "Use X as default" sits under the account it belongs to, after its sign-in. */
-.app-shell[data-theme][data-color-scheme] .account-default-line {
-  order: 9;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-height: 28px;
-}
-.app-shell[data-theme][data-color-scheme] .account-default-line small { color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .account-default-line .secondary-button { min-height: 26px; padding: 0 11px; font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .account-default-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 12px;
-}
 /* ---- Round 3: statuses and values (G15, G16, M07) ---- */
 /* Connected is a success state, not the accent. */
 .app-shell[data-theme][data-color-scheme] .provider-status.on { color: var(--success); background: var(--success-soft); }
 /* Reachable but not usable yet (LM Studio with no model loaded). */
 .app-shell[data-theme][data-color-scheme] .provider-status.warn { color: var(--orange); border: 0; background: var(--orange-soft); }
-.app-shell[data-theme][data-color-scheme] .account-default-tag svg { color: var(--success); }
-/* Two-line select values: the chosen name leads (13px), its note follows (12px muted). */
-.app-shell[data-theme][data-color-scheme] .app-select-trigger .app-select-value strong { color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.25; }
-.app-shell[data-theme][data-color-scheme] .app-select-trigger .app-select-value small { color: var(--muted); font-size: 12px; line-height: 1.25; }
-/* The search field and the category rows share one right edge (G15): the
-   nav no longer reserves a scrollbar gutter the search field doesn't have. */
-.app-shell[data-theme][data-color-scheme] .settings-nav-scroll { scrollbar-gutter: auto; scrollbar-width: thin; }
-
-/* M11: a project's card says plainly that its values are overrides. */
-.app-shell[data-theme][data-color-scheme] .project-default-badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: var(--r-chip);
-  color: var(--muted);
-  background: var(--lm-hover);
-  font: 500 var(--fs-micro) var(--font-sans);
-  font-style: normal;
-  vertical-align: 1px;
-}
-
 /* M12: "All activity" (the calendar, every range) and "Selected range"
    (everything under the range picker) are named as different scopes. */
 .app-shell[data-theme][data-color-scheme] .usage-range-heading {
@@ -1075,47 +1183,6 @@
 }
 .app-shell[data-theme][data-color-scheme] .usage-range-heading > span { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-/* ---- In-page jump list for long panes (round 5, O10/M04) ----
-   Sticks to the top of the scrolling pane on the pane's own background;
-   quiet text buttons, the section in view gets the selection fill. Sections
-   leave room for it when scrolled to. */
-.app-shell[data-theme][data-color-scheme] .set-jump {
-  position: sticky;
-  top: -6px;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: -6px -8px 14px;
-  padding: 8px 8px 8px;
-  border-bottom: 1px solid var(--line-quiet);
-  background: var(--bg);
-}
-.app-shell[data-theme][data-color-scheme] .set-jump > button {
-  height: 24px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: transparent;
-  font: 500 var(--fs-meta) var(--font-sans);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .set-jump > button:hover { color: var(--text); background: transparent; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 6px; }
-/* Opus R6 D10 / Sol M07: an anchor strip, not a segmented control. The
-   section in view is underlined in the accent; no pill fill. */
-.app-shell[data-theme][data-color-scheme] .set-jump > button.current { color: var(--text); background: transparent; box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
-.app-shell[data-theme][data-color-scheme] .set-jump > .set-jump-label {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 6px 0 1px;
-  color: var(--muted-2);
-  font: 500 var(--fs-meta) var(--font-sans);
-  white-space: nowrap;
-}
-.app-shell[data-theme][data-color-scheme] .subagent-settings > .set-group,
-.app-shell[data-theme][data-color-scheme] .set-group[id^="tools-"] { scroll-margin-top: 52px; }
+.app-shell[data-theme][data-color-scheme] .set-group { scroll-margin-top: 24px; }
 .app-shell[data-theme][data-color-scheme] .set-group h4[tabindex="-1"]:focus { outline: none; }
 html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .set-group h4[tabindex="-1"]:focus { border-radius: var(--r-sm); box-shadow: var(--ring); }

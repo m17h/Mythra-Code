@@ -54,6 +54,11 @@
   font: var(--type-ui);
   outline: none;
 }
+/* Centred placement: auto margins centre the panel yet let a tall one scroll from its top edge. */
+.app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop.is-centered { padding-top: 16px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop.is-centered > .ui-dialog { max-height: calc(100vh - 32px); margin-block: auto; }
+/* The panel takes focus only to hold it (no control yet); it never shows a ring. */
+.app-shell[data-theme][data-color-scheme] .ui-dialog.ui-dialog[tabindex]:focus { outline: none; }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-sm { width: var(--dialog-sm); }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-lg { width: var(--dialog-lg); }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-xl { width: var(--dialog-xl); }
@@ -77,6 +82,7 @@
 .app-shell[data-theme][data-color-scheme] .ui-dialog-title { margin: 0; color: var(--ink-primary); font: var(--type-heading); }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-description { margin: 4px 0 0; color: var(--ink-secondary); font: var(--type-ui); }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-close { margin: -8px -8px 0 0; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-header-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-top: -4px; }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 8px 20px; overflow-y: auto; }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-header + .ui-dialog-body { padding-top: 8px; }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px 20px; }

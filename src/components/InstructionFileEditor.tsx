@@ -419,7 +419,7 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
     publish();
     let confirmed = false;
     try {
-      confirmed = state.draft === state.base?.content || await confirmDialog(`Reload ${name} and discard this editor’s draft? Changes already saved to the file are not undone.`, { confirmLabel: "Reload file", cancelLabel: "Keep editing" });
+      confirmed = state.draft === state.base?.content || await confirmDialog(`Reload ${name} and discard this editor’s draft? Changes already saved to the file are not undone.`, { confirmLabel: "Reload file", cancelLabel: "Keep editing", tone: "danger" });
     } finally {
       state.confirming = false;
     }
@@ -474,7 +474,7 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
     publish();
     let confirmed = false;
     try {
-      confirmed = await confirmDialog("Discard this editor’s draft? Changes already saved to the file are not undone.", { confirmLabel: "Discard draft", cancelLabel: "Keep editing" });
+      confirmed = await confirmDialog("Discard this editor’s draft? Changes already saved to the file are not undone.", { confirmLabel: "Discard draft", cancelLabel: "Keep editing", tone: "danger" });
     } finally {
       state.confirming = false;
     }

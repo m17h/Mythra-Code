@@ -154,7 +154,7 @@ function PairedDeviceRow({ device, snapshot, projects, onError }: { device: Remo
     if (grantPending.current) return;
     const confirmed = await confirmDialog(
       `Remove ${device.name}'s access?\n\nIt disconnects now and can't use this computer again unless it asks and you allow it. Work it already started here keeps running.`,
-      { confirmLabel: "Remove access", cancelLabel: "Cancel" },
+      { confirmLabel: "Remove access", cancelLabel: "Cancel", tone: "danger" },
     );
     if (confirmed) await remoteDeviceRevoke(device.fingerprint).then(acceptRemoteSnapshot).catch(fail("Mythra Code couldn't remove that access. Try again."));
   };
@@ -162,7 +162,7 @@ function PairedDeviceRow({ device, snapshot, projects, onError }: { device: Remo
     if (grantPending.current) return;
     const confirmed = await confirmDialog(
       `Forget ${device.name}?\n\nThis computer stops using it. To go back, ask ${device.name} for access again. Nothing changes on ${device.name}.`,
-      { confirmLabel: "Forget device", cancelLabel: "Cancel" },
+      { confirmLabel: "Forget device", cancelLabel: "Cancel", tone: "danger" },
     );
     if (confirmed) await remoteDeviceForget(device.fingerprint).then(acceptRemoteSnapshot).catch(fail("Mythra Code couldn't remove that device. Try again."));
   };

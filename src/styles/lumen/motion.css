@@ -40,25 +40,9 @@
   @keyframes lm-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
 
   /* ---- Legacy keyframes from styles.css, re-choreographed ---- */
-  @keyframes settings-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes settings-backdrop-exit { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
-  @keyframes settings-modal-enter {
-    from { opacity: 0; transform: translateY(6px) scale(.985); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-  }
-  @keyframes settings-modal-exit {
-    from { opacity: 1; transform: translateY(0) scale(1); }
-    to { opacity: 0; transform: translateY(4px) scale(.99); }
-  }
   @keyframes palette-in { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
   @keyframes sa-pop { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
   @keyframes sa-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(3px) scale(.99); } }
-  /* Transform only, like legacy: an opened select menu must be visible (and
-     hit-testable) from its first frame. */
-  @keyframes sa-select-pop { from { transform: translateY(-2px) scale(.985); } to { transform: none; } }
-  /* Travel no further than legacy's 6px, so the card never rises over the
-     header it floats beneath. */
-  @keyframes update-notice-arrive { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
   /* ---- Legacy buttons: colour only ----
      Buttons not yet on a primitive (src/components/ui) ease their colours;

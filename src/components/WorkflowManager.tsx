@@ -344,7 +344,7 @@ export function WorkflowManager({
                     disabled={draft?.id === workflow.id}
                     aria-label={`Delete ${workflow.name}`}
                     onClick={async () => {
-                      if (await confirmDialog(`Delete the workflow “${workflow.name}”? Its existing threads stay available.`, { confirmLabel: "Delete workflow" })) {
+                      if (await confirmDialog(`Delete the workflow “${workflow.name}”? Its existing threads stay available.`, { confirmLabel: "Delete workflow", tone: "danger" })) {
                         onWorkflows((current) => current.filter((item) => item.id !== workflow.id));
                       }
                     }}

@@ -264,7 +264,7 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
         : { crumb: SAMPLE_PROJECT.name, title: "New thread", muted: true };
 
   return (
-    <div className="app-shell" inert data-tools-overlay={toolsNeedOverlay(windowWidth, job.uiScale) || undefined}
+    <div className="app-shell" inert data-settings-open={modalOpen || undefined} data-tools-overlay={toolsNeedOverlay(windowWidth, job.uiScale) || undefined}
       data-effort-slider={sanitizeEffortSlider(job.effortSlider)}
       {...shellThemeAttributes({
         base: job.theme.base, customThemeId: custom?.id, motion, effects: themeEffectNames(spec), provider,

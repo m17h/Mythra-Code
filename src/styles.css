@@ -107,7 +107,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* :where() keeps this at the same specificity as the state classes further
    down, so an enabled row or a failed worker still wins in Daylight. */
 .app-shell[data-color-scheme="light"] :where(.sa-tile, .sa-row, .sa-worker) { background: rgba(25,35,20,.02); }
-.app-shell[data-color-scheme="light"] .settings-nav button.active, .app-shell[data-color-scheme="light"] .thread-row-wrap.active, .app-shell[data-color-scheme="light"] .studio-tabs button.active { background: rgba(0,0,0,.06); }
+.app-shell[data-color-scheme="light"] .thread-row-wrap.active, .app-shell[data-color-scheme="light"] .studio-tabs button.active { background: rgba(0,0,0,.06); }
 .app-shell[data-color-scheme="light"] .composer-attachments > span:hover, .app-shell[data-color-scheme="light"] .toolbar-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .studio-list-row > button:hover, .app-shell[data-color-scheme="light"] .palette-search button:hover { background: rgba(0,0,0,.05); }
 .app-shell[data-color-scheme="light"] .secondary-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .empty-state-actions button:hover, .app-shell[data-color-scheme="light"] .new-thread-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .topbar-usage-chip:hover { background: rgba(0,0,0,.05); }
 /* Outlined actions keep the accent on ink and edge; on white the ink is
@@ -238,50 +238,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .provider-mark.lmstudio { background: transparent; }
 .provider-mark.cursor { color: var(--provider-plate-cursor-ink); background: var(--provider-plate-cursor); }
 
-/* Update notice: a compact card floating just under the top bar. It is out of
-   flow so its arrival never moves the thread, and the empty region lets clicks
-   through everywhere except the card itself. */
-.app-update-notice-region { position: absolute; z-index: 3; top: calc(var(--topbar-h) + var(--s-2)); left: 0; right: 0; display: flex; justify-content: center; padding: 0 var(--s-4); pointer-events: none; }
-.app-update-notice { position: relative; max-width: min(600px, 100%); min-height: 40px; display: flex; align-items: center; gap: var(--s-2); padding: 5px 5px 5px 7px; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line-strong)); border-radius: var(--r-lg); color: var(--text); background: color-mix(in srgb, var(--accent) 4%, var(--menu-surface)); box-shadow: var(--elev-2); pointer-events: auto; animation: update-notice-arrive 360ms var(--ease); }
-.app-update-notice-icon { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); }
-.app-update-notice-copy { min-width: 0; display: flex; align-items: baseline; gap: var(--s-2); }
-.app-update-notice-copy strong { flex: none; font-size: var(--fs-ui); font-weight: 600; letter-spacing: var(--track-tight); white-space: nowrap; }
-.app-update-notice-copy small { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-meta); text-overflow: ellipsis; white-space: nowrap; }
-.app-update-notice-action { flex: none; height: 28px; margin-left: var(--s-1); padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line-strong)); border-radius: var(--r-sm); color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: var(--fs-meta); font-weight: 600; cursor: pointer; transition: border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.app-update-notice-dismiss { width: 26px; height: 26px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); color: var(--muted-2); background: transparent; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.app-update-notice-dismiss:hover { color: var(--text); background: var(--line-quiet); }
-/* Once installing, the same card carries the progress: a counter beside the
-   copy and a hairline track along the bottom edge, so the card keeps its
-   height and position from "available" through restart. */
-.app-update-notice-meter { flex: none; display: flex; align-items: baseline; gap: var(--s-2); margin-left: var(--s-1); color: var(--muted); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Each counter stacks its live value over a hidden copy of its widest value,
-   so the centred card keeps its width as the digits roll over. */
-.app-update-notice-bytes, .app-update-notice-percent { display: inline-grid; justify-items: end; }
-.app-update-notice-bytes > *, .app-update-notice-percent > * { grid-area: 1 / 1; }
-.app-update-notice-sizer { visibility: hidden; }
-.app-update-notice-percent { color: var(--text); font-weight: 600; }
-.app-update-notice-progress { position: absolute; left: var(--s-3); right: var(--s-3); bottom: 2px; height: 2px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.app-update-notice-progress > span { position: absolute; inset: 0 auto 0 0; min-width: 2px; border-radius: inherit; background: var(--accent); transition: width 180ms ease; }
-.app-update-notice-progress.indeterminate > span { width: 32%; animation: update-sweep 1.15s ease-in-out infinite; }
-.app-update-notice.failed { border-color: color-mix(in srgb, var(--red) 30%, var(--line-strong)); background: color-mix(in srgb, var(--red) 4%, var(--menu-surface)); }
-.app-update-notice.failed .app-update-notice-action { border-color: var(--line-strong); color: var(--text); background: transparent; }
-.app-update-notice.failed .app-update-notice-action:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--line-strong)); background: var(--line-quiet); }
-@container chat-main (max-width: 640px) {
-  .app-update-notice-copy small { display: none; }
-  /* The percentage alone says enough on a narrow panel; an unknown size keeps
-     its byte count because that is the only measure there is. */
-  .app-update-notice-bytes:has(+ .app-update-notice-percent) { display: none; }
-}
-@keyframes update-notice-arrive { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
-@keyframes update-notice-fade { from { opacity: 0; } }
-/* Reduced motion keeps a plain fade: no travel or scale, just the reveal. */
-@media (prefers-reduced-motion: reduce) {
-  .app-update-notice { animation: update-notice-fade 160ms linear; }
-  /* The track holds still: a steady, dimmed full bar means "working, amount
-     unknown" without sweeping. */
-  .app-update-notice-progress > span { transition: none; animation: none; }
-  .app-update-notice-progress.indeterminate > span { width: 100%; opacity: .45; animation: none; }
-}
 
 
 /* ---- Empty states: typographic, centred on the reading measure ---- */
@@ -444,37 +400,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sa-tile-remove { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--red) 22%, transparent); border-radius: var(--r-xs); color: color-mix(in srgb, var(--red) 72%, var(--text)); background: transparent; font-size: var(--fs-micro); cursor: pointer; transition: background var(--t-fast) ease; }
 .sa-tile-remove:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
 
-/* Compact Mythra Code select. Unlike a native <select>, the menu stays inside
-   the app and shares the same colors, focus treatment, and keyboard behavior
-   as the main composer model pickers. */
-.app-select { position: relative; min-width: 0; }
-.app-select-trigger { width: 100%; min-height: 31px; display: grid; grid-template-columns: minmax(0, 1fr) 14px; align-items: center; gap: 6px; padding: 4px 7px; border: 1px solid var(--line-strong); border-radius: var(--r-xs); color: var(--text); background: var(--field); text-align: left; cursor: pointer; transition: border-color var(--t-fast) ease, background var(--t-fast) ease, box-shadow var(--t-fast) ease; }
-.app-select-trigger > svg { justify-self: end; color: var(--muted-2); transition: transform var(--t-fast) ease; }
-.app-select.open .app-select-trigger > svg { transform: rotate(180deg); }
-.app-select-value, .app-select-option-copy { min-width: 0; display: flex; align-items: center; gap: 6px; }
-.app-select-value > svg, .app-select-option-copy > svg { flex: 0 0 auto; color: var(--muted); }
-.app-select-value > span, .app-select-option-copy > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.app-select-value strong, .app-select-value small, .app-select-option-copy strong, .app-select-option-copy small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.app-select-value strong { color: var(--ink-2); font-size: var(--fs-micro); font-weight: 500; }
-.app-select-value small { color: var(--muted-2); font-size: 11px; }
-.app-select-menu { position: absolute; z-index: 140; top: calc(100% + 4px); left: 0; width: max(100%, 210px); overflow: hidden; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--menu-surface); box-shadow: var(--shadow); transform-origin: top left; animation: sa-select-pop 130ms var(--ease) both; }
-.app-select.opens-up .app-select-menu { top: auto; bottom: calc(100% + 4px); transform-origin: bottom left; }
-/* Animate geometry only: fading the entire element also fades its supposedly
-   opaque surface and exposes controls behind it during the transition. */
-@keyframes sa-select-pop { from { transform: translateY(-3px) scale(.985); } to { transform: none; } }
-.app-select-search { height: 31px; display: grid; grid-template-columns: 15px minmax(0, 1fr); align-items: center; gap: 5px; margin-bottom: 4px; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--r-xs); color: var(--muted-2); background: rgba(0,0,0,.16); }
-.app-select-search input { min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font-size: var(--fs-micro); }
-.app-select-search input::placeholder { color: var(--muted-2); }
-.app-select-options { max-height: 210px; overflow-y: auto; }
-.app-select-menu[data-app-select-portal] .app-select-search { flex-shrink: 0; }
-.app-select-menu[data-app-select-portal] .app-select-options { min-height: 0; }
-.app-select-options > button, .app-select-options .model-row > button:not(.model-star) { width: 100%; min-height: 34px; display: grid; grid-template-columns: minmax(0, 1fr) 14px; align-items: center; gap: 6px; padding: 5px 7px; border: 0; border-radius: var(--r-xs); color: var(--muted); background: transparent; text-align: left; cursor: pointer; }
-.app-select-options > button:hover:not(:disabled), .app-select-options > button:focus-visible:not(:disabled), .app-select-options .model-row > button:not(.model-star):hover:not(:disabled), .app-select-options .model-row > button:not(.model-star):focus-visible:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-.app-select-options .model-row > button:not(.model-star):is(:disabled, [aria-disabled="true"]) { color: var(--muted-2); cursor: not-allowed; }
-.app-select-options > button > svg, .app-select-options .model-row > button:not(.model-star) > svg { justify-self: end; color: var(--accent); }
-.app-select-option-copy strong { color: var(--ink-2); font-size: var(--fs-micro); font-weight: 600; }
-.app-select-empty { margin: 0; padding: 9px 8px; color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.4; }
-
 .sa-add { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); }
 .sa-add-row { display: flex; gap: 4px; }
 .sa-add-row button { flex: 1; height: 28px; display: grid; grid-auto-flow: column; place-items: center; gap: 3px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); background: rgba(255,255,255,.02); color: var(--muted); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) ease; }
@@ -488,17 +413,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
    they announce it with a not-allowed cursor rather than a dead one. */
 .sa-tile.unavailable { --sa-accent: var(--muted-2); }
 .sa-tile.unavailable .sa-tile-head:has(.sa-unavailable-remove) { grid-template-columns: minmax(0, 1fr) auto auto; }
-.unavailable .sa-avatar, .unavailable .provider-mark, .app-select-options button[aria-disabled="true"] .app-select-option-copy > :first-child:not(:last-child) { filter: grayscale(1); opacity: .5; }
+.unavailable .sa-avatar, .unavailable .provider-mark { filter: grayscale(1); opacity: .5; }
 .sa-add-row button.unavailable { border-style: dashed; color: var(--muted-2); background: transparent; filter: grayscale(1); }
 .sa-add-row button.unavailable:hover { color: var(--muted); transform: none; }
 .sa-add-row button.unavailable > :first-child { opacity: .6; }
  .sa-tile.unavailable strong { color: var(--muted); }
 button[aria-disabled="true"] { cursor: not-allowed; }
-/* Unavailable menu options (disabled or aria-disabled) share one quiet,
-   legible treatment; an aria-disabled row still answers hover and focus
-   faintly because clicking it explains what is missing. */
-.app-select-options .model-row > button:not(.model-star):is(:disabled, [aria-disabled="true"]) .app-select-option-copy strong { color: var(--muted); }
-.app-select-options .model-row > button:not(.model-star)[aria-disabled="true"]:not(:disabled):is(:hover, :focus-visible) { color: var(--muted); background: var(--surface-quiet); }
 
 .sa-activity { margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
 .sa-activity-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); margin-bottom: 6px; }
@@ -573,7 +493,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .sa-advanced:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.04); }
 
 @media (prefers-reduced-motion: reduce) {
-  .subagent-panel, .subagent-panel.closing, .sa-flash, .app-select-menu, .sa-worker.completed, .sa-worker.failed,
+  .subagent-panel, .subagent-panel.closing, .sa-flash, .sa-worker.completed, .sa-worker.failed,
   .sa-avatar-trace-runner, .sa-trigger-trace, .sa-trigger-trace-halo, .sa-trigger-trace-outline, .sa-worker.working .sa-worker-orb, .sa-worker.starting .sa-worker-orb { animation: none; }
   .sa-avatar-trace-runner { stroke-dasharray: none; opacity: .55; }
   .sa-trigger-trace { opacity: 1; }
@@ -595,34 +515,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .error-banner button:hover { color: color-mix(in srgb, var(--red) 55%, var(--text)); }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 30px; background: rgba(2,3,4,.68); }
-.settings-backdrop { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 210ms ease, visibility 0s linear 300ms; }
-.settings-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; animation: settings-backdrop-enter 210ms ease both; transition-delay: 0s; }
-
-/* The usage dashboard's charts and tables get a wider sheet; other sections keep the reading width.
-   The real box resizes (the backdrop grid keeps it centred) so text never scales. Sizes are
-   percentages of the backdrop's padded grid area rather than vh, so they stay inside the window
-   under the shell's UI-scale zoom. useSettingsSheetResize animates the switch, not a CSS transition:
-   a width/height transition would re-lay out and repaint the newly mounted pane body every frame. */
-
-/* While the sheet resizes, the pane body keeps the box it was laid out in at the destination,
-   isolated on its own layer, and the clipped sheet reveals or covers it. Only the frame, navigation,
-   header and footer follow the moving edges; the footer rides the bottom edge so Cancel and Save stay
-   in place. The hold lasts one resize, so fixed-position descendants are briefly contained. */
-
-
-
-/* The entrance only fills backwards: its last frame equals the open style, so once it ends it
-   releases the sheet instead of holding transform and filter over every later resize. */
-
-.settings-backdrop.closed { animation: settings-backdrop-exit 240ms ease both; transition: none; }
-
-@keyframes settings-backdrop-exit { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
-@keyframes settings-modal-exit { from { opacity: 1; transform: translateY(0) scale(1); filter: saturate(1); } to { opacity: 0; transform: translateY(14px) scale(.975); filter: saturate(.72); } }
-@media (prefers-reduced-motion: reduce) {
-  .settings-backdrop.open, .settings-backdrop.closed, .settings-backdrop.open .settings-modal, .settings-backdrop.closed .settings-modal { animation: none; transition: none; }
-}
-@keyframes settings-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
-@keyframes settings-modal-enter { from { opacity: 0; transform: translateY(22px) scale(.965); filter: saturate(.72); } to { opacity: 1; transform: translateY(0) scale(1); filter: saturate(1); } }
 .runtime-setup-backdrop { z-index: 70; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 210ms ease, visibility 0s linear 280ms; }
 .runtime-setup-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
 .runtime-setup-modal { position: relative; width: min(570px, 100%); padding: 27px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 18px; background: radial-gradient(circle at 50% -18%, color-mix(in srgb, var(--text) 5%, transparent), transparent 43%), var(--panel); box-shadow: 0 30px 90px rgba(0,0,0,.58); opacity: 0; transform: translateY(20px) scale(.965); transition: opacity 190ms ease, transform 300ms cubic-bezier(.2,.86,.24,1), background 260ms ease; }
@@ -648,155 +540,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .auth-required-detail { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 9px; align-items: start; margin-top: 19px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink-2); background: rgba(255,255,255,.02); }
 .auth-required-detail > div { display: flex; flex-direction: column; gap: 3px; }
 .auth-required-detail small { color: var(--muted); font-size: var(--fs-meta); line-height: 1.5; }
-/* ===== Settings =====
-   One structure, everywhere: a full-height sidebar you can search, a pane
-   whose title lives in its own sticky header, and a body built from exactly
-   two primitives — a labelled group (.set-group) holding rows (.set-row).
-   Every individual setting is a row: copy on the left, control on the right,
-   hairline between neighbours. Controls never float loose on the pane
-   background, which is what previously made each pane look like a different
-   product. */
-
-
-/* -- Sidebar -- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* -- Pane -- */
-
-
-
-
-
-
-
-/* Reserve only the scrolling body at its destination width. Header and footer
-   follow the visible sheet so Close, Cancel and Save remain reachable during
-   expansion. Without a measured backdrop (standalone fixtures), width is auto. */
-
-/* Sticky fade that only shows while there is more pane below the fold. Sticky
-   offsets start inside the scroller's padding, so the fade cancels exactly that
-   padding to meet the clipped edge; themes change it via --settings-content-end. */
-
-
-
-
-/* -- The two primitives every pane is built from -- */
-/* A labelled group of related settings. The label is the only heading level
-   inside a pane, so scanning a pane is reading one column of short captions. */
-
-
-
-/* A note or an action beside a group label is always a *sibling* of the
-   heading, never a child: a heading whose accessible name reads "Sub-agent
-   presets 0 of 12" is no longer a heading anyone can navigate by. */
-
-
-
-
-
-
-/* The card. Rows inside are separated by hairlines, never by gaps, so a group
-   reads as one object instead of a pile of boxes. */
-
-
-/* One setting. Copy claims the space; the control takes only what it needs. */
-.set-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); }
-
-
-
-
-
-/* A line of help under a stacked control, in the muted voice of a caption. */
-
-/* Controls too big to sit beside their label drop underneath it instead. */
-.set-row.stack { grid-template-columns: minmax(0,1fr); }
-
-
-/* Some groups are a chooser grid, not a list of rows. Those already carry
-   their own card-shaped options, so the group drops its container rather than
-   drawing a box around a box. */
-
-
-/* Loose form rows that belong to a group — an "add" row, a list of saved
-   things, a create form — are given the card's own surface rather than being
-   left to float on the pane background, which is what made half the panes
-   read as unfinished. */
-
-/* A list followed by its own "add" row is one object with one seam. */
-
-
-
-/* Existing MCP connections and the add-server form are separate sections,
-   not the joined list/add-row treatment used by other managers. */
-
-
-/* An empty list is not an empty box: nothing saved yet means nothing drawn. */
-
-/* A region of card that is pure content — a chooser grid, a table, a list —
-   rather than a labelled row. */
-
-
-
-
-/* Panels that render themselves (diagnostics, rosters) sit in a card as their
-   own row and inherit its padding rather than carrying separate margins. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 .prompt-editor { width: 100%; resize: vertical; min-height: 118px; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); outline: 0; color: var(--text); background: var(--field); font: 11px/1.6 var(--font-mono); transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease; }
 .prompt-editor:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent); }
 .prompt-editor::placeholder { color: var(--muted-2); }
@@ -888,9 +631,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .app-shell[data-cursor-logo="app-dark"] .cursor-logo .cursor-logo-choice {
   transform: scale(1.35);
 }
-.inline-create { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; margin-top: 7px; }
-.inline-create.two { grid-template-columns: .7fr 1.3fr auto; }
-.inline-create select { min-width: 0; min-height: 33px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; outline: 0; color: var(--text); background: var(--field); font-size: var(--fs-micro); }
 
 /* Cross-provider sub-agent roster */
 /* ---- Settings → Sub-agents ---------------------------------------------
@@ -940,9 +680,9 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 /* A disclosure the browser can interpolate: the row track carries the height
    so opening and closing are the same transition run in reverse. */
-.inline-create input, .schedule-create input, .schedule-create textarea, .schedule-create select { min-width: 0; min-height: 33px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r-control); outline: 0; color: var(--text); background: var(--field); font-size: var(--fs-micro); resize: vertical; }
-.inline-create button, .schedule-create > button { min-height: 33px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-control); color: var(--accent); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: var(--fs-meta); cursor: pointer; }
-.inline-create button:disabled, .schedule-create > button:disabled { opacity: .4; cursor: default; }
+.schedule-create input, .schedule-create textarea, .schedule-create select { min-width: 0; min-height: 33px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r-control); outline: 0; color: var(--text); background: var(--field); font-size: var(--fs-micro); resize: vertical; }
+.schedule-create > button { min-height: 33px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-control); color: var(--accent); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: var(--fs-meta); cursor: pointer; }
+.schedule-create > button:disabled { opacity: .4; cursor: default; }
 
 
 
@@ -1377,21 +1117,14 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   .studio-dock { transition: none; animation: none; }
-  .command-palette, .settings-backdrop, .runtime-setup-modal, .studio-list-row, .update-progress > span { transition: none; animation: none; }
+  .command-palette, .runtime-setup-modal, .studio-list-row { transition: none; animation: none; }
   .status-orb.inProgress, .status-orb.started { animation: none; }
-  .update-progress.indeterminate > span { animation: none; width: 100%; }
 }
 
 @media (max-width: 760px) {
   .runtime-setup-actions { flex-wrap: wrap; }
-          .reasoning-control { grid-column: 1 / -1; }
-    /* Narrow rows put the control under its label instead of squeezing both —
-     except a toggle, which is small enough to stay on the right where the
-     eye already expects to find it. */
-  .set-row { grid-template-columns: minmax(0,1fr); }
-  .set-row:has(> .set-control > .toggle-switch) { grid-template-columns: minmax(0,1fr) auto; }
-  .set-row:has(> .set-control > .toggle-switch) > .set-control { justify-self: end; }
-  .inline-create.two, .schedule-create-grid { grid-template-columns: 1fr; }
+  .reasoning-control { grid-column: 1 / -1; }
+  .schedule-create-grid { grid-template-columns: 1fr; }
 }
 
 /* Archived threads */
@@ -1840,17 +1573,11 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   .effort-sparks i { opacity: 0; }
 }
 
-/* -- In-app confirmation dialog (replaces the OS-native confirm window) -- */
-.confirm-backdrop { z-index: 95; }
+/* -- Legacy confirm-dialog surface: only the phone pairing sheet
+   (MobileCompanion) still uses it; confirmations render with ui/Dialog. -- */
 .confirm-dialog { width: min(440px, 100%); padding: var(--s-5); border: 1px solid var(--line-strong); border-radius: var(--r-xl); background: var(--panel); box-shadow: var(--shadow); animation: palette-in 170ms var(--ease); }
-.confirm-dialog-icon { width: 32px; height: 32px; display: grid; place-items: center; margin-bottom: var(--s-3); border-radius: var(--r-md); color: var(--orange); background: color-mix(in srgb, var(--orange) 12%, transparent); }
 .confirm-dialog h2 { margin: 0 0 var(--s-2); font-size: 16px; font-weight: 600; letter-spacing: var(--track-tight); line-height: 1.4; overflow-wrap: anywhere; }
 .confirm-dialog p { margin: 0; color: var(--muted); font-size: var(--fs-ui); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.confirm-dialog-links { display: grid; gap: var(--s-2); margin-top: var(--s-3); font-size: var(--fs-ui); }
-.confirm-dialog-links a { color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
-.confirm-dialog p.confirm-dialog-footnote { margin-top: var(--s-3); font-size: 11px; color: var(--muted-2); }
-.confirm-dialog-detailed { max-height: calc(100dvh / var(--ui-scale, 1) - 60px); overflow-y: auto; }
-.confirm-dialog-detailed .confirm-dialog-actions { flex-wrap: wrap; }
 .confirm-dialog-actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-5); }
 .spelling-menu { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: transparent; color: var(--text); z-index: 10000; }
 /* Outrank the theme's `.app-shell[data-theme][data-color-scheme] [tabindex]:focus-visible`
@@ -1872,8 +1599,6 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .spelling-menu button { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text); text-align: start; font: inherit; font-size: var(--fs-ui); cursor: pointer; overflow-wrap: anywhere; }
 .spelling-menu button[data-highlighted]:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .spelling-menu-empty { display: block; padding: 7px; font-size: var(--fs-ui); color: var(--muted); }
-.confirm-dialog-actions .primary-button.confirm-danger { border-color: color-mix(in srgb, var(--red) 44%, var(--line-strong)); color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
-.confirm-dialog-actions .primary-button.confirm-danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--red) 64%, var(--line-strong)); background: color-mix(in srgb, var(--red) 13%, transparent); }
 @media (prefers-reduced-motion: reduce) { .confirm-dialog { animation: none; } }
 
 /* ===== Extended themes =====

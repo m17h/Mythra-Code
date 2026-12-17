@@ -1,4 +1,4 @@
-// The settings-appearance preview scene: the app's real Settings sheet, open
+// The settings-appearance preview scene: the app's real Settings page, open
 // on Appearance, over the sample conversation. Loaded only for that scene
 // (main.tsx), so other previews don't pay for the Settings bundle.
 //
@@ -7,7 +7,7 @@
 // fixture map (hiddenPage.ts), so the Custom themes list is empty and custom
 // fonts are absent.
 
-import { SettingsModal } from "../components/SettingsModal";
+import { SettingsSurface } from "../components/settings/SettingsSurface";
 import { DEFAULT_SETTINGS } from "../lib/appConfig";
 import type { AppUpdater } from "../lib/appUpdater";
 import type { DeveloperRuntimeUpdater } from "../lib/runtimeUpdates";
@@ -43,7 +43,7 @@ export function SettingsScene({ job }: { job: PreviewJob }) {
     ...(job.logos?.claude ? { claudeLogo: job.logos.claude } : {}),
     ...(job.logos?.cursor ? { cursorLogo: job.logos.cursor } : {}),
   };
-  return <SettingsModal
+  return <SettingsSurface
     open
     initialSection="appearance"
     appUpdater={NO_UPDATES}

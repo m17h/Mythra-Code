@@ -263,7 +263,7 @@ export function OpenAiApiKeyPanel({ visible, account, runtimeAvailable, operatio
     try {
       if (inUse && !(await confirmDialog(
         "Remove the OpenAI API key?\n\nOpenAI threads use this key, so Mythra Code also signs the Codex CLI out. Add a key again or select Subscription and sign in with ChatGPT to keep using OpenAI.",
-        { confirmLabel: "Remove key" },
+        { confirmLabel: "Remove key", tone: "danger" },
       ))) return;
       setError("");
       setNotice("");
@@ -368,7 +368,7 @@ export function ClaudeBillingPanel({ visible, claudeStatus, operation, disabled 
     void run("removing", async () => {
       if (billing !== "subscription" && !(await confirmDialog(
         "Remove the Anthropic API key?\n\nClaude is set to bill this key, so new Claude turns stop until you add a key again or switch to your Claude subscription.",
-        { confirmLabel: "Remove key" },
+        { confirmLabel: "Remove key", tone: "danger" },
       ))) return false;
       await removeProviderApiKey("anthropic");
       return "Key removed.";

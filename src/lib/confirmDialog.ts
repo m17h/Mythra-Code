@@ -7,14 +7,20 @@ export interface ConfirmRequest {
   cancelLabel: string;
   links?: Array<{ label: string; url: string }>;
   footer?: string;
+  tone: ConfirmTone;
   resolve: (confirmed: boolean) => void;
 }
+
+/** "danger" for actions that delete, discard, remove, revert or archive in bulk:
+ *  a red confirm, a warning tile and Cancel focused first (05 P12). */
+export type ConfirmTone = "default" | "danger";
 
 export interface ConfirmOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   links?: Array<{ label: string; url: string }>;
   footer?: string;
+  tone?: ConfirmTone;
   inApp?: boolean;
   signal?: AbortSignal;
 }
@@ -56,6 +62,7 @@ export function confirmDialog(message: string, options: ConfirmOptions = {}): Pr
         cancelLabel: options.cancelLabel?.trim() || "Cancel",
         links: options.links,
         footer: options.footer,
+        tone: options.tone ?? "default",
         resolve: (confirmed) => {
           options.signal?.removeEventListener("abort", abort);
           resolve(confirmed);
