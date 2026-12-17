@@ -10,7 +10,8 @@ import { effortIndexIn, type EffortStop, type ReasoningEffort } from "./models";
  *
  * The markup keeps the classes the slider styles target (`.reasoning-control`,
  * `.reasoning-heading` with its leading svg and `strong`, `.reasoning-rail`,
- * `.reasoning-ticks`, `.effort-max`); `.compact` lays them out in a row. The
+ * `.reasoning-ticks`, `.effort-max`); `.compact` lays them out in a row, with
+ * the rail inside a row-tall `.reasoning-hit` press target. The
  * rail never disappears: a model with one level shows a disabled rail and
  * "Fixed", so the bar keeps its shape when you switch models.
  */

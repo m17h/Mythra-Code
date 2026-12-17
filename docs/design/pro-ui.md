@@ -432,6 +432,13 @@ unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
   known. Accessible names start with the visible words ("Ask to act, access";
   "Steer: …"; "Queue: …"). In the Access menu, 1 and 2 switch at once; 3 only
   moves focus to Full access.
+- **Effort slider styles.** Studio (the default) is one segment per level in
+  the theme accent, lit up to the chosen level, with no knob or glow; hover
+  ghosts the segments a click would change, and keyboard focus rings them.
+  The other styles (Aurora, Astra, Pixel, Ink, Reactor, Comet, Coil, Poet)
+  keep their main-branch look: their colours on the gauge and level name,
+  their 14px rail geometry inside the row-tall press target. Nothing a style
+  draws may widen the bar's scroll width (useBarFit would flip to tight).
 - **Queued follow-ups** show three rows, then "+N more" (an edited or failed
   row always shows).
 - **Sub-agents popover:** the header holds the on/off switch; off, the

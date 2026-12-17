@@ -57,7 +57,7 @@ function clampIndex(value: number, count: number): number {
 
 /**
  * The shared effort rail. The native range input stays for keyboard and
- * assistive tech, but pointer input is handled on the rail itself so the
+ * assistive tech, but pointer input is handled around the rail so the
  * thumb can move continuously under the pointer and snap to the nearest
  * level on release, while a plain click glides the thumb to its target
  * instead of teleporting. `index` is the committed level; the visual
@@ -87,6 +87,9 @@ export function EffortSlider({
 }) {
   const [visual, setVisual] = useState(index);
   const [dragging, setDragging] = useState(false);
+  // The stop under the pointer, so a style can ghost the levels a click
+  // would change (Studio does; the others ignore the class).
+  const [hover, setHover] = useState<number | null>(null);
   const visualRef = useRef(index);
   const railRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef(0);
@@ -151,9 +154,15 @@ export function EffortSlider({
   useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
 
   const floatFromClientX = (clientX: number): number => {
-    const rect = railRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 16) return visualRef.current;
-    const pad = 8; // half the thumb, so the extremes are reachable
+    const rail = railRef.current;
+    const rect = rail?.getBoundingClientRect();
+    if (!rail || !rect || rect.width <= 16) return visualRef.current;
+    // Stops sit 8px in from each end (half a thumb, so the extremes are
+    // reachable). A segmented style (`--effort-segmented: 1`) puts each stop
+    // at the centre of its segment instead, so a press anywhere on a segment
+    // picks that segment's level.
+    const segmented = count > 1 && getComputedStyle(rail).getPropertyValue("--effort-segmented").trim() === "1";
+    const pad = segmented ? rect.width / (2 * count) : 8;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left - pad) / (rect.width - pad * 2)));
     return ratio * (count - 1);
   };
@@ -172,14 +181,18 @@ export function EffortSlider({
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled || event.button !== 0) return;
     event.preventDefault();
-    railRef.current?.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { pointerId: event.pointerId, startX: event.clientX, moved: false };
     cancelAnimationFrame(frameRef.current);
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (onPreview && !disabled && event.pointerType !== "touch") onPreview(clampIndex(floatFromClientX(event.clientX), count));
+    if (!disabled && event.pointerType !== "touch") {
+      const stop = clampIndex(floatFromClientX(event.clientX), count);
+      if (stop !== hover) setHover(stop);
+      onPreview?.(stop);
+    }
     if (!drag || event.pointerId !== drag.pointerId) return;
     if (!drag.moved && Math.abs(event.clientX - drag.startX) < 4) return;
     if (!drag.moved) {
@@ -219,54 +232,65 @@ export function EffortSlider({
 
   const heat = effortHeat(visual, count);
   const fill = heat * 100;
+  const shown = Math.round(visual);
+  // Ghost the stops a click at the hovered stop would light or put out.
+  const ghostFrom = hover === null || dragging || disabled ? -1 : Math.min(hover, shown) + 1;
+  const ghostTo = hover === null || dragging || disabled ? -2 : Math.max(hover, shown);
 
+  // The hit area spans the composer row's full height around the rail, so
+  // the slim rail is easy to press; the rail keeps the geometry every slider
+  // style draws on, and the pointer maths reads the rail's own box.
   return (
     <div
-      ref={railRef}
-      className={`reasoning-rail ${fill <= 0 ? "empty" : ""} ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
+      className={`reasoning-hit ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
       title={`${ariaLabel}: ${valueText}`}
-      style={{ "--reasoning-fill": `${fill}%`, "--effort-heat": String(heat), "--effort-color": paletteColorAt(EFFORT_COLORS, heat) } as CSSProperties}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
-      onPointerLeave={onPreview ? () => onPreview(null) : undefined}
+      onPointerLeave={() => { setHover(null); onPreview?.(null); }}
     >
-      <input
-        aria-label={ariaLabel}
-        aria-valuetext={valueText}
-        type="range"
-        min={0}
-        max={count - 1}
-        step={1}
-        value={index}
-        style={{ position: "absolute", opacity: 0 }}
-        disabled={disabled}
-        onKeyDown={onKeyDown}
-        // Pointer input never reaches the native control (the rail handles
-        // it), but assistive tech and tests still drive it through change
-        // events — snap those straight to the nearest level.
-        onChange={(event) => commit(clampIndex(Number(event.target.value), count))}
-      />
-      <div className="reasoning-ticks" aria-hidden="true">
-        {Array.from({ length: count }, (_, tick) => (
-          <i key={tick} className={`${tick <= visual + 0.001 ? "reached" : ""}${Math.round(visual) === tick ? " current" : ""}`} />
-        ))}
+      <div
+        ref={railRef}
+        className={`reasoning-rail ${fill <= 0 ? "empty" : ""} ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
+        style={{ "--reasoning-fill": `${fill}%`, "--effort-heat": String(heat), "--effort-color": paletteColorAt(EFFORT_COLORS, heat), "--effort-count": String(count) } as CSSProperties}
+      >
+        <input
+          aria-label={ariaLabel}
+          aria-valuetext={valueText}
+          type="range"
+          min={0}
+          max={count - 1}
+          step={1}
+          value={index}
+          style={{ position: "absolute", opacity: 0 }}
+          disabled={disabled}
+          onKeyDown={onKeyDown}
+          // Pointer input never reaches the native control (the rail handles
+          // it), but assistive tech and tests still drive it through change
+          // events — snap those straight to the nearest level.
+          onChange={(event) => commit(clampIndex(Number(event.target.value), count))}
+        />
+        <div className="reasoning-ticks" aria-hidden="true">
+          {Array.from({ length: count }, (_, tick) => (
+            <i key={tick} className={`${tick <= visual + 0.001 ? "reached" : ""}${shown === tick ? " current" : ""}${tick >= ghostFrom && tick <= ghostTo ? " ghost" : ""}`} />
+          ))}
+        </div>
+        {/* Keep the visible native thumb on the continuous position. The
+            keyboard/AT input above exposes only the committed integer level. */}
+        <input
+          aria-hidden="true"
+          tabIndex={-1}
+          type="range"
+          min={0}
+          max={count - 1}
+          step="any"
+          value={visual}
+          disabled={disabled}
+          readOnly
+        />
+        {interactedRef.current && <EffortSparks key={index} fill={effortHeat(index, count) * 100} />}
       </div>
-      {/* Keep the visible native thumb on the continuous position. The
-          keyboard/AT input above exposes only the committed integer level. */}
-      <input
-        aria-hidden="true"
-        tabIndex={-1}
-        type="range"
-        min={0}
-        max={count - 1}
-        step="any"
-        value={visual}
-        disabled={disabled}
-        readOnly
-      />
-      {interactedRef.current && <EffortSparks key={index} fill={effortHeat(index, count) * 100} />}
     </div>
   );
 }

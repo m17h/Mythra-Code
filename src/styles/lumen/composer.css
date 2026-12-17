@@ -451,22 +451,37 @@
   margin: 0;
 }
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-heading { display: contents; }
-.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-heading > svg:first-child { order: 0; flex: none; margin-right: -4px; color: var(--muted-2); }
+/* The gauge and the level name keep each slider style's colours (Studio
+   sets its own quiet ones in effort-studio.css). */
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-heading > svg:first-child { order: 0; flex: none; margin-right: -4px; }
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-word { order: 1; flex: none; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .composer .reasoning-control.compact .reasoning-rail {
+/* The hit area is the row's full height and the rail's fixed width; the rail
+   inside keeps the height each slider style was drawn for (14px, Studio and
+   Poet 20px), so every style's layers sit where they were designed to. */
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-hit {
   order: 2;
   flex: 0 0 var(--effort-rail-w);
   width: var(--effort-rail-w);
   height: 28px;
+  display: flex;
+  align-items: center;
 }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-rail {
+  order: 2;
+  flex: 0 0 var(--effort-rail-w);
+  width: var(--effort-rail-w);
+}
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-hit > .reasoning-rail { flex: 1 1 auto; width: 100%; }
 .app-shell[data-theme][data-color-scheme] .composer .reasoning-control.compact .reasoning-heading strong {
   order: 3;
   flex: none;
   display: inline-grid;
   margin: 0;
-  color: var(--text);
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: none;
   white-space: nowrap;
 }
 /* The level slot stacks every level name of this model in one grid cell, so

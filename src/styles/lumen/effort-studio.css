@@ -1,49 +1,56 @@
 /* ==========================================================================
-   Studio effort control (the default since 2026-11-01)
-   Dot steps with a provider-colored fill:
+   Studio effort control (the default; redrawn 2026-12-17)
+   One quiet segment per level, inline in the composer row:
 
-     ⏱ Reasoning ●───●───◉───○───○ High ⚡Fast
+     ⏱ Reasoning  ▬▬ ▬▬ ▬▬ ▭▭  High
 
-   - One small dot per level, joined by a thin line. The line is the accent
-     up to the chosen level and a neutral groove after it.
-   - Dots below the chosen level are small accent dots. Dots above it are
-     small neutral dots. The chosen level is a larger accent dot with a soft
-     ring; its name follows the rail (the compact composer row).
-   - There is no knob, track bar, glow or heat colour. The native range
-     input stays, invisible, for keyboard and assistive tech.
-   - The gauge icon and "Reasoning" lead the row, the dots run the rail's
-     fixed width, then the level name and Fast follow (03 P1 compact row).
-     Hovering the dots also names the setting (the rail's title).
-   Behaviour is shared with every slider style: EffortSlider handles click,
-   drag and keyboard, sets `--reasoning-fill` on the rail, and marks ticks
-   `.reached` / `.current` (the current one follows a drag).
+   - The rail is split into as many equal segments as the model has levels
+     (two to six), 5px tall with a 3px gap. Segments up to the chosen level are the theme accent; the
+     rest are the neutral line colour. The count of lit segments is the
+     level, so there is no knob, ring, glow or heat colour.
+   - The level name follows the rail (the compact composer row); hovering a
+     segment previews its name in muted text, and the segments a click would
+     light or put out turn to a faint accent.
+   - A press anywhere on a segment picks it (`--effort-segmented: 1` tells
+     EffortSlider to centre each stop on its segment); dragging lights the
+     segments under the pointer. The hit area is the row's full height.
+   - Keyboard focus rings the segments; pointer focus shows nothing.
+   - A model with one level shows one neutral segment and "Fixed".
+   The native range input stays, invisible, for keyboard and assistive tech.
    Selectors follow the Lumen contract: no :is()/:where()/:has() and no
    :focus-visible inside a selector list.
    ========================================================================== */
 
 /* The default look follows the theme accent (2026-11-17): a provider colour
    (olive, sage, orange) clashed with every theme's own accent. */
-.app-shell[data-theme][data-color-scheme] { --studio-accent: var(--accent); --studio-accent-soft: var(--accent-soft); }
+.app-shell[data-theme][data-color-scheme] { --studio-accent: var(--accent); --studio-accent-soft: var(--accent-soft); --studio-groove: var(--line-strong); }
 
-/* ---- Heading ---- */
+/* ---- Heading: a muted gauge and a plain level name ---- */
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading > svg:first-child {
   color: var(--muted-2);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading strong {
+/* .reasoning-control outranks the compact row's weight. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-control .reasoning-heading strong {
   color: var(--text);
+  font-weight: 500;
   text-shadow: none;
   animation: none;
 }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-control.fixed .reasoning-heading strong { color: var(--muted); }
 
-/* ---- Rail: the dots sit on it, the native input is invisible over it ---- */
+/* ---- Rail: the segments are the ticks; the native input is invisible ---- */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-hit { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-hit.disabled { cursor: default; }
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail {
+  --effort-segmented: 1;
   position: relative;
   display: block;
   height: 20px;
   cursor: pointer;
-  outline-color: var(--studio-accent);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail.disabled { cursor: default; opacity: .5; }
+/* Focus is drawn on the segments, for the keyboard only (below). */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail:focus-within { outline: none; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail.disabled { cursor: default; }
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"] {
   position: absolute;
   inset: 0;
@@ -55,72 +62,63 @@
   background: none;
   box-shadow: none;
 }
-
-/* The line between the first and last dot: accent up to the chosen level.
-   The ticks box is inset by 8px, the same inset the shared pointer maths
-   uses, so --reasoning-fill lines up exactly with the dots. */
+/* The ticks box is exactly the segments' band, so the focus ring hugs them. */
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks {
   position: absolute;
-  inset: 0 8px;
+  top: calc(50% - 2.5px);
+  right: 0;
+  left: 0;
   z-index: 1;
+  height: 5px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background:
-    linear-gradient(90deg,
-      var(--studio-accent) 0,
-      var(--studio-accent) var(--reasoning-fill, 0%),
-      var(--line-strong) var(--reasoning-fill, 0%),
-      var(--line-strong) 100%)
-    center / 100% 2px no-repeat;
+  align-items: stretch;
+  border-radius: 3px;
+  background: none;
   pointer-events: none;
 }
-/* Each tick is a zero-width anchor at its exact stop; the dot is drawn
-   centred on it, so dot size never shifts the layout. */
+/* Equal segments with a 3px gap (a margin, so older WebKit needs no flex gap). */
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i,
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.reached {
   position: relative;
-  flex: 0 0 0;
-  width: 0;
-  height: 0;
-  margin: 0;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  margin: 0 0 0 3px;
   border: 0;
-  border-radius: 0;
-  background: none;
+  border-radius: 2px;
+  background: var(--studio-groove);
   box-shadow: none;
+  opacity: 1;
   transform: none;
   animation: none;
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i::before {
-  content: "";
-  position: absolute;
-  left: -3.5px;
-  top: -3.5px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  box-shadow: 0 0 0 2px var(--panel);
-}
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.reached::before {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i:first-child { margin-left: 0; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.reached,
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.current {
   background: var(--studio-accent);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.current::before {
-  left: -6px;
-  top: -6px;
-  width: 12px;
-  height: 12px;
+/* Hover: the segments a click would change, as a faint accent. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.ghost {
   background: var(--studio-accent);
-  box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--studio-accent-soft);
+  opacity: .38;
+}
+/* One level only: a single neutral segment. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail.disabled .reasoning-ticks i {
+  background: var(--studio-groove);
+  opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i::before {
-    transition: width var(--lm-d-1) var(--lm-ease-out), height var(--lm-d-1) var(--lm-ease-out), left var(--lm-d-1) var(--lm-ease-out), top var(--lm-d-1) var(--lm-ease-out), background-color var(--lm-d-1) ease;
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i {
+    transition: background-color var(--lm-d-1) ease, opacity var(--lm-d-1) ease;
   }
 }
-/* The input is invisible, so draw focus on its chosen dot. Use :focus so
-   keyboard focus stays visible on the older WebKit supported by Lumen. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"]:focus + .reasoning-ticks i.current::before {
+/* Keyboard focus: a ring around the segments. :focus behind the keyboard
+   modality flag covers the older WebKit without :focus-visible. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"]:focus-visible + .reasoning-ticks {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--studio-accent);
+}
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"]:focus + .reasoning-ticks {
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--studio-accent);
 }
 
@@ -132,22 +130,15 @@
   display: none;
 }
 
-/* ---- Settings card preview: a line of dots, the chosen one larger ---- */
+/* ---- Settings card preview: four segments, three lit ---- */
 .app-shell[data-theme][data-color-scheme] .slider-style-preview.studio .slider-style-rail {
-  height: 8px;
+  height: 6px;
   border-radius: 0;
-  background:
-    radial-gradient(circle, var(--studio-accent) 0 2px, transparent 2.5px) 0 50% / 25% 100% repeat-x,
-    linear-gradient(90deg, var(--studio-accent) 0 50%, var(--line-strong) 50% 100%) center / 100% 2px no-repeat;
+  background: linear-gradient(90deg, var(--studio-accent) 0 75%, var(--studio-groove) 75% 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0 calc(25% - 2px), transparent calc(25% - 2px) 25%, #000 25% calc(50% - 2px), transparent calc(50% - 2px) 50%, #000 50% calc(75% - 2px), transparent calc(75% - 2px) 75%, #000 75%);
+  mask-image: linear-gradient(90deg, #000 0 calc(25% - 2px), transparent calc(25% - 2px) 25%, #000 25% calc(50% - 2px), transparent calc(50% - 2px) 50%, #000 50% calc(75% - 2px), transparent calc(75% - 2px) 75%, #000 75%);
 }
-.app-shell[data-theme][data-color-scheme] .slider-style-preview.studio .slider-style-thumb {
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  border: 0;
-  background: var(--studio-accent);
-  box-shadow: 0 0 0 3px var(--studio-accent-soft);
-}
+.app-shell[data-theme][data-color-scheme] .slider-style-preview.studio .slider-style-thumb { display: none; }
 
 /* System high-contrast palettes remove our gradient and shadow geometry.
    Restore the native range, retaining the shared rail's pointer handling. */
@@ -180,6 +171,8 @@
     height: 0;
     border-top: 2px solid CanvasText;
     background: none;
+    -webkit-mask: none;
+    mask: none;
   }
   .app-shell[data-theme][data-color-scheme] .slider-style-preview.studio .slider-style-thumb {
     border: 2px solid CanvasText;

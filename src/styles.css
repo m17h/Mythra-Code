@@ -1347,9 +1347,11 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   cursor: grab;
   transition: transform 220ms var(--ease), box-shadow 220ms ease, background 220ms ease;
 }
-.reasoning-rail { cursor: grab; touch-action: none; }
-.reasoning-rail.dragging { cursor: grabbing; }
-.reasoning-rail.disabled { cursor: default; }
+/* .reasoning-hit wraps the rail and takes the pointer, so the press target
+   can be taller than the rail a style draws. */
+.reasoning-hit, .reasoning-rail { cursor: grab; touch-action: none; }
+.reasoning-hit.dragging, .reasoning-rail.dragging { cursor: grabbing; }
+.reasoning-hit.disabled, .reasoning-rail.disabled { cursor: default; }
 /* Pointer input is handled by the rail so the thumb can track the pointer
    continuously and glide on click; the input stays for keyboard and AT. */
 .reasoning-rail input[type="range"] { pointer-events: none; }
@@ -1837,8 +1839,12 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   background: linear-gradient(var(--comet-groove), var(--comet-groove)) no-repeat right center / calc(100% - var(--comet-head)) 100%;
   box-shadow: none;
 }
+/* overflow: hidden clips nothing the clip-path shows, but keeps the sliding
+   streak sheets out of the bar's scroll width: useBarFit reads that, and a
+   sheet sliding past the level name made the bar flip to tight. */
 .app-shell[data-effort-slider="comet"] .reasoning-ticks {
   inset: 0;
+  overflow: hidden;
   background:
     linear-gradient(90deg, var(--comet-tail), var(--comet-live, #3aa8ff) 72%, var(--comet-ice)) no-repeat 0 50% / var(--comet-head) 3px,
     linear-gradient(90deg, transparent, var(--comet-wash)) no-repeat 0 50% / var(--comet-head) 100%;
