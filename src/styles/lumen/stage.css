@@ -381,25 +381,6 @@
 .app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > h1 { color: var(--ink-2); font-size: var(--fs-lede); font-weight: 600; letter-spacing: 0; }
 .app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > p { font-size: 13px; }
 
-/* ---- Update notice: a floating bar under the toolbar ---- */
-.app-shell[data-theme][data-color-scheme] .app-update-notice-region { top: calc(var(--topbar-h) + 8px); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice {
-  min-height: 40px;
-  padding: 4px 4px 4px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-.app-shell[data-theme][data-color-scheme] .app-update-notice-icon { width: 28px; height: 28px; border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-action { height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-control); color: var(--on-accent); background: var(--lm-fill); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-action:hover { border-color: transparent; background: var(--lm-fill); filter: brightness(1.06); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-dismiss { width: 28px; height: 28px; border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-progress { left: 20px; right: 20px; height: 2px; background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-progress > span { background: var(--lm-fill); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .app-update-notice.failed { border-color: var(--red-line); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice.failed .app-update-notice-icon { color: var(--red); background: var(--red-soft); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice.failed .app-update-notice-action { color: var(--text); background: var(--panel-3); }
 
 
 /* ---- Header collapse ladder ------------------------------------------------
@@ -515,7 +496,6 @@
   }
   .app-shell[data-theme][data-color-scheme] .error-banner { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; }
   .app-shell[data-theme][data-color-scheme] .conv-search-bar { animation: lm-pop-down var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .app-update-notice-progress > span { transition: width var(--lm-d-3) var(--lm-ease-out); }
 }
 
 /* ---- Top bar organisation (2026-11-17) ----

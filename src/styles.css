@@ -443,50 +443,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .thread-provider-menu .thread-provider-default { min-height: 47px; grid-template-columns: 24px minmax(0,1fr); margin-top: var(--s-1); border-top: 1px solid var(--line); border-radius: 0 0 var(--r-sm) var(--r-sm); }
 .thread-provider-default > svg { justify-self: center; color: var(--muted-2); }
 
-/* Update notice: a compact card floating just under the top bar. It is out of
-   flow so its arrival never moves the thread, and the empty region lets clicks
-   through everywhere except the card itself. */
-.app-update-notice-region { position: absolute; z-index: 3; top: calc(var(--topbar-h) + var(--s-2)); left: 0; right: 0; display: flex; justify-content: center; padding: 0 var(--s-4); pointer-events: none; }
-.app-update-notice { position: relative; max-width: min(600px, 100%); min-height: 40px; display: flex; align-items: center; gap: var(--s-2); padding: 5px 5px 5px 7px; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line-strong)); border-radius: var(--r-lg); color: var(--text); background: color-mix(in srgb, var(--accent) 4%, var(--menu-surface)); box-shadow: var(--elev-2); pointer-events: auto; animation: update-notice-arrive 360ms var(--ease); }
-.app-update-notice-icon { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); }
-.app-update-notice-copy { min-width: 0; display: flex; align-items: baseline; gap: var(--s-2); }
-.app-update-notice-copy strong { flex: none; font-size: var(--fs-ui); font-weight: 600; letter-spacing: var(--track-tight); white-space: nowrap; }
-.app-update-notice-copy small { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-meta); text-overflow: ellipsis; white-space: nowrap; }
-.app-update-notice-action { flex: none; height: 28px; margin-left: var(--s-1); padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line-strong)); border-radius: var(--r-sm); color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: var(--fs-meta); font-weight: 600; cursor: pointer; transition: border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.app-update-notice-dismiss { width: 26px; height: 26px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); color: var(--muted-2); background: transparent; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.app-update-notice-dismiss:hover { color: var(--text); background: var(--line-quiet); }
-/* Once installing, the same card carries the progress: a counter beside the
-   copy and a hairline track along the bottom edge, so the card keeps its
-   height and position from "available" through restart. */
-.app-update-notice-meter { flex: none; display: flex; align-items: baseline; gap: var(--s-2); margin-left: var(--s-1); color: var(--muted); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Each counter stacks its live value over a hidden copy of its widest value,
-   so the centred card keeps its width as the digits roll over. */
-.app-update-notice-bytes, .app-update-notice-percent { display: inline-grid; justify-items: end; }
-.app-update-notice-bytes > *, .app-update-notice-percent > * { grid-area: 1 / 1; }
-.app-update-notice-sizer { visibility: hidden; }
-.app-update-notice-percent { color: var(--text); font-weight: 600; }
-.app-update-notice-progress { position: absolute; left: var(--s-3); right: var(--s-3); bottom: 2px; height: 2px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.app-update-notice-progress > span { position: absolute; inset: 0 auto 0 0; min-width: 2px; border-radius: inherit; background: var(--accent); transition: width 180ms ease; }
-.app-update-notice-progress.indeterminate > span { width: 32%; animation: update-sweep 1.15s ease-in-out infinite; }
-.app-update-notice.failed { border-color: color-mix(in srgb, var(--red) 30%, var(--line-strong)); background: color-mix(in srgb, var(--red) 4%, var(--menu-surface)); }
-.app-update-notice.failed .app-update-notice-action { border-color: var(--line-strong); color: var(--text); background: transparent; }
-.app-update-notice.failed .app-update-notice-action:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--line-strong)); background: var(--line-quiet); }
-@container chat-main (max-width: 640px) {
-  .app-update-notice-copy small { display: none; }
-  /* The percentage alone says enough on a narrow panel; an unknown size keeps
-     its byte count because that is the only measure there is. */
-  .app-update-notice-bytes:has(+ .app-update-notice-percent) { display: none; }
-}
-@keyframes update-notice-arrive { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
-@keyframes update-notice-fade { from { opacity: 0; } }
-/* Reduced motion keeps a plain fade: no travel or scale, just the reveal. */
-@media (prefers-reduced-motion: reduce) {
-  .app-update-notice { animation: update-notice-fade 160ms linear; }
-  /* The track holds still: a steady, dimmed full bar means "working, amount
-     unknown" without sweeping. */
-  .app-update-notice-progress > span { transition: none; animation: none; }
-  .app-update-notice-progress.indeterminate > span { width: 100%; opacity: .45; animation: none; }
-}
 
 .workspace-tools-trigger { min-width: var(--ctl-md); height: var(--ctl-md); display: flex; align-items: center; gap: 6px; padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--r-sm); color: var(--muted); background: transparent; font-size: var(--fs-meta); letter-spacing: var(--track-tight); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
 .workspace-tools-trigger:hover:not(:disabled) { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.045); }
