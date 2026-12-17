@@ -64,7 +64,7 @@ import { useAccessNotifications } from "./components/remote/AccessRequests";
 import { startProjectPointerDrag } from "./lib/projectPointerDrag";
 import { ConversationSearchBar } from "./components/ConversationSearchBar";
 import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, scrollTreeRowIntoView, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
-import { InboxNavRow, SearchButton, useInboxCounts } from "./components/sidebar/SidebarNav";
+import { LiveInboxNavRow, SearchButton } from "./components/sidebar/SidebarNav";
 import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
 import { GROUP_PAGE_SIZE, pageRoots, rememberedThreadsByWorkspace, shapeThreadTree, type ThreadTreeShape } from "./lib/sidebarTree";
 import { localMachineLabel, useRemoteDevices } from "./lib/remote/devices";
@@ -7340,9 +7340,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const archiveThread = async (thread: Thread) => archiveThreadRecord(thread, true);
 
   const archiveAllThreadsInInbox = async () => {
-    if (!activeWorkspace || workspaceThreads.length === 0) return;
+    if (!activeWorkspace) return;
+    // Run from another project's menu, this starts in the same commit as the
+    // switch, before that project's list has loaded: use the remembered
+    // threads its sidebar group shows.
+    const archivedIds = new Set(archivedThreadsRef.current.map((record) => record.id));
+    const candidates = workspaceThreads.length ? workspaceThreads
+      : filterThreadsForWorkspace(Object.values(knownThreadsRef.current ?? {}), activeWorkspace.path, threadProjectBindingsRef.current ?? {})
+        .filter((thread) => !archivedIds.has(thread.id) && !deletedThreadIdsRef.current.has(thread.id));
+    if (candidates.length === 0) return;
     const { ready, active } = partitionBulkArchiveThreads(
-      workspaceThreads,
+      candidates,
       useTaskStore.getState().statuses,
       useTaskStore.getState().workflowOwners,
       (thread) => Boolean(threadRemovalBlockedReason(thread.id, "archive")),
@@ -7407,6 +7415,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         rememberThread(cursorTranscript.thread);
       } else {
         await rpc("thread/unarchive", { threadId: record.id });
+        // Only the open workspace's list is reloaded below. A thread restored
+        // in another project's group needs its record remembered to show there.
+        const read = await rpc<{ thread: Thread }>("thread/read", { threadId: record.id }).catch(() => null);
+        if (read?.thread) rememberThread(sidebarThread(read.thread));
       }
       persistArchivedThreads((current) => current.filter((entry) => entry.id !== record.id));
       void loadThreads(activeWorkspace);
@@ -9779,10 +9791,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
   // The Inbox is a popover on the sidebar's Inbox row; a hidden sidebar
   // shows (or peeks) first so it has somewhere to open from.
+  // A hidden sidebar floats in for the Inbox (a peek, like hovering the
+  // window edge) instead of being shown for good; closing it closes both.
   const openActivity = () => {
-    if (!sidebarShown) showSidebar();
+    if (!sidebarShown) setSidebarPeek("modal");
     setActivityOpen(true);
   };
+  useEffect(() => { if (activityOpen && !sidebarShown) setActivityOpen(false); }, [activityOpen, sidebarShown]);
   const [paletteInitialQuery, setPaletteInitialQuery] = useState("");
   /** Opens the palette, optionally with text already typed (the sidebar's Search). */
   const openPaletteWith = (initial = "") => {
@@ -9834,7 +9849,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
   const activeWorkspaceKey = activeWorkspace ? normalizedProjectPath(activeWorkspace.path) : "";
   const archivedIdSet = useMemo(() => new Set(archivedThreads.map((record) => record.id)), [archivedThreads]);
-  const inboxCounts = useInboxCounts(sidebarKnownThreads ?? EMPTY_KNOWN_THREADS, archivedIdSet);
   const rememberedByWorkspace = useMemo(
     () => rememberedThreadsByWorkspace(sidebarKnownThreads ?? {}, sidebarThreadBindings ?? {}, archivedIdSet),
     [archivedIdSet, sidebarKnownThreads, sidebarThreadBindings],
@@ -9913,10 +9927,23 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const runWorkspaceAction = (action: WorkspaceAction) => {
     switch (action) {
       case "new": newThread(); break;
-      case "isolated":
-        if (workspaceGitInfo?.isRepo && workspaceGitInfo.isRoot && workspaceGitInfo.hasCommit) { newThread(); setDraftThreadIsolated(true); }
-        else showToast("Isolated threads need a Git repository with at least one commit at the project folder.", "info");
+      case "isolated": {
+        const start = (info: WorkspaceGitInfo | null) => {
+          if (info?.isRepo && info.isRoot && info.hasCommit) { newThread(); setDraftThreadIsolated(true); }
+          else showToast("Isolated threads need a Git repository with at least one commit at the project folder.", "info");
+        };
+        // From another project's menu the reading still describes the old
+        // project (or is cleared): read the new one first.
+        const path = activeProject?.path;
+        if (path && workspaceGitPathRef.current === path && workspaceGitInfo) start(workspaceGitInfo);
+        else if (path) {
+          const workspaceId = activeWorkspace?.id;
+          void readWorkspaceGitInfo(path).catch(() => null).then((info) => {
+            if (activeProjectIdRef.current === workspaceId) start(info);
+          });
+        } else start(null);
         break;
+      }
       case "instructions": if (activeProject) setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 })); break;
       case "knowledge": if (activeProject) setKnowledgeProjectId(activeProject.id); break;
       case "run": openStudio("actions"); break;
@@ -9952,6 +9979,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (activeWorkspace && path === normalizedProjectPath(activeWorkspace.path)) { void selectThreadRef.current(thread); return; }
     const workspace = chatWorkspace && path === chatGroupPath ? chatWorkspace : projectsRef.current.find((project) => normalizedProjectPath(project.path) === path);
     if (workspace) openLocalActivity(workspace.id, thread.id);
+    // Its project was closed: the usual open explains why it can't open here.
+    else void selectThreadRef.current(thread);
   };
   const threadOpenHandlers = useRef(new WeakMap<Thread, () => void>());
   const openHandlerFor = (thread: Thread) => {
@@ -10350,13 +10379,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             if (sidebarPeeking) closeSidebarPeek(true);
           } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
           <SearchButton onOpen={openPaletteWith} compact={paneSizes.sidebar < 256} />
-          <InboxNavRow counts={inboxCounts} open={activityOpen && !voiceSession && !approvalDialogShown} onOpenChange={(open) => { if (open) openActivity(); else setActivityOpen(false); }}>
+          <LiveInboxNavRow known={sidebarKnownThreads ?? EMPTY_KNOWN_THREADS} archived={archivedIdSet} open={activityOpen && !voiceSession && !approvalDialogShown} onOpenChange={(open) => { if (open) openActivity(); else setActivityOpen(false); }}>
             <ErrorBoundary label="inbox" retryable={false} onDismiss={() => setActivityOpen(false)}>
               <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
                 known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
                 onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>
             </ErrorBoundary>
-          </InboxNavRow>
+          </LiveInboxNavRow>
         </div>
 
         <div className="sidebar-sections">
@@ -11431,7 +11460,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           if (localInputBlocked()) return;
           selectProject(project.id);
         }}
-        onThread={(thread) => { if (isRemoteMachineActive()) machineActions()?.openThread(thread.id); else void selectThread(thread); }}
+        onThread={(thread) => { if (isRemoteMachineActive()) machineActions()?.openThread(thread.id); else openTreeThreadRef.current(thread); }}
         onWorkflow={(workflow) => { if (isRemoteMachineActive()) machineActions()?.runWorkflow(workflow.id); else void runWorkflowFromShortcut(workflow); }}
         onNewThread={() => { if (isRemoteMachineActive()) machineActions()?.newThread(); else newThread(); }}
         onSettings={(section) => openSettings(section)}

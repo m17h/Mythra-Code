@@ -160,6 +160,10 @@ export function MenuItem({ children, description, icon, shortcut, value, checked
   const on = checked ?? selected ?? false;
   const role = checked !== undefined ? "menuitemcheckbox" : selected !== undefined ? "menuitemradio" : "menuitem";
   const Glyph = typeof icon === "function" || (icon && typeof icon === "object" && !("props" in (icon as object))) ? icon as IconComponent : null;
+  const reasonId = useId();
+  // A disabled item with a reason stays focusable (aria-disabled only), so
+  // keyboard and screen-reader users reach it and hear why.
+  const explained = Boolean(disabled && reason);
   return (
     <button
       ref={ref}
@@ -167,7 +171,8 @@ export function MenuItem({ children, description, icon, shortcut, value, checked
       role={role}
       aria-checked={checkable ? on : undefined}
       aria-disabled={disabled || undefined}
-      disabled={disabled}
+      aria-describedby={explained ? reasonId : undefined}
+      disabled={disabled && !explained}
       title={disabled ? reason ?? title : title}
       className={cx("ui-menu-item", description != null && "is-two-line", danger && "is-danger", className)}
       onClick={() => {
@@ -185,6 +190,7 @@ export function MenuItem({ children, description, icon, shortcut, value, checked
       {value != null && <span className="ui-menu-value">{value}</span>}
       {shortcut && <kbd className="ui-kbd ui-menu-shortcut">{shortcut}</kbd>}
       {submenu && <ChevronRight size={14} className="ui-menu-chevron" aria-hidden="true" />}
+      {explained && <span id={reasonId} className="sr-only">{reason}</span>}
     </button>
   );
 }
