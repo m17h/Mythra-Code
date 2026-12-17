@@ -11271,7 +11271,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         projectInstructionsTarget={activeProject ? { name: activeProject.name, open: () => {
           closeSettings();
           setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 }));
-        } } : undefined}
+        }, openKnowledge: () => { closeSettings(); setKnowledgeProjectId(activeProject.id); } } : undefined}
           />
         </Suspense>
         </ErrorBoundary>

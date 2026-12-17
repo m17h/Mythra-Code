@@ -1175,13 +1175,13 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] b
 }
 .app-shell[data-theme][data-color-scheme] .skill-add-button:hover { border-color: var(--line-strong); color: var(--text); background: var(--lm-hover); }
 
-/* Pop-up menus put provider marks on a light surface in light themes; the
-   OpenAI and Claude marks are drawn white for their dark tiles, so they take
-   ink (OpenAI) and the Claude orange there instead of vanishing. */
-.app-shell[data-theme][data-color-scheme="light"] .app-select-trigger .openai-logo-option,
-.app-shell[data-theme][data-color-scheme="light"] .app-select-menu .openai-logo-option { fill: currentColor; }
-.app-shell[data-theme][data-color-scheme="light"] .app-select-trigger .claude-logo-option,
-.app-shell[data-theme][data-color-scheme="light"] .app-select-menu .claude-logo-option { fill: var(--brand-claude); }
+/* The OpenAI and Claude marks are drawn white for their dark tiles. On a
+   light surface (menus, the instruction-file tabs, "Used by" chips) they take
+   ink (OpenAI) and the Claude orange instead of vanishing; on a brand plate
+   they take the plate's own ink. */
+.app-shell[data-theme][data-color-scheme="light"] .openai-logo-option { fill: currentColor; }
+.app-shell[data-theme][data-color-scheme="light"] .claude-logo-option { fill: var(--brand-claude); }
+.app-shell[data-theme][data-color-scheme="light"] .ui-provider-mark .claude-logo-option { fill: currentColor; }
 
 /* ---- Round 3: statuses and values (G15, G16, M07) ---- */
 /* Connected is a success state, not the accent. */

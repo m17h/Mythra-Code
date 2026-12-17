@@ -1,13 +1,14 @@
+/* The label sits above its select, like every other labelled field (06 #151). */
 .preference-learning-scope {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  gap: 4px;
   margin-bottom: 12px;
   border: 0;
   padding: 0;
   min-width: 0;
 }
-.preference-learning-scope > .app-select { flex: 1; }
+.preference-learning-scope > span { color: var(--ink-2, var(--text)); font-size: 12px; font-weight: 500; line-height: 16px; }
+.preference-learning-scope > .app-select { min-width: 0; }
 .preference-learning-controls {
   min-width: 0;
   border: 0;

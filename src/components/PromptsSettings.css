@@ -35,7 +35,6 @@
 .prompt-file-line > .secondary-button,
 .prompts-stack .secondary-button { min-height: 26px; padding: 0 10px; font-size: var(--fs-meta); }
 .prompt-file-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 2px; color: var(--muted); font-size: var(--fs-meta); line-height: 1.5; }
-.instruction-discovery-error { margin: 0; color: var(--red); font-size: var(--fs-meta); line-height: 1.5; overflow-wrap: anywhere; }
 
 .prompts-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--muted); background: transparent; cursor: pointer; }
 .prompts-icon-button:hover:not(:disabled) { color: var(--text); background: var(--panel-3); }

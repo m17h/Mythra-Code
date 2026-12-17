@@ -166,7 +166,7 @@ type AccountStatus = { tone: StatusTone; text: string };
 function accountStatus(check: string | undefined, connected: boolean, available: boolean): AccountStatus {
   if (check === "Checking connection…") return { tone: "busy", text: "Checking…" };
   if (check === "Waiting for sign-in…") return { tone: "busy", text: "Signing in…" };
-  if (check && check !== "Needs sign-in") return { tone: "unknown", text: "Can’t verify" };
+  if (check && check !== "Needs sign-in") return { tone: "attention", text: "Can’t verify" };
   return connected ? { tone: "ok", text: "Connected" } : available ? { tone: "attention", text: "Needs sign-in" } : { tone: "unknown", text: "Not set up" };
 }
 
@@ -331,7 +331,7 @@ export type SettingsSurfaceProps = {
   /** Closes Settings and opens the command palette with this query (search found nothing here). */
   onSearchEverywhere?: (query: string) => void;
   /** Closes Settings and opens the open project's instructions editor. */
-  projectInstructionsTarget?: { name: string; open: () => void };
+  projectInstructionsTarget?: { name: string; open: () => void; openKnowledge?: () => void };
   onLearnPastConversations?: (scopeKey: string) => Promise<void>;
   onCancelPreferenceLearning?: (scopeKey: string) => void;
   preferenceHistoryProgress?: PreferenceHistoryProgress | null;
@@ -1274,7 +1274,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
       status: !openRouterReady ? { tone: "unknown", text: "Not set up" }
         : openRouterKeyCheck === "checking" ? { tone: "busy", text: "Checking…" }
           : openRouterKeyCheck === "invalid" ? { tone: "error", text: "Key rejected" }
-            : openRouterKeyCheck === "unverified" || openRouterKeyCheck === "missing" ? { tone: "unknown", text: "Can’t verify" }
+            : openRouterKeyCheck === "unverified" || openRouterKeyCheck === "missing" ? { tone: "attention", text: "Can’t verify" }
               : { tone: "ok", text: "Connected" },
       title: openRouterReady ? openRouterKeyNote : undefined,
     },
@@ -1584,7 +1584,8 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
       onRefreshGlobalInstructionFiles={onRefreshGlobalInstructionFiles}
       onGlobalInstructionFileSaved={onGlobalInstructionFileSaved}
       onOpenMemory={() => setAnchor((current) => ({ id: "prompts-memory", nonce: (current?.nonce ?? 0) + 1 }))}
-      projectInstructions={projectInstructionsTarget ? { name: projectInstructionsTarget.name, open: () => void (async () => { if (await settleBeforeLeaving()) projectInstructionsTarget.open(); })() } : undefined}
+      projectInstructions={projectInstructionsTarget ? { name: projectInstructionsTarget.name, open: () => void (async () => { if (await settleBeforeLeaving()) projectInstructionsTarget.open(); })(),
+        ...(projectInstructionsTarget.openKnowledge ? { openKnowledge: () => void (async () => { if (await settleBeforeLeaving()) projectInstructionsTarget.openKnowledge?.(); })() } : {}) } : undefined}
     />
     {page === "prompts" && <div id="prompts-memory" className="settings-anchor">
       <PreferenceLearningSettings projects={projects} modelCatalogs={learningModelCatalogs} onLearnPastConversations={onLearnPastConversations} onCancelLearning={onCancelPreferenceLearning} historyProgress={preferenceHistoryProgress} onChanged={onPreferenceLearningChanged} />
