@@ -147,6 +147,14 @@
 .app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .fast-tier-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .composer-pill-label,
 .app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .sa-trigger-word { display: none; }
+/* The sub-agents trigger's "status unknown" words become a mark there. */
+.app-shell[data-theme][data-color-scheme] .sa-trigger-unknown { display: none; color: var(--warning, var(--orange)); }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .sa-trigger-unknown,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .sa-trigger-unknown,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .sa-trigger-unknown { display: inline-flex; }
+/* Full access is a risk state: it keeps its words at every width, and
+   useBarFit sheds the other words around it first. */
+.app-shell[data-theme][data-color-scheme] .composer .permission-trigger.mode-full .composer-pill-label { display: inline; }
 
 /* Borderless 28px controls. .toolbar-button stays a theme hook. */
 .app-shell[data-theme][data-color-scheme] .toolbar-button {

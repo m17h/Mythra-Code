@@ -941,6 +941,8 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
             {triggerLive && <span className="sa-trigger-word"> working</span>}
             {unknownWords && <span className="sa-trigger-word">{unknownWords}</span>}
           </span>
+          {/* Where the words drop to numbers, an unconfirmed status keeps a mark. */}
+          {unknownWords && <span className="sa-trigger-unknown" title={`${counts.unknown} status unknown`} aria-hidden="true"><AlertTriangle size={12} /></span>}
           {showPending && <span className="sa-trigger-attention" title={pendingDescription}>
             {pendingLabel}<span className="sr-only"> · {pendingDescription}</span>
           </span>}

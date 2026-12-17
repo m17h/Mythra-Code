@@ -66,7 +66,10 @@ export function ComposerModelControls({
     const own = (id: Provider) => id === provider ? model : "";
     const common = (id: Provider, catalog: Catalog<unknown>) => ({
       loading: catalog.loading,
-      warning: catalog.error ? `Couldn't refresh · showing the last list` : undefined,
+      // Keep the provider's own reason (a rejected key, an unreachable server).
+      warning: catalog.error
+        ? `${catalog.error.replace(/[.\s]+$/, "")} · ${Array.isArray(catalog.models) && catalog.models.length ? "showing the last list" : "no models loaded"}`
+        : undefined,
       onRefresh: catalog.onRefresh,
       favorites: favorites(id),
       onToggleFavorite: (value: string) => onToggleFavorite(id, value),
