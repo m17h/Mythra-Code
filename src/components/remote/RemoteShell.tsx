@@ -1312,7 +1312,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         {thread && context?.execution?.isolated && <button className="isolation-chip" title={header?.checkout === "worktree" ? `${header.executionPath} · Copy path` : "Copy path"} onClick={copyWorktreePath}>
           <GitBranch size={12} /> <span>Isolated</span>
         </button>}
-        {workspace && !workspace.isChat && workspaceId && <RemotePullRequestChip key={`${workspaceId}:${threadId ?? ""}`} device={device} name={name} target={parityTarget} connected={connected} onOpen={() => onOpenTool("git", "pulls")} />}
+        {workspace && !workspace.isChat && workspaceId && <RemotePullRequestChip key={`${workspaceId}:${threadId ?? ""}`} device={device} name={name} target={parityTarget} connected={connected} onOpen={() => onOpenTool("pulls", "pulls")} />}
         {thread && lineage?.threadId === thread.id && lineage.sourceThreadId && lineage.sourceProvider && <button className="handoff-chip" title={`Open source task: ${lineage.sourceTitle || "Source thread"}`} onClick={() => selectRemoteThread(device, lineage.sourceThreadId!)}>
           <GitFork size={12} /> <span>From {providerDisplayName(lineage.sourceProvider)}</span>
         </button>}
@@ -1344,9 +1344,9 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         {actions}
         {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? <UsagePopover key={provider} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
           selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
-          onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("usage")}
+          onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("agents")}
           onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />
-        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("usage")}>
+        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("agents")}>
           <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}
         {(thread || (workspace && !workspace.isChat)) && <div className="thread-menu" ref={threadMenuRef}>
