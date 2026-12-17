@@ -1,4 +1,4 @@
-import type { ReasoningEffort } from "./components/ModelPowerControl";
+import type { ReasoningEffort } from "./components/composer/models";
 import type { JsonObject } from "./lib/codex";
 
 export type Provider = "openai" | "openai_custom" | "openrouter" | "lmstudio" | "claude" | "cursor";

@@ -1,7 +1,14 @@
 /* ============================================================================
-   Lumen composer (Pro)
-   One quiet rounded card at the foot of the stage. Its controls are
-   borderless pop-up buttons; send is a small accent square.
+   Lumen composer (Pro), 03 P1/P5
+   A tray that grows upward, then one card: the input and one 28px control
+   bar. Nothing inside the card appears or disappears with state, so the card
+   never shifts; transient rows (queue, edit banner, attachments, approvals,
+   notices) live in the tray above it.
+
+     tray   (only when it has something)        6px gap per row
+     card   1 border · 58 input (12 top, 2 lines, 2 bottom)
+            6 · 28 bar · 10 · 1 border = 104px at rest
+
    Scope: .app-shell[data-theme][data-color-scheme] (see tokens.css).
    ========================================================================== */
 
@@ -11,95 +18,633 @@
 }
 /* No ambient provider glow behind the composer. */
 .app-shell[data-theme][data-color-scheme] .composer-zone::before { content: none; display: none; }
-.app-shell[data-theme][data-color-scheme] .composer,
-.app-shell[data-theme][data-color-scheme] .composer-zone > .error-banner,
-.app-shell[data-theme][data-color-scheme] .composer-caption { width: min(calc(var(--measure) + 64px), 100%); }
+.app-shell[data-theme][data-color-scheme] .composer-stack,
+.app-shell[data-theme][data-color-scheme] .composer-zone > .error-banner { width: min(calc(var(--measure) + 64px), 100%); margin-inline: auto; }
+.app-shell[data-theme][data-color-scheme] .composer-stack { display: flex; flex-direction: column; min-width: 0; }
 
+/* ---- Tray (03 P5) ----
+   Each row brings its own 6px gap, so an empty tray (or the feedback tray
+   while closed) adds no height at all. */
+.app-shell[data-theme][data-color-scheme] .composer-tray { display: flex; flex-direction: column; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .composer-tray > * { flex: none; margin-top: 0; margin-bottom: 6px; }
+.app-shell[data-theme][data-color-scheme] .composer-tray > .feedback-tray:not([data-open]),
+.app-shell[data-theme][data-color-scheme] .composer-tray > .skill-dependency-announcement { margin-bottom: 0; }
+.app-shell[data-theme][data-color-scheme] .composer-tray > .feedback-tray .feedback-tray-inner {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+}
+/* Quiet one-line notices (edit banner, reasoning note, other threads). */
+.app-shell[data-theme][data-color-scheme] .composer-tray-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--ink-2);
+  background: var(--panel);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .composer-tray-row > svg { flex: none; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .composer-tray-row > span { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .composer-tray-row > button {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .composer-tray-row > button:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .composer-tray-row > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .composer-tray-row.attention { border-color: var(--orange-line); }
+.app-shell[data-theme][data-color-scheme] .composer-tray-row.attention > svg { color: var(--orange); }
+
+/* ---- Card ---- */
 .app-shell[data-theme][data-color-scheme] .composer {
+  position: relative;
+  min-width: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-xl);
   background: var(--panel);
   box-shadow: var(--lm-composer-shadow);
 }
-.app-shell[data-theme][data-color-scheme="light"] .composer { box-shadow: var(--lm-composer-shadow); }
 /* Focus: the edge takes a soft accent; no outer ring on so large a field. */
-.app-shell[data-theme][data-color-scheme] .composer:focus-within {
-  border-color: var(--accent-line);
-  box-shadow: var(--lm-composer-shadow);
-}
-.app-shell[data-theme][data-color-scheme="light"] .composer:focus-within { box-shadow: var(--lm-composer-shadow); }
+.app-shell[data-theme][data-color-scheme] .composer:focus-within { border-color: var(--accent-line); box-shadow: var(--lm-composer-shadow); }
 /* A running provider does not tint or glow the composer. */
 .app-shell[data-theme][data-color-scheme] .composer-zone.is-running .composer { border-color: var(--line-strong); box-shadow: var(--lm-composer-shadow); }
 .app-shell[data-theme][data-color-scheme] .composer-zone.is-running .composer:focus-within { border-color: var(--accent-line); }
 .app-shell[data-theme][data-color-scheme] .composer.drop-target { border-style: dashed; border-color: var(--accent); background-image: none; background-color: var(--panel-2); }
-.app-shell[data-theme][data-color-scheme] .composer-input-wrap { --composer-input-padding-block-start: 14px; --composer-input-padding-inline: 16px; }
-.app-shell[data-theme][data-color-scheme] .composer textarea { color: var(--text); font-size: var(--fs-body); }
+
+/* The input: two lines at rest (58px with its padding), up to 40vh / 320px.
+   Composer.tsx sizes the height; the padding lives in these variables so
+   the skill-mention highlight overlay stays glyph-aligned. */
+.app-shell[data-theme][data-color-scheme] .composer-input-wrap {
+  --composer-input-padding-block-start: 12px;
+  --composer-input-padding-inline: 14px;
+  --composer-input-padding-block-end: 2px;
+}
+.app-shell[data-theme][data-color-scheme] .composer textarea {
+  display: block;
+  height: 58px;
+  min-height: 58px;
+  max-height: min(40vh, 320px);
+  overflow-y: hidden;
+  resize: none;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  font-size: var(--fs-body);
+}
 .app-shell[data-theme][data-color-scheme] .composer textarea::placeholder { color: var(--muted-2); }
 
-.app-shell[data-theme][data-color-scheme] .composer-starter {
-  display: inline-flex;
+/* ---- Control bar (03 P1) ----
+   One 28px row: attach, model, reasoning on the left; access, sub-agents,
+   context, voice, schedule, stop and send on the right. The card writes its
+   width bucket into data-size (useWidthBucket): md drops words to icons,
+   sm wraps the right group onto a second 28px line. At lg, useBarFit writes
+   data-bar="tight" when the full labels would not fit on one line. */
+.app-shell[data-theme][data-color-scheme] .composer-bar {
+  display: flex;
   align-items: center;
-  align-self: flex-start;
-  justify-self: start;
-  gap: 6px;
-  margin: 10px 12px 0;
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: transparent;
-  color: var(--ink-2);
-  font-size: var(--fs-meta);
-  cursor: pointer;
+  gap: 4px;
+  min-height: 28px;
+  padding: 6px 10px 10px 8px;
 }
-.app-shell[data-theme][data-color-scheme] .composer-starter:hover {
-  color: var(--text);
-  background: var(--lm-hover);
+.app-shell[data-theme][data-color-scheme] .composer-bar-start,
+.app-shell[data-theme][data-color-scheme] .composer-bar-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
+.app-shell[data-theme][data-color-scheme] .composer-bar-start { flex: 0 1 auto; }
+.app-shell[data-theme][data-color-scheme] .composer-bar-end { flex: none; margin-left: auto; }
+.app-shell[data-theme][data-color-scheme] .composer-controls { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-bar { flex-wrap: wrap; row-gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-bar-start { flex: 1 1 100%; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-bar-end { flex: 1 1 100%; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-controls { margin-right: auto; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .reasoning-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .fast-tier-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .composer-pill-label,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .sa-trigger-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .fast-tier-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-pill-label,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .sa-trigger-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .reasoning-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .fast-tier-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .composer-pill-label,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .sa-trigger-word { display: none; }
 
-.app-shell[data-theme][data-color-scheme] .composer-toolbar { min-height: 44px; padding: 0 8px 8px 8px; }
-.app-shell[data-theme][data-color-scheme] .composer-controls { gap: 2px; }
+/* Borderless 28px controls. .toolbar-button stays a theme hook. */
 .app-shell[data-theme][data-color-scheme] .toolbar-button {
   height: 28px;
-  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--r-control);
   color: var(--ink-2);
   background: transparent;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .app-shell[data-theme][data-color-scheme] .toolbar-button:hover:not(:disabled) { color: var(--text); border-color: transparent; background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .toolbar-button[aria-expanded="true"] { color: var(--text); border-color: transparent; background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .toolbar-button:disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .toolbar-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .attach-button { min-width: 28px; justify-content: center; padding: 0 6px; color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .toolbar-button.has-attachments { color: var(--text); border-color: transparent; background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .toolbar-button.has-attachments > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .attach-button > .ui-num { font-size: 12px; font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .agents-button.enabled,
-.app-shell[data-theme][data-color-scheme] .agents-button.live { color: var(--text); border-color: transparent; background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .agents-button.enabled > svg,
-.app-shell[data-theme][data-color-scheme] .agents-button.live > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .agents-button.live { color: var(--text); border-color: transparent; background: transparent; }
+.app-shell[data-theme][data-color-scheme] .agents-button.enabled:hover:not(:disabled),
+.app-shell[data-theme][data-color-scheme] .agents-button.live:hover:not(:disabled) { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .agents-button:not(.enabled):not(.live) { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .agents-button.enabled > .sa-trigger-content > svg,
+.app-shell[data-theme][data-color-scheme] .agents-button.live > .sa-trigger-content > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .sa-trigger-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* ---- Model switcher trigger (03 P1 #2) ---- */
+.app-shell[data-theme][data-color-scheme] .model-switcher-trigger {
+  flex: 0 1 auto;
+  height: 28px;
+  min-width: 96px;
+  max-width: 220px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-trigger:hover:not(:disabled) { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-trigger.open { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-trigger:disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-trigger > :first-child { flex: none; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-chevron { flex: none; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-trigger.unavailable .model-switcher-name { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+
+/* ---- Model switcher panel (03 P2) ----
+   560 × min(440, 60vh): providers on the left (184px), the viewed
+   provider's models on the right, a 36px footer. */
+.app-shell[data-theme][data-color-scheme] .model-switcher-panel {
+  z-index: var(--z-popover);
+  width: min(560px, calc(100vw - 24px));
+  height: min(440px, 60vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  color: var(--text);
+  background: var(--menu-surface);
+  box-shadow: var(--lm-pop-shadow);
+  font-size: var(--fs-ui);
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-panes { flex: 1 1 auto; min-height: 0; display: flex; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-providers {
+  flex: 0 0 184px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+  padding: 6px;
+  border-right: 1px solid var(--line-quiet);
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-pane-label { padding: 6px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider {
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider > :first-child { flex: none; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider.viewed { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider.selected { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider.needs-setup .model-switcher-provider-name,
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider.locked .model-switcher-provider-name { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-provider:focus-visible { outline: none; background: var(--lm-menu-focus); box-shadow: inset 2px 0 0 var(--accent); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-check { flex: none; color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-dot { flex: none; width: 6px; height: 6px; margin: 0 3px; border-radius: 50%; background: var(--success); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-dot.off { box-sizing: border-box; border: 1.5px solid var(--muted-2); background: transparent; }
+
+.app-shell[data-theme][data-color-scheme] .model-switcher-models { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 6px; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-head { flex: none; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 2px 0 8px; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-heading { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-heading strong { font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-heading small { font-size: inherit; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-refresh {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-refresh:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-refresh:disabled { cursor: default; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-note,
+.app-shell[data-theme][data-color-scheme] .model-switcher-warning { flex: none; margin: 2px 8px 6px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-warning { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-search {
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 2px 6px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--muted);
+  background: var(--field);
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-search:focus-within { border-color: var(--accent-line); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-search > svg { flex: none; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-search input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-search input::placeholder { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-search button { flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-search button:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; overscroll-behavior: contain; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-wrap { position: relative; flex: none; display: flex; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-wrap.favorite-group-end { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line-quiet); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* The star sits inside the row at its right edge; leave it room. */
+.app-shell[data-theme][data-color-scheme] .model-switcher-row[data-starrable="true"] { padding-right: 34px; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row.selected { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row:focus-visible { outline: none; background: var(--lm-menu-focus); box-shadow: inset 2px 0 0 var(--accent); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row.disabled .model-switcher-row-name { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; text-align: right; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-detail.mono { font-family: var(--font-mono); font-size: 11px; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-meta { flex: none; color: var(--muted-2); font-size: 11px; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-check { flex: none; width: 14px; display: grid; place-items: center; margin-left: auto; color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-detail + .model-switcher-row-check,
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-meta + .model-switcher-row-check { margin-left: 0; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-row.custom { flex: none; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-star {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted-2);
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-row-wrap:hover .model-switcher-star,
+.app-shell[data-theme][data-color-scheme] .model-switcher-row:focus + .model-switcher-star,
+.app-shell[data-theme][data-color-scheme] .model-switcher-star:focus,
+.app-shell[data-theme][data-color-scheme] .model-switcher-star.on { opacity: 1; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-star:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-star.on { color: var(--amber); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-more {
+  flex: none;
+  height: 32px;
+  margin-top: 2px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-more:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-empty { margin: 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-skeleton { display: flex; flex-direction: column; gap: 1px; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-skeleton > span { position: relative; height: 36px; overflow: hidden; border-radius: var(--r-md); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-skeleton > span::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 8px;
+  width: 38%;
+  height: 10px;
+  border-radius: var(--r-chip);
+  background: var(--lm-press);
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-skeleton > span:nth-child(2)::before { width: 52%; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-skeleton > span:nth-child(3)::before { width: 30%; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-foot {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 14px;
+  border-top: 1px solid var(--line-quiet);
+  color: var(--muted);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-foot > span { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-foot strong { color: var(--ink-2); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .model-switcher-defaults {
+  flex: none;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .model-switcher-defaults:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .model-switcher-defaults:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---- Reasoning rail, compact (03 P1 #3) ----
+   The heading dissolves (display: contents) so its parts sit on the bar's
+   line: gauge + "Reasoning", the rail, the level name, then Fast. The rail
+   keeps every data-effort-slider skin; only its geometry changes. */
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact {
+  --model-accent: var(--accent);
+  --effort-rail-w: 120px;
+  flex: none;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 6px;
+  margin: 0;
+}
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-heading { display: contents; }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-heading > svg:first-child { order: 0; flex: none; margin-right: -4px; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-word { order: 1; flex: none; color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .composer .reasoning-control.compact .reasoning-rail {
+  order: 2;
+  flex: 0 0 var(--effort-rail-w);
+  width: var(--effort-rail-w);
+  height: 28px;
+}
+.app-shell[data-theme][data-color-scheme] .composer .reasoning-control.compact .reasoning-heading strong {
+  order: 3;
+  flex: none;
+  display: inline-block;
+  min-width: 64px;
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .fast-tier { order: 4; }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact.fixed .reasoning-heading strong { color: var(--muted); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-control.compact { --effort-rail-w: 96px; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-control.compact .reasoning-heading strong { min-width: 0; }
+
+/* The rail rests without a glow: a slim track and a plain thumb. */
+.app-shell[data-theme][data-color-scheme] .reasoning-control input[type="range"] { height: 4px; box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .reasoning-control input[type="range"]::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--lm-thumb-edge);
+  transform: none;
+  box-shadow: var(--lm-thumb-shadow);
+}
+.app-shell[data-theme][data-color-scheme] .reasoning-ticks i.reached { box-shadow: none; }
+/* G21: keyboard focus on the effort slider. Studio, Poet, Astra, Coil, Comet
+   and Reactor mark focus in their own skins; Pixel, Aurora and Ink had no
+   mark once the thumb lost the legacy ring, so their thumb gets the accent
+   ring. One :focus-visible per rule (see tokens.css); the keyboard-modality
+   :focus copies cover engines without :focus-visible. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="pixel"] .composer .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="pixel"] .composer .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="aurora"] .composer .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="aurora"] .composer .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="ink"] .composer .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="ink"] .composer .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
+
+/* Fast (OpenAI only): a 24px chip after the level. */
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .fast-tier {
+  flex: none;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .fast-tier:hover { color: var(--text); border-color: var(--line-strong); }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .fast-tier.on { color: var(--text); border-color: var(--line-strong); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .fast-tier.on svg { color: var(--amber); fill: var(--amber); }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .fast-tier:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---- Access (03 P3) ---- */
+.app-shell[data-theme][data-color-scheme] .permission-control { position: relative; }
+.app-shell[data-theme][data-color-scheme] .composer-pill-chevron { flex: none; margin-left: -2px; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .permission-trigger > svg:first-child { flex: none; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .permission-trigger.mode-full,
+.app-shell[data-theme][data-color-scheme] .permission-trigger.mode-full > svg:first-child { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .permission-trigger.mode-full:hover:not(:disabled) { color: var(--orange); background: var(--orange-soft); }
+.app-shell[data-theme][data-color-scheme] .permission-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: var(--z-popover);
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--menu-surface);
+  box-shadow: var(--lm-pop-shadow);
+}
+.app-shell[data-theme][data-color-scheme] .permission-menu-heading { padding: 4px 8px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .permission-option {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .permission-option > svg { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .permission-option.mode-full > svg { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .permission-option:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .permission-option.selected { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .permission-option:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .permission-option:focus-visible { outline: none; background: var(--lm-menu-focus); box-shadow: inset 2px 0 0 var(--accent); }
+.app-shell[data-theme][data-color-scheme] .permission-option.unavailable { cursor: default; }
+.app-shell[data-theme][data-color-scheme] .permission-option.unavailable strong { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .permission-option-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.app-shell[data-theme][data-color-scheme] .permission-option-copy strong { font-size: var(--fs-ui); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .permission-option-copy small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.app-shell[data-theme][data-color-scheme] .permission-option-end { display: grid; place-items: center; color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .permission-option-end kbd {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  font: 500 11px/14px var(--font-sans);
+  text-align: center;
+}
+.app-shell[data-theme][data-color-scheme] .permission-menu-note { margin: 4px 0 0; padding: 6px 8px 2px; border-top: 1px solid var(--line-quiet); color: var(--muted); font-size: 12px; }
+
+/* ---- Context ring (03 P1 #7) ---- */
+.app-shell[data-theme][data-color-scheme] .context-ring {
+  flex: none;
+  height: 28px;
+  min-width: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  cursor: default;
+}
+.app-shell[data-theme][data-color-scheme] .context-ring:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .context-ring:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .context-ring svg { flex: none; transform: rotate(-90deg); }
+.app-shell[data-theme][data-color-scheme] .context-ring-track { fill: none; stroke: var(--line-strong); stroke-width: 2; }
+.app-shell[data-theme][data-color-scheme] .context-ring-value { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.app-shell[data-theme][data-color-scheme] .context-ring.warn { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .context-ring.warn .context-ring-value { stroke: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .context-ring.empty .context-ring-value { stroke: transparent; }
+.app-shell[data-theme][data-color-scheme] .context-ring-number { font-size: 11px; font-weight: 600; }
+
+/* ---- Send and Stop (03 P5) ---- */
 .app-shell[data-theme][data-color-scheme] .send-button {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: var(--r-md);
   color: var(--on-accent);
   background: var(--lm-fill);
   box-shadow: none;
+  cursor: pointer;
 }
 .app-shell[data-theme][data-color-scheme] .send-button:hover:not(:disabled) { border-color: transparent; background: var(--lm-fill); filter: brightness(1.07); box-shadow: none; }
 .app-shell[data-theme][data-color-scheme] .send-button:active:not(:disabled) { background: var(--lm-fill); filter: brightness(.94); }
-.app-shell[data-theme][data-color-scheme] .send-button:disabled { color: var(--muted-2); background: var(--lm-press); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .send-button.queue-button { width: auto; height: 30px; padding: 0 12px; border-radius: var(--r-md); }
+.app-shell[data-theme][data-color-scheme] .send-button:disabled { color: var(--muted-2); background: var(--lm-press); box-shadow: none; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .send-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-shell[data-theme][data-color-scheme] .send-button.queue-button {
+  width: auto;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+/* Stop: a 28px ghost square with a filled square glyph. */
 .app-shell[data-theme][data-color-scheme] .stop-button {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: var(--r-md);
   color: var(--text);
-  background: var(--panel-3);
+  background: transparent;
   box-shadow: none;
+  cursor: pointer;
 }
-.app-shell[data-theme][data-color-scheme] .stop-button:hover { color: var(--red); background: var(--panel-3); }
+.app-shell[data-theme][data-color-scheme] .stop-button:hover { color: var(--red); background: var(--red-soft); }
+.app-shell[data-theme][data-color-scheme] .stop-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 /* Follow-up during a run: one button doing the saved default (Queue or
    Steer) plus a small swap button. Holding Ctrl previews the other action.
    Both labels share one grid cell, so the button keeps the wider label's
@@ -163,7 +708,7 @@
 }
 .app-shell[data-theme][data-color-scheme] .follow-up-swap {
   width: 22px;
-  height: 30px;
+  height: 28px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -183,25 +728,34 @@
   .app-shell[data-theme][data-color-scheme] .follow-up-button::before { transition: opacity 120ms linear; }
 }
 
-.app-shell[data-theme][data-color-scheme] .composer-caption { margin-top: 7px; color: var(--muted-2); font-size: 11px; text-align: center; }
-.app-shell[data-theme][data-color-scheme] .context-meter { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
-.app-shell[data-theme][data-color-scheme] .context-meter.warn { color: var(--orange); }
-/* Odometer text renders one span per character inside an inline-flex row,
-   where a lone space collapses ("Costestimateunavailable"). Keep spaces. */
-.app-shell[data-theme][data-color-scheme] .composer-reasoning-notice { font-family: var(--font-sans); }
+/* The deferred-reasoning note sits in the tray as one quiet line. */
+.app-shell[data-theme][data-color-scheme] .composer-reasoning-notice {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--red);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+}
 
-/* Voice and schedule: borderless square icon buttons beside send. */
+/* Voice and schedule: borderless 28px icon buttons beside send. */
 .app-shell[data-theme][data-color-scheme] .voice-input-button,
 .app-shell[data-theme][data-color-scheme] .schedule-button {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: var(--r-md);
   color: var(--muted);
   background: transparent;
+  cursor: pointer;
 }
 .app-shell[data-theme][data-color-scheme] .voice-input-button:hover:not(:disabled),
 .app-shell[data-theme][data-color-scheme] .schedule-button:hover:not(:disabled) { color: var(--text); border-color: transparent; background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .voice-input-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .schedule-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .app-shell[data-theme][data-color-scheme] .voice-input-button.busy { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .voice-input-button.busy:hover:not(:disabled) { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .voice-input-button.recording { color: var(--red); background: var(--red-soft); }
@@ -209,20 +763,30 @@
 .app-shell[data-theme][data-color-scheme] .schedule-button[aria-expanded="true"] { color: var(--info); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .schedule-button[aria-expanded="true"]:hover:not(:disabled) { color: var(--info); background: var(--lm-press); }
 
-/* ---- Queue ---- */
+/* ---- Tray rows: queue, edit banner, attachments, workflow, starter ---- */
 .app-shell[data-theme][data-color-scheme] .queued-turns {
-  gap: 4px;
-  padding: 10px 10px 8px;
-  border-bottom: 1px solid var(--line-quiet);
-  border-radius: 0;
-  background: var(--lm-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
   background-image: none;
 }
-/* Queue and schedule groups form one card. Only its outer top edge curves. */
-.app-shell[data-theme][data-color-scheme] .composer > .queued-turns:first-child { border-radius: var(--r-xl) var(--r-xl) 0 0; }
-.app-shell[data-theme][data-color-scheme] .queued-turn { min-height: 38px; padding: 4px 6px; border-color: var(--line); border-radius: var(--r-md); background: var(--panel); }
-.app-shell[data-theme][data-color-scheme] .queued-turn.failed { border-color: var(--red-line); }
-.app-shell[data-theme][data-color-scheme] .queued-turn.sending { border-color: var(--accent-line); }
+.app-shell[data-theme][data-color-scheme] .queued-turns-heading { min-height: 20px; padding: 0 4px; color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .queued-turns-heading > span { color: var(--ink-2); font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .queued-turns-list { gap: 1px; }
+.app-shell[data-theme][data-color-scheme] .queued-turn {
+  min-height: 32px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+}
+.app-shell[data-theme][data-color-scheme] .queued-turn:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .queued-turn.failed { box-shadow: inset 2px 0 0 var(--red); }
+.app-shell[data-theme][data-color-scheme] .queued-turn.sending { box-shadow: inset 2px 0 0 var(--accent); }
 .app-shell[data-theme][data-color-scheme] .queued-turn-index {
   display: grid;
   place-items: center;
@@ -236,13 +800,70 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.app-shell[data-theme][data-color-scheme] .queued-turn-actions button { border-radius: var(--r-sm); }
+.app-shell[data-theme][data-color-scheme] .queued-turn-actions button { width: 24px; height: 24px; border-radius: var(--r-control); }
 
-/* ---- Attachments and workflow chips ---- */
-.app-shell[data-theme][data-color-scheme] .composer-attachments { gap: 6px; padding: 12px 14px 0; }
-.app-shell[data-theme][data-color-scheme] .composer-attachments > span { height: 26px; padding: 0 4px 0 9px; border-radius: var(--r-control); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .composer-attachments button { width: 18px; height: 18px; border-radius: var(--r-xs); }
-.app-shell[data-theme][data-color-scheme] .composer-workflow-chip { border-radius: var(--r-control); }
+.app-shell[data-theme][data-color-scheme] .composer-attachments { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; }
+.app-shell[data-theme][data-color-scheme] .composer-attachments > span {
+  height: 24px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  background: var(--panel-2);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .composer-attachments button { width: 20px; height: 20px; border-radius: var(--r-xs); }
+.app-shell[data-theme][data-color-scheme] .composer-workflow-selection { padding: 0; }
+.app-shell[data-theme][data-color-scheme] .composer-workflow-chip { height: 24px; border-radius: var(--r-chip); }
+
+/* "Explain this project": a quiet chip at the tray's foot on a fresh
+   project thread. */
+.app-shell[data-theme][data-color-scheme] .composer-starter {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  height: 28px;
+  margin: 0 0 6px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: var(--panel);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .composer-starter:hover { color: var(--text); border-color: var(--line-strong); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .composer-starter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Editing a copy of an earlier message: one tray line with Cancel. */
+.app-shell[data-theme][data-color-scheme] .composer-edit-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--muted);
+  background: var(--panel);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .composer-edit-banner > svg { flex: none; color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .composer-edit-banner > span { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .composer-edit-banner > button {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .composer-edit-banner > button:hover { color: var(--text); background: var(--lm-hover); }
 
 /* ---- Mention and workflow suggestions ---- */
 .app-shell[data-theme][data-color-scheme] .mention-menu { padding: 5px; border-radius: var(--r-xl); background: var(--menu-surface); box-shadow: var(--lm-pop-shadow); }
@@ -274,273 +895,6 @@
   font: 500 11px/16px var(--font-sans);
 }
 .app-shell[data-theme][data-color-scheme] .mention-menu .mention-menu-hint > span { display: inline-flex; align-items: center; gap: 4px; }
-
-/* ---- Permission menu ---- */
-.app-shell[data-theme][data-color-scheme] .permission-menu {
-  bottom: calc(100% + 8px);
-  width: 300px;
-  padding: 5px;
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-.app-shell[data-theme][data-color-scheme] .permission-menu button { grid-template-columns: 28px minmax(0, 1fr) 16px; min-height: 50px; border-radius: var(--r-md); }
-.app-shell[data-theme][data-color-scheme] .permission-menu button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .permission-menu button.selected { color: var(--text); background: var(--lm-press); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .permission-menu button > svg:first-child { width: 28px; height: 28px; padding: 6px; border-radius: var(--r-md); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .permission-menu button.selected > svg:first-child { color: var(--accent); background: var(--accent-soft); }
-
-/* ---- Model rails (every provider) ----
-   Morgan (2026-11-01): the middle of the composer should fit the pro design.
-   The rail is no longer a grey well of 46px two-line fields. It is one quiet
-   row under a hairline, like an inspector's pop-up buttons:
-     [  logo OpenAI  v]  [  art Terra  v]  | Reasoning  o----O----o----o
-   - Provider and model triggers are equal-width, single-line 30px pop-up
-     buttons with a hover fill. Their "Provider" / "Model" captions are visually hidden but
-     stay in the accessible name.
-   - Reasoning sits right after the pickers, behind a hairline divider, and
-     fills the rest of the row, so there is no dead space on either side.
-     The default Studio control (effort-studio.css) is a full-width row of
-     dots under the usual "Reasoning" heading. The older slider styles keep
-     their own heading, readout and level names.
-   Scoped to .composer so onboarding's preview slider keeps its own layout. */
-.app-shell[data-theme][data-color-scheme] .composer .model-power-control,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-control {
-  /* Morgan (2026-11-01): the provider and model pickers are the same fixed
-     width (181px), with logo and name centred. Sized so that, in a normal
-     window, the slider is 20% shorter than when the pickers were 127px and
-     the freed space is split equally between the two pickers.
-     The slider takes the rest, so it is the same length for every provider.
-     A long model name ends in an ellipsis. The tracks can still shrink if
-     the row is ever too narrow. */
-  grid-template-columns: minmax(0, 181px) minmax(0, 181px) minmax(0, 1fr);
-  gap: 4px 4px;
-  align-items: center;
-  margin: 0 10px 2px;
-  padding: 6px 0;
-  border: 0;
-  border-top: 1px solid var(--line-quiet);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-/* Provider and model triggers: one pop-up button recipe for every provider:
-   - provider (ThreadProviderControl, `provider-pill openrouter-trigger`);
-   - OpenAI (.model-picker-trigger);
-   - Claude, OpenRouter, Cursor and LM Studio (.openrouter-trigger).
-   Provider logos and model art keep their own branding. */
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger {
-  /* Logo and name are centred together and the chevron sits at the right
-     edge: the two auto margins (logo, chevron) share any free space. At
-     these widths there is little to spare, so the padding stays small and
-     even. */
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 30px;
-  gap: 6px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: var(--r-control);
-  color: var(--text);
-  background: transparent;
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--lm-hover);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .composer .thread-provider-control.open .provider-pill,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-picker.open .openrouter-trigger,
-.app-shell[data-theme][data-color-scheme] .composer .menu-open .model-picker-trigger {
-  border-color: transparent;
-  background: var(--lm-press);
-  box-shadow: none;
-}
-/* One rule per :focus-visible selector (Lumen contract: Safari 13 drops a
-   whole list when one selector is unknown). */
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill:disabled,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger:disabled,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger:disabled { opacity: .5; cursor: default; }
-/* Signed out / sign-in required: the same shape, a dashed edge, no accent. */
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill.unavailable,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-picker.unavailable .openrouter-trigger,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker.unavailable .model-picker-trigger {
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: transparent;
-}
-/* Logos and model art at pop-up size. */
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill > .provider-mark,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger > .openrouter-logo,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger .model-orb {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-}
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger .model-orb.named-model-art img { width: 19px; height: 19px; }
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill > :first-child,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger > :first-child,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger > :first-child { flex: none; margin-left: auto; }
-/* Just the name, on one line, ending in an ellipsis if too long. At 181px
-   the muted tagline ("Everyday power") never fits beside a centred name and
-   only showed as a stub, so it is hidden here; the model menu still shows it. */
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger-copy,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-copy {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: baseline;
-  min-width: 0;
-}
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger-copy strong,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-copy strong {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--fs-ui);
-  font-weight: 500;
-  letter-spacing: 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger-copy em,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-copy em { display: none; }
-/* Captions stay for screen readers ("Provider OpenAI", "Model Terra"). */
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger-copy small,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-copy small {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-.app-shell[data-theme][data-color-scheme] .composer .provider-pill > svg:last-child,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger > svg:last-child,
-.app-shell[data-theme][data-color-scheme] .composer .model-picker-chevron { flex: none; width: 13px; height: 13px; margin-left: auto; color: var(--muted-2); }
-/* Experiential Labs' first level, "Default", is too wide to centre under the first dot
-   without touching the divider, so it starts where the heading does. */
-.app-shell[data-theme][data-color-scheme]:is([data-effort-slider="studio"], [data-effort-slider="poet"]) .composer .openai-custom-control .openrouter-reasoning-labels span:first-child { justify-content: flex-start; margin: 0 8px 0 -8px; }
-/* Field captions elsewhere (onboarding preview): sentence case, quiet. */
-.app-shell[data-theme][data-color-scheme] .openrouter-trigger-copy small,
-.app-shell[data-theme][data-color-scheme] .model-picker-copy small {
-  color: var(--muted-2);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-/* Reasoning: fills the rest of the row after a hairline divider. */
-.app-shell[data-theme][data-color-scheme] .composer .reasoning-control,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning {
-  min-width: 220px;
-  align-self: center;
-  justify-self: stretch;
-  margin-left: 8px;
-  padding: 1px 4px 0 12px;
-  border-left: 1px solid var(--line-quiet);
-}
-.app-shell[data-theme][data-color-scheme] .composer .reasoning-heading,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning-heading {
-  height: 16px;
-  margin: 0 0 2px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.app-shell[data-theme][data-color-scheme] .composer .reasoning-labels,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning-labels { margin-top: 3px; font-size: 11px; line-height: 1.2; }
-.app-shell[data-theme][data-color-scheme] .composer .fast-tier {
-  height: 16px;
-  padding: 0 5px;
-  border-radius: var(--r-chip);
-  font-size: 11px;
-}
-.app-shell[data-theme][data-color-scheme] .reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme] .openrouter-reasoning-heading strong { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; text-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .reasoning-labels span.active,
-.app-shell[data-theme][data-color-scheme] .openrouter-reasoning-labels span.active { text-shadow: none; }
-/* The effort slider keeps its level colours, its chosen style and its change
-   effects, but rests without a glow: a slim track and a plain thumb. */
-.app-shell[data-theme][data-color-scheme] .reasoning-control input[type="range"],
-.app-shell[data-theme][data-color-scheme] .openrouter-reasoning input[type="range"] { height: 4px; box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .reasoning-control input[type="range"]::-webkit-slider-thumb,
-.app-shell[data-theme][data-color-scheme] .openrouter-reasoning input[type="range"]::-webkit-slider-thumb {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--lm-thumb-edge);
-  transform: none;
-  box-shadow: var(--lm-thumb-shadow);
-}
-/* G21: keyboard focus on the effort slider. Studio, Poet, Astra, Coil, Comet
-   and Reactor mark focus in their own skins; Pixel, Aurora and Ink had no
-   mark once the thumb lost the legacy ring, so their thumb gets the accent
-   ring. One :focus-visible per rule (see tokens.css); the keyboard-modality
-   :focus copies cover engines without :focus-visible. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="pixel"] .composer .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="pixel"] .composer .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="pixel"] .composer .openrouter-reasoning input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="pixel"] .composer .openrouter-reasoning input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="pixel"] .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="pixel"] .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="pixel"] .openrouter-reasoning input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="pixel"] .openrouter-reasoning input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="aurora"] .composer .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="aurora"] .composer .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="aurora"] .composer .openrouter-reasoning input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="aurora"] .composer .openrouter-reasoning input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="aurora"] .openrouter-reasoning input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="aurora"] .openrouter-reasoning input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="ink"] .composer .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="ink"] .composer .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="ink"] .composer .openrouter-reasoning input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][data-effort-slider="ink"] .composer .openrouter-reasoning input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="ink"] .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="ink"] .reasoning-control input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="ink"] .openrouter-reasoning input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="ink"] .openrouter-reasoning input[type="range"]:focus::-webkit-slider-thumb { box-shadow: var(--lm-thumb-shadow), 0 0 0 3px var(--panel), 0 0 0 5px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .reasoning-ticks i.reached,
-.app-shell[data-theme][data-color-scheme] .openrouter-reasoning-ticks i.reached { box-shadow: none; }
-/* Above the stacked layout, alternate-provider catalogs still open from the
-   second 181px track. Reserve that offset and the composer insets instead of
-   sizing against the full window, which may also contain a workbench. */
-@container chat-main (max-width: 900px) {
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-picker > .openrouter-menu { width: min(570px, calc(100cqw - 264px)); }
-}
-/* Narrow chat column: provider and model share the first row, reasoning
-   takes the second, without the divider. Keep both picker wrappers across
-   the entire row: catalogs align to those wrappers, so an empty third track
-   would pull the right-aligned OpenAI menu beyond the chat's left edge. */
-@container chat-main (max-width: 680px) {
-  .app-shell[data-theme][data-color-scheme] .composer .model-power-control,
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-control { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .app-shell[data-theme][data-color-scheme] .composer .provider-pill,
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-trigger,
-  .app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger { max-width: 181px; margin-inline: auto; }
-  /* Every alternate provider uses this shared menu class, including Cursor
-     and LM Studio. Anchor to the wrapper's right edge and use the chat width
-     rather than the window width when the workbench narrows the column. */
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-picker > .openrouter-menu { left: auto; right: 0; width: min(570px, calc(100cqw - 44px)); transform-origin: bottom right; }
-  .app-shell[data-theme][data-color-scheme] .composer .reasoning-control,
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning { grid-column: 1 / -1; justify-self: stretch; margin: 2px 0 0; padding: 0 6px; border-left: 0; }
-}
-.app-shell[data-theme][data-color-scheme] .thread-provider-menu { padding: 5px; border-radius: var(--r-xl); background: var(--menu-surface); box-shadow: var(--lm-pop-shadow); }
-.app-shell[data-theme][data-color-scheme] .thread-provider-menu > button { border-radius: var(--r-sm); }
-.app-shell[data-theme][data-color-scheme] .thread-provider-menu > button:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .thread-provider-menu > button.selected { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .provider-mark { border-radius: var(--r-sm); }
 
 /* ---- Sub-agent command center ---- */
 .app-shell[data-theme][data-color-scheme] .subagent-panel { padding: 8px; border-radius: var(--r-xl); background: var(--menu-surface); box-shadow: var(--lm-pop-shadow); }
@@ -609,8 +963,17 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   .app-shell[data-theme][data-color-scheme] .queued-turn { animation: lm-rise-sm var(--lm-d-2) var(--lm-ease-out) backwards; }
   .app-shell[data-theme][data-color-scheme] .composer-attachments > span { animation: lm-fade var(--lm-d-2) ease backwards; }
   .app-shell[data-theme][data-color-scheme] .mention-menu { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: bottom left; }
-  .app-shell[data-theme][data-color-scheme] .permission-menu { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: bottom left; }
-  .app-shell[data-theme][data-color-scheme] .permission-menu button { transition: background-color var(--lm-d-1) ease, color var(--lm-d-1) ease; }
+  .app-shell[data-theme][data-color-scheme] .permission-menu { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: bottom right; }
+  .app-shell[data-theme][data-color-scheme] .model-switcher-panel { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: bottom left; }
+  .app-shell[data-theme][data-color-scheme] .model-switcher-row,
+  .app-shell[data-theme][data-color-scheme] .model-switcher-provider { transition: background-color var(--lm-d-1) ease; }
+  .app-shell[data-theme][data-color-scheme] .model-switcher-star { transition: opacity var(--lm-d-1) ease, color var(--lm-d-1) ease; }
+  .app-shell[data-theme][data-color-scheme] .model-switcher-skeleton > span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--lm-hover), transparent); transform: translateX(-100%); animation: model-switcher-shimmer 1.4s ease-in-out infinite; }
+  @keyframes model-switcher-shimmer { to { transform: translateX(100%); } }
+  .app-shell[data-theme][data-color-scheme] .permission-option { transition: background-color var(--lm-d-1) ease, color var(--lm-d-1) ease; }
+  .app-shell[data-theme][data-color-scheme] .model-switcher-trigger,
+  .app-shell[data-theme][data-color-scheme] .stop-button,
+  .app-shell[data-theme][data-color-scheme] .context-ring { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .toolbar-button { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
 }
 
@@ -671,10 +1034,6 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .sa-advanced,
 .app-shell[data-theme][data-color-scheme] .app-select-value small,
 .app-shell[data-theme][data-color-scheme] .app-select-option-copy small,
-.app-shell[data-theme][data-color-scheme] .cursor-model-results-meta,
-.app-shell[data-theme][data-color-scheme] .cursor-model-results-meta small,
-.app-shell[data-theme][data-color-scheme] .cursor-model-options small em,
-.app-shell[data-theme][data-color-scheme] .cursor-model-options small code,
 .app-shell[data-theme][data-color-scheme] .mention-menu button > em { font-size: 11px; letter-spacing: 0; text-transform: none; }
 .app-shell[data-theme][data-color-scheme] .sa-worker-action { height: 24px; border-radius: var(--r-control); }
 /* Surfaces drawn with white alpha vanish in light themes: use the theme's
@@ -682,56 +1041,15 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .sa-row,
 .app-shell[data-theme][data-color-scheme] .sa-preset-row,
 .app-shell[data-theme][data-color-scheme] .sa-tile,
-.app-shell[data-theme][data-color-scheme] .sa-worker,
-.app-shell[data-theme][data-color-scheme] .cursor-model-options > button { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .sa-worker { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .sa-row.on { background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .sa-close:hover,
 .app-shell[data-theme][data-color-scheme] .sa-advanced:hover,
-.app-shell[data-theme][data-color-scheme] .cursor-model-options > button:hover,
 .app-shell[data-theme][data-color-scheme] .app-select-options > button:hover:not(:disabled),
 .app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):hover:not(:disabled) { background: var(--lm-press); }
 /* Worker rows: the status orb stays; no glowing halo or sweeping light. */
 .app-shell[data-theme][data-color-scheme] .sa-worker .sa-worker-orb { box-shadow: none; }
 .app-shell[data-theme][data-color-scheme] .sa-worker.working::after { display: none; }
-
-/* Popovers that open from the row: one menu surface, compact rows. */
-.app-shell[data-theme][data-color-scheme] .composer-menu-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px 6px;
-  color: var(--muted-2);
-  font-size: 11px;
-  font-weight: 600;
-}
-.app-shell[data-theme][data-color-scheme] .thread-provider-menu .composer-menu-heading strong { color: var(--muted); font-size: 11px; font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .thread-provider-menu .composer-menu-heading small { color: var(--muted-2); font-size: 11px; font-weight: 400; line-height: 1.35; }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu {
-  left: 0;
-  width: 280px;
-  padding: 4px;
-  border: 0;
-}
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu button {
-  grid-template-columns: 16px minmax(0, 1fr) 14px;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 8px;
-  color: var(--ink-2);
-}
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu button > svg:first-child { width: 15px; height: 15px; padding: 0; background: transparent; color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu button.selected > svg:first-child { color: var(--accent); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu button > svg:last-child:not(:first-child) { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu small { color: var(--muted); font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu button.unavailable { cursor: not-allowed; }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu button.unavailable strong { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .composer .permission-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.app-shell[data-theme][data-color-scheme] .composer .thread-provider-menu > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.app-shell[data-theme][data-color-scheme] .composer .thread-provider-menu { width: 280px; padding: 4px; border: 0; }
-.app-shell[data-theme][data-color-scheme] .composer .thread-provider-menu > button { min-height: 40px; padding: 4px 8px; }
-.app-shell[data-theme][data-color-scheme] .composer .thread-provider-menu .thread-provider-default { min-height: 40px; margin-top: 4px; border-top: 1px solid var(--line-quiet); border-radius: 0 0 var(--r-sm) var(--r-sm); }
-
 
 /* The composer and everything that opens from it paint above the transcript:
    code-block Copy buttons, tables and inline-path tooltips can never show
@@ -771,42 +1089,12 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 /* Locked/explainer notes: one quiet line, no tinted box. */
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-locked-note { margin: 0 0 6px; padding: 6px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11px; }
 
-/* Editing a copy of an earlier message: one quiet line with Cancel. */
-.app-shell[data-theme][data-color-scheme] .composer-edit-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 6px 4px 14px;
-  border-bottom: 1px solid var(--line-quiet);
-  color: var(--muted);
-  font-size: 12px;
-}
-.app-shell[data-theme][data-color-scheme] .composer-edit-banner > svg { flex: none; color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .composer-edit-banner > span { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .composer-edit-banner > button {
-  flex: none;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .composer-edit-banner > button:hover { color: var(--text); background: var(--lm-hover); }
-
 /* ---- Stacking ----
    Every composer pop-up shares one layer of the token scale (tokens.css).
    Only one is ever open (opening one closes the others), so they never need
    to out-rank each other; the old 10/90/100/130 ladder let the Access menu
    slide under a model menu. */
 .app-shell[data-theme][data-color-scheme] .permission-menu { z-index: var(--z-popover); }
-.app-shell[data-theme][data-color-scheme] .thread-provider-menu { z-index: var(--z-popover); }
-.app-shell[data-theme][data-color-scheme] .openrouter-menu { z-index: var(--z-popover); }
-.app-shell[data-theme][data-color-scheme] .model-menu { z-index: var(--z-popover); }
 .app-shell[data-theme][data-color-scheme] .row-menu-list { z-index: var(--z-popover); }
 
 /* The OpenAI and Claude marks are drawn white for dark chips. On light
@@ -833,64 +1121,6 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   background: linear-gradient(to bottom, var(--lm-clear), var(--bg));
   pointer-events: none;
 }
-
-/* ---- One catalog row in every composer model menu (G8 / M08) ----
-   OpenAI, Claude, Cursor, OpenRouter and LM Studio share ModelCatalogRow:
-   the provider's own art tile, the full display name, one muted detail line, optional meta,
-   the accent check, then the star. Menus are capped at 400px, one column,
-   anchored to their chip. */
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-menu,
-.app-shell[data-theme][data-color-scheme] .composer-zone .openrouter-menu { max-width: min(400px, calc(100vw - 32px)); }
-.app-shell[data-theme][data-color-scheme] .composer-zone .cursor-model-options { grid-template-columns: minmax(0, 1fr); gap: 1px; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-menu-list { display: grid; gap: 1px; min-height: 0; max-height: min(360px, calc(100vh - 260px)); overflow-y: auto; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row.model-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row.model-row > button.catalog-row-option {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  color: var(--text);
-  background: transparent;
-  box-shadow: none;
-  text-align: left;
-}
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row.model-row > button.catalog-row-option:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row.model-row > button.catalog-row-option:focus-visible { outline: none; background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-/* The art keeps each provider's original tile at full colour (owner request,
-   2026-11-18): Claude's white mark on its coral plate, Cursor's and LM Studio's
-   plates, OpenRouter's tinted initials, and OpenAI's named-model art. The
-   slot only centres it; the tile classes in styles.css own size and colour. */
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-art {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy { display: grid; gap: 1px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > strong { overflow: hidden; color: var(--text); font-size: var(--fs-ui); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small > em { flex: none; padding: 0 5px; border-radius: var(--r-chip); color: var(--ink-2); background: var(--lm-hover); font-size: 11px; font-style: normal; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small > code { min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 11px; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-meta { color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-check { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-option.favorite-group-end { box-shadow: 0 1px 0 var(--line-quiet); }
-/* The menu header: "Name · source" on one line, refresh at the right. */
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-heading { display: flex; align-items: center; gap: 8px; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-heading > .model-catalog-title { display: flex; flex: 1 1 auto; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-title > .model-catalog-name { flex: none; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-title > .model-catalog-source { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: pre; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-heading > .model-meta-refresh { margin-left: auto; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-menu-search { margin: 0 2px 4px; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-menu-search > button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-menu-search > button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-menu-no-match { margin: 6px 8px; color: var(--muted); font-size: 12px; }
 
 /* The sub-agents lock: the padlock icon, with its reason as a tooltip. */
 .app-shell[data-theme][data-color-scheme] .composer .sa-trigger-locked { display: inline-flex; align-items: center; cursor: help; }
@@ -960,9 +1190,6 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-toggle > svg { transition: none; }
 }
 
-/* Generic (unnamed) OpenAI models: the white mark in dark themes, as before, and dark ink in light ones. */
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-art .openai-logo-option { fill: var(--text); }
-.app-shell[data-theme][data-color-scheme] .composer-zone .openai-custom-model-menu .openrouter-provider-mark { color: var(--text); }
 
 /* ---- Sub-agents popover, round 4 (D7 / M07) ----
    Mode, on/off, limit and preset lead; crew editing and live detail follow
@@ -1030,34 +1257,95 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme="light"] .sa-add-popup .claude-logo-option { fill: var(--brand-claude); }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .number-stepper > [role="spinbutton"]:focus-visible { border-radius: var(--r-xs); outline: none; box-shadow: var(--ring); }
 
-/* ---- Model rows, round 4 (M09) ----
-   While a row has keyboard focus a small "→" appears beside its star: that
-   key reaches it. (The art is no longer muted or shrunk; see above.) */
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row.model-row { position: relative; }
-/* The trailing column (O1): meta and the check on top; the "→ Favorite"
-   hint stacks under them while the row has keyboard focus. It is laid out in
-   the row, never positioned over it, so it can't cover any text. */
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-trail { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-trail-main { display: flex; align-items: center; gap: 6px; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-trail-main:empty { display: none; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-star-hint {
-  display: none;
+/* ---- Approvals (03 P15, 05 P13, 06 B.6 #90–92) ----
+   The open thread's request docks at the top of the composer tray, so it
+   sits by the input and can't scroll away; the conversation keeps a marker
+   where it happened. "More choices" leads on the left, Deny then Allow once
+   on the right, in the card and the dialog alike. */
+.app-shell[data-theme][data-color-scheme] .composer-tray > .inline-approval.docked {
+  max-height: min(50vh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 0 6px;
+  padding: 12px;
+  border: 1px solid var(--orange-line);
+  border-radius: var(--r-xl);
+  background: var(--panel);
+  box-shadow: var(--lm-composer-shadow);
+}
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .inline-approval-head { gap: 8px; margin-bottom: 4px; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .inline-approval-head .approval-shield { width: auto; height: auto; color: var(--orange); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .inline-approval-head strong { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked > p { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .approval-command { max-height: 132px; overflow: auto; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .inline-approval-key {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  font: 500 11px/18px var(--font-sans);
+  opacity: 0;
+}
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked:focus-within .inline-approval-key { opacity: 1; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked:focus-visible { box-shadow: var(--lm-composer-shadow), 0 0 0 2px var(--accent); }
+
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.app-shell[data-theme][data-color-scheme] .approval-modal .approval-answer .approval-actions { justify-content: flex-end; }
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions .approval-more-toggle { height: 28px; margin-left: -6px; margin-right: auto; }
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions > .secondary-button,
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions > .primary-button { min-height: 28px; height: 28px; padding: 0 12px; font-size: 12.5px; font-weight: 600; }
+
+/* The conversation's marker for a docked request. */
+.app-shell[data-theme][data-color-scheme] .approval-marker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-left: 40px;
+  color: var(--orange);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .approval-marker > span { color: var(--ink-2); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .approval-marker-jump {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--muted);
-  font: 500 11px/14px var(--font-sans);
-  white-space: nowrap;
-}
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-star-hint > kbd {
-  min-width: 16px;
-  padding: 0 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-chip);
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
   color: var(--ink-2);
   background: transparent;
   font: inherit;
-  text-align: center;
+  cursor: pointer;
 }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-option:focus-visible .catalog-row-star-hint { display: inline-flex; }
-/* The star it points at is fully visible while its row is focused. */
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-option:focus-visible ~ .model-star { opacity: 1; }
+.app-shell[data-theme][data-color-scheme] .approval-marker-jump:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .approval-marker-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Dialog: 560px, never grows sideways; "1 of N" and Later in the heading. */
+.app-shell[data-theme][data-color-scheme] .approval-backdrop .approval-modal { width: min(560px, 100%); }
+.app-shell[data-theme][data-color-scheme] .approval-modal .approval-heading h2 { flex: 1 1 auto; }
+.app-shell[data-theme][data-color-scheme] .approval-heading-end { flex: none; display: flex; align-items: center; gap: 6px; }
+.app-shell[data-theme][data-color-scheme] .approval-position { color: var(--muted); font-size: 12px; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .approval-later {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .approval-later:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .approval-later:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .approval-elsewhere strong { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .composer-tray > .inline-approval.docked { animation: lm-rise-sm var(--lm-d-2) var(--lm-ease-out) backwards; }
+  .app-shell[data-theme][data-color-scheme] .inline-approval-key { transition: opacity var(--lm-d-1) ease; }
+}

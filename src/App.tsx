@@ -45,8 +45,8 @@ import { armBootGuard, checkBootGuard, getCustomTheme, pendingThemeDesigner, res
 import { useCustomThemeHost, type ThemeToastAction } from "./hooks/useCustomThemeHost";
 import { CustomThemeStyle } from "./components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "./components/ThemeEffectsLayer";
-import { AttachButton, ComposerCaption, NewThreadButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames } from "./components/AppChrome";
-import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, StageTitle, ToolsToggle, WorktreeChip, useRunClock, type StageStatusKind } from "./components/StageHeader";
+import { NewThreadButton, shellThemeAttributes, SidebarBrand, SidebarFooter, themeEffectNames } from "./components/AppChrome";
+import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, type StageStatusKind, StageTitle, ToolsToggle, useRunClock, WorktreeChip } from "./components/StageHeader";
 import { useWindowChrome } from "./hooks/useWindowChrome";
 import { useSidebarHoverPeek } from "./hooks/useSidebarHoverPeek";
 import { useThemeMotionGate } from "./lib/customThemes/motion";
@@ -73,13 +73,10 @@ import { isRemoteMachineActive, LOCAL_MACHINE, machineActions, machineSwitchGene
 import { SpellingMenu } from "./components/SpellingMenu";
 import { useSpellingMenu } from "./lib/spelling";
 import { MaxReasoningWarningContext } from "./hooks/useMaxReasoningWarning";
-import { ModelPowerControl, openAiModelOptions, type ReasoningEffort, type RuntimeModel } from "./components/ModelPowerControl";
-import { OpenRouterModelControl, type OpenRouterModel } from "./components/OpenRouterModelControl";
-import { ClaudeModelControl } from "./components/ClaudeModelControl";
-import { CursorModelControl } from "./components/CursorModelControl";
-import { OpenAiCustomModelControl } from "./components/OpenAiCustomModelControl";
-import { LMStudioModelControl } from "./components/LMStudioModelControl";
-import { ThreadProviderControl } from "./components/ThreadProviderControl";
+import { openAiModelOptions, type ReasoningEffort, type RuntimeModel } from "./components/composer/models";
+import type { OpenRouterModel } from "./lib/openRouterCatalog";
+import { ComposerModelControls } from "./components/composer/ComposerModelControls";
+import { AttachButton, ContextRing } from "./components/composer/ComposerBits";
 import { ThreadTitle } from "./components/ThreadTitle";
 import { ThreadInboxCard } from "./components/ThreadInboxCard";
 import { createSubAgentParentResolver, subAgentCardParent, UNAVAILABLE_PARENT_TITLE, type SubAgentParentSources } from "./lib/subAgentParents";
@@ -87,7 +84,7 @@ import { ScheduledCountBadge } from "./components/ScheduledCountBadge";
 import { projectKnowledgeStatus } from "./lib/projectKnowledge";
 import { ProjectPromptControl } from "./components/ProjectPromptControl";
 import { ProjectRunControl } from "./components/ProjectRunControl";
-import { ApprovalCenter } from "./components/ApprovalCenter";
+import { ApprovalCenter, ApprovalDocked, ApprovalElsewhereLine, DockedApprovalCard, useApprovalElsewhereToast } from "./components/ApprovalCenter";
 import { TimelineProjectRoot } from "./components/TimelineProjectRoot";
 import { TimelineRunReview } from "./components/TimelineRunReview";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "./components/Composer";
@@ -1983,12 +1980,18 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   );
   const childrenWorking = subAgentWorkers.some((worker) => worker.status === "starting" || worker.status === "working");
   const childrenStatusUnknown = subAgentWorkers.some((worker) => worker.status === "unknown");
-  // Standard approvals for the thread being viewed render inline in its
-  // timeline; the modal is reserved for background threads and for complex
-  // input/elicitation forms.
+  // Standard approvals for the thread being viewed dock above its composer
+  // (03 P15). Questions and forms for that thread open the dialog. Requests
+  // from other threads raise a lasting toast and a tray line; their dialog
+  // opens from Review, or at once when the thread can't be opened here.
   const inlineApproval = useTaskStore(selectInlineApproval);
   const pendingApproval = useTaskStore(selectPendingApproval);
   const pendingApprovalCount = useTaskStore(selectPendingApprovalCount);
+  const activeThreadFirstApproval = useTaskStore((state) => state.activeThreadId
+    ? state.tasks[state.activeThreadId]?.approvals.find((approval) => !(approval.method === "item/tool/requestUserInput" && approval.params.isBlocking === false)) ?? null
+    : null);
+  const activeThreadQuestion = activeThreadFirstApproval && activeThreadFirstApproval !== inlineApproval ? activeThreadFirstApproval : null;
+  const [approvalReviewOpen, setApprovalReviewOpen] = useState(false);
   const projectThreadCounts = countActiveThreadsByWorkspace(
     sidebarKnownThreads,
     sidebarThreadBindings,
@@ -2018,6 +2021,15 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const workspaceThreads = useMemo(() => activeWorkspace
     ? filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings)
     : [], [activeWorkspace, threads, sidebarThreadBindings]);
+  /** The new-thread landing's "Continue where you left off" candidates
+   *  (main threads only; sub-agents surface through their parent). */
+  const landingThreads = useMemo(
+    () => workspaceThreads
+      .filter((thread) => !isSubAgentThread(thread, childThreadLinks, childThreadRootIds))
+      .slice(0, 40)
+      .map((thread) => ({ id: thread.id, title: thread.name || thread.preview || "Untitled thread" })),
+    [childThreadLinks, childThreadRootIds, workspaceThreads],
+  );
   // Display-only parent names for the Sub-agents inbox, read from the
   // existing ownership graph and thread caches. Never fed to a model.
   const subAgentParentContext = useMemo((): Omit<SubAgentParentSources, "threads" | "remembered" | "archived" | "bindings"> => ({
@@ -6064,7 +6076,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
   const newThread = () => openNewThread();
 
-  const startNewThreadWithProvider = async (provider: Provider) => {
+  /** Switch the draft (or hand a started thread off) to `provider`; `model`
+   * is the model chosen in the switcher, otherwise the provider's default. */
+  const startNewThreadWithProvider = async (provider: Provider, model?: string) => {
+    const draftModel = model ?? (provider === projectDefaultProvider ? null : draftModelFor(provider));
     if (localInputBlocked()) return;
     const voiceGeneration = localInputGeneration();
     if (running) {
@@ -6125,7 +6140,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       openNewThread(key);
       setHandoffDrafts((current) => ({ ...current, [key]: handoff }));
       setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-      setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
+      setDraftThreadModel(draftModel);
       setDraftThreadIsolated(Boolean(tree));
       return;
     }
@@ -6137,13 +6152,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setActiveThread(null);
     useTaskStore.getState().setActiveThread(null);
     setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
+    setDraftThreadModel(draftModel);
     setDraftThreadIsolated(Boolean(pendingHandoffForWorkspace?.worktree));
     setError(null);
-    // Chosen from the provider menu: focus returns to the (new) provider chip,
+    // Chosen from the model switcher: focus returns to its (new) trigger,
     // like every composer menu (B04); the message box is one Tab away.
     requestAnimationFrame(() => {
-      const pill = document.querySelector<HTMLElement>(".composer-zone .provider-pill");
+      const pill = document.querySelector<HTMLElement>(".composer-zone [data-model-trigger]");
       if (pill) pill.focus();
       else composerRef.current?.focus();
     });
@@ -9141,6 +9156,45 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setThreadLoadFailure((current) => current?.id === threadId ? null : current);
     showToast("Removed from the sidebar. No conversation data was deleted.", "info");
   };
+  // ---- Approvals from other threads (03 P15, 05 P13) ----
+  const elsewhereApproval = pendingApproval && pendingApproval !== activeThreadQuestion && pendingApproval.threadId !== activeThreadId ? pendingApproval : null;
+  const approvalThreadLabel = (approval: PendingApproval): string | undefined => {
+    if (approval.threadId === "runtime") return remoteActive ? localMachine : undefined;
+    const known = knownThreadsRef.current?.[approval.threadId];
+    const thread = threads.find((entry) => entry.id === approval.threadId) ?? known;
+    const label = thread?.name || thread?.preview || `thread ${approval.threadId.slice(0, 8)}`;
+    return remoteActive ? `${label} on ${localMachine}` : label;
+  };
+  /** The local workspace that holds a thread, when it is open in this window. */
+  const approvalWorkspaceId = (threadId: string): string | null => {
+    if (remoteActive || threadId === "runtime") return null;
+    const thread = knownThreadsRef.current?.[threadId] ?? threads.find((entry) => entry.id === threadId);
+    const path = sidebarThreadBindings?.[threadId] || thread?.cwd;
+    if (!path) return null;
+    const key = normalizedProjectPath(path);
+    const workspace = (chatWorkspace ? [...projects, chatWorkspace] : projects).find((item) => normalizedProjectPath(item.path) === key);
+    return workspace?.id ?? null;
+  };
+  const elsewhereWorkspaceId = elsewhereApproval ? approvalWorkspaceId(elsewhereApproval.threadId) : null;
+  const approvalDialog = activeThreadQuestion
+    ?? (elsewhereApproval && (approvalReviewOpen || !elsewhereWorkspaceId) ? elsewhereApproval : null);
+  const approvalDialogShown = Boolean(approvalDialog) && !voiceSession;
+  useEffect(() => { if (!elsewhereApproval) setApprovalReviewOpen(false); }, [elsewhereApproval]);
+  const elsewhereLabel = elsewhereApproval ? approvalThreadLabel(elsewhereApproval) ?? "Another thread" : "";
+  const elsewhereOthers = Math.max(0, pendingApprovalCount - 1 - (inlineApproval ? 1 : 0) - (activeThreadQuestion ? 1 : 0));
+  const openElsewhereApproval = () => {
+    if (!elsewhereApproval || !elsewhereWorkspaceId) return;
+    setApprovalReviewOpen(false);
+    openLocalActivity(elsewhereWorkspaceId, elsewhereApproval.threadId);
+  };
+  useApprovalElsewhereToast({
+    approval: elsewhereApproval,
+    label: elsewhereLabel,
+    others: elsewhereOthers,
+    suppressed: approvalDialog === elsewhereApproval,
+    onReview: () => setApprovalReviewOpen(true),
+    onOpen: elsewhereWorkspaceId ? openElsewhereApproval : undefined,
+  });
   /** An approval card for the thread on screen (inline, not the modal one). */
   const activeApprovalWaiting = Boolean(inlineApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
   /** Focus only. The card owns its buttons; nothing here can answer it. */
@@ -9173,7 +9227,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     escapeStopsRun: settings.escapeStopsRun,
     // Hidden local work must not answer keys meant for the machine on screen.
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
-    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
+    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen,
     commandPaletteOpen,
     threadOpen: remoteActive ? remoteThreadOpen : Boolean(activeThreadId),
     workspaceOpen: remoteActive ? remoteStudioOpen : studioOpen && Boolean(activeProject),
@@ -9587,18 +9641,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeDesignerRequest, workspaceMode, settingsOpen, activeWorkspace]);
   const activeEffortSlider = previewEffortSlider ?? projectDefaults?.effortSlider ?? settings.effortSlider;
-  const composerProviderControl = (
-    <ThreadProviderControl
-      provider={effectiveSettings.provider}
-      defaultProvider={projectDefaultProvider}
-      threadStarted={Boolean(activeThread)}
-      disabled={!activeWorkspace || running}
-      unavailable={{ openai: providerSignInIssue("openai", childAgentReadiness) ?? undefined, claude: providerSignInIssue("claude", childAgentReadiness) ?? undefined }}
-      onUnavailable={(message) => showToast(message, "info")}
-      onProvider={startNewThreadWithProvider}
-      onDefaultSettings={() => openSettings(activeProject ? "projects" : "models")}
-    />
-  );
+  /** Sign-in problems the model switcher shows on its provider rows. */
+  const composerProviderIssues: Partial<Record<Provider, string>> = {
+    openai: providerSignInIssue("openai", childAgentReadiness) ?? undefined,
+    claude: providerSignInIssue("claude", childAgentReadiness) ?? undefined,
+  };
 
   // ---- Stage header (01 P9, 06 A.5) ------------------------------------------
   // What the row says: the status (only when not idle), the title and the
@@ -10218,7 +10265,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             if (sidebarPeeking) closeSidebarPeek(true);
           } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
           <SearchButton onOpen={openPaletteWith} compact={paneSizes.sidebar < 256} />
-          <InboxNavRow counts={inboxCounts} open={activityOpen && !voiceSession} onOpenChange={(open) => { if (open) openActivity(); else setActivityOpen(false); }}>
+          <InboxNavRow counts={inboxCounts} open={activityOpen && !voiceSession && !approvalDialogShown} onOpenChange={(open) => { if (open) openActivity(); else setActivityOpen(false); }}>
             <ErrorBoundary label="inbox" retryable={false} onDismiss={() => setActivityOpen(false)}>
               <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
                 known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
@@ -10467,7 +10514,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                     initializing: gitInitializing,
                     onInitializeGit: () => void initializeActiveProjectGit(),
                   }}
-                  onOpenTool={activeWorkspace.isChat || pendingHandoffForWorkspace?.worktree ? undefined : openStudio}
+                  branch={activeWorkspace.isChat ? null : workspaceGitInfo?.branch ?? null}
+                  onOpenGit={activeWorkspace.isChat ? undefined : () => openStudio("git")}
+                  shortcuts={[
+                    { id: "palette", label: "Commands", run: () => setCommandPaletteOpen(true) },
+                    ...(activeWorkspace.isChat ? [] : [{ id: "toggleWorkspace" as const, label: "Tools", run: () => openStudio(studioTab) }]),
+                    { id: "modelPicker", label: "Model", run: openModelPicker },
+                    { id: "shortcuts", label: "Shortcuts", run: () => setShortcutsOpen(true) },
+                  ]}
+                  recent={landingThreads}
+                  onOpenThread={(threadId) => { const thread = threads.find((entry) => entry.id === threadId); if (thread) void selectThread(thread); }}
                 />
               ) : (
                 <ErrorBoundary label="conversation" key={timelineView.attempt} resetKey={activeThreadId} onError={() => reportThemeRenderErrorRef.current()} onRetry={() => setTimelineView((current) => ({ View: lazy(loadChatTimeline), attempt: current.attempt + 1 }))}>
@@ -10502,7 +10558,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                       },
                     } : null}>
                     <SubAgentControlsProvider workers={subAgentWorkers} historyWorkers={historicalSubAgentWorkers} onOpen={openSubAgentWorker} onStop={stopSubAgentWorker} onAccept={acceptSubAgentWorker}>
-                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
+                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ApprovalDocked.Provider value={true}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></ApprovalDocked.Provider></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
                     </SubAgentControlsProvider>
                     </TimelineRunReview.Provider>
                   </Suspense>
@@ -10576,67 +10632,48 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                 voiceInput={voiceInputConfig}
                 onStop={() => void stopTurnAndChildren()}
                 modelControls={
-                  <>
-                    {effectiveSettings.provider === "openai" && <ModelPowerControl signedIn={childAgentReadiness.openAiSignedIn} onSignInRequired={() => showToast(providerSignInIssue("openai", childAgentReadiness)!, "info")} providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_OPENAI_MODEL} effort={effectiveSettings.reasoningEffort} fast={effectiveSettings.serviceTier === "priority"} runtimeModels={runtimeModels} loading={runtimeModelsLoading} error={runtimeModelsError} onRefresh={() => void refreshOpenAiModelsFromPicker()} favorites={favoriteModels(modelFavorites, "openai")} onToggleFavorite={(model) => toggleModelFavorite("openai", model)} onModel={persistComposerModel} onEffort={persistComposerReasoning} onFast={persistComposerFast} />}
-                    {effectiveSettings.provider === "openrouter" && (
-                      <OpenRouterModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        effort={effectiveSettings.reasoningEffort}
-                        models={openRouterModels}
-                        loading={openRouterModelsLoading}
-                        error={openRouterModelsError}
-                        searching={openRouterSearching}
-                        favorites={favoriteModels(modelFavorites, "openrouter")}
-                        onToggleFavorite={(model) => toggleModelFavorite("openrouter", model)}
-                        onModel={(model) => {
-                          persistComposerModel(model);
-                        }}
-                        onEffort={persistComposerReasoning}
-                        onRefresh={() => void refreshOpenRouterModels()}
-                        onDiscover={(query) => void discoverOpenRouterModels(query)}
-                      />
-                    )}
-                    {effectiveSettings.provider === "openai_custom" && (
-                      <OpenAiCustomModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        models={openAiCustomModels}
-                        effort={effectiveSettings.reasoningEffort}
-                        loading={openAiCustom.loading}
-                        error={openAiCustom.error}
-                        ready={openAiCustomReady}
-                        favorites={favoriteModels(modelFavorites, "openai_custom")}
-                        onToggleFavorite={(model) => toggleModelFavorite("openai_custom", model)}
-                        onRefresh={() => void openAiCustom.refresh()}
-                        onModel={persistComposerModel}
-                        onEffort={persistComposerReasoning}
-                      />
-                    )}
-                    {effectiveSettings.provider === "lmstudio" && (
-                      <LMStudioModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        models={lmStudioModels}
-                        effort={effectiveSettings.reasoningEffort}
-                        loading={lmStudioModelsLoading}
-                        error={lmStudioModelsError}
-                        favorites={favoriteModels(modelFavorites, "lmstudio")}
-                        onToggleFavorite={(model) => toggleModelFavorite("lmstudio", model)}
-                        onRefresh={() => void refreshLMStudioModels(settings.lmStudioBaseUrl)}
-                        onModel={persistComposerModel}
-                        onEffort={persistComposerReasoning}
-                      />
-                    )}
-                    {effectiveSettings.provider === "claude" && <ClaudeModelControl providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_CLAUDE_MODEL} effort={effectiveSettings.reasoningEffort} models={claudeModels} loading={claudeModelsLoading} error={claudeModelsError} signedIn={childAgentReadiness.claudeReady} favorites={favoriteModels(modelFavorites, "claude")} onToggleFavorite={(model) => toggleModelFavorite("claude", model)} onRefresh={() => void refreshClaudeCatalog()} onSignInRequired={() => showToast(providerSignInIssue("claude", childAgentReadiness)!, "info")} onUnavailableModel={(model) => { void confirmDialog(`${model.displayName} needs a Claude Code update\n\n${model.requiredVersion ? `Claude Code ${model.requiredVersion} or newer is required. ` : ""}Open Updates to install the latest version without leaving Mythra Code.`, { confirmLabel: "Go to Updates", cancelLabel: "Not now" }).then((confirmed) => { if (confirmed) openSettings("updates"); }); }} onModel={(model) => persistComposerModel(model)} onEffort={persistComposerReasoning} />}
-                    {effectiveSettings.provider === "cursor" && <CursorModelControl providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_CURSOR_MODEL} models={cursorModels} effort={effectiveSettings.reasoningEffort} loading={cursorModelsLoading} error={cursorModelsError} favorites={favoriteModels(modelFavorites, "cursor")} onToggleFavorite={(model) => toggleModelFavorite("cursor", model)} onRefresh={() => void refreshCursorStatus()} onModel={(model) => persistComposerModel(model)} onEffort={persistComposerReasoning} />}
-                    {running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) && (
-                      <p className="composer-reasoning-notice" role="status" aria-live="polite">
-                        Reasoning change will apply to the next prompt.
-                      </p>
-                    )}
-                  </>
+                  <ComposerModelControls
+                    provider={effectiveSettings.provider}
+                    model={effectiveSettings.model || (effectiveSettings.provider === "openai" ? DEFAULT_OPENAI_MODEL : effectiveSettings.provider === "claude" ? DEFAULT_CLAUDE_MODEL : effectiveSettings.provider === "cursor" ? DEFAULT_CURSOR_MODEL : "")}
+                    effort={effectiveSettings.reasoningEffort}
+                    fast={effectiveSettings.serviceTier === "priority"}
+                    threadStarted={Boolean(activeThread)}
+                    providerLock={!activeWorkspace ? "Open a project or Chats first." : running ? "Stop the running task before switching providers." : undefined}
+                    issues={composerProviderIssues}
+                    defaults={{ provider: projectDefaultProvider, model: projectSettings.model }}
+                    openai={{ models: runtimeModels, loading: runtimeModelsLoading, error: runtimeModelsError, onRefresh: () => void refreshOpenAiModelsFromPicker() }}
+                    claude={{ models: claudeModels, loading: claudeModelsLoading, error: claudeModelsError, onRefresh: () => void refreshClaudeCatalog(), signedIn: childAgentReadiness.claudeReady,
+                      onUnavailableModel: (model) => { void confirmDialog(`${model.displayName} needs a Claude Code update\n\n${model.requiredVersion ? `Claude Code ${model.requiredVersion} or newer is required. ` : ""}Open Updates to install the latest version without leaving Mythra Code.`, { confirmLabel: "Go to Updates", cancelLabel: "Not now" }).then((confirmed) => { if (confirmed) openSettings("updates"); }); } }}
+                    cursor={{ models: cursorModels, loading: cursorModelsLoading, error: cursorModelsError, onRefresh: () => void refreshCursorStatus() }}
+                    openrouter={{ models: openRouterModels, loading: openRouterModelsLoading, error: openRouterModelsError, searching: openRouterSearching, onRefresh: () => void refreshOpenRouterModels(), onDiscover: (query) => void discoverOpenRouterModels(query) }}
+                    openaiCustom={{ models: openAiCustomModels, loading: openAiCustom.loading, error: openAiCustom.error, ready: openAiCustomReady, onRefresh: () => void openAiCustom.refresh() }}
+                    lmstudio={{ models: lmStudioModels, loading: lmStudioModelsLoading, error: lmStudioModelsError, onRefresh: () => void refreshLMStudioModels(settings.lmStudioBaseUrl) }}
+                    favorites={(provider) => favoriteModels(modelFavorites, provider)}
+                    onToggleFavorite={toggleModelFavorite}
+                    onPick={(provider, model) => {
+                      if (provider === effectiveSettings.provider) persistComposerModel(model);
+                      else void startNewThreadWithProvider(provider, model);
+                    }}
+                    onProvider={(provider) => void startNewThreadWithProvider(provider)}
+                    onEffort={persistComposerReasoning}
+                    onFast={persistComposerFast}
+                    onIssue={(message) => showToast(message, "info")}
+                    onOpenDefaults={() => openSettings(activeProject ? "projects" : "models")}
+                  />
                 }
+                dock={inlineApproval ? <DockedApprovalCard key={`${inlineApproval.threadId}:${inlineApproval.id}:${inlineApproval.receivedAt}`} approval={inlineApproval} onRespond={(result) => respondToApproval(inlineApproval, result)} /> : null}
+                banners={<>
+                  {elsewhereApproval && approvalDialog !== elsewhereApproval && (
+                    <ApprovalElsewhereLine approval={elsewhereApproval} label={elsewhereLabel} others={elsewhereOthers} onReview={() => setApprovalReviewOpen(true)} />
+                  )}
+                  {running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) && (
+                    <p className="composer-reasoning-notice" role="status" aria-live="polite">
+                      Reasoning change will apply to the next prompt.
+                    </p>
+                  )}
+                </>}
+                attach={<AttachButton count={attachments.length} onClick={() => void addAttachment()} />}
+                context={<ContextRing percent={contextPercent} cost={costEstimate} />}
                 controls={
                   <>
                     <PermissionPicker value={effectiveSettings.permission} open={permissionOpen} rootRef={permissionControlRef} description={permissionDescriptions(effectiveSettings.provider)} onOpenChange={setPermissionOpen} onChange={persistComposerPermission} />
@@ -10699,12 +10736,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         onManageCrews: () => openSettings("agents", { row: "agents.crews" }),
                       }}
                     />
-                    <AttachButton count={attachments.length} onClick={() => void addAttachment()} />
                   </>
                 }
               />
               </ErrorBoundary>
-              <ComposerCaption contextPercent={contextPercent} costEstimate={costEstimate} />
             </section>
           </>
         )}
@@ -11239,19 +11274,14 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       <AuthRequiredModal open={authRequiredOpen && !voiceSession} busy={loginStarting} apiKeyBilling={openAiBilling === "apiKey"} onClose={() => setAuthRequiredOpen(false)} onSignIn={() => void beginChatGptLogin()}
         onUseApiKey={() => { setAuthRequiredOpen(false); openSettings("models"); }} />
 
-      {pendingApproval && !voiceSession && (
+      {approvalDialog && !voiceSession && (
         <ApprovalCenter
-          key={`${pendingApproval.threadId}:${pendingApproval.id}:${pendingApproval.receivedAt}`}
-          approval={pendingApproval}
-          threadLabel={(() => {
-            if (pendingApproval.threadId === "runtime") return remoteActive ? localMachine : undefined;
-            const known = knownThreadsRef.current?.[pendingApproval.threadId];
-            const thread = threads.find((entry) => entry.id === pendingApproval.threadId) ?? known;
-            const label = thread?.name || thread?.preview || `thread ${pendingApproval.threadId.slice(0, 8)}`;
-            return remoteActive ? `${label} on ${localMachine}` : label;
-          })()}
+          key={`${approvalDialog.threadId}:${approvalDialog.id}:${approvalDialog.receivedAt}`}
+          approval={approvalDialog}
+          threadLabel={approvalThreadLabel(approvalDialog)}
           pendingCount={pendingApprovalCount - 1}
-          onRespond={(result) => respondToApproval(pendingApproval, result)}
+          onLater={approvalDialog === elsewhereApproval && elsewhereWorkspaceId ? () => setApprovalReviewOpen(false) : undefined}
+          onRespond={(result) => respondToApproval(approvalDialog, result)}
         />
       )}
       {commandPaletteOpen && <ErrorBoundary label="command palette" retryable={false} overlay onDismiss={() => setCommandPaletteOpen(false)}><Suspense fallback={null}>

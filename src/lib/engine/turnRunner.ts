@@ -1,7 +1,7 @@
 import { pairedAnswerPending, savedQuestionAnswers } from "../agentQuestionRecords";
 import { remotePromptPreparation, settleRemotePromptPreparation, type RemotePromptPreparation } from "../remote/host/promptPreparation";
 import { beginTurnTiming } from "../firstTokenTiming";
-import type { ReasoningEffort } from "../../components/ModelPowerControl";
+import type { ReasoningEffort } from "../../components/composer/models";
 import { rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus } from "../codex";
 import {
   isClaudeThreadBusyError,
@@ -86,7 +86,7 @@ import { queueProviderReady, queueReviewRequired, recoverQueuedContext, recoverQ
 import { assertTurnDispatchAvailable, startClaudeTurn, startCodexTurn, startCursorTurn, TurnDispatchConflict } from "./turnDispatch";
 import type { PendingTurnStarts, PendingTurnStart } from "../pendingTurnStarts";
 import type { PendingFirstPrompt } from "../pendingFirstPrompt";
-import type { OpenRouterModel } from "../../components/OpenRouterModelControl";
+import type { OpenRouterModel } from "../openRouterCatalog";
 import type { LMStudioModel } from "../lmStudio";
 import { OPENAI_CUSTOM_NO_MODEL, OPENAI_CUSTOM_NOT_READY, type OpenAiCustomModel } from "../openaiCustom";
 import { isRoutedProvider } from "../providerIds";

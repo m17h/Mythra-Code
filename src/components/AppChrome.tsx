@@ -5,7 +5,7 @@
 // sample content, so a theme preview always draws this exact markup.
 
 import type { CSSProperties, ReactNode } from "react";
-import { PanelLeftClose, Paperclip, Plus, Settings } from "lucide-react";
+import { PanelLeftClose, Plus, Settings } from "lucide-react";
 import { IconButton } from "./ui";
 import { MythraMark } from "./MythraMark";
 import { themeColorScheme } from "../lib/appConfig";
@@ -87,21 +87,3 @@ export function SidebarFooter({ label, onOpen, onPreload, meter }: { label: stri
   </div>;
 }
 
-/** The context meter under the composer. The line always keeps its height, even
- *  before the first reading, so the composer never moves when the meter appears. */
-export function ComposerCaption({ contextPercent, costEstimate }: { contextPercent: number | null; costEstimate?: string | null }) {
-  if (contextPercent === null) return <div className="composer-caption" aria-hidden="true">{"\u00a0"}</div>;
-  return <div className="composer-caption">
-    <span className={`context-meter ${contextPercent > 80 ? "warn" : ""}`} title={costEstimate ? "Context window used by this conversation, and its estimated API cost" : "Context window used by this conversation"}>
-      Context <span className="ui-num">{Math.round(contextPercent)}</span>% used
-      {costEstimate ? <> · <span className="ui-num">{costEstimate}</span></> : null}
-    </span>
-  </div>;
-}
-
-export function AttachButton({ count, onClick }: { count: number; onClick: () => void }) {
-  return <button type="button" className={`toolbar-button attach-button ${count ? "has-attachments" : ""}`} data-ct-control="attach" onClick={onClick} title="Attach files or images" aria-label={count ? `Attach, ${count} attached` : "Attach"}>
-    <Paperclip size={14} aria-hidden="true" />
-    {count ? count : "Attach"}
-  </button>;
-}

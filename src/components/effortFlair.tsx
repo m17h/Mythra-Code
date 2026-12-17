@@ -64,7 +64,6 @@ function clampIndex(value: number, count: number): number {
  * position tweens toward it whenever it changes.
  */
 export function EffortSlider({
-  variant,
   index,
   count,
   ariaLabel,
@@ -73,7 +72,6 @@ export function EffortSlider({
   effortValues,
   onIndex,
 }: {
-  variant: "codex" | "router";
   index: number;
   count: number;
   ariaLabel: string;
@@ -216,13 +214,11 @@ export function EffortSlider({
 
   const heat = effortHeat(visual, count);
   const fill = heat * 100;
-  const railClass = variant === "codex" ? "reasoning-rail" : "openrouter-reasoning-rail";
-  const ticksClass = variant === "codex" ? "reasoning-ticks" : "openrouter-reasoning-ticks";
 
   return (
     <div
       ref={railRef}
-      className={`${railClass} ${fill <= 0 ? "empty" : ""} ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
+      className={`reasoning-rail ${fill <= 0 ? "empty" : ""} ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
       title={`${ariaLabel}: ${valueText}`}
       style={{ "--reasoning-fill": `${fill}%`, "--effort-heat": String(heat), "--effort-color": paletteColorAt(EFFORT_COLORS, heat) } as CSSProperties}
       onPointerDown={onPointerDown}
@@ -246,7 +242,7 @@ export function EffortSlider({
         // events — snap those straight to the nearest level.
         onChange={(event) => commit(clampIndex(Number(event.target.value), count))}
       />
-      <div className={ticksClass} aria-hidden="true">
+      <div className="reasoning-ticks" aria-hidden="true">
         {Array.from({ length: count }, (_, tick) => (
           <i key={tick} className={`${tick <= visual + 0.001 ? "reached" : ""}${Math.round(visual) === tick ? " current" : ""}`} />
         ))}

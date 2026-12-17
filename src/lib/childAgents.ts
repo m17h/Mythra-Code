@@ -3,7 +3,7 @@ import { canOwnThread } from "./nativeAgentLinks";
 import { isRelayProvider, isRoutedProvider, openRouterModelIsFree } from "./providerIds";
 import type { TaskStatus } from "./taskStore";
 import type { AppSettings, ChildAgentPreset, ChildAgentSettings, ChildAgentTarget, PermissionMode, Project, ProjectSubagentSettings, Provider, SubagentCrewEdit, SubagentCrewMode, SubagentModelGuidance } from "../types";
-import type { ReasoningEffort } from "../components/ModelPowerControl";
+import type { ReasoningEffort } from "../components/composer/models";
 import { autoCompactTokensError, storedAutoCompactTokens } from "./threadSubagentSettings";
 
 /**

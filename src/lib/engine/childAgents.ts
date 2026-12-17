@@ -112,7 +112,7 @@ import {
 import { clearProviderStopIntent, markProviderStopIntent } from "../providerStopIntent";
 import { sealStoppedTurn } from "../stopTurnHistory";
 import { proveThreadWorkSettled } from "../parentRunRecovery";
-import type { OpenRouterModel } from "../../components/OpenRouterModelControl";
+import type { OpenRouterModel } from "../openRouterCatalog";
 import { isRelayProvider } from "../providerIds";
 import { settleStateWrite } from "../storage";
 import type { LMStudioModel } from "../lmStudio";

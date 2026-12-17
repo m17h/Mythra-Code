@@ -186,31 +186,6 @@
   color: var(--accent);
 }
 
-/* Tools choice: two selectable cards. */
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button {
-  position: relative;
-  grid-template-columns: 28px minmax(0, 1fr);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .isolation-choice strong { font-family: var(--font-sans); letter-spacing: 0; }
-
-/* Shortcut buttons into the workbench. */
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button {
-  gap: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: transparent;
-  font-size: 13px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button > svg {
-  width: 22px;
-  height: 22px;
-  padding: 4px;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-  background: transparent;
-}
 .app-shell[data-theme][data-color-scheme] .handoff-draft-banner { padding: 10px 12px; border-color: var(--accent-line); border-radius: var(--r-lg); background: var(--accent-soft); }
 
 /* ---- Banners ---- */
@@ -299,10 +274,10 @@
 }
 .app-shell[data-theme][data-color-scheme] .thread-unavailable-remove:hover { color: var(--red); background: var(--red-soft); }
 /* The landing under the panel is the new thread: no logo, a quieter title. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > .mythra-logo { display: none; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable .landing-hero > .mythra-logo { display: none; }
 /* M03: the landing under a failed thread is the quieter, secondary path. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > h1 { color: var(--ink-2); font-size: var(--fs-lede); font-weight: 600; letter-spacing: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > p { font-size: 13px; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable .landing-hero > h1 { color: var(--ink-2); font-size: var(--fs-lede); font-weight: 600; letter-spacing: 0; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable .landing-hero > p { font-size: 13px; }
 
 /* ---- Update notice: a floating bar under the toolbar ---- */
 .app-shell[data-theme][data-color-scheme] .app-update-notice-region { top: calc(var(--topbar-h) + 8px); }
@@ -339,13 +314,17 @@
 
   /* Landing: the copy and choices fade up together after the logo, which
      plays its own assembly and is not animated by Lumen. */
-  .app-shell[data-theme][data-color-scheme] .thread-empty-state > *:not(.mythra-logo),
+  .app-shell[data-theme][data-color-scheme] .landing-hero > *:not(.mythra-logo),
+  .app-shell[data-theme][data-color-scheme] .landing-foot,
   .app-shell[data-theme][data-color-scheme] .welcome-screen > * { animation: lm-rise var(--lm-d-4) var(--lm-ease-out) backwards; }
   /* Pro-ui: no stagger cascades. Everything after the logo arrives as one
      block, a beat (--lm-d-1) after it. */
-  .app-shell[data-theme][data-color-scheme] .thread-empty-state > :nth-child(n+2),
+  .app-shell[data-theme][data-color-scheme] .landing-hero > :nth-child(n+2),
+  .app-shell[data-theme][data-color-scheme] .landing-foot,
   .app-shell[data-theme][data-color-scheme] .welcome-screen > :nth-child(n+2) { animation-delay: var(--lm-d-1); }
   .app-shell[data-theme][data-color-scheme] .isolation-choice > button,
+  .app-shell[data-theme][data-color-scheme] .landing-chip,
+  .app-shell[data-theme][data-color-scheme] .landing-continue-row,
   .app-shell[data-theme][data-color-scheme] .empty-state-actions button {
     transition: color var(--lm-d-1) ease, border-color var(--lm-d-1) ease, background-color var(--lm-d-1) ease, box-shadow var(--lm-d-2) ease;
   }
@@ -361,64 +340,161 @@
 .app-shell[data-theme][data-color-scheme] .project-prompt-control.menu-anchored { position: absolute; top: 0; right: 0; width: 0; height: 100%; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-control.align-end > .project-prompt-popover { left: auto; right: 0; transform-origin: top right; }
 
-/* ---- New-thread landing, round 2 (D34) ----
-   One quiet stack: the mark, the question, one line of context, a
-   segmented Shared / Isolated choice and three ghost shortcuts. The claims
-   checklist is gone; descriptions live in tooltips and one caption. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { margin: 10px 0 6px; font-size: 26px; }
-.app-shell[data-theme][data-color-scheme] .thread-empty-state p { margin-bottom: 18px; color: var(--muted); font-size: 14px; }
+/* ---- New-thread landing (03 P6, 06 wireframe 1) ----
+   A column: a spacer of 22% of the stage, so the hero's top (and the
+   unchanged logo) sits at the same height in a project, in Chats and in a
+   worktree; the hero (logo, question, context chips, shortcut row); then,
+   pinned to the bottom and aligned with the composer, "Continue where you
+   left off" and the "Work in" row. */
+.app-shell[data-theme][data-color-scheme] .thread-empty-state { justify-content: flex-start; padding: 0 22px 10px; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state::before { content: ""; flex: 0 1 22%; min-height: 24px; }
+.app-shell[data-theme][data-color-scheme] .landing-hero { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { margin: 20px 0 6px; font-size: var(--fs-display); font-weight: 650; letter-spacing: -.02em; }
+.app-shell[data-theme][data-color-scheme] .welcome-screen h1 { font-size: 26px; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state .landing-context-note { margin: 0; color: var(--muted); font-size: 13px; }
 .app-shell[data-theme][data-color-scheme] .thread-empty-project { color: var(--ink-2); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice {
-  width: auto;
+
+/* Context: project · branch · path, three quiet 24px chips. */
+.app-shell[data-theme][data-color-scheme] .landing-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
+.app-shell[data-theme][data-color-scheme] .landing-chip {
+  height: 24px;
+  min-width: 0;
+  max-width: 100%;
   display: inline-flex;
-  gap: 0;
-  margin: 0;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--lm-press);
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
 }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button {
-  min-height: 0;
+.app-shell[data-theme][data-color-scheme] .landing-chip > svg { flex: none; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .landing-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .landing-chip-project { color: var(--ink-2); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] button.landing-chip { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] button.landing-chip:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] button.landing-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .landing-chip-path { font-family: var(--font-mono); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .landing-chip-path.copied { color: var(--success); font-family: var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .landing-chip-path.copied > svg { color: var(--success); }
+
+/* Shortcut row: a key and a word each. Theme hook: landing-action. */
+.app-shell[data-theme][data-color-scheme] .empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 4px; margin-top: 20px; }
+.app-shell[data-theme][data-color-scheme] .empty-state-actions button {
   height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
+  padding: 0 8px 0 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .empty-state-actions button:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .empty-state-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .empty-state-actions kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  color: var(--ink-2);
+  background: var(--panel-2);
+  box-shadow: none;
+  font: 500 11px/16px var(--font-mono);
+}
+
+/* Bottom of the landing: as wide as the composer card, 10px above it. */
+.app-shell[data-theme][data-color-scheme] .landing-foot {
+  width: min(calc(var(--measure) + 64px), 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 24px;
+  text-align: left;
+}
+.app-shell[data-theme][data-color-scheme] .landing-continue h2 { margin: 0 0 4px; padding: 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.app-shell[data-theme][data-color-scheme] .landing-continue ul { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row {
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .landing-continue-row:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row:focus-visible { outline: none; background: var(--lm-menu-focus); box-shadow: inset 2px 0 0 var(--accent); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-mark { flex: none; width: 16px; display: grid; place-items: center; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row.approval .landing-continue-mark { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-title { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .landing-continue-state { flex: none; color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row.approval .landing-continue-state { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row.working .landing-continue-state { color: var(--ink-2); }
+
+/* "Work in": a 28px segmented choice and its caption (theme hook:
+   isolation-choice, button.active is the chosen one). */
+.app-shell[data-theme][data-color-scheme] .landing-work-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 2px; }
+.app-shell[data-theme][data-color-scheme] .landing-work-in-label { color: var(--muted); font-size: 12px; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice {
+  display: inline-flex;
+  gap: 0;
+  margin: 0;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--lm-press);
+}
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
   color: var(--muted);
   background: transparent;
   box-shadow: none;
+  font: inherit;
+  cursor: pointer;
 }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button:hover:not(:disabled) { color: var(--text); border-color: transparent; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active {
-  color: var(--text);
-  border-color: transparent;
-  background: var(--panel-3);
-  box-shadow: var(--lm-seg-shadow);
-}
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button:hover:not(:disabled) { color: var(--text); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active { color: var(--text); background: var(--panel-3); box-shadow: var(--lm-seg-shadow); }
 .app-shell[data-theme][data-color-scheme="light"] .isolation-choice > button.active { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button > svg { width: 14px; height: 14px; padding: 0; border-radius: 0; color: inherit; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active > svg { color: var(--accent); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button > svg { flex: none; width: 14px; height: 14px; color: inherit; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active > svg { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .isolation-choice > button > span { display: inline-flex; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice strong { color: inherit; font-size: 13px; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice strong { color: inherit; font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
 .app-shell[data-theme][data-color-scheme] .isolation-choice > button:disabled { opacity: .55; cursor: default; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button.git-initialize-choice { border: 0; color: var(--accent); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button.git-initialize-choice { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .isolation-choice > button.git-initialize-choice:hover:not(:disabled) { color: var(--accent); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .isolation-caption { margin-top: 8px; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .empty-state-actions { gap: 2px; margin-top: 18px; }
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button { min-height: 28px; padding: 0 10px 0 4px; border-color: transparent; color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button:hover { color: var(--text); border-color: transparent; background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .welcome-screen h1 { font-size: 26px; }
-@media (max-width: 700px) {
-  .app-shell[data-theme][data-color-scheme] .isolation-choice { grid-template-columns: none; }
+.app-shell[data-theme][data-color-scheme] .isolation-caption { color: var(--muted); font-size: 12px; }
+
+/* Short windows: the shortcut row goes first; the logo shrinks on its own. */
+@media (max-height: 759px) {
+  .app-shell[data-theme][data-color-scheme] .landing-shortcuts { display: none; }
+  .app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { margin-top: 14px; }
 }
 
 /* Conversation search (⌘F) shows focus like every other field (K13). */
 .app-shell[data-theme][data-color-scheme] .conv-search-bar:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
-/* Whatever ends the landing stack takes the bottom auto margin, so the stack
-   stays vertically centred when the Chats landing ends on its subtitle. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state > :last-child { margin-bottom: auto; }
 
 /* Run before it is set up: the same word, quieter, opening its setup. */
 .app-shell[data-theme][data-color-scheme] .project-run-trigger.unset { color: var(--muted); }

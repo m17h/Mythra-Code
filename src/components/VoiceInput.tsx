@@ -248,7 +248,7 @@ export function VoiceInputStatus({ view, message, onStop, onCancel, onDismiss, o
     // The app removes its lock (and `inert`) in its own render; retry for a
     // few frames rather than racing it, and never take focus the user moved.
     // The panel may unmount before the lock is gone; find the draft now.
-    const composer = panel?.closest(".composer");
+    const composer = panel?.closest(".composer-stack");
     let frame = 0;
     let attempts = 0;
     const restore = () => {

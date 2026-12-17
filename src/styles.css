@@ -109,8 +109,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
    down, so an enabled row or a failed worker still wins in Daylight. */
 .app-shell[data-color-scheme="light"] :where(.sa-tile, .sa-row, .sa-worker) { background: rgba(25,35,20,.02); }
 .app-shell[data-color-scheme="light"] .settings-nav button.active, .app-shell[data-color-scheme="light"] .thread-row-wrap.active, .app-shell[data-color-scheme="light"] .studio-tabs button.active { background: rgba(0,0,0,.06); }
-.app-shell[data-color-scheme="light"] .composer-attachments > span:hover, .app-shell[data-color-scheme="light"] .toolbar-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .studio-list-row > button:hover, .app-shell[data-color-scheme="light"] .openrouter-search-row button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .palette-search button:hover { background: rgba(0,0,0,.05); }
-.app-shell[data-color-scheme="light"] .secondary-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .empty-state-actions button:hover, .app-shell[data-color-scheme="light"] .new-thread-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .provider-pill:hover, .app-shell[data-color-scheme="light"] .topbar-usage-chip:hover { background: rgba(0,0,0,.05); }
+.app-shell[data-color-scheme="light"] .composer-attachments > span:hover, .app-shell[data-color-scheme="light"] .toolbar-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .studio-list-row > button:hover, .app-shell[data-color-scheme="light"] .palette-search button:hover { background: rgba(0,0,0,.05); }
+.app-shell[data-color-scheme="light"] .secondary-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .empty-state-actions button:hover, .app-shell[data-color-scheme="light"] .new-thread-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .topbar-usage-chip:hover { background: rgba(0,0,0,.05); }
 /* Outlined actions keep the accent on ink and edge; on white the ink is
    deepened toward --text so label contrast stays at AA. */
 .app-shell[data-color-scheme="light"] :where(.primary-button, .git-commit-button, .github-create-button, .send-button) { color: color-mix(in srgb, var(--accent) 76%, var(--text)); }
@@ -118,19 +118,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app-shell[data-color-scheme="light"] .toolbar-button:hover { color: var(--text); background: rgba(0,0,0,.05); }
 .app-shell[data-color-scheme="light"] .fast-tier { background: var(--lm-hover); }
 /* Neon accents vanish on white — swap in darker variants for Daylight */
-.app-shell[data-color-scheme="light"] .model-power-control { --model-accent: #b06b1e; }
-.app-shell[data-color-scheme="light"] .model-power-control.terra { --model-accent: #3e8e22; }
-.app-shell[data-color-scheme="light"] .model-power-control.luna { --model-accent: #1668a8; }
-.app-shell[data-color-scheme="light"] .model-power-control.astra { --model-accent: #6847c7; --astra-star-core: #52299f; }
-.app-shell[data-color-scheme="light"] .model-menu-option.sol { --option-accent: #b06b1e; }
-.app-shell[data-color-scheme="light"] .model-menu-option.terra { --option-accent: #3e8e22; }
-.app-shell[data-color-scheme="light"] .model-menu-option.luna { --option-accent: #1668a8; }
-.app-shell[data-color-scheme="light"] .model-menu-option.astra { --option-accent: #6847c7; }
-.app-shell[data-color-scheme="light"] .openrouter-control { --router-accent: var(--provider-accent-openrouter); }
-.app-shell[data-color-scheme="light"] .openrouter-control.lmstudio-control { --router-accent: var(--provider-accent-lmstudio); }
-.app-shell[data-color-scheme="light"] .openrouter-control.openai-custom-control { --router-accent: var(--provider-accent-openai); }
-.app-shell[data-color-scheme="light"] .openrouter-control.claude-control { --router-accent: var(--provider-accent-claude); }
-.app-shell[data-color-scheme="light"] .model-orb, .app-shell[data-color-scheme="light"] .menu-model-orb, .app-shell[data-color-scheme="light"] .openrouter-logo { color: #ffffff; }
 .app-shell[data-color-scheme="light"] .provider-logo { background: #eceee8; }
 
 
@@ -147,35 +134,31 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 
 .app-shell[data-color-scheme="light"] .number-stepper { background: #ffffff; }
-.app-shell[data-color-scheme="light"] .reasoning-ticks i, .app-shell[data-color-scheme="light"] .openrouter-reasoning-ticks i { border-color: #c4c9bf; background: #eef0ea; }
+.app-shell[data-color-scheme="light"] .reasoning-ticks i { border-color: #c4c9bf; background: #eef0ea; }
 .app-shell[data-color-scheme="light"] .reasoning-control input[type="range"] { background: linear-gradient(90deg, var(--model-accent) 0, var(--model-accent) var(--reasoning-fill), #d8dcd2 var(--reasoning-fill), #d8dcd2 100%); box-shadow: inset 0 1px 2px rgba(40,50,35,.18); }
-.app-shell[data-color-scheme="light"] .openrouter-reasoning input[type="range"] { background: linear-gradient(90deg, var(--router-accent) 0, var(--router-accent) var(--router-track-fill), #d8dcd2 var(--router-track-fill), #d8dcd2 100%); box-shadow: inset 0 1px 2px rgba(40,50,35,.18); }
 
 /* Light Mythra mirrors Light Kiwi's hierarchy with a cool neutral surface
    family and a deeper cyan that stays legible against white. */
 .app-shell[data-theme="light-mythra"] .message.user .message-avatar { background: #dce7e9; }
 .app-shell[data-theme="light-mythra"] .provider-logo { background: #e8eff1; }
 .app-shell[data-theme="light-mythra"] :where(.toggle-switch, .mini-toggle, .sa-tile-switch) { background: #c7d3d6; }
-.app-shell[data-theme="light-mythra"] .reasoning-ticks i, .app-shell[data-theme="light-mythra"] .openrouter-reasoning-ticks i { border-color: #becacd; background: #ebf1f2; }
+.app-shell[data-theme="light-mythra"] .reasoning-ticks i { border-color: #becacd; background: #ebf1f2; }
 .app-shell[data-theme="light-mythra"] .reasoning-control input[type="range"] { background: linear-gradient(90deg, var(--model-accent) 0, var(--model-accent) var(--reasoning-fill), #d3dddf var(--reasoning-fill), #d3dddf 100%); }
-.app-shell[data-theme="light-mythra"] .openrouter-reasoning input[type="range"] { background: linear-gradient(90deg, var(--router-accent) 0, var(--router-accent) var(--router-track-fill), #d3dddf var(--router-track-fill), #d3dddf 100%); }
 
 /* Atari: warm console-era parchment and oxblood, not bright white with a red
    button. The shared light treatment still owns provider marks and diff status. */
-.app-shell[data-theme="atari"] :is(.permission-menu, .approval-modal, .model-menu, .openrouter-menu, .mention-menu, .subagent-panel, .app-select-menu, .row-menu-list) { background: var(--menu-surface); }
+.app-shell[data-theme="atari"] :is(.permission-menu, .approval-modal, .mention-menu, .subagent-panel, .app-select-menu, .row-menu-list) { background: var(--menu-surface); }
 .app-shell[data-theme="atari"] :is(.file-search, .number-stepper) { background: var(--field); }
 /* Compact forms render unboxed provider glyphs, unlike the branded tiles. */
 .app-shell[data-theme="atari"] :is(.app-select, .sa-add-row) .claude-logo-option { fill: #a34d37; }
 .app-shell[data-theme="atari"] :is(.app-select, .sa-add-row) .openai-logo-option { fill: #1a1d18; }
 .app-shell[data-theme="atari"] .message.user .message-avatar { background: var(--panel-3); }
 .app-shell[data-theme="atari"] :is(.code-block pre, .approval-command, .file-preview, .diff-view, .git-screen) { background: var(--field); color: var(--ink-2); }
-.app-shell[data-theme="atari"] :is(.secondary-button, .new-thread-button, .workspace-row, .thread-row, .provider-card, .openrouter-options strong, .studio-list-row strong) { color: var(--ink-2); }
-.app-shell[data-theme="atari"] :is(.studio-tabs button, .studio-actions button, .toolbar-button, .reasoning-text, .activity-copy > span, .activity-toggle span, .permission-menu button, .model-menu-option, .model-menu-option small, .model-menu-heading, .composer-caption, .file-preview pre) { color: var(--muted); }
+.app-shell[data-theme="atari"] :is(.secondary-button, .new-thread-button, .workspace-row, .thread-row, .provider-card, .studio-list-row strong) { color: var(--ink-2); }
 .app-shell[data-theme="atari"] :is(.composer textarea, .prompt-editor)::placeholder { color: var(--muted-2); }
 .app-shell[data-theme="atari"] :is(.toggle-switch, .mini-toggle, .sa-tile-switch):not(.on) { background: var(--panel-3); }
-.app-shell[data-theme="atari"] :is(.reasoning-ticks i, .openrouter-reasoning-ticks i) { border-color: var(--line-strong); background: var(--panel-2); }
+.app-shell[data-theme="atari"] .reasoning-ticks i { border-color: var(--line-strong); background: var(--panel-2); }
 .app-shell[data-theme="atari"] .reasoning-control input[type="range"] { background: linear-gradient(90deg, var(--model-accent) 0, var(--model-accent) var(--reasoning-fill), var(--panel-3) var(--reasoning-fill), var(--panel-3) 100%); }
-.app-shell[data-theme="atari"] .openrouter-reasoning input[type="range"] { background: linear-gradient(90deg, var(--router-accent) 0, var(--router-accent) var(--router-track-fill), var(--panel-3) var(--router-track-fill), var(--panel-3) 100%); }
 
 /* usePaneResize writes each pane's width on that pane's root. Registered
    non-inherited, the width variable stays local to that element instead of
@@ -270,36 +253,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .topbar-usage-chip > svg { flex: 0 0 auto; color: var(--accent); }
 .topbar-usage-chip.openrouter > svg { color: #c8ff00; }
 .topbar-usage-chip.claude > svg { color: #df8c6c; }
-.provider-pill { display: flex; align-items: center; gap: 7px; height: var(--ctl-md); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font-size: var(--fs-meta); letter-spacing: var(--track-tight); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.provider-pill:hover { color: var(--text); border-color: var(--line-strong); background: var(--lm-hover); }
-.provider-pill:disabled { opacity: .55; cursor: default; }
-.provider-pill small { max-width: 120px; overflow: hidden; color: var(--muted-2); white-space: nowrap; text-overflow: ellipsis; }
-.provider-pill > svg:last-child { color: var(--muted-2); transition: color 180ms ease, transform 180ms var(--ease); }
-.thread-provider-control.open .provider-pill > svg:last-child { color: var(--accent); transform: rotate(180deg); }
-.thread-provider-control { position: relative; }
-.composer-provider-control { --router-accent: var(--accent); }
 .provider-mark { width: 22px; height: 22px; display: grid; place-items: center; flex: 0 0 auto; border-radius: var(--r-xs); color: #fff; background: #1a1d18; }
 .provider-mark.claude { background: var(--provider-plate-claude); }
 /* Match Claude's model tile and keep its glyph on whole-pixel insets.
    Chat-history avatars intentionally retain their existing presentation. */
-.composer-provider-control .provider-mark.claude { width: 24px; height: 24px; }
 .provider-mark.openrouter { color: var(--provider-accent-openrouter); background: rgba(200,255,0,.08); }
 .provider-mark.lmstudio { background: transparent; }
 .provider-mark.cursor { color: var(--provider-plate-cursor-ink); background: var(--provider-plate-cursor); }
-.thread-provider-menu { position: absolute; z-index: 130; bottom: calc(100% + 7px); left: 0; width: 300px; padding: var(--s-1); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel-2); box-shadow: var(--shadow); opacity: 0; visibility: hidden; transform: translateY(6px) scale(.972); transform-origin: bottom left; pointer-events: none; transition: opacity 180ms var(--ease), visibility 0s linear 180ms, transform 180ms var(--ease); }
-.thread-provider-control.open .thread-provider-menu { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity 180ms var(--ease), visibility 0s, transform 180ms var(--ease); }
-.thread-provider-menu-heading { display: flex; flex-direction: column; gap: 3px; padding: var(--s-2) var(--s-2) var(--s-3); }
-.thread-provider-menu-heading strong { font-size: var(--fs-ui); font-weight: 600; }
-.thread-provider-menu-heading small { color: var(--muted); font-size: var(--fs-meta); line-height: 1.45; }
-.thread-provider-menu > button { width: 100%; min-height: 44px; display: grid; grid-template-columns: 24px minmax(0,1fr) 16px; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); border: 0; border-radius: var(--r-sm); color: var(--muted); background: transparent; text-align: left; cursor: pointer; }
-.thread-provider-menu > button:hover { color: var(--text); background: rgba(255,255,255,.05); }
-.thread-provider-menu > button.selected { color: var(--text); background: rgba(255,255,255,.035); }
-.thread-provider-menu > button > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.thread-provider-menu > button strong { font-size: var(--fs-ui); font-weight: 600; }
-.thread-provider-menu > button small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta); white-space: nowrap; text-overflow: ellipsis; }
-.thread-provider-menu > button > svg:last-child { justify-self: end; color: var(--accent); }
-.thread-provider-menu .thread-provider-default { min-height: 47px; grid-template-columns: 24px minmax(0,1fr); margin-top: var(--s-1); border-top: 1px solid var(--line); border-radius: 0 0 var(--r-sm) var(--r-sm); }
-.thread-provider-default > svg { justify-self: center; color: var(--muted-2); }
 
 /* Update notice: a compact card floating just under the top bar. It is out of
    flow so its arrival never moves the thread, and the empty region lets clicks
@@ -373,13 +333,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
    window, enlarged UI or provider handoff leaves less vertical space. */
 .thread-empty-state { min-height: 0; overflow-y: auto; justify-content: flex-start; }
 .thread-empty-state > * { flex-shrink: 0; }
-.thread-empty-state > :first-child { margin-top: auto; }
-.isolation-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(560px, 100%); gap: var(--s-2); margin: var(--s-3) 0 var(--s-4); text-align: left; }
-.isolation-choice > button.git-initialize-choice { border-color: var(--line-strong); color: var(--accent); background: var(--surface-quiet); cursor: pointer; }
-.isolation-choice > button.git-initialize-choice:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: var(--surface-selected); }
-.isolation-choice > button > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.isolated-worktree-title { transform: translateX(-3px); }
-.isolation-choice small { color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.35; }
 /* The parent title can be long; the chip's accessible name carries it whole. */
 .handoff-draft-banner { width: min(560px, 100%); display: flex; align-items: center; gap: 9px; margin-bottom: var(--s-4); padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); border-radius: var(--r-md); color: var(--accent); background: var(--surface-quiet); text-align: left; }
 .handoff-draft-banner > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -390,8 +343,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .handoff-draft-banner label { display: flex; align-items: center; gap: 6px; padding: 3px 0; color: var(--text); overflow-wrap: anywhere; }
 .trust-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-4); color: var(--muted-2); font-size: var(--fs-meta); }
 .trust-strip span { display: flex; align-items: center; gap: 5px; }
-.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: var(--s-5); }
-.empty-state-actions button { min-height: var(--ctl-md); display: flex; align-items: center; gap: 6px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); background: transparent; font-size: var(--fs-meta); letter-spacing: var(--track-tight); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
 .timeline { width: 100%; margin: 0; padding: 0; }
 .message { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: var(--s-3); }
 .message.user .message-avatar { display: none; }
@@ -470,8 +421,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .code-block pre { overflow: auto; margin: 0; padding: 30px var(--s-3) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); color: #c4cbc5; background: var(--field); font: 11px/1.6 var(--font-mono); }
 .code-copy { position: absolute; top: 6px; right: 6px; z-index: 1; height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--r-xs); color: var(--muted); background: var(--bubble, var(--panel-2)); font-size: var(--fs-micro); cursor: pointer; opacity: 0; transition: opacity var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease; }
 .code-block:hover .code-copy, .code-copy:focus-visible { opacity: 1; }
-.stop-button { width: var(--ctl-md); height: var(--ctl-md); display: grid; place-items: center; padding: 0; border: 1px solid color-mix(in srgb, var(--red) 26%, transparent); border-radius: var(--r-md); color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); cursor: pointer; transition: background var(--t-fast) ease, border-color var(--t-fast) ease; }
-.stop-button:hover { background: color-mix(in srgb, var(--red) 17%, transparent); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
 .stream-caret { display: inline-block; width: 6px; height: 15px; margin-left: 3px; vertical-align: -2px; background: var(--accent); animation: blink 1s steps(1) infinite; }
 .activity-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--s-2); align-items: start; padding: var(--s-2) 10px; border: 1px solid var(--line-quiet); border-radius: var(--r-sm); background: rgba(255,255,255,.016); transition: border-color var(--t-fast) ease, background var(--t-fast) ease; }
 .activity-icon { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-xs); color: var(--muted); background: var(--panel-3); }
@@ -572,28 +521,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- Composer ---- */
 .composer-zone { position: relative; flex: 0 0 auto; padding: var(--s-2) var(--s-6) var(--s-4); background: linear-gradient(to top, var(--bg) 62%, color-mix(in srgb, var(--bg) 60%, transparent)); }
-.composer, .error-banner, .composer-caption { width: min(calc(var(--measure) + 60px), 100%); margin-inline: auto; }
-.composer { border: 1px solid var(--line-strong); border-radius: var(--r-xl); background: var(--panel); box-shadow: var(--elev-2); transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease, background 260ms ease; }
-.composer-input-wrap { --composer-input-padding-block-start: var(--s-4); --composer-input-padding-inline: var(--s-4); --composer-input-padding-block-end: var(--s-2); }
 /* The highlight overlay must stay glyph-for-glyph aligned with the textarea,
    so both read the chat typeface from the same declaration. */
 .composer textarea, .composer-input-highlight { box-sizing: border-box; width: 100%; padding: var(--composer-input-padding-block-start) var(--composer-input-padding-inline) var(--composer-input-padding-block-end); font-family: var(--chat-font, inherit); font-size: var(--fs-body); font-style: inherit; font-weight: inherit; line-height: 1.55; letter-spacing: -.005em; white-space: pre-wrap; overflow-wrap: break-word; tab-size: 8; }
-.composer textarea { display: block; height: 68px; min-height: 68px; max-height: 136px; overflow-y: hidden; resize: none; border: 0; outline: 0; color: var(--text); background: transparent; }
-.composer textarea::placeholder { color: var(--muted-2); }
-.composer-reasoning-notice { margin: 1px var(--s-4) var(--s-2); color: var(--red); font-size: var(--fs-micro); line-height: 1.4; text-align: right; }
-.composer-toolbar { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 0 var(--s-2) var(--s-2) 10px; }
-.composer-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
-.composer-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.toolbar-button { height: var(--ctl-sm); display: flex; align-items: center; gap: 6px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: var(--fs-meta); letter-spacing: var(--track-tight); white-space: nowrap; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.toolbar-button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-.toolbar-button:disabled { opacity: .45; cursor: default; }
-.agents-button.enabled { color: var(--info); background: var(--surface-selected); }
-.permission-control { position: relative; }
-.permission-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 10; width: 296px; padding: var(--s-1); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel-2); box-shadow: var(--shadow); }
-.permission-menu button { display: grid; grid-template-columns: 22px minmax(0, 1fr) 16px; gap: 10px; align-items: center; width: 100%; min-height: 52px; padding: var(--s-2); border: 0; border-radius: var(--r-md); background: transparent; color: var(--muted); text-align: left; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.permission-menu button > span { display: flex; flex-direction: column; gap: 2px; }
-.permission-menu strong { font-size: var(--fs-meta); font-weight: 600; }
-.permission-menu small { color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.4; }
 
 /* ---- Sub-agent command center ----------------------------------------
    A mini window anchored above the composer toolbar. Every animation here
@@ -757,14 +687,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
    they announce it with a not-allowed cursor rather than a dead one. */
 .sa-tile.unavailable { --sa-accent: var(--muted-2); }
 .sa-tile.unavailable .sa-tile-head:has(.sa-unavailable-remove) { grid-template-columns: minmax(0, 1fr) auto auto; }
-.unavailable .sa-avatar, .unavailable .provider-mark, .unavailable .model-orb, .unavailable .openrouter-logo, .unavailable .menu-model-orb, .unavailable .openrouter-provider-mark, .app-select-options button[aria-disabled="true"] .app-select-option-copy > :first-child:not(:last-child) { filter: grayscale(1); opacity: .5; }
-.unavailable .model-menu-option, .openrouter-picker.unavailable .openrouter-options .model-row > button { color: var(--muted); }
+.unavailable .sa-avatar, .unavailable .provider-mark, .app-select-options button[aria-disabled="true"] .app-select-option-copy > :first-child:not(:last-child) { filter: grayscale(1); opacity: .5; }
 .sa-add-row button.unavailable { border-style: dashed; color: var(--muted-2); background: transparent; filter: grayscale(1); }
 .sa-add-row button.unavailable:hover { color: var(--muted); transform: none; }
 .sa-add-row button.unavailable > :first-child { opacity: .6; }
-.thread-provider-menu > button.unavailable, .thread-provider-menu > button.unavailable:hover, .sa-tile.unavailable strong, .unavailable .model-picker-copy strong, .unavailable .model-menu-option strong, .app-shell .unavailable .openrouter-trigger-copy strong, .app-shell .unavailable .openrouter-options strong { color: var(--muted); }
-.unavailable .model-picker-trigger:hover, .openrouter-picker.unavailable .openrouter-trigger:hover { border-color: var(--line-strong); background: var(--field); }
-.unavailable .model-picker-chevron, .openrouter-picker.unavailable .openrouter-trigger > svg { color: var(--muted-2); }
+ .sa-tile.unavailable strong { color: var(--muted); }
 button[aria-disabled="true"] { cursor: not-allowed; }
 /* Unavailable menu options (disabled or aria-disabled) share one quiet,
    legible treatment; an aria-disabled row still answers hover and focus
@@ -859,16 +786,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
      play, so the layout snaps straight to its settled state. */
   .sa-tile-config-shell { transition: none; }
 }
-/* Outlined like Stop beside it, so the pair reads as one family. */
-.send-button { width: var(--ctl-md); height: var(--ctl-md); display: grid; place-items: center; padding: 0; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line-strong)); border-radius: var(--r-md); background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease, opacity var(--t-fast) ease; }
-.send-button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 64%, var(--line-strong)); background: color-mix(in srgb, var(--accent) 15%, transparent); }
-.send-button:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 19%, transparent); }
-.send-button:disabled { border-color: var(--line); color: var(--muted-2); background: transparent; cursor: default; }
-.composer-caption { margin-top: var(--s-2); color: var(--muted-2); font-size: var(--fs-micro); text-align: center; opacity: .82; }
-/* Fixed height whether or not the meter is showing, so the composer never moves. */
-.composer-caption { display: flex; align-items: center; justify-content: center; height: 1.5em; white-space: nowrap; }
 
-.context-meter { color: var(--muted-2); font-variant-numeric: tabular-nums; }
 .error-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid color-mix(in srgb, var(--red) 24%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--red) 10%, transparent); color: color-mix(in srgb, var(--red) 78%, var(--text)); font-size: var(--fs-meta); }
 .error-banner button { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .error-banner > span { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
@@ -1351,15 +1269,12 @@ button[aria-disabled="true"] { cursor: not-allowed; }
   .message.user .message-body, .message.user .message-stack { max-width: 92%; }
   .message.user .message-stack .message-body { max-width: 100%; }
   .message-attachments[data-count="1"] img.message-image-preview { max-width: 240px; max-height: 180px; }
-  .composer-caption { font-size: var(--fs-meta); }
-}
+  }
 
 @media (max-width: 700px) {
   .sidebar { position: absolute; z-index: 40; top: 0; bottom: 0; left: 0; --sidebar-width-fallback: min(280px, 84vw); box-shadow: var(--elev-3); }
   .composer-zone { padding: var(--s-2) var(--s-3) var(--s-3); }
-  .composer textarea { padding: var(--s-3) var(--s-3) var(--s-2); }
-  .composer-toolbar { flex-wrap: wrap; row-gap: var(--s-1); }
-  .welcome-screen, .thread-empty-state { padding: var(--s-5) var(--s-4); }
+    .welcome-screen, .thread-empty-state { padding: var(--s-5) var(--s-4); }
   .subagent-relay-card { grid-template-columns: 32px minmax(0, 1fr); }
   .subagent-relay-status { grid-column: 2; justify-self: start; padding-left: 0; }
   .subagent-relay-manifest > header { grid-template-columns: 18px minmax(0, 1fr); }
@@ -1381,135 +1296,20 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .icon-button, .thread-row, .workspace-row, .composer, .send-button,
-  .primary-button, .secondary-button, .toolbar-button, .provider-pill { transition: none; }
+  .primary-button, .secondary-button, .toolbar-button { transition: none; }
   /* Sub-agent settings disclosures open and close instantly, and the caret
      states its direction without turning to get there. */
   .worker-config-shell, .preset-card-body, .worker-caret, .worker-roster, .policy-row { transition: none; }
 }
 
-/* OpenRouter model rail */
-.openrouter-control { --router-accent: var(--provider-accent-openrouter); --router-fill: 0%; position: relative; z-index: 8; display: grid; grid-template-columns: minmax(125px, .54fr) minmax(150px, .54fr) minmax(245px, .92fr); gap: var(--s-3); align-items: center; margin: 0 10px var(--s-1); padding: var(--s-2); overflow: visible; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-quiet); box-shadow: none; }
-.openrouter-control.lmstudio-control { --router-accent: var(--provider-accent-lmstudio); }
-.lmstudio-logo { background: transparent !important; }
+/* Provider tiles shared by the sidebar, transcript and sub-agent rows. */
 .provider-mark.lmstudio, .provider-logo.lmstudio, .thread-card-provider.lmstudio, .message-avatar.provider-lmstudio { background: transparent; }
-.lmstudio-logo img, .provider-logo.lmstudio img, .provider-mark.lmstudio img, .thread-card-provider.lmstudio img, .message-avatar.provider-lmstudio img, .sa-tile.lmstudio img { border-radius: 22%; }
-.lmstudio-model-menu { width: min(620px, calc(100vw - 42px)); }
-.lmstudio-control .openrouter-catalog-warning { color: var(--provider-accent-lmstudio); background: rgba(117,213,199,.055); }
-.openrouter-control.openai-custom-control { --router-accent: var(--provider-accent-openai); }
-.openrouter-control.claude-control { --router-accent: var(--provider-accent-claude); }
-.claude-control .openrouter-trigger { border-color: var(--line); background: var(--field); }
-.claude-control .openrouter-trigger:hover, .claude-control .openrouter-picker.open .openrouter-trigger { border-color: color-mix(in srgb, var(--router-accent) 34%, var(--line-strong)); background: color-mix(in srgb, var(--router-accent) 5%, var(--field)); }
-.claude-control .openrouter-trigger-copy strong { color: var(--text); }
-.claude-control .openrouter-options > button:hover, .claude-control .openrouter-options > button.selected, .claude-control .openrouter-options .model-row > button:not(.model-star):hover, .claude-control .openrouter-options .model-row > button:not(.model-star).selected { border-color: rgba(223,138,104,.22); background: rgba(223,138,104,.075); }
-.claude-control .openrouter-provider-mark { color: #fff; background: var(--provider-plate-claude); }
-.claude-model-menu { width: min(520px, calc(100vw - 42px)); }
-.openrouter-picker { position: relative; z-index: 5; min-width: 0; }
-.openrouter-trigger { width: 100%; height: 46px; display: grid; grid-template-columns: 26px minmax(0,1fr) 16px; align-items: center; gap: var(--s-2); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); background: var(--field); box-shadow: none; cursor: pointer; text-align: left; transition: border-color var(--t-mid) ease, background var(--t-mid) ease; }
-.openrouter-trigger:hover, .openrouter-picker.open .openrouter-trigger { border-color: color-mix(in srgb, var(--router-accent) 34%, var(--line-strong)); background: color-mix(in srgb, var(--router-accent) 5%, var(--field)); box-shadow: none; }
-.openrouter-logo { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-xs); color: #16111d; background: var(--router-accent); box-shadow: none; }
-.openrouter-logo.openai-custom-logo { color: var(--brand-on-openai); background: var(--brand-openai); }
-.claude-control .openrouter-logo { color: #fff; background: var(--provider-plate-claude); }
-.openrouter-logo.openrouter-brand-logo { color: var(--provider-accent-openrouter); background: rgba(200,255,0,.08); }
-.app-shell[data-color-scheme="light"] .openrouter-logo.openrouter-brand-logo { color: var(--provider-accent-openrouter); background: rgba(118,36,244,.07); }
-.cursor-control { --router-accent: var(--provider-plate-cursor); --router-accent-2: #b9b8b3; }
+.provider-logo.lmstudio img, .provider-mark.lmstudio img, .thread-card-provider.lmstudio img, .message-avatar.provider-lmstudio img, .sa-tile.lmstudio img { border-radius: 22%; }
 .cursor-logo { color: var(--provider-plate-cursor-ink) !important; background: var(--provider-plate-cursor) !important; }
-.cursor-model-menu { width: min(720px, calc(100vw - 42px)); max-height: min(590px, calc(100vh - 150px)); padding: 8px; }
-.cursor-model-search { height: 42px; display: grid; grid-template-columns: 22px minmax(0,1fr) 30px; align-items: center; gap: 6px; padding: 0 6px 0 11px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--muted-2); background: rgba(0,0,0,.24); transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease; }
-.cursor-model-search input { min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font-size: var(--fs-ui); }
-.cursor-model-search input::placeholder { color: var(--muted-2); }
-.cursor-model-search button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: pointer; }
-.cursor-model-search button:disabled { opacity: .45; cursor: default; }
-.cursor-model-results-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 4px 6px; color: var(--muted); font-size: var(--fs-micro); }
-.cursor-model-results-meta span { color: var(--ink-2); font-weight: 600; }
-.cursor-model-results-meta small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-micro); white-space: nowrap; text-overflow: ellipsis; }
-.cursor-model-options { min-height: 120px; max-height: min(390px, calc(100vh - 292px)); display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-content: start; gap: 4px; padding-right: 2px; }
-.cursor-model-options > button { min-width: 0; min-height: 57px; grid-template-columns: 28px minmax(0,1fr) 15px; gap: 9px; padding: 7px 9px; border-color: var(--line); background: rgba(255,255,255,.012); }
-.cursor-model-options > button:hover { border-color: var(--line-strong); background: rgba(255,255,255,.045); }
-.cursor-model-options > button.selected { border-color: rgba(237,236,236,.34); background: rgba(237,236,236,.075); }
-.cursor-model-options > button > span:nth-child(2) { gap: 4px; }
-.cursor-model-options > button > span:nth-child(2) > small { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.cursor-model-options small em { flex: 0 0 auto; padding: 1px 5px; border-radius: var(--r-chip); color: #d2d1cd; background: rgba(237,236,236,.08); font-size: 11px; font-style: normal; font-weight: 600; }
-.cursor-model-options small code { overflow: hidden; color: var(--muted-2); font-family: "SFMono-Regular", Consolas, monospace; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
-.openrouter-trigger-copy { min-width: 0; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--s-2); }
-.openrouter-trigger-copy small { grid-column: 1 / -1; margin-bottom: 1px; color: var(--muted-2); font-size: var(--fs-micro); font-weight: 600; }
-.openrouter-trigger-copy strong { overflow: hidden; color: var(--text); font-size: var(--fs-ui); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.openrouter-trigger-copy em { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta); font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
-.openrouter-trigger > svg { color: var(--muted-2); transition: transform var(--t-mid) var(--ease), color var(--t-mid) ease; }
-.openrouter-picker.open .openrouter-trigger > svg { color: var(--router-accent); transform: rotate(180deg); }
-.openrouter-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 100; width: min(570px, calc(100vw - 42px)); max-height: min(530px, calc(100vh - 190px)); display: flex; flex-direction: column; padding: var(--s-1); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: color-mix(in srgb, var(--panel-2) 97%, transparent); box-shadow: var(--shadow); opacity: 0; visibility: hidden; transform: translateY(6px) scale(.972); transform-origin: bottom left; pointer-events: none; transition: opacity 180ms var(--ease), visibility 0s linear 180ms, transform 180ms var(--ease); }
-.openrouter-picker.open .openrouter-menu { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity 180ms var(--ease), visibility 0s, transform 180ms var(--ease); }
-.openrouter-search-row { height: 36px; display: grid; grid-template-columns: 20px minmax(0,1fr); align-items: center; gap: var(--s-1); padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted-2); background: rgba(0,0,0,.2); transition: border-color var(--t-fast) ease; }
-.openrouter-search-row input { min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font-size: var(--fs-meta); }
-.openrouter-search-row input::placeholder { color: var(--muted-2); }
-.openrouter-menu-meta { display: flex; justify-content: space-between; padding: var(--s-2) var(--s-2) 6px; color: var(--muted-2); font-size: var(--fs-micro); font-weight: 600; }
-.openrouter-menu-meta small { color: var(--muted-2); font-size: var(--fs-micro); font-weight: 400; text-transform: none; letter-spacing: 0; }
-.openrouter-options { min-height: 90px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
-.openrouter-options > button, .openrouter-options .model-row > button:not(.model-star) { width: 100%; min-height: 46px; display: grid; grid-template-columns: 26px minmax(0,1fr) auto 16px; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); border: 1px solid transparent; border-radius: var(--r-sm); color: var(--muted); background: transparent; cursor: pointer; text-align: left; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.openrouter-options > button:hover, .openrouter-options .model-row > button:not(.model-star):hover { color: var(--ink-2); border-color: transparent; background: rgba(255,255,255,.05); }
-.openrouter-options > button.selected, .openrouter-options .model-row > button:not(.model-star).selected { color: var(--text); border-color: transparent; background: rgba(255,255,255,.062); }
-.openrouter-provider-mark { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-xs); color: var(--router-accent); background: color-mix(in srgb, var(--router-accent) 13%, transparent); font-size: var(--fs-micro); font-weight: 600; letter-spacing: -.02em; }
-.openrouter-options > button > span:nth-child(2), .openrouter-options .model-row > button:not(.model-star) > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.openrouter-options strong { overflow: hidden; color: inherit; font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.openrouter-options small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-micro); white-space: nowrap; text-overflow: ellipsis; }
-.openrouter-options > button.custom-model-option { grid-template-columns: 28px minmax(0,1fr); color: #d6c1ef; border-color: rgba(195,155,255,.13); background: rgba(195,155,255,.035); }
-.openrouter-catalog-warning { margin-top: 5px; padding: 6px 7px; border-radius: 6px; color: #c39bff; background: rgba(195,155,255,.055); font-size: var(--fs-micro); }
-.claude-model-menu .openrouter-catalog-warning { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
-.claude-model-menu .openrouter-catalog-warning button { flex: 0 0 auto; min-height: 25px; padding: 3px 6px; }
-.openrouter-reasoning { min-width: 0; padding: 0 3px; }
-.openrouter-reasoning-heading { height: 13px; display: flex; align-items: center; gap: 5px; margin: 0 2px 5px; color: var(--muted); font-size: var(--fs-meta); }
-.openrouter-reasoning-heading svg, .openrouter-reasoning-heading strong { color: var(--router-accent); }
-.openrouter-reasoning-heading strong { margin-left: auto; font-size: var(--fs-micro); }
-.openrouter-reasoning-rail { position: relative; height: 14px; display: flex; align-items: center; }
-.openrouter-reasoning input[type="range"] { --router-track-fill: var(--reasoning-fill, var(--router-fill, 0%)); position: relative; z-index: 2; appearance: none; width: 100%; height: 4px; margin: 0; border-radius: 99px; outline: 0; background: linear-gradient(90deg, var(--router-accent) 0, var(--router-accent) var(--router-track-fill), var(--panel-3) var(--router-track-fill), var(--panel-3) 100%); box-shadow: inset 0 1px 2px rgba(0,0,0,.55); }
-.openrouter-reasoning input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 2px solid var(--field); border-radius: 50%; background: var(--router-accent); box-shadow: 0 0 0 2px rgba(195,155,255,.12), 0 0 11px rgba(195,155,255,.46); cursor: grab; }
-.openrouter-reasoning-ticks { position: absolute; z-index: 1; inset: 0 2px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
-.openrouter-reasoning-ticks i { width: 6px; height: 6px; border: 1px solid #343a3f; border-radius: 50%; background: var(--field); }
-.openrouter-reasoning-ticks i.reached { border-color: var(--router-accent); background: var(--router-accent); box-shadow: 0 0 6px rgba(195,155,255,.45); }
-.openrouter-reasoning-labels { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted-2); font-size: var(--fs-micro); }
-.openrouter-reasoning-labels span.active { color: var(--router-accent); text-shadow: 0 0 8px rgba(195,155,255,.42); }
 
-/* Model power rail */
-/* ---- Model rail ----
-   Each model family keeps an accent for identity, but the accent is carried by
-   a mark and a border tint — not by glows, breathing orbs, or shimmer. */
-.model-power-control { --model-accent: #e0a066; --reasoning-fill: 0%; position: relative; z-index: 8; display: grid; grid-template-columns: minmax(125px, .54fr) minmax(150px, .54fr) minmax(245px, .92fr); gap: var(--s-3); align-items: center; margin: 0 10px var(--s-1); padding: var(--s-2); overflow: visible; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-quiet); box-shadow: none; transition: border-color 220ms ease, background 220ms ease; }
-.model-power-control.terra { --model-accent: #a6df72; }
-.model-power-control.luna { --model-accent: #86cdf7; }
-.model-power-control.astra { --model-accent: #a88cff; --astra-star-core: #ffffff; }
-.model-picker { position: relative; z-index: 4; min-width: 0; }
-.model-picker-trigger { width: 100%; height: 46px; display: grid; grid-template-columns: 26px minmax(0,1fr) 16px; align-items: center; gap: var(--s-2); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); background: var(--field); box-shadow: none; cursor: pointer; text-align: left; transition: border-color var(--t-mid) ease, background var(--t-mid) ease; }
-.model-picker-trigger:hover:not(:disabled), .menu-open .model-picker-trigger { border-color: color-mix(in srgb, var(--model-accent) 34%, var(--line-strong)); background: color-mix(in srgb, var(--model-accent) 5%, var(--field)); }
-.model-picker-trigger:disabled { opacity: .4; cursor: default; }
-.model-picker-copy { min-width: 0; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--s-2); }
-.model-picker-copy small { grid-column: 1 / -1; margin-bottom: 1px; color: var(--muted-2); font-size: var(--fs-micro); font-weight: 600; }
-.model-picker-copy strong { color: var(--text); font-size: var(--fs-ui); font-weight: 600; letter-spacing: var(--track-tight); text-shadow: none; }
-.model-picker-copy em { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta); font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
-.model-picker-chevron { color: var(--muted-2); transition: transform var(--t-mid) var(--ease), color var(--t-mid) ease; }
-.menu-open .model-picker-chevron { color: var(--model-accent); transform: rotate(180deg); }
-.model-orb { position: relative; flex: 0 0 auto; width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-sm); color: #17120d; background: var(--model-accent); box-shadow: none; }
-.model-picker-trigger .model-orb { width: 24px; height: 24px; }
-.model-orb.named-model-art, .menu-model-orb.named-model-art,
-.model-orb.provider-model-art, .menu-model-orb.provider-model-art { background: transparent; }
-.model-orb.named-model-art img, .menu-model-orb.named-model-art img { width: 20px; height: 20px; display: block; object-fit: contain; pointer-events: none; }
-.model-picker-trigger .model-orb.named-model-art img { width: 22px; height: 22px; }
-/* Sized like every other catalog menu rather than stretched to its trigger:
-   the trigger is only half the old model area now that the provider picker
-   shares it, which is far too narrow for the heading and option rows. */
-.model-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 90; width: min(570px, calc(100vw - 42px)); display: grid; gap: 2px; padding: var(--s-1); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: color-mix(in srgb, var(--panel-2) 97%, transparent); box-shadow: var(--shadow); opacity: 0; visibility: hidden; transform: translateY(6px) scale(.972); transform-origin: bottom left; pointer-events: none; transition: opacity 180ms var(--ease), visibility 0s linear 180ms, transform 180ms var(--ease); }
-.menu-open .model-menu { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity 180ms var(--ease), visibility 0s, transform 180ms var(--ease); }
-.model-menu-heading { display: flex; justify-content: space-between; align-items: center; padding: var(--s-2) var(--s-1) var(--s-2) var(--s-2); color: var(--muted-2); font-size: var(--fs-micro); font-weight: 600; }
-.model-menu-heading > span { flex: 0 0 auto; }
-.model-menu-heading small { min-width: 0; overflow: hidden; color: var(--muted-2); font-size: var(--fs-micro); font-weight: 400; text-align: right; text-transform: none; letter-spacing: 0; white-space: nowrap; text-overflow: ellipsis; }
-.model-menu-option { --option-accent: #e0a066; width: 100%; min-height: 44px; display: grid; grid-template-columns: 24px minmax(0,1fr) 16px; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); border: 1px solid transparent; border-radius: var(--r-sm); color: var(--muted); background: transparent; cursor: pointer; text-align: left; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.model-menu-option.luna { --option-accent: #86cdf7; }
-.model-menu-option.terra { --option-accent: #a6df72; }
-.model-menu-option.sol { --option-accent: #e0a066; }
-.model-menu-option.astra { --option-accent: #a88cff; }
-.model-menu-option:disabled { opacity: .3; cursor: default; }
-.model-menu-option > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.model-menu-option strong { color: inherit; font-size: var(--fs-meta); font-weight: 600; text-shadow: none; }
-.model-menu-option small { color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.4; }
-.menu-model-orb { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-xs); background: var(--option-accent); box-shadow: none; }
+/* The reasoning rail's base look (the composer's ReasoningRail). Each
+   data-effort-slider style restyles it in the "Effort slider" section below
+   and in lumen/effort-*.css; this is what an unstyled rail falls back to. */
 .reasoning-control { position: relative; z-index: 1; min-width: 0; padding: 0 3px; }
 .reasoning-heading { height: 13px; display: flex; align-items: center; gap: 5px; margin: 0 2px 5px; color: var(--muted-2); font-size: var(--fs-meta); }
 .reasoning-heading svg { color: var(--muted-2); }
@@ -1526,95 +1326,11 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .reasoning-ticks { position: absolute; z-index: 1; inset: 0 2px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
 .reasoning-ticks i { width: 6px; height: 6px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--panel-2); }
 .reasoning-ticks i.reached { border-color: var(--model-accent); background: var(--model-accent); box-shadow: none; }
-.reasoning-labels { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted-2); font-size: var(--fs-micro); }
-.reasoning-labels span { transition: color var(--t-fast) ease; }
-.reasoning-labels span.active { color: var(--ink-2); font-weight: 600; text-shadow: none; }
-
-/* Power-control flair — the orb bursts on a model switch and the Fast tier
-   crackles. (The effort slider's own treatment lives in the unified
-   "Effort slider" section near the end of this file.) */
 @keyframes effort-pop { 0% { opacity: 0; transform: translateY(3px) scale(.82); } 60% { transform: scale(1.12); } 100% { opacity: 1; transform: none; } }
-.model-orb { animation: orb-arrive 460ms var(--ease); }
-.model-picker-trigger .model-orb { animation: orb-arrive 460ms var(--ease); }
-@keyframes orb-arrive { 0% { transform: scale(.55) rotate(-70deg); box-shadow: 0 0 0 0 color-mix(in srgb, var(--model-accent) 70%, transparent); } 55% { transform: scale(1.14) rotate(6deg); box-shadow: 0 0 0 7px transparent; } 100% { transform: none; box-shadow: 0 0 0 9px transparent; } }
-.menu-open .model-picker-trigger .model-orb { animation: none; }
 .fast-tier.on svg { animation: fast-zap 1.6s ease-in-out infinite; }
 @keyframes fast-zap { 0%, 100% { opacity: 1; filter: none; } 50% { opacity: .55; filter: drop-shadow(0 0 3px currentColor); } }
-
-/* Astra's selected logo sheds slow sparks of light. The emitter is an absolutely
-   positioned, pointer-transparent, aria-hidden overlay inside the trigger orb,
-   so it adds no layout box, no hit target and nothing for assistive tech to
-   read. Directions, sizes, lifetimes and phases are fixed per child rather than
-   generated, so the drift is deterministic and needs no JS timer, and the
-   selector is scoped to the trigger — the menu's own orbs never emit.
-
-   Two animations, split across the element and its ::before, so neither
-   keyframe list has to restate the other's transform: the `i` carries the
-   particle outward along its own vector while the ::before twinkles in place.
-   Their opacities multiply, which is what makes a spark flicker several times
-   as it travels instead of fading once. */
-.model-orb-stars { position: absolute; inset: 0; pointer-events: none; }
-.model-power-control.astra .model-picker-trigger .model-orb-stars i {
-  position: absolute; left: 50%; top: 50%;
-  width: var(--star-size, 3px); height: var(--star-size, 3px);
-  margin: var(--star-margin, -1.5px) 0 0 var(--star-margin, -1.5px);
-  opacity: 0;
-  animation: astra-orb-star var(--star-life, 6s) linear var(--star-delay, 0s) infinite;
-}
-/* The spark itself: a bright core cut to a four-point star. `drop-shadow`
-   rather than `box-shadow` because the glow has to follow the clipped star
-   shape — a box-shadow is drawn on the border box and then clipped away with
-   it, leaving no glow at all. */
-.model-power-control.astra .model-picker-trigger .model-orb-stars i::before {
-  content: ""; position: absolute; inset: 0;
-  background: var(--astra-star-core, #ffffff);
-  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
-  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--astra-star-core, #ffffff) 70%, transparent))
-          drop-shadow(0 0 3px var(--model-accent));
-  animation: astra-orb-twinkle var(--star-twinkle, 1.6s) ease-in-out infinite;
-}
-/* On a light trigger the dark core needs one tight halo, not the two soft ones
-   that make a bright core glow on a dark trigger: stacked wide shadows in the
-   same hue as the core just wash the star's points out to a pale smudge. */
-.app-shell[data-color-scheme="light"] .model-power-control.astra .model-picker-trigger .model-orb-stars i::before {
-  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--model-accent) 50%, transparent));
-  /* Only the name changes, so each spark keeps its own twinkle rate. The dark
-     theme can dim a spark to a third and still read as a dim light; the same
-     third of a dark core on a white trigger just reads as a smudge, so the
-     light twinkle swings over a shallower range. */
-  animation-name: astra-orb-twinkle-light;
-}
-@keyframes astra-orb-twinkle-light {
-  0%, 100% { opacity: .62; transform: scale(.78); }
-  50% { opacity: 1; transform: scale(1.16); }
-}
-/* Nine sparks in directions spread around the orb, each on its own size, long
-   lifetime, twinkle rate and negative delay, so the field is already mid-drift
-   and out of step on the first paint rather than firing as one burst. */
-.model-orb-stars i:nth-child(1) { --star-x: 14px; --star-y: -11px; --star-near-x: 2.8px; --star-near-y: -2.2px; --star-size: 3.5px; --star-margin: -1.75px; --star-life: 6.2s; --star-delay: 0s; --star-twinkle: 1.5s; }
-.model-orb-stars i:nth-child(2) { --star-x: -15px; --star-y: -7px; --star-near-x: -3px; --star-near-y: -1.4px; --star-size: 3px; --star-margin: -1.5px; --star-life: 7.4s; --star-delay: -1.1s; --star-twinkle: 1.9s; }
-.model-orb-stars i:nth-child(3) { --star-x: 9px; --star-y: 14px; --star-near-x: 1.8px; --star-near-y: 2.8px; --star-size: 4px; --star-margin: -2px; --star-life: 6.8s; --star-delay: -2.4s; --star-twinkle: 1.3s; }
-.model-orb-stars i:nth-child(4) { --star-x: -10px; --star-y: 13px; --star-near-x: -2px; --star-near-y: 2.6px; --star-size: 3px; --star-margin: -1.5px; --star-life: 8s; --star-delay: -3.6s; --star-twinkle: 2.1s; }
-.model-orb-stars i:nth-child(5) { --star-x: 17px; --star-y: 3px; --star-near-x: 3.4px; --star-near-y: .6px; --star-size: 3.5px; --star-margin: -1.75px; --star-life: 7s; --star-delay: -4.8s; --star-twinkle: 1.7s; }
-.model-orb-stars i:nth-child(6) { --star-x: -16px; --star-y: -2px; --star-near-x: -3.2px; --star-near-y: -.4px; --star-size: 2.5px; --star-margin: -1.25px; --star-life: 6.5s; --star-delay: -5.5s; --star-twinkle: 1.4s; }
-.model-orb-stars i:nth-child(7) { --star-x: 4px; --star-y: -16px; --star-near-x: .8px; --star-near-y: -3.2px; --star-size: 3px; --star-margin: -1.5px; --star-life: 7.8s; --star-delay: -2.9s; --star-twinkle: 2.3s; }
-.model-orb-stars i:nth-child(8) { --star-x: -6px; --star-y: -15px; --star-near-x: -1.2px; --star-near-y: -3px; --star-size: 4px; --star-margin: -2px; --star-life: 6.9s; --star-delay: -6.2s; --star-twinkle: 1.6s; }
-.model-orb-stars i:nth-child(9) { --star-x: 12px; --star-y: 10px; --star-near-x: 2.4px; --star-near-y: 2px; --star-size: 2.5px; --star-margin: -1.25px; --star-life: 7.6s; --star-delay: -.7s; --star-twinkle: 2s; }
-@keyframes astra-orb-star {
-  0% { opacity: 0; transform: translate(0, 0) scale(.3) rotate(0deg); }
-  16% { opacity: 1; transform: translate(var(--star-near-x), var(--star-near-y)) scale(1) rotate(22deg); }
-  70% { opacity: .85; }
-  100% { opacity: 0; transform: translate(var(--star-x), var(--star-y)) scale(.8) rotate(90deg); }
-}
-@keyframes astra-orb-twinkle {
-  0%, 100% { opacity: .34; transform: scale(.7); }
-  50% { opacity: 1; transform: scale(1.16); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  /* The stars keep their base `opacity: 0`, so stopping the drift leaves
-     nothing frozen mid-flight around the logo. */
-  .reasoning-heading strong, .model-orb, .model-picker-trigger .model-orb, .fast-tier.on svg, .model-power-control.astra .model-picker-trigger .model-orb-stars i, .model-power-control.astra .model-picker-trigger .model-orb-stars i::before { animation: none; }
+  .reasoning-heading strong, .fast-tier.on svg { animation: none; }
 }
 .has-attachments { color: var(--info); background: color-mix(in srgb, var(--info) 8%, transparent); }
 
@@ -1943,20 +1659,15 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   .studio-dock { transition: none; animation: none; }
-  .command-palette, .model-menu, .openrouter-menu, .thread-provider-menu, .settings-backdrop, .runtime-setup-modal, .studio-list-row, .update-progress > span { transition: none; animation: none; }
+  .command-palette, .settings-backdrop, .runtime-setup-modal, .studio-list-row, .update-progress > span { transition: none; animation: none; }
   .status-orb.inProgress, .status-orb.started { animation: none; }
   .update-progress.indeterminate > span { animation: none; width: 100%; }
 }
 
 @media (max-width: 760px) {
   .runtime-setup-actions { flex-wrap: wrap; }
-  .openrouter-control { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .openrouter-reasoning { grid-column: 1 / -1; }
-  .openrouter-menu, .model-menu { width: min(570px, calc(100vw - 32px)); }
-  .model-power-control { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .reasoning-control { grid-column: 1 / -1; }
-  .model-picker-copy em { display: none; }
-  /* Narrow rows put the control under its label instead of squeezing both —
+          .reasoning-control { grid-column: 1 / -1; }
+    /* Narrow rows put the control under its label instead of squeezing both —
      except a toggle, which is small enough to stay on the right where the
      eye already expects to find it. */
   .set-row { grid-template-columns: minmax(0,1fr); }
@@ -1994,10 +1705,8 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .diff-file-actions em { color: var(--muted-2); font-size: var(--fs-micro); font-style: normal; white-space: nowrap; }
 
 /* Running composer: one follow-up button does the saved default (Queue or Steer). */
-.composer.queueing { border-color: color-mix(in srgb, var(--accent) 24%, var(--line-strong)); }
 /* Idle wrapper of the composer's primary button: no box of its own. */
 .send-slot { display: contents; }
-.send-button.queue-button { width: auto; display: flex; grid-template-columns: none; gap: 5px; padding: 0 11px; font-size: var(--fs-meta); font-weight: 600; }
 .queued-turns { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px 7px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--field) 72%, transparent); }
 .queued-turns-list { display: flex; flex-direction: column; gap: 4px; }
 .queued-turns-heading { min-height: 20px; display: flex; align-items: center; justify-content: space-between; padding: 0 3px; color: var(--muted); font-size: var(--fs-micro); }
@@ -2248,7 +1957,6 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .composer-input-highlight { position: absolute; inset: 0; z-index: 2; height: 100%; overflow: hidden; padding-right: calc(var(--composer-input-padding-inline) + var(--composer-scrollbar-gutter, 0px)); color: transparent; background: transparent; pointer-events: none; user-select: none; }
 .composer-input-highlight .composer-skill-token { color: var(--info); font-weight: inherit; }
 .composer textarea.has-skill-mentions { position: relative; z-index: 1; }
-@media (max-width: 700px) { .composer-input-wrap { --composer-input-padding-block-start: var(--s-3); --composer-input-padding-inline: var(--s-3); } }
 .mention-menu { position: absolute; left: var(--s-3); bottom: calc(100% - 8px); z-index: 20; min-width: 280px; max-width: min(480px, calc(100% - 28px)); max-height: 260px; overflow-y: auto; padding: var(--s-1); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--panel-2); box-shadow: var(--shadow); }
 .mention-menu button { width: 100%; min-height: 30px; display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); border: 0; border-radius: var(--r-xs); color: var(--muted); background: transparent; font-size: var(--fs-meta); text-align: left; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
 .mention-menu button svg { flex: 0 0 auto; color: var(--muted-2); }
@@ -2297,29 +2005,18 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
      — plus the composer inset). The reserve therefore has to cover the widest
      column in the range, not the narrowest, or the panel runs past the chat
      column between roughly 720px and 815px. */
-  .model-menu { width: min(570px, calc(100cqw - 296px)); }
-}
+  }
 
 @container chat-main (max-width: 680px) {
   .composer-zone { padding-inline: var(--s-4); }
-  .model-power-control, .openrouter-control { gap: var(--s-2); margin-inline: 6px; }
-  .model-power-control, .openrouter-control { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .reasoning-control, .openrouter-reasoning { grid-column: 1 / -1; }
-  .openrouter-menu, .claude-model-menu, .model-menu { width: min(570px, calc(100cqw - 44px)); }
-  /* Once provider and model split the first row, align the catalog to the
+      .reasoning-control { grid-column: 1 / -1; }
+    /* Once provider and model split the first row, align the catalog to the
      model trigger's right edge so its wider panel stays inside the composer. */
-  .model-menu { right: 0; left: auto; transform-origin: bottom right; }
-}
+  }
 
 @container chat-main (max-width: 600px) {
   .composer-zone { padding-inline: var(--s-3); }
-  .model-power-control, .openrouter-control { margin-inline: var(--s-1); padding: 6px; }
-  .model-power-control, .openrouter-control { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .model-picker-copy em, .openrouter-trigger-copy em { display: none; }
-  .composer-toolbar { flex-wrap: wrap; row-gap: var(--s-1); }
-  .cursor-model-menu { width: calc(100vw - 28px); }
-  .cursor-model-options { grid-template-columns: 1fr; }
-}
+            }
 
 /* Anthropic's AI monogram uses its warm-white-and-ink treatment instead of
    Claude's orange product tile wherever the saved model-logo choice appears. */
@@ -2327,9 +2024,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .app-shell[data-claude-logo="anthropic"] .provider-logo.claude,
 .app-shell[data-claude-logo="anthropic"] .provider-mark.claude,
 .app-shell[data-claude-logo="anthropic"] .thread-card-provider.claude,
-.app-shell[data-claude-logo="anthropic"] .message-avatar.provider-claude,
-.app-shell[data-claude-logo="anthropic"] .claude-control .openrouter-logo,
-.app-shell[data-claude-logo="anthropic"] .claude-control .openrouter-provider-mark {
+.app-shell[data-claude-logo="anthropic"] .message-avatar.provider-claude {
   border-color: rgba(23, 23, 20, .18);
   color: #171714;
   background: #f1f0eb;
@@ -2349,8 +2044,8 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 /* Shared effort-slider effects. Codex uses .reasoning-* and the other
    providers share .openrouter-reasoning-*. Each selectable style draws
    its own track. */
-.reasoning-control input[type="range"], .openrouter-reasoning input[type="range"] { transition: box-shadow 240ms ease; }
-.reasoning-control input[type="range"]::-webkit-slider-thumb, .openrouter-reasoning input[type="range"]::-webkit-slider-thumb {
+.reasoning-control input[type="range"] { transition: box-shadow 240ms ease; }
+.reasoning-control input[type="range"]::-webkit-slider-thumb {
   width: 15px; height: 15px; border: 2px solid var(--panel); border-radius: 50%;
   background: var(--effort-color, #4db6ff);
   transform: scale(calc(.9 + var(--effort-heat, 0) * .38));
@@ -2360,20 +2055,20 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   cursor: grab;
   transition: transform 220ms var(--ease), box-shadow 220ms ease, background 220ms ease;
 }
-.reasoning-rail, .openrouter-reasoning-rail { cursor: grab; touch-action: none; }
-.reasoning-rail.dragging, .openrouter-reasoning-rail.dragging { cursor: grabbing; }
-.reasoning-rail.disabled, .openrouter-reasoning-rail.disabled { cursor: default; }
+.reasoning-rail { cursor: grab; touch-action: none; }
+.reasoning-rail.dragging { cursor: grabbing; }
+.reasoning-rail.disabled { cursor: default; }
 /* Pointer input is handled by the rail so the thumb can track the pointer
    continuously and glide on click; the input stays for keyboard and AT. */
-.reasoning-rail input[type="range"], .openrouter-reasoning-rail input[type="range"] { pointer-events: none; }
+.reasoning-rail input[type="range"] { pointer-events: none; }
 /* The committed keyboard/AT range is transparent; outline its rail so focus
    stays visible while the separate decorative thumb follows the pointer. */
-.reasoning-rail:focus-within, .openrouter-reasoning-rail:focus-within {
+.reasoning-rail:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 @media (forced-colors: active) {
-  .reasoning-rail:focus-within, .openrouter-reasoning-rail:focus-within { outline-color: Highlight; }
+  .reasoning-rail:focus-within { outline-color: Highlight; }
 }
 .dragging input[type="range"]::-webkit-slider-thumb {
   transform: scale(calc(1.18 + var(--effort-heat, 0) * .4));
@@ -2382,34 +2077,29 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
     0 0 24px color-mix(in srgb, var(--effort-color, #4db6ff) 90%, transparent);
 }
 /* Ticks each own their level color once reached, and pop as they light. */
-.reasoning-ticks i:nth-child(1), .openrouter-reasoning-ticks i:nth-child(1) { color: #4db6ff; }
-.reasoning-ticks i:nth-child(2), .openrouter-reasoning-ticks i:nth-child(2) { color: #43d97c; }
-.reasoning-ticks i:nth-child(3), .openrouter-reasoning-ticks i:nth-child(3) { color: #ffc531; }
-.reasoning-ticks i:nth-child(4), .openrouter-reasoning-ticks i:nth-child(4) { color: #ff8a2b; }
-.reasoning-ticks i:nth-child(5), .openrouter-reasoning-ticks i:nth-child(5) { color: #ff4655; }
-.reasoning-ticks i.reached, .openrouter-reasoning-ticks i.reached,
-.app-shell[data-color-scheme="light"] .reasoning-ticks i.reached, .app-shell[data-color-scheme="light"] .openrouter-reasoning-ticks i.reached {
+.reasoning-ticks i:nth-child(1) { color: #4db6ff; }
+.reasoning-ticks i:nth-child(2) { color: #43d97c; }
+.reasoning-ticks i:nth-child(3) { color: #ffc531; }
+.reasoning-ticks i:nth-child(4) { color: #ff8a2b; }
+.reasoning-ticks i:nth-child(5) { color: #ff4655; }
+.reasoning-ticks i.reached,
+.app-shell[data-color-scheme="light"] .reasoning-ticks i.reached {
   border-color: currentColor; background: currentColor;
   box-shadow: 0 0 8px currentColor;
   animation: tick-pop 340ms var(--ease);
 }
 @keyframes tick-pop { 0% { transform: scale(2.1); } 100% { transform: scale(1); } }
 /* Readout and active label wear the level color and pop on change. */
-.reasoning-heading strong, .openrouter-reasoning-heading strong {
+.reasoning-heading strong {
   color: var(--effort-color, var(--ink-2));
   text-shadow: 0 0 10px color-mix(in srgb, var(--effort-color, transparent) 50%, transparent);
   animation: effort-pop 280ms var(--ease);
 }
 /* The speedometer is a compact mirror of the active effort slider. Target
    only the leading Gauge so Codex's separate Fast-tier icon keeps its color. */
-.reasoning-heading > svg:first-child, .openrouter-reasoning-heading > svg:first-child {
+.reasoning-heading > svg:first-child {
   color: var(--effort-color, var(--muted-2));
   transition: color var(--t-fast) ease;
-}
-.reasoning-labels span.active, .openrouter-reasoning-labels span.active {
-  color: var(--effort-color, var(--ink-2));
-  font-weight: 600;
-  text-shadow: 0 0 8px color-mix(in srgb, var(--effort-color, transparent) 40%, transparent);
 }
 /* Spark burst at the thumb on every change (keyed remount replays it). */
 .effort-sparks { position: absolute; top: 50%; z-index: 4; width: 0; height: 0; pointer-events: none; }
@@ -2427,7 +2117,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   100% { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(.2); }
 }
 /* Dragging streams energy along the filled rail toward the thumb. */
-.reasoning-rail.dragging::before, .openrouter-reasoning-rail.dragging::before {
+.reasoning-rail.dragging::before {
   content: ""; position: absolute; left: 2px; top: 50%; z-index: 2; height: 6px;
   width: calc(var(--reasoning-fill, var(--router-fill, 0%)) - 4px); transform: translateY(-50%);
   border-radius: var(--r-pill);
@@ -2438,7 +2128,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 @keyframes energy-stream { to { background-position-x: 19px; } }
 /* Max effort is on fire: shimmer runs the rail, the readout flickers like a
    flame, and the thumb burns. */
-.effort-max .reasoning-rail::after, .effort-max .openrouter-reasoning-rail::after {
+.effort-max .reasoning-rail::after {
   content: ""; position: absolute; top: 50%; left: 2px; right: 2px; z-index: 3; height: 6px;
   transform: translateY(-50%); border-radius: var(--r-pill);
   background: linear-gradient(100deg, transparent 25%, rgba(255,255,255,.5) 50%, transparent 75%);
@@ -2446,7 +2136,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   animation: rail-blaze 1.7s linear infinite;
 }
 @keyframes rail-blaze { from { background-position: 140% 0; } to { background-position: -100% 0; } }
-.effort-max .reasoning-heading strong, .effort-max .openrouter-reasoning-heading strong {
+.effort-max .reasoning-heading strong {
   animation: effort-pop 280ms var(--ease), flame-flicker 1.3s ease-in-out 280ms infinite;
 }
 @keyframes flame-flicker {
@@ -2454,18 +2144,18 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   35% { text-shadow: 0 0 18px rgba(255, 138, 43, .95), 0 0 30px rgba(255, 70, 85, .5); }
   65% { text-shadow: 0 0 12px rgba(255, 70, 85, .75); }
 }
-.effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb, .effort-max.openrouter-reasoning input[type="range"]::-webkit-slider-thumb, .effort-max .openrouter-reasoning-rail input[type="range"]::-webkit-slider-thumb {
+.effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb {
   animation: thumb-burn 1.1s ease-in-out infinite;
 }
 @keyframes thumb-burn { 50% { filter: brightness(1.4) saturate(1.35); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .effort-sparks i, .reasoning-ticks i.reached, .openrouter-reasoning-ticks i.reached,
-  .reasoning-heading strong, .openrouter-reasoning-heading strong,
-  .effort-max .reasoning-heading strong, .effort-max .openrouter-reasoning-heading strong,
-  .reasoning-rail.dragging::before, .openrouter-reasoning-rail.dragging::before,
-  .effort-max .reasoning-rail::after, .effort-max .openrouter-reasoning-rail::after,
-  .effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb, .effort-max.openrouter-reasoning input[type="range"]::-webkit-slider-thumb, .effort-max .openrouter-reasoning-rail input[type="range"]::-webkit-slider-thumb { animation: none; }
+  .effort-sparks i, .reasoning-ticks i.reached,
+  .reasoning-heading strong,
+  .effort-max .reasoning-heading strong,
+  .reasoning-rail.dragging::before,
+  .effort-max .reasoning-rail::after,
+  .effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb { animation: none; }
   .effort-sparks i { opacity: 0; }
 }
 
@@ -2515,7 +2205,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 
 /* -- Pixel: a chunky retro VU meter. Green through red LED segments, square
    thumb, monospace readout, square sparks. -- */
-.app-shell[data-effort-slider="pixel"] .reasoning-control input[type="range"], .app-shell[data-effort-slider="pixel"] .openrouter-reasoning input[type="range"] {
+.app-shell[data-effort-slider="pixel"] .reasoning-control input[type="range"] {
   height: 10px; border-radius: 2px;
   background:
     linear-gradient(var(--panel-3), var(--panel-3)) no-repeat right center / calc(100% - var(--reasoning-fill, 0%)) 100%,
@@ -2523,27 +2213,26 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
     linear-gradient(90deg, #33d17a 0 42%, #f6d32d 42% 72%, #f66151 72% 100%);
   box-shadow: none;
 }
-.app-shell[data-effort-slider="pixel"] .reasoning-control input[type="range"]::-webkit-slider-thumb, .app-shell[data-effort-slider="pixel"] .openrouter-reasoning input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="pixel"] .reasoning-control input[type="range"]::-webkit-slider-thumb {
   width: 9px; height: 16px; border-radius: 2px; transform: none;
   background: var(--text); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line-strong);
 }
 .app-shell[data-effort-slider="pixel"] .dragging input[type="range"]::-webkit-slider-thumb { transform: scaleY(1.15); box-shadow: 0 0 0 1px var(--line-strong); }
-.app-shell[data-effort-slider="pixel"] .reasoning-ticks i, .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-ticks i { border-radius: 1px; }
-.app-shell[data-effort-slider="pixel"] .reasoning-ticks i.reached, .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-ticks i.reached { box-shadow: none; }
-.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(1), .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-ticks i:nth-child(1),
-.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(2), .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-ticks i:nth-child(2) { color: #33d17a; }
-.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(3), .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-ticks i:nth-child(3),
-.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(4), .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-ticks i:nth-child(4) { color: #f6d32d; }
-.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(5), .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-ticks i:nth-child(5) { color: #f66151; }
-.app-shell[data-effort-slider="pixel"] .reasoning-heading strong, .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-heading strong { font-family: var(--font-mono); text-transform: uppercase; text-shadow: none; }
-.app-shell[data-effort-slider="pixel"] .reasoning-heading > svg:first-child, .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-heading > svg:first-child { color: var(--pixel-effort-color, var(--text)); }
-.app-shell[data-effort-slider="pixel"] .reasoning-labels span.active, .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-labels span.active { text-shadow: none; }
+.app-shell[data-effort-slider="pixel"] .reasoning-ticks i { border-radius: 1px; }
+.app-shell[data-effort-slider="pixel"] .reasoning-ticks i.reached { box-shadow: none; }
+.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(1),
+.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(2) { color: #33d17a; }
+.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(3),
+.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(4) { color: #f6d32d; }
+.app-shell[data-effort-slider="pixel"] .reasoning-ticks i:nth-child(5) { color: #f66151; }
+.app-shell[data-effort-slider="pixel"] .reasoning-heading strong { font-family: var(--font-mono); text-transform: uppercase; text-shadow: none; }
+.app-shell[data-effort-slider="pixel"] .reasoning-heading > svg:first-child { color: var(--pixel-effort-color, var(--text)); }
 .app-shell[data-effort-slider="pixel"] .effort-sparks i { border-radius: 0; box-shadow: none; }
-.app-shell[data-effort-slider="pixel"] .reasoning-rail.dragging::before, .app-shell[data-effort-slider="pixel"] .openrouter-reasoning-rail.dragging::before,
-.app-shell[data-effort-slider="pixel"] .effort-max .reasoning-rail::after, .app-shell[data-effort-slider="pixel"] .effort-max .openrouter-reasoning-rail::after { display: none; }
+.app-shell[data-effort-slider="pixel"] .reasoning-rail.dragging::before,
+.app-shell[data-effort-slider="pixel"] .effort-max .reasoning-rail::after { display: none; }
 
 /* -- Aurora: northern-light pastels drifting slowly along the fill. -- */
-.app-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"], .app-shell[data-effort-slider="aurora"] .openrouter-reasoning input[type="range"] {
+.app-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"] {
   background:
     linear-gradient(var(--panel-3), var(--panel-3)) no-repeat right center,
     linear-gradient(110deg, #6ee7d8, #7aa5ff 28%, #b98cff 55%, #ff8cd1 82%, #6ee7d8 100%);
@@ -2552,30 +2241,28 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   animation: aurora-drift 8s ease-in-out infinite alternate;
 }
 @keyframes aurora-drift { from { background-position: right center, 0% 50%; } to { background-position: right center, 100% 50%; } }
-.app-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"]::-webkit-slider-thumb, .app-shell[data-effort-slider="aurora"] .openrouter-reasoning input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"]::-webkit-slider-thumb {
   background: #fff;
   box-shadow:
     0 0 0 calc(var(--effort-heat, 0) * 4px) rgba(185, 140, 255, .22),
     0 0 calc(6px + var(--effort-heat, 0) * 12px) rgba(185, 140, 255, .8);
 }
-.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(1), .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-ticks i:nth-child(1) { color: #6ee7d8; }
-.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(2), .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-ticks i:nth-child(2) { color: #7aa5ff; }
-.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(3), .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-ticks i:nth-child(3) { color: #9d8cff; }
-.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(4), .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-ticks i:nth-child(4) { color: #b98cff; }
-.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(5), .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-ticks i:nth-child(5) { color: #ff8cd1; }
-.app-shell[data-effort-slider="aurora"] .reasoning-heading strong, .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-heading strong { color: #b99cff; text-shadow: 0 0 10px rgba(185, 140, 255, .55); }
-.app-shell[data-effort-slider="aurora"] .reasoning-heading > svg:first-child, .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-heading > svg:first-child { color: var(--aurora-effort-color, #b99cff); }
-.app-shell[data-effort-slider="aurora"] .reasoning-labels span.active, .app-shell[data-effort-slider="aurora"] .openrouter-reasoning-labels span.active { color: #b99cff; text-shadow: 0 0 8px rgba(185, 140, 255, .45); }
+.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(1) { color: #6ee7d8; }
+.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(2) { color: #7aa5ff; }
+.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(3) { color: #9d8cff; }
+.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(4) { color: #b98cff; }
+.app-shell[data-effort-slider="aurora"] .reasoning-ticks i:nth-child(5) { color: #ff8cd1; }
+.app-shell[data-effort-slider="aurora"] .reasoning-heading strong { color: #b99cff; text-shadow: 0 0 10px rgba(185, 140, 255, .55); }
+.app-shell[data-effort-slider="aurora"] .reasoning-heading > svg:first-child { color: var(--aurora-effort-color, #b99cff); }
 .app-shell[data-effort-slider="aurora"] .effort-sparks i { background: #cdb5ff; box-shadow: 0 0 10px 2px rgba(185, 140, 255, .85); }
-.app-shell[data-effort-slider="aurora"] .effort-max .reasoning-heading strong, .app-shell[data-effort-slider="aurora"] .effort-max .openrouter-reasoning-heading strong { animation: effort-pop 280ms var(--ease); text-shadow: 0 0 16px #ff8cd1; }
-.app-shell[data-color-scheme="light"][data-effort-slider="aurora"] .reasoning-heading strong, .app-shell[data-color-scheme="light"][data-effort-slider="aurora"] .openrouter-reasoning-heading strong,
-.app-shell[data-color-scheme="light"][data-effort-slider="aurora"] .reasoning-labels span.active, .app-shell[data-color-scheme="light"][data-effort-slider="aurora"] .openrouter-reasoning-labels span.active { color: #7d5bd6; }
+.app-shell[data-effort-slider="aurora"] .effort-max .reasoning-heading strong { animation: effort-pop 280ms var(--ease); text-shadow: 0 0 16px #ff8cd1; }
+.app-shell[data-color-scheme="light"][data-effort-slider="aurora"] .reasoning-heading strong { color: #7d5bd6; }
 
 /* -- Astra: a calm living galaxy. A wide nebula band drifts inside the rail, two
    astral ribbons thread through it, and a sparse star field breathes over the
    top; every layer stays confined to the tiny rail and never alters the
    slider's hit target or layout. -- */
-.app-shell[data-effort-slider="astra"] .reasoning-rail, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-rail {
+.app-shell[data-effort-slider="astra"] .reasoning-rail {
   /* Deliberately constant, not derived from --effort-heat.
 
      Changing animation-duration does not change speed gracefully: the elapsed
@@ -2619,12 +2306,10 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
    field keeps breathing throughout, so the rail stays alive while the lateral
    motion that made aiming hard holds still. */
 .app-shell[data-effort-slider="astra"] .reasoning-rail.dragging input[type="range"],
-.app-shell[data-effort-slider="astra"] .reasoning-rail.dragging .reasoning-ticks::after,
-.app-shell[data-effort-slider="astra"] .openrouter-reasoning-rail.dragging input[type="range"],
-.app-shell[data-effort-slider="astra"] .openrouter-reasoning-rail.dragging .openrouter-reasoning-ticks::after {
+.app-shell[data-effort-slider="astra"] .reasoning-rail.dragging .reasoning-ticks::after {
   animation-play-state: paused;
 }
-.app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"], .app-shell[data-effort-slider="astra"] .openrouter-reasoning input[type="range"] {
+.app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"] {
   height: 6px;
   background-image:
     linear-gradient(var(--panel-3), var(--panel-3)),
@@ -2641,7 +2326,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 @keyframes astra-nebula {
   to { background-position: right center, var(--astra-star-tile) 50%, var(--astra-tile) 50%; }
 }
-.app-shell[data-effort-slider="astra"] .reasoning-rail::before, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-rail::before {
+.app-shell[data-effort-slider="astra"] .reasoning-rail::before {
   content: ""; position: absolute; inset: -5px 3px; z-index: 0; width: auto; height: auto; transform: none; border-radius: 0;
   background:
     radial-gradient(circle at 8% 62%, rgba(255,255,255,.8) 0 1px, transparent 1.8px),
@@ -2668,7 +2353,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
    neighbouring tiles mate exactly along the shared perpendicular (a round cap
    would bulge into the next tile), and the stroke gradient's first and last
    stop-opacity match so the ribbon's fade in and out repeats invisibly. */
-.app-shell[data-effort-slider="astra"] .reasoning-ticks::after, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks::after {
+.app-shell[data-effort-slider="astra"] .reasoning-ticks::after {
   content: ""; position: absolute; inset: -6px -2px; z-index: -1; pointer-events: none;
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 26' preserveAspectRatio='none'%3E%3ClinearGradient id='c'%3E%3Cstop offset='0' stop-color='%237ed6ff' stop-opacity='.16'/%3E%3Cstop offset='.5' stop-color='%237ed6ff' stop-opacity='.88'/%3E%3Cstop offset='1' stop-color='%237ed6ff' stop-opacity='.16'/%3E%3C/linearGradient%3E%3Cpath d='M0 13c14-10.67 28-10.67 42 0s28 10.67 42 0' fill='none' stroke='url(%23c)' stroke-width='1.5'/%3E%3C/svg%3E"),
@@ -2695,8 +2380,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
    length/percentage `min()` stop when the fill is exactly zero. The rail owns
    the authoritative visual position, so its explicit empty state guarantees
    that the fallback 10px stop never leaves a visible ribbon stub. */
-.app-shell[data-effort-slider="astra"] .reasoning-rail.empty .reasoning-ticks::after,
-.app-shell[data-effort-slider="astra"] .openrouter-reasoning-rail.empty .openrouter-reasoning-ticks::after { opacity: 0; }
+.app-shell[data-effort-slider="astra"] .reasoning-rail.empty .reasoning-ticks::after { opacity: 0; }
 /* One tile forward, one tile back — both exact, so neither ribbon snaps. */
 @keyframes astra-wave {
   to { background-position: var(--astra-ribbon-tile) 50%, var(--astra-ribbon-back) 50%; }
@@ -2705,75 +2389,68 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   45% { opacity: .72; filter: brightness(1.16); transform: translateY(-.5px); }
   100% { opacity: .46; filter: brightness(.95); transform: translateY(.5px); }
 }
-.app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"]::-webkit-slider-thumb, .app-shell[data-effort-slider="astra"] .openrouter-reasoning input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"]::-webkit-slider-thumb {
   width: 16px; height: 16px; border: 0; border-radius: 0;
   clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 64%, 50% 100%, 39% 64%, 0 50%, 39% 36%);
   background: radial-gradient(circle, #fff 0 22%, #b9efff 34%, var(--astra-effort-color, #836dff) 70%);
   box-shadow: none; filter: drop-shadow(0 0 3px #8bcfff) drop-shadow(0 0 6px rgba(147,105,255,.8));
 }
-.app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"]:focus-visible, .app-shell[data-effort-slider="astra"] .openrouter-reasoning input[type="range"]:focus-visible {
+.app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"]:focus-visible {
   outline: 2px solid var(--astra-effort-color, #836dff); outline-offset: 4px;
 }
-.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(1), .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks i:nth-child(1) { color: #58e6ff; }
-.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(2), .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks i:nth-child(2) { color: #5aa0ff; }
-.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(3), .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks i:nth-child(3) { color: #836dff; }
-.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(4), .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks i:nth-child(4) { color: #b85dff; }
-.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(5), .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks i:nth-child(5) { color: #ff6ed8; }
-.app-shell[data-effort-slider="astra"] .reasoning-ticks i.reached, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks i.reached { border-color: currentColor; background: currentColor; box-shadow: 0 0 7px currentColor; }
-.app-shell[data-effort-slider="astra"] .reasoning-heading strong, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-heading strong,
-.app-shell[data-effort-slider="astra"] .reasoning-heading > svg:first-child, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-heading > svg:first-child,
-.app-shell[data-effort-slider="astra"] .reasoning-labels span.active, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-labels span.active { color: var(--astra-effort-color, #836dff); }
-.app-shell[data-effort-slider="astra"] .reasoning-heading strong, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-heading strong,
-.app-shell[data-effort-slider="astra"] .reasoning-labels span.active, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-labels span.active { text-shadow: 0 0 9px color-mix(in srgb, var(--astra-effort-color, #836dff) 58%, transparent); }
+.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(1) { color: #58e6ff; }
+.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(2) { color: #5aa0ff; }
+.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(3) { color: #836dff; }
+.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(4) { color: #b85dff; }
+.app-shell[data-effort-slider="astra"] .reasoning-ticks i:nth-child(5) { color: #ff6ed8; }
+.app-shell[data-effort-slider="astra"] .reasoning-ticks i.reached { border-color: currentColor; background: currentColor; box-shadow: 0 0 7px currentColor; }
+.app-shell[data-effort-slider="astra"] .reasoning-heading strong,
+.app-shell[data-effort-slider="astra"] .reasoning-heading > svg:first-child { color: var(--astra-effort-color, #836dff); }
+.app-shell[data-effort-slider="astra"] .reasoning-heading strong { text-shadow: 0 0 9px color-mix(in srgb, var(--astra-effort-color, #836dff) 58%, transparent); }
 .app-shell[data-effort-slider="astra"] .effort-sparks i {
   width: 5px; height: 5px; border-radius: 0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
   background: #fff; box-shadow: 0 0 8px 2px var(--astra-effort-color, #836dff);
 }
-.app-shell[data-effort-slider="astra"] .effort-max .reasoning-rail::after, .app-shell[data-effort-slider="astra"] .effort-max .openrouter-reasoning-rail::after { display: none; }
-.app-shell[data-effort-slider="astra"] .effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb,
-.app-shell[data-effort-slider="astra"] .effort-max.openrouter-reasoning input[type="range"]::-webkit-slider-thumb,
-.app-shell[data-effort-slider="astra"] .effort-max .openrouter-reasoning-rail input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="astra"] .effort-max .reasoning-rail::after { display: none; }
+.app-shell[data-effort-slider="astra"] .effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb {
   animation: none; filter: drop-shadow(0 0 4px #8bcfff) drop-shadow(0 0 9px rgba(147,105,255,.85));
 }
-.app-shell[data-color-scheme="light"][data-effort-slider="astra"] .reasoning-heading strong, .app-shell[data-color-scheme="light"][data-effort-slider="astra"] .openrouter-reasoning-heading strong,
-.app-shell[data-color-scheme="light"][data-effort-slider="astra"] .reasoning-labels span.active, .app-shell[data-color-scheme="light"][data-effort-slider="astra"] .openrouter-reasoning-labels span.active { color: #6847c7; text-shadow: 0 0 7px rgba(104,71,199,.22); }
-.app-shell[data-color-scheme="light"][data-effort-slider="astra"] .reasoning-control input[type="range"]:focus-visible,
-.app-shell[data-color-scheme="light"][data-effort-slider="astra"] .openrouter-reasoning input[type="range"]:focus-visible {
+.app-shell[data-color-scheme="light"][data-effort-slider="astra"] .reasoning-heading strong { color: #6847c7; text-shadow: 0 0 7px rgba(104,71,199,.22); }
+.app-shell[data-color-scheme="light"][data-effort-slider="astra"] .reasoning-control input[type="range"]:focus-visible {
   outline-color: color-mix(in srgb, var(--astra-effort-color, #836dff) 55%, #2a1c66);
 }
 
 /* -- Ink: a bare monochrome line. No color, no glow, no sparks. -- */
-.app-shell[data-effort-slider="ink"] .reasoning-control input[type="range"], .app-shell[data-effort-slider="ink"] .openrouter-reasoning input[type="range"] {
+.app-shell[data-effort-slider="ink"] .reasoning-control input[type="range"] {
   height: 2px; border-radius: 0;
   background:
     linear-gradient(var(--panel-3), var(--panel-3)) no-repeat right center / calc(100% - var(--reasoning-fill, 0%)) 100%,
     linear-gradient(var(--text), var(--text));
   box-shadow: none;
 }
-.app-shell[data-effort-slider="ink"] .reasoning-control input[type="range"]::-webkit-slider-thumb, .app-shell[data-effort-slider="ink"] .openrouter-reasoning input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="ink"] .reasoning-control input[type="range"]::-webkit-slider-thumb {
   width: 13px; height: 13px; transform: none;
   background: var(--bg); border: 2px solid var(--text); box-shadow: none;
 }
 .app-shell[data-effort-slider="ink"] .dragging input[type="range"]::-webkit-slider-thumb { transform: scale(1.15); box-shadow: none; }
-.app-shell[data-effort-slider="ink"] .reasoning-ticks i, .app-shell[data-effort-slider="ink"] .openrouter-reasoning-ticks i { width: 4px; height: 4px; }
-.app-shell[data-effort-slider="ink"] .reasoning-ticks i.reached, .app-shell[data-effort-slider="ink"] .openrouter-reasoning-ticks i.reached { border-color: var(--text); background: var(--text); box-shadow: none; }
-.app-shell[data-effort-slider="ink"] .reasoning-heading strong, .app-shell[data-effort-slider="ink"] .openrouter-reasoning-heading strong { color: var(--text); text-shadow: none; }
-.app-shell[data-effort-slider="ink"] .reasoning-heading > svg:first-child, .app-shell[data-effort-slider="ink"] .openrouter-reasoning-heading > svg:first-child { color: var(--text); }
-.app-shell[data-effort-slider="ink"] .reasoning-labels span.active, .app-shell[data-effort-slider="ink"] .openrouter-reasoning-labels span.active { color: var(--text); text-shadow: none; }
+.app-shell[data-effort-slider="ink"] .reasoning-ticks i { width: 4px; height: 4px; }
+.app-shell[data-effort-slider="ink"] .reasoning-ticks i.reached { border-color: var(--text); background: var(--text); box-shadow: none; }
+.app-shell[data-effort-slider="ink"] .reasoning-heading strong { color: var(--text); text-shadow: none; }
+.app-shell[data-effort-slider="ink"] .reasoning-heading > svg:first-child { color: var(--text); }
 .app-shell[data-effort-slider="ink"] .effort-sparks,
-.app-shell[data-effort-slider="ink"] .reasoning-rail.dragging::before, .app-shell[data-effort-slider="ink"] .openrouter-reasoning-rail.dragging::before,
-.app-shell[data-effort-slider="ink"] .effort-max .reasoning-rail::after, .app-shell[data-effort-slider="ink"] .effort-max .openrouter-reasoning-rail::after { display: none; }
+.app-shell[data-effort-slider="ink"] .reasoning-rail.dragging::before,
+.app-shell[data-effort-slider="ink"] .effort-max .reasoning-rail::after { display: none; }
 
 /* -- Reactor: charged cells race toward a luminous magnetic core. -- */
 .app-shell[data-effort-slider="reactor"] { --reactor-bed: #241c32; }
-.app-shell[data-effort-slider="reactor"] :is(.model-power-control, .openrouter-reasoning) { --reactor-live: var(--reactor-effort-color, #f65db5); }
+.app-shell[data-effort-slider="reactor"] .reasoning-control { --reactor-live: var(--reactor-effort-color, #f65db5); }
 .app-shell[data-color-scheme="light"][data-effort-slider="reactor"] { --reactor-bed: #e6d9eb; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-rail, .openrouter-reasoning-rail) { --reactor-flow: calc(2.4s - var(--effort-heat, 0) * 1.6s); }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-control, .openrouter-reasoning) input[type="range"] {
+.app-shell[data-effort-slider="reactor"] .reasoning-rail { --reactor-flow: calc(2.4s - var(--effort-heat, 0) * 1.6s); }
+.app-shell[data-effort-slider="reactor"] .reasoning-control input[type="range"] {
   height: 10px; border-radius: 3px; background: repeating-linear-gradient(90deg, transparent 0 8px, var(--panel) 8px 11px), linear-gradient(90deg, transparent var(--reasoning-fill, var(--router-fill, 0%)), var(--reactor-bed) var(--reasoning-fill, var(--router-fill, 0%)));
   box-shadow: 0 1px 0 color-mix(in srgb, var(--reactor-live) 25%, transparent);
 }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-rail, .openrouter-reasoning-rail)::before {
+.app-shell[data-effort-slider="reactor"] .reasoning-rail::before {
   content: ""; position: absolute; left: 0; top: 50%; z-index: 0; height: 10px;
   width: var(--reasoning-fill, var(--router-fill, 0%)); transform: translateY(-50%); border-radius: 3px; pointer-events: none;
   background: repeating-linear-gradient(90deg, transparent 0 8px, var(--panel) 8px 11px), linear-gradient(100deg, transparent 20%, #fff8 48%, transparent 70%) 0 0 / 70px 100%, linear-gradient(0deg, var(--reactor-live), color-mix(in srgb, var(--reactor-live) 40%, white));
@@ -2781,7 +2458,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   animation: reactor-flow var(--reactor-flow) linear infinite;
 }
 @keyframes reactor-flow { to { background-position: 0 0, 70px 0, 0 0; } }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-control, .openrouter-reasoning) input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="reactor"] .reasoning-control input[type="range"]::-webkit-slider-thumb {
   width: 21px; height: 21px; border: 2px solid var(--reactor-live); border-radius: 50%;
   background: radial-gradient(circle, #fff 0 15%, var(--reactor-live) 19% 35%, var(--reactor-bed) 40% 59%, var(--reactor-live) 64%);
   box-shadow: 0 0 0 3px var(--panel), 0 0 14px var(--reactor-live), inset 0 0 5px #fff8;
@@ -2789,17 +2466,17 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 }
 .app-shell[data-effort-slider="reactor"] .dragging input[type="range"]::-webkit-slider-thumb { transform: scale(1.22); box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px color-mix(in srgb, var(--reactor-live) 35%, transparent), 0 0 24px var(--reactor-live); }
 .app-shell[data-effort-slider="reactor"] input[type="range"]:focus-visible { outline: 2px solid var(--reactor-live); outline-offset: 7px; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i { width: 8px; height: 4px; border-radius: 1px; background: currentColor; opacity: .25; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i.reached { opacity: 1; box-shadow: 0 0 6px currentColor; animation: none; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i:nth-child(1) { color: #a78bfa; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i:nth-child(2) { color: #d16bff; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i:nth-child(3) { color: #f65db5; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i:nth-child(4) { color: #ff8555; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i:nth-child(5) { color: #ffd166; }
-.app-shell[data-effort-slider="reactor"] :is(.reasoning-heading, .openrouter-reasoning-heading) strong, .app-shell[data-effort-slider="reactor"] :is(.reasoning-heading, .openrouter-reasoning-heading) > svg:first-child, .app-shell[data-effort-slider="reactor"] :is(.reasoning-labels, .openrouter-reasoning-labels) span.active { color: var(--reactor-live); }
-.app-shell[data-color-scheme="light"][data-effort-slider="reactor"] :is(.reasoning-heading, .openrouter-reasoning-heading) strong, .app-shell[data-color-scheme="light"][data-effort-slider="reactor"] :is(.reasoning-labels, .openrouter-reasoning-labels) span.active { color: color-mix(in srgb, var(--reactor-live) 45%, #391b50); }
+.app-shell[data-effort-slider="reactor"] .reasoning-ticks i { width: 8px; height: 4px; border-radius: 1px; background: currentColor; opacity: .25; }
+.app-shell[data-effort-slider="reactor"] .reasoning-ticks i.reached { opacity: 1; box-shadow: 0 0 6px currentColor; animation: none; }
+.app-shell[data-effort-slider="reactor"] .reasoning-ticks i:nth-child(1) { color: #a78bfa; }
+.app-shell[data-effort-slider="reactor"] .reasoning-ticks i:nth-child(2) { color: #d16bff; }
+.app-shell[data-effort-slider="reactor"] .reasoning-ticks i:nth-child(3) { color: #f65db5; }
+.app-shell[data-effort-slider="reactor"] .reasoning-ticks i:nth-child(4) { color: #ff8555; }
+.app-shell[data-effort-slider="reactor"] .reasoning-ticks i:nth-child(5) { color: #ffd166; }
+.app-shell[data-effort-slider="reactor"] .reasoning-heading strong, .app-shell[data-effort-slider="reactor"] .reasoning-heading > svg:first-child { color: var(--reactor-live); }
+.app-shell[data-color-scheme="light"][data-effort-slider="reactor"] .reasoning-heading strong { color: color-mix(in srgb, var(--reactor-live) 45%, #391b50); }
 .app-shell[data-effort-slider="reactor"] .effort-sparks i { background: var(--reactor-live); border-radius: 1px; width: 3px; height: 7px; box-shadow: 0 0 5px var(--reactor-live); }
-.app-shell[data-effort-slider="reactor"] .effort-max :is(.reasoning-rail, .openrouter-reasoning-rail)::after { display: none; }
+.app-shell[data-effort-slider="reactor"] .effort-max .reasoning-rail::after { display: none; }
 .app-shell[data-effort-slider="reactor"] .effort-max input[type="range"]::-webkit-slider-thumb { animation: none; }
 
 /* -- Comet: a slim ice-blue tail streams along the rail into a bright
@@ -2841,42 +2518,42 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   --comet-thumb-edge: rgba(16, 34, 56, .26);
   --comet-drop: rgba(16, 34, 56, .2);
 }
-.app-shell[data-effort-slider="comet"] :is(.model-power-control, .openrouter-reasoning) {
+.app-shell[data-effort-slider="comet"] .reasoning-control {
   --comet-live: var(--comet-effort-color, #3aa8ff);
   --comet-text: #a5dcff;
 }
 /* One fixed deep blue keeps small text at 4.5:1 on every light surface,
    including Atari's tan panels. */
-.app-shell[data-color-scheme="light"][data-effort-slider="comet"] :is(.model-power-control, .openrouter-reasoning) {
+.app-shell[data-color-scheme="light"][data-effort-slider="comet"] .reasoning-control {
   --comet-live: #267dc2;
   --comet-text: #0a4f86;
 }
 @supports (color: color-mix(in srgb, red, blue)) {
   .app-shell[data-effort-slider="comet"] { --comet-groove: color-mix(in srgb, var(--text) 13%, var(--panel)); }
   .app-shell[data-color-scheme="light"][data-effort-slider="comet"] { --comet-groove: color-mix(in srgb, var(--text) 12%, var(--panel)); }
-  .app-shell[data-effort-slider="comet"] :is(.model-power-control, .openrouter-reasoning) {
+  .app-shell[data-effort-slider="comet"] .reasoning-control {
     --comet-text: color-mix(in srgb, var(--comet-live) 55%, #f2fbff);
     --comet-wash: color-mix(in srgb, var(--comet-live) 30%, transparent);
     --comet-glow: color-mix(in srgb, var(--comet-live) 45%, transparent);
     --comet-drag-glow: color-mix(in srgb, var(--comet-live) 24%, transparent);
   }
-  .app-shell[data-color-scheme="light"][data-effort-slider="comet"] :is(.model-power-control, .openrouter-reasoning) {
+  .app-shell[data-color-scheme="light"][data-effort-slider="comet"] .reasoning-control {
     --comet-live: color-mix(in srgb, var(--comet-effort-color, #3aa8ff) 72%, #0a3f7a);
     --comet-text: #0a4f86;
   }
 }
 /* The head is a fixed 14px, so its centre sits at --comet-head for every
    effort count, and the tail ends exactly there, under the head. */
-.app-shell[data-effort-slider="comet"] :is(.reasoning-rail, .openrouter-reasoning-rail) {
+.app-shell[data-effort-slider="comet"] .reasoning-rail {
   --comet-head: calc((100% - 14px) * var(--effort-heat, 0) + 7px);
   --comet-pace: calc(2.4s - var(--effort-heat, 0) * 1s);
 }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-control, .openrouter-reasoning) input[type="range"] {
+.app-shell[data-effort-slider="comet"] .reasoning-control input[type="range"] {
   height: 4px; border-radius: 99px;
   background: linear-gradient(var(--comet-groove), var(--comet-groove)) no-repeat right center / calc(100% - var(--comet-head)) 100%;
   box-shadow: none;
 }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) {
+.app-shell[data-effort-slider="comet"] .reasoning-ticks {
   inset: 0;
   background:
     linear-gradient(90deg, var(--comet-tail), var(--comet-live, #3aa8ff) 72%, var(--comet-ice)) no-repeat 0 50% / var(--comet-head) 3px,
@@ -2887,13 +2564,13 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 }
 /* Streak tiles: every layer's tile divides the travel of its sheet, and the
    bright end of each dash leads, so the light reads as flowing into the head. */
-.app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks)::before,
-.app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks)::after {
+.app-shell[data-effort-slider="comet"] .reasoning-ticks::before,
+.app-shell[data-effort-slider="comet"] .reasoning-ticks::after {
   content: ""; position: absolute; top: 0; bottom: 0; right: 0; left: calc(0px - var(--comet-tile));
   background-repeat: repeat-x; pointer-events: none;
   animation: comet-flow var(--comet-pace, 2.4s) linear infinite;
 }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks)::before {
+.app-shell[data-effort-slider="comet"] .reasoning-ticks::before {
   --comet-tile: 96px;
   background-image:
     linear-gradient(90deg, transparent 18%, var(--comet-streak) 90%, transparent),
@@ -2903,7 +2580,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   background-position: 0 6.5px, 38px 5px, 20px 8px;
   opacity: calc(.7 + var(--effort-heat, 0) * .3);
 }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks)::after {
+.app-shell[data-effort-slider="comet"] .reasoning-ticks::after {
   --comet-tile: 64px;
   background-image:
     linear-gradient(90deg, transparent 55%, var(--comet-spray) 94%, transparent),
@@ -2919,14 +2596,14 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   from { transform: translateX(0); }
   to { transform: translateX(var(--comet-tile, 96px)); }
 }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks) i { visibility: hidden; animation: none; }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-rail, .openrouter-reasoning-rail).empty :is(.reasoning-ticks, .openrouter-reasoning-ticks) { visibility: hidden; }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-rail, .openrouter-reasoning-rail).disabled :is(.reasoning-ticks, .openrouter-reasoning-ticks)::before,
-.app-shell[data-effort-slider="comet"] :is(.reasoning-rail, .openrouter-reasoning-rail).disabled :is(.reasoning-ticks, .openrouter-reasoning-ticks)::after { animation: none; }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-rail, .openrouter-reasoning-rail)::before,
-.app-shell[data-effort-slider="comet"] :is(.reasoning-rail, .openrouter-reasoning-rail)::after,
+.app-shell[data-effort-slider="comet"] .reasoning-ticks i { visibility: hidden; animation: none; }
+.app-shell[data-effort-slider="comet"] .reasoning-rail.empty .reasoning-ticks { visibility: hidden; }
+.app-shell[data-effort-slider="comet"] .reasoning-rail.disabled .reasoning-ticks::before,
+.app-shell[data-effort-slider="comet"] .reasoning-rail.disabled .reasoning-ticks::after { animation: none; }
+.app-shell[data-effort-slider="comet"] .reasoning-rail::before,
+.app-shell[data-effort-slider="comet"] .reasoning-rail::after,
 .app-shell[data-effort-slider="comet"] .effort-sparks { display: none; }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-control, .openrouter-reasoning) input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="comet"] .reasoning-control input[type="range"]::-webkit-slider-thumb {
   box-sizing: border-box; width: 14px; height: 14px; border: 1px solid var(--comet-thumb-edge); border-radius: 4px;
   background: linear-gradient(180deg, var(--comet-thumb-top), var(--comet-thumb-bottom));
   box-shadow: 0 1px 2px var(--comet-drop), -1px 0 5px var(--comet-glow);
@@ -2937,14 +2614,13 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   transform: none;
   box-shadow: 0 1px 2px var(--comet-drop), 0 0 0 3px var(--comet-drag-glow);
 }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-control, .openrouter-reasoning) input[type="range"]:focus-visible::-webkit-slider-thumb {
+.app-shell[data-effort-slider="comet"] .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb {
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--comet-text, #3aa8ff);
 }
-.app-shell[data-effort-slider="comet"] .disabled :is(input[type="range"], .reasoning-ticks, .openrouter-reasoning-ticks) { opacity: .45; }
-.app-shell[data-effort-slider="comet"] :is(.reasoning-heading, .openrouter-reasoning-heading) strong,
-.app-shell[data-effort-slider="comet"] :is(.reasoning-heading, .openrouter-reasoning-heading) > svg:first-child,
-.app-shell[data-effort-slider="comet"] :is(.reasoning-labels, .openrouter-reasoning-labels) span.active { color: var(--comet-text, #8fd6ff); text-shadow: none; }
-.app-shell[data-effort-slider="comet"] .effort-max :is(.reasoning-heading, .openrouter-reasoning-heading) strong { animation: effort-pop 280ms var(--ease); text-shadow: none; }
+.app-shell[data-effort-slider="comet"] .disabled :is(input[type="range"], .reasoning-ticks) { opacity: .45; }
+.app-shell[data-effort-slider="comet"] .reasoning-heading strong,
+.app-shell[data-effort-slider="comet"] .reasoning-heading > svg:first-child { color: var(--comet-text, #8fd6ff); text-shadow: none; }
+.app-shell[data-effort-slider="comet"] .effort-max .reasoning-heading strong { animation: effort-pop 280ms var(--ease); text-shadow: none; }
 
 /* One turn of a twisted cord — a bold front strand crossing a faint back one.
    Kept on :root so the rail and the Settings preview mask the same tile. */
@@ -2957,22 +2633,20 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   --coil-1: #6a4fe0; --coil-2: #8a4ce6; --coil-3: #ab48e0; --coil-4: #d144cf; --coil-5: #f43fae;
   --coil-slack: rgba(255,255,255,.17);
 }
-.app-shell[data-effort-slider="coil"] .reasoning-rail, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-rail {
+.app-shell[data-effort-slider="coil"] .reasoning-rail {
   --coil-gauge: calc(17px - var(--effort-heat, 0) * 9px);
   --coil-spin: calc(2.8s - var(--effort-heat, 0) * 2.05s);
 }
-.app-shell[data-effort-slider="coil"] .model-power-control, .app-shell[data-effort-slider="coil"] .openrouter-reasoning { --coil-live: var(--coil-effort-color, #ab48e0); }
 .app-shell[data-color-scheme="light"][data-effort-slider="coil"] {
   --coil-1: #4c33b8; --coil-2: #6a2fbe; --coil-3: #862bb4; --coil-4: #a52598; --coil-5: #b81f74;
   --coil-slack: rgba(26,22,34,.22);
 }
-.app-shell[data-color-scheme="light"][data-effort-slider="coil"] .model-power-control, .app-shell[data-color-scheme="light"][data-effort-slider="coil"] .openrouter-reasoning { --coil-live: color-mix(in srgb, var(--coil-effort-color, #ab48e0) 46%, #18042a); }
 /* The input keeps the hit area and the collar; the cord is drawn behind it so
    the mask can never clip the thumb. */
-.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"], .app-shell[data-effort-slider="coil"] .openrouter-reasoning input[type="range"] {
+.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"] {
   height: 16px; border-radius: 0; background: none; box-shadow: none;
 }
-.app-shell[data-effort-slider="coil"] .reasoning-rail::before, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-rail::before {
+.app-shell[data-effort-slider="coil"] .reasoning-rail::before {
   content: ""; position: absolute; left: 1px; top: -1px; bottom: -1px; right: auto; z-index: 0;
   width: max(0px, calc(var(--reasoning-fill, var(--router-fill, 0%)) - 1px)); height: auto; transform: none; border-radius: 0;
   background: linear-gradient(90deg, var(--coil-1), var(--coil-3) 55%, var(--coil-live, #ab48e0));
@@ -2990,7 +2664,7 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 @keyframes coil-twist {
   to { -webkit-mask-position: calc(var(--coil-gauge, 17px) * -1) center; mask-position: calc(var(--coil-gauge, 17px) * -1) center; }
 }
-.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"]::-webkit-slider-thumb, .app-shell[data-effort-slider="coil"] .openrouter-reasoning input[type="range"]::-webkit-slider-thumb {
+.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"]::-webkit-slider-thumb {
   width: 15px; height: 18px; border: 0; border-radius: 0;
   clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%);
   background: linear-gradient(180deg, color-mix(in srgb, var(--coil-live, #ab48e0) 45%, #fff), var(--coil-live, #ab48e0) 58%, color-mix(in srgb, var(--coil-live, #ab48e0) 62%, #000));
@@ -3000,49 +2674,48 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .app-shell[data-effort-slider="coil"] .dragging input[type="range"]::-webkit-slider-thumb { transform: scale(1.1); box-shadow: none; filter: brightness(1.1); }
 /* clip-path crops a box-shadow ring away, so focus rings the track box and
    the collar picks up a halo cut to its own six sides. */
-.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"]:focus-visible, .app-shell[data-effort-slider="coil"] .openrouter-reasoning input[type="range"]:focus-visible {
+.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"]:focus-visible {
   outline: 2px solid var(--coil-live, #ab48e0); outline-offset: 3px;
 }
-.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb, .app-shell[data-effort-slider="coil"] .openrouter-reasoning input[type="range"]:focus-visible::-webkit-slider-thumb {
+.app-shell[data-effort-slider="coil"] .reasoning-control input[type="range"]:focus-visible::-webkit-slider-thumb {
   box-shadow: none; filter: drop-shadow(0 0 2px var(--coil-live, #ab48e0)) drop-shadow(0 0 5px var(--coil-live, #ab48e0));
 }
 /* Ticks are studs seated under the cord rather than beads lost inside it. */
-.app-shell[data-effort-slider="coil"] .reasoning-ticks, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks { align-items: flex-end; }
-.app-shell[data-effort-slider="coil"] .reasoning-ticks i, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks i {
+.app-shell[data-effort-slider="coil"] .reasoning-ticks { align-items: flex-end; }
+.app-shell[data-effort-slider="coil"] .reasoning-ticks i {
   width: 6px; height: 5px; margin-bottom: -5px; border: 0; border-radius: 0; background: var(--coil-slack);
   clip-path: polygon(26% 0, 74% 0, 100% 50%, 74% 100%, 26% 100%, 0 50%);
 }
-.app-shell[data-effort-slider="coil"] .reasoning-ticks i.reached, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks i.reached { border-color: currentColor; background: currentColor; box-shadow: none; animation: none; }
-.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(1), .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks i:nth-child(1) { color: var(--coil-1); }
-.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(2), .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks i:nth-child(2) { color: var(--coil-2); }
-.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(3), .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks i:nth-child(3) { color: var(--coil-3); }
-.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(4), .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks i:nth-child(4) { color: var(--coil-4); }
-.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(5), .app-shell[data-effort-slider="coil"] .openrouter-reasoning-ticks i:nth-child(5) { color: var(--coil-5); }
-.app-shell[data-effort-slider="coil"] .reasoning-heading strong, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-heading strong { color: var(--coil-live, #ab48e0); letter-spacing: .04em; text-shadow: none; }
-.app-shell[data-effort-slider="coil"] .reasoning-heading > svg:first-child, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-heading > svg:first-child { color: var(--coil-live, #ab48e0); }
-.app-shell[data-effort-slider="coil"] .reasoning-labels span.active, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-labels span.active { color: var(--coil-live, #ab48e0); text-shadow: none; }
+.app-shell[data-effort-slider="coil"] .reasoning-ticks i.reached { border-color: currentColor; background: currentColor; box-shadow: none; animation: none; }
+.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(1) { color: var(--coil-1); }
+.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(2) { color: var(--coil-2); }
+.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(3) { color: var(--coil-3); }
+.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(4) { color: var(--coil-4); }
+.app-shell[data-effort-slider="coil"] .reasoning-ticks i:nth-child(5) { color: var(--coil-5); }
+.app-shell[data-effort-slider="coil"] .reasoning-heading strong { color: var(--coil-live, #ab48e0); letter-spacing: .04em; text-shadow: none; }
+.app-shell[data-effort-slider="coil"] .reasoning-heading > svg:first-child { color: var(--coil-live, #ab48e0); }
 /* Sparks are hex chips shed by the collar. */
 .app-shell[data-effort-slider="coil"] .effort-sparks i { width: 5px; height: 4px; border-radius: 0; background: var(--coil-live, #ab48e0); box-shadow: none; clip-path: polygon(26% 0, 74% 0, 100% 50%, 74% 100%, 26% 100%, 0 50%); }
-.app-shell[data-effort-slider="coil"] .effort-max .reasoning-heading strong, .app-shell[data-effort-slider="coil"] .effort-max .openrouter-reasoning-heading strong { animation: effort-pop 280ms var(--ease); text-shadow: none; }
-.app-shell[data-effort-slider="coil"] .effort-max .reasoning-rail::after, .app-shell[data-effort-slider="coil"] .effort-max .openrouter-reasoning-rail::after { display: none; }
-.app-shell[data-effort-slider="coil"] .effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb, .app-shell[data-effort-slider="coil"] .effort-max.openrouter-reasoning input[type="range"]::-webkit-slider-thumb, .app-shell[data-effort-slider="coil"] .effort-max .openrouter-reasoning-rail input[type="range"]::-webkit-slider-thumb { animation: none; }
+.app-shell[data-effort-slider="coil"] .effort-max .reasoning-heading strong { animation: effort-pop 280ms var(--ease); text-shadow: none; }
+.app-shell[data-effort-slider="coil"] .effort-max .reasoning-rail::after { display: none; }
+.app-shell[data-effort-slider="coil"] .effort-max .reasoning-control input[type="range"]::-webkit-slider-thumb { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"], .app-shell[data-effort-slider="aurora"] .openrouter-reasoning input[type="range"],
-  .app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"], .app-shell[data-effort-slider="astra"] .openrouter-reasoning input[type="range"],
-  .app-shell[data-effort-slider="astra"] .reasoning-rail::before, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-rail::before,
-  .app-shell[data-effort-slider="astra"] .reasoning-ticks::after, .app-shell[data-effort-slider="astra"] .openrouter-reasoning-ticks::after { animation: none; }
+  .app-shell[data-effort-slider="aurora"] .reasoning-control input[type="range"],
+  .app-shell[data-effort-slider="astra"] .reasoning-control input[type="range"],
+  .app-shell[data-effort-slider="astra"] .reasoning-rail::before,
+  .app-shell[data-effort-slider="astra"] .reasoning-ticks::after { animation: none; }
   /* Each new style keeps its shape, geometry and colors while the cells,
      streaks and cord stop moving; Comet's streaks rest as a static fan of
      light into the head. */
-  .app-shell[data-effort-slider="reactor"] .reasoning-rail::before, .app-shell[data-effort-slider="reactor"] .openrouter-reasoning-rail::before,
+  .app-shell[data-effort-slider="reactor"] .reasoning-rail::before,
   .slider-style-preview.reactor .slider-style-rail::after,
-  .app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks)::before, .app-shell[data-effort-slider="comet"] :is(.reasoning-ticks, .openrouter-reasoning-ticks)::after,
+  .app-shell[data-effort-slider="comet"] .reasoning-ticks::before, .app-shell[data-effort-slider="comet"] .reasoning-ticks::after,
   .slider-style-preview.comet .slider-style-rail::after,
-  .app-shell[data-effort-slider="coil"] .reasoning-rail::before, .app-shell[data-effort-slider="coil"] .openrouter-reasoning-rail::before,
-  .app-shell[data-effort-slider="reactor"] .effort-max .reasoning-heading strong, .app-shell[data-effort-slider="reactor"] .effort-max .openrouter-reasoning-heading strong,
-  .app-shell[data-effort-slider="comet"] .effort-max .reasoning-heading strong, .app-shell[data-effort-slider="comet"] .effort-max .openrouter-reasoning-heading strong,
-  .app-shell[data-effort-slider="coil"] .effort-max .reasoning-heading strong, .app-shell[data-effort-slider="coil"] .effort-max .openrouter-reasoning-heading strong { animation: none; }
+  .app-shell[data-effort-slider="coil"] .reasoning-rail::before,
+  .app-shell[data-effort-slider="reactor"] .effort-max .reasoning-heading strong,
+  .app-shell[data-effort-slider="comet"] .effort-max .reasoning-heading strong,
+  .app-shell[data-effort-slider="coil"] .effort-max .reasoning-heading strong { animation: none; }
 }
 
 /* Model favorites — a star sits beside every option row in every picker. */
@@ -3056,13 +2729,6 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .app-shell[data-color-scheme="light"] .model-star.on { color: #c9931a; }
 .model-row > button.favorite-group-end { position: relative; }
 .model-show-all { width: 100%; margin-top: 4px; padding: 7px 8px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); color: var(--muted); background: transparent; font-size: var(--fs-micro); font-weight: 600; cursor: pointer; }
-.model-meta-refresh { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-xs); color: var(--accent); background: color-mix(in srgb, var(--text) 5%, transparent); cursor: pointer; }
-.model-meta-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.model-meta-refresh:disabled { cursor: default; opacity: .5; }
-.model-menu .model-row { gap: 2px; }
-.model-catalog-heading { display: grid; flex-shrink: 0; grid-template-columns: minmax(0, auto) minmax(0, 1fr) 28px; align-items: center; column-gap: 10px; }
-.model-catalog-heading > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.openrouter-catalog-warning { overflow-wrap: anywhere; }
 
 .subagent-relay-actions { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 .subagent-relay-actions button { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 3px 7px; color: var(--text); background: transparent; font: inherit; font-size: var(--fs-micro); cursor: pointer; }

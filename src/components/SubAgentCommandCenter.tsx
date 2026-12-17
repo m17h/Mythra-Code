@@ -4,12 +4,11 @@ import { AlertTriangle, Check, Info, Lock, MessageCircleQuestion, Minus, Plus, S
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { ProviderLogo } from "./BrandLogos";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
-import type { ReasoningEffort } from "./ModelPowerControl";
+import type { ReasoningEffort } from "./composer/models";
 import {
   MAX_SUBAGENT_CONCURRENCY,
   automaticChildAgentSettings,
   providerDisplayName,
-  providerSignInIssue,
   type ChildAgentPolicy,
   type ChildAgentReadiness,
   type SubagentModelHint,
@@ -593,8 +592,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     [isChild, props.modelHints, readiness],
   );
   const dimmed = !delegationOn;
-  const crewReady = userCrews && props.crewPicker!.members.some((member) => member.enabled && !providerSignInIssue(member.provider, readiness));
-  const rosterReady = delegationOn && (userCrews ? crewReady : availableProviders.length > 0);
   const setPanelNode = useCallback((node: HTMLDivElement | null) => {
     panelRef.current = node;
   }, []);
@@ -873,23 +870,26 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     ? `Showing ${summary.shown} of ${summary.total} sub-agents. Those waiting on the parent are listed first.`
     : summary?.kind === "unavailable" && summary.truncated ? `Showing the first ${summary.shown} sub-agents; more are on the other device.` : "";
   const showPending = pending > 0 || pendingUnknown;
-  const triggerLabel = !delegationOn
+  // The trigger reads as a value (03 P4): "Off", "Auto · 3", "Review crew · 2",
+  // or "2 of 3 working" while sub-agents run. The leading words sit in
+  // .sa-trigger-word so a narrow composer can drop them to the number; the
+  // accessible name always spells out the whole state.
+  const unknownWords = delegationOn ? unknownNote : "";
+  const triggerParts: { word: string; value: string } = !delegationOn
     ? statusUnknown
-      ? counts.starting + counts.working > 0
-        ? `Sub-agents off · ${counts.starting + counts.working} active · status unknown`
-        : "Sub-agents off · status unknown"
-      : counts.active > 0 ? `Sub-agents off · ${counts.active} active` : "Sub-agents off"
-    : native
-    ? confirmedActive > 0
-      ? `Native ${confirmedActive}/${nativeMax}${unknownNote}`
-      : `${nativeUnavailable ? "Native unavailable" : `Native: ${nativeMax}`}${unknownNote}`
+      ? { word: "", value: `${counts.starting + counts.working > 0 ? `Off · ${counts.starting + counts.working} active` : "Off"} · status unknown` }
+      : { word: "", value: counts.active > 0 ? `Off · ${counts.active} active` : "Off" }
     : confirmedActive > 0
-      ? `Sub-agents ${confirmedActive}/${maxConcurrent}${unknownNote}`
-      : userCrews && props.crewPicker!.edited && (props.crewPicker!.orphaned || !props.crewPicker!.selectedCrew)
-        ? `Unsaved crew: ${maxConcurrent}${unknownNote}`
-        : userCrews && props.crewPicker!.selectedCrew
-        ? `${props.crewPicker!.selectedCrew.name}${props.crewPicker!.edited ? "*" : ""}: ${maxConcurrent}${unknownNote}`
-        : `Sub-agents: ${maxConcurrent}${rosterReady ? " ↗" : ""}${unknownNote}`;
+      ? { word: "", value: `${confirmedActive} of ${native ? nativeMax : maxConcurrent}` }
+    : native
+      ? nativeUnavailable ? { word: "", value: "Native unavailable" } : { word: "Native · ", value: String(nativeMax) }
+    : userCrews && props.crewPicker!.edited && (props.crewPicker!.orphaned || !props.crewPicker!.selectedCrew)
+      ? { word: "Unsaved crew · ", value: String(maxConcurrent) }
+    : userCrews && props.crewPicker!.selectedCrew
+      ? { word: `${props.crewPicker!.selectedCrew.name}${props.crewPicker!.edited ? "*" : ""} · `, value: String(maxConcurrent) }
+      : { word: "Auto · ", value: String(maxConcurrent) };
+  const triggerLive = delegationOn && confirmedActive > 0;
+  const triggerLabel = `${triggerParts.word}${triggerParts.value}${triggerLive ? " working" : ""}${unknownWords}`;
   const lockedNow = !editable || runLocked;
   const lockReason = isChild
     ? "A sub-agent can't start sub-agents of its own"
@@ -918,7 +918,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={`${native && delegationOn ? "Sub-agents: " : ""}${triggerLabel}${showPending ? ` · ${pendingDescription}` : ""}`}
+        aria-label={`Sub-agents: ${triggerLabel}${showPending ? ` · ${pendingDescription}` : ""}`}
         title={isChild
           ? "This conversation is a sub-agent, so it cannot start sub-agents of its own."
           : captured && crewActive
@@ -940,10 +940,17 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
           </svg>
         )}
         <span className="sa-trigger-content">
-          {native && delegationOn && nativeProvider
+          {triggerLive
+            ? <PixelWorkingMark size="sm" />
+            : native && delegationOn && nativeProvider
             ? <span className="sa-trigger-provider" aria-hidden="true"><ProviderLogo provider={nativeProvider} size={13} /></span>
             : <UsersRound size={14} aria-hidden="true" />}
-          {triggerLabel}
+          <span className="sa-trigger-label" aria-hidden="true">
+            {triggerParts.word && <span className="sa-trigger-word">{triggerParts.word}</span>}
+            {triggerParts.value}
+            {triggerLive && <span className="sa-trigger-word"> working</span>}
+            {unknownWords && <span className="sa-trigger-word">{unknownWords}</span>}
+          </span>
           {showPending && <span className="sa-trigger-attention" title={pendingDescription}>
             {pendingLabel}<span className="sr-only"> · {pendingDescription}</span>
           </span>}

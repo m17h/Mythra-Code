@@ -342,46 +342,40 @@ function ReplicaMain() {
           </div>
         </section>
         <section className="composer-zone">
-          <div className="composer">
+          <div className="composer-stack">
+          <div className="composer" data-size="lg">
             <div className="composer-input-wrap">
-              <textarea tabIndex={-1} readOnly rows={1} aria-hidden="true" defaultValue="Yes, and match the empty states too." style={{ height: 68, overflowY: "hidden" }} />
+              <textarea tabIndex={-1} readOnly rows={1} aria-hidden="true" defaultValue="Yes, and match the empty states too." style={{ height: 58, overflowY: "hidden" }} />
             </div>
-            <div className="model-power-control sol">
-              <div className="thread-provider-control composer-provider-control">
-                <Row className="provider-pill openrouter-trigger">
-                  <span className="provider-mark openai"><ProviderLogo provider="openai" size={13} /></span>
-                  <span className="openrouter-trigger-copy"><small>Provider</small><strong>OpenAI</strong></span>
-                  <ChevronDown size={14} />
+            {/* The composer bar (03 P1): attach, model switcher, reasoning; access, sub-agents, context, voice, send. */}
+            <div className="composer-bar">
+              <div className="composer-bar-start">
+                <Row className="toolbar-button attach-button"><Paperclip size={16} /></Row>
+                <Row className="model-switcher-trigger">
+                  <span className="ui-provider-mark" data-provider="openai" data-size="14" style={{ "--mark-size": "14px", "--mark-glyph": "9px" } as Vars}><ProviderLogo provider="openai" size={9} /></span>
+                  <span className="model-switcher-name">GPT-5.6 Sol</span>
+                  <ChevronDown size={12} className="model-switcher-chevron" />
                 </Row>
-              </div>
-              <div className="model-picker">
-                <Row className="model-picker-trigger">
-                  <span className="model-orb named-model-art"><img alt="" draggable={false} src="/model-icons/sol.png" /></span>
-                  <span className="model-picker-copy"><small>Model</small><strong>GPT-5.6 Sol</strong><em>Detail and polish</em></span>
-                  <ChevronDown size={14} />
-                </Row>
-              </div>
-              <div className="reasoning-control">
-                <div className="reasoning-heading"><Gauge size={12} /><span>Reasoning</span><strong>Medium</strong></div>
-                <div className="reasoning-rail" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
-                  <div className="reasoning-ticks"><i className="reached" /><i className="reached current" /><i /><i /><i /></div>
-                  <input tabIndex={-1} readOnly min="0" max="4" step="any" type="range" defaultValue="1" />
+                <div className="reasoning-control compact" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
+                  <div className="reasoning-heading"><Gauge size={14} /><span className="reasoning-word">Reasoning</span><strong>Medium</strong></div>
+                  <div className="reasoning-rail" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
+                    <input tabIndex={-1} readOnly min="0" max="4" step="any" type="range" defaultValue="1" />
+                    <div className="reasoning-ticks"><i className="reached" /><i className="reached current" /><i /><i /><i /></div>
+                  </div>
                 </div>
-                <div className="reasoning-labels"><span>Light</span><span className="active">Medium</span><span>High</span><span>Extra</span><span>Max</span></div>
               </div>
-            </div>
-            <div className="composer-toolbar">
-              <div className="composer-controls">
-                <div className="permission-control"><Row className="toolbar-button permission-trigger mode-ask"><ShieldCheck size={14} />Ask to act<ChevronDown size={12} /></Row></div>
-                <div className="subagent-control"><Row className="toolbar-button agents-button enabled"><span className="sa-trigger-content"><Users size={14} />Sub-agents: 1</span></Row></div>
-                <Row className="toolbar-button attach-button"><Paperclip size={14} />Attach</Row>
-              </div>
-              <div className="composer-actions">
+              <div className="composer-bar-end">
+                <div className="composer-controls">
+                  <div className="permission-control"><Row className="toolbar-button composer-pill permission-trigger mode-ask"><ShieldCheck size={16} /><span className="composer-pill-label">Ask to act</span><ChevronDown size={12} className="composer-pill-chevron" /></Row></div>
+                  <div className="subagent-control"><Row className="toolbar-button agents-button enabled"><span className="sa-trigger-content"><Users size={16} /><span className="sa-trigger-label">Auto · 1</span></span></Row></div>
+                </div>
+                <span className="context-ring"><svg width="16" height="16" viewBox="0 0 16 16"><circle className="context-ring-track" cx="8" cy="8" r="6" /><circle className="context-ring-value" cx="8" cy="8" r="6" strokeDasharray="7 38" transform="rotate(-90 8 8)" /></svg></span>
                 <Row className="voice-input-button"><Mic size={16} /></Row>
                 <Row className="schedule-button"><CalendarClock size={16} /></Row>
                 <Row className="send-button"><ArrowUp size={16} /></Row>
               </div>
             </div>
+          </div>
           </div>
         </section>
       </div>

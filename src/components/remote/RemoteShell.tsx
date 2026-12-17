@@ -10,9 +10,9 @@ import { AnimatedMythraLogo } from "../AnimatedMythraLogo";
 import { ConversationSearchBar } from "../ConversationSearchBar";
 import { ProjectPromptControl } from "../ProjectPromptControl";
 import { ProjectRunControl } from "../ProjectRunControl";
-import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, StageTitle, WorktreeChip, useRunClock } from "../StageHeader";
+import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, StageTitle, useRunClock, WorktreeChip } from "../StageHeader";
 import { IconButton, Menu, MenuItem, MenuSeparator } from "../ui";
-import { ComposerCaption } from "../AppChrome";
+import { ContextRing } from "../composer/ComposerBits";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "../Composer";
 import { ThreadTitle } from "../ThreadTitle";
 import { ErrorBoundary } from "../ErrorBoundary";
@@ -1355,29 +1355,36 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             <span><strong>{providerDisplayName(compose.handoff.from)} → {providerDisplayName(provider)}</strong>
               <small>{compose.handoff.isolated ? "Sending creates an isolated copy on the other computer." : "Review the context before sending."} Reattach any images you want to share.</small></span>
           </div>}
-          {!guideCard && <>
+          {!guideCard && <div className="landing-hero">
             <AnimatedMythraLogo />
             <h1>{workspace?.isChat ? "What should we talk about?" : "What should we build?"}</h1>
-            <p>This conversation runs on {name}, with its files and accounts.</p>
-          </>}
-          <div className="trust-strip">
-            <span><Check size={14} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
-            <span><Check size={14} /> Approval controls</span>
-          </div>
-          {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="isolation-choice" aria-label="Thread workspace mode">
-            <button className={!chosen?.isolated ? "active" : ""} aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })}>
-              <Folder size={16} /><span><strong>Shared project</strong><small>Work directly in {workspace.name}</small></span>
-            </button>
-            {initChoice ? <button className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
-              title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
-              {gitInitializing ? <PixelWorkingMark size="md" /> : <GitBranch size={16} />}
-              <span><strong>{initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong>
-                <small>{gitInitializing ? "Preparing this project…" : "Local only; respects .gitignore"}</small></span>
-            </button> : <button className={chosen?.isolated ? "active" : ""} aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}
-              title={!canRun ? accessReason(name, "create worktrees", "Terminal") : isolationReason} onClick={() => changeSettings({ isolated: true })}>
-              <GitBranch size={16} /><span><strong>Isolated worktree</strong><small>{isolationReason ?? (chosen?.isolated && draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}`)}</small></span>
-            </button>}
+            <p className="landing-context-note">This conversation runs on {name}, with its files and accounts.</p>
+            <div className="trust-strip">
+              <span><Check size={14} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
+              <span><Check size={14} /> Approval controls</span>
+            </div>
           </div>}
+          {/* 03 P6: where the thread works sits right above the composer. */}
+          {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="landing-foot"><div className="landing-work-in">
+            <span className="landing-work-in-label" id="remote-work-in-label">Work in</span>
+            <div className="isolation-choice" role="group" aria-labelledby="remote-work-in-label">
+              <button type="button" className={!chosen?.isolated ? "active" : ""} data-ct-control="isolation-choice" aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })} title={`Work directly in ${workspace.name}`}>
+                <Folder size={14} /><span><strong>This checkout</strong></span>
+              </button>
+              {initChoice ? <button type="button" className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
+                title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Local only; respects .gitignore. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
+                {gitInitializing ? <PixelWorkingMark size="sm" /> : <GitBranch size={14} />}
+                <span><strong>{gitInitializing ? "Preparing Git…" : initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong></span>
+              </button> : <button type="button" className={chosen?.isolated ? "active" : ""} data-ct-control="isolation-choice" aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}
+                title={!canRun ? accessReason(name, "create worktrees", "Terminal") : isolationReason ?? `A separate branch and folder on ${name}`} onClick={() => changeSettings({ isolated: true })}>
+                <GitBranch size={14} /><span><strong>New worktree</strong></span>
+              </button>}
+            </div>
+            <small className="isolation-caption" aria-live="polite">{isolationReason
+              ?? (chosen?.isolated
+                ? draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}.`
+                : `Edits go straight into ${workspace.name} on ${name}.`)}</small>
+          </div></div>}
         </div> : known ? <RemoteMachineName.Provider value={name}><RemoteThreadContext.Provider value={scope}><RemoteSteers.Provider value={steerControls}><TimelinePresentation key={`${device}:${compose ? "new" : thread?.id}`} environment={timelineEnvironment}
           messages={projectedMessages} activities={projectedActivities} provider={thread?.provider ?? provider}
           running={running} activeTurnId={timeline?.activeTurnId ?? undefined} awaitingState={awaiting}
@@ -1456,14 +1463,18 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           controls={<>
             <RemoteComposerControls device={device} workspaceId={workspaceId} revision={revision} onOpenThread={(id) => { setNewThreadTarget(device, undefined); selectRemoteThread(device, id); }} context={context} chosen={chosen} name={name} provider={provider} running={running} threadId={threadId} scopeKey={draftKey}
               onSettings={changeSettings} onNotice={setNotice} onOpenSettings={() => setEditingProject(true)} />
-            <button className={`toolbar-button ${attachments.length ? "has-attachments" : ""}`} disabled={!canWork} title={canWork ? `Attach a file from this device. It's sent to ${name}.` : remoteWorkAccessHint(name)} onClick={() => fileInput.current?.click()}>
-              <Paperclip size={14} />{attachments.length ? attachments.length : "Attach"}
+          </>}
+          attach={<>
+            <button type="button" className={`toolbar-button attach-button${attachments.length ? " has-attachments" : ""}`} data-ct-control="attach" disabled={!canWork}
+              title={canWork ? `Attach a file from this device. It's sent to ${name}.` : remoteWorkAccessHint(name)}
+              aria-label={attachments.length ? `Attach files, ${attachments.length} attached` : "Attach files"} onClick={() => fileInput.current?.click()}>
+              <Paperclip size={16} aria-hidden="true" />{attachments.length > 0 && <span className="ui-num">{attachments.length}</span>}
             </button>
             <input ref={fileInput} type="file" multiple hidden onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void upload(files); }} />
           </>}
+          context={<ContextRing percent={contextPercent} />}
         />
       </ErrorBoundary>
-      <ComposerCaption contextPercent={contextPercent} />
     </section>
     {workflowDialog}
     {viewingSkill && <RemoteSkillViewer device={device} name={name} skillName={viewingSkill} target={parityTarget} skills={context?.skills} onClose={() => setViewingSkill(null)} />}
