@@ -82,7 +82,7 @@ import { projectKnowledgeStatus } from "./lib/projectKnowledge";
 import { ProjectPromptControl } from "./components/ProjectPromptControl";
 import { AppActionMenu } from "./components/AppActionMenu";
 import { ProjectRunControl } from "./components/ProjectRunControl";
-import { ApprovalCenter } from "./components/ApprovalCenter";
+import { ApprovalCenter, ApprovalDocked, ApprovalElsewhereLine, DockedApprovalCard, useApprovalElsewhereToast } from "./components/ApprovalCenter";
 import { TimelineProjectRoot } from "./components/TimelineProjectRoot";
 import { TimelineRunReview } from "./components/TimelineRunReview";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "./components/Composer";
@@ -1968,12 +1968,18 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   );
   const childrenWorking = subAgentWorkers.some((worker) => worker.status === "starting" || worker.status === "working");
   const childrenStatusUnknown = subAgentWorkers.some((worker) => worker.status === "unknown");
-  // Standard approvals for the thread being viewed render inline in its
-  // timeline; the modal is reserved for background threads and for complex
-  // input/elicitation forms.
+  // Standard approvals for the thread being viewed dock above its composer
+  // (03 P15). Questions and forms for that thread open the dialog. Requests
+  // from other threads raise a lasting toast and a tray line; their dialog
+  // opens from Review, or at once when the thread can't be opened here.
   const inlineApproval = useTaskStore(selectInlineApproval);
   const pendingApproval = useTaskStore(selectPendingApproval);
   const pendingApprovalCount = useTaskStore(selectPendingApprovalCount);
+  const activeThreadFirstApproval = useTaskStore((state) => state.activeThreadId
+    ? state.tasks[state.activeThreadId]?.approvals.find((approval) => !(approval.method === "item/tool/requestUserInput" && approval.params.isBlocking === false)) ?? null
+    : null);
+  const activeThreadQuestion = activeThreadFirstApproval && activeThreadFirstApproval !== inlineApproval ? activeThreadFirstApproval : null;
+  const [approvalReviewOpen, setApprovalReviewOpen] = useState(false);
   const projectThreadCounts = countActiveThreadsByWorkspace(
     sidebarKnownThreads,
     sidebarThreadBindings,
@@ -9245,6 +9251,45 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setThreadLoadFailure((current) => current?.id === threadId ? null : current);
     showToast("Removed from the sidebar. No conversation data was deleted.", "info");
   };
+  // ---- Approvals from other threads (03 P15, 05 P13) ----
+  const elsewhereApproval = pendingApproval && pendingApproval !== activeThreadQuestion && pendingApproval.threadId !== activeThreadId ? pendingApproval : null;
+  const approvalThreadLabel = (approval: PendingApproval): string | undefined => {
+    if (approval.threadId === "runtime") return remoteActive ? localMachine : undefined;
+    const known = knownThreadsRef.current?.[approval.threadId];
+    const thread = threads.find((entry) => entry.id === approval.threadId) ?? known;
+    const label = thread?.name || thread?.preview || `thread ${approval.threadId.slice(0, 8)}`;
+    return remoteActive ? `${label} on ${localMachine}` : label;
+  };
+  /** The local workspace that holds a thread, when it is open in this window. */
+  const approvalWorkspaceId = (threadId: string): string | null => {
+    if (remoteActive || threadId === "runtime") return null;
+    const thread = knownThreadsRef.current?.[threadId] ?? threads.find((entry) => entry.id === threadId);
+    const path = sidebarThreadBindings?.[threadId] || thread?.cwd;
+    if (!path) return null;
+    const key = normalizedProjectPath(path);
+    const workspace = (chatWorkspace ? [...projects, chatWorkspace] : projects).find((item) => normalizedProjectPath(item.path) === key);
+    return workspace?.id ?? null;
+  };
+  const elsewhereWorkspaceId = elsewhereApproval ? approvalWorkspaceId(elsewhereApproval.threadId) : null;
+  const approvalDialog = activeThreadQuestion
+    ?? (elsewhereApproval && (approvalReviewOpen || !elsewhereWorkspaceId) ? elsewhereApproval : null);
+  const approvalDialogShown = Boolean(approvalDialog) && !voiceSession;
+  useEffect(() => { if (!elsewhereApproval) setApprovalReviewOpen(false); }, [elsewhereApproval]);
+  const elsewhereLabel = elsewhereApproval ? approvalThreadLabel(elsewhereApproval) ?? "Another thread" : "";
+  const elsewhereOthers = Math.max(0, pendingApprovalCount - 1 - (inlineApproval ? 1 : 0) - (activeThreadQuestion ? 1 : 0));
+  const openElsewhereApproval = () => {
+    if (!elsewhereApproval || !elsewhereWorkspaceId) return;
+    setApprovalReviewOpen(false);
+    openLocalActivity(elsewhereWorkspaceId, elsewhereApproval.threadId);
+  };
+  useApprovalElsewhereToast({
+    approval: elsewhereApproval,
+    label: elsewhereLabel,
+    others: elsewhereOthers,
+    suppressed: approvalDialog === elsewhereApproval,
+    onReview: () => setApprovalReviewOpen(true),
+    onOpen: elsewhereWorkspaceId ? openElsewhereApproval : undefined,
+  });
   /** An approval card for the thread on screen (inline, not the modal one). */
   const activeApprovalWaiting = Boolean(inlineApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
   /** Focus only. The card owns its buttons; nothing here can answer it. */
@@ -9272,7 +9317,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     escapeStopsRun: settings.escapeStopsRun,
     // Hidden local work must not answer keys meant for the machine on screen.
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
-    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || activityOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
+    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || activityOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen,
     commandPaletteOpen,
     threadOpen: remoteActive ? remoteThreadOpen : Boolean(activeThreadId),
     workspaceOpen: remoteActive ? remoteStudioOpen : studioOpen && Boolean(activeProject),
@@ -10501,7 +10546,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                       },
                     } : null}>
                     <SubAgentControlsProvider workers={subAgentWorkers} historyWorkers={historicalSubAgentWorkers} onOpen={openSubAgentWorker} onStop={stopSubAgentWorker} onAccept={acceptSubAgentWorker}>
-                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
+                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ApprovalDocked.Provider value={true}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></ApprovalDocked.Provider></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
                     </SubAgentControlsProvider>
                     </TimelineRunReview.Provider>
                   </Suspense>
@@ -10604,11 +10649,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                     onOpenDefaults={() => openSettings(activeProject ? "projects" : "models")}
                   />
                 }
-                banners={running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) ? (
-                  <p className="composer-reasoning-notice" role="status" aria-live="polite">
-                    Reasoning change will apply to the next prompt.
-                  </p>
-                ) : null}
+                dock={inlineApproval ? <DockedApprovalCard key={`${inlineApproval.threadId}:${inlineApproval.id}:${inlineApproval.receivedAt}`} approval={inlineApproval} onRespond={(result) => respondToApproval(inlineApproval, result)} /> : null}
+                banners={<>
+                  {elsewhereApproval && approvalDialog !== elsewhereApproval && (
+                    <ApprovalElsewhereLine approval={elsewhereApproval} label={elsewhereLabel} others={elsewhereOthers} onReview={() => setApprovalReviewOpen(true)} />
+                  )}
+                  {running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) && (
+                    <p className="composer-reasoning-notice" role="status" aria-live="polite">
+                      Reasoning change will apply to the next prompt.
+                    </p>
+                  )}
+                </>}
                 attach={<AttachButton count={attachments.length} onClick={() => void addAttachment()} />}
                 context={<ContextRing percent={contextPercent} cost={costEstimate} />}
                 controls={
@@ -11215,24 +11266,19 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       <AuthRequiredModal open={authRequiredOpen && !voiceSession} busy={loginStarting} apiKeyBilling={openAiBilling === "apiKey"} onClose={() => setAuthRequiredOpen(false)} onSignIn={() => void beginChatGptLogin()}
         onUseApiKey={() => { setAuthRequiredOpen(false); openSettings("models"); }} />
 
-      {activityOpen && !pendingApproval && !voiceSession && <ErrorBoundary label="activity inbox" retryable={false} overlay onDismiss={() => setActivityOpen(false)}>
+      {activityOpen && !approvalDialogShown && !voiceSession && <ErrorBoundary label="activity inbox" retryable={false} overlay onDismiss={() => setActivityOpen(false)}>
         <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
           known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
           onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>
       </ErrorBoundary>}
-      {pendingApproval && !voiceSession && (
+      {approvalDialog && !voiceSession && (
         <ApprovalCenter
-          key={`${pendingApproval.threadId}:${pendingApproval.id}:${pendingApproval.receivedAt}`}
-          approval={pendingApproval}
-          threadLabel={(() => {
-            if (pendingApproval.threadId === "runtime") return remoteActive ? localMachine : undefined;
-            const known = knownThreadsRef.current?.[pendingApproval.threadId];
-            const thread = threads.find((entry) => entry.id === pendingApproval.threadId) ?? known;
-            const label = thread?.name || thread?.preview || `thread ${pendingApproval.threadId.slice(0, 8)}`;
-            return remoteActive ? `${label} on ${localMachine}` : label;
-          })()}
+          key={`${approvalDialog.threadId}:${approvalDialog.id}:${approvalDialog.receivedAt}`}
+          approval={approvalDialog}
+          threadLabel={approvalThreadLabel(approvalDialog)}
           pendingCount={pendingApprovalCount - 1}
-          onRespond={(result) => respondToApproval(pendingApproval, result)}
+          onLater={approvalDialog === elsewhereApproval && elsewhereWorkspaceId ? () => setApprovalReviewOpen(false) : undefined}
+          onRespond={(result) => respondToApproval(approvalDialog, result)}
         />
       )}
       {commandPaletteOpen && <ErrorBoundary label="command palette" retryable={false} overlay onDismiss={() => setCommandPaletteOpen(false)}><Suspense fallback={null}>

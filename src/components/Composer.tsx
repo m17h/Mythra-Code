@@ -413,7 +413,7 @@ export const Composer = forwardRef<ComposerHandle, {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Width buckets for the bar (03 P1): md drops labels to icons, sm wraps to two lines.
   const cardRef = useRef<HTMLDivElement>(null);
-  useWidthBucket(cardRef, [600, 760]);
+  useWidthBucket(cardRef, [660, 800]);
   const highlightRef = useRef<HTMLDivElement>(null);
   const threadKeyRef = useRef(props.threadKey);
   const mentionRequestRef = useRef(0);

@@ -178,7 +178,7 @@
 .app-shell[data-theme][data-color-scheme] .model-switcher-trigger {
   flex: 0 1 auto;
   height: 28px;
-  min-width: 0;
+  min-width: 96px;
   max-width: 220px;
   display: inline-flex;
   align-items: center;
@@ -1251,3 +1251,96 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][d
 .app-shell[data-theme][data-color-scheme="light"] .sa-add-popup .openai-logo-option { fill: currentColor; }
 .app-shell[data-theme][data-color-scheme="light"] .sa-add-popup .claude-logo-option { fill: var(--brand-claude); }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .number-stepper > [role="spinbutton"]:focus-visible { border-radius: var(--r-xs); outline: none; box-shadow: var(--ring); }
+
+/* ---- Approvals (03 P15, 05 P13, 06 B.6 #90–92) ----
+   The open thread's request docks at the top of the composer tray, so it
+   sits by the input and can't scroll away; the conversation keeps a marker
+   where it happened. "More choices" leads on the left, Deny then Allow once
+   on the right, in the card and the dialog alike. */
+.app-shell[data-theme][data-color-scheme] .composer-tray > .inline-approval.docked {
+  max-height: min(50vh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 0 6px;
+  padding: 12px;
+  border: 1px solid var(--orange-line);
+  border-radius: var(--r-xl);
+  background: var(--panel);
+  box-shadow: var(--lm-composer-shadow);
+}
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .inline-approval-head { gap: 8px; margin-bottom: 4px; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .inline-approval-head .approval-shield { width: auto; height: auto; color: var(--orange); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .inline-approval-head strong { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked > p { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked .approval-command { max-height: 132px; overflow: auto; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .inline-approval-key {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  font: 500 11px/18px var(--font-sans);
+  opacity: 0;
+}
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked:focus-within .inline-approval-key { opacity: 1; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .inline-approval.docked:focus-visible { box-shadow: var(--lm-composer-shadow), 0 0 0 2px var(--accent); }
+
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.app-shell[data-theme][data-color-scheme] .approval-modal .approval-answer .approval-actions { justify-content: flex-end; }
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions .approval-more-toggle { height: 28px; margin-left: -6px; margin-right: auto; }
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions > .secondary-button,
+.app-shell[data-theme][data-color-scheme] .approval-answer .approval-actions > .primary-button { min-height: 28px; height: 28px; padding: 0 12px; font-size: 12.5px; font-weight: 600; }
+
+/* The conversation's marker for a docked request. */
+.app-shell[data-theme][data-color-scheme] .approval-marker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-left: 40px;
+  color: var(--orange);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .approval-marker > span { color: var(--ink-2); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .approval-marker-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .approval-marker-jump:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .approval-marker-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Dialog: 560px, never grows sideways; "1 of N" and Later in the heading. */
+.app-shell[data-theme][data-color-scheme] .approval-backdrop .approval-modal { width: min(560px, 100%); }
+.app-shell[data-theme][data-color-scheme] .approval-modal .approval-heading h2 { flex: 1 1 auto; }
+.app-shell[data-theme][data-color-scheme] .approval-heading-end { flex: none; display: flex; align-items: center; gap: 6px; }
+.app-shell[data-theme][data-color-scheme] .approval-position { color: var(--muted); font-size: 12px; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .approval-later {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .approval-later:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .approval-later:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .approval-elsewhere strong { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .composer-tray > .inline-approval.docked { animation: lm-rise-sm var(--lm-d-2) var(--lm-ease-out) backwards; }
+  .app-shell[data-theme][data-color-scheme] .inline-approval-key { transition: opacity var(--lm-d-1) ease; }
+}
