@@ -89,8 +89,8 @@ export const UI_MAP: UiMap = {
     {
       name: "Tools panel",
       selector: ".studio-dock",
-      where: "Right edge, full height, only while open (Tools button or ⌘B). Its tab column (.studio-tabs) is on its far right, the open tool (.studio-panel) to the left of it. Always call it the Tools panel.",
-      contains: "Changes, Git, Files, Terminal, Agents, Checkpoints and other tools.",
+      where: "Right edge, full height, only while open (Tools button or ⌘B). Its tab row (.studio-tabs) runs along its top, in a header as tall as the title bar, and the open tool (.studio-panel) fills the space below it. Always call it the Tools panel.",
+      contains: "Six tools: Changes (with Checkpoints), Pull request, Git, Files, Terminal (with run and quick-action tasks) and Agents (sub-agents, context & cost, Skills & MCP).",
       tokens: "--sidebar (the same token as the left navigator; changing sidebar repaints both), edges --line, active tab icon --accent.",
       backdrop: "Always opaque: no backdrop effect ever shows through it (area chat never paints it).",
       decorate: "Not a good host (opaque, becomes an overlay on narrow windows). Style the active tab (.studio-tabs button.active) instead.",

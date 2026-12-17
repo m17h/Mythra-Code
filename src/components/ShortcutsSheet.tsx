@@ -8,8 +8,8 @@ import { STUDIO_SHORTCUT_DESTINATIONS, type StudioDestination } from "../lib/stu
 /** Rail names, kept here so the sheet does not load the Tools panel bundle.
  * 3 and 4 open a section inside Changes and Git, so their names say where. */
 const TAB_NAMES: Record<StudioDestination, string> = {
-  changes: "Changes", git: "Git", checkpoints: "Checkpoints (in Changes)", worktrees: "Worktree (in Git)", files: "Files",
-  terminal: "Terminal", actions: "Actions", agents: "Sub-agents", usage: "Usage", skills: "Skills & MCP",
+  changes: "Changes", pulls: "Pull request", git: "Git", checkpoints: "Checkpoints (in Changes)", worktrees: "Worktree (in Git)", files: "Files",
+  terminal: "Terminal", actions: "Tasks (in Terminal)", agents: "Agents", usage: "Context & cost (in Agents)", skills: "Skills & MCP (in Agents)",
 };
 
 /** Fixed keys that belong to a surface rather than the app-level layer. */

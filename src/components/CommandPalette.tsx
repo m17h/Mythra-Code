@@ -40,15 +40,16 @@ interface PaletteAction extends PaletteCommand { group: string; icon: typeof Com
  */
 export const TOOL_DESCRIPTIONS: Record<StudioDestination, string> = {
   changes: "Stage, commit, diff, checkpoints, AI review and checks",
-  git: "Branch, fetch, pull, push, worktree, pull requests and history",
+  pulls: "This branch's pull request, the pull request list and new pull requests",
+  git: "Branch, fetch, pull, push, worktree and history",
   checkpoints: "In Changes: restore, reapply, accept and preview saved project states",
   worktrees: "In Git: review, apply, merge and clean up the isolated branch",
   files: "Browse, preview, search and attach project files",
   terminal: "Run commands in the project folder",
-  actions: "Run command, checks, quick actions and workflows",
-  agents: "Watch and manage delegated work",
-  usage: "Cost, tokens and context for this thread",
-  skills: "Skills and MCP servers",
+  actions: "In Terminal: run command, checks, quick actions and workflows",
+  agents: "Sub-agents, context & cost, and this thread's skills and MCP",
+  usage: "In Agents: cost, tokens and context for this thread",
+  skills: "In Agents: skills and MCP servers this thread can use",
 };
 
 /**

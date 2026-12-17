@@ -13,9 +13,9 @@ test("every palette Tools entry uses the rail's name and icon, in shortcut order
   }
 });
 
-test("the rail has eight tabs and every one keeps a shortcut", () => {
-  assert.deepEqual(STUDIO_TAB_IDS, ["changes", "git", "files", "terminal", "actions", "agents", "usage", "skills"]);
-  for (const tab of STUDIO_TAB_IDS) assert.ok(STUDIO_SHORTCUT_DESTINATIONS.includes(tab), `${tab} has a shortcut`);
+test("the tab strip has six tools and every former tab keeps its shortcut", () => {
+  assert.deepEqual(STUDIO_TAB_IDS, ["changes", "pulls", "git", "files", "terminal", "agents"]);
+  for (const id of STUDIO_SHORTCUT_DESTINATIONS) assert.ok(resolveStudioDestination(id), `${id} still opens somewhere`);
   assert.equal(STUDIO_SHORTCUT_DESTINATIONS.length, 10);
   assert.equal(new Set(STUDIO_SHORTCUT_DESTINATIONS).size, 10);
   // Positions that existed before the merge keep their tab.
@@ -30,6 +30,10 @@ test("the former Checkpoints and Worktree tabs land on their sections", () => {
   assert.deepEqual(resolveStudioDestination("worktrees"), { tab: "git", section: "worktree" });
   assert.deepEqual(resolveStudioDestination("files"), { tab: "files" });
   assert.deepEqual(resolveStudioDestination("review"), { tab: "changes" });
+  assert.deepEqual(resolveStudioDestination("actions"), { tab: "terminal", section: "tasks" });
+  assert.deepEqual(resolveStudioDestination("usage"), { tab: "agents", section: "context" });
+  assert.deepEqual(resolveStudioDestination("skills"), { tab: "agents", section: "capabilities" });
+  assert.equal(migrateStudioTab("tools"), "terminal");
   assert.equal(resolveStudioDestination("nope"), null);
   for (const [id, meta] of Object.entries(STUDIO_SECTION_META)) assert.equal(resolveStudioDestination(id)?.tab, meta.tab, `${id} opens in ${meta.tab}`);
   assert.equal(Object.keys(STUDIO_TAB_META).length, STUDIO_TAB_IDS.length);
