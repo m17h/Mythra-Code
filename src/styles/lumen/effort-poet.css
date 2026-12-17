@@ -18,7 +18,8 @@
      (· ✢ ✳ ✻ ✳ ✢), the way Claude Code's thinking spinner does. A grown
      copy of each frame in the panel colour gives it a one-pixel outline.
    - Small pixel pips mark each level under the track.
-   - The chosen level's name follows the rail in the monospace font.
+   - The chosen level's name follows the rail in the monospace font, with a
+     blinking block cursor after it.
    - The march and the spin keep one steady pace at every effort level.
      Change sparks are square pixels that jump in steps.
    - With reduced motion, everything holds still on the full star.
@@ -52,9 +53,24 @@
 .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading > svg:first-child {
   color: var(--cc-clay);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading strong {
+/* .reasoning-control outranks the compact row's weight. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-control .reasoning-heading strong {
+  color: var(--text);
   font-family: var(--font-mono);
+  font-weight: 500;
   text-shadow: none;
+}
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-control.fixed .reasoning-heading strong { color: var(--muted); }
+/* The block cursor rides on the visible name; the hidden size copies carry
+   one too, so the slot keeps room for it after the longest name. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading strong > span::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 11px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  background: var(--cc-clay);
 }
 
 /* ---- Rail: the blocks are drawn on the ticks box, the input is invisible ---- */
@@ -68,6 +84,8 @@
   cursor: pointer;
 }
 .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail.disabled { cursor: default; opacity: .5; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-hit { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-hit.disabled { cursor: default; }
 .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail input[type="range"] {
   position: absolute;
   inset: 0;
@@ -188,7 +206,10 @@
   .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::after {
     animation: cc-spin calc(var(--cc-step, 1s) * .8) steps(6, end) infinite;
   }
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading strong > .reasoning-level-text::after {
+    animation: cc-blink 1.06s steps(1, end) infinite;
   }
+}
 @keyframes cc-march { to { background-position: 48px 0, 0 0; } }
 @keyframes cc-spin {
   from { -webkit-mask-position: 0 0; mask-position: 0 0; }

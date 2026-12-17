@@ -101,7 +101,7 @@ export function builtinThemeFor(theme: ThemeId, baseOf: (id: CustomThemeId) => T
 }
 
 export const EFFORT_SLIDER_STYLES: Array<{ id: EffortSliderStyle; name: string; description: string }> = [
-  { id: "studio", name: "Studio", description: "Simple dots in the theme's accent color" },
+  { id: "studio", name: "Studio", description: "Quiet level segments in the theme's accent color" },
   { id: "aurora", name: "Aurora", description: "A slow drift of northern-light pastels" },
   { id: "astra", name: "Astra", description: "A living nebula with gentle starlight" },
   { id: "pixel", name: "Pixel", description: "A chunky retro VU meter with a square thumb" },
