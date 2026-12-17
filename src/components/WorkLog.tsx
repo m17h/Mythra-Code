@@ -27,7 +27,7 @@ import "../styles/lumen/worklog.css";
  * 2026-12-17: activity never expands in the chat). Live, the line names the
  * current step with the working mark, a clock and the step count. Settled, it
  * is a receipt ("Worked for 1m 12s · 4 commands · 2 files +38 −6"). Either way
- * a click opens the Activity window (ActivityDetailsModal), which holds every
+ * a click opens the Work log window (ActivityDetailsModal), which holds every
  * step: reads, searches, commands with their output, real diffs and thinking.
  * The step rows drawn there (StepRow) live here so the window and the line
  * share one vocabulary of facts, paths and diff counts.
@@ -253,14 +253,14 @@ export interface StepContext {
   DetailWrapper?: ComponentType<{ activity: Activity; children: ReactNode }>;
 }
 
-/** One operation in the Activity window: a row that opens its output, diff or thought. */
+/** One operation in the Work log window: a row that opens its output, diff or thought. */
 export const StepRow = memo(function StepRow({ id, activity, match, context, defaultOpen = false, flags = "" }: {
   id: string;
   activity: Activity;
   match: boolean;
   context: StepContext;
   defaultOpen?: boolean;
-  /** Extra classes from the Activity window (current match, target). */
+  /** Extra classes from the Work log window (current match, target). */
   flags?: string;
 }) {
   // Warnings are short and are why the run needs a look: they stay open.
@@ -362,7 +362,7 @@ function matchingItemIds(entries: readonly CompactWorkEntry[], query: string): s
 
 export interface WorkLogProps {
   entry: WorkLogEntry;
-  /** The Activity window is open on this run. */
+  /** The Work log window is open on this run. */
   dialogOpen: boolean;
   /** Set only while this row is the current search hit. */
   searchQuery?: string;
@@ -374,7 +374,7 @@ export interface WorkLogProps {
   onRetry?: (promptId: string) => void;
 }
 
-/** The run's one line in the conversation. It opens the Activity window; it never expands in place. */
+/** The run's one line in the conversation. It opens the Work log window; it never expands in place. */
 export const WorkLog = memo(function WorkLog({
   entry, dialogOpen, searchQuery = "", latest, providerLabel, onOpenActivity, onRetry,
 }: WorkLogProps) {
@@ -452,7 +452,7 @@ export const WorkLog = memo(function WorkLog({
     {live && <span className="sr-only" role="status">{waiting ? lead : `${entry.live?.label ?? "Working"}${liveDetail && !thought ? ` ${liveDetail}` : ""}`}</span>}
     <div className="worklog-head">
       <button type="button" className="worklog-toggle" data-activity-run={entry.runKey}
-        aria-haspopup="dialog" aria-expanded={dialogOpen} aria-label={`${summaryText}. View activity`}
+        aria-haspopup="dialog" aria-expanded={dialogOpen} aria-label={`${summaryText}. Open work log`}
         onClick={(event) => {
           // WebKit does not focus buttons on pointer activation; the window
           // needs a consistent return target for pointer and keyboard users.
@@ -474,7 +474,7 @@ export const WorkLog = memo(function WorkLog({
         {live && <LiveMeta startedAt={startedAt} quietSince={lastChangeAt} steps={facts.steps}
           // While the answer streams, its text is the output.
           watchQuiet={!waiting && category !== "writing"} />}
-        <span className="worklog-open" aria-hidden="true">View activity<ChevronRight size={12} /></span>
+        <span className="worklog-open" aria-hidden="true">Work log<ChevronRight size={12} /></span>
       </button>
       {canReview && <Button variant="ghost" size="sm" className="worklog-review" iconAfter={ChevronRight} onClick={() => openInChanges()}
         title="Open Tools › Changes. It shows the files as they are now, which can include later edits.">Review changes</Button>}

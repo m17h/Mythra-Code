@@ -1,4 +1,4 @@
-/* ---- The Activity window (03 P13): the whole record of one run ----
+/* ---- The Work log window (03 P13): the whole record of one run ----
    The conversation shows each run as one line (WorkLog); this window is the
    only place its steps are listed. It is drawn like the Dialog primitive
    (surface-card, border-strong hairline, radius-dialog, shadow-dialog) on the

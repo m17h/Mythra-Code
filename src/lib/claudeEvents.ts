@@ -1627,7 +1627,7 @@ export function routeClaudeEvent(
     const emptySuccessError = emptySuccess
       ? "Claude Code finished without returning a response. Your prompt was saved, but no assistant message or tool activity was produced. You can retry it."
       : missingFinal
-        ? "Claude Code finished without sending a final response. Its work so far is kept in this run's activity details. You can ask it to continue."
+        ? "Claude Code finished without sending a final response. Its work so far is kept in this run's work log. You can ask it to continue."
         : "";
     const failedResultError = failed ? claudeResultError(message) : "";
     // Add the diagnostic before sealing the turn so it receives the same

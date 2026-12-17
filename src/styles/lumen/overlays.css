@@ -393,7 +393,7 @@
    and stays on when the OS asks for reduced transparency (Windows always
    kept it; macOS now matches). Drawers (sidebar peek, the narrow Tools
    sheet) keep the plain --scrim: what is behind them stays recognisable.
-   The Activity window and the scheduled-task <dialog> repeat this recipe in
+   The Work log window and the scheduled-task <dialog> repeat this recipe in
    their own CSS; keep them in step. */
 .app-shell[data-theme][data-color-scheme] .modal-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.palette-backdrop,

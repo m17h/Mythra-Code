@@ -474,14 +474,14 @@ unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
 
 Owner decision (Morgan, 2026-12-17): agent activity stays condensed. **The
 conversation never lists a run's steps and never expands them in place**;
-the step-by-step record lives in the Activity window. (The redesign briefly
+the step-by-step record lives in the **Work log** window. (The redesign briefly
 opened runs in place with live step previews; Morgan reverted that.)
 
 - **One line per run** (`WorkLog.tsx`), in the turn's 32px gutter under the
   reply header (provider · model · effort · time):
   - **Settled:** the state glyph, the lead and the facts, then a quiet
-    "View activity ›": "✓ Worked for 3m 4s · 2 commands · 2 files +8 −1 ·
-    View activity ›". Failed or partly done runs lead with "Failed",
+    "Work log ›": "✓ Worked for 3m 4s · 2 commands · 2 files +8 −1 ·
+    Work log ›". Failed or partly done runs lead with "Failed",
     "Partly done after 2m" or "Stopped"; a run with failed steps uses the
     attention glyph. The newest run that changed files also offers a compact
     "Review changes ›" (Tools › Changes, which shows files as they are now).
@@ -494,9 +494,11 @@ opened runs in place with live step previews; Morgan reverted that.)
     Tools › Agents, and in the window.
   - A conversation search hit on a run shows "N matches" on its line;
     next/previous onto it opens the window at the match.
-- **The Activity window** (`ActivityDetailsModal.tsx`, titled "Activity";
-  separate from the sidebar's cross-thread Activity row) opens from the line,
-  from "View activity" in the reply's "…" menu, or from search. It is drawn
+- **The Work log window** (`ActivityDetailsModal.tsx`, titled "Work log").
+  It was called "Activity" until 2026-12-17; Morgan renamed it so it isn't
+  confused with the sidebar's cross-thread **Activity** row. Keep the two
+  names distinct. It opens from the line, from "Open work log" in the
+  reply's "…" menu, or from search. It is drawn
   like `Dialog` on the shared scrim and blur, and holds:
   - a header with the state tile, the same lead and facts as the line (diff
     counts in colour), skills used, and search match navigation;
@@ -533,7 +535,7 @@ opened runs in place with live step previews; Morgan reverted that.)
   same `--git-*` tokens as Changes (`gitStatusToken`), read from what Changes
   last loaded; no extra Git read.
 - **Diff wrap.** Tools › Changes in Diff view owns the Wrap toggle in its
-  toolbar. Anywhere else (a row preview, the Activity window, a remote turn diff) a
+  toolbar. Anywhere else (a row preview, the Work log window, a remote turn diff) a
   diff with long lines offers a quiet "Wrap long lines" button under itself
   (`DiffWrapToolbar` context). One setting for every diff.
 - **Run popover.** Labels above fields; "Discovery settings" is the sliders

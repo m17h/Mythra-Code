@@ -2,7 +2,7 @@
    Lumen transcript (03 P7–P21, 06 B.5)
    A turn is the prompt's bubble on the right, then one assistant block: a
    header line (provider, model, effort, time), the run's one-line summary
-   (it opens the Activity window; steps never list in the chat), the answer and
+   (it opens the Work log window; steps never list in the chat), the answer and
    its actions. Everything assistant-side shares one left edge, 32px in from
    the column, with marks and icons centred in that gutter. Spacing comes from
    the turn tokens only, never from per-neighbour rules.

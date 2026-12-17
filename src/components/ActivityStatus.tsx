@@ -76,7 +76,7 @@ export function describeLiveActivity(
     : { category: "thinking", label: "Thinking", playful: true };
 }
 
-/** Settled outcome names, for the Activity window and accessible labels. */
+/** Settled outcome names, for the Work log window and accessible labels. */
 export const SETTLED_ACTIVITY_LABELS: Record<Exclude<CompactWorkState, "running">, string> = {
   completed: "Work completed",
   failed: "Run failed",

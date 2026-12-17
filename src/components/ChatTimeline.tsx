@@ -366,7 +366,7 @@ function untagged(entry: WorkItemEntry): boolean {
 }
 
 /** Starting a new request can precede its optimistic prompt/runtime id. A
- * completed prior run must not become that new request's activity window. */
+ * completed prior run must not become that new request's work log. */
 function canBeStartingRun(run: TimelineRun): boolean {
   const values = run.entries.flatMap((entry) => entry.kind === "message" || entry.kind === "activity" ? [entry.value] : entry.value);
   // Child work may outlive its parent and stale tool statuses can survive
@@ -1188,7 +1188,7 @@ function AssistantActions({ message, bodyRef, slot, running, openFeedback, onCop
       <MenuItem icon={Clipboard} onSelect={() => { onCopied(); copy(renderedText(bodyRef.current, message.text)); }}>Copy as plain text</MenuItem>
       {review?.fork && <MenuItem icon={GitFork} disabled={!checkpoint || running} reason={running ? "Available when the current run ends" : "No checkpoint was saved for this turn"}
         onSelect={() => checkpoint && review.fork?.(checkpoint)}>Fork thread from here</MenuItem>}
-      {onOpenRun && slot.runKey && <MenuItem icon={Maximize2} onSelect={() => onOpenRun(slot.runKey!, null)}>View activity</MenuItem>}
+      {onOpenRun && slot.runKey && <MenuItem icon={Maximize2} onSelect={() => onOpenRun(slot.runKey!, null)}>Open work log</MenuItem>}
     </Menu>
     {confirming && retry && <span className="message-retry-confirm" role="group" aria-label="Confirm retry">
       <span>Retry will run again on top of the current files. Continue?</span>
@@ -1577,7 +1577,7 @@ interface ActivityRowControls {
   /** The newest work row: the only one that shows the task's error and Retry. */
   latestWorkKey: string | null;
   onRetry?: (promptId: string) => void;
-  /** Opens the Activity window on a run by key (reply menu). */
+  /** Opens the Work log window on a run by key (reply menu). */
   onOpenRun: (runKey: string, opener: HTMLElement | null) => void;
   running: boolean;
 }
@@ -2410,7 +2410,7 @@ const TimelineContent = memo(function TimelineContent({
     return spawns.length ? `Sub-agents: ${describeSubAgentActivity(summarizeSubAgentActivities(spawns, subAgentControls?.historyWorkers ?? subAgentControls?.workers ?? []))}` : "";
   }, [activities, subAgentControls?.historyWorkers, subAgentControls?.workers]);
 
-  // ---- Activity details: owned here, never by a (virtualized) row ----
+  // ---- Work log window: owned here, never by a (virtualized) row ----
   const [selection, setSelection] = useState<ActivitySelection | null>(null);
   const runsRef = useRef(runs);
   runsRef.current = runs;
@@ -2554,7 +2554,7 @@ const TimelineContent = memo(function TimelineContent({
     target?.focus({ preventScroll: true });
   }, [isOpen]);
 
-  // Navigating search results onto a run opens the Activity window at the
+  // Navigating search results onto a run opens the Work log window at the
   // match (work never expands in the chat). Typing never opens it; only
   // explicit next/previous does.
   const searchNavRef = useRef({ query: searchQuery?.trim() ?? "", match: searchActiveMatch ?? 0 });

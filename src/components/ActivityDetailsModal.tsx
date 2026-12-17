@@ -722,7 +722,7 @@ export function ActivityDetailsModal({
           {live ? <PixelStatus state={run.category === "approval" ? "needs-you" : "working"} size="md" tone="current" live /> : <StateIcon size={16} />}
         </span>
         <div className="activity-details-heading">
-          <h2 id={titleId}>Activity</h2>
+          <h2 id={titleId}>Work log</h2>
           <div className="activity-details-subline">
             <div className="activity-details-status" role={live ? "status" : undefined}>
               <span className={`activity-details-state state-${run.state}${run.unconfirmed ? " unconfirmed" : ""}${attention ? " is-attention" : ""}`}>{live ? run.label || "Working" : run.lead ?? settledLabel}</span>
@@ -775,7 +775,7 @@ export function ActivityDetailsModal({
       ref={regionRef}
       className="activity-details-scroll"
       role="region"
-      aria-label="Activity steps"
+      aria-label="Work log steps"
       tabIndex={0}
       data-autofocus
       onScroll={(event) => {

@@ -1,8 +1,8 @@
 /* ============================================================================
-   A run's line in the conversation, and the step rows of the Activity window.
+   A run's line in the conversation, and the step rows of the Work log window.
    In the chat a run is ONE line (owner decision, 2026-12-17): live, the step
    in progress with the working mark and a clock; settled, a receipt. It opens
-   the Activity window and never expands in place. The state icon sits in the
+   the Work log window and never expands in place. The state icon sits in the
    turn's 32px gutter (the same column as the turn header's mark), so the line
    and the answer share one left edge. In the window, steps hang off a
    hairline spine through the gutter's centre. Only the live line animates
@@ -117,7 +117,7 @@
   line-height: 20px;
 }
 
-/* ---- Steps (the Activity window) ---- */
+/* ---- Steps (the Work log window) ---- */
 .app-shell[data-theme][data-color-scheme] .worklog-steps { position: relative; margin: 2px 0 0; padding: 0; list-style: none; }
 .app-shell[data-theme][data-color-scheme] .worklog-steps::before {
   content: "";
@@ -297,7 +297,7 @@
 .app-shell[data-theme][data-color-scheme] .worklog-diff .diff-line-hunk { color: var(--ink-tertiary, var(--muted)); background: var(--diff-hunk-bg); font-size: 11px; }
 .app-shell[data-theme][data-color-scheme] .worklog-diff .diff-more { min-height: 32px; padding: 0 8px 0 12px; }
 
-/* The remote saved diff (RemoteRunDiff) in the Activity window's run record. */
+/* The remote saved diff (RemoteRunDiff) in the Work log window's run record. */
 .app-shell[data-theme][data-color-scheme] .worklog-remote-diff { display: grid; justify-items: start; gap: 6px; }
 .app-shell[data-theme][data-color-scheme] .worklog-remote-diff .worklog-quiet { margin-left: 0; }
 .app-shell[data-theme][data-color-scheme] .worklog-remote-diff .checkpoint-preview { justify-self: stretch; }
