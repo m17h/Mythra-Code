@@ -143,8 +143,18 @@
   --r-chip: 4px;
   --lm-gutter: 0px;
   --lm-island-r: 0px;
-  /* Layout. The title row moves to 48px with the shell redesign. */
-  --topbar-h: 52px;
+  /* Layout (01 P1). One 48px title row across the window: the sidebar
+     header, the stage header and the Tools header all use --chrome-h and a
+     1px --line hairline, so the hairline runs unbroken. --topbar-h is the old
+     name, kept for themes and older rules. --traffic-inset is the room the
+     macOS traffic lights take at the left of the title row (chrome.css sets
+     it with the overlay title bar; 0 in fullscreen and on Windows). */
+  --chrome-h: 48px;
+  --topbar-h: var(--chrome-h);
+  --traffic-inset: 0px;
+  --sidebar-w-default: 280px;
+  --dock-w-default: 420px;
+  --stage-min: 560px;
   --measure: 760px;
 
   /* Palette. Morgan (2026-11-01): dark themes were too contrasty; the
@@ -591,4 +601,3 @@ html[data-platform="windows"] .app-shell[data-theme="synthwave"][data-color-sche
 /* ---- Responsive measure (the legacy ladder sets these on :root) ---- */
 @media (max-width: 1180px) { .app-shell[data-theme][data-color-scheme] { --measure: 720px; } }
 @media (max-width: 1000px) { .app-shell[data-theme][data-color-scheme] { --measure: 680px; } }
-@media (max-width: 860px) { .app-shell[data-theme][data-color-scheme] { --topbar-h: 50px; } }
