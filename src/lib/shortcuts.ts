@@ -11,6 +11,7 @@ import { isMacPlatform } from "./platform";
  */
 export type ShortcutId =
   | "palette"
+  | "inbox"
   | "newThread"
   | "stop"
   | "toggleSidebar"
@@ -40,6 +41,7 @@ export interface ShortcutDefinition {
 
 export const SHORTCUTS: readonly ShortcutDefinition[] = [
   { id: "palette", keys: ["Mod", "K"], label: "Command palette", group: "General" },
+  { id: "inbox", keys: ["Mod", "Shift", "I"], label: "Inbox", group: "General", note: "Threads that need you, across projects and computers" },
   { id: "shortcuts", keys: ["Mod", "/"], label: "Keyboard shortcuts", group: "General" },
   { id: "settings", keys: ["Mod", ","], label: "Settings", group: "General" },
   { id: "resetTheme", keys: ["Mod", "Alt", "Shift", "T"], label: "Switch back to the default theme", group: "General", note: "Works everywhere, even in dialogs" },

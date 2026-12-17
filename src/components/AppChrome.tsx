@@ -80,13 +80,15 @@ export function NewThreadButton({ onClick, disabled, title }: { onClick: () => v
   </button>;
 }
 
-export function SidebarFooter({ label, onOpen, onPreload }: { label: string; onOpen: () => void; onPreload?: () => void }) {
+/** Settings, and beside it the quota meter when the provider has one (01 P8). */
+export function SidebarFooter({ label, onOpen, onPreload, meter }: { label: string; onOpen: () => void; onPreload?: () => void; meter?: ReactNode }) {
   return <div className="sidebar-footer">
     <button className="sidebar-settings" data-ct-control="sidebar-settings" aria-keyshortcuts="Meta+Comma Control+Comma" title={withShortcut("Settings", "settings")} onClick={onOpen} onMouseEnter={onPreload} onFocus={onPreload} onPointerDown={onPreload}>
       <Settings size={16} />
       <span>{label}</span>
       <kbd aria-hidden="true">{formatShortcut("settings")}</kbd>
     </button>
+    {meter}
   </div>;
 }
 

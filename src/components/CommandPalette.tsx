@@ -1,8 +1,10 @@
 import { EmptyState } from "./EmptyState";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDownToLine, Command, Folder, GitBranch, GitCommitHorizontal, GitPullRequest, History, MessageSquare, Plus, RefreshCw, Search, Settings, Upload, Workflow as WorkflowIcon, X } from "lucide-react";
+import { ArrowDownToLine, Command, Folder, GitBranch, GitCommitHorizontal, GitPullRequest, History, MessageSquare, Plus, RefreshCw, Search, Settings, TextSearch, Upload, Workflow as WorkflowIcon, X } from "lucide-react";
 import type { WorkflowDefinition } from "../lib/workflows";
-import type { Project, SettingsSection, Thread } from "../types";
+import type { Project, Provider, SettingsSection, Thread } from "../types";
+import { PixelStatus, ProviderMark, type PixelState } from "./ui";
+import { timeAgo } from "../lib/timeAgo";
 import { STUDIO_SHORTCUT_DESTINATIONS, type StudioDestination } from "../lib/studioTabs";
 import type { GitRoute } from "../lib/projectGit";
 import { formatKeys, workspaceTabShortcut } from "../lib/shortcuts";
@@ -29,7 +31,28 @@ export interface PaletteCommand {
   run: () => void;
 }
 
-interface PaletteAction extends PaletteCommand { group: string; icon: typeof Command; aliases?: string[]; order: number }
+/** What the palette shows beside a thread (01 P17): its mark, project and state. */
+export interface PaletteThreadInfo {
+  provider?: Provider;
+  project?: { id: string; name: string };
+  /** A live or waiting state, drawn with the dot-matrix glyph. */
+  state?: PixelState;
+  /** Waiting on the person: listed under "Needs you" when nothing is typed. */
+  needsYou?: boolean;
+}
+
+/** Content matches for the current query (the open workspace's conversations). */
+export interface PaletteContentMatches {
+  query: string;
+  threads: Thread[];
+  status: "searching" | "complete" | "partial" | "unavailable";
+}
+
+interface PaletteAction extends PaletteCommand {
+  group: string; icon: typeof Command; aliases?: string[]; order: number;
+  thread?: { info: PaletteThreadInfo; updatedAt: number };
+  project?: Project;
+}
 
 // Word matching is shared with the shortcuts sheet (src/lib/searchMatch.ts).
 
@@ -95,7 +118,11 @@ const SETTINGS_PANES: Array<[SettingsSection, string, string]> = [
   ["system", "Advanced", "terminal diagnostics privacy"],
 ];
 
-const GROUP_ORDER = ["Best match", "Suggested", "Recent threads", "Commands", "Thread", "Project", "Tools", "Git", "Window", "Settings", "Workflows", "Projects", "Threads"];
+const GROUP_ORDER = ["Best match", "Suggested", "Needs you", "Recent threads", "Go to", "Threads", "Projects", "Commands", "Thread", "Project", "Tools", "Git", "Window", "Appearance", "Settings", "Workflows", "In conversations", "New thread"];
+/** With nothing typed, these are listed under "Go to". */
+const GO_TO_IDS = ["activity-inbox", "usage", "settings"];
+/** Groups that list things rather than commands; `>` hides them. */
+const THING_GROUPS = new Set(["Threads", "Projects", "Recent threads", "Needs you", "In conversations"]);
 
 /** Keeps a long thread list from burying every command when nothing is typed. */
 const EMPTY_QUERY_THREAD_LIMIT = 5;
@@ -143,10 +170,20 @@ function highlight(text: string, terms: string[]): ReactNode {
   return parts;
 }
 
-export function CommandPalette({ open, projects, threads, workflows, projectActive, commands = [], onClose, onProject, onThread, onWorkflow, onNewThread, onSettings, onTool, onGitRoute }: {
+export function CommandPalette({ open, projects, threads, workflows, projectActive, commands = [], onClose, onProject, onThread, onWorkflow, onNewThread, onSettings, onTool, onGitRoute,
+  threadInfo, initialQuery = "", onQueryChange, contentMatches, onNewThreadWithText }: {
   open: boolean;
   projects: Project[];
+  /** Ranked by the caller: the open project's threads first, then recent. */
   threads: Thread[];
+  threadInfo?: (thread: Thread) => PaletteThreadInfo;
+  /** Text to start with (typing on the sidebar's Search). */
+  initialQuery?: string;
+  /** The typed query (without a `>` or scope), for conversation-content search. */
+  onQueryChange?: (query: string) => void;
+  contentMatches?: PaletteContentMatches | null;
+  /** "New thread: “…”": fills the composer, never sends. */
+  onNewThreadWithText?: (text: string) => void;
   workflows: WorkflowDefinition[];
   projectActive: boolean;
   /** Everyday actions the app owns: stop, toggles, thread "…" menu actions. */
@@ -161,14 +198,24 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
   /** Opens a Git view and focuses a control. Never runs a Git action. */
   onGitRoute?: (route: Omit<GitRoute, "nonce">) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [scope, setScope] = useState<{ id: string; name: string } | null>(null);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   useModalFocus(dialogRef, open);
-  const terms = useMemo(() => searchWords(query), [query]);
+  // `>` lists commands only; `in:name` scopes threads to a project.
+  const commandMode = query.trimStart().startsWith(">");
+  const inMatch = /^\s*in:(\S+)\s*/i.exec(query);
+  const typedScope = inMatch ? projects.find((project) => project.name.toLowerCase().startsWith(inMatch[1].toLowerCase())) : undefined;
+  const effectiveScope = scope ?? (typedScope ? { id: typedScope.id, name: typedScope.name } : null);
+  const searchText = (commandMode ? query.trimStart().slice(1) : inMatch && typedScope ? query.slice(inMatch[0].length) : query);
+  const terms = useMemo(() => searchWords(searchText), [searchText]);
+  const onQueryChangeRef = useRef(onQueryChange);
+  onQueryChangeRef.current = onQueryChange;
+  useEffect(() => { onQueryChangeRef.current?.(commandMode ? "" : searchText.trim()); }, [commandMode, searchText]);
   const actions = useMemo<PaletteAction[]>(() => {
     let order = 0;
     const next = () => order++;
@@ -201,8 +248,13 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
         run: () => onWorkflow(workflow),
         order: next(),
       })),
-      ...projects.map((project) => ({ id: `project-${project.id}`, label: project.name, detail: project.path, group: "Projects", icon: Folder, run: () => onProject(project), order: next() })),
-      ...threads.map((thread) => ({ id: `thread-${thread.id}`, label: thread.name || thread.preview || "Untitled thread", detail: thread.name && thread.preview ? thread.preview : undefined, group: "Threads", icon: MessageSquare, run: () => onThread(thread), order: next() })),
+      ...projects.map((project) => ({ id: `project-${project.id}`, label: project.name, detail: project.path, group: "Projects", icon: Folder, run: () => onProject(project), order: next(), project })),
+      ...threads.flatMap((thread) => {
+        const info = threadInfo?.(thread) ?? {};
+        if (effectiveScope && info.project?.id !== effectiveScope.id) return [];
+        return [{ id: `thread-${thread.id}`, label: thread.name || thread.preview || "Untitled thread", detail: thread.name && thread.preview ? thread.preview : undefined,
+          keywords: info.project?.name, group: "Threads", icon: MessageSquare, run: () => onThread(thread), order: next(), thread: { info, updatedAt: thread.updatedAt } }];
+      }),
     ];
     const canonicalQuery = [...terms].sort().join(" ");
     const matchesAlias = (action: PaletteAction) => action.aliases?.some((alias) => searchWords(alias).sort().join(" ") === canonicalQuery);
@@ -210,15 +262,23 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
     // "press" matching "PR" or the generic Open Git workspace command.
     const exactDestination = canonicalQuery && allActions.some(matchesAlias);
     let threadCount = 0;
+    let needsYouCount = 0;
     const typed = terms.join(" ");
     const filtered = allActions.filter((action) => {
+      if (commandMode && THING_GROUPS.has(action.group)) return false;
+      if (effectiveScope && action.group !== "Threads") return false;
       if (exactDestination) return matchesAlias(action);
       if (!terms.length) {
         // Settings panes and Git destinations are found by typing; the empty
-        // palette leads with everyday commands and recent threads.
+        // palette leads with what needs you, recent threads and everyday commands.
         if (action.group === "Settings" && action.id !== "settings") return false;
         if (action.group === "Git") return false;
-        if (action.group === "Threads") return threadCount++ < EMPTY_QUERY_THREAD_LIMIT;
+        if (action.group === "Projects" && !commandMode) return false;
+        if (action.group === "Threads") {
+          if (effectiveScope) return true;
+          if (action.thread?.info.needsYou) return needsYouCount++ < EMPTY_QUERY_THREAD_LIMIT;
+          return threadCount++ < EMPTY_QUERY_THREAD_LIMIT;
+        }
         return true;
       }
       const words = searchWords(`${action.label} ${action.detail ?? ""} ${action.group} ${action.keywords ?? ""}`);
@@ -227,7 +287,8 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
     const placed = filtered.map((action) => {
       if (!terms.length) {
         if (SUGGESTED_IDS.includes(action.id)) return { ...action, group: "Suggested", rank: SUGGESTED_IDS.indexOf(action.id) };
-        if (action.group === "Threads") return { ...action, group: "Recent threads", rank: 0 };
+        if (GO_TO_IDS.includes(action.id)) return { ...action, group: "Go to", rank: GO_TO_IDS.indexOf(action.id) };
+        if (action.group === "Threads" && !effectiveScope) return { ...action, group: action.thread?.info.needsYou ? "Needs you" : "Recent threads", rank: 0 };
         return { ...action, rank: 0 };
       }
       const rank = matchRank(action, terms, typed);
@@ -235,6 +296,24 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
       // every incidental match, and is not listed a second time below.
       return rank === 0 ? { ...action, group: "Best match", rank } : { ...action, rank };
     });
+    // Conversation content found by the app's search, after name matches.
+    const listed = new Set(placed.map((action) => action.id));
+    if (!commandMode && terms.length && contentMatches && contentMatches.query === searchText.trim()) {
+      for (const thread of contentMatches.threads) {
+        const id = `thread-${thread.id}`;
+        if (listed.has(id)) continue;
+        const info = threadInfo?.(thread) ?? {};
+        if (effectiveScope && info.project && info.project.id !== effectiveScope.id) continue;
+        placed.push({ id: `content-${thread.id}`, label: thread.name || thread.preview || "Untitled thread", group: "In conversations", icon: TextSearch,
+          run: () => onThread(thread), order: next(), thread: { info, updatedAt: thread.updatedAt }, rank: 0 });
+      }
+    }
+    // Always last: start a thread with what was typed (fills the composer).
+    const text = searchText.trim();
+    if (!commandMode && text && onNewThreadWithText) {
+      placed.push({ id: "new-with-text", label: `New thread: “${text.length > 60 ? `${text.slice(0, 59)}…` : text}”`, group: "New thread", icon: Plus,
+        shortcut: formatKeys(["Mod", "Enter"]), detail: "Puts this text in the message box; nothing is sent", run: () => onNewThreadWithText(text), order: next(), rank: 0 });
+    }
     // Group order is fixed so arrowing never jumps between kinds of result;
     // inside a group, closer name matches come first.
     return placed.sort((a, b) => {
@@ -242,7 +321,7 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
       const groupB = GROUP_ORDER.indexOf(b.group);
       return (groupA === -1 ? 99 : groupA) - (groupB === -1 ? 99 : groupB) || a.rank - b.rank || a.order - b.order;
     });
-  }, [commands, onGitRoute, onNewThread, onProject, onSettings, onThread, onTool, onWorkflow, projectActive, projects, terms, threads, workflows]);
+  }, [commandMode, commands, contentMatches, effectiveScope, onGitRoute, onNewThread, onNewThreadWithText, onProject, onSettings, onThread, onTool, onWorkflow, projectActive, projects, searchText, terms, threadInfo, threads, workflows]);
 
   const groups = useMemo(() => {
     const order: string[] = [];
@@ -259,7 +338,8 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
 
   useEffect(() => {
     if (!open) return;
-    setQuery("");
+    setQuery(initialQuery);
+    setScope(null);
     setActive(0);
     pointerRef.current = null;
     // useModalFocus already focuses the input during this commit. A later
@@ -284,6 +364,7 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
     return (value + delta + actions.length) % actions.length;
   });
   const activeAction = actions[active];
+  const contentStatus = !commandMode && terms.length && contentMatches && contentMatches.query === searchText.trim() ? contentMatches.status : null;
   return (
     <div className="modal-backdrop palette-backdrop" onMouseDown={onClose}>
       <div ref={dialogRef} className="command-palette" role="dialog" aria-modal="true" aria-label="Command palette" onMouseDown={(event) => event.stopPropagation()}
@@ -295,6 +376,9 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
         }}>
         <div className="palette-search">
           <Search size={16} aria-hidden="true" />
+          {effectiveScope && <span className="palette-scope" aria-label={`Searching threads in ${effectiveScope.name}`}>in {effectiveScope.name}
+            {scope && <button type="button" tabIndex={-1} aria-label="Search everywhere" onClick={() => { setScope(null); inputRef.current?.focus(); }}><X size={12} /></button>}
+          </span>}
           <input
             role="combobox"
             aria-expanded="true"
@@ -311,11 +395,23 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
               else if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
               else if (event.key === "PageDown") { event.preventDefault(); setActive((value) => Math.min(actions.length - 1, value + 8)); }
               else if (event.key === "PageUp") { event.preventDefault(); setActive((value) => Math.max(0, value - 8)); }
+              else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                const text = searchText.trim();
+                if (text && onNewThreadWithText) { onClose(); onNewThreadWithText(text); }
+              }
               else if (event.key === "Enter") { event.preventDefault(); choose(activeAction); }
+              else if (event.key === "Tab" && !event.shiftKey && activeAction?.project) {
+                // Tab on a project scopes the search to its threads.
+                event.preventDefault();
+                setScope({ id: activeAction.project.id, name: activeAction.project.name });
+                setQuery("");
+                setActive(0);
+              }
+              else if (event.key === "Backspace" && !query && scope) { event.preventDefault(); setScope(null); }
             }}
-            placeholder="Search commands, projects and threads…"
+            placeholder={effectiveScope ? `Search threads in ${effectiveScope.name}…` : "Search threads, projects and commands…"}
           />
-          <button onClick={onClose} aria-label="Close command palette" tabIndex={-1}><X size={14} /></button>
         </div>
         <div className="palette-results" id="command-palette-results" role="listbox" aria-label="Results" ref={resultsRef}>
           {groups.map((group) => (
@@ -343,22 +439,36 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => choose(action)}
                   >
-                    <span className="palette-row-icon" aria-hidden="true"><action.icon size={14} /></span>
+                    <span className="palette-row-icon" aria-hidden="true">{action.thread?.info.provider
+                      ? <ProviderMark provider={action.thread.info.provider} size={14} />
+                      : <action.icon size={14} />}</span>
                     <span className="palette-row-text">
                       <span className="palette-row-label">{highlight(action.label, terms)}</span>
-                      {isActive && (action.disabledReason || action.detail) && <span className="palette-row-detail">{action.disabledReason ?? action.detail}</span>}
+                      {!action.thread && isActive && (action.disabledReason || action.detail) && <span className="palette-row-detail">{action.disabledReason ?? action.detail}</span>}
                     </span>
-                    {action.shortcut && <kbd className="palette-row-keys" aria-label={`Shortcut ${action.shortcut}`}>{action.shortcut}</kbd>}
+                    {action.thread ? <span className="palette-row-meta">
+                      {action.thread.info.state && <PixelStatus state={action.thread.info.state} size="sm" live={action.thread.info.state === "working"} />}
+                      <span className="ui-truncate">{[action.thread.info.project?.name, timeAgo(action.thread.updatedAt)].filter(Boolean).join(" · ")}</span>
+                    </span>
+                      : action.project ? <span className="palette-row-meta"><kbd className="palette-row-keys">Tab</kbd> to search in it</span>
+                      : action.shortcut && <kbd className="palette-row-keys" aria-label={`Shortcut ${action.shortcut}`}>{action.shortcut}</kbd>}
                   </div>
                 );
               })}
             </div>
           ))}
-          {!actions.length && <EmptyState variant="compact" className="palette-empty" icon={Search} role="status" title="No results" text={<>Nothing matches “{query.trim()}”. Try a command, project or thread name.</>} />}
+          {contentStatus && contentStatus !== "complete" && <p className="palette-note" role="status">
+            {contentStatus === "searching" ? "Searching conversation content…"
+              : contentStatus === "partial" ? "Content search is partial. More conversations may match."
+              : "Conversation content search is unavailable. Only names are searched."}
+          </p>}
+          {!actions.length && <EmptyState variant="compact" className="palette-empty" icon={Search} role="status" title="No results" text={<>Nothing matches “{searchText.trim()}”. Try a command, project or thread name.</>} />}
         </div>
         <div className="palette-footer" aria-hidden="true">
           <span><kbd>↑↓</kbd> Navigate</span>
           <span><kbd>↩</kbd> Open</span>
+          {onNewThreadWithText && <span><kbd>{formatKeys(["Mod", "Enter"])}</kbd> New thread with this text</span>}
+          <span><kbd>&gt;</kbd> Commands</span>
           <span><kbd>Esc</kbd> Close</span>
         </div>
       </div>

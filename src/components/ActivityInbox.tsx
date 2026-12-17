@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, CircleAlert, CircleCheck, CirclePause, CircleStop, Clock3, Hand, Inbox, MessageSquare, RefreshCw, Search, X } from "lucide-react";
-import { PixelStatus } from "./ui/PixelStatus";
+import { RefreshCw, Search } from "lucide-react";
+import { IconButton, PixelStatus, type PixelState } from "./ui";
 import type { ArchivedThread, Project, Thread } from "../types";
-import { isTopModalLayer, useModalFocus } from "../hooks/useModalFocus";
 import { activitySignals } from "../lib/activityInbox";
 import { activityOrder, type ActivityKind } from "../lib/activityKinds";
 import { useTaskStore } from "../lib/taskStore";
@@ -15,23 +14,25 @@ import { readRemoteActivity, selectRemoteActivity, useRemoteStore } from "../lib
 import { setNewThreadTarget } from "../lib/remote/outbox";
 import { viewerErrorCode } from "../lib/remote/viewerBridge";
 import type { ActivityListResult } from "../lib/remote/wire";
-import "./ActivityInbox.css";
 
-const filters = { all: "All", attention: "Needs you", live: "In progress", ended: "Finished" } as const;
+// Filter chips in the order 05 P20 lists them; "Needs you" leads when
+// anything needs you.
+const filters = { attention: "Needs you", live: "In progress", ended: "Finished", all: "All" } as const;
 type Filter = keyof typeof filters;
-const display: Record<ActivityKind, { group: Exclude<Filter, "all">; label: string; icon: typeof Inbox | null }> = {
-  approval: { group: "attention", label: "Needs approval", icon: Hand },
-  question: { group: "attention", label: "Needs an answer", icon: MessageSquare },
-  unknown: { group: "attention", label: "Status unknown", icon: CircleAlert },
-  paused: { group: "attention", label: "Paused", icon: CirclePause },
-  failed: { group: "attention", label: "Failed", icon: CircleAlert },
-  delivery: { group: "attention", label: "Send failed", icon: CircleAlert },
-  starting: { group: "live", label: "Starting", icon: null },
-  working: { group: "live", label: "Working", icon: null },
-  waiting: { group: "live", label: "Waiting for agents", icon: Clock3 },
-  review: { group: "ended", label: "Unread result", icon: CircleCheck },
-  completed: { group: "ended", label: "Completed", icon: CircleCheck },
-  stopped: { group: "ended", label: "Stopped", icon: CircleStop },
+/** Every kind's chip, words and dot-matrix glyph (no spinner, no icon soup). */
+const display: Record<ActivityKind, { group: Exclude<Filter, "all">; label: string; glyph: PixelState }> = {
+  approval: { group: "attention", label: "Needs approval", glyph: "needs-you" },
+  question: { group: "attention", label: "Needs an answer", glyph: "needs-you" },
+  unknown: { group: "attention", label: "Status unknown", glyph: "unknown" },
+  paused: { group: "attention", label: "Paused", glyph: "paused" },
+  failed: { group: "attention", label: "Failed", glyph: "failed" },
+  delivery: { group: "attention", label: "Send failed", glyph: "failed" },
+  starting: { group: "live", label: "Starting", glyph: "starting" },
+  working: { group: "live", label: "Working", glyph: "working" },
+  waiting: { group: "live", label: "Waiting for sub-agents", glyph: "queued" },
+  review: { group: "ended", label: "New result", glyph: "done-unread" },
+  completed: { group: "ended", label: "Completed", glyph: "done" },
+  stopped: { group: "ended", label: "Stopped", glyph: "stopped" },
 };
 
 interface InboxRow {
@@ -81,14 +82,19 @@ function useDeviceActivity(devices: string, refresh: number) {
   return results;
 }
 
+/**
+ * The Inbox (05 P20): threads that need you, at work or finished, across
+ * projects and connected computers. The body of an anchored popover beside
+ * the sidebar's Inbox row; its rows are inbox-style two-line cards.
+ */
 export default function ActivityInbox({ localName, projects, chat, known, bindings, archived, links, onLocal, onClose }: Props) {
-  const dialog = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
-  useModalFocus(dialog, true, { onEscape: onClose });
   const snapshot = useRemoteDevices((state) => state.snapshot);
   const peers = snapshot?.devices.filter((device) => device.canView && device.state === "connected" && device.viewing) ?? [];
   const liveDevices = useRemoteStore((state) => peers.filter((peer) => state.devices[peer.fingerprint]?.state === "live")
@@ -107,6 +113,8 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, []);
+  // The search field takes focus however the Inbox was opened.
+  useEffect(() => { const frame = requestAnimationFrame(() => searchRef.current?.focus()); return () => cancelAnimationFrame(frame); }, []);
   const local = useMemo(() => {
     const hidden = new Set(archived.map((thread) => thread.id));
     const workspaces = new Map((chat ? [...projects, chat] : projects).map((item) => [normalizedProjectPath(item.path), item]));
@@ -117,10 +125,11 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
       if (!thread || hidden.has(threadId)) continue;
       const workspace = workspaces.get(normalizedProjectPath(bindings[threadId] || thread.cwd));
       if (!workspace) continue;
-      rows.push({ device: LOCAL_MACHINE, machine: localName, kind, workspace,
+      rows.push({ device: LOCAL_MACHINE, machine: localName, kind, workspace: workspace.isChat ? { id: workspace.id, name: "Chats" } : workspace,
         thread: { id: threadId, title: thread.name || thread.preview || "Untitled thread", updatedAt: thread.updatedAt, child: isSubAgentThread(thread, links, roots) } });
     }
     return rows;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localName, projects, chat, known, bindings, archived, links, statuses, approvals, parents, workflows, queue, refresh, clock]);
 
   const rows = [...local];
@@ -142,23 +151,27 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
     const text = [thread.title, machine, workspace.name, display[kind].label, thread.child ? "sub-agent" : ""].join(" ").toLowerCase();
     return terms.every((term) => text.includes(term));
   });
-  const visible = matches.filter(({ kind }) => filter === "all" || display[kind].group === filter).sort(activityOrder);
+  const count = (id: Filter) => id === "all" ? matches.length : matches.filter(({ kind }) => display[kind].group === id).length;
+  // Needs you leads when anything needs you; otherwise everything shows.
+  const shownFilter: Filter = filter ?? (count("attention") > 0 ? "attention" : "all");
+  const visible = matches.filter(({ kind }) => shownFilter === "all" || display[kind].group === shownFilter).sort(activityOrder);
+  const showMachine = peers.length > 0;
 
   const open = async (row: InboxRow) => {
     if (opening) return;
     const { device, workspace, thread } = row;
     if (device === LOCAL_MACHINE) {
-      if (switchMachine(LOCAL_MACHINE)) onLocal(workspace.id, thread.id);
+      if (switchMachine(LOCAL_MACHINE)) { onClose(); onLocal(workspace.id, thread.id); }
       return;
     }
     // Reauthorize after a grant change or archive, and abandon a late reply
-    // if the dialog closed, a different machine took focus or access went away.
+    // if the Inbox closed, a different machine took focus or access went away.
     const generation = machineSwitchGeneration();
     setOpening(device);
     setError("");
     try {
       const result = await readRemoteActivity(device);
-      if (!dialog.current || !isTopModalLayer(dialog.current) || generation !== machineSwitchGeneration()) return;
+      if (!root.current || generation !== machineSwitchGeneration()) return;
       const peer = useRemoteDevices.getState().snapshot?.devices.find((candidate) => candidate.fingerprint === device);
       const current = result.entries.find((item) => item.workspace.id === workspace.id && item.thread.id === thread.id);
       if (!peer?.canView || !peer.viewing || peer.state !== "connected" || !current
@@ -168,47 +181,66 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
       setNewThreadTarget(device, undefined);
       onClose();
     } catch {
-      if (dialog.current) {
+      if (root.current) {
         setError("This thread is no longer available here. Check the connection and shared projects.");
         setRefresh((version) => version + 1);
       }
-    } finally { if (dialog.current) setOpening(null); }
+    } finally { if (root.current) setOpening(null); }
   };
 
-  return <div className="modal-backdrop activity-inbox-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="activity-inbox" ref={dialog} role="dialog" aria-modal="true" aria-label="Activity inbox">
-      <header><Inbox size={16} aria-hidden="true" /><h2>Activity inbox</h2>
-        <button type="button" className="icon-button" aria-label="Refresh activity" title="Refresh activity" onClick={() => { setError(""); setRefresh((value) => value + 1); }}><RefreshCw size={16} /></button>
-        <button type="button" className="icon-button" aria-label="Close activity inbox" onClick={onClose}><X size={16} /></button>
-      </header>
-      <label className="activity-inbox-search"><Search size={16} aria-hidden="true" />
-        <input data-autofocus="" type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search threads, projects and computers" aria-label="Search threads, projects and computers"
-          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && visible.length === 1) void open(visible[0]); }} />
-      </label>
-      <div className="activity-inbox-filters" role="group" aria-label="Filter by status">
-        {(Object.keys(filters) as Filter[]).map((id) => <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-          {filters[id]} <span>{id === "all" ? matches.length : matches.filter(({ kind }) => display[kind].group === id).length}</span>
-        </button>)}
-      </div>
-      <div className="activity-inbox-list" aria-busy={Boolean(opening)}>
-        {error && <p role="alert">{error}</p>}
-        {notices.length > 0 && <p role="status">{notices.join(" ")}</p>}
-        {opening && <p role="status">Opening conversation…</p>}
-        {visible.map((row) => {
-          const { thread, workspace, machine, device, kind } = row;
-          const { icon: Icon, label, group } = display[kind];
-          return <button type="button" key={JSON.stringify([device, thread.id])} className="activity-inbox-row" data-kind={kind} data-group={group}
-            aria-disabled={Boolean(opening)} onClick={() => void open(row)}>
-            {Icon ? <Icon size={16} aria-hidden="true" /> : <PixelStatus state={kind === "starting" ? "starting" : "working"} size="md" />}
-            <span className="activity-inbox-context"><strong dir="auto">{thread.title}</strong>
-              <small><bdi>{workspace.name}</bdi> · <bdi>{machine}</bdi>{thread.child && " · Sub-agent"}</small>
+  const moveFocus = (from: HTMLElement, delta: number) => {
+    const rowsInList = Array.from(root.current?.querySelectorAll<HTMLElement>(".inbox-card") ?? []);
+    const index = rowsInList.indexOf(from);
+    const next = index < 0 ? rowsInList[delta > 0 ? 0 : rowsInList.length - 1] : rowsInList[index + delta];
+    if (next) next.focus();
+    else if (delta < 0) searchRef.current?.focus();
+  };
+
+  return <div className="inbox" ref={root} aria-busy={Boolean(opening)}>
+    <div className="inbox-search">
+      <Search size={16} aria-hidden="true" />
+      <input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+        placeholder={showMachine ? "Search threads, projects and computers" : "Search threads and projects"}
+        aria-label={showMachine ? "Search threads, projects and computers" : "Search threads and projects"}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") { event.preventDefault(); moveFocus(event.currentTarget, 1); }
+          else if (event.key === "Enter" && !event.nativeEvent.isComposing && visible.length) { event.preventDefault(); void open(visible[0]); }
+        }} />
+      <IconButton label="Refresh" icon={RefreshCw} size="sm" onClick={() => { setError(""); setRefresh((value) => value + 1); }} />
+    </div>
+    <div className="inbox-filters" role="group" aria-label="Show">
+      {(Object.keys(filters) as Filter[]).map((id) => <button type="button" key={id} className="inbox-chip" aria-pressed={shownFilter === id} onClick={() => setFilter(id)}>
+        {filters[id]} <span className="ui-num">{count(id)}</span>
+      </button>)}
+    </div>
+    <div className="inbox-list" role="list" aria-label={filters[shownFilter]}>
+      {error && <p className="inbox-note is-error" role="alert">{error}</p>}
+      {notices.length > 0 && <p className="inbox-note" role="status">{notices.join(" ")}</p>}
+      {opening && <p className="inbox-note" role="status">Opening conversation…</p>}
+      {visible.map((row) => {
+        const { thread, workspace, machine, device, kind } = row;
+        const { label, glyph, group } = display[kind];
+        const context = [workspace.name, showMachine ? machine : "", thread.child ? "Sub-agent" : ""].filter(Boolean).join(" · ");
+        return <div role="listitem" key={JSON.stringify([device, thread.id])}>
+          <button type="button" className={`thread-card inbox-card ${group === "attention" ? "attention" : group === "live" ? "live" : "settled"}`} data-kind={kind}
+            aria-disabled={Boolean(opening)} aria-label={`Open ${thread.title}, ${label}, ${context}`}
+            onClick={() => void open(row)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); moveFocus(event.currentTarget, event.key === "ArrowDown" ? 1 : -1); }
+            }}>
+            <span className="thread-card-status-slot" aria-hidden="true"><PixelStatus state={glyph} size="md" live={kind === "working"} /></span>
+            <span className="thread-card-title" dir="auto">{thread.title}</span>
+            <span className="thread-card-context">
+              <span className="thread-card-part"><span className={`thread-card-state${group === "attention" ? " attention" : group === "live" ? " working" : ""}`}>{label}</span></span>
+              <span className="thread-card-part"><bdi>{context}</bdi></span>
             </span>
-            <span>{label}</span><ChevronRight size={14} aria-hidden="true" />
-          </button>;
-        })}
-        {!visible.length && <p className="activity-inbox-empty">{terms.length ? "No matching activity." : filter === "all" ? "No current activity. Start a thread to see its progress here." : "No threads in this view."}</p>}
-      </div>
+          </button>
+        </div>;
+      })}
+      {!visible.length && <div className="inbox-empty" role="status">
+        <strong>{terms.length ? "No matching threads" : shownFilter === "attention" ? "Nothing needs you" : shownFilter === "live" ? "Nothing is running" : shownFilter === "ended" ? "Nothing finished yet" : "Nothing needs you"}</strong>
+        <span>{terms.length ? "Try fewer or different words." : "Agents that ask for approval show up here."}</span>
+      </div>}
     </div>
   </div>;
 }
