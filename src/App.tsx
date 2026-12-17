@@ -65,7 +65,7 @@ import { startProjectPointerDrag } from "./lib/projectPointerDrag";
 import { ConversationSearchBar } from "./components/ConversationSearchBar";
 import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, scrollTreeRowIntoView, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
 import { LiveInboxNavRow, SearchButton } from "./components/sidebar/SidebarNav";
-import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
+import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, sidebarTreeRemembered, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
 import { GROUP_PAGE_SIZE, pageRoots, rememberedThreadsByWorkspace, shapeThreadTree, type ThreadTreeShape } from "./lib/sidebarTree";
 import { localMachineLabel, useRemoteDevices } from "./lib/remote/devices";
 import { PermissionPicker, permissionDescriptions, permissionLabel } from "./components/PermissionPicker";
@@ -5363,14 +5363,18 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (localInputBlocked()) return;
     startProjectPointerDrag(event, projectId, {
       isPinned: (id) => Boolean(projectsRef.current.find((project) => project.id === id)?.pinned),
-      setDragged: (id) => { draggedProjectIdRef.current = id; setDraggedProjectId(id); },
+      setDragged: (id) => {
+        // The click that ends a drag (dropped or not) must not toggle the group.
+        if (id === null && draggedProjectIdRef.current) {
+          suppressProjectClickRef.current = true;
+          window.setTimeout(() => { suppressProjectClickRef.current = false; }, 0);
+        }
+        draggedProjectIdRef.current = id;
+        setDraggedProjectId(id);
+      },
       setTarget: (target) => { projectDropTargetRef.current = target; setProjectDropTarget(target); },
       onDrop: (target) => {
         setProjects((current) => reorderProjects(current, projectId, target.id, target.position));
-        suppressProjectClickRef.current = true;
-        window.setTimeout(() => {
-          suppressProjectClickRef.current = false;
-        }, 0);
       },
     });
   };
@@ -9935,9 +9939,19 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
   const revealThreadRef = useRef(revealThreadInSidebar);
   revealThreadRef.current = revealThreadInSidebar;
+  // Switching to another workspace opens its group. Keyed on the group, not
+  // the project object: pinning, run commands or a sync replace the object,
+  // and must not reopen a group the user collapsed. The workspace the app
+  // starts in keeps its saved choice (opened only on a first run).
+  const activeGroupKey = activeWorkspace ? (activeWorkspace.isChat ? CHATS_GROUP_KEY : localGroupKey(normalizedProjectPath(activeWorkspace.path))) : "";
+  const shownGroupKeyRef = useRef("");
   useEffect(() => {
-    if (activeWorkspace) revealGroup(activeWorkspace.isChat ? CHATS_GROUP_KEY : localGroupKey(normalizedProjectPath(activeWorkspace.path)), false);
-  }, [activeWorkspace]);
+    if (!activeGroupKey) return;
+    const previous = shownGroupKeyRef.current;
+    shownGroupKeyRef.current = activeGroupKey;
+    if (previous === activeGroupKey || (!previous && sidebarTreeRemembered())) return;
+    revealGroup(activeGroupKey, false);
+  }, [activeGroupKey]);
   useEffect(() => {
     if (activeThread) revealThreadRef.current(activeThread);
     // Only a newly opened thread reveals; renames and updates don't.

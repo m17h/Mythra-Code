@@ -5,8 +5,10 @@ import { loadStored, storeValue } from "../../lib/storage";
  * What the sidebar tree remembers about its groups (01 P5).
  *
  * - `expanded`: per group, persisted in `kiwi.sidebarExpanded`. A group with
- *   no saved choice is collapsed. Opening a thread expands its group
- *   (`reveal`), and nothing else ever expands or collapses a group on its own.
+ *   no saved choice is collapsed. Opening a thread or switching to another
+ *   workspace expands its group (`reveal`); nothing else ever expands or
+ *   collapses a group on its own, so a collapsed group (the open thread's
+ *   included) stays collapsed across reloads.
  * - `showAll`: groups paged past their first rows ("Show N more"). Session only.
  * - `archived`: groups whose archived threads are listed ("Show archived
  *   threads" in the project menu). Session only.
@@ -25,8 +27,11 @@ interface SidebarTreeState {
 const STORAGE_KEY = "kiwi.sidebarExpanded";
 const MAX_REMEMBERED = 200;
 
+let remembered = false;
+
 function loadExpanded(): Record<string, boolean> {
-  const stored = loadStored<unknown>(STORAGE_KEY, {});
+  const stored = loadStored<unknown>(STORAGE_KEY, null);
+  remembered = stored !== null;
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
   const result: Record<string, boolean> = {};
   for (const [key, value] of Object.entries(stored as Record<string, unknown>)) {
@@ -43,6 +48,14 @@ export function hydrateSidebarTree(): void {
   if (hydrated) return;
   hydrated = true;
   useSidebarTree.setState({ expanded: { ...loadExpanded(), ...useSidebarTree.getState().expanded } });
+}
+
+/**
+ * Whether the tree had saved choices when it was hydrated. Without any (first
+ * run), the startup workspace's group opens; with them, it keeps its choice.
+ */
+export function sidebarTreeRemembered(): boolean {
+  return remembered;
 }
 
 function persist(expanded: Record<string, boolean>): void {
