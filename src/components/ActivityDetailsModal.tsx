@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownToLine, Check, ChevronDown, ChevronRight, ChevronUp, CircleDashed, CircleDot, FoldVertical, ListChecks, MessageSquareText, Sparkles, Square, TriangleAlert, UsersRound, X, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, Check, ChevronDown, ChevronRight, ChevronUp, CircleDashed, CircleDot, Ellipsis, FileDiff, FoldVertical, Gauge, GitCommitHorizontal, GitPullRequest, ListChecks, MessageSquareText, Sparkles, Square, TriangleAlert, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { Activity, ChatMessage } from "../types";
 import type { CompactWorkEntry, CompactWorkState } from "../lib/compactActivity";
 import { adoptPortalTheme, effectiveZoom } from "../lib/floatingLayer";
@@ -10,8 +10,9 @@ import { containTab, useModalFocus } from "../hooks/useModalFocus";
 import { useTimelineEnvironment } from "./TimelineEnvironment";
 import { TimelineProjectRoot } from "./TimelineProjectRoot";
 import { SETTLED_ACTIVITY_LABELS, UNCONFIRMED_ACTIVITY_LABEL, type ActivityStatusCategory } from "./ActivityStatus";
-import { Button, IconButton, PixelStatus, SearchField } from "./ui";
-import { StepRow, type StepContext } from "./WorkLog";
+import { Button, IconButton, Menu, MenuItem, PixelStatus, SearchField } from "./ui";
+import { DiffCounts, StepRow, factParts, openInChanges, workFacts, type StepContext } from "./WorkLog";
+import { TimelineRunReview } from "./TimelineRunReview";
 import { InfoPopover } from "./InfoPopover";
 import { usedSkillsForRun } from "../lib/skillUsage";
 import { isMythraNoticeMessage } from "../lib/userMessageEcho";
@@ -113,8 +114,8 @@ export interface ActivityDetailsRun {
   /** Live semantic status (never a decorative phrase). */
   label?: string;
   category?: ActivityStatusCategory;
-  /** Settled summary, e.g. "Worked for 3 minutes · 4 commands". */
-  summary?: string;
+  /** Settled lead, e.g. "Worked for 3m 4s"; the window adds the run's facts after it. */
+  lead?: string;
   /** The provider went idle before confirming the turn finished. */
   unconfirmed?: boolean;
 }
@@ -131,7 +132,8 @@ export interface ActivityDetailsModalProps {
   renderMessage: (message: ChatMessage) => ReactNode;
   renderSubAgents: (activities: Activity[]) => ReactNode;
   onAnswerQuestion?: (message: ChatMessage) => void;
-  onClose: () => void;
+  /** "navigate" when an action in the window leads elsewhere (Tools, Checkpoints): focus stays there. */
+  onClose: (reason?: "navigate") => void;
 }
 
 function supportsModalDialog(): boolean {
@@ -155,13 +157,19 @@ function oneLine(text: string, max = 200): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
+/** The step rows' context plus the chat renderers for messages and sub-agent cards. */
+interface WindowStepContext extends StepContext {
+  renderMessage: (message: ChatMessage) => ReactNode;
+  renderSubAgents: (activities: Activity[]) => ReactNode;
+}
+
 const ActivityStepRow = memo(function ActivityStepRow({ step, inChat, match, current, target, context, onAnswerQuestion }: {
   step: ActivityStep;
   inChat: boolean;
   match: boolean;
   current: boolean;
   target: boolean;
-  context: StepContext;
+  context: WindowStepContext;
   onAnswerQuestion?: (message: ChatMessage) => void;
 }) {
   const [open, setOpen] = useState(match || target);
@@ -251,7 +259,7 @@ const ActivityStepRow = memo(function ActivityStepRow({ step, inChat, match, cur
     </CoordinationPresentation>;
   }
   // Thinking is the readable account of the work, so it opens expanded.
-  return <StepRow step={{ id: step.id, type: "activity", activity }} match={match} context={context}
+  return <StepRow id={step.id} activity={activity} match={match} context={context}
     defaultOpen={target || activity.kind === "reasoning"} flags={flags} />;
 }, (previous, next) => previous.inChat === next.inChat && previous.match === next.match
   && previous.current === next.current && previous.target === next.target && previous.context === next.context
@@ -265,6 +273,85 @@ function sameStep(left: ActivityStep, right: ActivityStep): boolean {
     return left.value.length === values.length && left.value.every((activity, index) => activity === values[index]);
   }
   return left.value === right.value;
+}
+
+function costLabel(cost: number) {
+  if (cost > 0 && cost < 0.001) return "<$0.001";
+  return `$${cost.toFixed(cost < 0.1 ? 3 : 2)}`;
+}
+
+const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
+
+/** The run's provider turn id; several (legacy recovery) means none, so no snapshot is guessed. */
+function runTurnId(entries: readonly CompactWorkEntry[]): string | undefined {
+  const turnIds = new Set<string>();
+  for (const item of entries) {
+    const values = item.kind === "message" || item.kind === "activity" ? [item.value] : item.value;
+    for (const value of values) if (value.turnId) turnIds.add(value.turnId);
+  }
+  return turnIds.size === 1 ? [...turnIds][0] : undefined;
+}
+
+/** Above the steps of a settled run: its project checks and (on another computer) the saved before/after diff. */
+function RunRecord({ entries }: { entries: readonly CompactWorkEntry[] }) {
+  const { SavedRunDiff } = useTimelineEnvironment();
+  const turnId = useMemo(() => runTurnId(entries), [entries]);
+  const checks = useMemo(() => entries.flatMap((item) => item.kind === "message" ? [] : item.kind === "activity" ? [item.value] : item.value)
+    .filter((activity) => activity.projectCheck), [entries]);
+  if (!checks.length && !(SavedRunDiff && turnId)) return null;
+  return <section className="activity-details-record" aria-label="Run record">
+    {checks.length > 0 && <ul className="activity-details-checks" aria-label="Project checks">
+      {checks.map((step) => {
+        const result = step.projectCheck!;
+        const passed = result.status === "passed";
+        return <li key={step.id} className={passed ? "is-pass" : "is-fail"}>
+          {passed ? <Check size={12} aria-hidden="true" /> : <TriangleAlert size={12} aria-hidden="true" />}
+          <span>{passed ? "Check passed" : `Check ${result.status}`}{result.exitCode !== null && !passed ? ` · exit ${result.exitCode}` : ""}</span>
+          {step.detail && <code title={step.detail}>{step.detail}</code>}
+        </li>;
+      })}
+    </ul>}
+    {SavedRunDiff && turnId && <SavedRunDiff key={turnId} turnId={turnId} />}
+  </section>;
+}
+
+/** What to do after a run: its saved diff, its cost, Review changes and the next steps. Each leaves the window. */
+function RunFooter({ entries, facts, state, onNavigate }: {
+  entries: readonly CompactWorkEntry[];
+  facts: ReturnType<typeof workFacts>;
+  state: CompactWorkState;
+  onNavigate: () => void;
+}) {
+  const review = useContext(TimelineRunReview);
+  const root = useContext(TimelineProjectRoot);
+  const turnId = useMemo(() => runTurnId(entries), [entries]);
+  const snapshots = useMemo(() => review && turnId
+    ? review.checkpoints.filter((item) => item.threadId === review.threadId && item.turnId === turnId
+      && item.beforeCommit && item.afterCommit && item.workspacePath && item.status !== "safety")
+    : [], [review, turnId]);
+  const snapshot = snapshots.length === 1 ? snapshots[0] : null;
+  const cost = review?.estimates?.find((estimate) => estimate.turnId === turnId)?.cost;
+  const canReview = Boolean(root) && facts.files > 0 && state !== "interrupted";
+  if (!review && !canReview) return null;
+  const leave = (action: () => void) => () => { onNavigate(); action(); };
+  return <footer className="activity-details-footer">
+    {snapshot && review && <Button variant="ghost" size="sm" icon={FileDiff} disabled={review.busy} onClick={leave(() => review.review(snapshot))}
+      title={snapshot.overlappingRun ? "Another task shared this folder. Its changes may be included." : "Open this run’s before-and-after diff and restore options in Checkpoints"}>
+      Saved diff{snapshot.changedFiles !== undefined ? ` · ${plural(snapshot.changedFiles, "file")}` : ""}
+      {snapshot.additions !== undefined && snapshot.deletions !== undefined ? <DiffCounts added={snapshot.additions} removed={snapshot.deletions} /> : null}
+    </Button>}
+    {cost != null && <span className="activity-details-cost ui-num" title="API-equivalent estimate for usage attributed to this turn. Separately metered sub-agents are excluded.">Main turn · {costLabel(cost)} estimated</span>}
+    <span className="activity-details-footer-end">
+      {review && <Menu label="More for this run" placement="top" align="end"
+        trigger={(props) => <IconButton {...props} size="sm" icon={Ellipsis} label="More for this run" />}>
+        <MenuItem icon={GitCommitHorizontal} onSelect={leave(() => review.open("commit"))}>Commit current changes…</MenuItem>
+        <MenuItem icon={GitPullRequest} onSelect={leave(() => review.open("pulls"))}>Pull request</MenuItem>
+        <MenuItem icon={Gauge} onSelect={leave(() => review.open("usage"))}>Thread usage</MenuItem>
+      </Menu>}
+      {canReview && <Button variant="secondary" size="sm" iconAfter={ChevronRight} onClick={leave(() => openInChanges())}
+        title="Open Tools › Changes. It shows the files as they are now, which can include later edits.">Review changes</Button>}
+    </span>
+  </footer>;
 }
 
 const SHELL_ATTRIBUTES = ["data-theme", "data-color-scheme", "data-custom-theme", "data-theme-motion", "data-chat-font", "data-claude-logo", "data-cursor-logo"];
@@ -349,7 +436,7 @@ function FallbackLayer({ sourceRef, labelledBy, onClose, children, frameRef }: {
       document.body.style.overflow = previousOverflow;
     };
   }, [frameRef]);
-  // Morgan's choice: Windows keeps the frosted backdrop on this window.
+  // The shared --scrim and 6px blur on every platform (ActivityDetailsModal.css).
   return createPortal(<div ref={layerRef} className="activity-details-fallback" onClick={(event) => {
     event.stopPropagation();
     if (event.target === event.currentTarget) onClose();
@@ -421,9 +508,9 @@ export function ActivityDetailsModal({
   const filtering = steps !== allSteps;
   const root = useContext(TimelineProjectRoot);
   const DetailWrapper = useTimelineEnvironment().ActivityDetail;
-  const stepContext = useMemo<StepContext>(() => ({
-    live, canOpenFiles: Boolean(root), renderMessage, renderSubAgents, openFull: () => undefined, fullOutput: true, DetailWrapper,
-  }), [DetailWrapper, live, renderMessage, renderSubAgents, root]);
+  const stepContext = useMemo<WindowStepContext>(() => ({ live, canOpenFiles: Boolean(root), DetailWrapper, renderMessage, renderSubAgents }),
+    [DetailWrapper, live, renderMessage, renderSubAgents, root]);
+  const facts = useMemo(() => workFacts(run.entries), [run.entries]);
   const usedSkills = useMemo(() => usedSkillsForRun(run.entries), [run.entries]);
 
   const query = searchQuery?.trim().toLowerCase() ?? "";
@@ -623,7 +710,7 @@ export function ActivityDetailsModal({
   const stepCount = allSteps.filter((step) => !visibleIds?.has(step.id)).length;
   const stepText = stepCount ? `${stepCount} step${stepCount === 1 ? "" : "s"}` : "";
   const skillsText = `${usedSkills.length} skill${usedSkills.length === 1 ? "" : "s"} used`;
-  // Completed with failed steps: the attention glyph in the warning tone, as in the work log.
+  // Completed with failed steps: the attention glyph in the warning tone, as on the run's line.
   const attention = !live && run.state === "completed" && !run.unconfirmed && (filterCounts.get("failed") ?? 0) > 0;
   const StateIcon: LucideIcon = run.unconfirmed ? CircleDashed : attention ? TriangleAlert : STATE_MARKS[run.state === "running" ? "unknown" : run.state];
   const filterOptions = (Object.keys(FILTER_LABELS) as Array<Exclude<StepFilter, "all">>).filter((filter) => filterCounts.get(filter));
@@ -638,8 +725,13 @@ export function ActivityDetailsModal({
           <h2 id={titleId}>Activity</h2>
           <div className="activity-details-subline">
             <div className="activity-details-status" role={live ? "status" : undefined}>
-              <span className={`activity-details-state state-${run.state}${run.unconfirmed ? " unconfirmed" : ""}`}>{live ? run.label || "Working" : run.summary ? "" : settledLabel}</span>
-              <span className="activity-details-meta">{live ? stepText : run.summary || stepText}</span>
+              <span className={`activity-details-state state-${run.state}${run.unconfirmed ? " unconfirmed" : ""}${attention ? " is-attention" : ""}`}>{live ? run.label || "Working" : run.lead ?? settledLabel}</span>
+              {/* The same facts as the conversation's line, with the diff counts in colour. */}
+              <span className="activity-details-meta ui-num">{live || !run.lead ? stepText && <span>{stepText}</span> : <>
+                {factParts(facts).map((part) => <span key={part}>{part}</span>)}
+                {(facts.added || facts.removed) ? <DiffCounts added={facts.added} removed={facts.removed} /> : null}
+                {facts.failed > 0 && <span className="activity-details-meta-bad">{facts.failed} failed</span>}
+              </>}</span>
             </div>
             {/* Outside the live status so opening the names is not announced
                 as a status change. Hidden when no skill was actually used. */}
@@ -724,6 +816,7 @@ export function ActivityDetailsModal({
           <Button variant="secondary" size="sm" onClick={showEarlier}>Show {Math.min(ACTIVITY_STEP_WINDOW, start)} earlier step{Math.min(ACTIVITY_STEP_WINDOW, start) === 1 ? "" : "s"}</Button>
         </div>
       )}
+      {!live && start === 0 && !filtering && <RunRecord entries={run.entries} />}
       {/* The list stays mounted while empty so following starts with the first step. */}
       <ol ref={listRef} className="worklog-steps activity-details-steps" aria-label="Steps">
         {mounted.map((step) => (
@@ -762,6 +855,7 @@ export function ActivityDetailsModal({
     {(showLatest || hasLater) && live && (
       <Button variant="secondary" size="sm" icon={ArrowDownToLine} className="activity-details-latest" onClick={jumpToLatest}>Latest activity</Button>
     )}
+    {!live && <RunFooter entries={run.entries} facts={facts} state={run.state} onNavigate={() => closeRef.current("navigate")} />}
   </>;
 
   const onKeyDown = (event: ReactKeyboardEvent) => {

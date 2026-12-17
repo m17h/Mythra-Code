@@ -1,9 +1,11 @@
-/* ---- Activity details (03 P13): the whole record of one run ----
-   A dialog sheet (12px radius, pop shadow, the plain scrim; Windows keeps
-   its frosted backdrop). The header says what the run did, then a filter
-   field and kind chips. Steps are the work log's own rows (WorkLog StepRow),
-   so a step reads the same in place and here; only this window shows full
-   output. The entrance is the only motion; reduced motion removes it. */
+/* ---- The Activity window (03 P13): the whole record of one run ----
+   The conversation shows each run as one line (WorkLog); this window is the
+   only place its steps are listed. It is drawn like the Dialog primitive
+   (surface-card, border-strong hairline, radius-dialog, shadow-dialog) on the
+   shared --scrim with a 6px blur on every platform. The header says what the
+   run did, in the same words as the line, then a filter field and kind
+   chips; settled runs end with a footer of next steps. The entrance is the
+   only motion; reduced motion removes it. */
 
 .activity-details-dialog {
   position: fixed;
@@ -21,11 +23,11 @@
   margin: max(48px, 10vh) auto auto;
   padding: 0;
   overflow: hidden;
-  border: 0;
-  border-radius: 12px;
-  color: var(--text);
-  background: var(--menu-surface, var(--panel, #292d32));
-  box-shadow: var(--lm-pop-shadow, var(--shadow));
+  border: 1px solid var(--border-strong, var(--line-strong));
+  border-radius: var(--radius-dialog, 14px);
+  color: var(--ink-primary, var(--text));
+  background: var(--surface-card, var(--panel, #292d32));
+  box-shadow: var(--shadow-dialog, var(--lm-pop-shadow, var(--shadow)));
   font-family: var(--font-sans);
   line-height: 1.45;
 }
@@ -46,10 +48,11 @@
 
 .activity-details-frame { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; }
 
-.activity-details-header { flex: 0 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+.activity-details-header { flex: 0 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 12px 20px; border-bottom: 1px solid var(--border-subtle, var(--line)); }
 .activity-details-title-row { min-width: 0; display: flex; align-items: center; gap: 12px; }
-.activity-details-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--success, var(--accent)); }
-.activity-details-mark.state-running { color: var(--ink-2); }
+/* The run's state glyph on a raised tile, like a Dialog icon. */
+.activity-details-mark { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-md, 8px); color: var(--success, var(--accent)); background: var(--surface-raised, var(--panel-2, var(--lm-hover))); }
+.activity-details-mark.state-running { color: var(--ink-primary, var(--text)); }
 .activity-details-mark.state-failed { color: var(--danger, var(--red)); }
 .activity-details-mark.state-partial,
 .activity-details-mark.state-interrupted,
@@ -57,16 +60,24 @@
 .activity-details-mark.state-unknown,
 .activity-details-mark.unconfirmed { color: var(--muted); }
 .activity-details-heading { min-width: 0; flex: 1; }
-.activity-details-heading h2 { margin: 0; color: var(--text); font: var(--type-title, 600 15px/20px var(--font-sans)); letter-spacing: 0; }
+.activity-details-heading h2 { margin: 0; color: var(--ink-primary, var(--text)); font: var(--type-heading, 600 15px/22px var(--font-sans)); letter-spacing: 0; }
 .activity-details-subline { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; margin-top: 2px; }
-.activity-details-status { min-width: 0; flex: 0 1 auto; display: flex; align-items: baseline; gap: 8px; font: var(--type-small, 400 12px/16px var(--font-sans)); }
-.activity-details-state { flex: 0 0 auto; color: var(--ink-2); font-weight: 500; }
+.activity-details-status { min-width: 0; flex: 0 1 auto; display: flex; align-items: center; font: var(--type-small, 400 12px/16px var(--font-sans)); }
+.activity-details-state { flex: 0 0 auto; color: var(--ink-secondary, var(--ink-2)); font-weight: 600; }
 .activity-details-state:empty { display: none; }
 .activity-details-state.state-failed { color: var(--danger, var(--red)); }
 .activity-details-state.state-partial,
-.activity-details-state.state-interrupted { color: var(--warning, var(--orange)); }
+.activity-details-state.state-interrupted,
+.activity-details-state.is-attention { color: var(--warning, var(--orange)); }
 .activity-details-state.unconfirmed { color: var(--muted); }
-.activity-details-meta { min-width: 0; overflow: hidden; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+.activity-details-meta { min-width: 0; display: inline-flex; align-items: center; overflow: hidden; color: var(--ink-tertiary, var(--muted)); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+.activity-details-meta:empty { display: none; }
+.activity-details-meta > * { flex: none; }
+/* Lead · fact · fact, the same rhythm as the conversation's line. */
+.activity-details-state:not(:empty) + .activity-details-meta > :first-child::before,
+.activity-details-meta > * + *::before { content: "·"; padding: 0 6px; color: var(--ink-quaternary, var(--muted-2)); }
+.activity-details-meta > .worklog-diffstat::before { padding-right: 2px; content: ""; }
+.activity-details-meta-bad { color: var(--danger, var(--red)); }
 
 /* Skill usage: a quiet meta-weight count beside status and steps. Its names
    open on hover, focus or click; the dotted rule marks it as inspectable. */
@@ -90,22 +101,23 @@
 .activity-details-filters { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .activity-details-filter { flex: 0 1 240px; min-width: 160px; }
 .activity-details-chips { min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+/* Kind chips: quiet until pressed; the pressed chip takes the selection fill. */
 .activity-details-chip {
   height: 24px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-chip, 4px);
-  color: var(--ink-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control, 6px);
+  color: var(--ink-secondary, var(--ink-2));
   background: transparent;
-  font: 500 12px/16px var(--font-sans);
+  font: var(--type-small-strong, 500 12px/16px var(--font-sans));
   cursor: pointer;
 }
-.activity-details-chip > span { color: var(--muted); font-weight: 400; }
-.activity-details-chip:hover { border-color: var(--line-strong); background: var(--lm-hover); }
-.activity-details-chip[aria-pressed="true"] { border-color: var(--line-strong); color: var(--text); background: var(--lm-press, var(--lm-hover)); }
+.activity-details-chip > span { color: var(--ink-tertiary, var(--muted)); font-weight: 400; }
+.activity-details-chip:hover { background: var(--surface-hover, var(--lm-hover)); }
+.activity-details-chip[aria-pressed="true"] { border-color: var(--border-subtle, var(--line)); color: var(--ink-primary, var(--text)); background: var(--surface-selected, var(--lm-press, var(--lm-hover))); }
 .activity-details-chip.tone-bad { color: var(--danger, var(--red)); }
 .activity-details-chip:focus-visible { outline: none; box-shadow: var(--ring); }
 
@@ -120,10 +132,9 @@
 .activity-details-scroll:focus-visible { outline: none; box-shadow: inset var(--ring); }
 html[data-input-modality="pointer"] .activity-details-scroll:focus { outline: none; box-shadow: none; }
 
-/* The work log's rows, at the window's own width. */
-.activity-details-steps { --worklog-gutter: 32px; --conv-bg: var(--menu-surface, var(--panel)); margin: 0; padding: 0; list-style: none; }
+/* The step rows (WorkLog StepRow, lumen/worklog.css), at the window's own width. */
+.activity-details-steps { --worklog-gutter: 32px; --conv-bg: var(--surface-card, var(--panel)); margin: 0; padding: 0; list-style: none; }
 .app-shell[data-theme][data-color-scheme] .activity-details-steps > .worklog-step.is-current-match > .worklog-step-row::after { background: var(--conv-search-current, rgba(250, 150, 30, .45)); }
-.activity-details-steps .worklog-output.is-full pre { max-height: min(60vh, 560px); }
 /* Agent prose (updates, questions) reads at chat size and full contrast. */
 .activity-step-message { min-width: 0; color: var(--text); font-family: var(--chat-font, var(--font-sans)); font-size: var(--fs-body); line-height: 1.65; overflow-wrap: anywhere; }
 .activity-step-message .message-text > :first-child { margin-top: 0; }
@@ -149,6 +160,20 @@ html[data-input-modality="pointer"] .activity-details-scroll:focus { outline: no
 .activity-step-more { height: 24px; margin: 4px 0 0; padding: 0 8px; border: 0; border-radius: var(--r-control, 6px); color: var(--muted); background: transparent; font: 500 12px/16px var(--font-sans); cursor: pointer; }
 .activity-step-more:hover:not(:disabled) { color: var(--text); background: var(--lm-hover, var(--line-quiet)); }
 .activity-step-more:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* ---- The run record (settled runs): project checks and a remote saved diff ---- */
+.activity-details-record { display: grid; gap: 8px; margin: 0 0 8px 8px; padding: 10px 12px; border: 1px solid var(--border-subtle, var(--line-quiet)); border-radius: var(--radius-card, 10px); }
+.activity-details-checks { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.activity-details-checks > li { min-width: 0; min-height: 24px; display: flex; align-items: center; gap: 6px; font: var(--type-small-strong, 600 12px/16px var(--font-sans)); }
+.activity-details-checks > li.is-pass { color: var(--success); }
+.activity-details-checks > li.is-fail { color: var(--danger, var(--red)); }
+.activity-details-checks code { min-width: 0; overflow: hidden; color: var(--ink-tertiary, var(--muted)); font: var(--type-mono-ui, 12px/16px var(--font-mono)); white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---- Footer (settled runs): saved diff and cost on the left, next steps on the right ---- */
+.activity-details-footer { flex: 0 0 auto; min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 16px 8px 12px; box-sizing: border-box; border-top: 1px solid var(--border-subtle, var(--line)); }
+.activity-details-footer .worklog-diffstat { margin-left: 6px; }
+.activity-details-cost { padding: 0 8px; color: var(--ink-tertiary, var(--muted)); font: var(--type-small, 400 12px/16px var(--font-sans)); font-variant-numeric: tabular-nums; }
+.activity-details-footer-end { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 
 /* Bounded step window: older or later steps are one quiet click away. */
 .activity-details-window { display: flex; justify-content: center; margin: 4px 0 12px; }

@@ -415,7 +415,7 @@ unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
   (amber hand + count) over threads working (the working mark + count). The
   tooltip and the row's accessible name give both counts.
 - **One working mark.** Anything running (sidebar rows, project rows, the top
-  bar status, the transcript's running digest, busy buttons) uses
+  bar status, the conversation's live run line, busy buttons) uses
   `PixelStatus` / `PixelWorkingMark`, which holds still under reduced motion.
   Owner decision (2026-11-18): never a spinning ring or a second spinner
   style.
@@ -447,16 +447,15 @@ unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
   engine can't start). Activity appears only when there is some. Where the
   trigger's words drop to numbers, an unconfirmed status keeps a warning mark.
 - **Transcript turns:** a finished run with failed steps reads in the warning
-  tone with the attention glyph ("Worked for 4m · 2 failed"), never a green
-  check; warnings stay open in the log. A one-line shell command renders
+  tone with the attention glyph ("Failed · 2 commands", "Worked for 4m ·
+  2 failed"), never a green check. A failed turn ends with its error card
+  inside the turn (Copy details, Retry). A one-line shell command renders
   without the code header, with its Copy inside the line. Retry resends the
   turn's prompt row with its images and only when Send would start a turn; a
-  turn steered while it ran disables Retry and says why. The run footer's
-  "…" has Commit, Pull request and Thread usage. While streaming, only the
-  streaming turn's rows re-render (stable turn slots, per-run work-log
+  turn steered while it ran disables Retry and says why. While streaming, only
+  the streaming turn's rows re-render (stable turn slots, per-run
   subscriptions). While searching, prompts unclamp and the matched row is
-  outlined as well as the words. A sub-agent wave folds only quiet, settled
-  cards into "+N more".
+  outlined as well as the words.
 - **Sidebar rhythm:** New thread, Search, Activity and Chats sit on a 4px gap
   under an 8px top inset. Activity counts its own badges (it was briefly called "Inbox"; Morgan prefers Activity); ⇧⌘I with the
   sidebar hidden floats it in as a peek. Palette results from another project
@@ -470,6 +469,46 @@ unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
   message, one action such as "Try again"), not a red line plus a grey note.
   An account that can't be checked says "Can’t verify" in the attention
   tone, as the Welcome does.
+
+## Agent activity in the conversation
+
+Owner decision (Morgan, 2026-12-17): agent activity stays condensed. **The
+conversation never lists a run's steps and never expands them in place**;
+the step-by-step record lives in the Activity window. (The redesign briefly
+opened runs in place with live step previews; Morgan reverted that.)
+
+- **One line per run** (`WorkLog.tsx`), in the turn's 32px gutter under the
+  reply header (provider · model · effort · time):
+  - **Settled:** the state glyph, the lead and the facts, then a quiet
+    "View activity ›": "✓ Worked for 3m 4s · 2 commands · 2 files +8 −1 ·
+    View activity ›". Failed or partly done runs lead with "Failed",
+    "Partly done after 2m" or "Stopped"; a run with failed steps uses the
+    attention glyph. The newest run that changed files also offers a compact
+    "Review changes ›" (Tools › Changes, which shows files as they are now).
+  - **Live:** one line that never grows: the working mark, the step in
+    progress ("Running `npm test`", "Thinking …the newest words"), then the
+    clock and step count on the right ("0:42 · 6 steps"), and "No output for
+    24s" after 20 quiet seconds. Waiting for approval uses the needs-you
+    glyph in amber. No step previews and no sub-agent cards in the chat:
+    sub-agents show in the sidebar, the composer's Sub-agents control and
+    Tools › Agents, and in the window.
+  - A conversation search hit on a run shows "N matches" on its line;
+    next/previous onto it opens the window at the match.
+- **The Activity window** (`ActivityDetailsModal.tsx`, titled "Activity";
+  separate from the sidebar's cross-thread Activity row) opens from the line,
+  from "View activity" in the reply's "…" menu, or from search. It is drawn
+  like `Dialog` on the shared scrim and blur, and holds:
+  - a header with the state tile, the same lead and facts as the line (diff
+    counts in colour), skills used, and search match navigation;
+  - a filter field and kind chips (Commands, Edits, Reads, Thinking,
+    Messages, Agents, Failed), shown only for kinds present;
+  - every step as a row that opens its full output, its real diff
+    (`DiffText`), its thought or its sub-agent card (Open / Stop). Warnings
+    stay open. A live run follows the end while the reader stays there;
+  - for settled runs, project checks (and a remote saved diff) above the
+    steps, and a footer: Saved diff, the turn's estimated cost, "…" (Commit
+    current changes…, Pull request, Thread usage) and Review changes. Each
+    action closes the window first.
 
 ## Tools panel
 
@@ -494,7 +533,7 @@ unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
   same `--git-*` tokens as Changes (`gitStatusToken`), read from what Changes
   last loaded; no extra Git read.
 - **Diff wrap.** Tools › Changes in Diff view owns the Wrap toggle in its
-  toolbar. Anywhere else (a row preview, the work log, a remote turn diff) a
+  toolbar. Anywhere else (a row preview, the Activity window, a remote turn diff) a
   diff with long lines offers a quiet "Wrap long lines" button under itself
   (`DiffWrapToolbar` context). One setting for every diff.
 - **Run popover.** Labels above fields; "Discovery settings" is the sliders
