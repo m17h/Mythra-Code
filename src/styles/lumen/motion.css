@@ -53,9 +53,6 @@
   @keyframes palette-in { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
   @keyframes sa-pop { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
   @keyframes sa-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(3px) scale(.99); } }
-  /* Transform only, like legacy: an opened select menu must be visible (and
-     hit-testable) from its first frame. */
-  @keyframes sa-select-pop { from { transform: translateY(-2px) scale(.985); } to { transform: none; } }
 
   /* ---- Legacy buttons: colour only ----
      Buttons not yet on a primitive (src/components/ui) ease their colours;

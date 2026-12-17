@@ -143,6 +143,8 @@ export interface MenuItemProps {
   disabled?: boolean;
   /** Why it is disabled (hover/focus title). */
   reason?: string;
+  /** Hover/focus explanation on an enabled item; `reason` wins while disabled. */
+  title?: string;
   /** Shows a submenu chevron. */
   submenu?: boolean;
   /** Toggles that should not close the menu. */
@@ -152,7 +154,7 @@ export interface MenuItemProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-export function MenuItem({ children, description, icon, shortcut, value, checked, selected, danger, disabled, reason, submenu, keepOpen, onSelect, className, ref }: MenuItemProps) {
+export function MenuItem({ children, description, icon, shortcut, value, checked, selected, danger, disabled, reason, title, submenu, keepOpen, onSelect, className, ref }: MenuItemProps) {
   const context = useContext(MenuContext);
   const checkable = checked !== undefined || selected !== undefined;
   const on = checked ?? selected ?? false;
@@ -166,7 +168,7 @@ export function MenuItem({ children, description, icon, shortcut, value, checked
       aria-checked={checkable ? on : undefined}
       aria-disabled={disabled || undefined}
       disabled={disabled}
-      title={disabled ? reason : undefined}
+      title={disabled ? reason ?? title : title}
       className={cx("ui-menu-item", description != null && "is-two-line", danger && "is-danger", className)}
       onClick={() => {
         if (disabled) return;

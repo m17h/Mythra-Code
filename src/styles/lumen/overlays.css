@@ -19,8 +19,6 @@
 
 /* ---- Shared floating surface ---- */
 .app-shell[data-theme][data-color-scheme] .row-menu-list,
-.app-shell[data-theme][data-color-scheme] .app-select-menu,
-.app-shell[data-theme][data-color-scheme] .app-action-list,
 .app-shell[data-theme][data-color-scheme] .model-menu,
 .app-shell[data-theme][data-color-scheme] .openrouter-menu,
 .app-shell[data-theme][data-color-scheme] .project-prompt-popover,
@@ -32,8 +30,6 @@
   box-shadow: var(--lm-pop-shadow);
 }
 .app-shell[data-theme][data-color-scheme] .row-menu-list,
-.app-shell[data-theme][data-color-scheme] .app-select-menu,
-.app-shell[data-theme][data-color-scheme] .app-action-list,
 .app-shell[data-theme][data-color-scheme] .model-menu,
 .app-shell[data-theme][data-color-scheme] .openrouter-menu,
 .app-shell[data-theme][data-color-scheme] .spelling-menu-panel { padding: 5px; }
@@ -41,10 +37,7 @@
 /* ---- Menu items ----
    Thread and project row menus, action menus and select menus share one row. */
 .app-shell[data-theme][data-color-scheme] .row-menu-list { min-width: 180px; }
-.app-shell[data-theme][data-color-scheme] .row-menu-list button,
-.app-shell[data-theme][data-color-scheme] .app-action-list > button,
-.app-shell[data-theme][data-color-scheme] .app-select-options > button,
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star) {
+.app-shell[data-theme][data-color-scheme] .row-menu-list button {
   min-height: 28px;
   border: 0;
   border-radius: var(--r-sm);
@@ -54,55 +47,39 @@
   font-weight: 400;
 }
 .app-shell[data-theme][data-color-scheme] .row-menu-list button { gap: 8px; padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .row-menu-list button svg,
-.app-shell[data-theme][data-color-scheme] .app-action-list > button > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button { gap: 8px; padding: 5px 8px; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button small { color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.35; }
-.app-shell[data-theme][data-color-scheme] .app-select-options > button,
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star) { gap: 8px; padding: 4px 8px; }
-.app-shell[data-theme][data-color-scheme] .app-select-option-copy strong { font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .app-select-option-copy small { color: var(--muted-2); font-size: var(--fs-meta); }
+.app-shell[data-theme][data-color-scheme] .row-menu-list button svg { color: var(--muted); }
 
-.app-shell[data-theme][data-color-scheme] .row-menu-list button:hover,
-.app-shell[data-theme][data-color-scheme] .app-action-list > button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .app-select-options > button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):hover:not(:disabled) { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .row-menu-list button:hover { color: var(--text); background: var(--lm-press); }
 /* Keyboard focus moves the highlight instead of drawing a ring. Each
    :focus-visible stays in a rule of its own (see tokens.css). */
 .app-shell[data-theme][data-color-scheme] .row-menu-list button:focus-visible { outline: none; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button:focus-visible { outline: none; }
-/* The chosen value is marked by its accent check, not by a filled row. */
-.app-shell[data-theme][data-color-scheme] .app-select-options > button.selected,
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star).selected { color: var(--text); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .app-select-options > button.selected:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star).selected:hover:not(:disabled) { background: var(--lm-press); }
-/* Focus must also mark the selected value reached by arrow-key navigation. */
-.app-shell[data-theme][data-color-scheme] .app-select-options > button:focus-visible { outline: none; color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):focus-visible { outline: none; color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .app-select-options > button > svg,
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star) > svg { color: var(--accent); }
 
-/* Action menus with one-line rows (the thread "…" menu): every row is 28px,
-   values trail in muted ink, shortcuts sit at the end, groups get hairlines. */
-.app-shell[data-theme][data-color-scheme] .app-action-list > button { grid-template-columns: 16px minmax(0, 1fr) auto; }
-.app-shell[data-theme][data-color-scheme] .app-action-list.single-line { min-width: 232px; }
-.app-shell[data-theme][data-color-scheme] .app-action-list.single-line > button { min-height: 28px; padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .app-action-list.single-line > button strong { font-weight: 400; }
-.app-shell[data-theme][data-color-scheme] .app-action-trail { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; }
-.app-shell[data-theme][data-color-scheme] .app-action-trail em { color: var(--muted); font-size: 12px; font-style: normal; }
-.app-shell[data-theme][data-color-scheme] .app-action-trail kbd { padding: 0; border: 0; color: var(--muted); background: transparent; font: 400 12px var(--font-sans); letter-spacing: .02em; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.separated { position: relative; margin-top: 9px; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.separated::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: 8px;
-  right: 8px;
-  height: 1px;
-  background: var(--line-quiet);
-  pointer-events: none;
-}
+/* ---- AppActionMenu and AppSelectMenu (05 P14/P15) ----
+   Both draw with the Menu primitive's classes (styles/ui/menu.css); only
+   what the primitive leaves to its owner lives here. */
+.app-shell[data-theme][data-color-scheme] .app-action-menu-panel.is-single-line { min-width: 232px; }
+.app-shell[data-theme][data-color-scheme] .app-select { position: relative; min-width: 0; }
+/* Select trigger: 28px in rows, 32px in dialogs; an optional 12px second line. */
+.app-shell[data-theme][data-color-scheme] .app-select > .app-select-trigger.ui-select { width: 100%; min-height: var(--ctl-md); height: var(--ctl-md); padding: 0 6px 0 8px; box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .app-select > .app-select-trigger.ui-select.is-detailed { height: auto; padding-top: 3px; padding-bottom: 3px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-body .app-select > .app-select-trigger.ui-select { min-height: var(--ctl-lg); height: var(--ctl-lg); }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-body .app-select > .app-select-trigger.ui-select.is-detailed { height: auto; }
+.app-shell[data-theme][data-color-scheme] .app-select > .app-select-trigger.ui-select.is-open { border-color: var(--border-strong); background: var(--control-bg-hover); }
+.app-shell[data-theme][data-color-scheme] .app-select-trigger .ui-select-label { overflow: hidden; color: var(--ink-primary); font: var(--type-ui); text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .app-select-trigger .ui-select-label.is-placeholder { color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .app-select-trigger .ui-select-value small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .app-select-trigger .ui-select-icon { color: var(--ink-secondary); }
+/* In-flow menus open under (or over) the trigger; portalled ones are placed by script. */
+.app-shell[data-theme][data-color-scheme] .app-select > .ui-select-menu:not([data-app-select-portal]) { position: absolute; top: calc(100% + 4px); left: 0; width: max(100%, 220px); max-height: 300px; }
+.app-shell[data-theme][data-color-scheme] .app-select.opens-up > .ui-select-menu:not([data-app-select-portal]) { top: auto; bottom: calc(100% + 4px); }
+.app-shell[data-theme][data-color-scheme] .ui-select-menu { padding-top: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-select-menu > .ui-select-options { padding-top: 4px; }
+/* Search sticks to the top of the scrolling menu. */
+.app-shell[data-theme][data-color-scheme] .ui-menu-search.ui-select-search { position: sticky; top: 0; z-index: var(--z-raised); display: flex; align-items: center; gap: 6px; margin: 0 -4px; padding: 4px 4px 4px 12px; color: var(--ink-tertiary); background: var(--surface-menu); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-search.ui-select-search input { height: var(--ctl-md); padding-left: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-select-options .model-row > .ui-menu-item { min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-select-options .ui-menu-item.is-two-line .ui-menu-label { font: var(--type-ui); }
+.app-shell[data-theme][data-color-scheme] .ui-select-show-all { margin-top: 4px; color: var(--ink-secondary); }
 
 /* Unavailable items stay focusable (the reason is in their tooltip) but read as off. */
 .app-shell[data-theme][data-color-scheme] .row-menu-list button[aria-disabled="true"],
@@ -132,11 +109,8 @@
 
 /* Destructive items: red ink; a faint red fill only under the pointer. */
 .app-shell[data-theme][data-color-scheme] .row-menu-list button.danger,
-.app-shell[data-theme][data-color-scheme] .row-menu-list button.danger svg,
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action,
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action > svg { color: var(--red); }
-.app-shell[data-theme][data-color-scheme] .row-menu-list button.danger:hover,
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action:hover:not(:disabled) { color: var(--red); background: var(--red-soft); }
+.app-shell[data-theme][data-color-scheme] .row-menu-list button.danger svg { color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .row-menu-list button.danger:hover { color: var(--red); background: var(--red-soft); }
 
 /* Group captions: quiet sentence case. */
 .app-shell[data-theme][data-color-scheme] .model-group-label,
@@ -149,14 +123,12 @@
   text-transform: none;
 }
 .app-shell[data-theme][data-color-scheme] .model-group-label { margin: 6px 0 2px; padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-group-label { padding: 0 8px; }
 .app-shell[data-theme][data-color-scheme] .model-menu-heading { min-height: 30px; padding: 2px 2px 4px 8px; }
 .app-shell[data-theme][data-color-scheme] .model-menu-heading small,
 .app-shell[data-theme][data-color-scheme] .openrouter-menu-meta small { color: var(--muted-2); font-size: var(--fs-meta); font-weight: 400; }
 .app-shell[data-theme][data-color-scheme] .openrouter-menu-meta { padding: 8px 8px 4px; }
 
 /* Search fields inside menus: the standard field. */
-.app-shell[data-theme][data-color-scheme] .app-select-search,
 .app-shell[data-theme][data-color-scheme] .openrouter-search-row,
 .app-shell[data-theme][data-color-scheme] .cursor-model-search {
   height: 30px;
@@ -166,19 +138,15 @@
   background: var(--field);
   box-shadow: none;
 }
-.app-shell[data-theme][data-color-scheme] .app-select-search { margin-bottom: 5px; padding: 0 8px; }
 .app-shell[data-theme][data-color-scheme] .cursor-model-search { grid-template-columns: 18px minmax(0, 1fr) 26px; padding: 0 2px 0 9px; }
-.app-shell[data-theme][data-color-scheme] .app-select-search:focus-within,
 .app-shell[data-theme][data-color-scheme] .openrouter-search-row:focus-within,
 .app-shell[data-theme][data-color-scheme] .cursor-model-search:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .app-select-search input,
 .app-shell[data-theme][data-color-scheme] .openrouter-search-row input,
 .app-shell[data-theme][data-color-scheme] .cursor-model-search input { font-size: var(--fs-ui); }
 .app-shell[data-theme][data-color-scheme] .cursor-model-search button { width: 24px; height: 24px; border-radius: var(--r-sm); }
 .app-shell[data-theme][data-color-scheme] .cursor-model-search button:hover:not(:disabled),
 .app-shell[data-theme][data-color-scheme] .openrouter-search-row button:hover:not(:disabled) { color: var(--text); background: var(--lm-press); }
 
-.app-shell[data-theme][data-color-scheme] .app-select-empty { padding: 8px; color: var(--muted-2); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .model-show-all {
   min-height: 28px;
   margin-top: 4px;
@@ -720,8 +688,6 @@
    boundaries and keyboard position with system-color outlines. */
 @media (forced-colors: active) {
   .app-shell[data-theme][data-color-scheme] .row-menu-list,
-  .app-shell[data-theme][data-color-scheme] .app-select-menu,
-  .app-shell[data-theme][data-color-scheme] .app-action-list,
   .app-shell[data-theme][data-color-scheme] .model-menu,
   .app-shell[data-theme][data-color-scheme] .openrouter-menu,
   .app-shell[data-theme][data-color-scheme] .project-prompt-popover,
@@ -732,9 +698,6 @@
   .app-shell[data-theme][data-color-scheme] .runtime-setup-modal,
   .app-shell[data-theme][data-color-scheme] .workflow-run-dialog { outline: 1px solid CanvasText; }
   .app-shell[data-theme][data-color-scheme] .row-menu-list button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .app-shell[data-theme][data-color-scheme] .app-action-list > button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .app-shell[data-theme][data-color-scheme] .app-select-options > button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .model-menu-option:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .openrouter-options > button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .openrouter-options > button.custom-model-option:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -759,7 +722,6 @@
      the individual-property keyframe and never touches `transform`. */
   .app-shell[data-theme][data-color-scheme] .row-menu-list { animation: lm-pop-i var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: top right; }
   .app-shell[data-theme][data-color-scheme] .row-menu-list button,
-  .app-shell[data-theme][data-color-scheme] .app-action-list > button,
   .app-shell[data-theme][data-color-scheme] .model-menu-option,
   .app-shell[data-theme][data-color-scheme] .openrouter-options > button,
   .app-shell[data-theme][data-color-scheme] .palette-results > button,
@@ -800,13 +762,9 @@
    Keyboard focus = fill plus a solid 1px accent edge (--lm-menu-focus-edge),
    distinct from hover's fill alone. One :focus-visible per rule. */
 .app-shell[data-theme][data-color-scheme] .row-menu-list button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-.app-shell[data-theme][data-color-scheme] .app-select-options > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] .model-menu-option:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] .openrouter-options > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star):focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] [role="menu"] button[role="menuitem"]:focus-visible { box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] [role="menu"] button[role="menuitemradio"]:focus-visible { box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] [role="menu"] button[role="menuitemcheckbox"]:focus-visible { box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
