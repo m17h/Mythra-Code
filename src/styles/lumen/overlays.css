@@ -30,8 +30,6 @@
   color: var(--text);
   background: var(--menu-surface);
   box-shadow: var(--lm-pop-shadow);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .app-shell[data-theme][data-color-scheme] .row-menu-list,
 .app-shell[data-theme][data-color-scheme] .app-select-menu,
@@ -378,8 +376,6 @@
   border-radius: 12px;
   background: var(--menu-surface);
   box-shadow: var(--lm-pop-shadow);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .app-shell[data-theme][data-color-scheme] .palette-search {
   height: 52px;
@@ -549,13 +545,10 @@
 }
 .app-shell[data-theme][data-color-scheme] .palette-footer { height: 34px; gap: 14px; padding: 0 14px; border-top: 1px solid var(--line-quiet); color: var(--muted-2); font-size: var(--fs-meta); }
 
-/* ---- Scrims (round 6, I1): one --scrim per theme behind every layer ----
-   Dialogs, sheets and the palette dim the app with --scrim and soften it with
-   the same 6px blur Settings has always used, so the layer owns the screen and
-   text behind it stops competing. Drawers (sidebar peek, Wide review, the
-   narrow Tools sheet) use the same --scrim without blur: what is behind
-   them stays recognisable. Reduced transparency drops the blur, keeping the
-   dim (Settings keeps its Windows "always" override in settings.css). */
+/* ---- Scrims: one --scrim per theme behind every layer, never a blur ----
+   What is behind a dialog stays recognisable. A theme that wants the old
+   frosted look sets data-backdrop-blur on the shell (or a backdrop); the
+   opt-in honours reduced transparency. */
 .app-shell[data-theme][data-color-scheme] .modal-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.palette-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.confirm-backdrop,
@@ -568,20 +561,36 @@
 .app-shell[data-theme][data-color-scheme] .skill-remove-backdrop,
 .app-shell[data-theme][data-color-scheme] .remote-folder-backdrop {
   background: var(--scrim);
+}
+.app-shell[data-theme][data-color-scheme][data-backdrop-blur] .modal-backdrop,
+.app-shell[data-theme][data-color-scheme][data-backdrop-blur] .approval-backdrop,
+.app-shell[data-theme][data-color-scheme][data-backdrop-blur] .workflow-dialog-backdrop,
+.app-shell[data-theme][data-color-scheme][data-backdrop-blur] .ct-lib-backdrop,
+.app-shell[data-theme][data-color-scheme] .modal-backdrop[data-backdrop-blur] {
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 @media (prefers-reduced-transparency: reduce) {
-  .app-shell[data-theme][data-color-scheme] .modal-backdrop,
-  .app-shell[data-theme][data-color-scheme] .approval-backdrop,
-  .app-shell[data-theme][data-color-scheme] .workflow-dialog-backdrop,
-  .app-shell[data-theme][data-color-scheme] .skill-editor-backdrop,
-  .app-shell[data-theme][data-color-scheme] .skill-remove-backdrop,
-  .app-shell[data-theme][data-color-scheme] .remote-folder-backdrop {
+  .app-shell[data-theme][data-color-scheme][data-backdrop-blur] .modal-backdrop,
+  .app-shell[data-theme][data-color-scheme][data-backdrop-blur] .approval-backdrop,
+  .app-shell[data-theme][data-color-scheme][data-backdrop-blur] .workflow-dialog-backdrop,
+  .app-shell[data-theme][data-color-scheme][data-backdrop-blur] .ct-lib-backdrop,
+  .app-shell[data-theme][data-color-scheme] .modal-backdrop[data-backdrop-blur] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
+
+/* Dialogs are top-anchored (06 A.10): a dialog that grows (an error, a
+   disclosure) extends downwards instead of re-centring under the pointer.
+   Settings, onboarding, the palette and the shortcuts sheet keep their own
+   placement. */
+.app-shell[data-theme][data-color-scheme] .confirm-backdrop,
+.app-shell[data-theme][data-color-scheme] .approval-backdrop,
+.app-shell[data-theme][data-color-scheme] .runtime-setup-backdrop,
+.app-shell[data-theme][data-color-scheme] .auth-required-backdrop,
+.app-shell[data-theme][data-color-scheme] .activity-inbox-backdrop,
+.app-shell[data-theme][data-color-scheme] .workflow-dialog-backdrop { place-items: start center; padding-top: max(48px, 10vh); }
 
 /* ---- Dialogs: confirm, approval, runtime setup, sign-in, workflow run ---- */
 .app-shell[data-theme][data-color-scheme] .confirm-dialog,

@@ -111,7 +111,6 @@ import { PixelWorkingMark } from "./PixelWorkingMark";
 import { CustomThemesSettings, type DeletedCustomTheme, type ThemeDesignerChoice } from "./CustomThemesSettings";
 import { headSpec, useCustomThemes, type CustomThemeLibrary } from "../lib/customThemes/store";
 import { providerSignInIssue } from "../lib/childAgents";
-import { isWindowsPlatform } from "../lib/platform";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
 import { ProjectProfiles } from "./ProjectProfiles";
 import "./SettingsModal.css";
@@ -1928,7 +1927,7 @@ export function SettingsModal({
             );
 
   return (
-    <div className={`modal-backdrop settings-backdrop ${open ? "open" : "closed"}`} data-backdrop-blur={isWindowsPlatform() ? "always" : undefined} onMouseDown={requestClose} aria-hidden={!open} inert={!open ? true : undefined}>
+    <div className={`modal-backdrop settings-backdrop ${open ? "open" : "closed"}`} onMouseDown={requestClose} aria-hidden={!open} inert={!open ? true : undefined}>
       <div ref={dialogRef} className={`settings-modal${usageTabs ? " settings-modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()} onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !isTopModalLayer(event.currentTarget)) return;
         event.preventDefault();

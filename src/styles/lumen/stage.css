@@ -16,8 +16,6 @@
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: var(--bg);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .app-shell[data-theme][data-color-scheme] .topbar::after { content: none; }
 .app-shell[data-theme][data-color-scheme] .topbar-left { gap: 4px; }

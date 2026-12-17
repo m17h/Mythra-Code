@@ -99,8 +99,6 @@
   padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--line);
   background: var(--sidebar);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .app-shell[data-theme][data-color-scheme] .studio-header::after { content: none; }
 .app-shell[data-theme][data-color-scheme] .studio-header h2 {

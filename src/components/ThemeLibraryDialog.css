@@ -11,16 +11,11 @@
   place-items: center;
   padding: 24px;
   background: var(--scrim);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .app-shell[data-theme][data-color-scheme] .ct-lib-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* While the library is open, the app and Settings behind it are covered and
    inert. Their own animations (the logo, the reasoning-slider samples) pause,
-   so the blurred backdrop isn't repainted every frame. */
+   so the backdrop isn't repainted every frame. */
 .app-shell[data-theme][data-color-scheme][data-ct-library-open] > .sidebar,
 .app-shell[data-theme][data-color-scheme][data-ct-library-open] > .sidebar::before,
 .app-shell[data-theme][data-color-scheme][data-ct-library-open] > .sidebar::after,

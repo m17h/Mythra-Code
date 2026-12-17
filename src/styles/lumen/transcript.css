@@ -437,8 +437,6 @@
   box-shadow: var(--elev-2);
   font-size: 12px;
   font-weight: 500;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .app-shell[data-theme][data-color-scheme] .timeline-scroll-latest { bottom: 96px; }
 .app-shell[data-theme][data-color-scheme] .timeline-scroll-latest:hover,

@@ -49,7 +49,7 @@
 .skill-add-button { display: flex; align-items: center; justify-content: center; gap: var(--s-2); padding: 0 var(--s-4); border: 1px dashed var(--line-strong); color: var(--ink-2); background: transparent; font-size: var(--fs-ui); letter-spacing: var(--track-tight); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
 .skill-add-button:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 26%, transparent); background: var(--surface-quiet); }
 .skill-created-note { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--accent); font-size: var(--fs-meta); }
-.skill-editor-backdrop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); backdrop-filter: blur(5px); }
+.skill-editor-backdrop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); }
 .skill-editor-dialog { width: min(720px, 100%); max-height: min(690px, calc(100vh - 70px)); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow); }
 .skill-editor-head { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: var(--s-3); }
 .skill-editor-head > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -78,7 +78,7 @@
 .skill-field > small { color: var(--muted-2); font-size: var(--fs-meta); }
 .skill-create-error { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid color-mix(in srgb, var(--red) 24%, transparent); border-radius: var(--r-sm); color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); font-size: var(--fs-meta); line-height: 1.5; }
 .skill-create-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
-.skill-remove-backdrop { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); backdrop-filter: blur(5px); }
+.skill-remove-backdrop { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); }
 .skill-remove-dialog { width: min(480px, 100%); display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--s-3); padding: var(--s-5); border: 1px solid color-mix(in srgb, var(--red) 28%, var(--line)); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow); }
 .skill-remove-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent); }
 .skill-remove-copy { min-width: 0; }
