@@ -368,7 +368,11 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
       </span>}
       <span className="thread-card-context" id={contextId}>
         {pinned && <Pin className="thread-card-pin" size={12} aria-hidden="true" />}
-        {parts.map((part, index) => <span key={index} className="thread-card-part">{part}</span>)}
+        {parts.map((part, index) => {
+          // The branch and free text give way first; the state and the time never truncate.
+          const key = typeof part === "object" && part && "key" in part ? String(part.key) : "";
+          return <span key={index} className={key === "branch" || key === "extra" ? "thread-card-part is-flexible" : "thread-card-part"}>{part}</span>;
+        })}
         <ScheduledCountBadge threadPrompts={scheduledPromptCount} label={`${scheduledPromptCount} scheduled prompt${scheduledPromptCount === 1 ? "" : "s"} in this thread`} />
       </span>
     </button>

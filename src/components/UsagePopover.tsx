@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Clock3, Gauge, X } from "lucide-react";
-import { hasUsageCountdown, selectedUsageWindow, usageFreshnessText, usageResetText, usageWindowPace, windowUsedPercent, type AccountUsageView, type ProviderHeaderUsageView } from "../lib/providerUsage";
+import { compactWindowName, hasUsageCountdown, selectedUsageWindow, usageFreshnessText, usageResetText, usageWindowPace, windowUsedPercent, type AccountUsageView, type ProviderHeaderUsageView } from "../lib/providerUsage";
 import { ProviderMark } from "./ui/ProviderMark";
 import { UsagePaceNote, UsagePaceTrack } from "./UsagePace";
 import "./UsagePopover.css";
@@ -229,8 +229,15 @@ function QuotaMeterFace({ provider, header, window }: { provider: "openai" | "cl
     <ProviderMark provider={provider} size={14} />
     <span className="sb-quota-figure ui-num">{left === null ? window.percentLabel : `${left}%`}</span>
     {left !== null && <span className="sb-quota-bar" data-level={level || undefined}><span style={{ width: `${left}%` }} /></span>}
-    <span className="sb-quota-window">{window.label}</span>
+    {meterWindowName(window.label) && <span className="sb-quota-window">{meterWindowName(window.label)}</span>}
   </>;
+}
+
+/** "5h", "Weekly", "Session": the meter has room for a word, the panel has the full name. */
+function meterWindowName(label: string): string {
+  const short = compactWindowName(label).replace(/^current\s+/i, "").replace(/\s*\(.*\)\s*$/, "");
+  // A longer name ("Session") would squeeze Settings; the panel names it.
+  return short && short.length <= 6 ? short[0].toUpperCase() + short.slice(1) : "";
 }
 
 /** A quota or credit reading with no panel (OpenRouter credits): opens Usage. */

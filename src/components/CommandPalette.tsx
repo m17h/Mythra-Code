@@ -389,7 +389,15 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
             aria-activedescendant={activeAction ? `command-${activeAction.id}` : undefined}
             ref={inputRef}
             value={query}
-            onChange={(event) => { setQuery(event.target.value); setActive(0); }}
+            onChange={(event) => {
+              const value = event.target.value;
+              // "in:name " (with the space) turns into the scope chip.
+              const typed = !scope && /^\s*in:(\S+)\s/i.exec(value);
+              const match = typed ? projects.find((project) => project.name.toLowerCase().startsWith(typed[1].toLowerCase())) : undefined;
+              if (typed && match) { setScope({ id: match.id, name: match.name }); setQuery(value.slice(typed[0].length)); }
+              else setQuery(value);
+              setActive(0);
+            }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
               else if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }

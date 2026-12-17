@@ -88,9 +88,24 @@ export function useTreeKeyboard(scopeRef: RefObject<HTMLElement | null>) {
     event.preventDefault();
     if (!next) return;
     for (const item of items) item.tabIndex = item === next ? 0 : -1;
-    next.focus();
-    next.scrollIntoView?.({ block: "nearest" });
+    next.focus({ preventScroll: true });
+    scrollTreeRowIntoView(next);
   }, [scopeRef]);
+}
+
+/**
+ * Bring a row into view by scrolling only its tree's scroller. scrollIntoView
+ * would also scroll the sidebar itself (overflow: hidden still scrolls), which
+ * slides the header and the footer out of place.
+ */
+export function scrollTreeRowIntoView(row: HTMLElement | null | undefined) {
+  const scroller = row?.closest<HTMLElement>(".sb-scroll");
+  if (!row || !scroller) return;
+  const box = scroller.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  const pad = 8;
+  if (rect.top < box.top + pad) scroller.scrollTop -= box.top + pad - rect.top;
+  else if (rect.bottom > box.bottom - pad) scroller.scrollTop += Math.min(rect.bottom - (box.bottom - pad), rect.top - (box.top + pad));
 }
 
 /** One scrollable region holding a machine's trees, with the shared keyboard model. */

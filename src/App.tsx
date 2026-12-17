@@ -60,7 +60,7 @@ import { MachineSwitcher } from "./components/remote/MachineSwitcher";
 import { useAccessNotifications } from "./components/remote/AccessRequests";
 import { startProjectPointerDrag } from "./lib/projectPointerDrag";
 import { ConversationSearchBar } from "./components/ConversationSearchBar";
-import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
+import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, scrollTreeRowIntoView, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
 import { InboxNavRow, SearchButton, useInboxCounts } from "./components/sidebar/SidebarNav";
 import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
 import { GROUP_PAGE_SIZE, pageRoots, rememberedThreadsByWorkspace, shapeThreadTree, type ThreadTreeShape } from "./lib/sidebarTree";
@@ -9698,7 +9698,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (!revealedGroup) return;
     const frame = requestAnimationFrame(() => {
       const group = document.querySelector(`.sidebar [data-group-key="${CSS.escape(revealedGroup.key)}"]`);
-      (group?.querySelector<HTMLElement>(".thread-row-wrap.active") ?? group?.querySelector<HTMLElement>(".sb-group-head"))?.scrollIntoView?.({ block: "nearest" });
+      scrollTreeRowIntoView(group?.querySelector<HTMLElement>(".thread-row-wrap.active") ?? group?.querySelector<HTMLElement>(".sb-group-head"));
     });
     return () => cancelAnimationFrame(frame);
   }, [revealedGroup]);

@@ -8,7 +8,7 @@
    x=10, text at x=34. A thread's status slot sits under its group's folder.
    ========================================================================== */
 
-.app-shell[data-theme][data-color-scheme] .sidebar-sections { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.app-shell[data-theme][data-color-scheme] .sidebar-sections { flex: 1 1 0px; min-height: 0; display: flex; flex-direction: column; }
 
 /* ---- Primary actions: New thread, Search, Inbox ---- */
 .app-shell[data-theme][data-color-scheme] .sb-primary { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; }
@@ -146,9 +146,9 @@
 .app-shell[data-theme][data-color-scheme] .sb-group-icon > svg { grid-area: 1 / 1; }
 .app-shell[data-theme][data-color-scheme] .sb-group-icon.is-error { color: var(--warning); }
 .app-shell[data-theme][data-color-scheme] .sb-group-chevron { opacity: 0; }
-.app-shell[data-theme][data-color-scheme] .sb-group-row:hover .sb-group-glyph,
+.app-shell[data-theme][data-color-scheme] .sb-group-row:hover .sb-group-glyph { opacity: 0; }
 .app-shell[data-theme][data-color-scheme] .sb-group-row:focus-visible .sb-group-glyph { opacity: 0; }
-.app-shell[data-theme][data-color-scheme] .sb-group-row:hover .sb-group-chevron,
+.app-shell[data-theme][data-color-scheme] .sb-group-row:hover .sb-group-chevron { opacity: 1; }
 .app-shell[data-theme][data-color-scheme] .sb-group-row:focus-visible .sb-group-chevron { opacity: 1; }
 .app-shell[data-theme][data-color-scheme] .sb-group-row[aria-expanded="true"] .sb-group-chevron { transform: rotate(90deg); }
 .app-shell[data-theme][data-color-scheme] .sb-group-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -169,9 +169,9 @@
   pointer-events: none;
 }
 .app-shell[data-theme][data-color-scheme] .sb-group-head:hover > .sb-group-actions,
-.app-shell[data-theme][data-color-scheme] .sb-group-head:focus-within > .sb-group-actions,
+.app-shell[data-theme][data-color-scheme] .sb-group-head:focus-within > .sb-group-actions { opacity: 1; pointer-events: auto; }
+/* :has() in a rule of its own; without it (WebKit 605) the open menu's trigger still shows itself. */
 .app-shell[data-theme][data-color-scheme] .sb-group-actions:has([aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
-/* Without :has() (WebKit 605), the open menu's trigger still shows itself. */
 .app-shell[data-theme][data-color-scheme] .sb-group-actions [aria-expanded="true"] { opacity: 1; pointer-events: auto; }
 .app-shell[data-theme][data-color-scheme] .sb-group-head:hover .sb-group-row { background: var(--surface-hover); }
 .app-shell[data-theme][data-color-scheme] .sb-group-head:hover .sb-group-actions { background: transparent; }
@@ -261,8 +261,7 @@
 .app-shell[data-theme][data-color-scheme] .thread-card-part { display: inline-flex; flex: 0 0 auto; align-items: center; min-width: 0; }
 .app-shell[data-theme][data-color-scheme] .thread-card-part + .thread-card-part::before { content: "·"; margin-right: 4px; color: var(--ink-quaternary); }
 /* The branch gives way first; the state and the time never truncate. */
-.app-shell[data-theme][data-color-scheme] .thread-card-part:has(> .thread-card-branch),
-.app-shell[data-theme][data-color-scheme] .thread-card-part:has(> .thread-card-extra) { flex: 0 1 auto; overflow: hidden; }
+.app-shell[data-theme][data-color-scheme] .thread-card-part.is-flexible { flex: 0 1 auto; overflow: hidden; }
 .app-shell[data-theme][data-color-scheme] .thread-card-workspace { display: inline-flex; align-items: center; gap: 3px; min-width: 0; color: var(--ink-quaternary); }
 .app-shell[data-theme][data-color-scheme] .thread-card-workspace > span,
 .app-shell[data-theme][data-color-scheme] .thread-card-extra { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -431,8 +430,16 @@
 .app-shell[data-theme][data-color-scheme] .sb-no-projects-copy span { font: var(--type-caption); font-weight: 400; }
 
 /* Keyboard focus on rows: the standard ring, inset so neighbours don't clip it. */
-.app-shell[data-theme][data-color-scheme] .sidebar [role="treeitem"]:focus-visible,
-.app-shell[data-theme][data-color-scheme] .sb-nav-row:focus-visible,
+/* :focus-visible stays in rules of its own (see tokens.css). The ring is
+   inset: rows lay out lazily (content-visibility), which clips anything drawn
+   outside them. The keyboard-modality rules cover WebKit before :focus-visible
+   and outrank the shell's generic button ring. */
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .sidebar [role="treeitem"]:focus,
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .sidebar .sb-nav-row:focus,
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .sidebar .sb-search:focus,
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .inbox-card:focus { outline: var(--focus-width) solid var(--focus-color); outline-offset: -2px; }
+.app-shell[data-theme][data-color-scheme] .sidebar [role="treeitem"]:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: -2px; }
+.app-shell[data-theme][data-color-scheme] .sb-nav-row:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: -2px; }
 .app-shell[data-theme][data-color-scheme] .sb-search:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: -2px; }
 
 /* ---- Footer: Settings and the quota meter (01 P8) ---- */
@@ -447,7 +454,7 @@
   background: none;
 }
 .app-shell[data-theme][data-color-scheme] .sidebar-settings {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-width: 0;
   height: 32px;
   display: flex;
@@ -463,11 +470,12 @@
 }
 .app-shell[data-theme][data-color-scheme] .sidebar-settings > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .sidebar-settings:hover { color: var(--ink-primary); background: var(--surface-hover); }
-.app-shell[data-theme][data-color-scheme] .sidebar-settings > kbd { opacity: 0; }
-.app-shell[data-theme][data-color-scheme] .sidebar-settings:hover > kbd,
-.app-shell[data-theme][data-color-scheme] .sidebar-settings:focus-visible > kbd { opacity: 1; }
-.app-shell[data-theme][data-color-scheme] .sidebar-footer .usage-popover-anchor.is-meter { flex: 0 1 auto; min-width: 0; }
+/* The shortcut is in the tooltip; the footer's width goes to the meter. */
+.app-shell[data-theme][data-color-scheme] .sidebar-settings > kbd { display: none; }
+.app-shell[data-theme][data-color-scheme] .sidebar-footer .usage-popover-anchor.is-meter { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
 .app-shell[data-theme][data-color-scheme] .sb-quota {
+  min-width: 0;
+  overflow: hidden;
   max-width: 100%;
   height: 28px;
   display: inline-flex;
@@ -486,7 +494,7 @@
 .app-shell[data-theme][data-color-scheme] .sb-quota[aria-expanded="true"] { color: var(--ink-primary); background: var(--surface-hover); }
 .app-shell[data-theme][data-color-scheme] .sb-quota-figure { color: var(--ink-primary); font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .sb-quota-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .sb-quota-window { color: var(--ink-quaternary); }
+.app-shell[data-theme][data-color-scheme] .sb-quota-window { min-width: 0; max-width: 64px; overflow: hidden; color: var(--ink-quaternary); text-overflow: ellipsis; }
 .app-shell[data-theme][data-color-scheme] .sb-quota-bar { flex: 0 0 28px; width: 28px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--border); }
 .app-shell[data-theme][data-color-scheme] .sb-quota-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .sb-quota-bar[data-level="low"] > span { background: var(--warning); }
@@ -503,6 +511,11 @@
   max-width: none;
   max-height: min(480px, calc(100vh / var(--ui-scale, 1) - 160px));
 }
+
+/* The sidebar is narrow: the window switch above, the Usage link below. */
+.app-shell[data-theme][data-color-scheme] .sidebar-footer .is-meter .usage-popover-footer { flex-direction: column-reverse; align-items: stretch; gap: 10px; }
+.app-shell[data-theme][data-color-scheme] .sidebar-footer .is-meter .usage-popover-show { justify-content: space-between; }
+.app-shell[data-theme][data-color-scheme] .sidebar-footer .is-meter .usage-popover-details { align-self: flex-start; }
 
 /* ---- Collapsed sidebar: header buttons (01 P19) ---- */
 .app-shell[data-theme][data-color-scheme] .sb-collapsed-actions { display: inline-flex; align-items: center; gap: 2px; }
