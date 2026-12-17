@@ -109,9 +109,11 @@
 /* ---- Control bar (03 P1) ----
    One 28px row: attach, model, reasoning on the left; access, sub-agents,
    context, voice, schedule, stop and send on the right. The card writes its
-   width bucket into data-size (useWidthBucket): md drops words to icons,
-   sm wraps the right group onto a second 28px line. At lg, useBarFit writes
-   data-bar="tight" when the full labels would not fit on one line. */
+   width bucket into data-size (useWidthBucket, 520/800px): md drops words to
+   icons (access, sub-agents, "Reasoning", Fast), and only sm (< 520px) wraps
+   the right group onto a second 28px line. At lg, useBarFit writes
+   data-bar="tight" when the full labels would not fit on one line. The
+   reasoning rail and its level name stay inline at every width. */
 .app-shell[data-theme][data-color-scheme] .composer-bar {
   display: flex;
   align-items: center;
@@ -464,6 +466,17 @@
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact.fixed .reasoning-heading strong { color: var(--muted); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-control.compact { --effort-rail-w: 96px; }
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-control.compact .reasoning-heading strong { min-width: 0; }
+/* md and still too wide (a running turn adds Stop, Queue and its swap):
+   useBarFit's data-bar="tight" shortens the rail, shows the model by its mark
+   and drops Queue/Steer's word. The level name always stays. */
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .reasoning-control.compact { --effort-rail-w: 72px; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .composer-pill-chevron { display: none; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .reasoning-control.compact .reasoning-heading strong { min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .model-switcher-name { display: none; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .model-switcher-trigger { flex-shrink: 0; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .model-switcher-chevron,
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .sa-trigger-locked { display: none; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"][data-bar="tight"] .follow-up-label > span { display: none; }
 
 /* The rail rests without a glow: a slim track and a plain thumb. */
 .app-shell[data-theme][data-color-scheme] .reasoning-control input[type="range"] { height: 4px; box-shadow: none; }

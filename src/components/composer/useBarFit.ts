@@ -1,14 +1,16 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 /**
- * Keeps the composer bar on one line at the lg width bucket (03 P1).
+ * Keeps the composer bar on one line at the lg and md width buckets (03 P1).
  *
  * The width buckets alone can't know how many controls the bar holds: Fast
  * (OpenAI), a running turn's stop and Queue buttons or a long crew name all
  * add width. When the full labels don't fit, this writes `data-bar="tight"`
- * on the card so CSS drops the words to icons, as at the md bucket. Only the
- * labels change; the bar never wraps from this, so the composer's height stays
- * put. The model name counts as not fitting when the trigger has shrunk below
+ * on the card so CSS drops the words to icons, as at the md bucket. At md,
+ * where the words are already gone, "tight" shortens the reasoning rail, shows
+ * the model by its mark only and drops Queue/Steer's word; the rail and its
+ * level name always stay. Only labels and widths change; the bar never wraps
+ * from this (only the sm bucket wraps), so the composer's height stays put. The model name counts as not fitting when the trigger has shrunk below
  * its own max width to make room.
  *
  * It re-checks when the card resizes and when the bar's controls change
@@ -21,7 +23,7 @@ export function useBarFit(cardRef: RefObject<HTMLElement | null>, barRef: RefObj
     const bar = barRef.current;
     if (!card || !bar) return;
     const check = () => {
-      if (card.getAttribute("data-size") !== "lg") {
+      if (card.getAttribute("data-size") === "sm") {
         if (card.hasAttribute("data-bar")) card.removeAttribute("data-bar");
         return;
       }

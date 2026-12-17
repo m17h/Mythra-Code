@@ -412,9 +412,10 @@ export const Composer = forwardRef<ComposerHandle, {
   const [workflowSubmittingKeys, setWorkflowSubmittingKeys] = useState<ReadonlySet<string>>(new Set());
   const workflowSubmitting = workflowSubmittingKeys.has(props.threadKey);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // Width buckets for the bar (03 P1): md drops labels to icons, sm wraps to two lines.
+  // Width buckets for the bar (03 P1): md drops labels to icons; only a card
+  // narrower than 520px wraps the bar to two lines.
   const cardRef = useRef<HTMLDivElement>(null);
-  useWidthBucket(cardRef, [660, 800]);
+  useWidthBucket(cardRef, [520, 800]);
   const barRef = useRef<HTMLDivElement>(null);
   useBarFit(cardRef, barRef);
   const highlightRef = useRef<HTMLDivElement>(null);
