@@ -104,7 +104,11 @@ function SampleTools({ open, covered, tab, dockRef, provider }: {
 }) {
   const worktree = tab === "worktrees" ? SAMPLE_WORKTREE : undefined;
   // Checkpoints is a view of Changes and the worktree a section of Git.
-  const shown = resolveStudioDestination(tab)?.tab ?? "changes";
+  const destination = resolveStudioDestination(tab);
+  const shown = destination?.tab ?? "changes";
+  // Usage and Skills & MCP are sections of Agents: scroll to them as the app does.
+  const agentsSection = destination?.section === "context" || destination?.section === "capabilities" ? destination.section : null;
+  const sectionRequest = useMemo(() => agentsSection ? { section: agentsSection, nonce: 1, at: 0 } : null, [agentsSection]);
   return <StudioDock
     open={open}
     covered={covered}
@@ -112,7 +116,7 @@ function SampleTools({ open, covered, tab, dockRef, provider }: {
     onResizeStart={noop}
     tab={shown}
     // The scene decides the view; the app's own section requests don't reach it.
-    sectionRequest={null}
+    sectionRequest={sectionRequest}
     projectName={SAMPLE_PROJECT.name}
     projectPath={worktree?.path ?? SAMPLE_PROJECT.path}
     fileSource={SAMPLE_FILE_SOURCE}
@@ -316,9 +320,6 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
             </div>}
             tools={inProject && <ToolsToggle open={toolsOpen} onClick={noop} changedFiles={toolsOpen ? null : 3} />}
           />
-          <div className="app-checkpoint-notice-stack">
-            <div className="checkpoint-git-toast-region" aria-live="polite" />
-          </div>
 
           {!hasWorkspace ? <WelcomeLanding onOpenProject={noop} onOpenChats={noop} /> : <>
           <section className="conversation">

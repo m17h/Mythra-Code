@@ -1283,7 +1283,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
       title={<StageTitle threadKey={thread?.id ?? "landing"} title={compose || !thread ? (workspace?.isChat ? "New chat" : "New thread") : thread.title || thread.preview || "New thread"} muted={Boolean(compose) || !thread} />}
       chips={<>
         {thread && context?.execution?.isolated && <WorktreeChip branch={header?.checkout === "worktree" ? header.branch ?? null : null} path={header?.checkout === "worktree" ? header.executionPath : name} onClick={copyWorktreePath} actionLabel="Copy path" />}
-        {workspace && !workspace.isChat && workspaceId && <RemotePullRequestChip key={`${workspaceId}:${threadId ?? ""}`} device={device} name={name} target={parityTarget} connected={connected} onOpen={() => onOpenTool("git", "pulls")} />}
+        {workspace && !workspace.isChat && workspaceId && <RemotePullRequestChip key={`${workspaceId}:${threadId ?? ""}`} device={device} name={name} target={parityTarget} connected={connected} onOpen={() => onOpenTool("pulls", "pulls")} />}
         {thread && lineage?.threadId === thread.id && lineage.sourceThreadId && lineage.sourceProvider && <HandoffChip label={`From ${providerDisplayName(lineage.sourceProvider)}`}
           tooltip={`Open source task: ${lineage.sourceTitle || "Source thread"}`} onClick={() => selectRemoteThread(device, lineage.sourceThreadId!)} />}
         {thread?.parentThreadId && <HandoffChip parent label={`Parent: ${parentTitle}`} tooltip={`Open parent conversation: ${parentTitle}`} onClick={() => selectRemoteThread(device, thread.parentThreadId!)} />}
@@ -1310,9 +1310,9 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             computer's; until it can show the remote one too, it stays here. */}
         {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? <UsagePopover key={provider} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
           selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
-          onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("usage")}
+          onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("agents")}
           onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />
-        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("usage")}>
+        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("agents")}>
           <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}
       </>}

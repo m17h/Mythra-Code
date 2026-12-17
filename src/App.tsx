@@ -114,7 +114,7 @@ import { migrateStudioTab, resolveStudioDestination, studioTabForGitRoute, type 
 import { rememberCheckpointsView, requestStudioSection } from "./lib/studioSections";
 import type { GitRoute, ProjectGitInspection, ProjectPullRequestAccess } from "./lib/projectGit";
 import type { GitPanelAction, GitRepositoryState } from "./components/GitPanel";
-import { ThreadPullRequestChip } from "./components/ThreadPullRequestChip";
+import { pullRequestTabBadge, ThreadPullRequestChip } from "./components/ThreadPullRequestChip";
 import { useAutomaticThreadTitles } from "./hooks/useAutomaticThreadTitles";
 import { usePreferenceLearning } from "./hooks/usePreferenceLearning";
 import { useThreadPullRequest } from "./hooks/useThreadPullRequest";
@@ -1783,13 +1783,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const agentRunId = useTaskStore((state) => activeThreadId ? state.tasks[activeThreadId]?.agentRunId : undefined);
   const activeParentRunId = useTaskStore((state) => (activeThreadId ? state.parentRuns[activeThreadId]?.id : undefined));
   const tokenUsage = useTaskStore((state) => (activeThreadId ? (state.tasks[activeThreadId]?.usage ?? null) : null));
-  const visibleThreadHistory = useTaskStore((state) => studioOpen && studioTab === "usage" && activeThreadId
+  const visibleThreadHistory = useTaskStore((state) => studioOpen && studioTab === "agents" && activeThreadId
     ? state.tasks[activeThreadId]?.history : undefined);
-  const visibleThreadMessageCount = useTaskStore((state) => studioOpen && studioTab === "usage" && activeThreadId
+  const visibleThreadMessageCount = useTaskStore((state) => studioOpen && studioTab === "agents" && activeThreadId
     ? state.tasks[activeThreadId]?.messages.length ?? 0 : 0);
   const visibleThreadAttachments = useMemo(() => {
     const counts = { images: 0, documents: 0, files: 0 };
-    if (!activeThreadId || !studioOpen || studioTab !== "usage") return counts;
+    if (!activeThreadId || !studioOpen || studioTab !== "agents") return counts;
     const seen = new Set<string>();
     for (const message of useTaskStore.getState().tasks[activeThreadId]?.messages ?? []) {
       if (message.role !== "user") continue;
@@ -4293,8 +4293,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // do not scan the skill library, and overlapping surfaces share its cadence.
   const [settingsSkillsPollMs, setSettingsSkillsPollMs] = useState<number | null>(null);
   const skillsPollMs = settingsOpen && settingsSkillsPollMs !== null
-    ? Math.min(settingsSkillsPollMs, studioOpen && studioTab === "skills" ? 5_000 : Infinity)
-    : studioOpen && studioTab === "skills" ? 5_000 : null;
+    ? Math.min(settingsSkillsPollMs, studioOpen && studioTab === "agents" ? 5_000 : Infinity)
+    : studioOpen && studioTab === "agents" ? 5_000 : null;
   useEffect(() => {
     if (!skillsFolder) return;
     const promise = refreshLocalSkills(skillsFolder, skillAliases, disabledSkillPaths, removedSkillPaths, true);
@@ -7541,15 +7541,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     const tab = studioDestinationTab(target);
     setStudioTab(tab);
     setStudioOpen(true);
-    if (tab === "git") void refreshGitHubAccount();
+    // Git and Pull request read the GitHub sign-in.
+    if (tab === "git" || tab === "pulls") void refreshGitHubAccount();
   };
 
   const openGitRoute = (route: Omit<GitRoute, "nonce">) => {
     if (isRemoteMachineActive()) {
       gitRouteNonceRef.current += 1;
       setGitRoute({ ...route, nonce: gitRouteNonceRef.current });
-      // Another device's Git tab still holds its own commit box and file list.
-      setStudioTab("git");
+      // Another device's Git and Pull request tools hold their own state.
+      setStudioTab(studioTabForGitRoute(route));
       setRemoteStudioOpen(true);
       return;
     }
@@ -8282,7 +8283,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     projectPath: activeProject?.path ?? null,
     // Also read while Tools is closed: the header's Tools toggle shows the
     // changed-file count then (01 P9), so it must not go stale.
-    enabled: Boolean(activeProject && !activeWorkspace?.isChat && (!studioOpen || ["git", "changes"].includes(studioTab))),
+    enabled: Boolean(activeProject && !activeWorkspace?.isChat && (!studioOpen || ["git", "changes", "pulls"].includes(studioTab))),
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     blocked: (paths) => {
       if (effectiveSettings.permission === "read-only") return "Switch this thread to Ask to act or Full access before changing Git.";
@@ -8364,7 +8365,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     projectPath: activeProject?.path ?? null,
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     enabled: Boolean(activeThreadId && activeProject && !activeWorkspace?.isChat && githubStatus?.authenticated),
-    visible: studioOpen && studioTab === "git",
+    visible: studioOpen && studioTab === "pulls",
     mutationBlockedReason: prMutationBlockedReason,
     checkArchiveAllowed: checkThreadFinishAllowed,
     archiveThread: async (id) => {
@@ -9217,10 +9218,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const openWorkspaceTab = (position: number) => {
     const tab = toolShortcutTarget(position);
     if (!tab) return;
-    if (tab === "pullRequest") {
-      openGitRoute({ view: "pulls", focus: !remoteActive && activeThreadId ? "conversationPullRequest" : "pullRequestSearch" });
-      return;
-    }
     if (remoteActive) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab);
   };
   useAppShortcuts({
@@ -10416,20 +10413,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             onClick={() => (studioOpen ? setStudioOpen(false) : openStudio(studioTab))} />}
         />
 
-        <div className="app-checkpoint-notice-stack">
-          <UpdateNotice update={updateNoticePreview ?? appUpdater} onOpen={() => openSettings("updates")} />
-          {/* Always mounted so the notice is announced politely when it arrives. */}
-          <div className="checkpoint-git-toast-region" aria-live="polite">
-            {checkpointGitNotice && (
-              <CheckpointGitToast
-                key={checkpointGitNotice.key}
-                notice={checkpointGitNotice}
-                onInitialize={(key) => void initializeCheckpointGit(key)}
-                onDismiss={dismissCheckpointGitNotice}
-              />
-            )}
-          </div>
-        </div>
+        <UpdateNotice update={updateNoticePreview ?? appUpdater} onOpen={() => openSettings("updates")} />
+        {/* Shown on the shared toast queue; renders nothing here. */}
+        {checkpointGitNotice && (
+          <CheckpointGitToast
+            key={checkpointGitNotice.key}
+            notice={checkpointGitNotice}
+            onInitialize={(key) => void initializeCheckpointGit(key)}
+            onDismiss={dismissCheckpointGitNotice}
+          />
+        )}
 
         {!activeWorkspace ? (
           <WelcomeLanding
@@ -10855,6 +10848,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             githubAuthenticated={Boolean(githubStatus?.authenticated)}
             githubBusy={githubRepositoryBusy}
             githubOperationError={githubRepositoryError}
+            pullRequestBadge={threadPullRequest.linked ? pullRequestTabBadge(threadPullRequest.pullRequest) : null}
             pullRequestPanel={activeProject && activeThreadId && !activeWorkspace?.isChat && (threadPullRequest.linked || (githubStatus?.authenticated && githubRepoStatus?.repository)) ? (
               <Suspense fallback={<div className="tool-empty-line">Loading pull requests…</div>}>
                 <ThreadPullRequestPanel
@@ -10883,7 +10877,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             workflowRuns={workflowRuns}
             onTab={(tab) => {
               setStudioTab(tab);
-              if (tab === "git") void refreshGitHubAccount();
+              if (tab === "git" || tab === "pulls") void refreshGitHubAccount();
             }}
             onClose={() => setStudioOpen(false)}
             onRefreshDiff={() => void refreshDiff()}

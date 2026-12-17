@@ -1,6 +1,6 @@
 import "./git-workflow.css";
 import "./thread-pull-requests.css";
-import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   CheckCircle2,
@@ -13,8 +13,6 @@ import {
   GitBranchPlus,
   GitCommitHorizontal,
   GitFork,
-  GitPullRequest,
-  History,
   Info,
   ListTree,
   Minus,
@@ -26,7 +24,8 @@ import {
   Upload,
 } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
-import { createPortal } from "react-dom";
+import { IconButton } from "./ui";
+import { ToolMenu, ToolToolbar } from "./tools/ToolFrame";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { FriendlyGitError, GitChangesView, type GitPathAction } from "./GitChangesView";
@@ -128,7 +127,8 @@ export interface GitPanelProps {
    * checkout (branch, fetch, pull, push), pull requests and history.
    * Omitted, the panel shows everything behind its own view switcher.
    */
-  surface?: "changes" | "repository";
+  /** Changes (files, diff, commit), Git (checkout, history, worktree) or Pull request. */
+  surface?: "changes" | "repository" | "pulls";
   /** Changes surface only: the full diff review shown under "Diff". */
   diffView?: ReactNode;
   /**
@@ -178,10 +178,12 @@ export interface GitPanelProps {
   diffCount?: number;
   /** Changes surface only: extra commands for the toolbar row (Run checks). */
   toolbarExtra?: ReactNode;
+  /** Changes surface only: the toolbar's selector (the scope menu and summary). */
+  toolbarStart?: ReactNode;
+  /** Changes surface only: icon actions after the list/diff toggle (review, wrap, widen). */
+  toolbarActions?: ReactNode;
   /** Changes surface only: reports each settled read of the file list. */
   onChangesLoaded?: (state: { loadedAt: number | null; loading: boolean }) => void;
-  /** Changes surface only: where the "More Git actions" menu goes (the panel header), instead of the toolbar. */
-  moreMenuHost?: HTMLElement | null;
   /** Changes surface only: select this file (from the transcript), once per nonce. */
   selectRequest?: { path: string; nonce: number } | null;
   /** Changes surface only: list, full diff or checkpoints; the dock keeps it across tab switches. */
@@ -208,13 +210,6 @@ export interface GitPanelProps {
 
 const THREAD_READ_ONLY_REASON = "Switch this thread from Read only to Ask to act or Full access before changing Git or contacting GitHub.";
 
-const VIEWS: Array<{ id: GitView; label: string; icon: typeof FileDiff }> = [
-  { id: "changes", label: "Changes", icon: FileDiff },
-  { id: "pulls", label: "Pull requests", icon: GitPullRequest },
-  { id: "history", label: "History", icon: History },
-];
-/** The dock's Git tab: Changes has a tab of its own there. */
-const REPOSITORY_VIEWS = VIEWS.filter((entry) => entry.id !== "changes");
 
 function focusTarget(root: HTMLElement | null, target: GitFocusTarget): HTMLElement | null {
   const node = root?.querySelector<HTMLElement>(`[data-git-focus="${target}"]`);
@@ -223,7 +218,7 @@ function focusTarget(root: HTMLElement | null, target: GitFocusTarget): HTMLElem
 }
 
 function focusDestination(root: HTMLElement | null, node: HTMLElement) {
-  const header = root?.closest(".studio-panel")?.querySelector<HTMLElement>(":scope > .studio-header");
+  const header = root?.querySelector<HTMLElement>(":scope > .tool-toolbar");
   // Measure in CSS pixels, so the clearance follows the real header's height
   // and UI zoom. The variable and scroll margin stay inside this Git workspace.
   root?.style.setProperty("--git-route-header-height", `${header?.offsetHeight ?? 0}px`);
@@ -299,12 +294,8 @@ function GitPanelInner(props: GitPanelProps) {
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const surface = props.surface;
-  const [localView, setLocalView] = useState<GitView>(surface === "repository" ? "history" : "changes");
-  const requestedView = props.view ?? localView;
-  // Each surface shows only its own views.
-  const view: GitView = surface === "changes" ? "changes"
-    : surface === "repository" && requestedView === "changes" ? "history" : requestedView;
-  const views = surface === "repository" ? REPOSITORY_VIEWS : VIEWS;
+  // Each surface is one view: Changes, the Git tool's history, or pull requests.
+  const view: GitView = surface === "changes" ? "changes" : surface === "pulls" ? "pulls" : "history";
   const [localChangesMode, setLocalChangesMode] = useState<ChangesMode>("list");
   const hasDiffView = Boolean(props.renderDiff || props.diffView);
   const hasCheckpoints = surface === "changes" && Boolean(props.renderCheckpoints);
@@ -340,13 +331,11 @@ function GitPanelInner(props: GitPanelProps) {
   const [creatingBranch, setCreatingBranch] = useState(false);
   const [showGitHub, setShowGitHub] = useState(false);
   const [publishAction, setPublishAction] = useState<"attach" | "create" | null>(null);
-  const setView = (next: GitView) => { setLocalView(next); props.onViewChange?.(next); };
   const submittedMessage = useRef<{ message: string; previousSuccess: string; previousRevision?: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const routeNoticeRef = useRef<HTMLParagraphElement>(null);
   const handledFocusNonce = useRef<number | null>(null);
   const [routeNotice, setRouteNotice] = useState<{ nonce: number; text: string } | null>(null);
-  const tabsId = useId();
   const syncId = useId();
 
   // A confirmed commit consumes the message it was made with.
@@ -470,9 +459,6 @@ function GitPanelInner(props: GitPanelProps) {
   useEffect(() => {
     if (!focusRequest || handledFocusNonce.current === focusRequest.nonce) return;
     setRouteNotice(null);
-    // A surface only switches between its own views; the checkout and the
-    // commit box are always visible on theirs.
-    if (focusRequest.view !== view && surface !== "changes" && !(surface === "repository" && focusRequest.view === "changes")) setView(focusRequest.view);
     const target = focusRequest.focus;
     let frames = 0;
     let noticeFrames = 0;
@@ -721,16 +707,6 @@ function GitPanelInner(props: GitPanelProps) {
     ? `${upstreamLabel} · ${fetched ? `fetched ${fetched}` : "not fetched"}`
     : null;
 
-  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = views.findIndex((entry) => entry.id === view);
-    const next = event.key === "ArrowRight" ? (index + 1) % views.length
-      : event.key === "ArrowLeft" ? (index - 1 + views.length) % views.length
-        : event.key === "Home" ? 0 : event.key === "End" ? views.length - 1 : -1;
-    if (next < 0) return;
-    event.preventDefault();
-    setView(views[next].id);
-    event.currentTarget.querySelector<HTMLButtonElement>(`[data-git-view="${views[next].id}"]`)?.focus();
-  };
 
   const pushReady = !!repository && (readiness === "push" || readiness === "push-unknown");
   // The label names exactly what the button records: the staged files, or
@@ -933,29 +909,36 @@ function GitPanelInner(props: GitPanelProps) {
     </div>
   ) : null;
 
-  // Files and Diff read the repository; Checkpoints are kept apart from it, so
-  // without Git they are the one view that still has something to show.
-  const changesModeGroup = surface === "changes" && (hasDiffView || hasCheckpoints) ? (
-    <div className="git-view-tabs git-changes-mode" role="group" aria-label="Show changes as">
-      <button type="button" aria-pressed={changesMode === "list"} className={changesMode === "list" ? "active" : ""} onClick={() => setChangesMode("list")} title={absent ? "Initialize Git to list changed files" : "Uncommitted files grouped as staged, not staged and new. Select one to see its diff."}>
-        <ListTree size={14} aria-hidden="true" /><span>Files</span>
-        {changed > 0 && <b aria-label={`${changed} changed`}>{changed}</b>}
-      </button>
-      {hasDiffView && !absent && <button type="button" aria-pressed={changesMode === "diff"} className={changesMode === "diff" ? "active" : ""} onClick={() => setChangesMode("diff")} title="Each changed file's diff, with notes for the agent">
-        <FileDiff size={14} aria-hidden="true" /><span>Diff</span>
-        {props.diffCount ? <b aria-label={`${props.diffCount} in the diff`}>{props.diffCount}</b> : null}
-      </button>}
-      {hasCheckpoints && <button type="button" aria-pressed={showingCheckpoints} className={showingCheckpoints ? "active" : ""} onClick={() => setChangesMode("checkpoints")} title="The project's files as each model run left them: preview, restore, reapply or fork from one">
-        <History size={14} aria-hidden="true" /><span>Checkpoints</span>
-      </button>}
-    </div>
+  // The list and the full diff are one toggle in the toolbar; Checkpoints is
+  // reached from the scope menu (and Back returns from it).
+  const changesModeToggle = surface === "changes" && hasDiffView && !absent && !showingCheckpoints ? (
+    <IconButton
+      className="changes-mode-toggle"
+      size="sm"
+      icon={changesMode === "diff" ? ListTree : FileDiff}
+      label={changesMode === "diff" ? "Show the file list" : "Show every file's diff"}
+      pressed={changesMode === "diff"}
+      onClick={() => setChangesMode(changesMode === "diff" ? "list" : "diff")}
+    />
+  ) : null;
+  const changesToolbar = surface === "changes" ? (
+    <>
+      <ToolToolbar label="Changes" start={props.toolbarStart}>
+        {changesModeToggle}
+        {props.toolbarActions}
+      </ToolToolbar>
+      {/* Checks show under the toolbar once a command is set (the unset control
+          stays mounted so its editor can open from the ··· menu). A
+          comparison can't act on anything, so it holds no checks. */}
+      {props.toolbarExtra && !comparing && !showingCheckpoints && <div className="changes-checks-strip studio-actions">{props.toolbarExtra}</div>}
+    </>
   ) : null;
 
   if (absent) {
     return (
-      <div className={`git-workspace${surface === "changes" ? " changes-surface" : ""}`} ref={rootRef}>
+      <div className={`git-workspace${surface === "changes" ? " changes-surface" : surface === "pulls" ? " pulls-surface" : " repository-surface"}`} ref={rootRef}>
         {props.readOnly && <div className="history-warning"><ShieldCheck size={14} /> {props.readOnlyReason ?? "Read only: switch thread access to Ask to act or Full access to initialize Git."}</div>}
-        {changesModeGroup && <div className="git-changes-toolbar">{changesModeGroup}</div>}
+        {changesToolbar}
         {showingCheckpoints ? <div className="git-changes-scroll">{props.renderCheckpoints!()}</div> : initializeState}
         {surface === "repository" && props.worktreeSection}
       </div>
@@ -963,7 +946,8 @@ function GitPanelInner(props: GitPanelProps) {
   }
 
   return (
-    <div className={`git-workspace${surface === "changes" ? " changes-surface" : ""}`} ref={rootRef}>
+    <div className={`git-workspace${surface === "changes" ? " changes-surface" : surface === "pulls" ? " pulls-surface" : " repository-surface"}`} ref={rootRef}>
+      {changesToolbar}
       {props.readOnly && <div className="history-warning"><ShieldCheck size={14} /> {props.readOnlyReason ?? "Read only: you can inspect changes, history and pull requests. Switch thread access to Ask to act or Full access before changing Git or contacting GitHub."}</div>}
       {outsideRepositoryRoot && <div className="git-local-note bad" role="alert"><CircleAlert size={14} aria-hidden="true" /><span>{rootRequiredReason}</span></div>}
       {props.repositoryState === "unknown" && (
@@ -974,7 +958,7 @@ function GitPanelInner(props: GitPanelProps) {
 
       {/* ------------------- which checkout, and where it stands ------------------- */}
 
-      {!absent && surface !== "changes" && (
+      {!absent && surface === "repository" && (
         <section className="git-checkout" aria-label="Checkout">
           <div className="git-checkout-repo">
             <GitFork size={14} aria-hidden="true" />
@@ -1165,15 +1149,7 @@ function GitPanelInner(props: GitPanelProps) {
       {routeNotice && <p className="git-blocked-reason git-route-notice" role="status" tabIndex={-1} ref={routeNoticeRef} data-git-route-nonce={routeNotice.nonce}>{routeNotice.text}</p>}
       {surface === "changes" ? <>
         {commitSuccessNote}
-        <div className="git-changes-toolbar">
-          {changesModeGroup}
-          {/* A comparison can't act on anything, so its toolbar holds no checks (Opus I4). */}
-          {props.toolbarExtra && !comparing && !showingCheckpoints && <div className="git-changes-extra studio-actions">{props.toolbarExtra}</div>}
-          <span className="git-changes-spacer" aria-hidden="true" />
-          {props.moreMenuHost
-            ? createPortal(<AppActionMenu compact ariaLabel="More Git actions" triggerTitle="More Git actions" items={changesMenuItems} />, props.moreMenuHost)
-            : <AppActionMenu compact ariaLabel="More Git actions" triggerTitle="More Git actions" items={changesMenuItems} />}
-        </div>
+        <ToolMenu label="More Git actions" items={showingCheckpoints ? [] : changesMenuItems} />
         {/* The list or diff scrolls on its own; the commit bar below is the
             panel's footer and never moves with it. */}
         <div className="git-changes-scroll">
@@ -1200,41 +1176,7 @@ function GitPanelInner(props: GitPanelProps) {
         {!showingCheckpoints && props.footerNote}
         {showingCheckpoints ? null : comparing ? comparisonFooter : commitCard}
       </> : <>
-      <div className="git-view-tabs" role="tablist" aria-label="Git views" onKeyDown={onTabKeyDown}>
-        {views.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`${tabsId}-${id}`}
-            data-git-view={id}
-            aria-selected={view === id}
-            aria-controls={`${tabsId}-panel`}
-            tabIndex={view === id ? 0 : -1}
-            className={view === id ? "active" : ""}
-            onClick={() => setView(id)}
-          >
-            <Icon size={13} aria-hidden="true" />
-            <span>{label}</span>
-            {id === "changes" && changed > 0 && <b aria-label={`${changed} changed`}>{changed}</b>}
-          </button>
-        ))}
-      </div>
-      <div className="git-view-panel" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${view}`} key={view}>
-        {view === "changes" && (
-          <GitChangesView
-            changes={changes}
-            snapshot={snapshot}
-            absent={absent}
-            mutationDisabled={mutationDisabled}
-            mutationDisabledReason={mutationDisabledReason}
-            onPathAction={props.onPathAction}
-            onStageAll={() => props.onAction("stage")}
-            onUnstageAll={() => props.onAction("unstage")}
-            moreItems={localItems}
-            commit={commitCard}
-          />
-        )}
+      <div className="git-view-panel">
         {view === "pulls" && (
           <Suspense fallback={<p className="git-changes-empty" role="status"><PixelWorkingMark size="sm" /> Loading pull requests…</p>}>
             <ProjectPullRequestsView

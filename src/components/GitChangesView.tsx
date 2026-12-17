@@ -1,3 +1,4 @@
+import { GitStatusBadge } from "./ui";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CheckCircle2, CircleAlert, FileWarning, Minus, Plus, RefreshCw, Undo2, ChevronRight } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
@@ -288,7 +289,7 @@ function ChangeRow(props: {
           title={row.originalPath ? `${row.originalPath} → ${row.path}` : row.path}
           onClick={() => state.select(selected ? null : { path: row.path, area: row.area })}
         >
-          <span className={`git-change-status s-${row.status === "?" ? "new" : row.status}`} aria-hidden="true">{row.status === "?" ? "N" : row.status}</span>
+          <GitStatusBadge status={row.status === "?" ? "U" : row.status} />
           <span className="git-change-name">{name}</span>
           {(directory || row.originalPath || props.partial) && (
             <span className="git-change-sub">

@@ -81,7 +81,7 @@ export const CONTROL_TARGETS: readonly ControlTarget[] = [
   { id: "sidebar-icon", label: "Hide sidebar", selector: ".sidebar-brand .icon-button", where: "Beside the app name in the left navigator.", shared: "Every .icon-button shares its base styles; only this one moves." },
   { id: "sidebar-settings", label: "Settings button", selector: ".sidebar-settings", where: "Foot of the left navigator." },
   { id: "tools-toggle", label: "Tools toggle", selector: ".workspace-tools-trigger", where: "Right end of the top bar in a project." },
-  { id: "tools-tab", label: "Tools tab", selector: ".studio-tabs button", where: "The Tools panel's tab column (button.active is the open tab and the one that takes keyboard focus)." },
+  { id: "tools-tab", label: "Tools tab", selector: ".studio-tabs button", where: "The Tools panel's tab row along its top (button.active is the open tab and the one that takes keyboard focus)." },
   { id: "primary", label: "Primary button (welcome screen)", selector: ".primary-button", where: "Open project on the welcome screen.", shared: "Approvals, dialogs and Settings use .primary-button too; they take its colours but never move." },
   { id: "secondary", label: "Secondary button (welcome screen)", selector: ".secondary-button", where: "Open Chats on the welcome screen.", shared: "Settings rows, dialogs and approvals use .secondary-button too; they take its colours but never move." },
   { id: "landing-action", label: "New-thread tool shortcut", selector: ".empty-state-actions button", where: "Files, Terminal and Changes shortcuts on the new-thread landing." },
@@ -157,19 +157,19 @@ export const PREVIEW_SCENES: Record<PreviewSceneId, PreviewScene> = {
   },
   "tools-actions": {
     id: "tools-actions", chrome: "project", stage: "conversation", tools: "actions", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Actions (a sample run command and checks)",
+    shows: "the conversation scene with Tools open on Terminal, its task bar showing a sample run command and checks",
   },
   "tools-agents": {
     id: "tools-agents", chrome: "project", stage: "conversation", tools: "agents", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Sub-agents (none running)",
+    shows: "the conversation scene with Tools open on Agents (no sub-agents running)",
   },
   "tools-usage": {
     id: "tools-usage", chrome: "project", stage: "conversation", tools: "usage", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Usage (no usage recorded for the sample thread)",
+    shows: "the conversation scene with Tools open on Agents, scrolled to Context & cost (no usage recorded for the sample thread)",
   },
   "tools-skills": {
     id: "tools-skills", chrome: "project", stage: "conversation", tools: "skills", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Skills & MCP (sample skills and MCP servers)",
+    shows: "the conversation scene with Tools open on Agents, scrolled to Skills & MCP (sample skills and MCP servers)",
   },
   "settings-appearance": {
     id: "settings-appearance", chrome: "project", stage: "conversation", overlay: "settings-appearance", controls: ["secondary"],

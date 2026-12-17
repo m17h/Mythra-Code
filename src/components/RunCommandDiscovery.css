@@ -1,5 +1,3 @@
-.project-run-popover { max-height: calc(100dvh - 110px); overflow-y: auto; }
-.project-run-popover .project-prompt-actions { position: sticky; bottom: 0; background: var(--panel-2); z-index: 1; }
 .run-discovery { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); font-size: var(--fs-meta); }
 .run-discovery-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .run-discovery-actions .icon-button { margin-left: auto; }

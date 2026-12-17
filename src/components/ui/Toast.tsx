@@ -27,6 +27,8 @@ import { supportsTopLayer } from "./anchor";
  */
 export type ToastKind = "info" | "success" | "warning" | "error" | "progress";
 export interface ToastAction { label: string; run: () => void }
+/** Why a toast left: one of its actions, the close button (or code), or its timer. */
+export type ToastCloseReason = "action" | "dismiss" | "timeout";
 export interface ToastInput {
   kind?: ToastKind;
   title: string;
@@ -34,12 +36,15 @@ export interface ToastInput {
   actions?: ToastAction[];
   /** Override the kind's default lifetime (0 = stay until closed). */
   durationMs?: number;
+  /** Called once when the toast leaves the queue, before an action's own `run`. */
+  onClose?: (reason: ToastCloseReason) => void;
 }
 export interface ToastEntry extends Required<Pick<ToastInput, "kind" | "title">> {
   id: string;
   detail?: string;
   actions?: ToastAction[];
   durationMs: number;
+  onClose?: (reason: ToastCloseReason) => void;
   /** Bumped when the same toast is shown again, restarting its timer. */
   revision: number;
 }
@@ -67,12 +72,12 @@ function show(input: ToastInput | string, kind?: ToastKind): string {
   const actions = value.actions?.length ? value.actions : undefined;
   const same = entries.find((entry) => entry.title === value.title && entry.kind === resolvedKind && entry.detail === value.detail);
   if (same) {
-    entries = [{ ...same, actions, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: same.revision + 1 }, ...entries.filter((entry) => entry !== same)];
+    entries = [{ ...same, actions, onClose: value.onClose ?? same.onClose, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: same.revision + 1 }, ...entries.filter((entry) => entry !== same)];
     emit();
     return same.id;
   }
   const id = `toast-${++counter}`;
-  entries = [{ id, kind: resolvedKind, title: value.title, detail: value.detail, actions, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: 0 }, ...entries];
+  entries = [{ id, kind: resolvedKind, title: value.title, detail: value.detail, actions, onClose: value.onClose, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: 0 }, ...entries];
   emit();
   return id;
 }
@@ -89,18 +94,24 @@ function update(id: string, patch: Partial<ToastInput>): void {
   if (found) emit();
 }
 
-function dismiss(id: string): void {
-  const next = entries.filter((entry) => entry.id !== id);
-  if (next.length === entries.length) return;
-  entries = next;
+function dismiss(id: string, reason: ToastCloseReason = "dismiss"): void {
+  const leaving = entries.find((entry) => entry.id === id);
+  if (!leaving) return;
+  entries = entries.filter((entry) => entry !== leaving);
   emit();
+  leaving.onClose?.(reason);
 }
 
 export const toast = {
   show,
   update,
   dismiss,
-  clear: () => { entries = []; emit(); },
+  clear: () => {
+    const leaving = entries;
+    entries = [];
+    emit();
+    for (const entry of leaving) entry.onClose?.("dismiss");
+  },
   info: (title: string, options?: Omit<ToastInput, "title" | "kind">) => show({ ...options, title, kind: "info" }),
   success: (title: string, options?: Omit<ToastInput, "title" | "kind">) => show({ ...options, title, kind: "success" }),
   warning: (title: string, options?: Omit<ToastInput, "title" | "kind">) => show({ ...options, title, kind: "warning" }),
@@ -122,7 +133,7 @@ function ToastItem({ entry }: { entry: ToastEntry }) {
   useEffect(() => {
     if (!entry.durationMs || paused) return;
     startedAt.current = Date.now();
-    const timer = window.setTimeout(() => dismiss(entry.id), Math.max(0, remaining.current));
+    const timer = window.setTimeout(() => dismiss(entry.id, "timeout"), Math.max(0, remaining.current));
     return () => {
       window.clearTimeout(timer);
       remaining.current -= Date.now() - startedAt.current;
@@ -152,7 +163,7 @@ function ToastItem({ entry }: { entry: ToastEntry }) {
         <span className="ui-toast-title">{entry.title}</span>
         {entry.detail && <span className="ui-toast-detail">{entry.detail}</span>}
         {entry.actions && <span className="app-toast-actions ui-toast-actions">
-          {entry.actions.map((action) => <button type="button" key={action.label} className="ui-button ui-button-ghost ui-button-sm" onClick={() => { dismiss(entry.id); action.run(); }}><span className="ui-button-label">{action.label}</span></button>)}
+          {entry.actions.map((action) => <button type="button" key={action.label} className="ui-button ui-button-ghost ui-button-sm" onClick={() => { dismiss(entry.id, "action"); action.run(); }}><span className="ui-button-label">{action.label}</span></button>)}
         </span>}
       </div>
       <button type="button" className="ui-toast-close" onClick={() => dismiss(entry.id)} aria-label="Dismiss notification">

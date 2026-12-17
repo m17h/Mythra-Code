@@ -5,7 +5,7 @@ import type { WorkflowDefinition } from "../lib/workflows";
 import type { Project, Provider, SettingsSection, Thread } from "../types";
 import { PixelStatus, ProviderMark, type PixelState } from "./ui";
 import { timeAgo } from "../lib/timeAgo";
-import { STUDIO_SHORTCUT_DESTINATIONS, type StudioDestination } from "../lib/studioTabs";
+import { STUDIO_DESTINATIONS, type StudioDestination } from "../lib/studioTabs";
 import type { GitRoute } from "../lib/projectGit";
 import { formatKeys } from "../lib/shortcuts";
 import { toolShortcutFor } from "../lib/toolShortcuts";
@@ -64,22 +64,23 @@ interface PaletteAction extends PaletteCommand {
  */
 export const TOOL_DESCRIPTIONS: Record<StudioDestination, string> = {
   changes: "Stage, commit, diff, checkpoints, AI review and checks",
-  git: "Branch, fetch, pull, push, worktree, pull requests and history",
+  pulls: "This branch's pull request, the pull request list and new pull requests",
+  git: "Branch, fetch, pull, push, worktree and history",
   checkpoints: "In Changes: restore, reapply, accept and preview saved project states",
   worktrees: "In Git: review, apply, merge and clean up the isolated branch",
   files: "Browse, preview, search and attach project files",
   terminal: "Run commands in the project folder",
-  actions: "Run command, checks, quick actions and workflows",
-  agents: "Watch and manage delegated work",
-  usage: "Cost, tokens and context for this thread",
-  skills: "Skills and MCP servers",
+  actions: "In Terminal: run command, checks, quick actions and workflows",
+  agents: "Sub-agents, context & cost, and this thread's skills and MCP",
+  usage: "In Agents: cost, tokens and context for this thread",
+  skills: "In Agents: skills and MCP servers this thread can use",
 };
 
 /**
- * The palette's Tools entries in shortcut order: each tab, plus Checkpoints
- * and Worktree, which open their section inside Changes and Git.
+ * The palette's Tools entries: the six tools in strip order (⌥⌘1–6), then
+ * the sections that open inside them (Checkpoints, Worktree, Tasks, …).
  */
-export const TOOL_ACTIONS: Array<[StudioDestination, string, string, typeof Command]> = STUDIO_SHORTCUT_DESTINATIONS.map((id) =>
+export const TOOL_ACTIONS: Array<[StudioDestination, string, string, typeof Command]> = STUDIO_DESTINATIONS.map((id) =>
   [id, studioDestinationMeta(id).label, TOOL_DESCRIPTIONS[id], studioDestinationMeta(id).icon]);
 
 /**
@@ -231,7 +232,7 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
       ...(projectActive && onGitRoute ? GIT_ROUTES.map(([id, label, detail, route, icon]) => ({
         id, label, detail, icon, group: "Git", keywords: "git",
         aliases: [id.replaceAll("-", " "), `git ${label}`, ...(id === "git-pulls" ? ["git pr", "git pull requests"] : [])],
-        ...(id === "git-pulls" ? { shortcut: toolShortcutFor("pullRequest") } : {}),
+        ...(id === "git-pulls" ? { shortcut: toolShortcutFor("pulls") } : {}),
         run: () => onGitRoute(route), order: next(),
       })) : []),
       { id: "settings", label: "Open Settings", detail: "All settings", group: "Settings", icon: Settings, shortcut: formatKeys(["Mod", ","]), run: () => onSettings(), order: next() },

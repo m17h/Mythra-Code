@@ -1,38 +1,66 @@
-/* The per-thread pull request header chip.
+/* The per-thread pull request header chip (04 P12).
  *
- * Deliberately its own file: the top bar imports the chip eagerly, while the
- * panel it opens is lazy-loaded with the Git dock. Sharing a stylesheet would
- * have meant every panel rule landing in the initial CSS for the sake of one
- * pill-shaped button.
+ * Its own file: the top bar imports the chip eagerly, while the tool it opens
+ * is lazy-loaded with the Tools panel.
  *
- * Sized and coloured like the top bar's existing chips, and it sheds its label
- * on the same container breakpoint they do, so a narrow chat column never
- * overflows. */
+ * A 28px ghost control that keeps its width, as it did before: the title
+ * truncates first. To save room the state word and the "found" tag go
+ * (`.compact`, or the shell's own header shedding); the number and the
+ * checks dot stay. The `button`
+ * in each selector outranks the older shell-scoped chip rules. */
 
-.thread-pr-chip { height: var(--ctl-md); max-width: 132px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--muted); background: color-mix(in srgb, var(--text) 2%, transparent); font-size: var(--fs-meta); font-weight: 600; letter-spacing: var(--track-tight); white-space: nowrap; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.thread-pr-chip:hover { color: var(--text); border-color: var(--line-strong); background: color-mix(in srgb, var(--text) 6%, transparent); }
-.thread-pr-chip > svg { flex: 0 0 auto; }
-.thread-pr-chip > span { min-width: 0; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
-.thread-pr-chip > em { flex: 0 0 auto; padding: 1px 5px; border-radius: var(--r-pill); color: var(--muted-2); background: color-mix(in srgb, var(--text) 8%, transparent); font-size: 11px; font-style: normal; font-weight: 600; text-transform: none; letter-spacing: var(--track-caps); }
-.thread-pr-chip.open { color: var(--accent); border-color: var(--accent-line); background: color-mix(in srgb, var(--text) 2%, transparent); }
-.thread-pr-chip.open:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.thread-pr-chip.merged { color: var(--info); border-color: color-mix(in srgb, var(--info) 30%, var(--line)); background: color-mix(in srgb, var(--info) 8%, transparent); }
-.thread-pr-chip.closed { color: var(--red); border-color: color-mix(in srgb, var(--red) 28%, var(--line)); background: color-mix(in srgb, var(--red) 7%, transparent); }
-.thread-pr-chip.draft { color: var(--muted); }
-.thread-pr-chip.attention { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 34%, var(--line)); background: color-mix(in srgb, var(--orange) 8%, transparent); }
-.thread-pr-chip > .thread-pr-chip-more { flex: 0 0 auto; color: inherit; font-weight: 600; opacity: .8; }
-.thread-pr-chip.candidate { border-style: dashed; }
-.thread-pr-chip.empty { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip {
+  flex: 0 0 auto;
+  min-width: 28px;
+  max-width: 168px;
+  height: var(--ctl-md, 28px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast, 120ms) ease, background-color var(--dur-fast, 120ms) ease;
+}
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip:active { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip:focus-visible { outline: none; box-shadow: var(--ring); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip > svg { flex: 0 0 auto; }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip .thread-pr-chip-number { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 
-/* Narrow chat column. The number is the chip's whole identity — "#103" is what
-   someone scans for, and dropping it left an icon that said only "there is a
-   pull request somewhere". The "found" tag goes instead: it is the least
-   important of the three, and the dashed border already carries that state,
-   as does the unchanged aria-label. An empty chip has no number to keep, so
-   that one does become icon-only. */
-@container chat-main (max-width: 720px) {
-  .thread-pr-chip { max-width: 92px; padding: 0 7px; }
-  .thread-pr-chip > em { display: none; }
-  .thread-pr-chip.empty { width: var(--ctl-md); justify-content: center; padding: 0; }
-  .thread-pr-chip.empty > span { display: none; }
+/* States: the icon and number carry the state colour; the word follows it. */
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.open > svg { color: var(--git-added, var(--success)); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.draft { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.merged { color: var(--info); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.closed { color: var(--red); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.attention { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.empty { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.empty:hover { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.candidate { border-style: dashed; border-color: var(--line-strong); }
+
+/* Checks: running, failing, all passed. A 6px dot, never a spinner. */
+.app-shell[data-theme][data-color-scheme] .thread-pr-chip-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-chip[data-checks="running"] .thread-pr-chip-dot { background: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-chip[data-checks="failing"] .thread-pr-chip-dot { background: var(--red); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-chip[data-checks="ready"] .thread-pr-chip-dot { background: var(--success); }
+
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip > .thread-pr-chip-more { flex: 0 0 auto; color: inherit; font-weight: 500; opacity: .75; }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip > em { flex: 0 0 auto; color: var(--muted-2); font-size: 11px; font-style: normal; font-weight: 500; }
+
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.compact { max-width: 96px; }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.compact > .thread-pr-chip-label,
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.compact > em { display: none; }
+.app-shell[data-theme][data-color-scheme] button.thread-pr-chip.empty.compact { width: var(--ctl-md, 28px); justify-content: center; padding: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] button.thread-pr-chip { transition: none; }
 }

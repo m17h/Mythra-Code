@@ -1,27 +1,29 @@
 import { workspaceTabShortcut } from "./shortcuts";
-import type { StudioDestination } from "./studioTabs";
+import { STUDIO_TAB_IDS, type StudioDestination } from "./studioTabs";
 
 /**
- * ⌥⌘1 … ⌥⌘6 open the six tools by name (01 P18): Changes, Pull request, Git,
- * Files, Terminal, Agents. "pullRequest" is the pull-request view; the app
- * opens it through its Git route until the Tools panel has a tab of its own
- * for it. ⌥⌘7 … ⌥⌘0 keep the destinations they had before (Actions,
- * Sub-agents, Usage, Skills & MCP) as unlisted aliases, so nobody's muscle
- * memory opens nothing; they are not shown in the sheet or the palette.
+ * ⌥⌘1 … ⌥⌘6 open the six tools by name, in the Tools strip's order
+ * (01 P18, 04 P15): Changes, Pull request, Git, Files, Terminal, Agents.
+ * ⌥⌘7 … ⌥⌘0 keep the destinations they had before (the Terminal's tasks,
+ * Agents, and its Context & cost and Skills & MCP sections) as unlisted
+ * aliases, so nobody's muscle memory opens nothing; they are not shown in
+ * the sheet or the palette.
  */
-export type ToolShortcutTarget = StudioDestination | "pullRequest";
+export type ToolShortcutTarget = StudioDestination;
 
 export const TOOL_SHORTCUTS: readonly ToolShortcutTarget[] = [
-  "changes", "pullRequest", "git", "files", "terminal", "agents",
+  ...STUDIO_TAB_IDS,
   "actions", "agents", "usage", "skills",
 ];
 
 /** How many of TOOL_SHORTCUTS are advertised (the named six). */
-export const LISTED_TOOL_SHORTCUTS = 6;
+export const LISTED_TOOL_SHORTCUTS = STUDIO_TAB_IDS.length;
 
+/** Names for the shortcuts sheet, kept here so it doesn't load the Tools bundle. */
 export const TOOL_SHORTCUT_NAMES: Record<ToolShortcutTarget, string> = {
-  changes: "Changes", pullRequest: "Pull request", git: "Git", files: "Files", terminal: "Terminal", agents: "Agents",
-  actions: "Actions", usage: "Usage", skills: "Skills & MCP", checkpoints: "Checkpoints", worktrees: "Worktree",
+  changes: "Changes", pulls: "Pull request", git: "Git", files: "Files", terminal: "Terminal", agents: "Agents",
+  actions: "Tasks (in Terminal)", usage: "Context & cost (in Agents)", skills: "Skills & MCP (in Agents)",
+  checkpoints: "Checkpoints (in Changes)", worktrees: "Worktree (in Git)",
 };
 
 /** The target for ⌥⌘<digit> (1-based, 10 = 0), or null. */
