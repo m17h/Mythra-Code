@@ -272,7 +272,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
       </div>}
     </fieldset>
       {onLearnPastConversations && <details className="set-body preference-learning-history" open={historyOpen} onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
-        <summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />Learn from past conversations</summary>
+        <summary className="set-disclosure"><ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />Learn from past conversations</summary>
         <p>Analyzes up to eight recent chats in this scope, three pages each. The chosen provider receives those messages, using quota or credits. <SettingInfo label="About learning from past conversations">One pass covers recent history, not all of it. Older chats can hold automated input that isn&rsquo;t marked as such, so review what is learned.</SettingInfo></p>
         {historyStatus}
         <div className="preference-learning-actions">

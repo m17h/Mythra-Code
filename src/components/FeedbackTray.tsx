@@ -130,7 +130,7 @@ export function FeedbackTray({ notes, staleIds, disabled = false, onUpdate, onRe
                   </button>
                   {!disabled && (
                     <button type="button" className="feedback-chip-remove" onClick={() => onRemove(note.id)} aria-label={`Remove feedback ${index + 1}`}>
-                      <X size={11} />
+                      <X size={12} />
                     </button>
                   )}
                 </div>

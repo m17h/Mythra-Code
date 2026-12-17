@@ -45,7 +45,7 @@ function useNow(intervalMs = 30_000): number {
 /** "Updated just now" with the exact time on hover. */
 export function GitUpdatedAt({ at, loading }: { at: number | null | undefined; loading?: boolean }) {
   const now = useNow();
-  if (loading && !at) return <span className="git-updated-at" role="status"><LoaderCircle className="spin" size={11} aria-hidden="true" /> Reading…</span>;
+  if (loading && !at) return <span className="git-updated-at" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading…</span>;
   const age = at ? relativeAge(at, now) : null;
   if (!age || !at) return <span className="git-updated-at" />;
   return <span className="git-updated-at" title={`Read at ${new Date(at).toLocaleString()}`}>Updated {age}</span>;
@@ -69,7 +69,7 @@ export function FriendlyGitError({ raw, onRetry, fallback }: { raw: string; onRe
   const message = friendlyGitMessage(raw, fallback);
   return (
     <div className="git-local-note bad git-friendly-error" role="alert">
-      <CircleAlert size={13} aria-hidden="true" />
+      <CircleAlert size={14} aria-hidden="true" />
       <div>
         <span>{message}</span>
         {raw.trim() && raw.trim() !== message && <details><summary className="lm-summary"><ChevronRight size={12} aria-hidden="true" className="lm-chevron" />Details</summary><code>{raw.trim()}</code></details>}
@@ -146,7 +146,7 @@ export function GitChangesView(props: GitChangesViewProps) {
             aria-label="Refresh changes"
             title="Read this folder's changes again"
           >
-            <RefreshCw size={13} className={state.loading ? "spin" : undefined} aria-hidden="true" />
+            <RefreshCw size={14} className={state.loading ? "spin" : undefined} aria-hidden="true" />
           </button>
         )}
         <AppActionMenu compact ariaLabel="More Git actions" items={props.moreItems} />

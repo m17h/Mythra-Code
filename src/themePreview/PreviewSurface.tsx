@@ -230,7 +230,7 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
   };
   const projectRow = (project: (typeof SAMPLE_PROJECTS)[number]) => (
     <WorkspaceRow key={project.id} name={project.name} title={project.name} label={project.name} pinned={project.pinned} scale={job.uiScale}
-      className={inProject && project.name === SAMPLE_PROJECT.name ? "active" : ""} menu={[{ label: "Rename", icon: <Pencil size={13} />, onSelect: noop }]} onOpen={noop} />
+      className={inProject && project.name === SAMPLE_PROJECT.name ? "active" : ""} menu={[{ label: "Rename", icon: <Pencil size={14} />, onSelect: noop }]} onOpen={noop} />
   );
   const currentId = current?.id;
   const threadList = useMemo(() => {
@@ -298,7 +298,7 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
               </button>}
             </div>
             <div className="topbar-right">
-              <RuntimeStatusIndicator kind="ready" word="Ready" icon={<Circle size={8} fill="currentColor" aria-hidden="true" />} />
+              <RuntimeStatusIndicator kind="ready" word="Ready" icon={<Circle size={12} fill="currentColor" aria-hidden="true" />} />
               {inProject && <ProjectRunControl projectName={SAMPLE_PROJECT.name} run={SAMPLE_RUN} running={false} onRun={noop} onStop={noop} onSave={noop} />}
               <PaletteTrigger onClick={noop} />
               {current && <div className="thread-menu">

@@ -57,7 +57,7 @@ export function CoordinationRoute() {
     <div className={`coordination-route direction-${view.direction}`}>
       {view.from && <span className="coordination-party" title={view.from}>{view.from}</span>}
       {view.from && view.to && <>
-        <ArrowRight className="coordination-arrow" size={11} aria-hidden="true" />
+        <ArrowRight className="coordination-arrow" size={12} aria-hidden="true" />
         <span className="sr-only">{" to "}</span>
         <span className="coordination-party" title={view.to}>{view.to}</span>
       </>}

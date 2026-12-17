@@ -99,7 +99,7 @@ export function OpenAiCustomModelControl({
             <strong>{model || "Choose a model"}</strong>
             <em>{models.length ? `${models.length} model${models.length === 1 ? "" : "s"} available` : "Add a model by ID"}</em>
           </span>
-          <ChevronDown size={15} />
+          <ChevronDown size={16} />
         </button>
 
         <div className="openrouter-menu openai-custom-model-menu" inert={!open || undefined} onKeyDown={menuKeys.onMenuKeyDown}>
@@ -132,7 +132,7 @@ export function OpenAiCustomModelControl({
       </div>
 
       <div className={`openrouter-reasoning ${effortIndex === EFFORTS.length - 1 ? "effort-max" : ""}`} style={effortFlairStyle(effortIndex, EFFORTS.length)}>
-        <div className="openrouter-reasoning-heading"><Gauge size={13} /><span>Reasoning</span><strong key={EFFORTS[effortIndex].value}>{EFFORTS[effortIndex].label}</strong></div>
+        <div className="openrouter-reasoning-heading"><Gauge size={14} /><span>Reasoning</span><strong key={EFFORTS[effortIndex].value}>{EFFORTS[effortIndex].label}</strong></div>
         <EffortSlider variant="router" index={effortIndex} count={EFFORTS.length} effortValues={EFFORTS.map((entry) => entry.value)} ariaLabel={`${OPENAI_CUSTOM_NAME} reasoning effort`} valueText={EFFORTS[effortIndex].value === "default" ? "Default, the model decides" : EFFORTS[effortIndex].label} onIndex={(next) => onEffort(EFFORTS[next].value)} />
         <div className="openrouter-reasoning-labels" aria-hidden="true">{EFFORTS.map((entry, index) => <span key={entry.value} className={index === effortIndex ? "active" : ""}>{entry.label}</span>)}</div>
       </div>

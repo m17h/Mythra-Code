@@ -51,7 +51,7 @@ function openExternal(url: string): void {
 /** `quiet` is reference help (limits, credits): muted ink, so the one
  * action link ("Create a key") is the only accent in the line (M10). */
 function ExternalButton({ url, children, quiet = false }: { url: string; children: string; quiet?: boolean }) {
-  return <button type="button" className={`provider-api-link${quiet ? " quiet" : ""}`} onClick={() => openExternal(url)}>{children} <ExternalLink size={11} aria-hidden="true" /></button>;
+  return <button type="button" className={`provider-api-link${quiet ? " quiet" : ""}`} onClick={() => openExternal(url)}>{children} <ExternalLink size={12} aria-hidden="true" /></button>;
 }
 
 /** Key and billing state, read only while the pane is on screen. */
@@ -130,11 +130,11 @@ function KeyInputRow({ provider, visible, billing, state, busy, disabled, saveLa
         }}
       />
       <button type="button" className="secondary-button" onClick={save} disabled={!input.trim() || disabled}>
-        {busy === "saving" && <LoaderCircle className="spin" size={13} />} {saveLabel}
+        {busy === "saving" && <LoaderCircle className="spin" size={14} />} {saveLabel}
       </button>
       {state === "saved" && (
         <button type="button" className="secondary-button" onClick={onRemove} disabled={disabled}>
-          {busy === "removing" ? <LoaderCircle className="spin" size={13} /> : <Trash2 size={13} />} Remove
+          {busy === "removing" ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} Remove
         </button>
       )}
     </div>
@@ -156,11 +156,11 @@ function BillingOptions({ label, subscription, billing, disabled, onChoose }: {
   return <div className="provider-billing-options" role="group" aria-label={`${label} billing`}>
     <button type="button" aria-pressed={billing === "subscription"} className={billing === "subscription" ? "selected" : ""} onClick={() => onChoose("subscription")} disabled={disabled}>
       <span><strong>Subscription</strong><small>{subscription} · plan limits</small></span>
-      {billing === "subscription" && <Check size={13} />}
+      {billing === "subscription" && <Check size={14} />}
     </button>
     <button type="button" aria-pressed={billing === "apiKey"} className={billing === "apiKey" ? "selected" : ""} onClick={() => onChoose("apiKey")} disabled={disabled}>
       <span><strong>API key</strong><small>API billing · credits or pay per token</small></span>
-      {billing === "apiKey" && <Check size={13} />}
+      {billing === "apiKey" && <Check size={14} />}
     </button>
   </div>;
 }
@@ -291,7 +291,7 @@ export function OpenAiApiKeyPanel({ visible, account, runtimeAvailable, operatio
           ? <span className="provider-status on">In use</span>
           : billing === "apiKey" && state === "saved" && runtimeAvailable && (
             <button type="button" className="secondary-button" onClick={() => void activate()} disabled={blocked}>
-              {busy === "using" ? <LoaderCircle className="spin" size={13} /> : <KeyRound size={13} />} Connect saved key
+              {busy === "using" ? <LoaderCircle className="spin" size={14} /> : <KeyRound size={14} />} Connect saved key
             </button>
           )}
       </div>

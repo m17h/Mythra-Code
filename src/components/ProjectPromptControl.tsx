@@ -326,7 +326,7 @@ export function ProjectPromptControl({
               }}
               title="Edit your global CLAUDE.md and AGENTS.md in Settings"
             >
-              <Settings size={13} />
+              <Settings size={14} />
               Global instructions…
             </button>}
             <button type="button" className="primary-button" onClick={() => { setOpen(false); focusReturnTarget()?.focus(); }}>Done</button>

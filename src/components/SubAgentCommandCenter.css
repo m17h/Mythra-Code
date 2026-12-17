@@ -11,8 +11,8 @@
 .subagent-control > .subagent-panel[data-placement="below"] { top: calc(100% + 8px); bottom: auto; transform-origin: top left; }
 
 /* A segmented control: a recessed track and a raised selected segment. */
-.subagent-panel .sa-engine { container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; min-inline-size: 0; margin: 0; padding: 2px; border: 0; border-radius: 7px; background: var(--lm-press, var(--field)); }
-.subagent-panel .sa-engine-option { position: relative; min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 7px; padding: 4px 7px; border: 0; border-radius: 5px; color: var(--muted); cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease, box-shadow var(--t-fast) ease; }
+.subagent-panel .sa-engine { container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; min-inline-size: 0; margin: 0; padding: 2px; border: 0; border-radius: 6px; background: var(--lm-press, var(--field)); }
+.subagent-panel .sa-engine-option { position: relative; min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 7px; padding: 4px 7px; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease, box-shadow var(--t-fast) ease; }
 /* The real radio covers its option, so a click anywhere selects it and the
    browser keeps arrow-key and disabled semantics for free. */
 .subagent-panel .sa-engine-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }

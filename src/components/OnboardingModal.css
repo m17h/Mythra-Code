@@ -13,7 +13,7 @@
 .modal-backdrop.onboarding-backdrop.closed { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 300ms var(--ease), visibility 0s linear 330ms; }
 
 /* --ob-detail: supporting text sits a step above meta so it stays legible at 100% UI scale. */
-.onboarding-modal { --ob-detail: calc(var(--fs-meta) + 1px); container: ob / size; position: relative; width: min(740px, 100%); height: min(554px, 100%); display: grid; grid-template-rows: 48px minmax(0, 1fr) 52px; overflow: hidden; border: 0; border-radius: 14px; color: var(--text); background: var(--menu-surface, var(--panel)); box-shadow: var(--lm-pop-shadow, var(--shadow)); font-size: var(--fs-ui); letter-spacing: var(--track-tight); transform-origin: 50% 60%; transition: transform 300ms var(--ease), opacity 300ms var(--ease); }
+.onboarding-modal { --ob-detail: calc(var(--fs-meta) + 1px); container: ob / size; position: relative; width: min(740px, 100%); height: min(554px, 100%); display: grid; grid-template-rows: 48px minmax(0, 1fr) 52px; overflow: hidden; border: 0; border-radius: 12px; color: var(--text); background: var(--menu-surface, var(--panel)); box-shadow: var(--lm-pop-shadow, var(--shadow)); font-size: var(--fs-ui); letter-spacing: var(--track-tight); transform-origin: 50% 60%; transition: transform 300ms var(--ease), opacity 300ms var(--ease); }
 .onboarding-backdrop.closed .onboarding-modal { opacity: 0; transform: translateY(4px); }
 .onboarding-modal :where(h2, h3, p) { margin: 0; }
 .onboarding-modal .primary-button, .onboarding-modal .secondary-button { min-height: 30px; padding: 0 14px; white-space: nowrap; }
@@ -53,7 +53,7 @@
 .ob-stage.back .ob-page { animation-name: ob-page-back; }
 
 .ob-head { display: grid; gap: 5px; max-width: 62ch; justify-items: center; margin-inline: auto; text-align: center; }
-.ob-head h2 { font-size: clamp(20px, 4.6cqh, 24px); font-weight: 650; letter-spacing: var(--track-display); line-height: 1.2; text-wrap: balance; outline: none; }
+.ob-head h2 { font-size: clamp(20px, 4.6cqh, 24px); font-weight: 600; letter-spacing: var(--track-display); line-height: 1.2; text-wrap: balance; outline: none; }
 /* The heading is focused from script (tabindex -1) so it is announced; it is
    never a Tab stop, so it draws no focus ring. */
 .ob-head h2:focus { outline: none; }

@@ -23,7 +23,7 @@
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   color: var(--text);
   background: var(--menu-surface, var(--panel, #292d32));
   box-shadow: var(--lm-pop-shadow, var(--shadow));
@@ -74,7 +74,7 @@
 .activity-details-heading { min-width: 0; flex: 1; }
 .activity-details-heading h2 { margin: 0; color: var(--text); font-size: var(--fs-lede); font-weight: 600; letter-spacing: 0; }
 .activity-details-status { min-width: 0; display: flex; align-items: baseline; gap: 8px; margin-top: 3px; font-size: var(--fs-meta); }
-.activity-details-state { flex: 0 0 auto; color: var(--ink-2); font-weight: 560; }
+.activity-details-state { flex: 0 0 auto; color: var(--ink-2); font-weight: 500; }
 .activity-details-state.state-running { color: color-mix(in srgb, var(--accent) 70%, var(--ink-2)); }
 .activity-details-state.state-failed { color: var(--red); }
 .activity-details-state.state-partial { color: var(--orange); }
@@ -88,7 +88,7 @@
 .activity-details-subline > .activity-details-status { flex: 0 1 auto; margin-top: 0; }
 .activity-details-skills { flex: 0 0 auto; align-items: baseline; font-size: var(--fs-meta); }
 .activity-details-skills::before { content: "·"; margin-right: 8px; color: var(--muted-2); }
-.activity-details-skills-trigger { padding: 0 2px; margin: 0 -2px; border: 0; border-radius: 5px; color: var(--muted-2); background: transparent; font: inherit; font-variant-numeric: tabular-nums; text-decoration: underline dotted; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; transition: color var(--t-fast, 120ms) ease; }
+.activity-details-skills-trigger { padding: 0 2px; margin: 0 -2px; border: 0; border-radius: 4px; color: var(--muted-2); background: transparent; font: inherit; font-variant-numeric: tabular-nums; text-decoration: underline dotted; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; transition: color var(--t-fast, 120ms) ease; }
 .activity-details-skills-trigger:hover,
 .activity-details-skills-trigger[aria-expanded="true"] { color: var(--ink-2); text-decoration-color: currentColor; }
 .activity-details-skills-trigger:focus-visible { outline: none; box-shadow: var(--ring); }
@@ -103,7 +103,7 @@
 .activity-details-search > span { margin-right: 4px; }
 .activity-details-search button,
 .activity-details-close { display: grid; place-items: center; padding: 0; border: 0; color: var(--muted); background: transparent; cursor: pointer; }
-.activity-details-search button { width: 24px; height: 24px; border-radius: 5px; }
+.activity-details-search button { width: 24px; height: 24px; border-radius: 4px; }
 .activity-details-search button:disabled { opacity: .4; cursor: default; }
 .activity-details-close { flex: 0 0 auto; width: 28px; height: 28px; border-radius: var(--r-control, 6px); }
 .activity-details-search button:hover:not(:disabled),
@@ -169,7 +169,7 @@ html[data-input-modality="pointer"] .activity-details-scroll:focus { outline: no
 /* Operation titles are secondary: neutral, smaller, still legible. Plain
    --muted sits just under AA on the darkest panels at this size, so it is
    lifted a little toward --ink-2 (still well below the prose). */
-.activity-step-title { min-width: 0; overflow: hidden; color: var(--muted-2); color: color-mix(in srgb, var(--muted) 70%, var(--ink-2)); font-size: var(--fs-meta); font-weight: 450; white-space: nowrap; text-overflow: ellipsis; }
+.activity-step-title { min-width: 0; overflow: hidden; color: var(--muted-2); color: color-mix(in srgb, var(--muted) 70%, var(--ink-2)); font-size: var(--fs-meta); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .activity-step-title.mono { font: 11px/1.45 var(--font-mono); }
 .activity-step-toggle:hover .activity-step-title,
 .activity-step-toggle[aria-expanded="true"] .activity-step-title,
@@ -278,7 +278,7 @@ html[data-input-modality="pointer"] .activity-details-scroll:focus { outline: no
 .activity-details-latest:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* Pro: plain rounded squares everywhere (no squircle corner shapes). */
-.app-shell[data-theme][data-color-scheme] .activity-details-dialog { border: 0; border-radius: 14px; }
+.app-shell[data-theme][data-color-scheme] .activity-details-dialog { border: 0; border-radius: 12px; }
 
 @media (forced-colors: active) {
   .activity-details-dialog,

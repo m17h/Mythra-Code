@@ -55,7 +55,7 @@
 .checkpoint-git-toast-copy strong {
   overflow: hidden;
   font-size: var(--fs-ui);
-  font-weight: 620;
+  font-weight: 600;
   letter-spacing: var(--track-tight);
   overflow-wrap: anywhere;
   text-overflow: ellipsis;

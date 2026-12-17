@@ -236,28 +236,28 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES }: { root: st
   return (
     <div className="file-browser">
       <div className="file-browser-toolbar">
-        <button className="file-nav-button" onClick={goUp} disabled={!rootIsCurrent || currentDirectory === normalizedRoot} aria-label="Go to parent folder"><ArrowLeft size={13} /></button>
+        <button className="file-nav-button" onClick={goUp} disabled={!rootIsCurrent || currentDirectory === normalizedRoot} aria-label="Go to parent folder"><ArrowLeft size={14} /></button>
         <nav className="file-breadcrumbs" aria-label="Current project folder">
-          <button onClick={() => navigate(normalizedRoot)} title={normalizedRoot}><Home size={11} /><span>{basename(normalizedRoot)}</span></button>
+          <button onClick={() => navigate(normalizedRoot)} title={normalizedRoot}><Home size={12} /><span>{basename(normalizedRoot)}</span></button>
           {breadcrumbParts.map((part, index) => {
             const path = breadcrumbParts.slice(0, index + 1).reduce(joinPath, normalizedRoot);
-            return <span key={path}><ChevronRight size={10} /><button onClick={() => navigate(path)}>{part}</button></span>;
+            return <span key={path}><ChevronRight size={12} /><button onClick={() => navigate(path)}>{part}</button></span>;
           })}
         </nav>
-        <button className={`file-nav-button ${showIgnored ? "active" : ""}`} onClick={() => setShowIgnored((show) => !show)} aria-pressed={showIgnored} aria-label={showIgnored ? "Hide generated and ignored folders" : "Show generated and ignored folders"} title={showIgnored ? "Hide generated folders" : "Show generated folders"}>{showIgnored ? <EyeOff size={13} /> : <Eye size={13} />}</button>
+        <button className={`file-nav-button ${showIgnored ? "active" : ""}`} onClick={() => setShowIgnored((show) => !show)} aria-pressed={showIgnored} aria-label={showIgnored ? "Hide generated and ignored folders" : "Show generated and ignored folders"} title={showIgnored ? "Hide generated folders" : "Show generated folders"}>{showIgnored ? <EyeOff size={14} /> : <Eye size={14} />}</button>
       </div>
-      <label className="file-search"><Search size={13} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the whole project…" />{loading || previewLoading ? <LoaderCircle className="spin" size={13} /> : query && <button onClick={() => setQuery("")} aria-label="Clear file search"><X size={12} /></button>}</label>
+      <label className="file-search"><Search size={14} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the whole project…" />{loading || previewLoading ? <LoaderCircle className="spin" size={14} /> : query && <button onClick={() => setQuery("")} aria-label="Clear file search"><X size={12} /></button>}</label>
       {/* The preview pane only takes room once there is a file to show. */}
       <div className={`file-browser-body${rootIsCurrent && selected ? " has-preview" : ""}`}>
         <div className="file-results" ref={listRef} tabIndex={-1} role="group" aria-label={query ? "Project search results" : "Folder contents"} onKeyDown={onListKeyDown}>
-          {entries.map((entry) => <button key={entry.path} data-file-row={entry.path} tabIndex={entry.path === rovingPath ? 0 : -1} aria-current={selected === entry.path ? "true" : undefined} className={selected === entry.path ? "selected" : ""} onFocus={() => setActivePath(entry.path)} onClick={(event) => { if (entry.directory) navigate(entry.path, event.detail === 0 ? {} : undefined); else void openFile(entry.path); }} title={entry.path}>{entry.directory ? <Folder size={13} /> : <File size={13} />}<span>{entry.name}</span>{entry.directory && <ChevronRight size={11} />}</button>)}
+          {entries.map((entry) => <button key={entry.path} data-file-row={entry.path} tabIndex={entry.path === rovingPath ? 0 : -1} aria-current={selected === entry.path ? "true" : undefined} className={selected === entry.path ? "selected" : ""} onFocus={() => setActivePath(entry.path)} onClick={(event) => { if (entry.directory) navigate(entry.path, event.detail === 0 ? {} : undefined); else void openFile(entry.path); }} title={entry.path}>{entry.directory ? <Folder size={14} /> : <File size={14} />}<span>{entry.name}</span>{entry.directory && <ChevronRight size={12} />}</button>)}
           {!entries.length && !loading && <span className="file-empty">{directoryError || (query ? "No matching files" : "This folder is empty")}</span>}
         </div>
         {rootIsCurrent && selected && (
           <div className="file-preview" role="region" aria-label={`Preview of ${basename(selected)}`} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); closePreview(); } }}>
             <div className="file-preview-bar">
               <span title={selected}>{relativeDisplayPath(normalizedRoot, selected)}</span>
-              {onAttach && <button onClick={() => onAttach(selected)} aria-label={`Attach ${basename(selected)}`}><Paperclip size={11} aria-hidden="true" /> Attach</button>}
+              {onAttach && <button onClick={() => onAttach(selected)} aria-label={`Attach ${basename(selected)}`}><Paperclip size={12} aria-hidden="true" /> Attach</button>}
               <button className="file-preview-close" onClick={closePreview} aria-label="Close preview" title="Close preview (Esc)"><X size={12} aria-hidden="true" /></button>
             </div>
             <pre tabIndex={0} aria-label={`Contents of ${basename(selected)}`}>{previewLoading ? "Loading preview…" : preview}</pre>

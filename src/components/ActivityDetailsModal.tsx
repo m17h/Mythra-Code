@@ -161,7 +161,7 @@ const ActivityStepRow = memo(function ActivityStepRow({ step, inChat, match, cur
 
   if (step.kind === "spawns") {
     return <li className={`activity-step kind-agents${flags}`} data-step-id={step.id}>
-      <span className="activity-step-node" aria-hidden="true"><UsersRound size={11} /></span>
+      <span className="activity-step-node" aria-hidden="true"><UsersRound size={12} /></span>
       <div className="activity-step-body">{renderSubAgents(step.value)}
         {step.value.map((activity) => {
           const detail = coordinationRecord(activity)?.receiptDetail;
@@ -179,7 +179,7 @@ const ActivityStepRow = memo(function ActivityStepRow({ step, inChat, match, cur
     const question = Boolean(message.questions?.length);
     const label = notice ? "Mythra Code" : user ? "You" : question ? "Question" : message.phase === "final" ? "Response" : "Update";
     return <li className={`activity-step kind-message ${user ? "from-user" : "from-agent"}${flags}`} data-step-id={step.id}>
-      <span className="activity-step-node" aria-hidden="true"><MessageSquareText size={11} /></span>
+      <span className="activity-step-node" aria-hidden="true"><MessageSquareText size={12} /></span>
       <div className="activity-step-body">
         <div className="activity-step-head">
           <span className="activity-step-kind">{label}</span>
@@ -201,7 +201,7 @@ const ActivityStepRow = memo(function ActivityStepRow({ step, inChat, match, cur
   const activity = step.value;
   if (activity.kind === "compaction") {
     return <li className={`activity-step kind-compaction${flags}`} data-step-id={step.id}>
-      <span className="activity-step-node" aria-hidden="true"><FoldVertical size={11} /></span>
+      <span className="activity-step-node" aria-hidden="true"><FoldVertical size={12} /></span>
       <div className="activity-step-body"><div className="activity-step-head"><span className="activity-step-title">{activity.title}</span></div>
         {activity.detail && <p className="activity-step-note">{activity.detail}</p>}</div>
     </li>;
@@ -679,14 +679,14 @@ export function ActivityDetailsModal({
       )}
       {stepCount === 0 && (
         <div className="activity-details-empty">
-          <span className={`activity-details-empty-mark${live ? " live" : ""}`} aria-hidden="true">{live ? <PixelWorkingMark /> : <Sparkles size={13} />}</span>
+          <span className={`activity-details-empty-mark${live ? " live" : ""}`} aria-hidden="true">{live ? <PixelWorkingMark /> : <Sparkles size={14} />}</span>
           <p>{live ? "Steps will appear here as the agent works." : "No steps were recorded for this run."}</p>
         </div>
       )}
     </div>
     {(showLatest || hasLater) && live && (
       <button type="button" className="activity-details-latest" onClick={jumpToLatest}>
-        <ArrowDownToLine size={13} aria-hidden="true" /> Latest activity
+        <ArrowDownToLine size={14} aria-hidden="true" /> Latest activity
       </button>
     )}
   </>;

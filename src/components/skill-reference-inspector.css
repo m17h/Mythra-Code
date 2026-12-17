@@ -16,7 +16,7 @@
 
 .sri-head { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 10px 1px; }
 .sri-head > svg { flex: 0 0 auto; color: var(--info); }
-.sri-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--info); font-weight: 650; }
+.sri-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--info); font-weight: 600; }
 .sri-state { flex: 0 0 auto; margin-left: auto; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-chip, 4px); color: var(--muted); font-size: var(--fs-micro, 10px); font-weight: 600; letter-spacing: 0; line-height: 16px; }
 .skill-reference-inspector.is-blocked .sri-head > svg, .skill-reference-inspector.is-blocked .sri-head strong,
 .skill-reference-inspector.is-incomplete .sri-head > svg, .skill-reference-inspector.is-incomplete .sri-head strong { color: var(--red); }

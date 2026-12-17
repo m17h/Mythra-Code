@@ -314,7 +314,7 @@ export function SubagentModelGuidanceEditor({ addRef, value, draft, onDraftChang
                   <span className="model-guidance-model-copy">
                     <strong>{label || "No model"}</strong>
                     <small>{providerDisplayName(entry.provider)}{model && label !== model ? ` · ${model}` : ""}</small>
-                    {status !== "saved" && <small className="model-guidance-row-issue"><AlertTriangle size={11} aria-hidden="true" /> {STATUS_COPY[status]}</small>}
+                    {status !== "saved" && <small className="model-guidance-row-issue"><AlertTriangle size={12} aria-hidden="true" /> {STATUS_COPY[status]}</small>}
                   </span>
                 </div>
                 {note ? (
@@ -336,14 +336,14 @@ export function SubagentModelGuidanceEditor({ addRef, value, draft, onDraftChang
                     aria-label={`Edit guidance for ${name}`}
                     title="Edit"
                     onClick={() => edit(index)}
-                  ><Pencil size={13} aria-hidden="true" /></button>
+                  ><Pencil size={14} aria-hidden="true" /></button>
                   <button
                     type="button"
                     className="model-guidance-icon model-guidance-remove"
                     aria-label={`Remove guidance for ${name}`}
                     title="Remove"
                     onClick={() => remove(index)}
-                  ><Trash2 size={13} aria-hidden="true" /></button>
+                  ><Trash2 size={14} aria-hidden="true" /></button>
                 </div>
               </li>
             );

@@ -716,7 +716,7 @@ function InlinePath({ text, parts, linked }: { text: string; parts: InlinePathPa
   return <span className={`inline-path${linked ? " inline-path-linked" : ""}`} title={text}>
     <code aria-label={text}><span className="inline-path-directory"><span className="inline-path-prefix">{parts.prefix}</span><span className={`inline-path-middle${parts.middleLabel ? " inline-path-middle-abbreviated" : ""}`} data-label={parts.middleLabel}><span>{parts.middle}</span></span></span><span className="inline-path-destination">{parts.destination}</span></code>
     {!linked && <button type="button" className="inline-path-copy" aria-label={copied ? "Path copied" : "Copy full path"} title={copied ? "Copied" : "Copy full path"} onClick={() => copy(text)}>
-      {copied ? <Check size={11} /> : <Clipboard size={11} />}
+      {copied ? <Check size={12} /> : <Clipboard size={12} />}
     </button>}
   </span>;
 }
@@ -962,11 +962,11 @@ function QueuedSteerStatus({ message }: { message: ChatMessage }) {
   const [requested, setRequested] = useState(false);
   const [failure, setFailure] = useState("");
   if (environment.QueuedSteer) return <environment.QueuedSteer message={message} />;
-  if (environment.queuedSteerLabel) return <div className="message-steer-status queued" role="status"><Clock size={11} aria-hidden="true" />{environment.queuedSteerLabel}</div>;
+  if (environment.queuedSteerLabel) return <div className="message-steer-status queued" role="status"><Clock size={12} aria-hidden="true" />{environment.queuedSteerLabel}</div>;
   if (!running) {
     return (
       <div className="message-steer-status unconfirmed" role="status" title="Claude has not confirmed reading this message in its original turn. Inspect the conversation before sending it again.">
-        <AlertTriangle size={11} aria-hidden="true" />
+        <AlertTriangle size={12} aria-hidden="true" />
         Steer reading unconfirmed
       </div>
     );
@@ -995,7 +995,7 @@ function QueuedSteerStatus({ message }: { message: ChatMessage }) {
     <div className="message-steer-status queued" role="status" title={agentsWorking
       ? "Claude reads new messages between steps. Its sub-agents are still working."
       : "Claude reads new messages between steps. This message is queued for a later step."}>
-      <Clock size={11} aria-hidden="true" />
+      <Clock size={12} aria-hidden="true" />
       {delivering ? "Requesting delivery…" : requested ? "Delivery requested; waiting for Claude to read"
         : agentsWorking ? "Queued while Claude's sub-agents work" : "Waiting for Claude's next step"}
       {environment.deliverSteerNow && message.steerRuntimeId && !requested && (
@@ -1037,12 +1037,12 @@ const MessageRowContent = memo(function MessageRowContent({ message, provider, o
         }}
         title="Copy message"
       >
-        {copied ? <Check size={11} /> : <Clipboard size={11} />}
+        {copied ? <Check size={12} /> : <Clipboard size={12} />}
         {copied ? "Copied" : "Copy"}
       </button>
       {message.role === "user" && environment.canEdit && onEdit && (
         <button type="button" onClick={() => onEdit(message.text)} title="Copy into the message box to edit and send again">
-          <Pencil size={11} />
+          <Pencil size={12} />
           Edit
         </button>
       )}
@@ -1054,7 +1054,7 @@ const MessageRowContent = memo(function MessageRowContent({ message, provider, o
           type="button"
           title="Add feedback on the selected text, or on this whole reply"
         >
-          <MessageSquarePlus size={11} />
+          <MessageSquarePlus size={12} />
           Feedback
         </button>
       )}
@@ -1069,15 +1069,15 @@ const MessageRowContent = memo(function MessageRowContent({ message, provider, o
           : "Delivery wasn’t confirmed. This guidance may still have reached the active turn."
         : message.steerStatus === "accepted" ? "Message delivered to the running task."
           : message.steerStatus === "read" ? "Claude confirmed reading this message." : undefined}>
-        {message.steerStatus === "unconfirmed" ? <AlertTriangle size={11} aria-hidden="true" />
-          : message.steerStatus === "accepted" || message.steerStatus === "read" ? <Check size={11} aria-hidden="true" /> : <CornerUpRight size={11} aria-hidden="true" />}
+        {message.steerStatus === "unconfirmed" ? <AlertTriangle size={12} aria-hidden="true" />
+          : message.steerStatus === "accepted" || message.steerStatus === "read" ? <Check size={12} aria-hidden="true" /> : <CornerUpRight size={12} aria-hidden="true" />}
         {message.steerStatus === "unconfirmed" ? claudeReadUnconfirmed ? "Claude reading unconfirmed" : "Steer delivery unconfirmed"
           : message.steerStatus === "accepted" ? "Steer delivered to runtime input"
             : message.steerStatus === "read" ? "Read by Claude" : "Sending steer…"}
       </div>
   );
   if (isMythraNoticeMessage(message)) {
-    return <div className="message-notice" role="note"><CornerUpRight size={11} aria-hidden="true" />Mythra Code continued the parent</div>;
+    return <div className="message-notice" role="note"><CornerUpRight size={12} aria-hidden="true" />Mythra Code continued the parent</div>;
   }
   // Sol R6 B03: the author is part of the message for assistive tech too,
   // not only the visual avatar ("You" / "OpenAI assistant").
@@ -1268,7 +1268,7 @@ export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity, dea
     >
       <div className="subagent-relay-emblem" aria-hidden="true">
         <span className="subagent-relay-avatar">
-          {provider ? <ProviderLogo provider={provider} size={15} /> : <UsersRound size={15} />}
+          {provider ? <ProviderLogo provider={provider} size={15} /> : <UsersRound size={16} />}
         </span>
       </div>
       <div className="subagent-relay-copy">
@@ -1333,7 +1333,7 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure({
         aria-expanded={expanded}
         aria-label={`${expanded ? "Hide" : "Show"} thinking`}
       >
-        <ChevronRight className="reasoning-chevron" size={13} />
+        <ChevronRight className="reasoning-chevron" size={14} />
         <span>{label || "Thinking"}</span>
         {inProgress && <i className="reasoning-live-dot" aria-label="Thinking in progress" />}
       </button>
@@ -1383,7 +1383,7 @@ const ToolDisclosure = memo(function ToolDisclosure({
         aria-expanded={expanded}
         aria-label={`${expanded ? "Hide" : "Show"} ${count} ${isCommand ? `executed ${noun}` : noun}`}
       >
-        <ChevronRight className="reasoning-chevron" size={13} />
+        <ChevronRight className="reasoning-chevron" size={14} />
         <span>{label}</span>
         {inProgress && <i className="reasoning-live-dot" aria-label={`${isCommand ? "Command" : "File change"} in progress`} />}
       </button>

@@ -113,7 +113,7 @@ export function ThreadCompactionControl({ value, provider, model, resolvedModel,
       </fieldset>
       {issue && (
         <p className="thread-compaction-issue">
-          <AlertTriangle size={11} aria-hidden="true" />
+          <AlertTriangle size={12} aria-hidden="true" />
           <span>{issue}</span>
         </p>
       )}

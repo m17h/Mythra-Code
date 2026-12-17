@@ -17,7 +17,7 @@
   width: 26px;
   height: 26px;
   margin-top: 1px;
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--on-accent);
   background: var(--lm-fill);
   box-shadow: none;
@@ -48,13 +48,13 @@
 .app-shell[data-theme][data-color-scheme] .message.user .message-body {
   padding: 9px 14px;
   border: 0;
-  border-radius: 14px 14px 4px 14px;
+  border-radius: 12px 12px 4px 12px;
   color: var(--text);
   background-color: var(--bubble);
   background-image: none;
   box-shadow: none;
 }
-.app-shell[data-theme][data-color-scheme] .message.user .message-stack .message-attachments + .message-body { border-radius: 14px 4px 4px 14px; }
+.app-shell[data-theme][data-color-scheme] .message.user .message-stack .message-attachments + .message-body { border-radius: 12px 4px 4px 12px; }
 .app-shell[data-theme][data-color-scheme] .message-body.message-attachments { padding: 4px; }
 .app-shell[data-theme][data-color-scheme] .message-image-preview { border-radius: var(--r-lg); }
 
@@ -78,7 +78,7 @@
   border-radius: var(--r-sm);
   color: var(--muted);
   background: transparent;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 .app-shell[data-theme][data-color-scheme] .message-actions button:hover { color: var(--text); background: var(--lm-hover); }
@@ -110,13 +110,13 @@
 .app-shell[data-theme][data-color-scheme] .rich-markdown h1,
 .app-shell[data-theme][data-color-scheme] .rich-markdown h2,
 .app-shell[data-theme][data-color-scheme] .rich-markdown h3,
-.app-shell[data-theme][data-color-scheme] .rich-markdown h4 { color: var(--text); font-family: var(--font-display); font-weight: 650; letter-spacing: -.012em; }
+.app-shell[data-theme][data-color-scheme] .rich-markdown h4 { color: var(--text); font-family: var(--font-display); font-weight: 600; letter-spacing: -.012em; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown h1 { font-size: 1.36em; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown h2 { font-size: 1.18em; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown h3 { font-size: 1.04em; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown h1::before,
 .app-shell[data-theme][data-color-scheme] .rich-markdown h2::before { content: none; }
-.app-shell[data-theme][data-color-scheme] .rich-markdown strong { color: var(--text); font-weight: 650; }
+.app-shell[data-theme][data-color-scheme] .rich-markdown strong { color: var(--text); font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown a { color: var(--accent); text-decoration-color: var(--accent-line); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .app-shell[data-theme][data-color-scheme] .rich-markdown blockquote { padding: 2px 0 2px 14px; border-left: 3px solid var(--line-strong); color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .rich-markdown li::marker { color: var(--muted-2); }
@@ -244,7 +244,7 @@
 .app-shell[data-theme][data-color-scheme] .reasoning-live-dot { width: 6px; height: 6px; background: var(--lm-fill); }
 .app-shell[data-theme][data-color-scheme] .reasoning-text,
 .app-shell[data-theme][data-color-scheme] .command-list { margin-left: 12px; padding-left: 14px; border-left: 1px solid var(--line-strong); }
-.app-shell[data-theme][data-color-scheme] .reasoning-text { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.app-shell[data-theme][data-color-scheme] .reasoning-text { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .app-shell[data-theme][data-color-scheme] .command-list-item { border-color: var(--line-quiet); border-radius: var(--r-md); background: var(--panel); }
 .app-shell[data-theme][data-color-scheme] .command-list-title code { color: var(--ink-2); }
 
@@ -285,7 +285,7 @@
 .app-shell[data-theme][data-color-scheme] .approval-facts > div { display: contents; }
 .app-shell[data-theme][data-color-scheme] .approval-facts dt { margin: 0; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .approval-facts dd { min-width: 0; margin: 0; overflow: hidden; color: var(--ink-2); font-size: 12px; line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; }
-.app-shell[data-theme][data-color-scheme] .approval-facts dd.mono { font-family: var(--font-mono); font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .approval-facts dd.mono { font-family: var(--font-mono); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .approval-modal .approval-facts { margin-top: -4px; text-align: left; }
 
 /* Deny and Allow once lead; anything broader waits behind "More choices". */
@@ -345,7 +345,7 @@
   border: 1px solid var(--orange-line);
   border-radius: var(--r-md);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 18px;
 }
 .app-shell[data-theme][data-color-scheme] .approval-risk > svg,
@@ -362,13 +362,13 @@
   border-radius: var(--r-md);
 }
 .app-shell[data-theme][data-color-scheme] .approval-grant-body { display: grid; gap: 7px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .approval-grant-detail { margin: 0; color: var(--text); font-size: 12.5px; line-height: 18px; }
+.app-shell[data-theme][data-color-scheme] .approval-grant-detail { margin: 0; color: var(--text); font-size: 13px; line-height: 18px; }
 .app-shell[data-theme][data-color-scheme] .approval-grant-detail.secondary { color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .approval-scope { display: grid; gap: 3px; margin: 0; padding: 0; }
 .app-shell[data-theme][data-color-scheme] .approval-scope > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; gap: 10px; }
 .app-shell[data-theme][data-color-scheme] .approval-scope dt { margin: 0; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .approval-scope dd { min-width: 0; margin: 0; color: var(--text); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.app-shell[data-theme][data-color-scheme] .approval-scope dd.mono { font-family: var(--font-mono); font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .approval-scope dd.mono { font-family: var(--font-mono); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .approval-scope .excluded dt,
 .app-shell[data-theme][data-color-scheme] .approval-scope .excluded dd { color: var(--orange); }
 .app-shell[data-theme][data-color-scheme] .approval-exact summary {
@@ -387,7 +387,7 @@
   border-radius: var(--r-md);
   color: var(--lm-code-ink);
   background: var(--lm-code-bg);
-  font: 11.5px/1.5 var(--font-mono);
+  font: 12px/1.5 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -418,7 +418,7 @@
   border: 1px solid var(--orange-line);
   border-radius: var(--r-md);
 }
-.app-shell[data-theme][data-color-scheme] .approval-confirm p { display: flex; gap: 7px; margin: 0; color: var(--text); font-size: 12.5px; line-height: 18px; }
+.app-shell[data-theme][data-color-scheme] .approval-confirm p { display: flex; gap: 7px; margin: 0; color: var(--text); font-size: 13px; line-height: 18px; }
 .app-shell[data-theme][data-color-scheme] .approval-modal .approval-heading h2:focus { outline: none; }
 /* The title takes focus on open so screen readers start at the request (and
    no Allow button is focused); it is not a control, so it draws no ring. The
@@ -564,7 +564,7 @@
   overflow: hidden;
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -625,7 +625,7 @@
   overflow-wrap: anywhere;
 }
 .app-shell[data-theme][data-color-scheme] .work-digest > small,
-.app-shell[data-theme][data-color-scheme] .work-digest-section > small { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.app-shell[data-theme][data-color-scheme] .work-digest-section > small { color: var(--muted); font-size: 12px; line-height: 1.45; }
 .app-shell[data-theme][data-color-scheme] .work-digest-pass {
   flex: none;
   padding: 0 6px;
@@ -641,7 +641,7 @@
 .app-shell[data-theme][data-color-scheme] .work-digest-command > code { min-width: 0; overflow: hidden; color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .app-shell[data-theme][data-color-scheme] .work-digest-command.failed > svg { color: var(--red); }
 .app-shell[data-theme][data-color-scheme] .work-digest-chip { flex: none; padding: 0 6px; border-radius: var(--r-chip); color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); font-size: 11px; line-height: 18px; }
-.app-shell[data-theme][data-color-scheme] .work-digest-output { margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-md); color: var(--lm-code-ink); background: var(--lm-code-bg); font: 11.5px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .work-digest-output { margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-md); color: var(--lm-code-ink); background: var(--lm-code-bg); font: 12px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .app-shell[data-theme][data-color-scheme] .work-digest-files { display: grid; gap: 1px; margin: 0; padding: 0; max-height: 232px; overflow: auto; list-style: none; }
 .app-shell[data-theme][data-color-scheme] .work-digest-file-row {
   display: flex;
@@ -661,10 +661,10 @@
 .app-shell[data-theme][data-color-scheme] button.work-digest-file-row:hover { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .work-digest-file-row > svg { flex: none; color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .work-digest-file-name { flex: none; max-width: 60%; overflow: hidden; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .work-digest-file-dir { min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.app-shell[data-theme][data-color-scheme] .work-digest-file-dir { min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 /* Each row says what it opens on hover and keyboard focus. */
 .app-shell[data-theme][data-color-scheme] .work-digest-files-hint { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
-.app-shell[data-theme][data-color-scheme] .work-digest-file-action { display: none; flex: none; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .work-digest-file-action { display: none; flex: none; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .work-digest-files button:hover > .work-digest-file-action,
 .app-shell[data-theme][data-color-scheme] .work-digest-files button:focus-visible > .work-digest-file-action { display: inline; }
 .app-shell[data-theme][data-color-scheme] .work-digest-full {

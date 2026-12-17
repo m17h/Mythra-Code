@@ -88,16 +88,16 @@ export function RemoteSkillViewer({ device, name, skillName, target, skills, onC
     <div ref={dialogRef} className="skill-editor-dialog is-read-only" role="dialog" aria-modal="true" aria-labelledby={`${fieldId}-title`} aria-describedby={`${fieldId}-description`}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
       <div className="skill-editor-head">
-        <span className="skill-create-icon"><Eye size={15} aria-hidden="true" /></span>
+        <span className="skill-create-icon"><Eye size={16} aria-hidden="true" /></span>
         <span>
           <strong id={`${fieldId}-title`}>View @{skillName}</strong>
           <small id={`${fieldId}-description`}>{skill ? `${skill.description ? `${skill.description} · ` : ""}` : ""}The skill on {name} · read-only here. Edit it in Settings → Skills on {name}.</small>
         </span>
-        <button type="button" onClick={onClose} aria-label="Close skill editor"><X size={15} /></button>
+        <button type="button" onClick={onClose} aria-label="Close skill editor"><X size={16} /></button>
       </div>
-      {state.loading ? <div className="skill-editor-loading"><LoaderCircle className="spin" size={18} aria-hidden="true" /> Loading skill Markdown from {name}…</div>
+      {state.loading ? <div className="skill-editor-loading"><LoaderCircle className="spin" size={16} aria-hidden="true" /> Loading skill Markdown from {name}…</div>
         : state.text !== null ? <label className="skill-editor-field">
-          <span className="skill-editor-field-label">Skill Markdown<span className="skill-editor-read-only"><Lock size={11} aria-hidden="true" /> Read-only</span></span>
+          <span className="skill-editor-field-label">Skill Markdown<span className="skill-editor-read-only"><Lock size={12} aria-hidden="true" /> Read-only</span></span>
           <SkillPromptEditor data-autofocus value={state.text} readOnly onChange={() => undefined} spellCheck={false}
             aria-label={`Markdown for ${skillName} on ${name}`} skills={mentionSkills} dependencyReport={preview.report} showDependencyNotice={false} />
         </label> : null}

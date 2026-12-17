@@ -18,7 +18,7 @@
 .project-preview header, .project-preview form, .project-preview footer, .project-preview-caption {
   display: flex; align-items: center; gap: 8px;
 }
-.project-preview header h2 { margin: 0; font-size: 15px; }
+.project-preview header h2 { margin: 0; font-size: 16px; }
 .project-preview header span {
   min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--muted); font-size: var(--fs-meta);

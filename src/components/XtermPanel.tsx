@@ -209,20 +209,20 @@ export function XtermPanel({
       <div className="terminal-link-strip" data-state={notice?.kind ?? "idle"} title={notice ? notice.kind === "error" ? `${notice.url}\n${notice.detail}` : notice.url : undefined}>
         {notice?.kind === "error" ? (
           <span className="terminal-link-message" role="alert">
-            <TriangleAlert size={11} aria-hidden="true" />
+            <TriangleAlert size={12} aria-hidden="true" />
             <span>Couldn’t open link:</span>{" "}
             <span className="terminal-link-detail">{notice.detail}</span>{" "}
             <code>{notice.url}</code>
           </span>
         ) : notice?.kind === "hover" ? (
           <span className="terminal-link-message">
-            <ExternalLink size={11} aria-hidden="true" />
+            <ExternalLink size={12} aria-hidden="true" />
             <span>Click to open</span>{" "}
             <code>{notice.url}</code>
           </span>
         ) : hasLinks ? (
           <span className="terminal-link-message">
-            <ExternalLink size={11} aria-hidden="true" />
+            <ExternalLink size={12} aria-hidden="true" />
             <span>Click a link to open it in your browser</span>
           </span>
         ) : null}

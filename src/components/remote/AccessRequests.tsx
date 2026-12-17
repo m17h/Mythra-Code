@@ -165,7 +165,7 @@ export function OutgoingRequestCard({ request, compact = false }: { request: Out
     : request.state === "expired" ? "Requests last 7 days. You can ask again."
     : request.error ?? `Make sure Mythra Code is open on ${request.name}, with ${HOSTING_LABEL} turned on.`;
   return <div className={`access-card outgoing ${compact ? "compact" : ""}`} role="status">
-    <strong className="access-title">{(request.state === "connecting" || reaching) && !localNetwork && <LoaderCircle size={13} className="spin" aria-hidden="true" />}{title}</strong>
+    <strong className="access-title">{(request.state === "connecting" || reaching) && !localNetwork && <LoaderCircle size={14} className="spin" aria-hidden="true" />}{title}</strong>
     {detail && <span className="access-detail">{detail}</span>}
     {request.code && live && request.state !== "declined" && <span className="access-detail"><Code code={request.code} /></span>}
     <div className="access-actions">

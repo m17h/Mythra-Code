@@ -223,7 +223,7 @@ export function ModelPowerControl({
             <strong>{selectedModel?.name ?? "Choose a model"}</strong>
             <em>{selectedModel?.tagline ?? ""}</em>
           </span>
-          <ChevronDown className="model-picker-chevron" size={15} />
+          <ChevronDown className="model-picker-chevron" size={16} />
         </button>
 
         <div ref={menuRef} className="model-menu" role="menu" aria-label="OpenAI model selector" onKeyDown={menuKeys.onMenuKeyDown}>
@@ -231,7 +231,7 @@ export function ModelPowerControl({
           {searchable && <div className="openrouter-search-row model-menu-search">
             <Search size={14} aria-hidden="true" />
             <input ref={searchRef} aria-label="Filter OpenAI models" aria-controls={listId} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter models…" />
-            {query && <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label="Clear model filter"><X size={13} /></button>}
+            {query && <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label="Clear model filter"><X size={14} /></button>}
           </div>}
           <div className="model-menu-list" id={listId} role="presentation">
           {options.map((entry, index) => (
@@ -268,7 +268,7 @@ export function ModelPowerControl({
       </div>
 
       <div className="reasoning-control">
-        <div className="reasoning-heading"><Gauge size={13} /><span>Reasoning</span><button type="button" className={`fast-tier ${fast ? "on" : ""}`} aria-pressed={fast} aria-label="Use OpenAI fast priority service tier" onClick={() => onFast(!fast)} title="Use OpenAI priority service tier"><Zap size={9} /> Fast</button>{/* Keyed by effort so each change replays the pop-in. */}<strong key={EFFORTS[effortIndex].value}>{EFFORTS[effortIndex].label}</strong></div>
+        <div className="reasoning-heading"><Gauge size={14} /><span>Reasoning</span><button type="button" className={`fast-tier ${fast ? "on" : ""}`} aria-pressed={fast} aria-label="Use OpenAI fast priority service tier" onClick={() => onFast(!fast)} title="Use OpenAI priority service tier"><Zap size={12} /> Fast</button>{/* Keyed by effort so each change replays the pop-in. */}<strong key={EFFORTS[effortIndex].value}>{EFFORTS[effortIndex].label}</strong></div>
         <EffortSlider
           variant="codex"
           index={effortIndex}

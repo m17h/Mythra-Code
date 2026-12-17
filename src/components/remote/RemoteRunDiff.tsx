@@ -43,7 +43,7 @@ function SavedDiff({ device, name, workspaceId, threadId, turnId }: {
   }, [device, name, open, threadId, turnId, workspaceId]);
   return <section className="work-digest-section">
     <button type="button" className="work-digest-full" aria-expanded={open} onClick={() => { setResult(null); setOpen(!open); }}>
-      <FileDiff size={13} aria-hidden="true" />{open ? "Hide saved diff" : "Find saved diff"}
+      <FileDiff size={14} aria-hidden="true" />{open ? "Hide saved diff" : "Find saved diff"}
     </button>
     {open && (result && typeof result !== "string" ? <>
       <small>{result.overlap ? "Another task shared this folder. Its changes may be included." : "Folder changes between the two snapshots."}</small>

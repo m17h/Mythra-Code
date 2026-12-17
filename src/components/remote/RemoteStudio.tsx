@@ -205,18 +205,18 @@ function HostChanges({ device, name, target, context, views, onOpenGit, onClose 
     {/* Read only still lets checks run, as it does here; it is a warning, not a block. */}
     {canCheck && !context?.processPolicy?.checksBlockedReason && context?.processPolicy?.readOnly && <Reason text={context.processPolicy.readOnlyReason ?? `This thread is Read only on ${name}. Checks can still run.`} />}
     <DockToolbar>
-      <button onClick={review} disabled={!target.threadId || !context || reviewing} title={target.threadId ? `Ask the model on ${name} to review the working changes` : "Open a thread to request a review"}><Bot size={13} /> AI review</button>
+      <button onClick={review} disabled={!target.threadId || !context || reviewing} title={target.threadId ? `Ask the model on ${name} to review the working changes` : "Open a thread to request a review"}><Bot size={14} /> AI review</button>
       <ChecksControl command={context?.check?.command} running={Boolean(checking)} runningCommand={lastCheck?.command} startedAt={checking ? lastCheck?.createdAt ?? null : null} result={checkResult} onAddFeedback={addCheckNote}
         disabledReason={!canCheck ? accessReason(name, "run checks", "Terminal") : context?.processPolicy?.checksBlockedReason ?? undefined}
         discovery={canCheck ? discovery : undefined} discoveryModelNote={`The model saved on ${name}${context?.discovery?.model ? ` · ${context.discovery.model}` : ""}`}
         onRun={() => { void hostWrite<{ processHandle?: string }>(device, name, "checks.start", checkRevision).then((outcome) => { setNotice(outcome.message); if (outcome.ok) setChecking(outcome.result?.processHandle ?? "running"); }); }}
         onStop={() => { if (checking) void hostWrite(device, name, "checks.stop", { ...checkRevision, processHandle: checking }).then((outcome) => { setNotice(outcome.message); if (outcome.ok) setChecking(null); }); }}
         onSave={(command) => { void hostProjectWrite(device, name, target.workspaceId, "projects.check.set", { command }).then((outcome) => { setNotice(outcome.message); if (outcome.ok) void refreshRemoteContext(device, target.workspaceId, target.threadId); }); }} />
-      <button onClick={onOpenGit} title="Open Git to see staged and unstaged files separately and commit them"><GitCommitHorizontal size={13} /> Commit in Git</button>
+      <button onClick={onOpenGit} title="Open Git to see staged and unstaged files separately and commit them"><GitCommitHorizontal size={14} /> Commit in Git</button>
     </DockToolbar>
     <Reason text={notice} />
     <div className="diff-summary">
-      <span><CodeXml size={13} /> {turnDiff?.source === "runtime" && !selected ? "Working changes" : "Repository changes"}</span>
+      <span><CodeXml size={14} /> {turnDiff?.source === "runtime" && !selected ? "Working changes" : "Repository changes"}</span>
       <small>{status ? `${status.changedFiles} file${status.changedFiles === 1 ? "" : "s"} changed` : failed ? "Not available" : "Reading changes…"}</small>
     </div>
     {failed && <Reason text={`Mythra Code couldn't read changes on ${name}. Try again.`} />}
@@ -529,7 +529,7 @@ function HostGit({ device, name, target, revision, allowed, canWork, threadBusy,
   };
   return <>
     <PanelHeader tab="git" subtitle={`On ${name}`} onClose={onClose} />
-    {recovery && <div className="worktree-note" role="alert"><ShieldCheck size={13} aria-hidden="true" />
+    {recovery && <div className="worktree-note" role="alert"><ShieldCheck size={14} aria-hidden="true" />
       {recovery.kind === "unknown"
         ? <><span>We couldn't confirm whether the GitHub repository was created on {name}. Check this project before trying anything else.</span>
           <button type="button" className="secondary-button" disabled={checking} onClick={checkRepository}>{checking ? "Checking…" : "Check again"}</button>
@@ -705,7 +705,7 @@ function HostUsage({ device, target, context, name, provider, title, busy, onClo
   return <>
     <PanelHeader tab="usage" subtitle={`On ${name}`} actions={threadTarget ? <HeaderAction icon={RefreshCw} label="Refresh prices" onClick={refreshPrices} /> : undefined} onClose={onClose} />
     {threadTarget && <DockToolbar>
-      <button onClick={busy ? noop : compact} disabled={busy || !threadUsageCanCompact(provider)} title={threadUsageCanCompact(provider) ? "Summarize older turns to free context" : "This provider manages its own context compaction"}><Shrink size={13} /> Compact context</button>
+      <button onClick={busy ? noop : compact} disabled={busy || !threadUsageCanCompact(provider)} title={threadUsageCanCompact(provider) ? "Summarize older turns to free context" : "This provider manages its own context compaction"}><Shrink size={14} /> Compact context</button>
     </DockToolbar>}
     <Reason text={notice || (failed ? `Mythra Code couldn't read usage on ${name}. Try again.` : "")} />
     <ThreadUsagePanel activeThread={Boolean(threadTarget)} threadId={target?.threadId} provider={provider} threadTitle={title} nativeLinks={NO_LINKS} managedLinks={NO_MANAGED_LINKS} hostSummary={summary}
@@ -741,16 +741,16 @@ function HostTools({ section, device, name, target, context, onOpenThread, onTab
         if (!scoped || !target) return;
         onTab("terminal");
         void hostWrite<{ processHandle?: string }>(device, name, "actions.run", { ...scoped, actionId: action.id }).then((outcome) => { setNotice(outcome.message); if (outcome.ok && outcome.result?.processHandle) expectRemoteRun(device, target.workspaceId, outcome.result.processHandle); });
-      }}><Play size={13} /></button></div>)
+      }}><Play size={14} /></button></div>)
       : <Empty compact icon={Play} title="No quick actions" text={target ? `${name} has no quick actions for this project.` : `Choose a project on ${name}.`} />}</div>
     <SectionHeading>Agent workflows</SectionHeading><div className="studio-list compact">{workflows?.workflows?.length ? workflows.workflows.map((workflow) => {
       const latest = workflow.runs[workflow.runs.length - 1];
       const running = latest?.status === "running";
       const asks = workflow.variables.some((variable) => variable.promptOnRun);
       return <div className="studio-list-row" key={workflow.id}><WorkflowIcon size={14} /><div><strong>{workflow.name}</strong><small>{workflow.steps.length} step{workflow.steps.length === 1 ? "" : "s"} · {latest?.status ?? "ready"}</small></div>
-        {running ? <button className="danger-action" title="Stop workflow" aria-label={`Stop ${workflow.name}`} onClick={() => { if (scoped) void hostWrite(device, name, "workflows.stop", { ...scoped, workflowId: workflow.id, runId: latest.id }).then(finish); }}><CircleStop size={13} /></button>
-          : <button title={asks ? "Review this workflow's inputs, then run it" : "Run workflow"} aria-label={`Run ${workflow.name}`} onClick={() => { void review(workflow.id).then((started) => { if (started) reloadWorkflows(); }); }}><Play size={13} /></button>}
-        {latest?.threadId && <button title="Open workflow thread" aria-label={`Open ${workflow.name} thread`} onClick={() => onOpenThread(latest.threadId!)}><ChevronRight size={13} /></button>}</div>;
+        {running ? <button className="danger-action" title="Stop workflow" aria-label={`Stop ${workflow.name}`} onClick={() => { if (scoped) void hostWrite(device, name, "workflows.stop", { ...scoped, workflowId: workflow.id, runId: latest.id }).then(finish); }}><CircleStop size={14} /></button>
+          : <button title={asks ? "Review this workflow's inputs, then run it" : "Run workflow"} aria-label={`Run ${workflow.name}`} onClick={() => { void review(workflow.id).then((started) => { if (started) reloadWorkflows(); }); }}><Play size={14} /></button>}
+        {latest?.threadId && <button title="Open workflow thread" aria-label={`Open ${workflow.name} thread`} onClick={() => onOpenThread(latest.threadId!)}><ChevronRight size={14} /></button>}</div>;
     }) : <Empty compact icon={WorkflowIcon} title="No agent workflows" text={target ? `${name} has no agent workflows for this project.` : `Choose a project on ${name}.`} />}</div>
     </>}
     {section === "skills" && <>
@@ -817,10 +817,10 @@ export function RemoteStudio({ device, open, covered, rootRef, onResizeStart, on
   const changesViews = <div className="git-changes-toolbar">
     <div className="git-view-tabs git-changes-mode" role="group" aria-label="Show changes as">
       <button type="button" aria-pressed={changesView === "files"} className={changesView === "files" ? "active" : ""} onClick={() => setChangesView("files")} title={`Changed files and their diffs on ${name}`}>
-        <ListTree size={13} aria-hidden="true" /><span>Files</span>
+        <ListTree size={14} aria-hidden="true" /><span>Files</span>
       </button>
       <button type="button" aria-pressed={changesView === "checkpoints"} className={changesView === "checkpoints" ? "active" : ""} onClick={() => setChangesView("checkpoints")} title={`The project's files as each model run left them on ${name}`}>
-        <History size={13} aria-hidden="true" /><span>Checkpoints</span>
+        <History size={14} aria-hidden="true" /><span>Checkpoints</span>
       </button>
     </div>
   </div>;

@@ -64,7 +64,7 @@ export function ModelCatalogRow({
             {(meta || selected) && (
               <span className="catalog-row-trail-main">
                 {meta && <span className="catalog-row-meta">{meta}</span>}
-                {selected && <Check className="catalog-row-check" size={13} aria-hidden="true" />}
+                {selected && <Check className="catalog-row-check" size={14} aria-hidden="true" />}
               </span>
             )}
             {starrable && <span className="catalog-row-star-hint" aria-hidden="true"><kbd>→</kbd>{favorite ? "Unfavorite" : "Favorite"}</span>}

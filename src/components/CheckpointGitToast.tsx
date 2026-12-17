@@ -61,7 +61,7 @@ export function CheckpointGitToast({ notice, onInitialize, onDismiss }: {
       onKeyDown={onKeyDown}
     >
       <span className="checkpoint-git-toast-icon" aria-hidden="true">
-        {failed ? <TriangleAlert size={15} /> : <GitBranch size={15} />}
+        {failed ? <TriangleAlert size={16} /> : <GitBranch size={16} />}
       </span>
       <span className="checkpoint-git-toast-copy" aria-atomic="true">
         <strong id={titleId} title={title}>{title}</strong>
@@ -76,7 +76,7 @@ export function CheckpointGitToast({ notice, onInitialize, onDismiss }: {
           aria-busy={initializing || undefined}
           title={notice.workspacePath}
         >
-          {initializing && <LoaderCircle className="spin" size={13} aria-hidden="true" />}
+          {initializing && <LoaderCircle className="spin" size={14} aria-hidden="true" />}
           <span>{initializing ? "Initializing…" : "Initialize Git"}</span>
         </button>
         <button type="button" className="checkpoint-git-toast-dismiss" onClick={() => onDismiss(key)}>

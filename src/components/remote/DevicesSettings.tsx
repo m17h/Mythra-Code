@@ -243,7 +243,7 @@ export function DevicesSettings({ projects }: { projects: readonly Project[] }) 
   if (!snapshot || initialization !== "ready" || !snapshot.ready) {
     return (
       <section className="settings-section">
-        <p className="settings-footnote" role="status"><Info size={13} aria-hidden="true" /><span>{initializationError ?? "Loading devices…"}</span></p>
+        <p className="settings-footnote" role="status"><Info size={14} aria-hidden="true" /><span>{initializationError ?? "Loading devices…"}</span></p>
         {initialization === "failed" && <button type="button" className="secondary-button" onClick={startRemoteDevices}>Try again</button>}
       </section>
     );
@@ -330,18 +330,18 @@ export function DevicesSettings({ projects }: { projects: readonly Project[] }) 
               </div>
           </div>
         </div>
-        {snapshot.hostError && <p className="settings-footnote devices-error" role="alert"><Info size={13} aria-hidden="true" /><span>{snapshot.hostError}</span></p>}
+        {snapshot.hostError && <p className="settings-footnote devices-error" role="alert"><Info size={14} aria-hidden="true" /><span>{snapshot.hostError}</span></p>}
         {network && (
           <p className={`settings-footnote ${network.localNetwork ? "local-network-note" : ""}`} role={network.localNetwork ? "alert" : "note"}>
-            <Info size={13} aria-hidden="true" />
+            <Info size={14} aria-hidden="true" />
             <span>{network.text}</span>
             {network.localNetwork ? <LocalNetworkActions retrying={searching} onRetry={findNearby} />
               : network.canRetry && <button type="button" className="secondary-button" disabled={searching} onClick={findNearby}>Try again</button>}
           </p>
         )}
-        {snapshot.refusedAdapters > 0 && <p className="settings-footnote" role="note"><Info size={13} aria-hidden="true" /><span>Windows wouldn't announce this computer on every network it's connected to. Computers on those networks may not find it.</span></p>}
-        {snapshot.unsavedChanges && <p className="settings-footnote devices-error" role="alert"><Info size={13} aria-hidden="true" /><span>Your latest change is active, but Mythra Code hasn't saved it yet and is still trying. If you quit now, it may be undone.</span></p>}
-        {error && <p className="settings-footnote devices-error" role="alert"><Info size={13} aria-hidden="true" /><span>{error}</span></p>}
+        {snapshot.refusedAdapters > 0 && <p className="settings-footnote" role="note"><Info size={14} aria-hidden="true" /><span>Windows wouldn't announce this computer on every network it's connected to. Computers on those networks may not find it.</span></p>}
+        {snapshot.unsavedChanges && <p className="settings-footnote devices-error" role="alert"><Info size={14} aria-hidden="true" /><span>Your latest change is active, but Mythra Code hasn't saved it yet and is still trying. If you quit now, it may be undone.</span></p>}
+        {error && <p className="settings-footnote devices-error" role="alert"><Info size={14} aria-hidden="true" /><span>{error}</span></p>}
       </div>
 
       {incoming.length > 0 && (
@@ -366,21 +366,21 @@ export function DevicesSettings({ projects }: { projects: readonly Project[] }) 
               {!snapshot.browsing && (
                 <div className="set-control">
                   <button type="button" className="secondary-button" disabled={searching} onClick={findNearby}>
-                    {searching ? <LoaderCircle size={13} className="spin" /> : <Radar size={13} />} Look again
+                    {searching ? <LoaderCircle size={14} className="spin" /> : <Radar size={14} />} Look again
                   </button>
                 </div>
               )}
             </div>
           )}
         </div>
-        <p className="settings-footnote" role="note"><Info size={13} aria-hidden="true" /><span>Both computers need Mythra Code open on the same network. Switch between them from the top of the sidebar.</span></p>
+        <p className="settings-footnote" role="note"><Info size={14} aria-hidden="true" /><span>Both computers need Mythra Code open on the same network. Switch between them from the top of the sidebar.</span></p>
       </div>
 
       {declined.length > 0 && (
         <div className="set-group">
           <h4>Declined requests</h4>
           <div className="set-card">{declined.map((request) => <DeclinedRow key={request.requestId} request={request} />)}</div>
-          <p className="settings-footnote" role="note"><Info size={13} aria-hidden="true" /><span>Kept for 7 days, in case you change your mind.</span></p>
+          <p className="settings-footnote" role="note"><Info size={14} aria-hidden="true" /><span>Kept for 7 days, in case you change your mind.</span></p>
         </div>
       )}
 

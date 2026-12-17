@@ -202,7 +202,7 @@ export function ThemeLibraryDialog({
           </div>
           <div className="ct-lib-tools">
             <label className="ct-lib-search">
-              <Search size={13} aria-hidden="true" />
+              <Search size={14} aria-hidden="true" />
               <input
                 ref={searchRef}
                 type="text"
@@ -232,7 +232,7 @@ export function ThemeLibraryDialog({
               <Sparkles size={12} aria-hidden="true" /> Design a theme with AI
             </button>
           </div>
-          <button type="button" className="ct-lib-close" aria-label="Close theme library" onClick={onClose}><X size={15} aria-hidden="true" /></button>
+          <button type="button" className="ct-lib-close" aria-label="Close theme library" onClick={onClose}><X size={16} aria-hidden="true" /></button>
         </header>
 
         <div className="ct-lib-body">
@@ -272,7 +272,7 @@ export function ThemeLibraryDialog({
                       </span>
                       <span className="ct-lib-card-copy">
                         <strong>{spec.name}</strong>
-                        <small>{inUse ? <><Check size={11} aria-hidden="true" className="ct-lib-in-use-mark" /> In use · </> : null}{tileMeta(record)}</small>
+                        <small>{inUse ? <><Check size={12} aria-hidden="true" className="ct-lib-in-use-mark" /> In use · </> : null}{tileMeta(record)}</small>
                       </span>
                     </div>
                   );
@@ -289,7 +289,7 @@ export function ThemeLibraryDialog({
             {narrow && current && (
               <div className="ct-lib-peek">
                 <span><strong>{headSpec(current).name}</strong><small>{selectedId === current.id ? "In use" : tileMeta(current)}</small></span>
-                <button type="button" className="secondary-button" onClick={() => setShowDetails(true)}>Details <ChevronRight size={13} aria-hidden="true" /></button>
+                <button type="button" className="secondary-button" onClick={() => setShowDetails(true)}>Details <ChevronRight size={14} aria-hidden="true" /></button>
               </div>
             )}
           </div>}
@@ -408,9 +408,9 @@ function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onA
 
       <div className="ct-lib-actions">
         {inUse
-          ? <button type="button" className="secondary-button ct-lib-in-use" disabled><Check size={13} aria-hidden="true" /> In use</button>
+          ? <button type="button" className="secondary-button ct-lib-in-use" disabled><Check size={14} aria-hidden="true" /> In use</button>
           : <button type="button" className="primary-button" onClick={onUse}>Use this theme</button>}
-        <button type="button" className="secondary-button" onClick={onAdjust}><Sparkles size={13} aria-hidden="true" /> Adjust with AI</button>
+        <button type="button" className="secondary-button" onClick={onAdjust}><Sparkles size={14} aria-hidden="true" /> Adjust with AI</button>
       </div>
 
       <div className="set-card ct-lib-rows">
@@ -436,7 +436,7 @@ function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onA
           <div className="set-control">
             <button type="button" className="secondary-button" disabled={!undo.ok} title={undo.ok ? undefined : undo.reason}
               onClick={() => undoCustomTheme(record.id, { by: USER })}>
-              <Undo2 size={13} aria-hidden="true" /> Undo last change
+              <Undo2 size={14} aria-hidden="true" /> Undo last change
             </button>
           </div>
         </div>
@@ -449,7 +449,7 @@ function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onA
       </div>
 
       <div className="ct-lib-danger">
-        <button type="button" className="secondary-button ct-lib-delete" onClick={onDelete}><Trash2 size={13} aria-hidden="true" /> Delete…</button>
+        <button type="button" className="secondary-button ct-lib-delete" onClick={onDelete}><Trash2 size={14} aria-hidden="true" /> Delete…</button>
       </div>
     </section>
   );

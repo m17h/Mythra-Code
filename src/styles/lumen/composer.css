@@ -65,7 +65,7 @@
   border-radius: var(--r-control);
   color: var(--ink-2);
   background: transparent;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 .app-shell[data-theme][data-color-scheme] .toolbar-button:hover:not(:disabled) { color: var(--text); border-color: transparent; background: var(--lm-hover); }
@@ -385,7 +385,7 @@
 .app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger .model-orb {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: 4px;
 }
 .app-shell[data-theme][data-color-scheme] .composer .model-picker-trigger .model-orb.named-model-art img { width: 19px; height: 19px; }
 .app-shell[data-theme][data-color-scheme] .composer .provider-pill > :first-child,
@@ -437,7 +437,7 @@
 .app-shell[data-theme][data-color-scheme] .openrouter-trigger-copy small,
 .app-shell[data-theme][data-color-scheme] .model-picker-copy small {
   color: var(--muted-2);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -457,15 +457,15 @@
   height: 16px;
   margin: 0 0 2px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .app-shell[data-theme][data-color-scheme] .composer .reasoning-labels,
-.app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning-labels { margin-top: 3px; font-size: 10.5px; line-height: 1.2; }
+.app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning-labels { margin-top: 3px; font-size: 11px; line-height: 1.2; }
 .app-shell[data-theme][data-color-scheme] .composer .fast-tier {
   height: 16px;
   padding: 0 5px;
   border-radius: var(--r-chip);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .app-shell[data-theme][data-color-scheme] .reasoning-heading strong,
 .app-shell[data-theme][data-color-scheme] .openrouter-reasoning-heading strong { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; text-shadow: none; }
@@ -876,9 +876,9 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 }
 .app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy { display: grid; gap: 1px; min-width: 0; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > strong { overflow: hidden; color: var(--text); font-size: var(--fs-ui); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small > em { flex: none; padding: 0 5px; border-radius: var(--r-chip); color: var(--ink-2); background: var(--lm-hover); font-size: 10.5px; font-style: normal; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small > code { min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small > em { flex: none; padding: 0 5px; border-radius: var(--r-chip); color: var(--ink-2); background: var(--lm-hover); font-size: 11px; font-style: normal; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-copy > small > code { min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: 11px; text-overflow: ellipsis; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-meta { color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-check { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-option.favorite-group-end { box-shadow: 0 1px 0 var(--line-quiet); }
@@ -886,7 +886,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-heading { display: flex; align-items: center; gap: 8px; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-heading > .model-catalog-title { display: flex; flex: 1 1 auto; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-title > .model-catalog-name { flex: none; }
-.app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-title > .model-catalog-source { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: pre; }
+.app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-title > .model-catalog-source { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 400; text-align: left; text-overflow: ellipsis; white-space: pre; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .model-catalog-heading > .model-meta-refresh { margin-left: auto; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .model-menu-search { margin: 0 2px 4px; }
 .app-shell[data-theme][data-color-scheme] .composer-zone .model-menu-search > button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; }
@@ -1023,7 +1023,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .sa-add-popup > button > svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .app-shell[data-theme][data-color-scheme] .sa-add-popup > button > span { display: grid; gap: 1px; min-width: 0; }
 .app-shell[data-theme][data-color-scheme] .sa-add-popup > button strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button small { color: var(--muted); font-size: 11.5px; line-height: 15px; }
+.app-shell[data-theme][data-color-scheme] .sa-add-popup > button small { color: var(--muted); font-size: 12px; line-height: 15px; }
 .app-shell[data-theme][data-color-scheme] .sa-add-popup > button:hover,
 .app-shell[data-theme][data-color-scheme] .sa-add-popup > button:focus-visible { outline: none; background: var(--lm-menu-focus); }
 .app-shell[data-theme][data-color-scheme] .sa-add-popup > button.unavailable strong { color: var(--muted); }
@@ -1046,7 +1046,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font: 500 10.5px/14px var(--font-sans);
+  font: 500 11px/14px var(--font-sans);
   white-space: nowrap;
 }
 .app-shell[data-theme][data-color-scheme] .composer-zone .catalog-row-star-hint > kbd {

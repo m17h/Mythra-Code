@@ -155,7 +155,7 @@ export default function ProjectPullRequestsView(props: ProjectPullRequestsViewPr
           <GitPullRequest size={20} aria-hidden="true" />
           <strong>Pull requests need a GitHub repository</strong>
           <span>This project has no GitHub remote set up in Mythra Code. Connecting one records its address; nothing is uploaded until you push.</span>
-          {props.onConnectRepository && <button type="button" className="github-secondary-button" onClick={props.onConnectRepository}><GitFork size={13} aria-hidden="true" /> Connect a repository…</button>}
+          {props.onConnectRepository && <button type="button" className="github-secondary-button" onClick={props.onConnectRepository}><GitFork size={14} aria-hidden="true" /> Connect a repository…</button>}
         </div>
       </div>
     );
@@ -168,7 +168,7 @@ export default function ProjectPullRequestsView(props: ProjectPullRequestsViewPr
           <GitPullRequest size={20} aria-hidden="true" />
           <strong>Connect your GitHub account to see pull requests</strong>
           <span>{access.repository} is attached. Signing in lets Mythra Code read its pull requests, checks and reviews.</span>
-          <button type="button" className="github-secondary-button" onClick={props.onOpenGitHubSettings}><ShieldCheck size={13} aria-hidden="true" /> Open GitHub settings</button>
+          <button type="button" className="github-secondary-button" onClick={props.onOpenGitHubSettings}><ShieldCheck size={14} aria-hidden="true" /> Open GitHub settings</button>
         </div>
       </div>
     );
@@ -176,16 +176,16 @@ export default function ProjectPullRequestsView(props: ProjectPullRequestsViewPr
 
   return (
     <div className="git-pulls" ref={rootRef}>
-      {pr.busy && pr.operationLabel && <p className="thread-pr-note" role="status"><LoaderCircle className="spin" size={13} aria-hidden="true" /> {pr.operationLabel} Browsing still works.</p>}
+      {pr.busy && pr.operationLabel && <p className="thread-pr-note" role="status"><LoaderCircle className="spin" size={14} aria-hidden="true" /> {pr.operationLabel} Browsing still works.</p>}
       {pr.error && (
         <div className="thread-pr-note bad" role="alert">
-          <CircleAlert size={13} aria-hidden="true" />
+          <CircleAlert size={14} aria-hidden="true" />
           <span>{pr.error}</span>
         </div>
       )}
       {pr.notice && !pr.error && (
         <div className="thread-pr-note good" role="status" aria-live="polite">
-          <CircleCheck size={13} aria-hidden="true" />
+          <CircleCheck size={14} aria-hidden="true" />
           <span>{pr.notice}</span>
         </div>
       )}
@@ -209,7 +209,7 @@ export default function ProjectPullRequestsView(props: ProjectPullRequestsViewPr
             aria-label={pr.selected ? "Refresh this pull request" : "Refresh pull requests"}
             title="Check GitHub for the latest status"
           >
-            <RefreshCw size={13} className={(pr.selected ? pr.detailLoading : pr.listLoading) ? "spin" : undefined} aria-hidden="true" />
+            <RefreshCw size={14} className={(pr.selected ? pr.detailLoading : pr.listLoading) ? "spin" : undefined} aria-hidden="true" />
           </button>
         </div>
         {pr.selected
@@ -239,7 +239,7 @@ function PullRequestBrowser({ pr, access, onOpen }: { pr: ProjectPullRequests; a
           spellCheck={false}
           data-git-focus="pullRequestSearch"
         />
-        <button type="submit" className="icon-button tiny" aria-label="Search pull requests now" disabled={pr.listLoading}><Search size={13} aria-hidden="true" /></button>
+        <button type="submit" className="icon-button tiny" aria-label="Search pull requests now" disabled={pr.listLoading}><Search size={14} aria-hidden="true" /></button>
       </form>
       <div className="git-pr-filters" role="group" aria-label="Pull request state">
         {FILTERS.map((filter) => (
@@ -255,7 +255,7 @@ function PullRequestBrowser({ pr, access, onOpen }: { pr: ProjectPullRequests; a
 
       {pr.listError && (
         <div className="thread-pr-note bad" role="alert">
-          <CircleAlert size={13} aria-hidden="true" />
+          <CircleAlert size={14} aria-hidden="true" />
           <span>{pr.listError}</span>
           <button type="button" className="thread-pr-inline-button" onClick={pr.retryList}>Try again</button>
         </div>
@@ -348,7 +348,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
         {pr.detailLoading && <p className="git-changes-empty" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Loading #{pr.selected?.number}…</p>}
         {pr.detailError && (
           <div className="thread-pr-note bad" role="alert">
-            <CircleAlert size={13} aria-hidden="true" />
+            <CircleAlert size={14} aria-hidden="true" />
             <span>{pr.detailError}</span>
             <button type="button" className="thread-pr-inline-button" onClick={pr.refreshDetail}>Try again</button>
           </div>
@@ -377,7 +377,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
       {back}
       {pr.detailError && (
         <div className="thread-pr-note bad" role="alert">
-          <CircleAlert size={13} aria-hidden="true" />
+          <CircleAlert size={14} aria-hidden="true" />
           <span>{pr.detailError} Showing the last details read.</span>
           <button type="button" className="thread-pr-inline-button" onClick={pr.refreshDetail}>Try again</button>
         </div>
@@ -389,9 +389,9 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
           {linkedHere && <span className="thread-pr-fact quiet">In this conversation</span>}
         </div>
         <h4 className="thread-pr-title" title={detail.title} tabIndex={-1} data-pr-detail-heading>{detail.title || "Untitled pull request"}</h4>
-        <p className="thread-pr-refs" title={detail.repository}><GitFork size={11} aria-hidden="true" /><span>{detail.repository}</span></p>
+        <p className="thread-pr-refs" title={detail.repository}><GitFork size={12} aria-hidden="true" /><span>{detail.repository}</span></p>
         <p className="thread-pr-refs" title={`${detail.headRefName} into ${detail.baseRefName}`}>
-          <GitBranch size={11} aria-hidden="true" /><span>{detail.headRefName}</span><span aria-hidden="true">→</span><span>{detail.baseRefName}</span>
+          <GitBranch size={12} aria-hidden="true" /><span>{detail.headRefName}</span><span aria-hidden="true">→</span><span>{detail.baseRefName}</span>
         </p>
         <dl className="thread-pr-signals">
           <div className={`thread-pr-signal ${checks.tone}`}><ToneIcon tone={checks.tone} /><dt>Checks</dt><dd>{checks.text}</dd></div>
@@ -405,20 +405,20 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
 
         {otherRepository && (
           <div className="thread-pr-note" role="status">
-            <TriangleAlert size={13} aria-hidden="true" />
+            <TriangleAlert size={14} aria-hidden="true" />
             <span>This pull request belongs to <strong>{detail.repository}</strong>; this folder points at <strong>{otherRepository}</strong>. Actions here act on GitHub only.</span>
           </div>
         )}
         {otherBranch && detail.state === "OPEN" && (
           <div className="thread-pr-note" role="status">
-            <TriangleAlert size={13} aria-hidden="true" />
+            <TriangleAlert size={14} aria-hidden="true" />
             <span>Its branch is <strong>{detail.headRefName}</strong>; this folder is on <strong>{otherBranch}</strong>. Merging or marking it ready acts on GitHub, not on your files.</span>
           </div>
         )}
 
         {detail.state === "MERGED" && (
           <div className="thread-pr-note" role="status">
-            <GitMerge size={13} aria-hidden="true" />
+            <GitMerge size={14} aria-hidden="true" />
             <span>Merged into <strong>{detail.baseRefName}</strong> on GitHub. Your files here have not changed.</span>
             {access.onUpdateLocal && sameRepository(access.repository, detail.repository) && (
               <button
@@ -442,7 +442,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
 
         <div className="thread-pr-actions">
           <button type="button" onClick={() => { void openUrl(detail.url).catch(() => undefined); }} title={`Open ${detail.repository} #${detail.number} in your browser, including its review comments`}>
-            <ExternalLink size={13} aria-hidden="true" /> Open on GitHub
+            <ExternalLink size={14} aria-hidden="true" /> Open on GitHub
           </button>
           {access.attachToThread && !linkedHere && (
             <button
@@ -452,12 +452,12 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
               aria-busy={pending === "attach"}
               title="Links this pull request to the selected conversation. Nothing changes in Git or on GitHub."
             >
-              {pending === "attach" ? <LoaderCircle className="spin" size={13} /> : <Link2 size={13} aria-hidden="true" />} Attach to conversation
+              {pending === "attach" ? <LoaderCircle className="spin" size={14} /> : <Link2 size={14} aria-hidden="true" />} Attach to conversation
             </button>
           )}
           {canMarkReady && (
             <button type="button" className="primary" onClick={() => openCard("ready")} aria-expanded={card === "ready"} disabled={busy}>
-              <Send size={13} aria-hidden="true" /> Mark ready…
+              <Send size={14} aria-hidden="true" /> Mark ready…
             </button>
           )}
           {detail.state === "OPEN" && (
@@ -469,7 +469,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
               disabled={busy}
               title={`Merge #${detail.number} on GitHub. Your files here do not change.`}
             >
-              <GitMerge size={13} aria-hidden="true" /> Merge on GitHub…
+              <GitMerge size={14} aria-hidden="true" /> Merge on GitHub…
             </button>
           )}
         </div>
@@ -578,7 +578,7 @@ function ProjectBranchSection({ pr, access, onOpen }: { pr: ProjectPullRequests;
       </div>
       {context ? (
         <div className="thread-pr-context">
-          <span className="thread-pr-fact" title={`Current branch: ${context.branch}`}><GitBranch size={11} aria-hidden="true" />{context.branch}</span>
+          <span className="thread-pr-fact" title={`Current branch: ${context.branch}`}><GitBranch size={12} aria-hidden="true" />{context.branch}</span>
           <span className={`thread-pr-fact ${access.isolated ? "isolated" : "quiet"}`}>{access.isolated ? "Isolated worktree" : "Shared folder"}</span>
           {context.dirty && <span className="thread-pr-fact warn">Uncommitted changes</span>}
           {(context.ahead > 0 || context.behind > 0) && (
@@ -590,7 +590,7 @@ function ProjectBranchSection({ pr, access, onOpen }: { pr: ProjectPullRequests;
       ) : null}
       {pr.contextError && (
         <div className="thread-pr-note bad" role="alert">
-          <CircleAlert size={13} aria-hidden="true" />
+          <CircleAlert size={14} aria-hidden="true" />
           <span>{pr.contextError}</span>
           <button type="button" className="thread-pr-inline-button" onClick={pr.refreshContext} disabled={pr.contextLoading}>Try again</button>
         </div>
@@ -620,7 +620,7 @@ function ProjectBranchSection({ pr, access, onOpen }: { pr: ProjectPullRequests;
             <form className="thread-pr-row" onSubmit={(event) => { event.preventDefault(); if (branchName.trim() && canChange) void run("branch", () => pr.createBranch(branchName.trim())); }}>
               <input value={branchName} onChange={(event) => setBranchName(event.target.value)} placeholder="feature/short-description" aria-label="New branch name for a pull request" spellCheck={false} />
               <button type="submit" className="thread-pr-wide-button" disabled={!canChange || !branchName.trim() || pending === "branch"} aria-busy={pending === "branch"} title={blocked ?? "Create this branch and switch the folder to it"}>
-                {pending === "branch" ? <LoaderCircle className="spin" size={13} /> : <GitBranchPlus size={13} aria-hidden="true" />} Create branch
+                {pending === "branch" ? <LoaderCircle className="spin" size={14} /> : <GitBranchPlus size={14} aria-hidden="true" />} Create branch
               </button>
             </form>
           )}
@@ -629,7 +629,7 @@ function ProjectBranchSection({ pr, access, onOpen }: { pr: ProjectPullRequests;
         <div className="thread-pr-slot">
           {!creating && (
             <button type="button" className="thread-pr-wide-button primary" onClick={openCreate} disabled={pr.busy} aria-expanded={false}>
-              <GitPullRequest size={13} aria-hidden="true" /> Create a pull request
+              <GitPullRequest size={14} aria-hidden="true" /> Create a pull request
             </button>
           )}
           {creating && createSnapshot && (

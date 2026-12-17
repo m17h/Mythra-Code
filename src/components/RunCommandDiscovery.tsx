@@ -114,7 +114,7 @@ export default function RunCommandDiscovery({ discovery, purpose = "run", catalo
         {discovery.pending ? copy.finding : copy.find}
       </button>
       {discovery.pending && <button type="button" className="secondary-button" onClick={() => void discovery.cancel()}>Stop discovery</button>}
-      {!savedModelNote && <button type="button" className="icon-button" aria-label="Discovery model settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}><Settings2 size={15} /></button>}
+      {!savedModelNote && <button type="button" className="icon-button" aria-label="Discovery model settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}><Settings2 size={16} /></button>}
     </div>
     <small>{savedModelNote ?? summary}</small>
     <p title="Keeps working if you switch projects. No chat is saved. Uses the same model as the other finder.">{copy.intro}</p>

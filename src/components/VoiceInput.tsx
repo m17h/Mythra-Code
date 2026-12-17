@@ -29,7 +29,7 @@ export function VoiceInputButton({ view, disabled = false, onStart, onStop, onCa
     const label = view.mode === "live" ? "Finish dictation and keep the text" : `Stop recording and transcribe it with ${provider}`;
     return (
       <button type="button" className="voice-input-button recording" data-voice-input-lock="control" tabIndex={-1} onClick={onStop} aria-label={label} title={label}>
-        <Square size={10} fill="currentColor" />
+        <Square size={12} fill="currentColor" />
       </button>
     );
   }
@@ -50,7 +50,7 @@ export function VoiceInputButton({ view, disabled = false, onStart, onStop, onCa
   }
   return (
     <button type="button" className="voice-input-button" disabled={disabled} onClick={onStart} aria-label="Start voice input" title="Voice input: speak, then edit the text in your draft before you send it">
-      <Mic size={15} />
+      <Mic size={16} />
     </button>
   );
 }
@@ -377,7 +377,7 @@ function RecorderBody({ view, frozen, clockStart, titleId, hintId, onStop, onCan
         </button>
         {recording && (
           <button type="button" className="voice-rec-button primary" onClick={onStop} aria-label={doneLabel} title={doneLabel}>
-            <Check size={13} aria-hidden="true" /> Done
+            <Check size={14} aria-hidden="true" /> Done
           </button>
         )}
       </span>
@@ -401,7 +401,7 @@ function MessageBody({ message, onDismiss, onOpenSettings }: {
       </span>
       <span className="voice-rec-actions">
         {message.settings && <button type="button" className="voice-rec-button" onClick={onOpenSettings}><Settings size={12} aria-hidden="true" /> Voice input settings</button>}
-        <button type="button" className="voice-rec-dismiss" onClick={onDismiss} aria-label="Dismiss" title="Dismiss"><X size={13} /></button>
+        <button type="button" className="voice-rec-dismiss" onClick={onDismiss} aria-label="Dismiss" title="Dismiss"><X size={14} /></button>
       </span>
     </>
   );

@@ -22,7 +22,7 @@ export function WelcomeLanding({ banner, onOpenProject, onOpenChats }: { banner?
     <p>Open a project folder for coding, or chat without one.</p>
     <div className="welcome-actions">
       <button className="primary-button large" data-ct-control="primary" onClick={onOpenProject}>
-        <FolderOpen size={17} /> Open project
+        <FolderOpen size={16} /> Open project
       </button>
       <button
         className="secondary-button"

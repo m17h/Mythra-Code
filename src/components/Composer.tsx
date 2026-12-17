@@ -930,7 +930,7 @@ export const Composer = forwardRef<ComposerHandle, {
                     </small>
                   </span>
                   {queuedTurn.status === "sending" ? (
-                    <LoaderCircle className="spin" size={13} aria-label="Starting queued turn" />
+                    <LoaderCircle className="spin" size={14} aria-label="Starting queued turn" />
                   ) : (
                     <span className="queued-turn-actions">
                       {props.onBeginEditQueued && props.onFinishEditQueued && (
@@ -995,9 +995,9 @@ export const Composer = forwardRef<ComposerHandle, {
         <div className="composer-attachments" aria-label="Attached context">
           {props.attachments.map((item) => (
             <span key={item.path} className={item.kind}>
-              <Paperclip size={10} />
+              <Paperclip size={12} />
               <em title={item.displayPath ?? item.path}>{item.name}</em>
-              <button onClick={() => props.onRemoveAttachment(item.path)} title={`Remove ${item.name}`} aria-label={`Remove attachment ${item.name}`}><X size={11} /></button>
+              <button onClick={() => props.onRemoveAttachment(item.path)} title={`Remove ${item.name}`} aria-label={`Remove attachment ${item.name}`}><X size={12} /></button>
             </span>
           ))}
         </div>
@@ -1005,7 +1005,7 @@ export const Composer = forwardRef<ComposerHandle, {
       {selectedWorkflow && (
         <div className="composer-workflow-selection">
           <span className="composer-workflow-chip"><Boxes size={12} /> {selectedWorkflow.name}
-            <button type="button" onClick={removeWorkflow} disabled={workflowSubmitting} aria-label={`Remove workflow ${selectedWorkflow.name}`} title={`Remove workflow ${selectedWorkflow.name}`}><X size={11} /></button>
+            <button type="button" onClick={removeWorkflow} disabled={workflowSubmitting} aria-label={`Remove workflow ${selectedWorkflow.name}`} title={`Remove workflow ${selectedWorkflow.name}`}><X size={12} /></button>
           </span>
           {workflowBlockers && <small className="composer-workflow-hint">Workflow paused by {workflowBlockers}. Remove the workflow chip to use Send, or clear those items to run it.</small>}
         </div>
@@ -1210,7 +1210,7 @@ export const Composer = forwardRef<ComposerHandle, {
               aria-label={props.running ? "Stop the task and its sub-agents" : props.stopLabel ?? "Stop the sub-agents still running for this thread"}
               aria-keyshortcuts={isMacPlatform() ? "Meta+." : "Control+."}
             >
-              <CircleStop size={17} aria-hidden="true" />
+              <CircleStop size={16} aria-hidden="true" />
             </button>
           )}
           {props.voiceInput && (
@@ -1239,7 +1239,7 @@ export const Composer = forwardRef<ComposerHandle, {
               aria-label="Schedule this prompt"
               title="Schedule this prompt for a later time"
             >
-              <CalendarClock size={15} aria-hidden="true" />
+              <CalendarClock size={16} aria-hidden="true" />
             </button>
           )}
           {scheduleOpen && props.onSchedule && (
@@ -1308,7 +1308,7 @@ export const Composer = forwardRef<ComposerHandle, {
                   <span className="follow-up-label" data-label="steer"><CornerUpRight size={14} /><span>Steer</span></span>
                 </span>
                 {followUpMotion.burst > 0 && <span key={followUpMotion.burst} className="follow-up-burst" aria-hidden="true" />}
-              </> : willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={18} aria-hidden="true" />}
+              </> : willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={16} aria-hidden="true" />}
             </button>
             {props.queueing && props.onFollowUpDefaultChange && (
               <button
@@ -1321,7 +1321,7 @@ export const Composer = forwardRef<ComposerHandle, {
                 aria-label={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default`}
                 title={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default while a run is working · Hold ${ctrlKeyLabel} to use the other one for a single message`}
               >
-                <ArrowRightLeft size={13} aria-hidden="true" />
+                <ArrowRightLeft size={14} aria-hidden="true" />
               </button>
             )}
           </div>

@@ -523,7 +523,7 @@ export const InstructionFileEditor = forwardRef<InstructionFileEditorHandle, {
     : failed ? "Not saved"
     : dirty ? "Waiting to save…"
     : view.creating ? "Type to create the file"
-    : view.phase === "saved" ? <><Check size={13} /> Saved</>
+    : view.phase === "saved" ? <><Check size={14} /> Saved</>
     : viewOnly ? "View only"
     : "";
   const readOnly = view.reloading || view.confirming || view.requiresReload || !currentSource || viewOnly;

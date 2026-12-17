@@ -103,23 +103,23 @@ export function UpdateNotice({ update, onOpen }: { update: UpdateNoticeState; on
   const known = progress !== null;
   const displayedBytes = known ? Math.min(update.downloadedBytes, update.totalBytes!) : update.downloadedBytes;
 
-  let icon = <CircleArrowUp size={15} />;
+  let icon = <CircleArrowUp size={16} />;
   let title = `Mythra Code ${version} is available`;
   let detail = "Update and restart from Settings.";
   if (stage === "downloading") {
-    icon = <Download size={15} />;
+    icon = <Download size={16} />;
     title = `Downloading ${name}`;
     detail = "Restarts once installed.";
   } else if (stage === "installing") {
-    icon = <LoaderCircle className="spin" size={15} />;
+    icon = <LoaderCircle className="spin" size={16} />;
     title = `Installing ${name}`;
     detail = "Verifying the signed update.";
   } else if (stage === "restarting") {
-    icon = <LoaderCircle className="spin" size={15} />;
+    icon = <LoaderCircle className="spin" size={16} />;
     title = "Restarting Mythra Code";
     detail = version ? `Version ${version} is installed.` : "The update is installed.";
   } else if (stage === "failed") {
-    icon = <TriangleAlert size={15} />;
+    icon = <TriangleAlert size={16} />;
     title = "The update didn’t finish";
     detail = update.error || "The update could not be completed.";
   }
@@ -172,7 +172,7 @@ export function UpdateNotice({ update, onOpen }: { update: UpdateNoticeState; on
               title="Dismiss"
               onClick={() => (stage === "failed" ? setFailureShown(false) : setDismissedVersion(version))}
             >
-              <X size={13} />
+              <X size={14} />
             </button>
           )}
           {showProgress && (

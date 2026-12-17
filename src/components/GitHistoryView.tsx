@@ -34,7 +34,7 @@ export function GitHistoryView(props: {
         </div>
         {history.available && !props.absent && (
           <button type="button" className="icon-button tiny" onClick={history.reload} disabled={history.loading} aria-busy={history.loading} aria-label="Reload commit history" title="Read commit history again from the current commit">
-            <RefreshCw size={13} className={history.loading ? "spin" : undefined} aria-hidden="true" />
+            <RefreshCw size={14} className={history.loading ? "spin" : undefined} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -47,7 +47,7 @@ export function GitHistoryView(props: {
         <>
           {moved && (
             <div className="git-local-note" role="status">
-              <GitCommitHorizontal size={13} aria-hidden="true" />
+              <GitCommitHorizontal size={14} aria-hidden="true" />
               <span>The branch has moved since this list was read.</span>
               <button type="button" className="thread-pr-inline-button" onClick={history.reload} disabled={history.loading} aria-busy={history.loading}>Show latest</button>
             </div>
@@ -75,7 +75,7 @@ export function GitHistoryView(props: {
           {history.truncated && <p className="git-fineprint">Some commit details were too large to list here.</p>}
           {history.hasMore && (
             <button type="button" className="github-secondary-button git-history-more" onClick={history.loadMore} disabled={history.loading} aria-busy={history.loading}>
-              {history.loading ? <LoaderCircle className="spin" size={13} aria-hidden="true" /> : null} Load older commits
+              {history.loading ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : null} Load older commits
             </button>
           )}
         </>

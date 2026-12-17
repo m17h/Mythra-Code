@@ -115,9 +115,9 @@ export default function ProjectPreview({ projectName, readTerminal, onStage, onC
           onChange={(event) => { setAddress(event.target.value); resetTarget(); }} />
         <div role="group" aria-label="Window size" className="project-preview-switch">
           <button type="button" aria-pressed={!narrow} disabled={Boolean(busy)} title="Wide browser window" aria-label="Wide"
-            onClick={() => { setNarrow(false); resetTarget(); }}><Monitor size={15} /></button>
+            onClick={() => { setNarrow(false); resetTarget(); }}><Monitor size={16} /></button>
           <button type="button" aria-pressed={narrow} disabled={Boolean(busy)} title="Narrow browser window" aria-label="Narrow"
-            onClick={() => { setNarrow(true); resetTarget(); }}><Smartphone size={15} /></button>
+            onClick={() => { setNarrow(true); resetTarget(); }}><Smartphone size={16} /></button>
         </div>
         <button className="primary-button" type="submit" disabled={!url || Boolean(busy)}>
           {busy === "capture" ? <LoaderCircle className="spin" size={14} /> : visible ? <RefreshCw size={14} /> : <Camera size={14} />}

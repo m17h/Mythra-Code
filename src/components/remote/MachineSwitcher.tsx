@@ -163,7 +163,7 @@ export function MachineSwitcher({ onManageDevices }: { onManageDevices: () => vo
         {!device && network?.localNetwork && <span className="machine-dot unreachable" role="img" aria-label="Local network access is off" />}
         {incoming.length > 0 && <span className="access-badge" aria-label={`${incoming.length} asking to use this computer`}>{incoming.length}</span>}
         {!quiet && <span>{activeLabel}</span>}
-        <ChevronDown size={13} aria-hidden="true" />
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
 
       {open && (

@@ -139,7 +139,7 @@ export function AppActionMenu({
           }
         }}
       >
-        {compact ? <Ellipsis size={13} aria-hidden="true" /> : <>{icon}{icon ? <span className="app-action-label">{label}</span> : label}<ChevronDown size={12} aria-hidden="true" /></>}
+        {compact ? <Ellipsis size={14} aria-hidden="true" /> : <>{icon}{icon ? <span className="app-action-label">{label}</span> : label}<ChevronDown size={12} aria-hidden="true" /></>}
       </button>
 
       {open && (

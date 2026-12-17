@@ -276,7 +276,7 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
       setLink(null);
       void environmentRef.current.openExternalUrl?.(link.url);
     }}><ExternalLink size={12} aria-hidden="true" />Open</button>
-    <button type="button" className="html-render-link-dismiss" aria-label="Dismiss link" title="Dismiss" onClick={() => setLink(null)}><X size={13} aria-hidden="true" /></button>
+    <button type="button" className="html-render-link-dismiss" aria-label="Dismiss link" title="Dismiss" onClick={() => setLink(null)}><X size={14} aria-hidden="true" /></button>
   </div>;
 
   let body: ReactNode;
@@ -305,16 +305,16 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
       <span className="html-render-label" title={label}>{label}</span>
       <span className="html-render-actions">
         {canToggle && <button type="button" aria-pressed={showSource} aria-label={showSource ? "Show view" : "Show source"} title={showSource ? "Show view" : "Show source"} onClick={() => setShowSource((value) => !value)}>
-          {showSource ? <Eye size={13} aria-hidden="true" /> : <Code2 size={13} aria-hidden="true" />}
+          {showSource ? <Eye size={14} aria-hidden="true" /> : <Code2 size={14} aria-hidden="true" />}
         </button>}
         <button type="button" aria-label={copied ? "Source copied" : "Copy source"} title={copied ? "Copied" : "Copy source"} onClick={copy}>
-          {copied ? <Check size={13} aria-hidden="true" /> : <Clipboard size={13} aria-hidden="true" />}
+          {copied ? <Check size={14} aria-hidden="true" /> : <Clipboard size={14} aria-hidden="true" />}
         </button>
-        {live && <button type="button" aria-label="Reload view" title="Reload view" onClick={reload}><RotateCw size={13} aria-hidden="true" /></button>}
+        {live && <button type="button" aria-label="Reload view" title="Reload view" onClick={reload}><RotateCw size={14} aria-hidden="true" /></button>}
         {live && frameSource && <button type="button" ref={expandRef} aria-label="Expand view" aria-haspopup="dialog" title="Expand view" onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
           setExpanded(true);
-        }}><Maximize2 size={13} aria-hidden="true" /></button>}
+        }}><Maximize2 size={14} aria-hidden="true" /></button>}
       </span>
     </div>
     {live && !expanded && linkBar}
@@ -337,7 +337,7 @@ export function HtmlRenderBlock({ code, complete, source }: { code: string; comp
     >
       <div className="html-render-dialog-header">
         <span title={label}>{label}</span>
-        <button type="button" aria-label="Close expanded view" autoFocus onClick={() => setExpanded(false)}><X size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label="Close expanded view" autoFocus onClick={() => setExpanded(false)}><X size={16} aria-hidden="true" /></button>
       </div>
       {linkBar}
       <iframe

@@ -281,9 +281,9 @@ export function CheckpointsView(props: CheckpointsViewProps) {
   return <>
           <DockToolbar>
             <button onClick={props.onCheckpoint} disabled={!props.activeThread || Boolean(props.checkpointBusyId)} title={props.activeThread ? "Save the project's files as they are now" : "Open a thread to save a checkpoint"}>
-              <Plus size={13} aria-hidden="true" /> {props.checkpointBusyId === "manual" ? "Saving…" : "Save checkpoint"}
+              <Plus size={14} aria-hidden="true" /> {props.checkpointBusyId === "manual" ? "Saving…" : "Save checkpoint"}
             </button>
-            <InfoPopover label="About checkpoints" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={13} aria-hidden="true" />}>
+            <InfoPopover label="About checkpoints" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
               Every model run is saved automatically. Restoring moves the project&rsquo;s files to that point and saves the current state first. Git commits and ignored files are not changed. Accept only marks a run as reviewed; it does not commit, merge or push.
             </InfoPopover>
           </DockToolbar>
@@ -316,7 +316,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 {
                   id: "after",
                   label: checkpoint.status === "restored-before" ? "After this run: reapply its result" : "After this run: put its result back",
-                  icon: <RotateCw size={13} aria-hidden="true" />,
+                  icon: <RotateCw size={14} aria-hidden="true" />,
                   disabled: !canRestoreAfter || busy,
                   title: "Put the files back the way this run left them. The current state is saved first.",
                   onSelect: () => props.onCheckpointRestore(checkpoint, "after"),
@@ -324,7 +324,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 {
                   id: "before",
                   label: "Before this run: undo its changes",
-                  icon: <RotateCcw size={13} aria-hidden="true" />,
+                  icon: <RotateCcw size={14} aria-hidden="true" />,
                   disabled: !canRestoreBefore || busy,
                   title: "Undo this run's file changes. The current state is saved first.",
                   onSelect: () => props.onCheckpointRestore(checkpoint, "before"),
@@ -334,7 +334,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 ...(!legacy && checkpoint.status !== "safety" ? [{
                   id: "accept",
                   label: checkpoint.accepted ? "Undo accept" : "Accept",
-                  icon: <Check size={13} aria-hidden="true" />,
+                  icon: <Check size={14} aria-hidden="true" />,
                   disabled: checkpoint.status === "running" || busy,
                   title: "Mark this run as reviewed. Nothing is committed, merged or pushed.",
                   onSelect: () => props.onCheckpointAccept(checkpoint),
@@ -342,7 +342,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 ...(!legacy && props.forkSavedCheckpoints && checkpoint.status !== "safety" ? [{
                   id: "fork",
                   label: "Fork conversation",
-                  icon: <GitFork size={13} aria-hidden="true" />,
+                  icon: <GitFork size={14} aria-hidden="true" />,
                   disabled: checkpoint.status === "running" || busy,
                   title: "Start a new conversation from this point",
                   onSelect: () => props.onFork(checkpoint),
@@ -350,7 +350,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 {
                   id: "delete",
                   label: "Delete checkpoint…",
-                  icon: <Trash2 size={13} aria-hidden="true" />,
+                  icon: <Trash2 size={14} aria-hidden="true" />,
                   danger: true,
                   disabled: checkpoint.status === "running" || busy,
                   title: `Delete ${checkpoint.label}`,
@@ -361,7 +361,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 <article ref={props.checkpointPreview?.id === checkpoint.id ? previewCard : undefined} className={`checkpoint-card ${currentPosition ? "current" : ""} ${checkpoint.accepted ? "accepted" : ""}`} key={checkpoint.id} aria-label={excerpt ? `${checkpoint.label}: ${excerpt}` : checkpoint.label}>
                   <div className="checkpoint-card-head">
                     <span className={`checkpoint-state-icon ${checkpoint.status ?? "legacy"}`} aria-hidden="true">
-                      {checkpoint.status === "running" || workingHere ? <RefreshCw className="spin" size={13} /> : checkpoint.accepted ? <Check size={13} /> : <Clock3 size={13} />}
+                      {checkpoint.status === "running" || workingHere ? <RefreshCw className="spin" size={14} /> : checkpoint.accepted ? <Check size={14} /> : <Clock3 size={14} />}
                     </span>
                     <div>
                       {/* The point it restores to leads, with its thread; the
@@ -419,8 +419,8 @@ export function CheckpointsView(props: CheckpointsViewProps) {
           </div>
           <SectionHeading>This thread</SectionHeading>
           <div className="studio-actions wrap">
-            <button onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation"><GitFork size={13} aria-hidden="true" /> Fork thread</button>
-            <button onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are."><RotateCcw size={13} aria-hidden="true" /> Undo last turn</button>
+            <button onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation"><GitFork size={14} aria-hidden="true" /> Fork thread</button>
+            <button onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are."><RotateCcw size={14} aria-hidden="true" /> Undo last turn</button>
           </div>
         </>;
 }
@@ -469,7 +469,7 @@ export function WorktreeSection(props: WorktreeSectionProps) {
                 <span><GitBranch size={14} /></span>
                 <div><strong>{props.worktree.branch}</strong><small>{props.worktree.path}</small></div>
                 <em>{worktreeStatusLabel(props.worktree.status)}</em>
-                <InfoPopover label="About worktrees" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={13} aria-hidden="true" />}>
+                <InfoPopover label="About worktrees" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
                   This thread works on its own branch, so the shared project stays untouched. Copying brings the resulting files across; merging brings the committed history across. Both stay on this computer and never touch GitHub unless you push or turn on automatic publishing.
                 </InfoPopover>
               </div>
@@ -482,8 +482,8 @@ export function WorktreeSection(props: WorktreeSectionProps) {
               )}
               {props.worktree.status === "missing" || props.worktree.status === "removed" ? (
                 <div className="studio-actions wrap">
-                  {props.worktree.status === "missing" && <button onClick={props.onWorktreeRecreate} disabled={props.worktreeBusy}><RotateCw size={13} /> Recreate from branch</button>}
-                  {props.worktree.status === "removed" && <button onClick={props.onWorktreeContinueShared} disabled={props.worktreeBusy}><FolderOpen size={13} /> Continue shared</button>}
+                  {props.worktree.status === "missing" && <button onClick={props.onWorktreeRecreate} disabled={props.worktreeBusy}><RotateCw size={14} /> Recreate from branch</button>}
+                  {props.worktree.status === "removed" && <button onClick={props.onWorktreeContinueShared} disabled={props.worktreeBusy}><FolderOpen size={14} /> Continue shared</button>}
                 </div>
               ) : worktreeMergeComplete(props.worktree, props.worktreeStatus) ? (
                 /* A finished merge, and still finished: the branch head is
@@ -493,9 +493,9 @@ export function WorktreeSection(props: WorktreeSectionProps) {
                     <strong>Merged into local project.</strong> GitHub updates are separate.
                   </DockNote>
                   <div className="studio-actions wrap">
-                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={13} /> Review merged changes</button>
+                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={14} /> Review merged changes</button>
                     {props.onWorktreeReturnShared && (
-                      <button onClick={props.onWorktreeReturnShared} disabled={props.worktreeBusy}><FolderOpen size={13} /> Continue in shared project</button>
+                      <button onClick={props.onWorktreeReturnShared} disabled={props.worktreeBusy}><FolderOpen size={14} /> Continue in shared project</button>
                     )}
                     <AppActionMenu label="More" ariaLabel="More worktree actions" items={worktreeMenuItems(props)} />
                   </div>
@@ -510,13 +510,13 @@ export function WorktreeSection(props: WorktreeSectionProps) {
                     <DockNote tone="warning" icon={TriangleAlert}>{worktreeMergeFollowUp(props.worktree, props.worktreeStatus)}</DockNote>
                   )}
                   <div className="studio-actions wrap">
-                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={13} /> Review changes</button>
-                    <button onClick={props.onWorktreeApply} disabled={props.worktreeBusy || props.gitActionsReadOnly} title="Copy the resulting files into the shared project folder, without their commit history"><RotateCw size={13} /> Copy changes to project</button>
+                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={14} /> Review changes</button>
+                    <button onClick={props.onWorktreeApply} disabled={props.worktreeBusy || props.gitActionsReadOnly} title="Copy the resulting files into the shared project folder, without their commit history"><RotateCw size={14} /> Copy changes to project</button>
                     <button
                       onClick={props.onWorktreeMerge}
                       disabled={props.worktreeBusy || props.gitActionsReadOnly}
                       title={`Merge this branch's committed history into your local project${props.worktreeStatus?.sourceBranch ? ` (${props.worktreeStatus.sourceBranch})` : ""}. This is a local merge — it does not touch GitHub.`}
-                    ><GitCommitHorizontal size={13} /> Merge into local project…</button>
+                    ><GitCommitHorizontal size={14} /> Merge into local project…</button>
                     <AppActionMenu label="More" ariaLabel="More worktree actions" items={worktreeMenuItems(props)} />
                   </div>
                   {props.gitActionsReadOnly && <DockNote tone="warning" icon={ShieldCheck}>Switch this thread to Ask to act or Full access before copying or merging changes into the local project.</DockNote>}
@@ -592,7 +592,7 @@ export function DockNote({ tone = "info", icon: Icon = Info, info, role, childre
   return <div className={`dock-note ${tone}`} role={role}>
     <Icon size={13} aria-hidden="true" />
     <span className="dock-note-text">{children}</span>
-    {info && <InfoPopover label="More about this" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={13} aria-hidden="true" />}>{info}</InfoPopover>}
+    {info && <InfoPopover label="More about this" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>{info}</InfoPopover>}
   </div>;
 }
 
@@ -1283,7 +1283,7 @@ export function StudioDock(props: {
     id: choice.id,
     label: choice.label,
     description: choice.detail,
-    icon: choice.active ? <Check size={13} aria-hidden="true" /> : <span className="diff-scope-icon-slot" aria-hidden="true" />,
+    icon: choice.active ? <Check size={14} aria-hidden="true" /> : <span className="diff-scope-icon-slot" aria-hidden="true" />,
     onSelect: choice.select,
   }));
   const scopeLabel = stagedView ? STAGED_VIEW_LABEL.label : CHANGES_SCOPE_LABELS[scope].label;
@@ -1326,7 +1326,7 @@ export function StudioDock(props: {
       onClick={() => { if (!wideBlockedReason) setReviewWide(!reviewWide); }}
       title={wideBlockedReason || (reviewWide ? "Return Tools to its usual width" : "Widen Tools for reading the diff. Turn off here, or close Tools.")}
     >
-      {reviewWide ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}
+      {reviewWide ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
       <span>{reviewWide ? "Narrow" : "Widen"}</span>
     </button>
   );
@@ -1344,7 +1344,7 @@ export function StudioDock(props: {
         disabled={viewError}
         title={viewError ? scopeBlockedReason : diffWrap ? "Long lines wrap. Turn off to keep code's shape and scroll sideways." : "Long lines scroll sideways. Turn on to wrap them. Remembered for every diff."}
         onClick={() => setDiffWrap(!diffWrap)}
-      ><WrapText size={13} aria-hidden="true" /></button>
+      ><WrapText size={14} aria-hidden="true" /></button>
       {wideToggle}
       {scopeChoices.length > 1 ? (
         <AppActionMenu
@@ -1379,12 +1379,12 @@ export function StudioDock(props: {
       return (
         <div className="diff-link-missing" role="status" tabIndex={-1} ref={(node) => { if (node && linkFocusHandled.current !== linkTarget.nonce) { linkFocusHandled.current = linkTarget.nonce; node.focus({ preventScroll: true }); node.scrollIntoView?.({ block: "nearest" }); } }}>
           <div className="diff-link-missing-head">
-            <FileX2 size={15} aria-hidden="true" />
+            <FileX2 size={16} aria-hidden="true" />
             <div>
               <strong>{scope === "pushed" ? `${name} isn't in this comparison` : `No uncommitted changes for ${name}`}</strong>
               {directory && <small>{directory}</small>}
             </div>
-            <button type="button" className="icon-button diff-link-dismiss" aria-label="Dismiss" data-tip="Dismiss" onClick={() => setDismissedLink(linkTarget.nonce)}><X size={13} aria-hidden="true" /></button>
+            <button type="button" className="icon-button diff-link-dismiss" aria-label="Dismiss" data-tip="Dismiss" onClick={() => setDismissedLink(linkTarget.nonce)}><X size={14} aria-hidden="true" /></button>
           </div>
           <p>The conversation linked this file, but it has no {scope === "pushed" ? "difference from the remote branch" : "uncommitted diff"} now. It may have been committed, undone or renamed since that turn.</p>
           <div className="diff-link-missing-actions">
@@ -1410,7 +1410,7 @@ export function StudioDock(props: {
         <FriendlyGitError raw={diffRead.error ?? ""} onRetry={readDiff} fallback="Couldn't read the changes." />
         <p className="diff-read-error-note">This doesn&rsquo;t mean nothing changed: the diff couldn&rsquo;t be read. Files may still list what changed.</p>
         <div className="diff-read-error-actions">
-          <button type="button" className="github-secondary-button" onClick={() => setChangesMode("list")}><FolderTree size={13} aria-hidden="true" /> Show changed files</button>
+          <button type="button" className="github-secondary-button" onClick={() => setChangesMode("list")}><FolderTree size={14} aria-hidden="true" /> Show changed files</button>
         </div>
       </div>
     ) : viewSections.length || newFilePaths.length ? (
@@ -1465,7 +1465,7 @@ export function StudioDock(props: {
     {
       id: "ai-review",
       label: "Ask AI to review",
-      icon: <Bot size={13} aria-hidden="true" />,
+      icon: <Bot size={14} aria-hidden="true" />,
       disabled: !props.activeThread || Boolean(props.reviewDisabledReason),
       title: props.reviewDisabledReason || (props.activeThread ? "The model reviews the changes and reports back. Nothing is edited." : "Open a thread to request an AI review"),
       onSelect: props.onReview,
@@ -1473,7 +1473,7 @@ export function StudioDock(props: {
     {
       id: "wide",
       label: reviewWide ? "Exit wide review" : "Wide review",
-      icon: reviewWide ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />,
+      icon: reviewWide ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />,
       disabled: Boolean(wideBlockedReason),
       title: wideBlockedReason || "Widen Tools for reading diffs",
       onSelect: () => setReviewWide(!reviewWide),
@@ -1481,7 +1481,7 @@ export function StudioDock(props: {
     ...(props.checksControl && !(comparison && changesMode === "diff") ? [{
       id: "checks",
       label: "Check command…",
-      icon: <ListChecks size={13} aria-hidden="true" />,
+      icon: <ListChecks size={14} aria-hidden="true" />,
       title: "Set up or edit the command Run checks uses for this project",
       onSelect: () => window.dispatchEvent(new CustomEvent(EDIT_CHECKS_EVENT)),
     }] : []),
@@ -1489,7 +1489,7 @@ export function StudioDock(props: {
       id: "wrap",
       label: "Wrap long lines",
       value: diffWrap ? "On" : "Off",
-      icon: <WrapText size={13} aria-hidden="true" />,
+      icon: <WrapText size={14} aria-hidden="true" />,
       title: "Wrap long diff lines instead of scrolling sideways. Remembered for every diff.",
       onSelect: () => setDiffWrap(!diffWrap),
     },
@@ -1663,7 +1663,7 @@ export function StudioDock(props: {
                 <div><strong>{props.projectRun.label || "Run"}</strong><small title={props.projectRun.command}>{props.projectRun.command}</small></div>
                 {props.projectRunRunning
                   ? <button className="danger-action" onClick={props.onProjectRunStop} disabled={!props.onProjectRunStop} title="Stop the run command" aria-label="Stop the run command"><Square size={12} /></button>
-                  : <button onClick={props.onProjectRun} disabled={!props.onProjectRun || props.commandsReadOnly} title={props.commandsReadOnly ? COMMAND_READ_ONLY_REASON : `Run ${props.projectRun.label || "the run command"} in ${projectLabel}`} aria-label={`Run ${props.projectRun.label || "the run command"}`}><Play size={13} /></button>}
+                  : <button onClick={props.onProjectRun} disabled={!props.onProjectRun || props.commandsReadOnly} title={props.commandsReadOnly ? COMMAND_READ_ONLY_REASON : `Run ${props.projectRun.label || "the run command"} in ${projectLabel}`} aria-label={`Run ${props.projectRun.label || "the run command"}`}><Play size={14} /></button>}
               </div>
             </div>
           </>}
@@ -1673,7 +1673,7 @@ export function StudioDock(props: {
           </>}
           {hasActions && <>
             <div className="checkpoint-section-head"><SectionHeading>Quick actions</SectionHeading>{openSettings && <button type="button" className="thread-pr-inline-button" onClick={() => openSettings("workflows", "workflows.quick-actions")} title="Manage quick actions in Settings → Automations">Manage in Settings</button>}</div>
-            <div className="studio-list compact">{props.projectActions.map((action) => <div className="studio-list-row" key={action.id}><SquareChevronRight size={14} aria-hidden="true" /><div><strong>{action.name}</strong><small title={action.command}>{action.command}</small></div><button onClick={() => props.onProjectAction(action)} title={props.commandsReadOnly ? COMMAND_READ_ONLY_REASON : `Run ${action.name} in ${projectLabel}`} aria-label={`Run ${action.name}`}><Play size={13} /></button></div>)}</div>
+            <div className="studio-list compact">{props.projectActions.map((action) => <div className="studio-list-row" key={action.id}><SquareChevronRight size={14} aria-hidden="true" /><div><strong>{action.name}</strong><small title={action.command}>{action.command}</small></div><button onClick={() => props.onProjectAction(action)} title={props.commandsReadOnly ? COMMAND_READ_ONLY_REASON : `Run ${action.name} in ${projectLabel}`} aria-label={`Run ${action.name}`}><Play size={14} /></button></div>)}</div>
             {props.commandsReadOnly && <DockNote tone="warning" icon={ShieldCheck}>{COMMAND_READ_ONLY_REASON}</DockNote>}
           </>}
           {hasWorkflows && <>
@@ -1681,7 +1681,7 @@ export function StudioDock(props: {
             <div className="studio-list compact">{props.workflows.map((workflow) => {
               const latest = props.workflowRuns.find((run) => run.workflowId === workflow.id);
               const running = latest?.status === "running";
-              return <div className="studio-list-row" key={workflow.id}><WorkflowIcon size={14} aria-hidden="true" /><div><strong>{workflow.name}</strong><small>{workflow.steps.length} step{workflow.steps.length === 1 ? "" : "s"} · {running ? `step ${latest.currentStep} of ${latest.stepCount}` : latest?.status ?? "ready"}</small></div>{running ? <button className="danger-action" onClick={() => props.onStopWorkflow(workflow.id)} title="Stop workflow" aria-label={`Stop ${workflow.name}`}><CircleStop size={13} /></button> : <button onClick={() => props.onRunWorkflow(workflow)} title="Run workflow" aria-label={`Run ${workflow.name}`}><Play size={13} /></button>}{latest?.threadId && <button onClick={() => props.onOpenWorkflowRun(latest.threadId!)} title="Open workflow thread" aria-label={`Open ${workflow.name} thread`}><ChevronRight size={13} /></button>}</div>;
+              return <div className="studio-list-row" key={workflow.id}><WorkflowIcon size={14} aria-hidden="true" /><div><strong>{workflow.name}</strong><small>{workflow.steps.length} step{workflow.steps.length === 1 ? "" : "s"} · {running ? `step ${latest.currentStep} of ${latest.stepCount}` : latest?.status ?? "ready"}</small></div>{running ? <button className="danger-action" onClick={() => props.onStopWorkflow(workflow.id)} title="Stop workflow" aria-label={`Stop ${workflow.name}`}><CircleStop size={14} /></button> : <button onClick={() => props.onRunWorkflow(workflow)} title="Run workflow" aria-label={`Run ${workflow.name}`}><Play size={14} /></button>}{latest?.threadId && <button onClick={() => props.onOpenWorkflowRun(latest.threadId!)} title="Open workflow thread" aria-label={`Open ${workflow.name} thread`}><ChevronRight size={14} /></button>}</div>;
             })}</div>
           </>}
           {(hasRun || hasActions || hasWorkflows) && missing.length > 0 && openSettings && (
@@ -1704,7 +1704,7 @@ export function StudioDock(props: {
           {(props.activeThread || props.threadCompaction) && (() => {
             // A new draft has nothing to compact yet, but its automatic window
             // is chosen here before the first turn.
-            const compactNow = props.activeThread ? <button type="button" className="usage-compact-now" onClick={props.onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns now to free context" : "This provider manages its own context compaction"}><Shrink size={13} aria-hidden="true" /> Compact context</button> : undefined;
+            const compactNow = props.activeThread ? <button type="button" className="usage-compact-now" onClick={props.onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns now to free context" : "This provider manages its own context compaction"}><Shrink size={14} aria-hidden="true" /> Compact context</button> : undefined;
             return <div className="usage-context-controls">
               {props.threadCompaction ? <ThreadCompactionControl {...props.threadCompaction} action={compactNow} /> : compactNow}
             </div>;
@@ -1725,7 +1725,7 @@ export function StudioDock(props: {
             onCompact={props.onCompact}
           />
           {props.activeThread && <details className="thread-usage-details thread-usage-totals thread-usage-request-details">
-            <summary><ChevronRight size={13} aria-hidden="true" />Request details</summary>
+            <summary><ChevronRight size={14} aria-hidden="true" />Request details</summary>
             <div className="audit-table">{props.promptAudit.map((row) => <div key={row.label}><span>{row.label}</span><code>{row.value}</code></div>)}</div>
             <LastTurnInstructions threadId={props.activeThreadId ?? null} />
           </details>}
@@ -1852,14 +1852,14 @@ function worktreeMenuItems(props: {
     {
       id: "reveal",
       label: props.revealLabel ?? "Show folder",
-      icon: <Eye size={13} aria-hidden="true" />,
+      icon: <Eye size={14} aria-hidden="true" />,
       disabled: props.worktreeBusy,
       onSelect: props.onWorktreeReveal,
     },
     {
       id: "refresh",
       label: "Refresh status",
-      icon: <RefreshCw size={13} aria-hidden="true" />,
+      icon: <RefreshCw size={14} aria-hidden="true" />,
       disabled: props.worktreeBusy,
       onSelect: props.onWorktreeRefresh,
     },
@@ -1867,7 +1867,7 @@ function worktreeMenuItems(props: {
       id: "remove",
       label: "Remove worktree…",
       description: "Deletes this checkout and its branch. Asks first.",
-      icon: <Trash2 size={13} aria-hidden="true" />,
+      icon: <Trash2 size={14} aria-hidden="true" />,
       danger: true,
       disabled: props.worktreeBusy,
       onSelect: props.onWorktreeRemove,

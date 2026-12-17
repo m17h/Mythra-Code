@@ -69,7 +69,7 @@ export function CustomAgentsSettings({ agents, onAgents, drafts, onDrafts, secti
           <div className="set-copy"><strong>{agent.name}</strong><small className="harness-row-detail">{agent.instructions}</small></div>
           <div className="set-control">
             <Switch checked={agent.enabled} label={`Use ${agent.name}`} onChange={() => onAgents(agents.map((item) => item.id === agent.id ? { ...item, enabled: !item.enabled } : item))} />
-            <button type="button" className="icon-button harness-delete" aria-label={`Delete ${agent.name}`} title="Delete" onClick={async () => { if (await confirmDialog(`Delete the custom agent “${agent.name}” and its instructions? This can’t be undone.`, { confirmLabel: "Delete agent" })) onAgents(agents.filter((item) => item.id !== agent.id)); }}><Trash2 size={13} /></button>
+            <button type="button" className="icon-button harness-delete" aria-label={`Delete ${agent.name}`} title="Delete" onClick={async () => { if (await confirmDialog(`Delete the custom agent “${agent.name}” and its instructions? This can’t be undone.`, { confirmLabel: "Delete agent" })) onAgents(agents.filter((item) => item.id !== agent.id)); }}><Trash2 size={14} /></button>
           </div>
         </div>
       ))}
@@ -115,8 +115,8 @@ export function QuickActionsSettings({ actions, onActions, drafts, onDrafts }: D
             <button type="button" className="icon-button" aria-label={`Edit ${action.name}`} title="Edit" disabled={Boolean(edit)} onClick={() => {
               onDrafts((current) => ({ ...current, editingAction: action }));
               requestAnimationFrame(() => document.getElementById(`${id}-name`)?.focus());
-            }}><Pencil size={13} /></button>
-            <button type="button" className="icon-button harness-delete" aria-label={`Delete ${action.name}`} title="Delete" disabled={edit?.id === action.id} onClick={async () => { if (await confirmDialog(`Delete the quick action “${action.name}”?`, { confirmLabel: "Delete action" })) onActions(actions.filter((item) => item.id !== action.id)); }}><Trash2 size={13} /></button>
+            }}><Pencil size={14} /></button>
+            <button type="button" className="icon-button harness-delete" aria-label={`Delete ${action.name}`} title="Delete" disabled={edit?.id === action.id} onClick={async () => { if (await confirmDialog(`Delete the quick action “${action.name}”?`, { confirmLabel: "Delete action" })) onActions(actions.filter((item) => item.id !== action.id)); }}><Trash2 size={14} /></button>
           </div>
         </div>
       ))}
@@ -217,7 +217,7 @@ export function McpServerSettings({ mcpServers = [], onMcpChanged, onSignIn, dra
                   })
                   .catch((reason) => setStatus(friendlyError(reason)));
               }}
-            ><Trash2 size={13} /></button>
+            ><Trash2 size={14} /></button>
           </div>
         </div>
         );

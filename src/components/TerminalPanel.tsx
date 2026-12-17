@@ -57,7 +57,7 @@ function TerminalPanelInner(props: TerminalPanelProps) {
     <div className="terminal-panel">
       {props.readOnly && (
         <div className="history-warning terminal-notice">
-          <ShieldCheck size={13} /> Read only: commands run without permission to write inside {props.scopeLabel}.
+          <ShieldCheck size={14} /> Read only: commands run without permission to write inside {props.scopeLabel}.
           Switch this thread to Ask to act or Full access before running anything that edits files.
         </div>
       )}
@@ -75,7 +75,7 @@ function TerminalPanelInner(props: TerminalPanelProps) {
             )}
           </div>
           <button type="button" className="terminal-tool" onClick={props.onClear} aria-label="Clear terminal" title="Clear output">
-            <Eraser size={13} />
+            <Eraser size={14} />
           </button>
         </div>
         {props.sessionList ?? props.runningElsewhere.map((entry) => (
@@ -116,7 +116,7 @@ function TerminalPanelInner(props: TerminalPanelProps) {
           />
           {props.running ? (
             <button type="button" className="terminal-run stop" onClick={props.onStop} disabled={!allowedToControl} aria-label="Stop terminal command" title={allowedToControl ? "Stop" : props.controlReason ?? "Only the device that started this command can stop it"}>
-              <Square size={11} fill="currentColor" />
+              <Square size={12} fill="currentColor" />
             </button>
           ) : (
             <button type="button" className="terminal-run" onClick={run} disabled={!canRun} aria-busy={starting || undefined} aria-label="Run terminal command" title={allowedToRun ? "Run (Enter)" : props.controlReason ?? "Run (Enter)"}>

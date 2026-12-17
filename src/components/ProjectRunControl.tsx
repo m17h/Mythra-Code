@@ -117,7 +117,7 @@ export function ProjectRunControl({
         aria-label={running ? `Stop ${runCommandTitle(run)}` : ready ? `Run ${runCommandTitle(run)}` : "Set up the Run button"}
         title={title}
       >
-        {running ? <Square size={12} /> : <Play size={13} />}
+        {running ? <Square size={12} /> : <Play size={14} />}
         {/* Unset, it still reads "Run" (muted); choosing it opens the setup
             editor, the same one its menu arrow opens. */}
         <span>{running ? "Stop" : "Run"}</span>
@@ -138,7 +138,7 @@ export function ProjectRunControl({
       {present && (
         <div ref={panelRef} className="project-prompt-popover project-run-popover" style={{ opacity: 0 }} aria-hidden={!open || undefined} inert={!open || undefined} role="dialog" aria-label={`Run command for ${projectName}`}>
           <div className="project-prompt-heading">
-            <span className="project-prompt-icon"><Play size={15} /></span>
+            <span className="project-prompt-icon"><Play size={16} /></span>
             <div>
               <strong>Run button</strong>
               <small>Saved for {projectName}. Every thread in this project shares it.</small>

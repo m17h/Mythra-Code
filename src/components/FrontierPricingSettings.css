@@ -24,7 +24,7 @@
 
 .frontier-pricing-provider { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
 .frontier-pricing-provider-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s-3); padding: 0 2px; }
-.frontier-pricing-provider-head > h4 { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--ink-2); font-size: var(--fs-ui); font-weight: 650; letter-spacing: var(--track-tight); }
+.frontier-pricing-provider-head > h4 { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--ink-2); font-size: var(--fs-ui); font-weight: 600; letter-spacing: var(--track-tight); }
 .frontier-pricing-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-width: 0; color: var(--muted-2); font-size: var(--fs-meta); }
 .frontier-pricing-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); opacity: .7; }
 .frontier-pricing-status.ok .frontier-pricing-dot { background: var(--accent); opacity: 1; }
@@ -42,7 +42,7 @@
 .frontier-pricing-table :is(th, td):last-child { padding-right: var(--s-4); }
 .frontier-pricing-table thead th { color: var(--muted-2); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; border-bottom: 1px solid var(--line); }
 /* M09 (round 6): the unit sits on the table itself, not only in the footnote. */
-.frontier-pricing-table thead th .frontier-pricing-unit { font-weight: 450; white-space: nowrap; }
+.frontier-pricing-table thead th .frontier-pricing-unit { font-weight: 500; white-space: nowrap; }
 .frontier-pricing-model + .frontier-pricing-model { border-top: 1px solid var(--line); }
 .frontier-pricing-name { display: block; color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
 .frontier-pricing-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 2px; }

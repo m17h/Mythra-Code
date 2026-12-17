@@ -270,7 +270,7 @@ export function PullRequestChecks({ checks, label = "Checks" }: { checks: PullRe
               <span className="thread-pr-check-state">{CHECK_TONE_LABEL[check.tone]}</span>
               {check.url && (
                 <button type="button" className="thread-pr-inline-button" onClick={() => { void openUrl(check.url).catch(() => undefined); }} aria-label={`Open ${check.name || "check"} details on GitHub`}>
-                  <ExternalLink size={11} aria-hidden="true" /> Log
+                  <ExternalLink size={12} aria-hidden="true" /> Log
                 </button>
               )}
             </li>
@@ -512,13 +512,13 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
         </div>
         {(stacked || onThisBranch) && (
           <p className="thread-pr-layer">
-            {stacked && <span><Layers size={11} aria-hidden="true" />Layer {layer.position + 1} of {stack.length}{layer.stackedOn ? ` · on #${layer.stackedOn.number}` : " · base"}</span>}
+            {stacked && <span><Layers size={12} aria-hidden="true" />Layer {layer.position + 1} of {stack.length}{layer.stackedOn ? ` · on #${layer.stackedOn.number}` : " · base"}</span>}
             {onThisBranch && <span className="thread-pr-fact quiet">This folder's branch</span>}
           </p>
         )}
         <h4 className="thread-pr-title" title={linkedPullRequest.title}>{linkedPullRequest.title || "Untitled pull request"}</h4>
         <p className="thread-pr-refs" title={`${linkedPullRequest.headRefName} into ${linkedPullRequest.baseRefName}`}>
-          <GitBranch size={11} aria-hidden="true" />
+          <GitBranch size={12} aria-hidden="true" />
           <span>{linkedPullRequest.headRefName}</span>
           <span aria-hidden="true">→</span>
           <span>{linkedPullRequest.baseRefName}</span>
@@ -537,7 +537,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
 
         {headElsewhere && (
           <div className="thread-pr-note" role="status">
-            <TriangleAlert size={13} aria-hidden="true" />
+            <TriangleAlert size={14} aria-hidden="true" />
             <span>This pull request is on <strong>{linkedPullRequest.headRefName}</strong>, and this folder is on <strong>{context?.branch}</strong>. Everything below acts on the pull request, not on your current branch.</span>
           </div>
         )}
@@ -547,7 +547,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
             an hour spent wondering why the local branch looks unchanged. */}
         {linkedPullRequest.state === "MERGED" && (
           <div className="thread-pr-note" role="status">
-            <GitMerge size={13} aria-hidden="true" />
+            <GitMerge size={14} aria-hidden="true" />
             <span>
               Merged into <strong>{linkedPullRequest.baseRefName}</strong> on GitHub.
               {context
@@ -597,7 +597,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
 
         <div className="thread-pr-actions">
           <button type="button" onClick={() => openOnGitHub(linkedPullRequest.url)} title={`Open ${linkedPullRequest.repository} #${linkedPullRequest.number} in your browser, including its review comments`}>
-            <ExternalLink size={13} aria-hidden="true" /> Open on GitHub
+            <ExternalLink size={14} aria-hidden="true" /> Open on GitHub
           </button>
           {canMarkReady && (
             <button
@@ -607,7 +607,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
               aria-expanded={card === "ready" && targeted}
               disabled={busy}
             >
-              <Send size={13} aria-hidden="true" /> Mark ready…
+              <Send size={14} aria-hidden="true" /> Mark ready…
             </button>
           )}
           {linkedPullRequest.state === "OPEN" && (
@@ -622,11 +622,11 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
               {/* Named for where it happens. The worktree panel has a merge
                   of its own that changes local files, and one bare "Merge"
                   in each place is how the two got confused. */}
-              <GitMerge size={13} aria-hidden="true" /> Merge on GitHub…
+              <GitMerge size={14} aria-hidden="true" /> Merge on GitHub…
             </button>
           )}
           <button type="button" onClick={() => props.onDetach(linkedPullRequest)} disabled={!canAttach} title="Removes the link from this thread only. Nothing is closed or changed on GitHub.">
-            <Unlink size={13} aria-hidden="true" /> Remove from thread
+            <Unlink size={14} aria-hidden="true" /> Remove from thread
           </button>
         </div>
 
@@ -698,7 +698,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
           title="Check GitHub for the latest status"
           aria-label="Refresh pull request status"
         >
-          {loading ? <LoaderCircle className="spin" size={13} /> : <RefreshCw size={13} />}
+          {loading ? <LoaderCircle className="spin" size={14} /> : <RefreshCw size={14} />}
         </button>
       </header>
 
@@ -706,8 +706,8 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
           being changed are this thread's alone. */}
       {context ? (
         <div className="thread-pr-context">
-          <span className="thread-pr-fact" title={context.repository}><GitFork size={11} aria-hidden="true" />{context.repository}</span>
-          <span className="thread-pr-fact" title={`Current branch: ${context.branch}`}><GitBranch size={11} aria-hidden="true" />{context.branch}</span>
+          <span className="thread-pr-fact" title={context.repository}><GitFork size={12} aria-hidden="true" />{context.repository}</span>
+          <span className="thread-pr-fact" title={`Current branch: ${context.branch}`}><GitBranch size={12} aria-hidden="true" />{context.branch}</span>
           <span className={`thread-pr-fact ${isolated ? "isolated" : "quiet"}`}>{isolated ? "Isolated worktree" : "Shared folder"}</span>
           {context.dirty && <span className="thread-pr-fact warn">Uncommitted changes</span>}
           {/* One fact, not two, and it names its baseline. Six equal pills in a
@@ -724,12 +724,12 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
         </div>
       ) : loading ? (
         <div className="thread-pr-note" role="status">
-          <LoaderCircle className="spin" size={13} aria-hidden="true" />
+          <LoaderCircle className="spin" size={14} aria-hidden="true" />
           <span>Checking this checkout and GitHub pull request status…</span>
         </div>
       ) : (
         <div className="thread-pr-note" role="status">
-          <TriangleAlert size={13} aria-hidden="true" />
+          <TriangleAlert size={14} aria-hidden="true" />
           <span>
             Mythra Code cannot read this folder's Git repository. Creating a pull request or a branch needs it.
             {linked ? " An attached pull request still works — it lives on GitHub, not in this folder." : " Refresh once it is readable, or connect GitHub in Settings."}
@@ -739,20 +739,20 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
 
       {props.error && (
         <div className="thread-pr-note bad" role="alert">
-          <CircleAlert size={13} aria-hidden="true" />
+          <CircleAlert size={14} aria-hidden="true" />
           <span>{props.error}</span>
           <button type="button" className="thread-pr-inline-button" onClick={props.onRefresh} disabled={loading}>Try again</button>
         </div>
       )}
       {props.notice && !props.error && (
         <div className="thread-pr-note good" role="status" aria-live="polite">
-          <CircleCheck size={13} aria-hidden="true" />
+          <CircleCheck size={14} aria-hidden="true" />
           <span>{props.notice}</span>
         </div>
       )}
       {blocked && (
         <div className="thread-pr-note" role="status">
-          <ShieldCheck size={13} aria-hidden="true" />
+          <ShieldCheck size={14} aria-hidden="true" />
           <span>{blocked} Attaching and removing a pull request still work.</span>
         </div>
       )}
@@ -762,7 +762,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
       {/* The order, said once, before the cards that follow it. */}
       {stacked && (
         <p className="thread-pr-stack-line" aria-label="Stack order, base first">
-          <Layers size={11} aria-hidden="true" />
+          <Layers size={12} aria-hidden="true" />
           <span>{stack[0].pullRequest.baseRefName}</span>
           {stack.map((layer) => (
             <span key={pullRequestKey(layer.pullRequest)}>
@@ -777,7 +777,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
 
       {linked && !linkedList.length && (
         <div className="thread-pr-note bad" role="status">
-          <CircleAlert size={13} aria-hidden="true" />
+          <CircleAlert size={14} aria-hidden="true" />
           <span>This thread has a pull request attached, but its status could not be loaded.</span>
           <button type="button" className="thread-pr-inline-button" onClick={props.onRefresh} disabled={loading}>Refresh</button>
           <button type="button" className="thread-pr-inline-button" onClick={() => props.onDetach()} disabled={!canAttach}>Remove from thread</button>
@@ -793,8 +793,8 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
             <span className="thread-pr-number">#{candidate.number}</span>
           </div>
           <h4 className="thread-pr-title" title={candidate.title}>{candidate.title || "Untitled pull request"}</h4>
-          <p className="thread-pr-refs" title={candidate.repository}><GitFork size={11} aria-hidden="true" /><span>{candidate.repository}</span></p>
-          <p className="thread-pr-refs"><GitBranch size={11} aria-hidden="true" /><span>{candidate.headRefName}</span><span aria-hidden="true">→</span><span>{candidate.baseRefName}</span></p>
+          <p className="thread-pr-refs" title={candidate.repository}><GitFork size={12} aria-hidden="true" /><span>{candidate.repository}</span></p>
+          <p className="thread-pr-refs"><GitBranch size={12} aria-hidden="true" /><span>{candidate.headRefName}</span><span aria-hidden="true">→</span><span>{candidate.baseRefName}</span></p>
           <p className="thread-pr-fineprint">Found for the current branch. Not attached until you attach it.</p>
           <div className="thread-pr-actions">
             <button
@@ -808,9 +808,9 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
               aria-busy={pending === "attach"}
               title={`Attach ${candidate.repository} #${candidate.number} to this thread`}
             >
-              {pending === "attach" ? <LoaderCircle className="spin" size={13} /> : <Link2 size={13} aria-hidden="true" />} {linked ? "Link to this thread too" : "Attach to this thread"}
+              {pending === "attach" ? <LoaderCircle className="spin" size={14} /> : <Link2 size={14} aria-hidden="true" />} {linked ? "Link to this thread too" : "Attach to this thread"}
             </button>
-            <button type="button" onClick={() => openOnGitHub(candidate.url)}><ExternalLink size={13} aria-hidden="true" /> Open on GitHub</button>
+            <button type="button" onClick={() => openOnGitHub(candidate.url)}><ExternalLink size={14} aria-hidden="true" /> Open on GitHub</button>
           </div>
         </article>
       )}
@@ -827,7 +827,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
       />}
       {card !== "create" && linked && !attachOpen && (
         <button type="button" className="thread-pr-wide-button" onClick={() => setAttachOpen(true)} disabled={!canAttach}>
-          <Link2 size={13} aria-hidden="true" /> Link another pull request
+          <Link2 size={14} aria-hidden="true" /> Link another pull request
         </button>
       )}
 
@@ -847,7 +847,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
           </div>
           {isolated ? (
             <button type="button" className="thread-pr-wide-button" onClick={props.onOpenWorktrees}>
-              <GitFork size={13} aria-hidden="true" /> Open worktrees
+              <GitFork size={14} aria-hidden="true" /> Open worktrees
             </button>
           ) : (
             <div className="thread-pr-row">
@@ -866,7 +866,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
                 aria-busy={pending === "branch"}
                 title={blocked ?? "Create this branch and switch the folder to it"}
               >
-                {pending === "branch" ? <LoaderCircle className="spin" size={13} /> : <GitBranchPlus size={13} aria-hidden="true" />} Create branch
+                {pending === "branch" ? <LoaderCircle className="spin" size={14} /> : <GitBranchPlus size={14} aria-hidden="true" />} Create branch
               </button>
             </div>
           )}
@@ -885,7 +885,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
               aria-expanded={false}
               disabled={busy}
             >
-              <GitPullRequest size={13} aria-hidden="true" /> {linked ? "Create another pull request" : "Create a pull request"}
+              <GitPullRequest size={14} aria-hidden="true" /> {linked ? "Create another pull request" : "Create a pull request"}
             </button>
           )}
 
@@ -936,7 +936,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
       {!context && !linked && (
         <div className="thread-pr-slot">
           <button type="button" className="thread-pr-wide-button" onClick={props.onOpenGitHubSettings}>
-            <ShieldCheck size={13} aria-hidden="true" /> Open GitHub settings
+            <ShieldCheck size={14} aria-hidden="true" /> Open GitHub settings
           </button>
         </div>
       )}
@@ -1023,7 +1023,7 @@ function DriftNotice({ drift, onReview, onRefresh, loading, reviewLabel }: {
 }) {
   return (
     <div className="thread-pr-note bad" role="alert">
-      <TriangleAlert size={13} aria-hidden="true" />
+      <TriangleAlert size={14} aria-hidden="true" />
       <span>{drift} Nothing was sent, and what you typed is kept.</span>
       {onRefresh && <button type="button" className="thread-pr-inline-button" onClick={onRefresh} disabled={loading}>Refresh</button>}
       <button type="button" className="thread-pr-inline-button" onClick={onReview}>{reviewLabel}</button>
@@ -1076,7 +1076,7 @@ function AttachByReference({ label, repository, value, onChange, busy, disabled,
         aria-busy={busy}
         title="Link this pull request to the thread."
       >
-        {busy ? <LoaderCircle className="spin" size={13} /> : <Link2 size={13} aria-hidden="true" />} Attach
+        {busy ? <LoaderCircle className="spin" size={14} /> : <Link2 size={14} aria-hidden="true" />} Attach
       </button>
       {onCancel && <button type="button" className="thread-pr-inline-button" onClick={onCancel} disabled={busy}>Cancel</button>}
     </form>
@@ -1137,7 +1137,7 @@ export function CreateEditor(props: {
       {/* Source is shown, not chosen: the branch the form was opened against
           is the branch the pull request comes from. */}
       <p className="thread-pr-refs strong" title={`${snapshot.branch} into ${base || "?"}`}>
-        <GitBranch size={11} aria-hidden="true" />
+        <GitBranch size={12} aria-hidden="true" />
         <span>{snapshot.branch}</span>
         <span aria-hidden="true">→</span>
         <span>{base || "?"}</span>
@@ -1156,11 +1156,11 @@ export function CreateEditor(props: {
       {stackOptions.length > 0 && (
         <div className="thread-pr-base-options" role="group" aria-label="Quick targets">
           <button type="button" className="thread-pr-inline-button" aria-pressed={base === context.defaultBranch} onClick={() => props.onBase(context.defaultBranch)} title={`Merge into ${context.defaultBranch}`}>
-            <GitBranch size={11} aria-hidden="true" /> {context.defaultBranch}
+            <GitBranch size={12} aria-hidden="true" /> {context.defaultBranch}
           </button>
           {stackOptions.map((option) => (
             <button key={option.number} type="button" className="thread-pr-inline-button" aria-pressed={base === option.branch} onClick={() => props.onBase(option.branch)} title={`Merge into ${option.branch}, the branch of #${option.number}`}>
-              <Layers size={11} aria-hidden="true" /> Stack on #{option.number}
+              <Layers size={12} aria-hidden="true" /> Stack on #{option.number}
             </button>
           ))}
         </div>
@@ -1230,7 +1230,7 @@ export function CreateEditor(props: {
           aria-busy={busy}
           title={props.disabledReason ?? (drift ? "Check the refreshed details first" : baseProblem ?? (props.title.trim() ? undefined : "Add a title first"))}
         >
-          {busy ? <LoaderCircle className="spin" size={13} /> : <GitPullRequest size={13} aria-hidden="true" />} {willCommit ? "Commit, push and create" : "Push and create"}
+          {busy ? <LoaderCircle className="spin" size={14} /> : <GitPullRequest size={14} aria-hidden="true" />} {willCommit ? "Commit, push and create" : "Push and create"}
         </button>
       </div>
     </form>
@@ -1276,7 +1276,7 @@ export function ReadyConfirmation(props: {
           aria-busy={busy}
           title={blocked ?? (drift ? "Check the refreshed details first" : undefined)}
         >
-          {busy ? <LoaderCircle className="spin" size={13} /> : <Send size={13} aria-hidden="true" />} Mark ready for review
+          {busy ? <LoaderCircle className="spin" size={14} /> : <Send size={14} aria-hidden="true" />} Mark ready for review
         </button>
       </div>
     </div>
@@ -1381,7 +1381,7 @@ export function MergeConfirmation(props: {
         Merge <b>{pullRequest.repository} #{pullRequest.number}</b>
         {pullRequest.title ? <> — “{pullRequest.title}”</> : null}
       </p>
-      <p className="thread-pr-refs strong"><GitBranch size={11} aria-hidden="true" /><span>{pullRequest.headRefName}</span><span aria-hidden="true">→</span><span>{pullRequest.baseRefName}</span></p>
+      <p className="thread-pr-refs strong"><GitBranch size={12} aria-hidden="true" /><span>{pullRequest.headRefName}</span><span aria-hidden="true">→</span><span>{pullRequest.baseRefName}</span></p>
 
       {drift && <DriftNotice drift={drift} onReview={props.onReview} onRefresh={props.onRefresh} loading={props.loading} reviewLabel="Review the updated pull request" />}
 
@@ -1403,7 +1403,7 @@ export function MergeConfirmation(props: {
 
       {!stopped && permissionUnknown && (
         <div className="thread-pr-note" role="status">
-          <CircleDot size={13} aria-hidden="true" />
+          <CircleDot size={14} aria-hidden="true" />
           <span>Your permission to merge in {pullRequest.repository} has not been confirmed. Refresh to check.</span>
           <button type="button" className="thread-pr-inline-button" onClick={props.onRefresh} disabled={props.loading}>Refresh</button>
         </div>
@@ -1502,7 +1502,7 @@ export function MergeConfirmation(props: {
           nothing is downloaded. Said before the button, not after it. */}
       {!stopped && (
         <p className="thread-pr-fineprint local-effect">
-          <ShieldCheck size={11} aria-hidden="true" />
+          <ShieldCheck size={12} aria-hidden="true" />
           <span>
             {auto ? "When GitHub merges it, nothing" : "Nothing"} in this local folder changes.
             {props.localBranch
@@ -1528,7 +1528,7 @@ export function MergeConfirmation(props: {
             : archiving ? `Merge #${pullRequest.number} on GitHub, then move this thread to Archived. Nothing in its folder changes.`
             : undefined}
         >
-          {busy ? <LoaderCircle className="spin" size={13} /> : auto ? <Clock size={13} aria-hidden="true" /> : archiving ? <Archive size={13} aria-hidden="true" /> : <GitMerge size={13} aria-hidden="true" />}
+          {busy ? <LoaderCircle className="spin" size={14} /> : auto ? <Clock size={14} aria-hidden="true" /> : archiving ? <Archive size={14} aria-hidden="true" /> : <GitMerge size={14} aria-hidden="true" />}
           {auto ? "Enable auto merge" : archiving ? `Merge #${pullRequest.number} and archive thread` : `Merge #${pullRequest.number} on GitHub`}
         </button>
       </div>

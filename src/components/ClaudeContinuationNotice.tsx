@@ -21,7 +21,7 @@ export function ClaudeContinuationNotice({ variant, rateLimitType, onOpenUsage }
   return (
     <div className={`claude-continuation-notice is-${variant}`} role="status" aria-live="polite">
       <span className="claude-continuation-icon" aria-hidden="true">
-        {grace ? <Hourglass size={13} /> : <CreditCard size={13} />}
+        {grace ? <Hourglass size={14} /> : <CreditCard size={14} />}
       </span>
       <span className="claude-continuation-copy">
         <strong>{grace ? "Included wrap-up allowance in use" : "Claude usage credits in use"}</strong>

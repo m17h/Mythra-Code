@@ -407,7 +407,7 @@ function DiffFile({ path, displayPath, additions, deletions, isNew, body, open, 
           title={path ?? displayPath}
           onClick={onToggle}
         >
-          <ChevronRight className="diff-file-chevron" size={13} aria-hidden="true" />
+          <ChevronRight className="diff-file-chevron" size={14} aria-hidden="true" />
           <span className="diff-file-name">{name}</span>
           {(directory || live) && <span className="diff-file-sub">
             {directory && <span className="diff-file-dir">{directory}</span>}
@@ -435,7 +435,7 @@ function DiffFile({ path, displayPath, additions, deletions, isNew, body, open, 
                 title={readOnly ? readOnlyReason : `Unstage ${path} — the edits stay, they just leave the next commit`}
                 aria-label={`Unstage ${path}`}
               >
-                <Minus size={13} aria-hidden="true" />
+                <Minus size={14} aria-hidden="true" />
               </button>
             ) : (
               <button
@@ -445,7 +445,7 @@ function DiffFile({ path, displayPath, additions, deletions, isNew, body, open, 
                 title={readOnly ? readOnlyReason : `Stage ${path}`}
                 aria-label={`Stage ${path}`}
               >
-                <Plus size={13} aria-hidden="true" />
+                <Plus size={14} aria-hidden="true" />
               </button>
             )}
             {isNew || actions === "unstage" ? <span className="diff-file-action-slot" aria-hidden="true" /> : (

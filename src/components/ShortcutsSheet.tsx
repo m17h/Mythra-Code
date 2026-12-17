@@ -97,7 +97,7 @@ export function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () =
         <header className="shortcuts-sheet-head">
           <h2 id="shortcuts-sheet-title">Keyboard shortcuts</h2>
           <label className="shortcuts-filter">
-            <Search size={13} aria-hidden="true" />
+            <Search size={14} aria-hidden="true" />
             <input
               type="search"
               data-autofocus
@@ -111,7 +111,7 @@ export function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () =
             />
           </label>
           <button className="icon-button" onClick={onClose} aria-label="Close keyboard shortcuts">
-            <X size={15} />
+            <X size={16} />
           </button>
         </header>
         <span className="sr-only" role="status">{query ? `${rows.length} ${rows.length === 1 ? "shortcut" : "shortcuts"} match` : ""}</span>

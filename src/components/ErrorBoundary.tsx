@@ -55,7 +55,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           event.preventDefault(); event.stopPropagation(); this.props.onDismiss();
         }
       }}>
-        <TriangleAlert size={19} />
+        <TriangleAlert size={20} />
         <div>
           <strong>The {this.props.label} view hit a problem</strong>
           <small>{friendlyError(this.state.failure.reason)}</small>
@@ -65,7 +65,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           if (this.props.onRetry) this.props.onRetry();
           else this.setState({ failure: null }, () => { if (!this.state.failure) this.props.onRecovered?.(); });
         }}>
-          <RotateCcw size={13} /> Reload view
+          <RotateCcw size={14} /> Reload view
         </button>}
         {this.props.onDismiss && <button className="secondary-button" onClick={this.props.onDismiss}>Close {this.props.label} error</button>}
       </div>

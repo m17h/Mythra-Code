@@ -347,7 +347,7 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
         : <ThreadTitle className="thread-card-title" title={title} pending={titlePending} />}
       {parentVia && (
         <span className="thread-card-via" title={`Started by ${parentVia}`}>
-          <CornerDownRight size={11} aria-hidden="true" />
+          <CornerDownRight size={12} aria-hidden="true" />
           <span>via {parentVia}</span>
         </span>
       )}

@@ -24,7 +24,7 @@
 .thread-usage-cost-scope { margin-top: var(--s-3); border-top: 1px solid var(--line); }
 .thread-usage-amount-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s-2); padding-top: var(--s-2); color: var(--ink-2); font-size: var(--fs-meta); line-height: 1.45; }
 .thread-usage-amount-row > div { text-align: right; }
-.thread-usage-amount-row strong { display: block; font-weight: 550; color: var(--text); }
+.thread-usage-amount-row strong { display: block; font-weight: 500; color: var(--text); }
 .thread-usage-amount-row small { display: block; font-size: var(--fs-meta); color: var(--muted); }
 .thread-usage-coverage { display: grid; grid-template-columns: 13px minmax(0, 1fr); gap: 6px; margin-top: var(--s-3); padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-meta); line-height: 1.55; }
 .thread-usage-coverage > svg { margin-top: 2px; }
@@ -60,12 +60,12 @@
 .thread-usage-provider-categories dt > small { margin-left: 6px; color: var(--muted); font-size: var(--fs-meta); }
 .thread-usage-provider-categories dd, .thread-usage-native-attachments dd { text-align: right; color: var(--text); }
 .thread-usage-native-attachments { margin: var(--s-3) 0; padding-top: var(--s-2); border-top: 1px solid var(--line); }
-.thread-usage-native-attachments > h4 { margin: 0 0 var(--s-2); font-size: var(--fs-meta); font-weight: 550; color: var(--ink-2); }
+.thread-usage-native-attachments > h4 { margin: 0 0 var(--s-2); font-size: var(--fs-meta); font-weight: 500; color: var(--ink-2); }
 .thread-usage-native-attachments dl { display: grid; gap: var(--s-1); color: var(--muted); }
 .thread-usage .unavailable { color: var(--muted); font-weight: 400; }
 .thread-usage .thread-usage-context-warning { margin-top: var(--s-3); padding: var(--s-2); border-radius: var(--r-sm); background: var(--dock-orange-soft, color-mix(in srgb, var(--orange) 10%, transparent)); color: var(--ink-2); font-size: var(--fs-meta); line-height: 1.5; }
 .thread-usage-empty { justify-items: center; gap: var(--s-2); padding: var(--s-8) var(--s-4); text-align: center; color: var(--muted); }
-.thread-usage-empty strong { color: var(--text); font-size: var(--fs-ui); font-weight: 550; }
+.thread-usage-empty strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
 .thread-usage-empty p { max-width: 28ch; font-size: var(--fs-meta); line-height: 1.55; }
 @container (min-width: 460px) {
   .thread-usage-card { padding: var(--s-4); }

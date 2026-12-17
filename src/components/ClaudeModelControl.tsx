@@ -172,7 +172,7 @@ export function ClaudeModelControl({
             <small>Model</small>
             <strong>{buttonLabel}</strong>
           </span>
-          <ChevronDown size={15} />
+          <ChevronDown size={16} />
         </button>
         <div className="openrouter-menu claude-model-menu" inert={!open || undefined} onKeyDown={menuKeys.onMenuKeyDown}>
           <ModelCatalogHeader provider="Claude" heading="Claude models" description={live
@@ -181,7 +181,7 @@ export function ClaudeModelControl({
           {searchable && <div className="openrouter-search-row model-menu-search">
             <Search size={14} aria-hidden="true" />
             <input ref={searchRef} aria-label="Filter Claude models" aria-controls={listId} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter models…" />
-            {query && <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label="Clear model filter"><X size={13} /></button>}
+            {query && <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label="Clear model filter"><X size={14} /></button>}
           </div>}
           <div
             ref={menuRef}
@@ -234,7 +234,7 @@ export function ClaudeModelControl({
         style={effortFlairStyle(effortIndex, EFFORTS.length)}
       >
         <div className="openrouter-reasoning-heading">
-          <Gauge size={13} />
+          <Gauge size={14} />
           <span>Reasoning</span>
           {/* Keyed so each effort change replays the readout pop. */}
           <strong key={EFFORTS[effortIndex].value}>{EFFORTS[effortIndex].label}</strong>

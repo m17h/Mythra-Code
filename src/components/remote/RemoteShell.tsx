@@ -233,7 +233,7 @@ function RemoteAttachments({ source }: { source: WireMessage }) {
     {others.length > 0 && <p className="remote-note">Attachments on the host: {others.map(({ name: file, index }, position) => {
       const path = hostPath(index);
       return <span key={index}>{position ? ", " : ""}<span title={path}>{file}</span>{path && <button type="button" className="remote-copy-path" aria-label={`Copy the path of ${file} on the host`} title={path}
-        onClick={() => { void navigator.clipboard.writeText(path).then(() => setCopied(index)).catch(() => undefined); }}>{copied === index ? <Check size={11} /> : <Copy size={11} />}</button>}</span>;
+        onClick={() => { void navigator.clipboard.writeText(path).then(() => setCopied(index)).catch(() => undefined); }}>{copied === index ? <Check size={12} /> : <Copy size={12} />}</button>}</span>;
     })}.</p>}
   </>;
 }
@@ -271,7 +271,7 @@ function RemotePullRequestChip({ device, name, target, connected, onOpen }: { de
 
 function RemoteGuideCard({ guide, onAddProject, onOpenChats, onCheckAgain }: { guide: RemoteGuide; onAddProject: () => void; onOpenChats: () => void; onCheckAgain: () => void }) {
   return <div className="remote-guide" role="status">
-    {guide.kind === "opening" ? <LoaderCircle className="spin" size={18} aria-hidden="true" /> : null}
+    {guide.kind === "opening" ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : null}
     <h2>{guide.title}</h2>
     <p>{guide.body}</p>
     {guide.actions.length > 0 && <div className="remote-guide-actions">
@@ -316,16 +316,16 @@ function RemoteQueuedSteer({ message }: { message: ChatMessage }) {
   const [delivering, setDelivering] = useState(false);
   const [failure, setFailure] = useState("");
   if (!remote?.available) return <div className="message-steer-status unconfirmed" role="status" title={`Mythra Code couldn't read this message's status from ${name}.`}>
-    <AlertTriangle size={11} aria-hidden="true" />Status unavailable from {name}</div>;
-  if (steer?.status === "read") return <div className="message-steer-status read" role="status" title="Claude confirmed reading this message."><Check size={11} aria-hidden="true" />Read by Claude</div>;
-  if (steer?.status === "accepted") return <div className="message-steer-status accepted" role="status" title="Message delivered to the running task."><Check size={11} aria-hidden="true" />Steer delivered to runtime input</div>;
+    <AlertTriangle size={12} aria-hidden="true" />Status unavailable from {name}</div>;
+  if (steer?.status === "read") return <div className="message-steer-status read" role="status" title="Claude confirmed reading this message."><Check size={12} aria-hidden="true" />Read by Claude</div>;
+  if (steer?.status === "accepted") return <div className="message-steer-status accepted" role="status" title="Message delivered to the running task."><Check size={12} aria-hidden="true" />Steer delivered to runtime input</div>;
   if (steer?.status === "unconfirmed") return <div className="message-steer-status unconfirmed" role="status" title="Claude has not confirmed reading this message in its original turn. Inspect the conversation before sending it again.">
-    <AlertTriangle size={11} aria-hidden="true" />Steer reading unconfirmed</div>;
-  if (steer?.status === "sending") return <div className="message-steer-status sending" role="status"><CornerUpRight size={11} aria-hidden="true" />Sending steer…</div>;
+    <AlertTriangle size={12} aria-hidden="true" />Steer reading unconfirmed</div>;
+  if (steer?.status === "sending") return <div className="message-steer-status sending" role="status"><CornerUpRight size={12} aria-hidden="true" />Sending steer…</div>;
   const requested = Boolean(steer && (steer.deliveryRequested || remote.requested.has(steerKey(steer))));
   const label = delivering ? "Requesting delivery…" : requested ? "Delivery requested; waiting for Claude to read" : `Waiting for Claude's next step on ${name}`;
   return <div className="message-steer-status queued" role="status" title="Claude reads new messages between steps. This message is queued for a later step.">
-    <Clock size={11} aria-hidden="true" />{label}
+    <Clock size={12} aria-hidden="true" />{label}
     {steer?.canDeliver && !requested && <button type="button" className="message-steer-now" disabled={delivering} aria-busy={delivering}
       title={`Interrupt Claude's current step on ${name} so it can read this message. Sub-agents may continue in the background.`}
       onClick={() => {
@@ -376,12 +376,12 @@ function RemoteThreadRow({ device, name, thread, timeline, selected, active, sca
       provider={thread.provider} providerName={providerDisplayName(thread.provider)} pinned={Boolean(thread.pinned)}
       scheduledPromptCount={thread.scheduled} presence={threadPresence(thread, timeline)} onOpen={onOpen} />}
     <RowMenu label={`Options for ${title}`} scale={scale} items={() => [
-      { label: thread.pinned ? "Unpin" : "Pin", icon: thread.pinned ? <PinOff size={13} /> : <Pin size={13} />, disabledReason: blocked, onSelect: () => run("thread.pin", { pinned: !thread.pinned }) },
-      { label: "Rename", icon: <Pencil size={13} />, disabledReason: blocked, onSelect: () => setRenaming(true) },
-      { label: "Copy path", icon: <Copy size={13} />, onSelect: () => onCopyPath() },
-      { label: "Fork", icon: <GitFork size={13} />, disabledReason: blocked, onSelect: () => run("thread.fork") },
-      { label: "Archive", icon: <Archive size={13} />, disabledReason: blocked ?? (working ? "Stop this thread before archiving it." : undefined), onSelect: () => run("thread.archive") },
-      { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: blocked ?? (working ? "Stop this thread before deleting it." : undefined), onSelect: () => {
+      { label: thread.pinned ? "Unpin" : "Pin", icon: thread.pinned ? <PinOff size={14} /> : <Pin size={14} />, disabledReason: blocked, onSelect: () => run("thread.pin", { pinned: !thread.pinned }) },
+      { label: "Rename", icon: <Pencil size={14} />, disabledReason: blocked, onSelect: () => setRenaming(true) },
+      { label: "Copy path", icon: <Copy size={14} />, onSelect: () => onCopyPath() },
+      { label: "Fork", icon: <GitFork size={14} />, disabledReason: blocked, onSelect: () => run("thread.fork") },
+      { label: "Archive", icon: <Archive size={14} />, disabledReason: blocked ?? (working ? "Stop this thread before archiving it." : undefined), onSelect: () => run("thread.archive") },
+      { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: blocked ?? (working ? "Stop this thread before deleting it." : undefined), onSelect: () => {
         void confirmDialog(`Delete “${title}” from ${name}?\n\nThis can't be undone.`).then((confirmed) => { if (confirmed) run("thread.delete", { confirmed: true }); });
       } },
     ]} />
@@ -534,10 +534,10 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
       openWorkspace(project.id);
     }}
     menu={[
-      { label: project.pinned ? "Unpin project" : "Pin project", icon: project.pinned ? <PinOff size={13} /> : <Pin size={13} />, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => pinProject(project.id, !project.pinned) },
-      { label: "Project settings", icon: <Settings size={13} />, onSelect: () => { selectRemoteWorkspace(device, project.id); setEditing(project.id); } },
-      { label: "Copy path", icon: <Copy size={13} />, onSelect: () => copyProjectPath(project.id) },
-      { label: "Remove from Mythra Code", icon: <Trash2 size={13} />, danger: true, disabledReason: manageReason, onSelect: () => removeProject(project.id, project.name) },
+      { label: project.pinned ? "Unpin project" : "Pin project", icon: project.pinned ? <PinOff size={14} /> : <Pin size={14} />, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => pinProject(project.id, !project.pinned) },
+      { label: "Project settings", icon: <Settings size={14} />, onSelect: () => { selectRemoteWorkspace(device, project.id); setEditing(project.id); } },
+      { label: "Copy path", icon: <Copy size={14} />, onSelect: () => copyProjectPath(project.id) },
+      { label: "Remove from Mythra Code", icon: <Trash2 size={14} />, danger: true, disabledReason: manageReason, onSelect: () => removeProject(project.id, project.name) },
     ]} />;
   const pinnedProjects = projects.filter((entry) => entry.pinned);
   const removeProject = (id: string, projectName: string) => {
@@ -573,11 +573,11 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
         <button className={kind === "subagents" ? "active" : ""} onClick={() => setKind("subagents")} aria-pressed={kind === "subagents"}>Sub-agents <span>{subAgentCount}</span></button>
       </div>}
       menu={workspace && <RowMenu label="Thread list actions" scale={scale} items={() => [
-        { label: `Archive all ${kind === "subagents" ? "sub-agent" : "main"} threads`, icon: <Archive size={13} />,
+        { label: `Archive all ${kind === "subagents" ? "sub-agent" : "main"} threads`, icon: <Archive size={14} />,
           disabledReason: !canWork ? remoteWorkAccessHint(name) : shown.length === 0 ? "There are no threads to archive here" : undefined, onSelect: archiveAll },
         ...(archived.length > 0 ? [
-          { label: archivedOpen ? "Hide archived" : "Show archived", icon: <ArchiveRestore size={13} />, onSelect: () => setArchivedOpen((open) => !open) },
-          { label: "Delete all archived…", icon: <Trash2 size={13} />, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: deleteAllArchived },
+          { label: archivedOpen ? "Hide archived" : "Show archived", icon: <ArchiveRestore size={14} />, onSelect: () => setArchivedOpen((open) => !open) },
+          { label: "Delete all archived…", icon: <Trash2 size={14} />, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: deleteAllArchived },
         ] : []),
       ]} />}
       search={workspace && <ThreadSearch value={query} onChange={setQuery} placeholder={`Search ${workspace.isChat ? "chats" : workspace.name}…`} />}
@@ -631,13 +631,13 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
         </div>
         {archivedOpen && archived.map((thread) => <div key={thread.id} className="thread-row-wrap archived">
           <span className="thread-row archived-label" role="group">
-            <Archive size={13} />
+            <Archive size={14} />
             <span className="archived-thread-title">{thread.title || thread.preview || "Untitled thread"}</span>
             <ScheduledCountBadge threadPrompts={thread.scheduled ?? 0} label={`${thread.scheduled ?? 0} scheduled prompts in this archived thread`} />
           </span>
           <RowMenu label={`Options for archived ${thread.title}`} scale={scale} items={[
-            { label: "Restore", icon: <ArchiveRestore size={13} />, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => runArchived("thread.restore", thread.id) },
-            { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => {
+            { label: "Restore", icon: <ArchiveRestore size={14} />, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => runArchived("thread.restore", thread.id) },
+            { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => {
               void confirmDialog(`Delete “${thread.title || "this thread"}” from ${name}?\n\nThis can't be undone.`).then((confirmed) => { if (confirmed) runArchived("thread.delete", thread.id); });
             } },
           ]} />
@@ -1300,7 +1300,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   return <section className="remote-stage" data-remote-device={device} inert={leaving || undefined} aria-label={`Conversation on ${name}`}>
     <header className="topbar" ref={topbarRef}>
       <div className="topbar-left">
-        {!sidebarOpen && <button className="icon-button sidebar-show-button" onClick={onShowSidebar} title="Show sidebar" aria-label="Show sidebar"><PanelLeftOpen size={18} /></button>}
+        {!sidebarOpen && <button className="icon-button sidebar-show-button" onClick={onShowSidebar} title="Show sidebar" aria-label="Show sidebar"><PanelLeftOpen size={16} /></button>}
         <div className="project-heading">
           <span>{workspace?.isChat ? "Chats" : workspace?.name ?? name}</span>
           {/* As here: an isolated thread names its branch and folder, a project with no thread its folder. Always on that machine. */}
@@ -1321,7 +1321,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
       </div>
       <div className="topbar-right">
         <div className="runtime-status" title={`Status on ${name}`}>
-          {running ? <LoaderCircle className="spin" size={13} /> : <Circle size={8} fill="currentColor" />}
+          {running ? <LoaderCircle className="spin" size={14} /> : <Circle size={12} fill="currentColor" />}
           <span>{running ? "Working" : connected ? "Ready" : "Not connected"}</span>
         </div>
         {workspace && !workspace.isChat && workspaceId && canWork && <RemotePreviews device={device} workspaceId={workspaceId} threadId={threadId} name={name} onNotice={setNotice} />}
@@ -1346,7 +1346,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("usage")}
           onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />
         : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("usage")}>
-          <Gauge size={13} aria-hidden="true" /><span>{contextPercent}%</span>
+          <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}
         {(thread || (workspace && !workspace.isChat)) && <div className="thread-menu" ref={threadMenuRef}>
           <AppActionMenu compact label="Thread actions" ariaLabel="Thread and project actions" triggerTitle="Thread and project actions" items={[
@@ -1385,7 +1385,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         {!compose && !thread && guideCard ? guideCard : compose && !pending.length && !echoes.length ? <div className="thread-empty-state">
           {guideCard}
           {compose.handoff && <div className="handoff-draft-banner">
-            <GitFork size={15} />
+            <GitFork size={16} />
             <span><strong>{providerDisplayName(compose.handoff.from)} → {providerDisplayName(provider)}</strong>
               <small>{compose.handoff.isolated ? "Sending creates an isolated copy on the other computer." : "Review the context before sending."} Reattach any images you want to share.</small></span>
           </div>}
@@ -1395,21 +1395,21 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             <p>This conversation runs on {name}, with its files and accounts.</p>
           </>}
           <div className="trust-strip">
-            <span><Check size={13} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
-            <span><Check size={13} /> Approval controls</span>
+            <span><Check size={14} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
+            <span><Check size={14} /> Approval controls</span>
           </div>
           {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="isolation-choice" aria-label="Thread workspace mode">
             <button className={!chosen?.isolated ? "active" : ""} aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })}>
-              <Folder size={15} /><span><strong>Shared project</strong><small>Work directly in {workspace.name}</small></span>
+              <Folder size={16} /><span><strong>Shared project</strong><small>Work directly in {workspace.name}</small></span>
             </button>
             {initChoice ? <button className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
               title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
-              {gitInitializing ? <LoaderCircle className="spin" size={15} /> : <GitBranch size={15} />}
+              {gitInitializing ? <LoaderCircle className="spin" size={16} /> : <GitBranch size={16} />}
               <span><strong>{initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong>
                 <small>{gitInitializing ? "Preparing this project…" : "Local only; respects .gitignore"}</small></span>
             </button> : <button className={chosen?.isolated ? "active" : ""} aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}
               title={!canRun ? accessReason(name, "create worktrees", "Terminal") : isolationReason} onClick={() => changeSettings({ isolated: true })}>
-              <GitBranch size={15} /><span><strong>Isolated worktree</strong><small>{isolationReason ?? (chosen?.isolated && draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}`)}</small></span>
+              <GitBranch size={16} /><span><strong>Isolated worktree</strong><small>{isolationReason ?? (chosen?.isolated && draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}`)}</small></span>
             </button>}
           </div>}
         </div> : known ? <RemoteMachineName.Provider value={name}><RemoteThreadContext.Provider value={scope}><RemoteSteers.Provider value={steerControls}><TimelinePresentation key={`${device}:${compose ? "new" : thread?.id}`} environment={timelineEnvironment}

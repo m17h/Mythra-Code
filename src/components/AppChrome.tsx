@@ -62,14 +62,14 @@ export function SidebarBrand({ machineSwitcher, onHide }: { machineSwitcher?: Re
     <span>Mythra Code</span>
     {machineSwitcher}
     <button className="icon-button subtle collapse-button" data-ct-control="sidebar-icon" onClick={onHide} title={withShortcut("Hide sidebar", "toggleSidebar")} aria-label="Hide sidebar" aria-keyshortcuts="Meta+Backslash Control+Backslash">
-      <PanelLeftClose size={17} />
+      <PanelLeftClose size={16} />
     </button>
   </div>;
 }
 
 export function ShowSidebarButton({ tucked, onShow }: { tucked: boolean; onShow: () => void }) {
   return <button className="icon-button sidebar-show-button" onClick={onShow} title={withShortcut(tucked ? "Show sidebar over the chat (Tools stays open)" : "Show sidebar", "toggleSidebar")} aria-label="Show sidebar" aria-keyshortcuts="Meta+Backslash Control+Backslash">
-    <PanelLeftOpen size={18} />
+    <PanelLeftOpen size={16} />
   </button>;
 }
 
@@ -122,7 +122,7 @@ export function RuntimeStatusIndicator({ kind, word, detail, icon, tone }: { kin
 
 export function PaletteTrigger({ onClick }: { onClick: () => void }) {
   return <button className="command-palette-trigger" onClick={onClick} aria-label="Search commands, projects and threads" aria-keyshortcuts="Meta+K Control+K" title={withShortcut("Search commands, projects and threads", "palette")}>
-    <Search size={13} aria-hidden="true" />
+    <Search size={14} aria-hidden="true" />
     <span>Search</span>
     <kbd>{formatShortcut("palette")}</kbd>
   </button>;
@@ -131,7 +131,7 @@ export function PaletteTrigger({ onClick }: { onClick: () => void }) {
 /** The top bar's Tools toggle for this machine's project. */
 export function ToolsToggleButton({ open, onClick }: { open: boolean; onClick: () => void }) {
   return <button className={`workspace-tools-trigger studio-toggle ${open ? "active" : ""}`} data-ct-control="tools-toggle" onClick={onClick} title={`${open ? "Hide" : "Show"} Tools (${workspaceShortcutLabel()})`} aria-label={open ? "Hide Tools" : "Show Tools"} aria-keyshortcuts="Meta+B Control+B" aria-expanded={open}>
-    <PanelRight size={17} />
+    <PanelRight size={16} />
     <span>Tools</span>
     <kbd>{workspaceShortcutLabel()}</kbd>
   </button>;

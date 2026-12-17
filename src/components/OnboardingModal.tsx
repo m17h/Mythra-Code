@@ -210,8 +210,8 @@ function ConnectPage({ headingRef, readiness, inputs, onSettings, preferredProvi
       <p>{providerNextStep(selected, stage, readiness[selected.id])}</p>
       <div className="ob-panel-actions">
         {stage === "install" || stage === "update"
-          ? <button type="button" className="primary-button" onClick={() => void openUrl(installGuide)}>{stage === "update" ? "Update guide" : `Install ${selected.runtime}`} <ExternalLink size={13} /></button>
-          : stage === "connect" && <button type="button" className="primary-button" onClick={openModels}>Models & accounts <ArrowRight size={13} /></button>}
+          ? <button type="button" className="primary-button" onClick={() => void openUrl(installGuide)}>{stage === "update" ? "Update guide" : `Install ${selected.runtime}`} <ExternalLink size={14} /></button>
+          : stage === "connect" && <button type="button" className="primary-button" onClick={openModels}>Models & accounts <ArrowRight size={14} /></button>}
         {stage === "ready" && status.verified !== false && selected.id !== preferredProvider && (
           <button type="button" className="primary-button" onClick={() => {
             onSetDefault(selected.id);
@@ -285,7 +285,7 @@ function ReadyPage({ headingRef, readiness, projectPending, projectError, onSett
   const readyNames = readyProviders.map((provider) => readiness[provider.id].verified === false ? `${provider.name} (unverified)` : provider.name);
   const anyReady = readyNames.length > 0;
   return <section className="ob-page ob-ready" aria-labelledby={headingId}>
-    <span className={`ob-ready-mark ${anyReady ? "" : "pending"}`} aria-hidden="true">{anyReady ? <Check size={24} strokeWidth={2.5} /> : <KeyRound size={22} />}</span>
+    <span className={`ob-ready-mark ${anyReady ? "" : "pending"}`} aria-hidden="true">{anyReady ? <Check size={24} strokeWidth={2.5} /> : <KeyRound size={20} />}</span>
     <PageHeading headingRef={headingRef} id={headingId} title="Where would you like to start?">
       Open a folder to work with code, or start a chat to plan an idea.
     </PageHeading>
@@ -300,12 +300,12 @@ function ReadyPage({ headingRef, readiness, projectPending, projectError, onSett
     {!anyReady && <p className="ob-caption centered">You can explore now and connect a provider before sending a message.</p>}
     <div className="ob-destinations">
       <button type="button" className="ob-destination" disabled={projectPending} aria-busy={projectPending || undefined} onClick={onOpenProject}>
-        <span className="ob-dest-icon" aria-hidden="true">{projectPending ? <LoaderCircle size={17} className="ob-spin" /> : <FolderOpen size={17} />}</span>
+        <span className="ob-dest-icon" aria-hidden="true">{projectPending ? <LoaderCircle size={16} className="ob-spin" /> : <FolderOpen size={16} />}</span>
         <span><strong>{projectPending ? "Choosing a folder…" : "Open a project"}</strong><small>Explore files and review edits</small></span>
         <ArrowRight size={14} className="ob-dest-arrow" aria-hidden="true" />
       </button>
       <button type="button" className="ob-destination" disabled={projectPending} onClick={onStartChat}>
-        <span className="ob-dest-icon" aria-hidden="true"><MessageSquare size={17} /></span>
+        <span className="ob-dest-icon" aria-hidden="true"><MessageSquare size={16} /></span>
         <span><strong>Start a chat</strong><small>Ask a question without a folder</small></span>
         <ArrowRight size={14} className="ob-dest-arrow" aria-hidden="true" />
       </button>
@@ -462,7 +462,7 @@ export function OnboardingModal({
           <ol>
             {STEPS.map((entry, index) => <li key={entry.id} className={`${index === stepIndex ? "current" : ""} ${index < stepIndex ? "done" : ""}`}>
               <button type="button" aria-label={entry.label} aria-current={index === stepIndex ? "step" : undefined} onClick={() => goTo(index)}>
-                <span className="ob-step-num" aria-hidden="true">{index < stepIndex ? <Check size={11} strokeWidth={3} /> : index + 1}</span>
+                <span className="ob-step-num" aria-hidden="true">{index < stepIndex ? <Check size={12} strokeWidth={3} /> : index + 1}</span>
                 <span className="ob-step-label" aria-hidden="true">{entry.label}</span>
               </button>
             </li>)}
@@ -476,8 +476,8 @@ export function OnboardingModal({
         <button type="button" className="ob-skip" onClick={complete}>{last ? "Close setup" : "Skip setup"}</button>
         <div className="ob-footer-nav">
           <span className="ob-count">{stepIndex + 1} of {STEPS.length}</span>
-          {stepIndex > 0 && <button type="button" className="secondary-button" onClick={() => goTo(stepIndex - 1)}><ChevronLeft size={13} /> Back</button>}
-          {!last && <button type="button" className="primary-button" onClick={() => goTo(stepIndex + 1)}>Continue <ChevronRight size={13} /></button>}
+          {stepIndex > 0 && <button type="button" className="secondary-button" onClick={() => goTo(stepIndex - 1)}><ChevronLeft size={14} /> Back</button>}
+          {!last && <button type="button" className="primary-button" onClick={() => goTo(stepIndex + 1)}>Continue <ChevronRight size={14} /></button>}
         </div>
       </footer>
     </div>

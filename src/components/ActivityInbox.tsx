@@ -176,11 +176,11 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
 
   return <div className="modal-backdrop activity-inbox-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="activity-inbox" ref={dialog} role="dialog" aria-modal="true" aria-label="Activity inbox">
-      <header><Inbox size={17} aria-hidden="true" /><h2>Activity inbox</h2>
-        <button type="button" className="icon-button" aria-label="Refresh activity" title="Refresh activity" onClick={() => { setError(""); setRefresh((value) => value + 1); }}><RefreshCw size={15} /></button>
+      <header><Inbox size={16} aria-hidden="true" /><h2>Activity inbox</h2>
+        <button type="button" className="icon-button" aria-label="Refresh activity" title="Refresh activity" onClick={() => { setError(""); setRefresh((value) => value + 1); }}><RefreshCw size={16} /></button>
         <button type="button" className="icon-button" aria-label="Close activity inbox" onClick={onClose}><X size={16} /></button>
       </header>
-      <label className="activity-inbox-search"><Search size={15} aria-hidden="true" />
+      <label className="activity-inbox-search"><Search size={16} aria-hidden="true" />
         <input data-autofocus="" type="search" value={query} onChange={(event) => setQuery(event.target.value)}
           placeholder="Search threads, projects and computers" aria-label="Search threads, projects and computers"
           onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && visible.length === 1) void open(visible[0]); }} />

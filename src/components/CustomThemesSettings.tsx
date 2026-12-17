@@ -140,7 +140,7 @@ export function CustomThemesSettings({
       </div>
       {disabledThemes.map((record) => (
         <div key={record.id} className="ct-safe-notice" role="status">
-          <TriangleAlert size={15} aria-hidden="true" />
+          <TriangleAlert size={16} aria-hidden="true" />
           <div className="ct-safe-notice-copy">
             <strong>{SAFE_MODE_COPY[record.disabledReason!](headSpec(record).name)}</strong>
             <small>Your theme and its history are kept. Turn it back on to try it again.</small>
@@ -173,7 +173,7 @@ export function CustomThemesSettings({
           icon={Sparkles}
           title="No custom themes yet"
           detail="Describe a look and a model builds it: colours, fonts and optional animations."
-          action={<button type="button" className="primary-button" aria-controls={designId} aria-expanded={designOpen} onClick={() => openDesigner()}><Sparkles size={13} aria-hidden="true" /> Design a theme with AI</button>}
+          action={<button type="button" className="primary-button" aria-controls={designId} aria-expanded={designOpen} onClick={() => openDesigner()}><Sparkles size={14} aria-hidden="true" /> Design a theme with AI</button>}
         />
       )}
 
@@ -184,7 +184,7 @@ export function CustomThemesSettings({
               <strong>Custom themes<span className="ct-library-count"> · {themes.length}</span></strong>
               <small>{inUse ? `Using “${headSpec(inUse).name}”. ` : ""}Preview, use and manage your themes in the Theme library.</small>
             </span>
-            <ChevronRight size={15} aria-hidden="true" />
+            <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -335,7 +335,7 @@ function DesignPanel({ options, target, toolsOff, onCancel, onStart }: {
       <div className="ct-design-actions">
         <button type="button" className="secondary-button" onClick={onCancel}>Cancel</button>
         <button type="button" className="primary-button" disabled={Boolean(issue) || !model.trim()} onClick={() => onStart({ provider, model: model.trim() })}>
-          <Sparkles size={13} aria-hidden="true" /> Start
+          <Sparkles size={14} aria-hidden="true" /> Start
         </button>
       </div>
     </div>

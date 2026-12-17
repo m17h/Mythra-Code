@@ -63,7 +63,7 @@ export function PermissionPicker({ value, open, rootRef, description = LOCAL_DES
     >
       <PermissionIcon mode={value} />
       {permissionLabel(value)}
-      <ChevronDown size={13} aria-hidden="true" />
+      <ChevronDown size={14} aria-hidden="true" />
     </button>
     {open && (
       <div ref={menuRef} id={menuId} className="permission-menu" role="menu" aria-label="Access" onKeyDown={keys.onMenuKeyDown}>

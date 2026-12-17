@@ -1616,7 +1616,7 @@ export function SettingsModal({
   // Pane actions live with the section they act on, never beside Close.
   const updatesChecking = appUpdater.phase === "checking" || developerRuntimeUpdater.checking;
   const updatesBusy = ["checking", "downloading", "installing", "restarting"].includes(appUpdater.phase) || developerRuntimeUpdater.checking || developerRuntimeUpdater.updating !== null;
-  const checkAllUpdates = <button type="button" className="secondary-button" disabled={updatesBusy} onClick={() => void Promise.all([appUpdater.checkForUpdates(), developerRuntimeUpdater.checkForUpdates()])}>{updatesChecking ? <LoaderCircle className="spin" size={13} /> : <RotateCcw size={13} />} Check for updates</button>;
+  const checkAllUpdates = <button type="button" className="secondary-button" disabled={updatesBusy} onClick={() => void Promise.all([appUpdater.checkForUpdates(), developerRuntimeUpdater.checkForUpdates()])}>{updatesChecking ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />} Check for updates</button>;
 
   // ---- Saving: everything a person edits is written a moment later ----
   const [savedFlash, setSavedFlash] = useState(0);
@@ -1759,7 +1759,7 @@ export function SettingsModal({
         ? <button type="button" className="secondary-button" onClick={() => expandAccount("openai")}>Connect</button>
         : openAiBilling === "subscription" || !runtimeStatus?.available ? (
         <button type="button" className="secondary-button" onClick={() => void signIn()} disabled={busy || openAiLoginStarting || Boolean(openAiAuthOperation.busy)}>
-          {busy || openAiLoginStarting ? <LoaderCircle className="spin" size={13} /> : !runtimeStatus?.available ? <Download size={13} /> : null} {runtimeStatus?.available ? "Sign in" : "Set up Codex CLI"}
+          {busy || openAiLoginStarting ? <LoaderCircle className="spin" size={14} /> : !runtimeStatus?.available ? <Download size={14} /> : null} {runtimeStatus?.available ? "Sign in" : "Set up Codex CLI"}
         </button>
       ) : <button type="button" className="secondary-button" onClick={() => expandAccount("openai")}>Add key</button>,
     },
@@ -1770,10 +1770,10 @@ export function SettingsModal({
       logo: <span className={`provider-logo claude${local.claudeLogo === "anthropic" ? " anthropic-mark" : ""}`}>{local.claudeLogo === "anthropic" ? <AnthropicLogo size={17} /> : <ClaudeLogo size={18} />}</span>,
       status: <span className={`provider-status ${claudeStatus?.loggedIn && !accountChecks.claude ? "on" : ""}`} title={accountChecks.claude} aria-live="polite">{accountChecks.claude === "Checking connection…" && <LoaderCircle className="spin" size={12} aria-hidden="true" />}{claudeUsesApiKey(claudeStatus) && !claudeStatus?.loggedIn && !accountChecks.claude ? "No key" : accountConnectionLabel(accountChecks.claude, Boolean(claudeStatus?.loggedIn), Boolean(claudeStatus?.available))}</span>,
       action: claudeStatus?.loggedIn ? null : claudeLoginStarting
-        ? <button type="button" className="secondary-button" onClick={() => void cancelClaudeLogin().catch(() => undefined)} title="Finish signing in in your browser, or cancel"><LoaderCircle className="spin" size={13} /> Cancel</button>
+        ? <button type="button" className="secondary-button" onClick={() => void cancelClaudeLogin().catch(() => undefined)} title="Finish signing in in your browser, or cancel"><LoaderCircle className="spin" size={14} /> Cancel</button>
         : claudeStatus?.available && claudeStatus.billing !== "subscription"
           ? <button type="button" className="secondary-button" onClick={() => expandAccount("claude")}>{claudeUsesApiKey(claudeStatus) ? "Add key" : "Connect"}</button>
-          : <button type="button" className="secondary-button" onClick={() => void signInClaude()} disabled={Boolean(claudeAuthOperation.busy)}>{!claudeStatus?.available ? <Download size={13} /> : null}{claudeStatus?.available ? "Sign in" : "Install"}</button>,
+          : <button type="button" className="secondary-button" onClick={() => void signInClaude()} disabled={Boolean(claudeAuthOperation.busy)}>{!claudeStatus?.available ? <Download size={14} /> : null}{claudeStatus?.available ? "Sign in" : "Install"}</button>,
     },
     {
       id: "cursor",
@@ -1783,7 +1783,7 @@ export function SettingsModal({
       status: <span className={`provider-status ${cursorStatus?.loggedIn && !cursorAccountCheck ? "on" : ""}`} title={cursorAccountCheck} aria-live="polite">{cursorAccountCheck === "Checking connection…" && <LoaderCircle className="spin" size={12} aria-hidden="true" />}{accountConnectionLabel(cursorAccountCheck, Boolean(cursorStatus?.loggedIn), Boolean(cursorStatus?.available))}</span>,
       action: cursorConnected ? null : (
         <button type="button" className="secondary-button" onClick={() => void (cursorStatus?.available ? onCursorSignIn() : openUrl("https://cursor.com/docs/cli/installation"))} disabled={cursorLoginStarting}>
-          {cursorLoginStarting ? <LoaderCircle className="spin" size={13} /> : !cursorStatus?.available ? <Download size={13} /> : null}
+          {cursorLoginStarting ? <LoaderCircle className="spin" size={14} /> : !cursorStatus?.available ? <Download size={14} /> : null}
           {cursorLoginStarting ? "Signing in…" : cursorStatus?.available ? "Sign in" : "Install"}
         </button>
       ),
@@ -1875,7 +1875,7 @@ export function SettingsModal({
                 </div>
                 <div className="credential-status">
                   <small>{lmStudioConnectionMessage || "A token is only needed for servers that require one."}</small>
-                  <button className="secondary-button" onClick={() => void testLmStudioConnection()} disabled={busy}>{busy ? <LoaderCircle className="spin" size={13} /> : <RotateCcw size={13} />} Test connection</button>
+                  <button className="secondary-button" onClick={() => void testLmStudioConnection()} disabled={busy}>{busy ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />} Test connection</button>
                 </div>
               </div>
             ) : provider === "openai_custom" ? (
@@ -1905,7 +1905,7 @@ export function SettingsModal({
                 <button className="icon-button" onClick={() => void refreshClaude()} title="Refresh Claude status" aria-label="Refresh Claude status" disabled={claudeLoginStarting || Boolean(claudeAuthOperation.busy)} aria-busy={claudeAuthOperation.busy === "refreshing"}>{claudeAuthOperation.busy === "refreshing" ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />}</button>
               </div>
               {claudeStatus?.loggedIn && claudeStatus.warning && <div className="settings-notice" role="status">
-                <Info size={13} /><span>{claudeStatus.warning}</span>
+                <Info size={14} /><span>{claudeStatus.warning}</span>
                 <button type="button" className="secondary-button" onClick={() => setSettingsSection("updates")}>Open updates</button>
               </div>}
               </>
@@ -1942,7 +1942,7 @@ export function SettingsModal({
               <h2 id="settings-title">Settings</h2>
               {remoteMachineActive && <small className="settings-machine-label">Applies to {localMachine}, not the device you're viewing</small>}
               <div className="settings-search">
-                <Search size={13} aria-hidden="true" />
+                <Search size={14} aria-hidden="true" />
                 <input
                   type="text"
                   value={navQuery}
@@ -2034,7 +2034,7 @@ export function SettingsModal({
               </div>
               {/* The one save confirmation: brief, quiet, and announced. */}
               <span className={`settings-saved${savedFlash ? " show" : ""}`} role="status" aria-live="polite">{savedFlash ? <><Check size={12} aria-hidden="true" /> Saved</> : null}</span>
-              <button className="icon-button settings-close" onClick={requestClose} aria-label="Close settings" title="Close (Esc)"><X size={17} /></button>
+              <button className="icon-button settings-close" onClick={requestClose} aria-label="Close settings" title="Close (Esc)"><X size={16} /></button>
             </header>
             <div className={`settings-content ${moreBelow ? "has-more-below" : ""}`} ref={contentRef}>
           {settingsSection === "voice" &&
@@ -2136,7 +2136,7 @@ export function SettingsModal({
                 <small>Connect a provider, then open a project or start a chat.</small>
               </div>
               <div className="set-control">
-                <button type="button" className="secondary-button" onClick={requestOnboarding}><BookOpenCheck size={13} /> Open setup</button>
+                <button type="button" className="secondary-button" onClick={requestOnboarding}><BookOpenCheck size={14} /> Open setup</button>
               </div>
             </div>
             {onOpenShortcuts && <div className="set-row" data-settings-row="general-shortcuts">
@@ -2145,7 +2145,7 @@ export function SettingsModal({
                 <small>Every shortcut in one list, with a filter. Also opens with {formatShortcut("shortcuts")} from the main window.</small>
               </div>
               <div className="set-control">
-                <button type="button" className="secondary-button" onClick={() => void requestShortcuts()}><Keyboard size={13} /> Show shortcuts</button>
+                <button type="button" className="secondary-button" onClick={() => void requestShortcuts()}><Keyboard size={14} /> Show shortcuts</button>
               </div>
             </div>}
             </div>
@@ -2153,7 +2153,7 @@ export function SettingsModal({
           </>}
           {settingsSection === "appearance" &&
           <section className="settings-section theme-settings-section">
-            {activeProjectHasAppearanceOverride && <p className="settings-footnote" role="note"><Info size={13} aria-hidden="true" /><span>This project has its own appearance, so changes here apply to your other projects. Edit this one in Projects.</span></p>}
+            {activeProjectHasAppearanceOverride && <p className="settings-footnote" role="note"><Info size={14} aria-hidden="true" /><span>This project has its own appearance, so changes here apply to your other projects. Edit this one in Projects.</span></p>}
             <SettingsJumpList label="Appearance sections" items={APPEARANCE_SECTIONS} scrollRef={contentRef} />
             <div className="set-group" id="appearance-theme">
               <div className="set-group-head"><h4 tabIndex={-1}>Theme</h4>{local.theme !== DEFAULT_SETTINGS.theme && <button type="button" className="secondary-button" onClick={() => previewTheme(DEFAULT_SETTINGS.theme)}><RotateCcw size={12} /> Use default theme</button>}</div>
@@ -2252,7 +2252,7 @@ export function SettingsModal({
               <div className="set-card">
                 <details className="set-option-fold" data-settings-row="appearance.effort-slider">
                   <summary className="set-disclosure">
-                    <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+                    <ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />
                     Effort slider
                     <small>{EFFORT_SLIDER_STYLES.find((style) => style.id === local.effortSlider)?.name}</small>
                   </summary>
@@ -2281,7 +2281,7 @@ export function SettingsModal({
                 </details>
                 <details className="set-option-fold" data-settings-row="appearance.provider-logos">
                   <summary className="set-disclosure">
-                    <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+                    <ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />
                     Provider logos
                     <small>{[
                       local.openAiLogo === "codex" ? "Codex" : "OpenAI",
@@ -2297,12 +2297,12 @@ export function SettingsModal({
                           <button type="button" className={local.openAiLogo === "openai" ? "selected" : ""} role="radio" aria-checked={local.openAiLogo === "openai"} tabIndex={local.openAiLogo === "openai" ? 0 : -1} onClick={() => setLocal({ ...local, openAiLogo: "openai" })}>
                             <span className="provider-logo-preview openai"><OpenAILogo size={18} /></span>
                             <span><strong>OpenAI</strong></span>
-                            {local.openAiLogo === "openai" && <Check size={13} />}
+                            {local.openAiLogo === "openai" && <Check size={14} />}
                           </button>
                           <button type="button" className={local.openAiLogo === "codex" ? "selected" : ""} role="radio" aria-checked={local.openAiLogo === "codex"} tabIndex={local.openAiLogo === "codex" ? 0 : -1} onClick={() => setLocal({ ...local, openAiLogo: "codex" })}>
                             <span className="provider-logo-preview codex"><CodexLogo size={20} /></span>
                             <span><strong>Codex</strong></span>
-                            {local.openAiLogo === "codex" && <Check size={13} />}
+                            {local.openAiLogo === "codex" && <Check size={14} />}
                           </button>
                         </div>
                       </div>
@@ -2312,12 +2312,12 @@ export function SettingsModal({
                           <button type="button" className={local.claudeLogo === "claude" ? "selected" : ""} role="radio" aria-checked={local.claudeLogo === "claude"} tabIndex={local.claudeLogo === "claude" ? 0 : -1} onClick={() => setLocal({ ...local, claudeLogo: "claude" })}>
                             <span className="provider-logo-preview claude"><ClaudeLogo size={18} /></span>
                             <span><strong>Claude</strong></span>
-                            {local.claudeLogo === "claude" && <Check size={13} />}
+                            {local.claudeLogo === "claude" && <Check size={14} />}
                           </button>
                           <button type="button" className={local.claudeLogo === "anthropic" ? "selected" : ""} role="radio" aria-checked={local.claudeLogo === "anthropic"} tabIndex={local.claudeLogo === "anthropic" ? 0 : -1} onClick={() => setLocal({ ...local, claudeLogo: "anthropic" })}>
                             <span className="provider-logo-preview anthropic"><AnthropicLogo size={18} /></span>
                             <span><strong>Anthropic</strong></span>
-                            {local.claudeLogo === "anthropic" && <Check size={13} />}
+                            {local.claudeLogo === "anthropic" && <Check size={14} />}
                           </button>
                         </div>
                       </div>
@@ -2327,12 +2327,12 @@ export function SettingsModal({
                           <button type="button" className={local.cursorLogo === "cube" ? "selected" : ""} role="radio" aria-checked={local.cursorLogo === "cube"} tabIndex={local.cursorLogo === "cube" ? 0 : -1} onClick={() => setLocal({ ...local, cursorLogo: "cube" })}>
                             <span className="provider-logo-preview cursor"><CursorLogo size={19} /></span>
                             <span><strong>Cursor</strong></span>
-                            {local.cursorLogo === "cube" && <Check size={13} />}
+                            {local.cursorLogo === "cube" && <Check size={14} />}
                           </button>
                           <button type="button" className={local.cursorLogo === "app-dark" ? "selected" : ""} role="radio" aria-checked={local.cursorLogo === "app-dark"} tabIndex={local.cursorLogo === "app-dark" ? 0 : -1} onClick={() => setLocal({ ...local, cursorLogo: "app-dark" })}>
                             <span className="provider-logo-preview cursor-app-dark"><CursorDarkAppIcon size={26} /></span>
                             <span><strong>Cursor Dark</strong></span>
-                            {local.cursorLogo === "app-dark" && <Check size={13} />}
+                            {local.cursorLogo === "app-dark" && <Check size={14} />}
                           </button>
                         </div>
                       </div>
@@ -2415,7 +2415,7 @@ export function SettingsModal({
                 <small>{workspaceToolsAvailable ? "Inspect live skills, finish MCP sign-in and connect servers for the open project." : "Open a project first to inspect its live skills and MCP servers."}</small>
               </div>
               <div className="set-control">
-                <button className="secondary-button" onClick={openWorkspaceTools} disabled={!workspaceToolsAvailable}><PanelRight size={13} /> Open Skills &amp; MCP in Tools</button>
+                <button className="secondary-button" onClick={openWorkspaceTools} disabled={!workspaceToolsAvailable}><PanelRight size={14} /> Open Skills &amp; MCP in Tools</button>
               </div>
             </div></div>
           </div>}
@@ -2725,7 +2725,7 @@ export function SettingsModal({
               </div>
             </div>
 
-            {policyNotice && <p className="subagent-applied-note" role="status"><Check size={13} aria-hidden="true" /> {policyNotice}</p>}
+            {policyNotice && <p className="subagent-applied-note" role="status"><Check size={14} aria-hidden="true" /> {policyNotice}</p>}
 
             <div className="set-group" id="subagents-crews">
               <div className="set-group-head">
@@ -2744,7 +2744,7 @@ export function SettingsModal({
                 </div>
                 <details className="set-option-fold" data-settings-row="agents.crews" open={sanitizeSubagentCrewMode(local.subagentCrewMode) === "crews"}>
                   <summary className="set-disclosure">
-                    <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+                    <ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />
                     Manage crews
                   </summary>
                   <div className="set-body">
@@ -2893,7 +2893,7 @@ export function SettingsModal({
                   <div className="set-copy">
                     <strong className="subagent-preview-heading">Mythra Code sub-agents V2 <span className="subagent-preview-badge">Preview</span></strong>
                     <small id={`${managedSubagentV2Id}-help`}>Lets parents and sub-agents message each other while work continues. Native Claude Code and Codex CLI sub-agents aren&rsquo;t affected.</small>
-                    {managedSubagentV2LockedReason && <p className="subagent-preview-lock" id={`${managedSubagentV2Id}-lock`} role="status"><Info size={13} aria-hidden="true" /><span>{managedSubagentV2LockedReason}</span></p>}
+                    {managedSubagentV2LockedReason && <p className="subagent-preview-lock" id={`${managedSubagentV2Id}-lock`} role="status"><Info size={14} aria-hidden="true" /><span>{managedSubagentV2LockedReason}</span></p>}
                     {managedSubagentV2DraftLocked && <>
                       <small id={`${managedSubagentV2Id}-draft`}>Waiting to switch V2 {local.managedSubagentV2 === true ? "on" : "off"}. It stays {settings.managedSubagentV2 === true ? "on" : "off"} until the current work allows the change.</small>
                       <button type="button" className="secondary-button subagent-preview-keep-current" aria-describedby={`${managedSubagentV2Id}-draft`} onClick={() => setLocal((draft) => ({ ...draft, managedSubagentV2: settings.managedSubagentV2 === true }))}>Keep current workflow</button>
@@ -2980,7 +2980,7 @@ export function SettingsModal({
               </div>
               </div>
               {local.provider === "claude" && !claudeModels.length
-                ? <div className="settings-notice" role="status"><Info size={13} /><span>Showing Mythra Code’s built-in Claude list because the Claude Code catalog could not be read.</span><button type="button" className="secondary-button" onClick={() => void onClaudeRefresh()}>Retry</button></div>
+                ? <div className="settings-notice" role="status"><Info size={14} /><span>Showing Mythra Code’s built-in Claude list because the Claude Code catalog could not be read.</span><button type="button" className="secondary-button" onClick={() => void onClaudeRefresh()}>Retry</button></div>
                 : <small className="set-control-help">{defaultModelHelp}</small>}
               </div>
               </div></div>
@@ -3120,7 +3120,7 @@ function GitHubSettings({
       <h4>GitHub account</h4>
       <p>Signs in through the official GitHub CLI. <SettingInfo label="How GitHub access works">Mythra Code never puts your GitHub token into prompts or project files. Agents with command access can still run credential-aware CLI tools, so use the same care you would in a terminal.</SettingInfo></p>
       <div className="credential-panel github-account-panel">
-        <span className="github-avatar-placeholder"><GitFork size={18} /></span>
+        <span className="github-avatar-placeholder"><GitFork size={16} /></span>
         <div>
           <strong>{status?.authenticated ? status.name || status.login || "GitHub account" : status?.available ? status.error ? "GitHub account needs attention" : "GitHub is ready to connect" : "GitHub CLI is required"}</strong>
           <small role={!status?.authenticated && status?.error ? "alert" : undefined}>{status?.authenticated ? `@${status.login}${status.email ? ` · ${status.email}` : ""}` : status?.error || (status?.available ? "Sign in to GitHub to connect Mythra Code." : "Install GitHub CLI to connect repositories.")}</small>
@@ -3132,7 +3132,7 @@ function GitHubSettings({
             {accountBusy ? <LoaderCircle className="spin" size={14} /> : <GitFork size={14} />} {loginPending ? "Awaiting sign-in" : loginError ? "Retry sign-in" : "Sign in"}
           </button>
         ) : (
-          <button className="secondary-button" onClick={() => void openUrl("https://cli.github.com/")}><ExternalLink size={13} /> Install GitHub CLI</button>
+          <button className="secondary-button" onClick={() => void openUrl("https://cli.github.com/")}><ExternalLink size={14} /> Install GitHub CLI</button>
         )}
         <button className="icon-button" onClick={() => void refresh()} disabled={accountBusy} aria-busy={accountBusy} title="Refresh GitHub status" aria-label="Refresh GitHub status"><RotateCcw size={14} className={accountBusy ? "spin" : undefined} /></button>
       </div>
@@ -3140,7 +3140,7 @@ function GitHubSettings({
         {loginError && <p className="github-clone-error" role="alert">{loginError}</p>}
         <p>{loginPending || (signInRequested && !loginError) ? "Finish GitHub sign-in in your terminal. If it did not open, run this command in a terminal or PowerShell:" : "Run this command in a terminal or PowerShell and follow GitHub’s sign-in prompts:"}</p>
         <p><code>{loginCommand}</code></p>
-        <button type="button" className="secondary-button" onClick={() => void copyLoginCommand()} aria-label="Copy GitHub login command"><Copy size={13} /> Copy command</button>
+        <button type="button" className="secondary-button" onClick={() => void copyLoginCommand()} aria-label="Copy GitHub login command"><Copy size={14} /> Copy command</button>
         {commandCopied && <p role="status">Command copied</p>}
         {copyError && <p className="github-clone-error" role="alert">{copyError}</p>}
         <p>After signing in, choose Refresh GitHub status above to connect Mythra Code.</p>
@@ -3156,7 +3156,7 @@ function GitHubSettings({
           <span>Parent folder</span>
           <div className="github-clone-location">
           <button type="button" className="secondary-button" onClick={() => void chooseParent()} disabled={busy || choosing} aria-describedby={cloneParent ? "github-clone-parent" : "github-clone-url-help"}>
-            {choosing ? <LoaderCircle size={15} className="spin" /> : <FolderCog size={15} />}{cloneParent ? "Change parent folder…" : "Choose parent folder…"}
+            {choosing ? <LoaderCircle size={16} className="spin" /> : <FolderCog size={16} />}{cloneParent ? "Change parent folder…" : "Choose parent folder…"}
           </button>
           {cloneParent && <span id="github-clone-parent" className="github-clone-path" role="status">{cloneParent}</span>}
           </div>
@@ -3165,7 +3165,7 @@ function GitHubSettings({
       <p id="github-clone-url-help" className="github-clone-hint" role="status">{cloneUrl.trim() && !target ? "Enter a GitHub repository URL with a folder name supported on macOS and Windows." : "A new folder named after the repository is created inside it. Existing folders are never overwritten."}</p>
       {target && cloneParent && <p id="github-clone-destination" className="github-clone-destination" role="status"><strong>Clone into</strong>{" "}<span className="github-clone-path">{joinPath(cloneParent, target.name)}</span></p>}
       {folderError && <p className="github-clone-error" role="alert">{folderError}</p>}
-      <button type="button" className="primary-button" disabled={!status?.authenticated || busy || choosing || !target || !cloneParent} aria-describedby={target && cloneParent ? "github-clone-destination" : "github-clone-url-help"} onClick={() => void clone()}>{busy ? <LoaderCircle className="spin" size={13} /> : <Download size={13} />} Clone repository</button>
+      <button type="button" className="primary-button" disabled={!status?.authenticated || busy || choosing || !target || !cloneParent} aria-describedby={target && cloneParent ? "github-clone-destination" : "github-clone-url-help"} onClick={() => void clone()}>{busy ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />} Clone repository</button>
       </div></div>
     </section>
   </>;
@@ -3328,7 +3328,7 @@ function ProjectDefaultsSettings({ active, projects, activeProjectId, settings, 
           <article className="project-default-card" key={project.id}>
             <div className="project-default-card-head">
               <span><strong>{project.name} <em className="project-default-badge">Overrides</em></strong><small>{project.path}</small></span>
-              <button type="button" className="icon-button project-default-remove" aria-label={`Remove overrides for ${project.name}`} title="Remove project overrides; the project follows the app defaults again" onClick={() => void removeProject(project)}><Trash2 size={13} /></button>
+              <button type="button" className="icon-button project-default-remove" aria-label={`Remove overrides for ${project.name}`} title="Remove project overrides; the project follows the app defaults again" onClick={() => void removeProject(project)}><Trash2 size={14} /></button>
             </div>
             <div className="project-default-grid">
               <div className="project-default-field"><span>Provider</span><AppSelectMenu value={defaults.provider} options={PROJECT_PROVIDER_OPTIONS} ariaLabel={`Default provider for ${project.name}`} menuPlacement="top" onChange={(value) => setProvider(value as Provider)} /></div>
@@ -3627,21 +3627,21 @@ function DeveloperRuntimeUpdateCard({
       {status?.latestVersion && <span className={`update-version-available${status.latestVersionStale ? " stale" : ""}`}><small>{status.latestVersionStale ? "Last known latest" : "Latest"}</small><strong>{status.latestVersion}</strong>{status.latestVersionStale && status.latestVersionCheckedAt && <small>Checked {new Date(status.latestVersionCheckedAt).toLocaleString()}</small>}</span>}
     </div>
     {!unchecked && <div className="update-status-row">
-      {(updating || updater.checking) && <LoaderCircle className="spin" size={15} />}
-      {!updating && !updater.checking && provablyCurrent && <Check size={15} />}
-      {!updating && !updater.checking && (status?.error || stale) && <Info size={15} />}
-      {!updating && !updater.checking && !status?.error && !stale && status?.updateAvailable && <Download size={15} />}
+      {(updating || updater.checking) && <LoaderCircle className="spin" size={16} />}
+      {!updating && !updater.checking && provablyCurrent && <Check size={16} />}
+      {!updating && !updater.checking && (status?.error || stale) && <Info size={16} />}
+      {!updating && !updater.checking && !status?.error && !stale && status?.updateAvailable && <Download size={16} />}
       <span>{detail}</span>
     </div>}
     {target === "codex" && status?.runningVersion && <div className="runtime-running-version">
       <span>{status.installedVersionStale ? "Previously running in Mythra Code" : "Running in Mythra Code"}</span>
       <strong>Codex CLI {status.runningVersion}</strong>
     </div>}
-    {status?.notice && <div className="update-status-row runtime-activation-note"><Info size={15} /><span>{status.installedVersionStale ? `Previously reported: ${status.notice}` : status.notice}</span></div>}
-    {needsRestart && !updater.checking && !updating && !status?.notice && <div className="update-status-row runtime-activation-note"><Info size={15} /><span>Restart Mythra Code when your work is done to use the installed version. Nothing restarts on its own.</span></div>}
+    {status?.notice && <div className="update-status-row runtime-activation-note"><Info size={16} /><span>{status.installedVersionStale ? `Previously reported: ${status.notice}` : status.notice}</span></div>}
+    {needsRestart && !updater.checking && !updating && !status?.notice && <div className="update-status-row runtime-activation-note"><Info size={16} /><span>Restart Mythra Code when your work is done to use the installed version. Nothing restarts on its own.</span></div>}
     {target === "claude" && status?.installed && !status.installedVersionStale && <p className="runtime-launch-note">New runs in Mythra Code use the installed version. Restart Claude Code separately in any terminal where it is open.</p>}
     {(status?.path || status?.runningPath) && <details className="runtime-executable-paths">
-      <summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />{status.installedVersionStale ? "Previously detected executable locations" : "Executable locations"}</summary>
+      <summary className="set-disclosure"><ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />{status.installedVersionStale ? "Previously detected executable locations" : "Executable locations"}</summary>
       <dl>
         {status.path && <><dt>Installed</dt><dd title={status.path}>{status.path}</dd></>}
         {status.runningPath && <><dt>Running in Mythra Code</dt><dd title={status.runningPath}>{status.runningPath}</dd></>}
@@ -3650,10 +3650,10 @@ function DeveloperRuntimeUpdateCard({
     {status && (!status.canUpdate || actionAvailable || status.error || stale) && (
       <div className="update-actions">
         {!status.canUpdate && <small>Mythra Code will not overwrite a custom executable path.</small>}
-        {(status.error || stale) && <button className="secondary-button" disabled={busy} onClick={() => void updater.checkForUpdates()}><RotateCcw size={13} /> Try again</button>}
+        {(status.error || stale) && <button className="secondary-button" disabled={busy} onClick={() => void updater.checkForUpdates()}><RotateCcw size={14} /> Try again</button>}
         {actionAvailable && (
         <button className="primary-button" disabled={busy} onClick={() => void updater.updateRuntime(target)}>
-          {updating ? <LoaderCircle className="spin" size={13} /> : <Download size={13} />} {updating ? "Updating…" : actionLabel}
+          {updating ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />} {updating ? "Updating…" : actionLabel}
         </button>
         )}
       </div>
@@ -3693,9 +3693,9 @@ function UpdateSettings({ appUpdater, developerRuntimeUpdater, checkAll }: { app
         {appUpdater.availableVersion && <span className="update-version-available"><small>{appUpdater.restartPending ? "Installed" : "Available"}</small><strong>{appUpdater.availableVersion}</strong></span>}
       </div>
       <div className="update-status-row">
-        {busy && <LoaderCircle className="spin" size={15} />}
-        {!busy && appUpdater.phase === "current" && <Check size={15} />}
-        {!busy && appUpdater.phase === "available" && <Download size={15} />}
+        {busy && <LoaderCircle className="spin" size={16} />}
+        {!busy && appUpdater.phase === "current" && <Check size={16} />}
+        {!busy && appUpdater.phase === "available" && <Download size={16} />}
         <span>{detail}</span>
       </div>
       {(appUpdater.phase === "downloading" || appUpdater.phase === "installing") && (
@@ -3705,13 +3705,13 @@ function UpdateSettings({ appUpdater, developerRuntimeUpdater, checkAll }: { app
       )}
       {appUpdater.notes && <div className="update-notes"><strong>What’s new</strong><p>{appUpdater.notes}</p>{appUpdater.publishedAt && <small>{new Date(appUpdater.publishedAt).toLocaleDateString()}</small>}</div>}
       <div className="update-actions">
-        <button className="secondary-button" onClick={() => void openUrl(RELEASE_NOTES_URL)}><ExternalLink size={13} /> View release notes</button>
+        <button className="secondary-button" onClick={() => void openUrl(RELEASE_NOTES_URL)}><ExternalLink size={14} /> View release notes</button>
         {appUpdater.phase === "available" ? (
-          <button className="primary-button" onClick={() => void appUpdater.applyUpdate()}><Download size={13} /> Download, install, and restart</button>
+          <button className="primary-button" onClick={() => void appUpdater.applyUpdate()}><Download size={14} /> Download, install, and restart</button>
         ) : appUpdater.phase === "error" ? appUpdater.restartPending ? (
-          <button className="primary-button" onClick={() => void appUpdater.applyUpdate()}><RotateCcw size={13} /> Save and restart</button>
+          <button className="primary-button" onClick={() => void appUpdater.applyUpdate()}><RotateCcw size={14} /> Save and restart</button>
         ) : (
-          <button className="secondary-button" onClick={() => void appUpdater.checkForUpdates()}><RotateCcw size={13} /> Try again</button>
+          <button className="secondary-button" onClick={() => void appUpdater.checkForUpdates()}><RotateCcw size={14} /> Try again</button>
         ) : null}
       </div>
     </div>
@@ -3722,9 +3722,9 @@ function UpdateSettings({ appUpdater, developerRuntimeUpdater, checkAll }: { app
       <DeveloperRuntimeUpdateCard target="claude" name="Claude Code" status={developerRuntimeUpdater.status?.claude ?? null} updater={developerRuntimeUpdater} />
       <DeveloperRuntimeUpdateCard target="codex" name="Codex CLI" status={developerRuntimeUpdater.status?.codex ?? null} updater={developerRuntimeUpdater} />
     </div>
-    {developerRuntimeUpdater.error && <div className="update-card developer-runtime-result error" role="alert"><div className="update-status-row"><Info size={13} /><span>{developerRuntimeUpdater.error}</span></div><div className="update-actions"><button className="secondary-button" disabled={developerRuntimeUpdater.checking || developerRuntimeUpdater.updating !== null} onClick={() => void developerRuntimeUpdater.checkForUpdates()}><RotateCcw size={13} /> Check again</button></div></div>}
-    {developerRuntimeUpdater.message && <div className="update-card developer-runtime-result" role="status"><div className="update-status-row"><Check size={13} /><span>{developerRuntimeUpdater.message.slice(-2_000)}</span></div></div>}
+    {developerRuntimeUpdater.error && <div className="update-card developer-runtime-result error" role="alert"><div className="update-status-row"><Info size={14} /><span>{developerRuntimeUpdater.error}</span></div><div className="update-actions"><button className="secondary-button" disabled={developerRuntimeUpdater.checking || developerRuntimeUpdater.updating !== null} onClick={() => void developerRuntimeUpdater.checkForUpdates()}><RotateCcw size={14} /> Check again</button></div></div>}
+    {developerRuntimeUpdater.message && <div className="update-card developer-runtime-result" role="status"><div className="update-status-row"><Check size={14} /><span>{developerRuntimeUpdater.message.slice(-2_000)}</span></div></div>}
     </div>
-    <p className="settings-footnote"><ShieldCheck size={13} aria-hidden="true" /><span>Updates come only from official channels. <SettingInfo label="How updates are verified">Mythra Code packages must match this app’s updater key. Claude Code and Codex CLI installers are fetched over HTTPS from their official publishers and verify the release assets they install.</SettingInfo></span></p>
+    <p className="settings-footnote"><ShieldCheck size={14} aria-hidden="true" /><span>Updates come only from official channels. <SettingInfo label="How updates are verified">Mythra Code packages must match this app’s updater key. Claude Code and Codex CLI installers are fetched over HTTPS from their official publishers and verify the release assets they install.</SettingInfo></span></p>
   </section>;
 }

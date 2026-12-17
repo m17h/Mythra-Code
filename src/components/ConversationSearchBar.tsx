@@ -68,13 +68,13 @@ export function ConversationSearchBar({ inputRef, query, index, count, onQuery, 
       />
       <small aria-live="polite" aria-atomic="true">{position}</small>
       <button type="button" onClick={() => onIndex((current) => current - 1)} disabled={!count} title={`Previous match (⇧⏎ or ${formatKeys(["Mod", "Shift", "G"])})`} aria-label="Previous match" aria-keyshortcuts="Shift+Enter">
-        <ChevronDown style={{ transform: "rotate(180deg)" }} size={13} aria-hidden="true" />
+        <ChevronDown style={{ transform: "rotate(180deg)" }} size={14} aria-hidden="true" />
       </button>
       <button type="button" onClick={() => onIndex((current) => current + 1)} disabled={!count} title={`Next match (⏎ or ${formatKeys(["Mod", "G"])})`} aria-label="Next match" aria-keyshortcuts="Enter">
-        <ChevronDown size={13} aria-hidden="true" />
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
       <button type="button" onClick={close} title="Close search (Esc)" aria-label="Close conversation search">
-        <X size={13} aria-hidden="true" />
+        <X size={14} aria-hidden="true" />
       </button>
     </div>
   );

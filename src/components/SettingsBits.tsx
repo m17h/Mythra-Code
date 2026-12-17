@@ -16,7 +16,7 @@ export { Switch } from "./Switch";
 
 /** The longer explanation for a row, behind a small info button. */
 export function SettingInfo({ label, children }: { label: string; children: ReactNode }) {
-  return <InfoPopover label={label} className="set-info" triggerClassName="set-info-trigger" trigger={<Info size={13} aria-hidden="true" />}>
+  return <InfoPopover label={label} className="set-info" triggerClassName="set-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
     <div className="set-info-body">{children}</div>
   </InfoPopover>;
 }

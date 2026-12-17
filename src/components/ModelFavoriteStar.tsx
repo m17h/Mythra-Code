@@ -41,7 +41,7 @@ export function ModelFavoriteStar({
       // Composer model menus reach it with → from its model row and leave
       // with ← (see useMenuKeyboard); Settings' AppSelectMenu reaches it with Tab.
     >
-      <Star size={13} strokeWidth={2} {...(favorite ? { fill: "currentColor" } : {})} />
+      <Star size={14} strokeWidth={2} {...(favorite ? { fill: "currentColor" } : {})} />
     </button>
   );
 }

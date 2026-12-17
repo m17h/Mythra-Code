@@ -71,8 +71,8 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] [
 .app-shell[data-theme][data-color-scheme] .lm-empty-action:hover { border-color: var(--line-strong); }
 .app-shell[data-theme][data-color-scheme="light"] .lm-empty-action { border-color: var(--line-strong); background: var(--panel); box-shadow: var(--elev-1); }
 .app-shell[data-theme][data-color-scheme] .lm-empty-compact { gap: 4px; padding: 18px 14px; }
-.app-shell[data-theme][data-color-scheme] .lm-empty-compact .lm-empty-title { font-size: 12.5px; }
-.app-shell[data-theme][data-color-scheme] .lm-empty-compact .lm-empty-text { font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-compact .lm-empty-title { font-size: 13px; }
+.app-shell[data-theme][data-color-scheme] .lm-empty-compact .lm-empty-text { font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .lm-empty-inline {
   flex-direction: row;
   flex-wrap: wrap;

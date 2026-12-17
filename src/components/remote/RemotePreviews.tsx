@@ -32,7 +32,7 @@ export function RemotePreviews({ device, workspaceId, threadId, name, onNotice }
     if (previewId) void closeRemotePreview(previewId).catch(() => undefined);
   };
   return <div className="remote-previews" ref={root}>
-    <button type="button" className="icon-button" title={`Web previews on ${name}`} aria-label={`Web previews on ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Globe size={15} /></button>
+    <button type="button" className="icon-button" title={`Web previews on ${name}`} aria-label={`Web previews on ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Globe size={16} /></button>
     {open && <div className="remote-previews-menu" role="menu" aria-label={`Web previews on ${name}`}>
       {previews?.length ? previews.map((preview) => <div className="remote-preview-row" key={preview.endpointId}>
         <span>{preview.name}</span>

@@ -123,11 +123,11 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void storeKey(); } }}
         />
         <button type="button" className="secondary-button" onClick={() => void storeKey()} disabled={!key.trim() || Boolean(busy)}>
-          {busy === "saving" && <LoaderCircle className="spin" size={13} />} Save key
+          {busy === "saving" && <LoaderCircle className="spin" size={14} />} Save key
         </button>
         {connection.keyStored && (
           <button type="button" className="secondary-button" onClick={() => void storeKey(true)} disabled={Boolean(busy)}>
-            {busy === "removing" ? <LoaderCircle className="spin" size={13} /> : <Trash2 size={13} />} Remove
+            {busy === "removing" ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} Remove
           </button>
         )}
       </div>
@@ -163,7 +163,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
           {checkNote?.text ?? "Sends your saved key to the URL above and loads its model list."}
         </small>
         <button type="button" className="secondary-button" onClick={() => void check()} disabled={Boolean(busy) || !url.ok}>
-          {busy === "checking" ? <LoaderCircle className="spin" size={13} /> : <RotateCcw size={13} />} Check connection
+          {busy === "checking" ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />} Check connection
         </button>
       </div>
 
@@ -191,7 +191,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
           onChange={(event) => { setContextText(event.target.value); setModelError(""); }}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addModel(); } }}
         />
-        <button type="button" className="secondary-button" onClick={addModel} disabled={!modelId.trim()}><Plus size={13} /> Add</button>
+        <button type="button" className="secondary-button" onClick={addModel} disabled={!modelId.trim()}><Plus size={14} /> Add</button>
       </div>
       <small id={`${id}-model-help`} className={modelError ? "provider-api-error" : "provider-api-help"} role={modelError ? "alert" : undefined}>
         {modelError || "Works even if the server doesn’t list the model, as long as your key can use it."}
@@ -202,7 +202,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
             <li key={model.id}>
               <span title={model.id}>{model.id}</span>
               {model.contextWindow ? <small>{model.contextWindow.toLocaleString("en-US")} tokens</small> : null}
-              <button type="button" className="icon-button" title={`Remove ${model.id}`} aria-label={`Remove ${model.id}`} onClick={() => onChange((current) => ({ ...current, openaiCustomModels: current.openaiCustomModels.filter((entry) => entry.id !== model.id) }))}><X size={13} /></button>
+              <button type="button" className="icon-button" title={`Remove ${model.id}`} aria-label={`Remove ${model.id}`} onClick={() => onChange((current) => ({ ...current, openaiCustomModels: current.openaiCustomModels.filter((entry) => entry.id !== model.id) }))}><X size={14} /></button>
             </li>
           ))}
         </ul>

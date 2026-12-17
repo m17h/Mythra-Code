@@ -89,7 +89,7 @@
   .app-shell[data-theme][data-color-scheme] .settings-nav-scroll { gap: 2px; }
   /* Short windows keep each category's name (M04), just tighter, so the
      groups never become unlabeled runs separated by lines. */
-  .app-shell[data-theme][data-color-scheme] .settings-nav-label { display: block; padding: 6px 8px 1px; font-size: 10.5px; line-height: 1.2; }
+  .app-shell[data-theme][data-color-scheme] .settings-nav-label { display: block; padding: 6px 8px 1px; font-size: 11px; line-height: 1.2; }
   .app-shell[data-theme][data-color-scheme] .settings-nav button { min-height: 26px; }
   .app-shell[data-theme][data-color-scheme] .settings-nav button > svg:first-child { width: 22px; height: 22px; padding: 4px; }
   .app-shell[data-theme][data-color-scheme] .settings-nav-head { padding-top: 12px; }
@@ -119,5 +119,5 @@
   .app-shell[data-theme][data-color-scheme] .settings-content { --settings-content-end: 16px; padding: 16px 16px var(--settings-content-end); }
   .app-shell[data-theme][data-color-scheme] .set-row { padding: 12px 14px; }
   .app-shell[data-theme][data-color-scheme] .theme-grid { grid-template-columns: minmax(0, 1fr); }
-  .app-shell[data-theme][data-color-scheme] .settings-modal { border-radius: 14px; }
+  .app-shell[data-theme][data-color-scheme] .settings-modal { border-radius: 12px; }
 }

@@ -947,7 +947,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
             {pendingLabel}<span className="sr-only"> · {pendingDescription}</span>
           </span>}
           {lockedNow && <span className="sa-trigger-locked" title={lockReason}>
-            <Lock size={11} className="sa-trigger-lock" aria-hidden="true" />
+            <Lock size={12} className="sa-trigger-lock" aria-hidden="true" />
             <span className="sr-only">, {lockReason.toLowerCase()}</span>
           </span>}
           {props.projectOverride && <em className="project-override-mark">project</em>}
@@ -986,7 +986,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
               </small>
             </span>
             <button type="button" className="sa-close" onClick={dismiss} aria-label="Close sub-agent command center" data-autofocus>
-              <X size={13} />
+              <X size={14} />
             </button>
           </header>
 
@@ -1032,7 +1032,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                     checked={engine === "mythra"}
                     onChange={() => props.onEngineChange?.("mythra")}
                   />
-                  <span className="sa-engine-mark" aria-hidden="true"><UsersRound size={13} /></span>
+                  <span className="sa-engine-mark" aria-hidden="true"><UsersRound size={14} /></span>
                   <span className="sa-engine-copy">
                     <strong>Mythra Code</strong>
                     <small>{props.crewMode === "crews" ? "Your crews" : "Any signed-in provider"}</small>
@@ -1052,7 +1052,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                     onChange={() => { if (!nativeSelectionBlocked) props.onEngineChange?.("native"); }}
                   />
                   <span className={`sa-engine-mark ${nativeProvider ?? ""}`} aria-hidden="true">
-                    {nativeProvider ? <ProviderLogo provider={nativeProvider} size={13} /> : <UsersRound size={13} />}
+                    {nativeProvider ? <ProviderLogo provider={nativeProvider} size={13} /> : <UsersRound size={14} />}
                   </span>
                   <span className="sa-engine-copy">
                     <strong>{nativeName ? `Native ${nativeName}` : "Provider native"}</strong>
@@ -1064,7 +1064,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
 
             {(nativeUnavailable || nativeSelectionBlocked) && (showEngineSelector || native) && (
               <p className="sa-engine-reason">
-                <AlertTriangle size={11} aria-hidden="true" />
+                <AlertTriangle size={12} aria-hidden="true" />
                 {nativeSelectionBlocked && <span id={nativeReasonId}>{nativeSelectionBlocked}</span>}
                 {nativeUnavailable && nativeUnavailable !== nativeSelectionBlocked && <span>{nativeUnavailable}</span>}
                 {native && props.onOpenAccounts && (
@@ -1239,7 +1239,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
 
                     {nativeProvider === "openai" && savedCodexChildCompact !== undefined && (
                       <p className="sa-native-warn">
-                        <AlertTriangle size={11} aria-hidden="true" />
+                        <AlertTriangle size={12} aria-hidden="true" />
                         <span>{`A saved child window (${compactionLabel(savedCodexChildCompact)}) is not used by Codex.`}</span>
                         <button
                           type="button"
@@ -1254,7 +1254,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
 
                     {nativeProvider === "claude" && childCompactIssue && (
                       <p className="sa-native-warn">
-                        <AlertTriangle size={11} aria-hidden="true" />
+                        <AlertTriangle size={12} aria-hidden="true" />
                         <span>{childCompactIssue}</span>
                       </p>
                     )}
@@ -1262,7 +1262,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                     {/* The host's unavailable reason above may already be this conflict. */}
                     {nativeProvider === "claude" && childCompactConflict && childCompactConflict !== nativeUnavailable && (
                       <p className="sa-native-warn">
-                        <AlertTriangle size={11} aria-hidden="true" />
+                        <AlertTriangle size={12} aria-hidden="true" />
                         <span>{childCompactConflict}</span>
                       </p>
                     )}
@@ -1277,14 +1277,14 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                         the first problem; these only add one it has not reached. */}
                     {!nativeUnavailable && nativeProvider === "claude" && isHaiku55(savedNativeModel) && !haikuSupported && (
                       <p className="sa-native-warn">
-                        <AlertTriangle size={11} aria-hidden="true" />
+                        <AlertTriangle size={12} aria-hidden="true" />
                         <span>{HAIKU_5_5_UPDATE}</span>
                       </p>
                     )}
 
                     {!nativeUnavailable && unsupportedCodexEffort && (
                       <p className="sa-native-warn">
-                        <AlertTriangle size={11} aria-hidden="true" />
+                        <AlertTriangle size={12} aria-hidden="true" />
                         <span>{`${codexModelLabel} does not offer this reasoning level. Choose another level or the provider default.`}</span>
                       </p>
                     )}
@@ -1307,7 +1307,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             aria-label="About child compaction and usage"
                             title="About child compaction and usage"
                             onClick={() => setCompactInfoOpen((current) => !current)}
-                          ><Info size={11} aria-hidden="true" /></button>
+                          ><Info size={12} aria-hidden="true" /></button>
                         </p>
                         <p className="sa-native-note sa-native-detail" id={compactInfoId} hidden={!compactInfoOpen}>
                           A child window applies only while native mode is on. Context size is estimated, so compaction can
@@ -1456,7 +1456,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                     <li key={worker.id} className={`sa-worker ${worker.status} ${rowState}`}>
                       {/* Finished work gets a green check; an open question keeps its orange dot. */}
                       {worker.status === "completed" && !openQuestions
-                        ? <span className="sa-worker-orb sa-worker-done" aria-hidden="true"><Check size={9} strokeWidth={3.25} /></span>
+                        ? <span className="sa-worker-orb sa-worker-done" aria-hidden="true"><Check size={12} strokeWidth={3.25} /></span>
                         : <span className="sa-worker-orb" aria-hidden="true" />}
                       <span className="sa-worker-copy">
                         <strong title={headline.length > 240 ? `${headline.slice(0, 240)}…` : headline}>{headline}</strong>
@@ -1472,7 +1472,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                           <span className="sa-worker-badge question" role="status" title={props.parentActive
                             ? "The parent can read this through its tools while it works."
                             : "The parent is not running. Send guidance in this parent conversation to ask it to reply; no turn starts automatically."}>
-                            <MessageCircleQuestion size={10} aria-hidden="true" />
+                            <MessageCircleQuestion size={12} aria-hidden="true" />
                             {openQuestions === 1 ? "Question" : `${openQuestions} questions`}
                           </span>
                         )}
@@ -1516,8 +1516,8 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             onClick={() => void openWorker(worker)}
                           >
                             {acting && workerAction?.kind === "open"
-                              ? <LoaderCircle className="spin" size={10} />
-                              : <SquareArrowOutUpRight size={10} />}
+                              ? <LoaderCircle className="spin" size={12} />
+                              : <SquareArrowOutUpRight size={12} />}
                             Open
                           </button>
                         )}
@@ -1530,7 +1530,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             disabled={Boolean(workerAction)}
                             onClick={() => void acceptWorker(worker)}
                           >
-                            {acting && workerAction?.kind === "accept" ? <LoaderCircle className="spin" size={10} /> : <Check size={10} />}
+                            {acting && workerAction?.kind === "accept" ? <LoaderCircle className="spin" size={12} /> : <Check size={12} />}
                             Accept
                           </button>
                         )}
@@ -1542,7 +1542,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             disabled={Boolean(workerAction)}
                             onClick={() => void stopWorker(worker)}
                           >
-                            {acting && workerAction?.kind === "stop" ? <LoaderCircle className="spin" size={10} /> : <Square size={9} />}
+                            {acting && workerAction?.kind === "stop" ? <LoaderCircle className="spin" size={12} /> : <Square size={12} />}
                             Stop
                           </button>
                         )}
@@ -1593,7 +1593,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   : "Sub-agents started this turn appear here."}
               </p>
             ) : null}
-            {workerActionError && <p className="sa-worker-error" role="alert"><AlertTriangle size={11} /> {workerActionError}</p>}
+            {workerActionError && <p className="sa-worker-error" role="alert"><AlertTriangle size={12} /> {workerActionError}</p>}
           </div>
 
           <footer className="sa-footer">

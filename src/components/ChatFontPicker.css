@@ -1,5 +1,5 @@
 /* Settings > Interface > Chat font: dropdown plus a custom font library. */
-.chat-font-sample { flex: 0 0 26px; width: 26px; display: inline-grid; place-items: center; color: var(--text); font-size: 15px; line-height: 1; }
+.chat-font-sample { flex: 0 0 26px; width: 26px; display: inline-grid; place-items: center; color: var(--text); font-size: 16px; line-height: 1; }
 .chat-font-settings > .set-row:first-child > .set-control { width: 240px; max-width: 100%; }
 .chat-font-settings > .set-row:first-child > .set-control > .app-select { width: 100%; min-width: 0; }
 .chat-font-library { grid-template-columns: minmax(0, 1fr); }
@@ -21,5 +21,5 @@
 .chat-font-list > li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 6px 5px 10px; }
 .chat-font-list > li + li { border-top: 1px solid var(--line); }
 .chat-font-list-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.chat-font-list-copy > strong { overflow: hidden; color: var(--text); font-size: var(--fs-ui); font-weight: 550; white-space: nowrap; text-overflow: ellipsis; }
+.chat-font-list-copy > strong { overflow: hidden; color: var(--text); font-size: var(--fs-ui); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .chat-font-list-copy > small { color: var(--muted-2); font-size: var(--fs-meta); }

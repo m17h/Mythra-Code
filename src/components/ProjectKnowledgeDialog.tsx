@@ -56,12 +56,12 @@ export function ProjectKnowledgeDialog({ project, onClose }: { project: Project;
   }}>
     <div className="project-knowledge-dialog" role="dialog" aria-modal="true" aria-labelledby="project-knowledge-title" ref={dialog}>
       <div className="project-knowledge-head">
-        <BookOpen size={17} aria-hidden="true" />
+        <BookOpen size={16} aria-hidden="true" />
         <div>
           <h2 id="project-knowledge-title" tabIndex={-1} data-autofocus ref={heading}>{review ? "Review what agents will receive" : "Project knowledge"}</h2>
           <small title={project.path}>{project.name} · {project.path}</small>
         </div>
-        <button className="icon-button" type="button" aria-label="Close project knowledge" onClick={() => void close()}><X size={15} /></button>
+        <button className="icon-button" type="button" aria-label="Close project knowledge" onClick={() => void close()}><X size={16} /></button>
       </div>
       <div className="project-knowledge-content" key={review ? "review" : "edit"}>
         {!original ? <p role="alert">Saved notes could not be read. No notes from this record will be sent. You can close this window to preserve the record or delete it.</p>

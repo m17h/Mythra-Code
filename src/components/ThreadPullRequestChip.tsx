@@ -47,7 +47,7 @@ function ThreadPullRequestChipInner({ repository, pullRequest, linked, pullReque
       : "Pull requests. No pull request is linked to this thread yet.";
     return (
       <button type="button" className="thread-pr-chip empty" onClick={onClick} title={description} aria-label={description}>
-        <GitPullRequest size={13} aria-hidden="true" />
+        <GitPullRequest size={14} aria-hidden="true" />
         <span>Pull requests</span>
       </button>
     );

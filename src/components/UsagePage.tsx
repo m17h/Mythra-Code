@@ -244,7 +244,7 @@ function Card({ title, note, actions, children, className = "", id }: { title: s
 
 function TableToggle({ children }: { children: ReactNode }) {
   return <details className="usage-page-table-toggle">
-    <summary><ChevronRight size={13} aria-hidden="true" className="usage-page-disclosure" />Show as table</summary>
+    <summary><ChevronRight size={14} aria-hidden="true" className="usage-page-disclosure" />Show as table</summary>
     <div className="usage-page-table-scroll">{children}</div>
   </details>;
 }
@@ -294,7 +294,7 @@ function ScanStatus({ status, error, now, onRescan, onRebuild, preview }: {
       <summary className={failed ? "warn" : scanning ? "busy" : "ok"}>
         {scanning ? <PixelWorkingMark /> : <span className="usage-page-dot" aria-hidden="true" />}
         <span role="status">{text}</span>
-        <ChevronRight size={13} aria-hidden="true" className="usage-page-disclosure" />
+        <ChevronRight size={14} aria-hidden="true" className="usage-page-disclosure" />
       </summary>
       <div className="usage-page-popover-panel">
         <p>Mythra reads Claude Code transcripts and Codex session logs on this device, counts each API response once, and keeps the totals even after those apps delete old transcripts.</p>
@@ -311,10 +311,10 @@ function ScanStatus({ status, error, now, onRescan, onRebuild, preview }: {
       </div>
     </details>
     <button type="button" className="secondary-button usage-page-small-button" disabled={scanning} onClick={onRescan} title="Read new transcript lines now">
-      <RefreshCw size={13} aria-hidden="true" />Rescan
+      <RefreshCw size={14} aria-hidden="true" />Rescan
     </button>
     <button type="button" className="secondary-button usage-page-small-button" disabled={scanning} onClick={onRebuild} title="Forget the index and read every transcript again">
-      <RotateCcw size={13} aria-hidden="true" />Rebuild
+      <RotateCcw size={14} aria-hidden="true" />Rebuild
     </button>
   </div>;
 }
@@ -332,7 +332,7 @@ function LimitsSection({ limits, now, reported, onRetryCredits }: {
       {provider === "openrouter" ? <div className="usage-page-balance">
         <strong>{view.summary}</strong>
         {view.retryable && onRetryCredits && <button type="button" className="secondary-button usage-page-small-button" onClick={onRetryCredits}>
-          <RefreshCw size={13} aria-hidden="true" />Try again
+          <RefreshCw size={14} aria-hidden="true" />Try again
         </button>}
         <small>{reported.requests
           ? `OpenRouter has reported ${usd(reported.cost)} in charges for ${whole(reported.requests)} ${reported.requests === 1 ? "request" : "requests"} Mythra sent, all time.`
@@ -706,7 +706,7 @@ export function UsagePage({ limits: liveLimits, onRefreshLimits, onRetryOpenRout
       : queryFailed ? <div className="usage-page-empty" role="alert">
         <strong>Couldn’t read usage for this range</strong>
         <p>{error}</p>
-        <button type="button" className="secondary-button usage-page-small-button" onClick={retry}><RefreshCw size={13} aria-hidden="true" />Try again</button>
+        <button type="button" className="secondary-button usage-page-small-button" onClick={retry}><RefreshCw size={14} aria-hidden="true" />Try again</button>
       </div>
       : empty ? <div className="usage-page-empty">
         <strong>{status.state === "scanning" && !status.records ? "Reading transcripts for the first time" : "No usage in this range"}</strong>

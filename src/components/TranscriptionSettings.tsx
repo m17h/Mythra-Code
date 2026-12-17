@@ -35,7 +35,7 @@ function openExternal(url: string): void {
 }
 
 function ExternalButton({ url, children }: { url: string; children: string }) {
-  return <button type="button" className="transcription-link" onClick={() => openExternal(url)}>{children} <ExternalLink size={11} aria-hidden="true" /></button>;
+  return <button type="button" className="transcription-link" onClick={() => openExternal(url)}>{children} <ExternalLink size={12} aria-hidden="true" /></button>;
 }
 
 const MODE_LABELS: Record<TranscriptionMode, string> = { live: "Live dictation", recorded: "After recording" };
@@ -43,7 +43,7 @@ const MODE_LABELS: Record<TranscriptionMode, string> = { live: "Live dictation",
 function ModeIcon({ mode }: { mode: TranscriptionMode }) {
   return (
     <span className={`transcription-mode-icon ${mode}`} aria-hidden="true">
-      {mode === "live" ? <AudioLines size={13} /> : <Voicemail size={13} />}
+      {mode === "live" ? <AudioLines size={14} /> : <Voicemail size={14} />}
     </span>
   );
 }
@@ -215,7 +215,7 @@ export function TranscriptionSettings({ visible, value, onChange, accountOpenRou
       </div>
 
       <p className="settings-footnote" role="note">
-        <Info size={13} aria-hidden="true" />
+        <Info size={14} aria-hidden="true" />
         <span>Your audio goes to {TRANSCRIPTION_PROVIDER_LABELS[provider]}, billed to this API key. Subscriptions don&rsquo;t cover it. <SettingInfo label="Billing and privacy">ChatGPT, Claude and Cursor subscriptions don&rsquo;t cover voice input. Only the selected provider receives audio, and both keys stay saved when you switch. Recording stops after {MAX_RECORDING_SECONDS / 60} minutes. Mythra Code keeps audio in memory and never saves it to disk; {TRANSCRIPTION_PROVIDER_LABELS[provider]} keeps it under its own policies.</SettingInfo></span>
       </p>
     </section>
@@ -283,18 +283,18 @@ function TranscriptionKeyPanel({ visible, provider, accountKeySaved, onOpenAccou
           }}
         />
         <button type="button" className="secondary-button" onClick={() => void save()} disabled={!input.trim() || Boolean(busy)}>
-          {busy === "saving" && <LoaderCircle className="spin" size={13} />} Save key
+          {busy === "saving" && <LoaderCircle className="spin" size={14} />} Save key
         </button>
         {state === "saved" && (
           <button type="button" className="secondary-button" onClick={() => void removeTranscriptionKey(provider)} disabled={Boolean(busy)}>
-            {busy === "removing" ? <LoaderCircle className="spin" size={13} /> : <Trash2 size={13} />} Remove
+            {busy === "removing" ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} Remove
           </button>
         )}
       </div>
       {provider === "openrouter" && (
         <div className="transcription-key-copy">
           <button type="button" className="secondary-button" onClick={() => void copyOpenRouterAccountKey()} disabled={Boolean(busy)}>
-            {busy === "copying" ? <LoaderCircle className="spin" size={13} /> : <KeyRound size={13} />} Use key from Models &amp; accounts
+            {busy === "copying" ? <LoaderCircle className="spin" size={14} /> : <KeyRound size={14} />} Use key from Models &amp; accounts
           </button>
           <small>
             {accountKeySaved

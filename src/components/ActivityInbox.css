@@ -22,7 +22,7 @@
   gap: 8px;
   padding: 10px 14px;
 }
-.activity-inbox header h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 620; }
+.activity-inbox header h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; }
 .activity-inbox header > svg { color: var(--muted); }
 .activity-inbox-search {
   background: var(--bg);
@@ -79,7 +79,7 @@
 }
 .activity-inbox-row[aria-disabled="true"] { cursor: progress; }
 .activity-inbox-context > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.activity-inbox-context strong { font-size: var(--fs-ui); font-weight: 520; color: var(--text); }
+.activity-inbox-context strong { font-size: var(--fs-ui); font-weight: 500; color: var(--text); }
 .activity-inbox-context small { font-size: 12px; margin-top: 2px; font-weight: 400; }
 .activity-inbox-row[data-group="live"] > svg:first-child,
 .activity-inbox-row[data-kind="review"] > svg:first-child { color: var(--accent); }

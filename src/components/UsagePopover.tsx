@@ -134,12 +134,12 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
           if (event.key === "ArrowDown") { event.preventDefault(); clearTimer(); setMode("pinned"); }
         }}
       >
-        <Gauge size={13} aria-hidden="true" /><UsageChipText text={header.text} /><ChevronDown size={12} aria-hidden="true" />
+        <Gauge size={14} aria-hidden="true" /><UsageChipText text={header.text} /><ChevronDown size={12} aria-hidden="true" />
       </button>
       {present && <div ref={panelRef} id={id} className="usage-popover" style={{ opacity: 0 }} role="dialog" aria-hidden={!open || undefined} inert={!open || undefined} aria-label={apiBilling ? `${usage.label} billing details` : `${provider === "claude" ? "Claude Code" : "OpenAI"} usage details`}>
         <div className="usage-popover-heading">
           <div><strong>{heading}</strong><small>{apiBilling ? "API billing · pay per token" : usage.planLabel || "Subscription limits"}</small></div>
-          <button type="button" className="icon-button" aria-label="Close usage details" onClick={() => close(true)}><X size={15} /></button>
+          <button type="button" className="icon-button" aria-label="Close usage details" onClick={() => close(true)}><X size={16} /></button>
         </div>
         {/* O16: the meters are plain information; which one the top bar shows
             is a separate, small choice in the footer. */}

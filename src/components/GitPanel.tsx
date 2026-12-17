@@ -608,7 +608,7 @@ function GitPanelInner(props: GitPanelProps) {
           id: `branch:${item.name}`,
           label: item.name,
           description: item.worktreePath ? "Checked out in another worktree" : undefined,
-          icon: <GitBranch size={13} aria-hidden="true" />,
+          icon: <GitBranch size={14} aria-hidden="true" />,
           disabled: mutationDisabled || workflow.isolated || !!item.worktreePath,
           title: workflow.isolated ? "This thread keeps its isolated branch. Use a shared project thread to change branches." : item.worktreePath
             ? `${item.name} is checked out in ${item.worktreePath}. Two checkouts cannot share one branch.`
@@ -619,7 +619,7 @@ function GitPanelInner(props: GitPanelProps) {
         id: "branch:new",
         label: "New branch…",
         description: workflow.autoPublish?.enabled ? "Branches from the current commit and publishes automatically." : "Branches from the current commit. Nothing is pushed.",
-        icon: <GitBranchPlus size={13} aria-hidden="true" />,
+        icon: <GitBranchPlus size={14} aria-hidden="true" />,
         disabled: mutationDisabled || workflow.isolated,
         title: localDisabled ? localDisabledReason : workflow.isolated ? "This thread keeps its isolated branch. Use a shared project thread to change branches." : "Create a branch here and switch to it",
         onSelect: () => setCreatingBranch(true),
@@ -632,7 +632,7 @@ function GitPanelInner(props: GitPanelProps) {
     {
       id: "stage",
       label: "Stage all",
-      icon: <Plus size={13} aria-hidden="true" />,
+      icon: <Plus size={14} aria-hidden="true" />,
       disabled: mutationDisabled,
       title: mutationDisabled ? mutationDisabledReason : "Mark every current change for the next commit",
       onSelect: () => props.onAction("stage"),
@@ -640,7 +640,7 @@ function GitPanelInner(props: GitPanelProps) {
     {
       id: "unstage",
       label: "Unstage all",
-      icon: <Minus size={13} aria-hidden="true" />,
+      icon: <Minus size={14} aria-hidden="true" />,
       disabled: mutationDisabled || (!!snapshot && !hasStaged),
       title: mutationDisabled
         ? mutationDisabledReason
@@ -651,21 +651,21 @@ function GitPanelInner(props: GitPanelProps) {
     {
       id: "status",
       label: "Show Git status output",
-      icon: <RefreshCw size={13} aria-hidden="true" />,
+      icon: <RefreshCw size={14} aria-hidden="true" />,
       title: "Read-only. Prints Git's own summary below.",
       onSelect: () => props.onAction("status"),
     },
     {
       id: "diff",
       label: "Show full diff output",
-      icon: <CodeXml size={13} aria-hidden="true" />,
+      icon: <CodeXml size={14} aria-hidden="true" />,
       title: "Read-only. Every tracked change against the last commit.",
       onSelect: () => props.onAction("diff"),
     },
     {
       id: "revert",
       label: "Revert all changes…",
-      icon: <RotateCcw size={13} aria-hidden="true" />,
+      icon: <RotateCcw size={14} aria-hidden="true" />,
       danger: true,
       disabled: mutationDisabled,
       title: mutationDisabled ? mutationDisabledReason : "Restore committed files and unstage everything. Added and new files are kept. Asks first.",
@@ -678,7 +678,7 @@ function GitPanelInner(props: GitPanelProps) {
       id: "comments",
       label: "Review comments",
       description: "Prints this branch's pull request comments below.",
-      icon: <CodeXml size={13} aria-hidden="true" />,
+      icon: <CodeXml size={14} aria-hidden="true" />,
       disabled: props.readOnly,
       title: props.readOnly ? READ_ONLY_REASON : "Read this pull request's review comments",
       onSelect: () => props.onAction("comments"),
@@ -687,7 +687,7 @@ function GitPanelInner(props: GitPanelProps) {
       {
         id: "ci",
         label: "CI checks",
-        icon: <ShieldCheck size={13} aria-hidden="true" />,
+        icon: <ShieldCheck size={14} aria-hidden="true" />,
         disabled: props.readOnly,
         title: props.readOnly ? READ_ONLY_REASON : "Read this pull request's checks",
         onSelect: () => props.onAction("ci"),
@@ -695,7 +695,7 @@ function GitPanelInner(props: GitPanelProps) {
       {
         id: "pr",
         label: "Draft PR",
-        icon: <GitFork size={13} aria-hidden="true" />,
+        icon: <GitFork size={14} aria-hidden="true" />,
         disabled: mutationDisabled,
         title: mutationDisabled ? mutationDisabledReason : "Open a draft pull request",
         onSelect: () => props.onAction("pr"),
@@ -744,7 +744,7 @@ function GitPanelInner(props: GitPanelProps) {
   const commitMenuItems: AppActionMenuItem[] = repository ? [{
     id: "commit-push",
     label: commitStaged ? "Commit staged & push" : "Commit & push",
-    icon: <Upload size={13} aria-hidden="true" />,
+    icon: <Upload size={14} aria-hidden="true" />,
     disabled: mutationDisabled || !branch,
     // The same message the person is looking at: the button once
     // committed under a default message while their text sat above it.
@@ -869,7 +869,7 @@ function GitPanelInner(props: GitPanelProps) {
       </div>
       {!commitProgress && !commitCollapsed && <CommitIncludes plan={plan} />}
       {!commitProgress && autoPublish?.enabled && (
-        <p className="git-commit-publish"><Upload size={11} aria-hidden="true" /> Publishing is on: the commit is also pushed to {autoPublish.repository || repository || "GitHub"}.</p>
+        <p className="git-commit-publish"><Upload size={12} aria-hidden="true" /> Publishing is on: the commit is also pushed to {autoPublish.repository || repository || "GitHub"}.</p>
       )}
     </form>
   );
@@ -889,7 +889,7 @@ function GitPanelInner(props: GitPanelProps) {
           : readiness === "push" && !upstream
             ? `Push ${branch} to ${repository} and track it there. Nothing new is committed.`
             : `Push saved commits on ${branch} to ${repository}. Nothing new is committed.`}
-      ><Upload size={13} aria-hidden="true" /> Push</button>
+      ><Upload size={14} aria-hidden="true" /> Push</button>
     </div>
   ) : null;
 
@@ -899,7 +899,7 @@ function GitPanelInner(props: GitPanelProps) {
       <strong>Not a Git repository</strong>
       <span>Initialize Git to review changes, commit, and use checkpoints and worktrees. Nothing is uploaded.</span>
       <button type="button" className="studio-empty-action" onClick={props.onInitializeGit} disabled={props.gitInitializing || props.readOnly} aria-busy={props.gitInitializing} title={props.readOnly ? READ_ONLY_REASON : "Create a local Git repository and initial snapshot"}>
-        {props.gitInitializing ? <LoaderCircle className="spin" size={13} aria-hidden="true" /> : <GitBranch size={13} aria-hidden="true" />}
+        {props.gitInitializing ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : <GitBranch size={14} aria-hidden="true" />}
         {props.gitInitializing ? "Initializing…" : "Initialize Git"}
       </button>
     </div>
@@ -928,7 +928,7 @@ function GitPanelInner(props: GitPanelProps) {
           : "Nothing is waiting to be committed."}
       </p>
       <button type="button" className="github-secondary-button" onClick={props.comparison!.onSwitch} title="Show the uncommitted files, where Commit, Stage and Discard act on exactly what is listed">
-        <GitCommitHorizontal size={13} aria-hidden="true" /> {changed ? `Switch to Uncommitted (${changed})` : "Switch to Uncommitted"}
+        <GitCommitHorizontal size={14} aria-hidden="true" /> {changed ? `Switch to Uncommitted (${changed})` : "Switch to Uncommitted"}
       </button>
     </div>
   ) : null;
@@ -938,15 +938,15 @@ function GitPanelInner(props: GitPanelProps) {
   const changesModeGroup = surface === "changes" && (hasDiffView || hasCheckpoints) ? (
     <div className="git-view-tabs git-changes-mode" role="group" aria-label="Show changes as">
       <button type="button" aria-pressed={changesMode === "list"} className={changesMode === "list" ? "active" : ""} onClick={() => setChangesMode("list")} title={absent ? "Initialize Git to list changed files" : "Uncommitted files grouped as staged, not staged and new. Select one to see its diff."}>
-        <ListTree size={13} aria-hidden="true" /><span>Files</span>
+        <ListTree size={14} aria-hidden="true" /><span>Files</span>
         {changed > 0 && <b aria-label={`${changed} changed`}>{changed}</b>}
       </button>
       {hasDiffView && !absent && <button type="button" aria-pressed={changesMode === "diff"} className={changesMode === "diff" ? "active" : ""} onClick={() => setChangesMode("diff")} title="Each changed file's diff, with notes for the agent">
-        <FileDiff size={13} aria-hidden="true" /><span>Diff</span>
+        <FileDiff size={14} aria-hidden="true" /><span>Diff</span>
         {props.diffCount ? <b aria-label={`${props.diffCount} in the diff`}>{props.diffCount}</b> : null}
       </button>}
       {hasCheckpoints && <button type="button" aria-pressed={showingCheckpoints} className={showingCheckpoints ? "active" : ""} onClick={() => setChangesMode("checkpoints")} title="The project's files as each model run left them: preview, restore, reapply or fork from one">
-        <History size={13} aria-hidden="true" /><span>Checkpoints</span>
+        <History size={14} aria-hidden="true" /><span>Checkpoints</span>
       </button>}
     </div>
   ) : null;
@@ -954,7 +954,7 @@ function GitPanelInner(props: GitPanelProps) {
   if (absent) {
     return (
       <div className={`git-workspace${surface === "changes" ? " changes-surface" : ""}`} ref={rootRef}>
-        {props.readOnly && <div className="history-warning"><ShieldCheck size={13} /> {props.readOnlyReason ?? "Read only: switch thread access to Ask to act or Full access to initialize Git."}</div>}
+        {props.readOnly && <div className="history-warning"><ShieldCheck size={14} /> {props.readOnlyReason ?? "Read only: switch thread access to Ask to act or Full access to initialize Git."}</div>}
         {changesModeGroup && <div className="git-changes-toolbar">{changesModeGroup}</div>}
         {showingCheckpoints ? <div className="git-changes-scroll">{props.renderCheckpoints!()}</div> : initializeState}
         {surface === "repository" && props.worktreeSection}
@@ -964,11 +964,11 @@ function GitPanelInner(props: GitPanelProps) {
 
   return (
     <div className={`git-workspace${surface === "changes" ? " changes-surface" : ""}`} ref={rootRef}>
-      {props.readOnly && <div className="history-warning"><ShieldCheck size={13} /> {props.readOnlyReason ?? "Read only: you can inspect changes, history and pull requests. Switch thread access to Ask to act or Full access before changing Git or contacting GitHub."}</div>}
-      {outsideRepositoryRoot && <div className="git-local-note bad" role="alert"><CircleAlert size={13} aria-hidden="true" /><span>{rootRequiredReason}</span></div>}
+      {props.readOnly && <div className="history-warning"><ShieldCheck size={14} /> {props.readOnlyReason ?? "Read only: you can inspect changes, history and pull requests. Switch thread access to Ask to act or Full access before changing Git or contacting GitHub."}</div>}
+      {outsideRepositoryRoot && <div className="git-local-note bad" role="alert"><CircleAlert size={14} aria-hidden="true" /><span>{rootRequiredReason}</span></div>}
       {props.repositoryState === "unknown" && (
         <div className="history-warning">
-          <ShieldCheck size={13} /> {props.repositoryStateDetail || "Mythra Code could not read this project's repository status."} Local Git actions stay available; GitHub actions need a working connection.
+          <ShieldCheck size={14} /> {props.repositoryStateDetail || "Mythra Code could not read this project's repository status."} Local Git actions stay available; GitHub actions need a working connection.
         </div>
       )}
 
@@ -977,7 +977,7 @@ function GitPanelInner(props: GitPanelProps) {
       {!absent && surface !== "changes" && (
         <section className="git-checkout" aria-label="Checkout">
           <div className="git-checkout-repo">
-            <GitFork size={13} aria-hidden="true" />
+            <GitFork size={14} aria-hidden="true" />
             <strong title={repository ?? undefined}>{repository || (props.githubRepoError ? "GitHub status unavailable" : "No GitHub remote configured")}</strong>
             {remoteItems.length > 0 && <AppActionMenu compact ariaLabel="More GitHub actions" items={remoteItems} />}
           </div>
@@ -986,14 +986,14 @@ function GitPanelInner(props: GitPanelProps) {
               <AppActionMenu
                 className="git-branch-menu"
                 label={branch ?? "No branch checked out"}
-                icon={<GitBranch size={13} aria-hidden="true" />}
+                icon={<GitBranch size={14} aria-hidden="true" />}
                 ariaLabel="Switch or create a branch"
                 items={branchItems}
                 disabled={mutationBusy}
                 align="start"
               />
             ) : (
-              <span className="git-branch-static" title={branch ?? undefined}><GitBranch size={13} aria-hidden="true" /><span>{branch ?? "No branch checked out"}</span></span>
+              <span className="git-branch-static" title={branch ?? undefined}><GitBranch size={14} aria-hidden="true" /><span>{branch ?? "No branch checked out"}</span></span>
             )}
           </div>
           {/* Repository, branch and where this checkout stands each get a line:
@@ -1016,7 +1016,7 @@ function GitPanelInner(props: GitPanelProps) {
                 onClick={() => props.onAction("fetch")}
                 disabled={mutationDisabled}
                 title={mutationDisabled ? mutationDisabledReason : "Download what changed on GitHub. Your files and branches do not change."}
-              ><RefreshCw size={13} aria-hidden="true" /> Fetch</button>
+              ><RefreshCw size={14} aria-hidden="true" /> Fetch</button>
               <button
                 type="button"
                 data-git-focus="pull"
@@ -1024,7 +1024,7 @@ function GitPanelInner(props: GitPanelProps) {
                 disabled={mutationDisabled || !upstream}
                 aria-describedby={syncId}
                 title={mutationDisabled ? mutationDisabledReason : upstream ? `Fast-forward ${branch ?? "this branch"} from ${upstream}. Never merges or rewrites.` : "Set a tracked branch first"}
-              ><ArrowDownToLine size={13} aria-hidden="true" /> Pull{upstream && behind !== null && behind > 0 ? <b aria-label={`${behind} to pull`}>{behind}</b> : null}</button>
+              ><ArrowDownToLine size={14} aria-hidden="true" /> Pull{upstream && behind !== null && behind > 0 ? <b aria-label={`${behind} to pull`}>{behind}</b> : null}</button>
               <button
                 type="button"
                 data-git-focus="push"
@@ -1035,13 +1035,13 @@ function GitPanelInner(props: GitPanelProps) {
                 title={mutationDisabled
                   ? mutationDisabledReason
                   : !branch ? "Check out a named branch before pushing" : nothingToPush ? "No saved commits are waiting to push." : `Push committed changes on ${branch} to ${repository}`}
-              ><Upload size={13} aria-hidden="true" /> Push{upstream && ahead !== null && ahead > 0 ? <b>{ahead}</b> : null}</button>
+              ><Upload size={14} aria-hidden="true" /> Push{upstream && ahead !== null && ahead > 0 ? <b>{ahead}</b> : null}</button>
               {!props.githubAuthenticated && <button type="button" onClick={props.onOpenGitHubSettings}>Connect account</button>}
             </div>
           )}
           {/* Commit, connect and initialize show their own progress. */}
           {(workflowBusy || props.gitOperationBusy) && (
-            <p className="git-fineprint" role="status"><LoaderCircle className="spin" size={11} aria-hidden="true" /> Waiting for the current Git operation to finish…</p>
+            <p className="git-fineprint" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Waiting for the current Git operation to finish…</p>
           )}
 
           {creatingBranch && (
@@ -1064,7 +1064,7 @@ function GitPanelInner(props: GitPanelProps) {
                   title={localDisabled ? localDisabledReason : workflow?.isolated
                     ? "This thread keeps its isolated branch. Use a shared project thread to change branches."
                     : "Create this branch and switch to it"}
-                ><GitBranchPlus size={13} /> Create branch</button>
+                ><GitBranchPlus size={14} /> Create branch</button>
                 <button onClick={() => { setCreatingBranch(false); setBranchDraft(""); }}>Cancel</button>
               </div>
               <small className="git-fineprint">
@@ -1079,7 +1079,7 @@ function GitPanelInner(props: GitPanelProps) {
           {workspaceError && <FriendlyGitError raw={workspaceError} onRetry={workflow.onRefresh} />}
           {workflow?.notice && !workspaceError && (
             <div className="git-local-note" role="status" aria-live="polite">
-              <CheckCircle2 size={13} aria-hidden="true" />
+              <CheckCircle2 size={14} aria-hidden="true" />
               <span>{workflow.notice}</span>
             </div>
           )}
@@ -1103,7 +1103,7 @@ function GitPanelInner(props: GitPanelProps) {
         <div className="github-connect-project">
           {!showGitHub ? (
             <button className="github-secondary-button" onClick={() => setShowGitHub(true)} aria-expanded={false}>
-              <CloudUpload size={13} /> Connect a GitHub repository…
+              <CloudUpload size={14} /> Connect a GitHub repository…
             </button>
           ) : (
             <>
@@ -1119,7 +1119,7 @@ function GitPanelInner(props: GitPanelProps) {
                   className="github-secondary-button"
                   disabled={mutationDisabled || !remoteInput.trim()}
                   title={mutationDisabled ? mutationDisabledReason : "Attach this GitHub repository as the origin remote"}
-                >{props.githubBusy && publishAction === "attach" ? <LoaderCircle className="spin" size={13} /> : <GitFork size={13} />} {props.githubBusy && publishAction === "attach" ? "Attaching…" : "Attach remote"}</button>
+                >{props.githubBusy && publishAction === "attach" ? <LoaderCircle className="spin" size={14} /> : <GitFork size={14} />} {props.githubBusy && publishAction === "attach" ? "Attaching…" : "Attach remote"}</button>
               </form>
               <small className="git-fineprint">Attaching only records the address. Nothing is uploaded until you push.</small>
               <div className="github-create-divider"><span>or create one</span></div>
@@ -1146,15 +1146,15 @@ function GitPanelInner(props: GitPanelProps) {
                     className="github-create-button"
                     disabled={mutationDisabled || !repositoryName.trim()}
                     title={mutationDisabled ? mutationDisabledReason : "Create this repository on GitHub and attach it"}
-                  >{props.githubBusy && publishAction === "create" ? <LoaderCircle className="spin" size={13} /> : <Plus size={13} />} {props.githubBusy && publishAction === "create" ? "Creating…" : "Create"}</button>
+                  >{props.githubBusy && publishAction === "create" ? <LoaderCircle className="spin" size={14} /> : <Plus size={14} />} {props.githubBusy && publishAction === "create" ? "Creating…" : "Create"}</button>
                 </fieldset>
                 <small className="git-fineprint">Creates an empty repository and attaches it. Your files stay local until you push.</small>
               </form> : <div className="git-connect-form">
                 <small className="git-fineprint">Connect your GitHub account in Settings to create a repository.</small>
                 <button type="button" className="github-secondary-button" onClick={props.onOpenGitHubSettings}>Connect GitHub account</button>
               </div>}
-              {props.githubBusy && <div className="git-local-note" role="status"><LoaderCircle className="spin" size={13} aria-hidden="true" /><span>Connecting this project to GitHub…</span></div>}
-              {props.githubOperationError && <div className="git-local-note bad" role="alert"><CircleAlert size={13} aria-hidden="true" /><span>{props.githubOperationError}</span></div>}
+              {props.githubBusy && <div className="git-local-note" role="status"><LoaderCircle className="spin" size={14} aria-hidden="true" /><span>Connecting this project to GitHub…</span></div>}
+              {props.githubOperationError && <div className="git-local-note bad" role="alert"><CircleAlert size={14} aria-hidden="true" /><span>{props.githubOperationError}</span></div>}
             </>
           )}
         </div>
@@ -1270,7 +1270,7 @@ function CommitIncludes({ plan }: { plan: CommitPlan }) {
   );
   return (
     <details className="git-commit-includes">
-      <summary><ChevronRight size={11} aria-hidden="true" /> What's included</summary>
+      <summary><ChevronRight size={12} aria-hidden="true" /> What's included</summary>
       {plan.staged > 0 && (
         <div>
           <strong>Commit staged · {fileCount(plan.staged)}</strong>
@@ -1330,7 +1330,7 @@ function AutoPublishControl({ autoPublish, repository, disabled, disabledReason 
         </label>
         {!confirming && (
           <button type="button" className="git-auto-publish-info" aria-expanded={expanded} aria-controls={explanationId} aria-label={expanded ? "Hide what automatic publishing does" : "What automatic publishing does"} title={expanded ? "Hide details" : "What it does"} onClick={() => setExpanded(!expanded)}>
-            <Info size={13} aria-hidden="true" />
+            <Info size={14} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1344,7 +1344,7 @@ function AutoPublishControl({ autoPublish, repository, disabled, disabledReason 
       {confirming && (
         <div className="git-auto-publish-confirm" role="group" aria-label="Confirm automatic publishing">
           <button type="button" className="github-create-button" onClick={() => { setConfirming(false); autoPublish.onToggle?.(true); }} disabled={disabled}>
-            <CloudUpload size={13} aria-hidden="true" /> Turn on and publish
+            <CloudUpload size={14} aria-hidden="true" /> Turn on and publish
           </button>
           <button type="button" className="github-secondary-button" onClick={() => setConfirming(false)}>Keep it off</button>
         </div>

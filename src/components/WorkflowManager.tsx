@@ -324,9 +324,9 @@ export function WorkflowManager({
                 </div>
                 <div className="workflow-card-actions">
                   {running
-                    ? <button className="danger-action" onClick={() => void onStop(workflow.id)}><CircleStop size={11} /> Stop</button>
-                    : <button onClick={() => prepareRun(workflow)} disabled={!projects.length}><Play size={11} /> Run</button>}
-                  <button onClick={() => beginEditing(workflow)} disabled={Boolean(draft)}><Pencil size={11} /> Edit</button>
+                    ? <button className="danger-action" onClick={() => void onStop(workflow.id)}><CircleStop size={12} /> Stop</button>
+                    : <button onClick={() => prepareRun(workflow)} disabled={!projects.length}><Play size={12} /> Run</button>}
+                  <button onClick={() => beginEditing(workflow)} disabled={Boolean(draft)}><Pencil size={12} /> Edit</button>
                   <button aria-label={`Export ${workflow.name}`} onClick={async () => {
                     try {
                       const contents = exportWorkflowRecipe(workflow);
@@ -336,9 +336,9 @@ export function WorkflowManager({
                       await exportTextFile(path, contents);
                       setTransferStatus("Recipe exported. Steps and input values are included; project bindings, model settings, schedules, and run history are not.");
                     } catch (error) { setTransferStatus(friendlyError(error).replace(/Diagnostics/g, "Workflows")); }
-                  }}><Download size={11} /> Export</button>
-                  {latest && <button onClick={() => setSelectedRunId(latest.id)}><Eye size={11} /> Details</button>}
-                  {workflow.lastThreadId && onOpenRun && <button onClick={() => onOpenRun(workflow.lastThreadId!)}><MessageSquare size={11} /> Last thread</button>}
+                  }}><Download size={12} /> Export</button>
+                  {latest && <button onClick={() => setSelectedRunId(latest.id)}><Eye size={12} /> Details</button>}
+                  {workflow.lastThreadId && onOpenRun && <button onClick={() => onOpenRun(workflow.lastThreadId!)}><MessageSquare size={12} /> Last thread</button>}
                   <button
                     className="danger-action"
                     disabled={draft?.id === workflow.id}
@@ -349,7 +349,7 @@ export function WorkflowManager({
                       }
                     }}
                   >
-                    <Trash2 size={11} />
+                    <Trash2 size={12} />
                   </button>
                 </div>
               </article>
@@ -362,7 +362,7 @@ export function WorkflowManager({
       {draft && (
         <div className="workflow-editor">
           <div className="workflow-editor-header">
-            <span><Workflow size={15} /><strong>{workflows.some((item) => item.id === draft.id) ? "Edit workflow" : "Create workflow"}</strong></span>
+            <span><Workflow size={16} /><strong>{workflows.some((item) => item.id === draft.id) ? "Edit workflow" : "Create workflow"}</strong></span>
             <button className="icon-button" onClick={() => { setDraft(null); setDraftError(""); }} aria-label="Close workflow editor"><X size={14} /></button>
           </div>
 
@@ -389,7 +389,7 @@ export function WorkflowManager({
             <span><Bot size={12} /> {draft.run.provider === "openai" ? "OpenAI" : draft.run.provider === "claude" ? "Claude" : draft.run.provider === "cursor" ? "Cursor" : draft.run.provider === "lmstudio" ? "LM Studio" : draft.run.provider === "openai_custom" ? "Experiential Labs" : "OpenRouter"} · {draft.run.model || (draft.run.provider === "openai_custom" ? "No model chosen" : "Default model")}</span>
             <span>{draft.run.reasoningEffort}{draft.run.ultra ? " + Ultra" : ""}</span>
             <span>{draft.run.permission}</span>
-            <button onClick={() => setDraft({ ...draft, run: scheduleRunSnapshot(settings) })}><RotateCcw size={10} /> Use current settings</button>
+            <button onClick={() => setDraft({ ...draft, run: scheduleRunSnapshot(settings) })}><RotateCcw size={12} /> Use current settings</button>
           </div>
 
           {skills.length > 0 && (
@@ -410,7 +410,7 @@ export function WorkflowManager({
                   value: "",
                   promptOnRun: false,
                 }],
-              })}><Plus size={11} /> Variable</button>
+              })}><Plus size={12} /> Variable</button>
             </div>
             {(draft.variables ?? []).map((variable) => (
               <div className="workflow-variable-row" key={variable.id}>
@@ -439,7 +439,7 @@ export function WorkflowManager({
                 <button className="danger-action" aria-label={`Delete variable ${variable.name}`} onClick={() => setDraft({
                   ...draft,
                   variables: (draft.variables ?? []).filter((item) => item.id !== variable.id),
-                })}><Trash2 size={11} /></button>
+                })}><Trash2 size={12} /></button>
               </div>
             ))}
             <small className="workflow-builtins">Built in: <code>{"${projectPath}"}</code>, <code>{"${projectName}"}</code>, <code>{"${workflowName}"}</code>, <code>{"${date}"}</code>, <code>{"${previousStepStatus}"}</code>, <code>{"${previousStepOutput}"}</code>, and <code>{"${previousExitCode}"}</code>.</small>
@@ -447,7 +447,7 @@ export function WorkflowManager({
 
           <div className="workflow-steps-heading">
             <span><strong>Recipe steps</strong><small>Steps run from top to bottom in the same project and thread.</small></span>
-            <div><button onClick={() => setDraft({ ...draft, steps: [...draft.steps, newStep("agent")] })}><Bot size={11} /> Agent step</button><button onClick={() => setDraft({ ...draft, steps: [...draft.steps, newStep("command")] })}><TerminalSquare size={11} /> Command step</button></div>
+            <div><button onClick={() => setDraft({ ...draft, steps: [...draft.steps, newStep("agent")] })}><Bot size={12} /> Agent step</button><button onClick={() => setDraft({ ...draft, steps: [...draft.steps, newStep("command")] })}><TerminalSquare size={12} /> Command step</button></div>
           </div>
 
           <div className="workflow-steps">
@@ -458,9 +458,9 @@ export function WorkflowManager({
                   <div className="workflow-step-title">
                     <span>{step.type === "agent" ? <Bot size={12} /> : <TerminalSquare size={12} />}{step.type === "agent" ? "Agent prompt" : "Shell command"}</span>
                     <div>
-                      <button onClick={() => moveStep(index, -1)} disabled={index === 0} aria-label={`Move ${step.name} up`}><ArrowUp size={11} /></button>
-                      <button onClick={() => moveStep(index, 1)} disabled={index === draft.steps.length - 1} aria-label={`Move ${step.name} down`}><ArrowDown size={11} /></button>
-                      <button className="danger-action" onClick={() => setDraft({ ...draft, steps: draft.steps.filter((item) => item.id !== step.id) })} aria-label={`Delete ${step.name}`}><Trash2 size={11} /></button>
+                      <button onClick={() => moveStep(index, -1)} disabled={index === 0} aria-label={`Move ${step.name} up`}><ArrowUp size={12} /></button>
+                      <button onClick={() => moveStep(index, 1)} disabled={index === draft.steps.length - 1} aria-label={`Move ${step.name} down`}><ArrowDown size={12} /></button>
+                      <button className="danger-action" onClick={() => setDraft({ ...draft, steps: draft.steps.filter((item) => item.id !== step.id) })} aria-label={`Delete ${step.name}`}><Trash2 size={12} /></button>
                     </div>
                   </div>
                   <input aria-label={`Step ${index + 1} name`} value={step.name} onChange={(event) => updateStep(step.id, { name: event.target.value })} placeholder="Step name" />
@@ -501,7 +501,7 @@ export function WorkflowManager({
       {selectedRun && (
         <div className="workflow-run-inspector" ref={runInspectorRef} role="dialog" aria-label={`Run details for ${selectedRun.workflowName}`}>
           <div className="workflow-editor-header">
-            <span><Clock3 size={15} /><strong>Run details · {selectedRun.workflowName}</strong></span>
+            <span><Clock3 size={16} /><strong>Run details · {selectedRun.workflowName}</strong></span>
             <button className="icon-button" onClick={() => setSelectedRunId(null)} aria-label="Close run details"><X size={14} /></button>
           </div>
           <div className="workflow-run-summary">
@@ -534,8 +534,8 @@ export function WorkflowManager({
               <div key={run.id} className={run.status === "failed" ? "failed" : ""}>
                 <span className={`status-orb ${run.status === "failed" ? "failed" : run.status === "running" ? "inProgress" : "ready"}`} />
                 <span className="schedule-run-copy"><strong>{run.workflowName}</strong><small>{new Date(run.startedAt).toLocaleString()} · {run.source} · {runStatusLabel(run)}</small></span>
-                <button onClick={() => setSelectedRunId(run.id)}><Eye size={11} /> Details</button>
-                {run.threadId && onOpenRun && <button onClick={() => onOpenRun(run.threadId!)}><Play size={11} /> Open</button>}
+                <button onClick={() => setSelectedRunId(run.id)}><Eye size={12} /> Details</button>
+                {run.threadId && onOpenRun && <button onClick={() => onOpenRun(run.threadId!)}><Play size={12} /> Open</button>}
               </div>
             ))}
           </div>

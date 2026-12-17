@@ -21,7 +21,7 @@ export function SubagentLimitStepper({ value, label, onChange }: {
         data-settings-focus
         disabled={value <= 1}
         onClick={() => onChange(Math.max(1, value - 1))}
-      ><Minus size={13} /></button>
+      ><Minus size={14} /></button>
       <strong aria-live="polite" aria-atomic="true">{value}<span className="sr-only"> at once</span></strong>
       <button
         type="button"
@@ -29,7 +29,7 @@ export function SubagentLimitStepper({ value, label, onChange }: {
         data-settings-focus
         disabled={value >= MAX_SUBAGENT_CONCURRENCY}
         onClick={() => onChange(Math.min(MAX_SUBAGENT_CONCURRENCY, value + 1))}
-      ><Plus size={13} /></button>
+      ><Plus size={14} /></button>
     </div>
   );
 }
@@ -72,10 +72,10 @@ export function SubagentPolicyEditor({ policy, disabled, scopeLabel, onChange }:
       </div>
 
       <ul className="policy-guarantees" aria-label="Sub-agent boundaries">
-        <li><ShieldCheck size={13} aria-hidden="true" /> Inherits your permission mode</li>
-        <li><Check size={13} aria-hidden="true" /> Runs in the thread’s own folder</li>
-        <li><Check size={13} aria-hidden="true" /> Sub-agents cannot delegate further</li>
-        <li><Check size={13} aria-hidden="true" /> Uses only signed-in providers</li>
+        <li><ShieldCheck size={14} aria-hidden="true" /> Inherits your permission mode</li>
+        <li><Check size={14} aria-hidden="true" /> Runs in the thread’s own folder</li>
+        <li><Check size={14} aria-hidden="true" /> Sub-agents cannot delegate further</li>
+        <li><Check size={14} aria-hidden="true" /> Uses only signed-in providers</li>
       </ul>
     </div>
   );

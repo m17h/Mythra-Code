@@ -42,7 +42,7 @@ function ConfirmDialogContents({ request }: { request: ConfirmRequest }) {
       }}
     >
       <div className={`confirm-dialog ${request.footer ? "confirm-dialog-detailed" : ""}`} role="alertdialog" aria-modal="true" aria-label={title} aria-describedby={body.length ? `confirm-body-${request.id}` : undefined} ref={dialogRef}>
-        <div className={`confirm-dialog-icon ${destructive ? "danger" : ""}`}><TriangleAlert size={17} /></div>
+        <div className={`confirm-dialog-icon ${destructive ? "danger" : ""}`}><TriangleAlert size={16} /></div>
         <h2>{title}</h2>
         {body.length > 0 && <p id={`confirm-body-${request.id}`}>{body.join("\n\n")}</p>}
         {request.links?.length ? <nav className="confirm-dialog-links" aria-label="Learn about reasoning effort">

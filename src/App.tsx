@@ -5476,17 +5476,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             count). The tooltip names both counts; the row's accessible name
             already does. */}
         {indicator?.kind === "attention" && (
-          <span className="workspace-attention-count" title={indicator.title} aria-hidden="true"><Hand size={11} />{indicator.count}</span>
+          <span className="workspace-attention-count" title={indicator.title} aria-hidden="true"><Hand size={12} />{indicator.count}</span>
         )}
         {indicator?.kind === "working" && (
           <span className="workspace-working-count" title={indicator.title} aria-hidden="true"><PixelWorkingMark />{indicator.count > 1 && <b>{indicator.count}</b>}</span>
         )}
       </>}
       menu={[
-          { label: project.pinned ? "Unpin project" : "Pin project", icon: project.pinned ? <PinOff size={13} /> : <Pin size={13} />, onSelect: () => toggleProjectPin(project) },
-          { label: "Project settings", icon: <Settings size={13} />, onSelect: () => openSettings("projects") },
-          { label: "Open folder", icon: <FolderOpen size={13} />, onSelect: () => void openWorkspaceFolder(project.path) },
-          { label: "Remove from Mythra Code", icon: <Trash2 size={13} />, danger: true, onSelect: () => removeProject(project) },
+          { label: project.pinned ? "Unpin project" : "Pin project", icon: project.pinned ? <PinOff size={14} /> : <Pin size={14} />, onSelect: () => toggleProjectPin(project) },
+          { label: "Project settings", icon: <Settings size={14} />, onSelect: () => openSettings("projects") },
+          { label: "Open folder", icon: <FolderOpen size={14} />, onSelect: () => void openWorkspaceFolder(project.path) },
+          { label: "Remove from Mythra Code", icon: <Trash2 size={14} />, danger: true, onSelect: () => removeProject(project) },
       ]}
     />;
   };
@@ -9848,12 +9848,12 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         label={`Options for ${automaticTitles.pendingIds.has(thread.id) ? "Generating title" : thread.name || thread.preview || "thread"}`}
         scale={(settings.uiScale || 100) / 100}
         items={() => [
-          ...(unavailableThreads[thread.id] ? [{ label: "Remove from sidebar", icon: <X size={13} />, onSelect: () => removeUnavailableThread(thread.id) }] : []),
-          { label: pinnedThreadSet.has(thread.id) ? "Unpin" : "Pin", icon: pinnedThreadSet.has(thread.id) ? <PinOff size={13} /> : <Pin size={13} />, onSelect: () => toggleThreadPin(thread.id) },
-          { label: "Rename", icon: <Pencil size={13} />, onSelect: () => startThreadRename(thread) },
-          ...(activeProject ? [{ label: "Open folder", icon: <FolderOpen size={13} />, onSelect: () => void openThreadFolder(thread) }] : []),
-          { label: "Archive", icon: <Archive size={13} />, disabledReason: threadRemovalBlockedReason(thread.id, "archive") ?? undefined, onSelect: () => void archiveThread(thread) },
-          { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: threadRemovalBlockedReason(thread.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(thread.id, thread.name || thread.preview || "Untitled thread") },
+          ...(unavailableThreads[thread.id] ? [{ label: "Remove from sidebar", icon: <X size={14} />, onSelect: () => removeUnavailableThread(thread.id) }] : []),
+          { label: pinnedThreadSet.has(thread.id) ? "Unpin" : "Pin", icon: pinnedThreadSet.has(thread.id) ? <PinOff size={14} /> : <Pin size={14} />, onSelect: () => toggleThreadPin(thread.id) },
+          { label: "Rename", icon: <Pencil size={14} />, onSelect: () => startThreadRename(thread) },
+          ...(activeProject ? [{ label: "Open folder", icon: <FolderOpen size={14} />, onSelect: () => void openThreadFolder(thread) }] : []),
+          { label: "Archive", icon: <Archive size={14} />, disabledReason: threadRemovalBlockedReason(thread.id, "archive") ?? undefined, onSelect: () => void archiveThread(thread) },
+          { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: threadRemovalBlockedReason(thread.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(thread.id, thread.name || thread.preview || "Untitled thread") },
         ]}
       />
     </div>
@@ -9984,7 +9984,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             {toastActions.map((action) => <button type="button" key={action.label} onClick={() => { dismissSuccessToast(); action.run(); }}>{action.label}</button>)}
           </span>}
           <button onClick={dismissSuccessToast} aria-label="Dismiss notification">
-            <X size={13} />
+            <X size={14} />
           </button>
         </div>
       )}
@@ -10028,7 +10028,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
 
           <button type="button" className="activity-inbox-trigger" onClick={openActivity} title="Activity across projects and connected computers" aria-label="Activity inbox" aria-haspopup="dialog">
-            <Inbox size={15} aria-hidden="true" /> Activity
+            <Inbox size={16} aria-hidden="true" /> Activity
           </button>
         </div>
 
@@ -10052,7 +10052,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             {unpinnedProjects.map(renderProjectRow)}
             {!projects.length && (
               <button className="empty-project-button" onClick={addProject}>
-                <FolderOpen size={17} />
+                <FolderOpen size={16} />
                 Open a folder
               </button>
             )}
@@ -10073,20 +10073,20 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             items={() => [
               // Filters first: this is the list's "Filter threads" control.
               ...(threadKindView === "subagents"
-                ? [{ label: "Show main threads", icon: <MessageSquare size={13} />, onSelect: () => setThreadKindView("main") }]
-                : [{ label: "Show sub-agent threads", icon: <UsersRound size={13} />, disabledReason: threadKindCounts.subagents === 0 ? "No sub-agent threads in this list yet" : undefined, onSelect: () => setThreadKindView("subagents") }]),
-              { label: attentionOnly ? "Show all threads" : "Show only threads that need you", icon: <Hand size={13} />,
+                ? [{ label: "Show main threads", icon: <MessageSquare size={14} />, onSelect: () => setThreadKindView("main") }]
+                : [{ label: "Show sub-agent threads", icon: <UsersRound size={14} />, disabledReason: threadKindCounts.subagents === 0 ? "No sub-agent threads in this list yet" : undefined, onSelect: () => setThreadKindView("subagents") }]),
+              { label: attentionOnly ? "Show all threads" : "Show only threads that need you", icon: <Hand size={14} />,
                 disabledReason: !attentionOnly && !workspaceKindThreads.some((thread) => attentionIds.has(thread.id)) ? "Nothing here is waiting for you" : undefined,
                 onSelect: () => setAttentionOnly((current) => !current) },
-              { label: archivedOpen ? "Hide archived" : "Show archived", icon: <ArchiveRestore size={13} />,
+              { label: archivedOpen ? "Hide archived" : "Show archived", icon: <ArchiveRestore size={14} />,
                 disabledReason: workspaceArchived.length === 0 ? "No archived threads here" : undefined,
                 onSelect: () => setArchivedOpen((open) => !open) },
-              { label: "New thread", icon: <Plus size={13} />, shortcut: formatShortcut("newThread"), separatorBefore: true, onSelect: newThread },
-              { label: `Archive all ${threadKindView === "subagents" ? "sub-agent" : "main"} threads`, icon: <Archive size={13} />,
+              { label: "New thread", icon: <Plus size={14} />, shortcut: formatShortcut("newThread"), separatorBefore: true, onSelect: newThread },
+              { label: `Archive all ${threadKindView === "subagents" ? "sub-agent" : "main"} threads`, icon: <Archive size={14} />,
                 disabledReason: workspaceKindThreads.length === 0 ? "There are no threads to archive here" : undefined,
                 onSelect: () => void archiveAllThreadsInInbox() },
               ...(workspaceArchived.length > 0 ? [
-                { label: "Delete all archived…", icon: <Trash2 size={13} />, danger: true, onSelect: () => void deleteAllArchivedThreads() },
+                { label: "Delete all archived…", icon: <Trash2 size={14} />, danger: true, onSelect: () => void deleteAllArchivedThreads() },
               ] : []),
             ]}
           />}
@@ -10184,7 +10184,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                     <div key={record.id} className="thread-row-wrap archived">
                       <span className="thread-row archived-label" role="group" title={`Archived ${new Date(record.archivedAt).toLocaleString()}${archivedParent ? ` · Sub-agent of ${archivedParentTitle}` : ""}`}
                         aria-label={`${record.label}${archivedParent ? `, sub-agent of ${archivedParent.title ?? "an unavailable parent"}` : ""}${scheduledPromptCounts.threads[record.id] ? `, ${scheduledPromptCounts.threads[record.id]} scheduled prompt${scheduledPromptCounts.threads[record.id] === 1 ? "" : "s"} in this thread` : ""}`}>
-                        <Archive size={13} />
+                        <Archive size={14} />
                         <span className="archived-thread-title">{record.label}</span>
                         {archivedParent && <span className="archived-thread-parent" aria-hidden="true">{archivedParentTitle}</span>}
                         <ScheduledCountBadge threadPrompts={scheduledPromptCounts.threads[record.id] ?? 0} label={`${scheduledPromptCounts.threads[record.id] ?? 0} scheduled prompts in this thread`} />
@@ -10193,8 +10193,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         label={`Options for archived ${record.label}`}
                         scale={(settings.uiScale || 100) / 100}
                         items={() => [
-                          { label: "Restore", icon: <ArchiveRestore size={13} />, onSelect: () => void unarchiveThread(record) },
-                          { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: threadRemovalBlockedReason(record.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(record.id, record.label) },
+                          { label: "Restore", icon: <ArchiveRestore size={14} />, onSelect: () => void unarchiveThread(record) },
+                          { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: threadRemovalBlockedReason(record.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(record.id, record.label) },
                         ]}
                       />
                     </div>
@@ -10278,7 +10278,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
               const detail = awaitingApproval ? "This thread is waiting for you to allow or deny a request." : openFailed ? `“${threadLoadFailure?.title}” couldn’t be opened. Retry from the message in the conversation.` : setupNeeded ? `${providerLabel(activeProvider)} needs ${setupNeeded}, which isn’t installed on this computer.` : parentRunStatus ? parentRunStatus.title : childrenStatusUnknown && !running && !childrenWorking ? "A sub-agent's current status has not been confirmed." : status;
               // Approval and setup are both amber actions, so each has its own
               // shape as well as its own word: a raised hand vs. a wrench.
-              const icon = awaitingApproval ? <Hand size={13} aria-hidden="true" /> : setupNeeded ? <Wrench size={13} aria-hidden="true" /> : openFailed ? <CircleAlert size={13} aria-hidden="true" /> : (running || childrenWorking) && parentRunStatus?.kind !== "paused" ? <PixelWorkingMark /> : <Circle size={8} fill="currentColor" aria-hidden="true" />;
+              const icon = awaitingApproval ? <Hand size={14} aria-hidden="true" /> : setupNeeded ? <Wrench size={14} aria-hidden="true" /> : openFailed ? <CircleAlert size={14} aria-hidden="true" /> : (running || childrenWorking) && parentRunStatus?.kind !== "paused" ? <PixelWorkingMark /> : <Circle size={12} fill="currentColor" aria-hidden="true" />;
               // Both states ask something of the person, so both are buttons:
               // one moves focus to the request (never answers it), the other
               // opens the install guide for the missing runtime.
@@ -10347,7 +10347,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                   }
                 }}
               >
-                <Gauge size={13} aria-hidden="true" />
+                <Gauge size={14} aria-hidden="true" />
                 <span>{headerUsageView.text}</span>
               </button>
             ))}</span>}
@@ -10481,7 +10481,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         <button type="button" className="icon-button thread-unavailable-close" onClick={() => setThreadLoadFailure(null)} aria-label="Close this message; the thread stays in the sidebar" title="Close this message; the thread stays in the sidebar"><X size={14} /></button>
                       </div>
                       <div className="thread-unavailable-actions">
-                        <button type="button" className="primary-button" onClick={retryUnavailableThread}><RotateCcw size={13} aria-hidden="true" /> Retry</button>
+                        <button type="button" className="primary-button" onClick={retryUnavailableThread}><RotateCcw size={14} aria-hidden="true" /> Retry</button>
                         <button type="button" className="secondary-button" onClick={() => openSettings("models", { account: threadLoadFailure.provider })}>Open Models &amp; accounts</button>
                         <button type="button" className="thread-unavailable-remove" onClick={() => removeUnavailableThread(threadLoadFailure.id)}>Remove from sidebar</button>
                       </div>
@@ -10489,7 +10489,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                   )}
                   banner={pendingHandoffForWorkspace && (
                     <div className="handoff-draft-banner">
-                      <GitFork size={15} />
+                      <GitFork size={16} />
                       <span>
                         <strong>{providerLabel(pendingHandoffForWorkspace.sourceProvider)} → {providerLabel(pendingHandoffForWorkspace.targetProvider)}</strong>
                         <small>{pendingHandoffForWorkspace.worktree
@@ -10527,7 +10527,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                       firstPromptLoadingFallback
                         ? <PendingFirstPrompt prompt={firstPromptLoadingFallback} accepted={!visibleStartingPrompt} activityStatus={visiblePendingFirstPrompt?.status ?? (taskStatus === "starting" ? "starting" : taskStatus === "running" ? "working" : null)} /> :
                       <div className="timeline-loading">
-                        <LoaderCircle className="spin" size={15} /> Loading conversation…
+                        <LoaderCircle className="spin" size={16} /> Loading conversation…
                       </div>
                     }
                   >
@@ -10766,7 +10766,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             actions={paletteTrigger} modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
             headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(tab); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
             studioToggle={<button className={`workspace-tools-trigger studio-toggle ${remoteStudioOpen ? "active" : ""}`} onClick={() => setRemoteStudioOpen((open) => !open)} title={`Tools on ${remoteMachineName}`} aria-label={`${remoteStudioOpen ? "Hide" : "Show"} Tools on ${remoteMachineName}`}>
-              <PanelRight size={17} />
+              <PanelRight size={16} />
               <span>Tools</span>
               <kbd>{workspaceShortcutLabel()}</kbd>
             </button>}

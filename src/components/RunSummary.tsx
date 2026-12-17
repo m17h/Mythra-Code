@@ -100,7 +100,7 @@ export function RunSummary({ id, runKey, onFullActivity }: {
       <div className="work-digest-facts">
         <button type="button" className="work-digest-full" onClick={() => review.review(snapshot)}
           disabled={review.busy} title="Open this run’s before-and-after diff and restore options in Checkpoints">
-          <FileDiff size={13} aria-hidden="true" />Review saved diff
+          <FileDiff size={14} aria-hidden="true" />Review saved diff
         </button>
         {snapshot.changedFiles !== undefined && <span>{snapshot.changedFiles} {snapshot.changedFiles === 1 ? "file" : "files"}
           {snapshot.additions !== undefined && snapshot.deletions !== undefined && <> · +{snapshot.additions} −{snapshot.deletions}</>}

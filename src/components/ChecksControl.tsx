@@ -247,14 +247,14 @@ export function ChecksControl({
   };
 
   const dismissButton = (
-    <button type="button" className="checks-dismiss" onClick={dismissCard} aria-label="Dismiss"><X size={11} aria-hidden="true" /></button>
+    <button type="button" className="checks-dismiss" onClick={dismissCard} aria-label="Dismiss"><X size={12} aria-hidden="true" /></button>
   );
 
   const editor = (
     <FeedbackFloat open={editorOpen && !running} rect={editorRect} placement="below" align="end" className="checks-popover-float" role="dialog" label="Check command">
       <div className="checks-popover" ref={popoverRef}>
         <div className="project-prompt-heading">
-          <span className="project-prompt-icon"><ListChecks size={15} aria-hidden="true" /></span>
+          <span className="project-prompt-icon"><ListChecks size={16} aria-hidden="true" /></span>
           <div>
             <strong>Run checks</strong>
             <small>Saved for this project. Runs only when you press Run checks.</small>
@@ -320,11 +320,11 @@ export function ChecksControl({
             else toggleEditor(event.currentTarget);
           }}
         >
-          {running ? <Square size={10} aria-hidden="true" />
-            : saved ? <ListChecks size={13} aria-hidden="true" />
-              : finding ? <LoaderCircle size={13} className="spin" aria-hidden="true" />
-                : discovery ? <Sparkles size={13} aria-hidden="true" />
-                  : <ListChecks size={13} aria-hidden="true" />}
+          {running ? <Square size={12} aria-hidden="true" />
+            : saved ? <ListChecks size={14} aria-hidden="true" />
+              : finding ? <LoaderCircle size={14} className="spin" aria-hidden="true" />
+                : discovery ? <Sparkles size={14} aria-hidden="true" />
+                  : <ListChecks size={14} aria-hidden="true" />}
           {label}
         </button>
         {(saved || discovery) && (
@@ -420,7 +420,7 @@ export function ChecksControl({
               <div className="checks-card-actions">
                 {shown.output && (
                   <button type="button" className="checks-output-toggle" aria-expanded={outputOpen} onClick={() => setOutputOpen((open) => !open)}>
-                    <ChevronDown size={11} aria-hidden="true" /> Output
+                    <ChevronDown size={12} aria-hidden="true" /> Output
                   </button>
                 )}
                 {actionable && (

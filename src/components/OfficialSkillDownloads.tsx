@@ -119,7 +119,7 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
         <div className="skill-search">
           <Search size={14} aria-hidden="true" />
           <input aria-label="Search downloadable skills" placeholder="Search Anthropic and OpenAI skills" value={query} onChange={(event) => setQuery(event.target.value)} />
-          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear downloadable skill search"><X size={13} /></button>}
+          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear downloadable skill search"><X size={14} /></button>}
         </div>
         {catalog.length > 0 && <span className="official-skill-count">{query.trim() ? `${filtered.length} of ${catalog.length} shown` : `${installedCount} of ${catalog.length} in your folder`}</span>}
       </div>
@@ -135,7 +135,7 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
               <strong>{entry.title}</strong>
               <span className="official-skill-head-meta">
                 {entry.requirements?.trim() && <InfoPopover className="official-skill-requirements" triggerClassName="official-skill-requirements-trigger"
-                  label={`Requirements for ${entry.title}`} trigger={<Info size={13} aria-hidden="true" />}>
+                  label={`Requirements for ${entry.title}`} trigger={<Info size={14} aria-hidden="true" />}>
                   <p className="official-skill-requirements-title">Requirements</p>
                   <p className="official-skill-requirements-text">{entry.requirements}</p>
                   <dl className="official-skill-requirements-kinds">
@@ -157,7 +157,7 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
                 </button>
                 <span className="official-skill-license" title="License">{entry.license}</span>
               </span>
-              {installed ? <span className="official-skill-installed" role="status"><Check size={13} aria-hidden="true" />Installed</span>
+              {installed ? <span className="official-skill-installed" role="status"><Check size={14} aria-hidden="true" />Installed</span>
                 : removed && !modified ? <button type="button" className="secondary-button official-skill-action" disabled={busy || Boolean(installing)} onClick={() => void restore(entry.id, removed.path)}>
                   {pending ? <LoaderCircle className="spin" size={12} aria-hidden="true" /> : <RotateCcw size={12} aria-hidden="true" />} Restore skill
                 </button>

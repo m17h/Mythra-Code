@@ -237,7 +237,7 @@
   display: flex; align-items: center; gap: var(--s-2);
   padding: var(--s-3); font-variant-numeric: tabular-nums;
 }
-.usage-budget summary strong { color: var(--text); font-size: var(--fs-ui); font-weight: 550; }
+.usage-budget summary strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
 .usage-budget summary span { margin-left: auto; text-align: end; }
 .usage-budget-body { display: grid; gap: var(--s-2); padding: 0 var(--s-3) var(--s-3); }
 .usage-budget-body p { margin: 0; max-width: 85ch; }

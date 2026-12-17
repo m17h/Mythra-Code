@@ -133,7 +133,7 @@ export function WorkspaceRow({ name, title, label, pinned = false, className = "
 }) {
   return <div {...wrapProps} className={["workspace-row-wrap", className].filter(Boolean).join(" ")}>
     <button className="workspace-row" aria-label={label} aria-current={(current ?? /\bactive\b/.test(className)) ? "page" : undefined} onClick={onOpen} title={title}>
-      <span className="workspace-icon">{pinned ? <Pin size={13} /> : <Folder size={14} />}</span>
+      <span className="workspace-icon">{pinned ? <Pin size={14} /> : <Folder size={14} />}</span>
       <span className="workspace-name">{name}</span>
       <span className="workspace-counts">{counts}</span>
     </button>
@@ -180,7 +180,7 @@ export function ThreadSearch({ value, onChange, placeholder, action }: {
 }) {
   return <div className="thread-search-actions">
     <label className="thread-search">
-      <Search size={11} />
+      <Search size={12} />
       <TransitionInput value={value} onValueChange={onChange} placeholder={placeholder} />
     </label>
     {action}

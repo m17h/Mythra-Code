@@ -84,7 +84,7 @@ export function SubAgentParentGroup({
         <h2 id={headingId} className="subagent-group-title">
          <button type="button" className="subagent-group-toggle" title={tooltip}
           aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded((value) => !value)}>
-          <ChevronRight className="subagent-group-chevron" size={13} aria-hidden="true" />
+          <ChevronRight className="subagent-group-chevron" size={14} aria-hidden="true" />
           {provider ? (
             <span className={`thread-card-provider subagent-group-provider ${provider}`} aria-hidden="true">
               <ProviderLogo provider={provider} size={provider === "claude" ? 11 : 10} />
@@ -120,7 +120,7 @@ export function SubAgentParentGroup({
             aria-label={`Open parent conversation ${title}${shortId ? `, ID ending ${shortId}` : ""}`}
             title={`Open parent conversation: ${title}`}
           >
-            <ArrowUpRight size={13} aria-hidden="true" />
+            <ArrowUpRight size={14} aria-hidden="true" />
           </button>
         )}
       </div>

@@ -93,7 +93,7 @@
 .app-shell[data-theme][data-color-scheme] .app-action-list.single-line > button strong { font-weight: 400; }
 .app-shell[data-theme][data-color-scheme] .app-action-trail { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; }
 .app-shell[data-theme][data-color-scheme] .app-action-trail em { color: var(--muted); font-size: 12px; font-style: normal; }
-.app-shell[data-theme][data-color-scheme] .app-action-trail kbd { padding: 0; border: 0; color: var(--muted); background: transparent; font: 400 11.5px var(--font-sans); letter-spacing: .02em; }
+.app-shell[data-theme][data-color-scheme] .app-action-trail kbd { padding: 0; border: 0; color: var(--muted); background: transparent; font: 400 12px var(--font-sans); letter-spacing: .02em; }
 .app-shell[data-theme][data-color-scheme] .app-action-list > button.separated { position: relative; margin-top: 9px; }
 .app-shell[data-theme][data-color-scheme] .app-action-list > button.separated::before {
   content: "";
@@ -128,7 +128,7 @@
   border: 0;
   color: var(--muted);
   background: transparent;
-  font: 400 11.5px var(--font-sans);
+  font: 400 12px var(--font-sans);
   letter-spacing: .02em;
 }
 
@@ -248,7 +248,7 @@
    hint at the end in plain muted text, groups split by quiet hairlines. */
 .app-shell[data-theme][data-color-scheme] .spelling-menu.edit-menu .spelling-menu-panel { min-width: 200px; }
 .app-shell[data-theme][data-color-scheme] .spelling-menu button.edit-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 8px; white-space: nowrap; overflow-wrap: normal; }
-.app-shell[data-theme][data-color-scheme] .spelling-menu button.edit-menu-item > kbd { padding: 0; border: 0; color: var(--muted); background: transparent; font: 400 11.5px var(--font-sans); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .spelling-menu button.edit-menu-item > kbd { padding: 0; border: 0; color: var(--muted); background: transparent; font: 400 12px var(--font-sans); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .spelling-menu button.edit-menu-item:disabled { color: var(--muted-2); cursor: default; }
 .app-shell[data-theme][data-color-scheme] .spelling-menu button.edit-menu-item:disabled > kbd { color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .spelling-menu .edit-menu-group.separated,
@@ -375,7 +375,7 @@
 .app-shell[data-theme][data-color-scheme] .command-palette {
   width: min(640px, calc(100vw - 40px));
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--menu-surface);
   box-shadow: var(--lm-pop-shadow);
   -webkit-backdrop-filter: none;
@@ -448,7 +448,7 @@
 .app-shell[data-theme][data-color-scheme] .palette-row.active .palette-row-icon { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .palette-row-text { min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .palette-row-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .palette-row-label mark { color: inherit; background: transparent; font-weight: 650; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.app-shell[data-theme][data-color-scheme] .palette-row-label mark { color: inherit; background: transparent; font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .app-shell[data-theme][data-color-scheme] .palette-row-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .palette-row-keys,
 .app-shell[data-theme][data-color-scheme] .palette-footer kbd,
@@ -477,13 +477,13 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 12px;
   color: var(--text);
   background: var(--menu-surface);
   box-shadow: var(--lm-pop-shadow);
 }
 .app-shell[data-theme][data-color-scheme] .shortcuts-sheet-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 10px 20px; border-bottom: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-head h2 { flex: 1 1 auto; margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.005em; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-head h2 { flex: 1 1 auto; margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .shortcuts-sheet-head .icon-button { width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; }
 /* Filter: the palette's field, sized for a sheet header. */
 .app-shell[data-theme][data-color-scheme] .shortcuts-filter {
@@ -539,7 +539,7 @@
 .app-shell[data-theme][data-color-scheme] .shortcuts-row { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line-quiet); }
 .app-shell[data-theme][data-color-scheme] .shortcuts-row:last-child { border-bottom: 0; }
 .app-shell[data-theme][data-color-scheme] .shortcuts-row dt { min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .shortcuts-row dt small { margin-top: 1px; color: var(--muted); font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-row dt small { margin-top: 1px; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .shortcuts-row dd { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin: 0; }
 .app-shell[data-theme][data-color-scheme] .shortcuts-or { color: var(--muted); font-size: 11px; }
 .app-shell[data-theme][data-color-scheme] .shortcuts-empty { grid-column: 1 / -1; margin: 16px 0 4px; color: var(--muted); font-size: var(--fs-ui); }
@@ -589,7 +589,7 @@
 .app-shell[data-theme][data-color-scheme] .runtime-setup-modal,
 .app-shell[data-theme][data-color-scheme] .workflow-run-dialog {
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   color: var(--text);
   background: var(--menu-surface);
   box-shadow: var(--lm-pop-shadow);
@@ -618,7 +618,7 @@
 .app-shell[data-theme][data-color-scheme] .runtime-setup-copy h2 {
   font-family: var(--font-sans);
   font-size: var(--fs-title);
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -.01em;
   line-height: 1.25;
 }
@@ -691,7 +691,7 @@
 
 /* Workflow run dialog. */
 .app-shell[data-theme][data-color-scheme] .workflow-run-dialog .workflow-editor-header { padding-bottom: 10px; border-bottom-color: var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .workflow-run-dialog .workflow-editor-header strong { font-size: 15px; font-weight: 650; }
+.app-shell[data-theme][data-color-scheme] .workflow-run-dialog .workflow-editor-header strong { font-size: 16px; font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .workflow-run-dialog > p { color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .workflow-run-input input { height: 30px; border-radius: var(--r-control); background: var(--field); }
 .app-shell[data-theme][data-color-scheme] .workflow-run-input input:focus { border-color: var(--accent-line); box-shadow: var(--ring); }
@@ -702,7 +702,7 @@
 /* ---- Onboarding sheet (the rest lives in OnboardingModal.css) ---- */
 .app-shell[data-theme][data-color-scheme] .onboarding-modal {
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--menu-surface);
   box-shadow: var(--lm-pop-shadow);
 }

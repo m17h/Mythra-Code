@@ -228,9 +228,9 @@ function ReplicaSidebar() {
         <div className="brand-mark"><MythraMark /></div>
         <span>Mythra Code</span>
         <div className="machine-switcher">
-          <Row className="machine-switcher-trigger"><span>This Mac</span><ChevronDown size={13} /></Row>
+          <Row className="machine-switcher-trigger"><span>This Mac</span><ChevronDown size={14} /></Row>
         </div>
-        <Row className="icon-button subtle collapse-button"><PanelLeftClose size={17} /></Row>
+        <Row className="icon-button subtle collapse-button"><PanelLeftClose size={16} /></Row>
       </div>
       <Row className="new-thread-button"><Plus size={16} /><span>New thread</span><kbd>⌘N</kbd></Row>
       <div className="sidebar-sections" style={{ "--sidebar-split": "30%" } as Vars}>
@@ -256,13 +256,13 @@ function ReplicaSidebar() {
               <span className="section-label-tools"><span className="row-menu"><Row className="row-menu-trigger"><SlidersHorizontal size={14} /></Row></span></span>
             </div>
             <div className="thread-search-actions">
-              <label className="thread-search"><Search size={11} /><input tabIndex={-1} readOnly placeholder={`Search ${PROJECTS[0]}…`} defaultValue="" /></label>
+              <label className="thread-search"><Search size={12} /><input tabIndex={-1} readOnly placeholder={`Search ${PROJECTS[0]}…`} defaultValue="" /></label>
             </div>
             <div className="thread-list">
               {THREADS.map((thread) => (
                 <div key={thread.title} className={`thread-row-wrap${thread.active ? " active" : ""}`}>
                   <Row className="thread-card provider-openai">
-                    <span className="thread-card-context"><span className={`thread-card-workspace${thread.branch ? " thread-card-drift" : ""}`}><GitBranch size={11} /><span>{thread.branch ?? "main"}</span></span></span>
+                    <span className="thread-card-context"><span className={`thread-card-workspace${thread.branch ? " thread-card-drift" : ""}`}><GitBranch size={12} /><span>{thread.branch ?? "main"}</span></span></span>
                     <span className="thread-title thread-card-title" data-state="settled"><span className="thread-title-text">{thread.title}</span></span>
                     <span className="thread-card-meta">
                       <span className="thread-card-provider openai"><ProviderLogo provider="openai" size={13} /></span>
@@ -275,7 +275,7 @@ function ReplicaSidebar() {
         </div>
       </div>
       <div className="sidebar-footer">
-        <Row className="sidebar-settings"><Settings size={15} /><span>Settings</span><kbd>⌘,</kbd></Row>
+        <Row className="sidebar-settings"><Settings size={16} /><span>Settings</span><kbd>⌘,</kbd></Row>
       </div>
     </aside>
   );
@@ -291,19 +291,19 @@ function ReplicaMain() {
               <span>{PROJECTS[0]}</span>
               <small><span className="thread-title" data-state="settled"><span className="thread-title-text">{THREADS[0].title}</span></span></small>
             </div>
-            <Row className="thread-pr-chip empty"><GitPullRequest size={13} /><span>Pull requests</span></Row>
+            <Row className="thread-pr-chip empty"><GitPullRequest size={14} /><span>Pull requests</span></Row>
           </div>
           <div className="topbar-right">
-            <div className="runtime-status" data-status="ready"><Circle size={7} /><span>Ready</span></div>
+            <div className="runtime-status" data-status="ready"><Circle size={12} /><span>Ready</span></div>
             <div className="project-run-control">
-              <Row className="project-run-trigger unset"><Play size={13} /><span>Run</span></Row>
-              <Row className="project-run-edit"><ChevronDown size={13} /></Row>
+              <Row className="project-run-trigger unset"><Play size={14} /><span>Run</span></Row>
+              <Row className="project-run-edit"><ChevronDown size={14} /></Row>
             </div>
-            <Row className="command-palette-trigger"><Search size={13} /><span>Search</span><kbd>⌘K</kbd></Row>
+            <Row className="command-palette-trigger"><Search size={14} /><span>Search</span><kbd>⌘K</kbd></Row>
             <span className="topbar-usage-slot"><span className="usage-popover-anchor">
-              <Row className="topbar-usage-chip openai"><Gauge size={13} /><span className="usage-chip-text"><span className="usage-chip-window">5h · </span><span className="usage-chip-value">62%</span><span className="usage-chip-suffix"> left</span></span><ChevronDown size={12} /></Row>
+              <Row className="topbar-usage-chip openai"><Gauge size={14} /><span className="usage-chip-text"><span className="usage-chip-window">5h · </span><span className="usage-chip-value">62%</span><span className="usage-chip-suffix"> left</span></span><ChevronDown size={12} /></Row>
             </span></span>
-            <Row className="workspace-tools-trigger studio-toggle"><PanelRight size={15} /><span>Tools</span><kbd>⌘B</kbd></Row>
+            <Row className="workspace-tools-trigger studio-toggle"><PanelRight size={16} /><span>Tools</span><kbd>⌘B</kbd></Row>
           </div>
         </header>
         <section className="conversation">
@@ -353,14 +353,14 @@ function ReplicaMain() {
                 <Row className="provider-pill openrouter-trigger">
                   <span className="provider-mark openai"><ProviderLogo provider="openai" size={13} /></span>
                   <span className="openrouter-trigger-copy"><small>Provider</small><strong>OpenAI</strong></span>
-                  <ChevronDown size={13} />
+                  <ChevronDown size={14} />
                 </Row>
               </div>
               <div className="model-picker">
                 <Row className="model-picker-trigger">
                   <span className="model-orb named-model-art"><img alt="" draggable={false} src="/model-icons/sol.png" /></span>
                   <span className="model-picker-copy"><small>Model</small><strong>GPT-5.6 Sol</strong><em>Detail and polish</em></span>
-                  <ChevronDown size={13} />
+                  <ChevronDown size={14} />
                 </Row>
               </div>
               <div className="reasoning-control">
@@ -379,8 +379,8 @@ function ReplicaMain() {
                 <Row className="toolbar-button attach-button"><Paperclip size={14} />Attach</Row>
               </div>
               <div className="composer-actions">
-                <Row className="voice-input-button"><Mic size={15} /></Row>
-                <Row className="schedule-button"><CalendarClock size={15} /></Row>
+                <Row className="voice-input-button"><Mic size={16} /></Row>
+                <Row className="schedule-button"><CalendarClock size={16} /></Row>
                 <Row className="send-button"><ArrowUp size={16} /></Row>
               </div>
             </div>

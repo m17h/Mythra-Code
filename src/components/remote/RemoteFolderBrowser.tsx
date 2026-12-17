@@ -104,13 +104,13 @@ export function RemoteFolderBrowser({ device, name, canClone, onClose, onAdded }
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
       <header>
         <strong>Open a folder on {name}</strong>
-        <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={15} /></button>
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={16} /></button>
       </header>
       <p className="remote-folder-path">{listing?.folder?.name ?? name}</p>
       <div className="remote-folder-list" role="list">
         {listing?.parent && <button type="button" onClick={() => open(listing.parent?.id)}><FolderUp size={14} aria-hidden="true" /><span>{listing.parent.name}</span></button>}
         {listing?.folders.map((folder) => <button type="button" key={folder.id} onClick={() => open(folder.id)}>
-          <Folder size={14} aria-hidden="true" /><span>{folder.name}</span><ChevronRight size={13} aria-hidden="true" />
+          <Folder size={14} aria-hidden="true" /><span>{folder.name}</span><ChevronRight size={14} aria-hidden="true" />
         </button>)}
         {busy && !listing && <p role="status"><LoaderCircle size={14} className="spin" aria-hidden="true" /> Loading folders…</p>}
         {listing?.truncated && <p role="note">Only the first folders are shown.</p>}
@@ -118,7 +118,7 @@ export function RemoteFolderBrowser({ device, name, canClone, onClose, onAdded }
       {listing?.folder && <div className="remote-folder-clone">
         <input aria-label="GitHub repository address" placeholder="Clone a GitHub repository here: https://github.com/owner/name" value={cloneUrl} disabled={cloning || !canClone} title={cloneReason} maxLength={2048} onChange={(event) => setCloneUrl(event.target.value)} />
         <button type="button" className="secondary-button" disabled={cloning || !canClone || !cloneUrl.trim()} title={cloneReason} onClick={() => void clone()}>
-          {cloning ? <><LoaderCircle size={13} className="spin" aria-hidden="true" /> Cloning…</> : "Clone here"}
+          {cloning ? <><LoaderCircle size={14} className="spin" aria-hidden="true" /> Cloning…</> : "Clone here"}
         </button>
       </div>}
       {cloneReason && listing?.folder && <p className="remote-folder-note" role="note">{cloneReason}</p>}

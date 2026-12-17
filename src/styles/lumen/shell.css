@@ -97,7 +97,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   padding: 0 8px 0 16px;
   font-family: var(--font-sans);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -.01em;
 }
 /* The brand mark stands on its own (no tile); the inline mark takes the active
@@ -146,7 +146,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   border-radius: 0;
   color: var(--muted-2);
   background: transparent;
-  font: 400 11.5px var(--font-sans);
+  font: 400 12px var(--font-sans);
   letter-spacing: .02em;
 }
 
@@ -188,7 +188,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   gap: 8px;
   border-radius: var(--r-sm);
   color: var(--ink-2);
-  font-weight: 450;
+  font-weight: 500;
 }
 .app-shell[data-theme][data-color-scheme] .workspace-row:hover { color: var(--text); background: var(--lm-hover); }
 /* Plain line icons in the secondary ink; the selected row is a neutral fill
@@ -207,8 +207,8 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   background: var(--lm-press);
   box-shadow: none;
 }
-.app-shell[data-theme][data-color-scheme] .workspace-row-wrap.active .workspace-row { background: transparent; box-shadow: none; font-weight: 550; }
-.app-shell[data-theme][data-color-scheme] .workspace-row.active { font-weight: 550; }
+.app-shell[data-theme][data-color-scheme] .workspace-row-wrap.active .workspace-row { background: transparent; box-shadow: none; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .workspace-row.active { font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .workspace-row-wrap.active .workspace-icon { color: var(--accent); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .workspace-row.chat.active .workspace-icon { color: var(--accent); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .workspace-group.pinned {
@@ -240,13 +240,13 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   gap: 0;
   padding: 2px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--lm-press);
 }
 .app-shell[data-theme][data-color-scheme] .thread-kind-switch button {
   height: 20px;
   padding: 0 8px;
-  border-radius: 5px;
+  border-radius: 4px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 500;
@@ -259,7 +259,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   box-shadow: var(--lm-seg-shadow);
 }
 .app-shell[data-theme][data-color-scheme="light"] .thread-kind-switch button.active { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch button span { font-family: var(--font-sans); font-size: 10.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .thread-kind-switch button span { font-family: var(--font-sans); font-size: 11px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
 
 /* ---- Thread search and bulk actions ---- */
 .app-shell[data-theme][data-color-scheme] .thread-search-actions { gap: 6px; padding: 0 0 6px; }
@@ -317,7 +317,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 .app-shell[data-theme][data-color-scheme] .thread-card-title { color: var(--text); font-family: var(--font-sans); font-size: var(--fs-ui); font-weight: 500; line-height: 1.3; letter-spacing: 0; }
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-title,
 .app-shell[data-theme][data-color-scheme] .thread-card:hover .thread-card-title { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-title { font-weight: 550; }
+.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-title { font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .thread-card-workspace { gap: 4px; color: var(--muted-2); font-weight: 400; }
 .app-shell[data-theme][data-color-scheme] .thread-card-workspace svg { width: 12px; height: 12px; opacity: .8; }
 .app-shell[data-theme][data-color-scheme] .thread-card-pin { color: var(--muted-2); opacity: 1; }
@@ -343,7 +343,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 .app-shell[data-theme][data-color-scheme] .thread-card.faulted,
 .app-shell[data-theme][data-color-scheme] .thread-card.settled { border-color: transparent; animation: none; }
 .app-shell[data-theme][data-color-scheme] .thread-card.settled::after { display: none; }
-.app-shell[data-theme][data-color-scheme] .thread-card.settled .thread-card-title { font-weight: 650; }
+.app-shell[data-theme][data-color-scheme] .thread-card.settled .thread-card-title { font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .thread-card.attention { border-color: transparent; background: var(--orange-soft); animation: none; }
 
 .app-shell[data-theme][data-color-scheme] .thread-rename-row { height: 48px; padding: 0 8px; border: 0; border-radius: var(--r-md); background: var(--lm-press); }
@@ -394,7 +394,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   border-radius: var(--r-sm);
   color: var(--ink-2);
   background: transparent;
-  font-weight: 450;
+  font-weight: 500;
 }
 .app-shell[data-theme][data-color-scheme] .sidebar-settings:hover { color: var(--text); background: var(--lm-hover); }
 
@@ -503,7 +503,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 .app-shell[data-theme][data-color-scheme] .thread-kind-switch button span { font-size: 11px; }
 
 .app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-title { min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-card-workspace { font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .thread-card-workspace { font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .thread-card-pr { font-size: 11px; }
 /* Sub-agent group badges: rounded squares, readable size. */
 .app-shell[data-theme][data-color-scheme] .subagent-group-tag,
@@ -518,7 +518,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 .app-shell[data-theme][data-color-scheme] .thread-card-title mark {
   color: inherit;
   background: transparent;
-  font-weight: 650;
+  font-weight: 600;
   text-decoration: underline;
   text-decoration-color: var(--accent);
   text-decoration-thickness: 1.5px;
@@ -543,7 +543,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   border: 0;
   color: var(--muted-2);
   background: transparent;
-  font: 400 11.5px var(--font-sans);
+  font: 400 12px var(--font-sans);
   letter-spacing: .02em;
   opacity: 0;
 }

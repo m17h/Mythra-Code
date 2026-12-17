@@ -101,7 +101,7 @@
 .theme-preview { position: relative; width: 48px; height: 36px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
 .theme-preview > i { position: absolute; }
 .subagent-preview-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-.subagent-preview-badge { padding: 2px 6px; border-radius: var(--r-chip); font-weight: 550; line-height: 1.3; }
+.subagent-preview-badge { padding: 2px 6px; border-radius: var(--r-chip); font-weight: 500; line-height: 1.3; }
 .subagent-preview-lock { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 0; color: var(--muted); font-size: var(--fs-meta); line-height: 1.5; }
 .subagent-preview-lock > svg { flex: 0 0 auto; margin-top: 3px; }
 .subagent-preview-toggle:disabled { opacity: .45; cursor: not-allowed; }
@@ -152,7 +152,7 @@
 .preset-panel { display: flex; flex-direction: column; gap: var(--s-3); }
 .preset-create-card { display: grid; gap: var(--s-3); padding: var(--s-4); }
 .preset-create-heading { display: flex; flex-direction: column; gap: 3px; }
-.preset-create-heading strong { color: var(--ink-2); font-size: var(--fs-ui); font-weight: 620; }
+.preset-create-heading strong { color: var(--ink-2); font-size: var(--fs-ui); font-weight: 600; }
 .preset-create-heading small { color: var(--muted-2); font-size: var(--fs-meta); }
 .preset-create-card label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; }
 .preset-create-card input { outline: 0; text-transform: none; letter-spacing: normal; }
@@ -167,12 +167,12 @@
 .preset-card-disclosure { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-items: center; gap: var(--s-2); margin: calc(var(--s-2) * -1); margin-right: 0; padding: var(--s-2); border: 0; border-radius: var(--r-xs); color: inherit; background: transparent; text-align: left; cursor: pointer; transition: background var(--t-fast) ease; }
 .preset-card-disclosure:hover { background: var(--lm-hover); }
 .preset-card-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.preset-card-copy strong { overflow: hidden; color: var(--ink-2); font-size: var(--fs-ui); font-weight: 620; white-space: nowrap; text-overflow: ellipsis; }
+.preset-card-copy strong { overflow: hidden; color: var(--ink-2); font-size: var(--fs-ui); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .preset-card-copy small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta); white-space: nowrap; text-overflow: ellipsis; }
 .preset-card-caret { justify-self: end; color: var(--muted-2); transition: transform var(--t-mid) var(--ease); }
 .preset-card.expanded .preset-card-caret { transform: rotate(90deg); }
 .preset-card-rename { min-width: 0; }
-.preset-card-rename input { width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--accent-line); border-radius: var(--r-xs); outline: 0; color: var(--text); background: var(--field); box-shadow: var(--ring); font-size: var(--fs-ui); font-weight: 620; }
+.preset-card-rename input { width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--accent-line); border-radius: var(--r-xs); outline: 0; color: var(--text); background: var(--field); box-shadow: var(--ring); font-size: var(--fs-ui); font-weight: 600; }
 .preset-card-actions { display: flex; align-items: center; gap: 5px; }
 .preset-card-actions .icon-button { width: 30px; height: 30px; color: var(--muted-2); }
 .preset-card-actions .preset-rename-button:hover { color: var(--accent); }
@@ -226,7 +226,7 @@
 .project-default-card { position: relative; display: flex; flex-direction: column; gap: 11px; padding: 12px; }
 .project-default-card:has(.app-select.open) { z-index: calc(var(--z-raised) + 1); }
 .project-default-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.project-default-card-head strong { color: var(--ink-2); font-size: var(--fs-ui); font-weight: 620; }
+.project-default-card-head strong { color: var(--ink-2); font-size: var(--fs-ui); font-weight: 600; }
 .project-default-card-head small { overflow: hidden; color: var(--muted-2); font-size: var(--fs-micro); white-space: nowrap; text-overflow: ellipsis; }
 .project-default-remove { flex: 0 0 auto; width: 27px; height: 27px; color: var(--muted-2); }
 .project-default-remove:hover { color: var(--red); border-color: color-mix(in srgb, var(--red) 25%, var(--line)); background: color-mix(in srgb, var(--red) 7%, transparent); }
@@ -241,10 +241,10 @@
 .project-default-add:has(.app-select.open) { z-index: calc(var(--z-raised) + 2); }
 .project-default-add > button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .project-default-add > button:disabled { opacity: .45; cursor: default; }
-.project-theme-swatch { flex: 0 0 auto; position: relative; width: 17px; height: 17px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 5px; }
+.project-theme-swatch { flex: 0 0 auto; position: relative; width: 17px; height: 17px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 4px; }
 .project-theme-swatch i { position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; }
 .project-effort-swatch { flex: 0 0 auto; position: relative; width: 22px; height: 12px; }
-.project-effort-swatch i { position: absolute; top: 5px; left: 0; width: 100%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--purple)); }
+.project-effort-swatch i { position: absolute; top: 5px; left: 0; width: 100%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 .project-effort-swatch b { position: absolute; top: 3px; left: 12px; width: 6px; height: 6px; border: 1px solid var(--panel); border-radius: 50%; background: var(--accent); }
 .recent-errors-list { max-height: 180px; }
 .recent-errors-list > div { font-size: var(--fs-meta); }

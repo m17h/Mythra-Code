@@ -83,7 +83,7 @@
 }
 .rich-markdown .md-image-error > svg { flex: none; margin-top: 2px; }
 .rich-markdown .md-image-error-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.rich-markdown .md-image-error-title { color: var(--text); font-weight: 560; overflow-wrap: anywhere; }
+.rich-markdown .md-image-error-title { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
 .rich-markdown .md-image-error-source {
   color: var(--muted-2, var(--muted));
   font-family: var(--font-mono);

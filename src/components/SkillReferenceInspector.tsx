@@ -487,7 +487,7 @@ export function SkillReferenceInspector({ id, map, origin, layerRef, sourceRef, 
     }}
   >
     <header className="sri-head">
-      {blocked ? <AlertTriangle size={13} aria-hidden="true" /> : <Boxes size={13} aria-hidden="true" />}
+      {blocked ? <AlertTriangle size={14} aria-hidden="true" /> : <Boxes size={14} aria-hidden="true" />}
       <strong id={titleId}>@{map.name}<span className="sri-sr"> skill reference</span></strong>
       <span className="sri-state">{STATE_LABELS[map.state]}</span>
     </header>
