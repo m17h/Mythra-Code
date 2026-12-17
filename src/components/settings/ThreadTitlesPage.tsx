@@ -78,7 +78,7 @@ export function ThreadTitlesPage({ settings, catalogs, readiness, onChange, onAc
           emptyMessage={provider === "lmstudio" ? "Connect LM Studio and refresh its catalog first." : provider === "openai_custom" ? OPENAI_CUSTOM_NO_MODELS : "No models are available for this provider right now."}
           onChange={(value) => onChange({ ...settings, threadTitleModel: value })} />} />
       {/* No catalog is not a dead end: the id can be typed. */}
-      {!hasCatalog && <SettingRow label="Model ID" description="Type the model’s ID when the catalog isn’t available." 
+      {!hasCatalog && <SettingRow label="Model ID" description={<>Type the model’s ID, since no models are listed. {!problem && <Button size="sm" variant="link" onClick={onAccounts}>Check Models &amp; accounts</Button>}</>} 
         control={<input className="set-input" aria-label="Thread title model ID" maxLength={160} value={model} placeholder="vendor/model-name" spellCheck={false} 
           onChange={(event) => onChange({ ...settings, threadTitleModel: event.target.value })} />} />}
       {problem && <div className="set-row-message is-attention" role="status">

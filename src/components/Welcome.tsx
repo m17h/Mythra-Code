@@ -617,6 +617,7 @@ export function Welcome({
   onSettingsChange,
   onSetDefault,
   onComplete,
+  onMarkDone,
   onOpenSettings,
   onAddProject,
   onCloneProject,
@@ -656,6 +657,9 @@ export function Welcome({
   onSettingsChange: (edit: (current: AppSettings) => AppSettings) => void;
   onSetDefault: (provider: Provider) => void;
   onComplete: () => void;
+  /** Records setup as done without closing: a folder was opened or a chat
+   *  started, so quitting on the last step doesn't bring the welcome back. */
+  onMarkDone?: () => void;
   /** Fallback only (GitHub sign-in, an account this page can't connect): suspends the welcome and resumes it afterwards. */
   onOpenSettings: (section: SettingsSection, draft?: OnboardingSettingsDraft) => void;
   /** Resolves true once a project was added; false when the folder picker was cancelled. */
@@ -779,7 +783,7 @@ export function Welcome({
   } else if (step === 1) {
     content = <PlaceStep headingRef={headingRef} headingId={headingId} githubStatus={githubStatus} githubBusy={githubBusy}
       onAddProject={onAddProject} onCloneProject={onCloneProject} onRefreshGitHub={onRefreshGitHub} onStartChat={onStartChat} onOpenSettings={onOpenSettings}
-      onChosen={(next) => { setDestination(next); goTo(2); }} />;
+      onChosen={(next) => { setDestination(next); onMarkDone?.(); goTo(2); }} />;
   } else {
     content = <ReadyStep headingRef={headingRef} headingId={headingId} settings={settings} readiness={readiness} catalogs={catalogs}
       onSetDefault={onSetDefault} onSettingsChange={onSettingsChange} />;
