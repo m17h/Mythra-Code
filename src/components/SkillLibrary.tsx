@@ -305,7 +305,7 @@ export function SkillLibrary({
     }
     const requestFolder = folder;
     void (async () => {
-      const discard = !sourceLoaded || sourceDraft === sourceOriginal || await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing" });
+      const discard = !sourceLoaded || sourceDraft === sourceOriginal || await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger" });
       const latest = navigationSnapshot.current;
       if (!navigationMounted.current || latest.folder !== requestFolder || latest.openSkillRequest?.nonce !== openSkillRequest.nonce) return;
       latest.onOpenSkillRequestConsumed?.(openSkillRequest.nonce);
@@ -327,7 +327,7 @@ export function SkillLibrary({
       confirmDiscard
       && sourceLoaded
       && sourceDraft !== sourceOriginal
-      && !await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing" })
+      && !await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger" })
     ) return;
     sourceRequestRef.current += 1;
     setSourceEditorSkill(null);

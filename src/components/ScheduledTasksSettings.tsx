@@ -239,7 +239,7 @@ export function ScheduledTasksSettings({
                 } catch (reason) { setCopied(""); setNotice(friendlyError(reason)); }
               }}><Workflow size={14} /></button>
             <button type="button" className="icon-button" aria-label={`Delete ${label}`} onClick={async () => {
-              if (await confirmDialog(`Delete the scheduled prompt “${schedule.name}”? Future runs will stop.`, { confirmLabel: "Delete prompt" })) {
+              if (await confirmDialog(`Delete the scheduled prompt “${schedule.name}”? Future runs will stop.`, { confirmLabel: "Delete prompt", tone: "danger" })) {
                 onSchedules((current) => current.filter((item) => item.id !== schedule.id));
               }
             }}><Trash2 size={14} /></button>

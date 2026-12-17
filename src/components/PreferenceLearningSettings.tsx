@@ -180,7 +180,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
   };
 
   const clear = () => run(async () => {
-    const confirmed = await confirmDialog(`Clear the learned preferences for ${scopeName}?\n\nAuthored prompts and conversations are preserved. You can undo this clear while this panel remains open.`, { confirmLabel: "Clear preferences" });
+    const confirmed = await confirmDialog(`Clear the learned preferences for ${scopeName}?\n\nAuthored prompts and conversations are preserved. You can undo this clear while this panel remains open.`, { confirmLabel: "Clear preferences", tone: "danger" });
     if (!confirmed || !mounted.current) return;
     const previous = scope.markdown;
     const cleared = await clearPreferenceLearning(scopeKey, scope.revision);
@@ -263,7 +263,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
           <button type="button" className="secondary-button" disabled={!scope.markdown} onClick={() => void clear()}>Clear learned preferences</button>
           {recoverable !== null && <button type="button" className="secondary-button" disabled={recoverable.revision !== scope.revision} onClick={() => void run(async () => { await editPreferenceLearning(scopeKey, recoverable.markdown, recoverable.revision); if (mounted.current) { setRecoverable(null); setDraft(null); } }, `Learned preferences restored for ${scopeName}.`)}>Undo clear</button>}
           {removedProject && <button type="button" className="secondary-button" onClick={() => void run(async () => {
-            const confirmed = await confirmDialog(`Forget the saved preferences for ${scopeName}?\n\nThis removes only this project's learned preferences and learning metadata. Conversations and authored prompts are preserved. This cannot be undone.`, { confirmLabel: "Forget preferences" });
+            const confirmed = await confirmDialog(`Forget the saved preferences for ${scopeName}?\n\nThis removes only this project's learned preferences and learning metadata. Conversations and authored prompts are preserved. This cannot be undone.`, { confirmLabel: "Forget preferences", tone: "danger" });
             if (!confirmed || !mounted.current) return;
             await forgetPreferenceLearning(scopeKey, scope.revision);
             onForgot(scopeName);

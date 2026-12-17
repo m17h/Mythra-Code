@@ -152,7 +152,7 @@ export function PromptsSettings({
     await editor.append(text);
   };
   const deleteLegacy = async (block: LegacyInstructionBlock) => {
-    if (!await confirmDialog(`Delete “${block.label}” from earlier versions? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete" })) return;
+    if (!await confirmDialog(`Delete “${block.label}” from earlier versions? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete", tone: "danger" })) return;
     if (block.id.startsWith("profile:")) {
       const id = block.id.slice("profile:".length);
       onProfiles((current) => current.filter((profile) => profile.id !== id));
