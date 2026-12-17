@@ -5,20 +5,20 @@ import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ArrowRight, ChevronRight, ExternalLink, FolderDown, FolderOpen, KeyRound, MessageSquare, RotateCcw } from "lucide-react";
 import { Button, Input, Kbd, PixelStatus, ProviderMark, SegmentedControl } from "./ui";
 import { MythraMark } from "./MythraMark";
+import { modelOptionsForProvider } from "./settings/settingsModels";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
 import { ClaudeBillingPanel, OpenAiApiKeyPanel, useProviderAuthOperation } from "./ProviderApiKeyPanel";
 import { OpenAiCustomPanel, type OpenAiCustomConnection } from "./OpenAiCustomPanel";
-import { openAiModelOptions, type RuntimeModel } from "./ModelPowerControl";
-import { CLAUDE_FALLBACK_MODELS } from "./ClaudeModelControl";
+import type { RuntimeModel } from "./ModelPowerControl";
 import type { OpenRouterModel } from "./OpenRouterModelControl";
 import { confirmDialog } from "../lib/confirmDialog";
-import { cancelClaudeLogin, isClaudeDefaultModel, visibleClaudeModels, type ClaudeModel, type ClaudeRuntimeStatus } from "../lib/claude";
+import { cancelClaudeLogin, type ClaudeModel, type ClaudeRuntimeStatus } from "../lib/claude";
 import { saveOpenRouterKey, type CodexRuntimeStatus } from "../lib/codex";
 import type { CursorModel, CursorRuntimeStatus } from "../lib/cursor";
 import type { LMStudioModel } from "../lib/lmStudio";
-import { DEFAULT_CURSOR_MODEL, DEFAULT_LM_STUDIO_BASE_URL, DEFAULT_OPENAI_MODEL } from "../lib/appConfig";
+import { DEFAULT_LM_STUDIO_BASE_URL, DEFAULT_OPENAI_MODEL } from "../lib/appConfig";
 import { latestSolModel } from "../lib/threadProvider";
-import { openAiCustomModelDetail, OPENAI_CUSTOM_NO_MODELS } from "../lib/openaiCustom";
+import { OPENAI_CUSTOM_NO_MODELS } from "../lib/openaiCustom";
 import { onboardingProviderReadiness, type OnboardingProviderStatus } from "../lib/onboardingReadiness";
 import type { OnboardingSettingsDraft } from "../lib/onboardingSettings";
 import { parseGitHubCloneTarget, type GitHubAccountStatus } from "../lib/github";
@@ -106,31 +106,6 @@ type Catalogs = {
   lmStudioModels: LMStudioModel[];
   openAiCustom?: OpenAiCustomConnection;
 };
-
-/** The same choices the default-model picker in Settings offers. */
-function modelOptions(provider: Provider, selected: string, catalogs: Catalogs): AppSelectOption[] {
-  let options: AppSelectOption[];
-  if (provider === "openai") {
-    options = openAiModelOptions(catalogs.runtimeModels).map((entry) => ({ value: entry.id, label: entry.name, detail: entry.tagline }));
-  } else if (provider === "claude") {
-    const source = catalogs.claudeModels.length ? catalogs.claudeModels : CLAUDE_FALLBACK_MODELS;
-    options = visibleClaudeModels(source).map((entry) => ({ value: entry.id, label: entry.displayName, detail: entry.description || entry.resolvedModel, keywords: entry.resolvedModel, disabled: entry.disabled }));
-  } else if (provider === "cursor") {
-    options = (catalogs.cursorModels.length ? catalogs.cursorModels : [{ id: DEFAULT_CURSOR_MODEL, name: "Auto", configOptions: [] }])
-      .map((entry) => ({ value: entry.id, label: entry.name || entry.id, detail: entry.id }));
-  } else if (provider === "lmstudio") {
-    options = catalogs.lmStudioModels.map((entry) => ({ value: entry.id, label: entry.displayName || entry.id, detail: `${entry.publisher}${entry.trainedForToolUse ? " · tool use" : ""}` }));
-  } else if (provider === "openai_custom") {
-    options = (catalogs.openAiCustom?.models ?? []).map((entry) => ({ value: entry.id, label: entry.id, detail: openAiCustomModelDetail(entry) }));
-  } else {
-    options = catalogs.openRouterModels.map((entry) => ({ value: entry.id, label: entry.name || entry.id, detail: entry.id, keywords: entry.description }));
-  }
-  const hiddenClaudeDefault = provider === "claude" && isClaudeDefaultModel(selected, catalogs.claudeModels.find((entry) => entry.id === selected)?.displayName);
-  if (selected && !hiddenClaudeDefault && !options.some((entry) => entry.value === selected)) {
-    options = [{ value: selected, label: selected, detail: "Current saved model" }, ...options];
-  }
-  return options.map((option) => ({ ...option, icon: <ProviderMark provider={provider} size={14} /> }));
-}
 
 function StatusLine({ tone, text, className = "" }: { tone: Tone; text: string; className?: string }) {
   return <span className={`welcome-status tone-${tone}${className ? ` ${className}` : ""}`}>
@@ -571,7 +546,8 @@ function ReadyStep({ headingRef, headingId, settings, readiness, catalogs, onSet
   // The same implicit OpenAI default a fresh thread shows, without saving it.
   const shownModel = settings.provider === "openai" && !settings.defaultModelExplicit && (!settings.model || settings.model === DEFAULT_OPENAI_MODEL)
     ? latestSolModel(catalogs.runtimeModels) : settings.model;
-  const models = modelOptions(settings.provider, shownModel, catalogs);
+  // The same choices the default-model picker in Settings offers.
+  const models = modelOptionsForProvider(settings.provider, shownModel, { ...catalogs, openAiCustomModels: catalogs.openAiCustom?.models ?? [] });
   const providerReady = readiness[settings.provider].ready;
   const permission = settings.permission ?? "ask";
   return <section className="welcome-step-body" aria-labelledby={headingId}>

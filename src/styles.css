@@ -1069,9 +1069,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .app-shell[data-cursor-logo="app-dark"] .cursor-logo .cursor-logo-choice {
   transform: scale(1.35);
 }
-.inline-create { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; margin-top: 7px; }
-.inline-create.two { grid-template-columns: .7fr 1.3fr auto; }
-.inline-create select { min-width: 0; min-height: 33px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; outline: 0; color: var(--text); background: var(--field); font-size: var(--fs-micro); }
 
 /* Cross-provider sub-agent roster */
 /* ---- Settings → Sub-agents ---------------------------------------------
@@ -1121,9 +1118,9 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 /* A disclosure the browser can interpolate: the row track carries the height
    so opening and closing are the same transition run in reverse. */
-.inline-create input, .schedule-create input, .schedule-create textarea, .schedule-create select { min-width: 0; min-height: 33px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r-control); outline: 0; color: var(--text); background: var(--field); font-size: var(--fs-micro); resize: vertical; }
-.inline-create button, .schedule-create > button { min-height: 33px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-control); color: var(--accent); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: var(--fs-meta); cursor: pointer; }
-.inline-create button:disabled, .schedule-create > button:disabled { opacity: .4; cursor: default; }
+.schedule-create input, .schedule-create textarea, .schedule-create select { min-width: 0; min-height: 33px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r-control); outline: 0; color: var(--text); background: var(--field); font-size: var(--fs-micro); resize: vertical; }
+.schedule-create > button { min-height: 33px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-control); color: var(--accent); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: var(--fs-meta); cursor: pointer; }
+.schedule-create > button:disabled { opacity: .4; cursor: default; }
 
 
 
@@ -1893,7 +1890,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
   .model-power-control { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .reasoning-control { grid-column: 1 / -1; }
   .model-picker-copy em { display: none; }
-  .inline-create.two, .schedule-create-grid { grid-template-columns: 1fr; }
+  .schedule-create-grid { grid-template-columns: 1fr; }
 }
 
 /* Archived threads */
