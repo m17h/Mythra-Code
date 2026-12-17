@@ -22,14 +22,14 @@ import { useGitWorkspace } from "./hooks/useGitWorkspace";
 import { useGitAutoPublish } from "./hooks/useGitAutoPublish";
 import { commitGitWorkspace, stageGitWorkspace, pushGitWorkspace, pullGitWorkspace, getGitWorkspace, previewGitWorkspaceRevert, revertGitWorkspace, previewGitWorkspaceRevertAll, revertGitWorkspaceAll, type GitWorkflowControls, type GitWorkspaceRevertPreview, type GitWorkspaceSnapshot } from "./lib/gitWorkspace";
 import { useGitHubLogin } from "./hooks/useGitHubLogin";
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentType, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentType, type CSSProperties, type Dispatch, type ReactNode, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { Archive, ArchiveRestore, BookOpen, Inbox, Smartphone, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, ListFilter, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Inbox, Smartphone, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, Play, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
 import { getCodexRuntimeStatus, refreshCodexRuntimeStatus, reserveRuntimeRestart, RuntimeRestartBusyError, releaseRuntimeRestart, restartRuntimeReserved, auditEvent, exportTextFile, getOpenRouterCredits, hasLmStudioKey, hasOpenRouterKey, respond, restartRuntime, rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus, type JsonObject, type OpenRouterCreditBalance } from "./lib/codex";
 import { deleteClaudeTranscript, getClaudeRateLimits, getClaudeRuntimeStatus, isClaudeDefaultModel, isClaudeTurnActive, listClaudeModels, loadClaudeTranscript, loadClaudeTranscriptPage, respondClaudeControlError, startClaudeLogin, visibleClaudeModels, CLAUDE_LOGIN_CANCELLED, type ClaudeModel, type ClaudeRuntimeStatus } from "./lib/claude";
 import { beginProviderAuthChange, claudeUsesApiKey, codexAccountReady, providerAuthChanging } from "./lib/providerAuth";
@@ -54,14 +54,16 @@ import { searchLocalTranscripts, threadSearchParams, threadsForWorkspace, type T
 import { countActiveThreadsByWorkspace, filterThreadsByKind, filterThreadsForWorkspace, isSubAgentThread, partitionBulkArchiveThreads, reconcileWorkspaceThreads, repairRootThreadMetadata, sidebarThread, threadBelongsToWorkspace, upsertThread } from "./lib/threadList";
 import { timelineFromTurns } from "./lib/threadTimeline";
 import { INITIAL_THREAD_TURN_LIMIT, OLDER_THREAD_TURN_LIMIT, isExcludeTurnsUnsupported, isPaginatedHistoryUnsupported, normalizeThreadTurnsPage, turnsFromDescendingPage, type ThreadHistoryState } from "./lib/threadHistory";
-import { RowMenu } from "./components/RowMenu";
 import { confirmDialog, useConfirmStore } from "./lib/confirmDialog";
 import { ConfirmDialogModal } from "./components/ConfirmDialogModal";
 import { MachineSwitcher } from "./components/remote/MachineSwitcher";
 import { useAccessNotifications } from "./components/remote/AccessRequests";
 import { startProjectPointerDrag } from "./lib/projectPointerDrag";
 import { ConversationSearchBar } from "./components/ConversationSearchBar";
-import { ChatsRow, ThreadRenameInput, ThreadSearch, ThreadsSection, WorkspaceRow, WorkspacesSection } from "./components/SidebarLists";
+import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
+import { InboxNavRow, SearchButton, useInboxCounts } from "./components/sidebar/SidebarNav";
+import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
+import { GROUP_PAGE_SIZE, pageRoots, rememberedThreadsByWorkspace, shapeThreadTree, type ThreadTreeShape } from "./lib/sidebarTree";
 import { localMachineLabel, useRemoteDevices } from "./lib/remote/devices";
 import { PermissionPicker, permissionDescriptions, permissionLabel } from "./components/PermissionPicker";
 import { isRemoteMachineActive, LOCAL_MACHINE, machineActions, machineSwitchGeneration, useActiveMachine } from "./lib/remote/activeMachine";
@@ -77,9 +79,7 @@ import { LMStudioModelControl } from "./components/LMStudioModelControl";
 import { ThreadProviderControl } from "./components/ThreadProviderControl";
 import { ThreadTitle } from "./components/ThreadTitle";
 import { ThreadInboxCard } from "./components/ThreadInboxCard";
-import "./components/ActivityInboxTrigger.css";
-import { SubAgentParentGroup } from "./components/SubAgentParentGroup";
-import { createSubAgentParentResolver, groupSubAgentThreads, subAgentCardParent, subAgentGroupTitle, UNAVAILABLE_PARENT_TITLE, type SubAgentParentSources } from "./lib/subAgentParents";
+import { createSubAgentParentResolver, subAgentCardParent, UNAVAILABLE_PARENT_TITLE, type SubAgentParentSources } from "./lib/subAgentParents";
 import { ScheduledCountBadge } from "./components/ScheduledCountBadge";
 import { projectKnowledgeStatus } from "./lib/projectKnowledge";
 import { ProjectPromptControl } from "./components/ProjectPromptControl";
@@ -187,19 +187,17 @@ import { useCheckpoints } from "./hooks/useCheckpoints";
 import { useCheckpointGitNotice } from "./hooks/useCheckpointGitNotice";
 import { useAppShortcuts, workspaceShortcutLabel } from "./hooks/useAppShortcuts";
 import { useMediaQueryMatch } from "./hooks/useMediaQueryMatch";
-import { EmptyState } from "./components/EmptyState";
 import { FOCUS_APPROVAL_EVENT, OPEN_MODEL_PICKER_EVENT, formatShortcut, withShortcut } from "./lib/shortcuts";
 import { visibleModelTrigger } from "./hooks/useMenuKeyboard";
 import { missingProviderRuntime } from "./lib/statusLabels";
 import { STUDIO_SHORTCUT_DESTINATIONS } from "./lib/studioTabs";
 import { ThreadLanding, WelcomeLanding } from "./components/ThreadLanding";
-import type { PaletteCommand } from "./components/CommandPalette";
+import type { PaletteCommand, PaletteThreadInfo } from "./components/CommandPalette";
 import { useThreadHealth } from "./hooks/useThreadHealth";
 import { useCodexEvents } from "./hooks/useCodexEvents";
 import { useClaudeEvents } from "./hooks/useClaudeEvents";
 import { CLAUDE_USAGE_POLL_MS, nextUsageReset, useUsageRefresh, type UsageRefreshOutcome } from "./hooks/useUsageRefresh";
 import { useSkillsRefreshWatcher } from "./hooks/useSkillsRefreshWatcher";
-import { PinnedWorkspaceGroup } from "./components/PinnedWorkspaceGroup";
 import { useCursorEvents } from "./hooks/useCursorEvents";
 import { restoreCursorTurnOwner } from "./lib/cursorTurnOwnership";
 import { recoverCursorAssistantSegments } from "./lib/cursorEvents";
@@ -213,7 +211,6 @@ import { addRemoteFeedback, useRemoteFeedback } from "./lib/remote/remoteFeedbac
 import { feedbackSkillInvocationText, formatFeedbackPrompt, isFeedbackAnchorStale, feedbackScopeKey } from "./lib/reviewFeedback";
 import { useTerminal } from "./hooks/useTerminal";
 import { NARROW_WINDOW_QUERY, PANE_BOUNDS, sidebarTuckedFor, usePaneResize } from "./hooks/usePaneResize";
-import { useSidebarSplitResize } from "./hooks/useSidebarSplitResize";
 import { useWorkflowEngine } from "./hooks/useWorkflowEngine";
 import { isEstablishedMythraCodeInstall, ONBOARDING_EXIT_MS, ONBOARDING_VERSION } from "./lib/onboarding";
 import { scheduleIdlePreload, scheduleSettingsPreload } from "./lib/settingsPreload";
@@ -238,12 +235,12 @@ import { setAutoLoadWebImages } from "./components/MarkdownImage";
 import { SkillDependencyError } from "./lib/skillDependencies";
 import { skillMentionRanges } from "./lib/skillMentions";
 import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows, type UsagePageLimit } from "./lib/providerUsage";
-import { UsagePopover } from "./components/UsagePopover";
+import { UsageMeterButton, UsagePopover } from "./components/UsagePopover";
 import { contextUsagePercent } from "./lib/contextUsage";
 import { mythraCodeDeveloperInstructions } from "./lib/completionPrompt";
 import { projectRunExecCommand, projectRunShellCommand, sanitizeProjectRunCommand } from "./lib/projectRun";
 import { isLmStudioProviderId, isRoutedProvider, runtimeModelProviderId } from "./lib/providerIds";
-import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, archivedThreadsForInbox, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
+import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
 import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, settingsForThreadSubagents, threadOwnSubagentMax, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
 import { handoffSource, handoffsByDraft } from "./lib/providerHandoff";
 import { deleteThreadTurnDurations } from "./lib/turnDurations";
@@ -279,9 +276,10 @@ import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCur
 import { reorderProjects, toggleProjectPinned, type ProjectDropPosition } from "./lib/projectOrdering";
 import { containTab, hasModalLayer, reachableFocusables } from "./hooks/useModalFocus";
 import { useTopbarFit } from "./hooks/useTopbarFit";
-import { attentionIdsFromKey, attentionThreadKey, countAttentionByWorkspace, projectIndicator } from "./lib/sidebarAttention";
+import { attentionIdsFromKey, attentionThreadKey, countAttentionByWorkspace } from "./lib/sidebarAttention";
 import { PixelWorkingMark } from "./components/PixelWorkingMark";
 import { toast, ToastViewport } from "./components/ui/Toast";
+import { IconButton } from "./components/ui/Button";
 import { TOPBAR_SHED_PULL_REQUESTS, TOPBAR_SHED_SHORT_STATUS, TOPBAR_SHED_USAGE } from "./lib/topbarFit";
 import {
   deleteCheckpointSnapshot,
@@ -723,6 +721,10 @@ const ConversationTimeline = memo(function ConversationTimeline({ Timeline, thre
 /** Every local navigation and gesture checks this. Voice owns input, or another
  * machine is on screen and hidden local UI must not act or move. */
 const EMPTY_PROJECTS: Project[] = [];
+/** The Chats group's key in the sidebar tree (projects use `local:<path>`). */
+const CHATS_GROUP_KEY = "local:chats";
+const EMPTY_TREE_SHAPE: ThreadTreeShape<Thread> = { roots: [], children: {} };
+const EMPTY_KNOWN_THREADS: Readonly<Record<string, Thread>> = {};
 const EMPTY_THREADS: Thread[] = [];
 const EMPTY_WORKFLOWS: WorkflowDefinition[] = [];
 const localInputBlocked = () => isVoiceInputLocked() || isRemoteMachineActive();
@@ -1080,8 +1082,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     workflow: WorkflowDefinition; projectId?: string; prompt?: string; sourceThreadId?: string;
     resolve?: (accepted: boolean) => void;
   } | null>(null);
-  const [threadSearch, setThreadSearch] = useState("");
-  const [threadKindView, setThreadKindView] = useState<"main" | "subagents">("main");
+  // Conversation-content search for the palette's "In conversations" group.
+  const [paletteSearch, setPaletteSearch] = useState("");
   const [convSearchOpen, setConvSearchOpen] = useState(false);
   const [convSearchQuery, setConvSearchQuery] = useState("");
   const [convSearchIndex, setConvSearchIndex] = useState(0);
@@ -1113,7 +1115,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [handoffDrafts, setHandoffDrafts] = usePersistedState<Record<string, ThreadHandoff>>("kiwi.pendingHandoff", {}, {
     init: (load) => handoffsByDraft(load(), workspaceDraftKeys),
   });
-  const [archivedOpen, setArchivedOpen] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
@@ -1426,10 +1427,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // closeSidebarPeek only sets state and focuses the toggle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sidebarPeeking]);
-  useEffect(() => {
-    setThreadKindView("main");
-    setAttentionOnly(false);
-  }, [activeWorkspace?.id]);
   const activeThreadId = activeThread?.id ?? null;
   const selectedFirstPrompt = !activeThread && activeFirstPrompt?.workspacePath === activeWorkspacePathRef.current ? activeFirstPrompt : null;
   // The whole durable ownership graph, both generations. Inbox classification
@@ -1990,7 +1987,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     () => countAttentionByWorkspace(attentionIds, sidebarKnownThreads, sidebarThreadBindings, normalizedProjectPath),
     [attentionIds, sidebarKnownThreads, sidebarThreadBindings],
   );
-  const [attentionOnly, setAttentionOnly] = useState(false);
   // Queue mutations change the counts; streaming transcript updates do not.
   // Read the durable cache, so a closed thread need not be hydrated to count.
   const queueRevision = useTaskStore((state) => state.queueRevision);
@@ -2003,15 +1999,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     archivedThreads,
   }), [pendingTimedPrompts, scheduledNewPrompts, sidebarKnownThreads, sidebarThreadBindings, threadWorktrees, archivedThreads]);
   const chatScheduledCounts = chatWorkspacePath ? scheduledPromptCounts.workspaces[normalizedProjectPath(chatWorkspacePath)] : undefined;
-  const workspaceKindThreads = useMemo(() => {
-    if (!activeWorkspace) return [];
-    return filterThreadsByKind(
-      filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings),
-      childThreadLinks,
-      threadKindView,
-      childThreadRootIds,
-    );
-  }, [activeWorkspace, childThreadLinks, childThreadRootIds, threadKindView, threads, sidebarThreadBindings]);
+  // Every thread of the open workspace, main and sub-agent alike.
+  const workspaceThreads = useMemo(() => activeWorkspace
+    ? filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings)
+    : [], [activeWorkspace, threads, sidebarThreadBindings]);
   // Display-only parent names for the Sub-agents inbox, read from the
   // existing ownership graph and thread caches. Never fed to a model.
   const subAgentParentContext = useMemo((): Omit<SubAgentParentSources, "threads" | "remembered" | "archived" | "bindings"> => ({
@@ -2028,51 +2019,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     archived: archivedThreads,
     bindings: sidebarThreadBindings ?? {},
   }), [archivedThreads, sidebarKnownThreads, sidebarThreadBindings, subAgentParentContext, threads]);
-  // Never show a previous query/workspace's content matches or completeness.
-  const activeThreadSearch = threadSearch.trim() && searchResults?.query === threadSearch.trim()
+  // The palette's content matches, for the query it is showing now.
+  const paletteContentSearch = paletteSearch.trim() && searchResults?.query === paletteSearch.trim()
     && searchResults.workspacePath === activeWorkspace?.path ? searchResults : null;
-  const threadSearchStatus = threadSearch.trim() && activeWorkspace
-    ? activeThreadSearch?.status ?? "searching" : null;
-  const displayedThreads = useMemo(() => {
-    if (!activeWorkspace) return [];
-    const query = threadSearch.trim().toLowerCase();
-    // In Sub-agents, a parent's title also finds its children.
-    const matchesParent = (thread: Thread) => {
-      if (threadKindView !== "subagents") return false;
-      const { direct, top } = subAgentParents.info(thread.id, thread);
-      return Boolean(direct?.title?.toLowerCase().includes(query) || top?.title?.toLowerCase().includes(query));
-    };
-    const merged = workspaceKindThreads
-      .filter((thread) => !attentionOnly || attentionIds.has(thread.id))
-      .filter((thread) => `${thread.name ?? ""} ${thread.preview}`.toLowerCase().includes(query) || matchesParent(thread));
-    const mergedIds = new Set(merged.map((thread) => thread.id));
-    for (const found of filterThreadsForWorkspace(activeThreadSearch?.threads ?? [], activeWorkspace.path, sidebarThreadBindings)) {
-      if (!filterThreadsByKind([found], childThreadLinks, threadKindView, childThreadRootIds).length) continue;
-      if (attentionOnly && !attentionIds.has(found.id)) continue;
-      if (!mergedIds.has(found.id)) {
-        mergedIds.add(found.id);
-        merged.push(found);
-      }
-    }
-    const pinned = new Set(pinnedThreadIds);
-    return merged.sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || b.updatedAt - a.updatedAt);
-  }, [activeThreadSearch, activeWorkspace, attentionIds, attentionOnly, childThreadLinks, childThreadRootIds, pinnedThreadIds, sidebarThreadBindings, subAgentParents, threadKindView, threadSearch, workspaceKindThreads]);
-  const subAgentGroups = useMemo(() => (threadKindView === "subagents"
-    ? groupSubAgentThreads(displayedThreads, (thread) => subAgentParents.info(thread.id, thread), new Set(pinnedThreadIds))
-    : []), [displayedThreads, pinnedThreadIds, subAgentParents, threadKindView]);
-  const subAgentsByParent = useMemo(() => {
-    const result: Record<string, string[]> = {};
-    const known = new Map(threads.map((thread) => [thread.id, thread]));
-    const ids = new Set(Object.keys(childThreadLinks));
-    for (const thread of threads) {
-      if (isSubAgentThread(thread, childThreadLinks, childThreadRootIds)) ids.add(thread.id);
-    }
-    for (const id of ids) {
-      const root = subAgentParents.info(id, known.get(id)).top?.id;
-      if (root && root !== id) (result[root] ??= []).push(id);
-    }
-    return result;
-  }, [childThreadLinks, childThreadRootIds, subAgentParents, threads]);
   // The direct parent of the open sub-agent, named in the header chip.
   const activeParentChip = useMemo(() => {
     if (!activeThread || !isSubAgentThread(activeThread, childThreadLinks, childThreadRootIds)) return null;
@@ -2091,19 +2040,26 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     };
   }, [activeThread, childThreadLinks, childThreadRootIds, subAgentParents]);
 
-  // Jump-to surfaces are for the user's own conversations. Delegated children
-  // are browsable through the sidebar's Sub-agents view, not mixed into search.
-  const paletteThreads = useMemo(
-    () => filterThreadsByKind(threads, childThreadLinks, "main", childThreadRootIds),
-    [childThreadLinks, childThreadRootIds, threads],
-  );
+  // Jump-to surfaces are for the user's own conversations, in every project
+  // (01 P17): the open workspace's first, then the remembered rest by
+  // recency. Delegated children stay under their parents in the sidebar.
+  const paletteThreads = useMemo(() => {
+    if (!commandPaletteOpen) return EMPTY_THREADS;
+    const archivedIds = new Set(archivedThreads.map((record) => record.id));
+    const workspacePaths = new Set([...projects.map((project) => normalizedProjectPath(project.path)), ...(chatWorkspacePath ? [normalizedProjectPath(chatWorkspacePath)] : [])]);
+    const seen = new Set<string>();
+    const recent = (left: Thread, right: Thread) => right.updatedAt - left.updatedAt;
+    const result: Thread[] = [];
+    for (const thread of filterThreadsByKind(threads, childThreadLinks, "main", childThreadRootIds).sort(recent)) {
+      seen.add(thread.id);
+      result.push(thread);
+    }
+    const others = Object.values(sidebarKnownThreads ?? {}).filter((thread) => !seen.has(thread.id) && !archivedIds.has(thread.id)
+      && workspacePaths.has(normalizedProjectPath(sidebarThreadBindings?.[thread.id] || thread.cwd))
+      && !isSubAgentThread(thread, childThreadLinks, childThreadRootIds));
+    return [...result, ...others.sort(recent)];
+  }, [archivedThreads, chatWorkspacePath, childThreadLinks, childThreadRootIds, commandPaletteOpen, projects, sidebarKnownThreads, sidebarThreadBindings, threads]);
 
-  const threadKindCounts = useMemo(() => {
-    if (!activeWorkspace) return { main: 0, subagents: 0 };
-    const scoped = filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings);
-    const subagents = scoped.filter((thread) => isSubAgentThread(thread, childThreadLinks, childThreadRootIds)).length;
-    return { main: scoped.length - subagents, subagents };
-  }, [activeWorkspace, childThreadLinks, childThreadRootIds, sidebarThreadBindings, threads]);
   // @-mention autocomplete searches project files with the same fuzzy RPC the
   // file browser uses. Only available inside a project workspace.
   const activeProjectPath = activeProject ? activeExecutionPath : undefined;
@@ -2257,10 +2213,18 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const errorSuggestsSettings = errorSettingsSection !== null;
   /** Says where the button goes (G19), using the Settings rail's own names. */
   const errorSettingsLabel = errorSettingsSection === "models" ? "Open Models & accounts" : errorSettingsSection === "updates" ? "Open Updates" : "Open Advanced settings";
-  const workspaceArchived = useMemo(() => (activeWorkspace
-    ? archivedThreadsForInbox(archivedThreads, activeWorkspace.path, childThreadLinks, threadKindView)
-    : []), [activeWorkspace, archivedThreads, childThreadLinks, threadKindView]);
-  const archivedScheduledCount = workspaceArchived.reduce((count, record) => count + (scheduledPromptCounts.threads[record.id] ?? 0), 0);
+  // Archived threads by workspace, newest first: each group lists its own.
+  const archivedByWorkspace = useMemo(() => {
+    const result = new Map<string, ArchivedThread[]>();
+    for (const record of archivedThreads) {
+      const path = normalizedProjectPath(record.path);
+      let list = result.get(path);
+      if (!list) result.set(path, list = []);
+      list.push(record);
+    }
+    for (const list of result.values()) list.sort((left, right) => right.archivedAt - left.archivedAt);
+    return result;
+  }, [archivedThreads]);
 
   const persistThreadModel = useCallback((threadId: string, model: string) => {
     setThreadModels((current) => (current[threadId] === model ? current : { ...current, [threadId]: model }));
@@ -2782,12 +2746,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const reviewWideShown = reviewWide && studioOpen && studioTab === "changes" && !shownRemote && Boolean(activeProject);
   const reviewWideShownRef = useRef(reviewWideShown);
   reviewWideShownRef.current = reviewWideShown;
-  const {
-    splitRatio: sidebarSplitRatio,
-    sidebarSectionsRef,
-    startSidebarSplitResize,
-    resizeSidebarSplitWithKeyboard,
-  } = useSidebarSplitResize((settings.uiScale || 100) / 100);
   useEffect(() => { setAutoLoadWebImages(settings.autoLoadWebImages !== false); }, [settings.autoLoadWebImages]);
 
   // Confirmation statuses like "Stopped" used to persist in the topbar forever.
@@ -5015,8 +4973,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // Attachments are keyed by draft identity, so a workspace switch simply
     // selects a different draft. Clearing here would throw away files chosen
     // for a thread the user is about to come back to.
-    setThreadSearch("");
-    setSearchResults(null);
     if (!activeProject) setStudioOpen(false);
   }, [activeProject, activeWorkspace, claudeStatus?.available, clearFirstPromptSelection, cursorStatus?.available, loadThreads, pendingHandoffForWorkspace, projectDefaultProvider, runtimeStatus?.available, runtimeStatus?.dataHome]);
 
@@ -5262,7 +5218,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   ).some((thread) => !isLocalSubscriptionThread(thread)), [activeWorkspace?.path, sidebarThreadBindings, threads]);
   useEffect(() => {
     const requestId = ++threadSearchRequestRef.current;
-    const query = threadSearch.trim();
+    const query = paletteSearch.trim();
     if (!query || !activeWorkspace) {
       setSearchResults(null);
       return;
@@ -5352,7 +5308,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [activeWorkspace, localSearchScope, runtimeStatus?.available, threadSearch, workspaceHasRuntimeThreads, sidebarThreadBindings]);
+  }, [activeWorkspace, localSearchScope, runtimeStatus?.available, paletteSearch, workspaceHasRuntimeThreads, sidebarThreadBindings]);
 
   const beginProjectPointerDrag = (event: ReactPointerEvent<HTMLDivElement>, projectId: string) => {
     if (localInputBlocked()) return;
@@ -5387,74 +5343,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     return true;
   };
 
-  // `projects` is kept pinned-first by projectOrdering, so the split is just
-  // where the two groups meet rather than a second sort.
-  const pinnedProjects = useMemo(() => projects.filter((project) => project.pinned), [projects]);
-  const unpinnedProjects = useMemo(() => projects.filter((project) => !project.pinned), [projects]);
-
   const toggleProjectPin = (project: Project) => {
     setProjects((current) => toggleProjectPinned(current, project.id));
-  };
-
-  /**
-   * One workspace row. Pinned and unpinned projects render identically and
-   * differ only in which group they are listed under, so the row itself is
-   * written once and the group decides where it appears.
-   */
-  const renderProjectRow = (project: Project) => {
-    const workingCount = projectThreadCounts[normalizedProjectPath(project.path)] ?? 0;
-    const workingLabel = `${workingCount} thread${workingCount === 1 ? "" : "s"} working`;
-    const attentionCount = projectAttentionCounts[normalizedProjectPath(project.path)] ?? 0;
-    const attentionLabel = `${attentionCount} thread${attentionCount === 1 ? " needs" : "s need"} approval`;
-    const scheduledCounts = scheduledPromptCounts.workspaces[normalizedProjectPath(project.path)];
-    const rowLabel = [project.name, attentionCount > 0 ? attentionLabel : "", workingCount > 0 ? workingLabel : "", scheduledCounts ? scheduledCountsLabel(scheduledCounts) : ""].filter(Boolean).join(", ");
-    const indicator = projectIndicator(attentionCount, workingCount);
-    return <WorkspaceRow
-      key={project.id}
-      name={project.name}
-      title={project.path}
-      label={rowLabel}
-      pinned={project.pinned}
-      scale={(settings.uiScale || 100) / 100}
-      className={[
-        workspaceMode === "project" && project.id === activeProjectId ? "active" : "",
-        draggedProjectId === project.id ? "dragging" : "",
-        projectDropTarget?.id === project.id ? `drop-${projectDropTarget.position}` : "",
-      ].filter(Boolean).join(" ")}
-      wrapProps={{
-        "data-project-id": project.id,
-        "data-project-pinned": project.pinned ? "true" : "false",
-        onPointerDown: (event) => beginProjectPointerDrag(event, project.id),
-      }}
-      onOpen={(event) => {
-        if (suppressProjectClickRef.current) {
-          event.preventDefault();
-          return;
-        }
-        selectProject(project.id);
-      }}
-      counts={<>
-        <ScheduledCountBadge {...scheduledCounts} />
-        {/* M05: counts in words-and-numbers, not a bare dot. Waiting on
-            you outranks working; both are in the row's accessible name. */}
-        {/* I8 (round 6): one indicator per row, by priority — waiting on
-            you (hand + count) outranks working (the shared working mark +
-            count). The tooltip names both counts; the row's accessible name
-            already does. */}
-        {indicator?.kind === "attention" && (
-          <span className="workspace-attention-count" title={indicator.title} aria-hidden="true"><Hand size={12} />{indicator.count}</span>
-        )}
-        {indicator?.kind === "working" && (
-          <span className="workspace-working-count" title={indicator.title} aria-hidden="true"><PixelWorkingMark />{indicator.count > 1 && <b>{indicator.count}</b>}</span>
-        )}
-      </>}
-      menu={[
-          { label: project.pinned ? "Unpin project" : "Pin project", icon: project.pinned ? <PinOff size={14} /> : <Pin size={14} />, onSelect: () => toggleProjectPin(project) },
-          { label: "Project settings", icon: <Settings size={14} />, onSelect: () => openSettings("projects") },
-          { label: "Open folder", icon: <FolderOpen size={14} />, onSelect: () => void openWorkspaceFolder(project.path) },
-          { label: "Remove from Mythra Code", icon: <Trash2 size={14} />, danger: true, onSelect: () => removeProject(project) },
-      ]}
-    />;
   };
 
   const removeProject = async (project: Project) => {
@@ -6041,17 +5931,12 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       : projectName ? `the project “${projectName}”` : "a different chat or project";
     if (parent.state === "available") {
       const thread = threads.find((entry) => entry.id === parentId) ?? knownThreadsRef.current?.[parentId];
-      if (thread) {
-        setThreadSearch("");
-        setThreadKindView(isSubAgentThread(thread, childThreadLinksRef.current, childThreadRootIdsRef.current) ? "subagents" : "main");
-        void selectThread(thread);
-      }
+      if (thread) void selectThread(thread);
     } else if (parent.state === "archived") {
       if (activeWorkspace && parentPath === normalizedProjectPath(activeWorkspace.path)) {
         // A native child's direct parent may itself be an archived sub-agent.
         // Match the archive list's durable-link classification exactly.
-        setThreadKindView(childThreadLinksRef.current[parentId] ? "subagents" : "main");
-        setArchivedOpen(true);
+        setGroupArchivedShown(localGroupKey(parentPath), true);
         setError(`${named} is archived. Restore it from Archived to open it.`);
       } else {
         setError(`${named} is archived in ${where}. Restore it there to open it.`);
@@ -6412,9 +6297,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       activeFirstPromptIdRef.current = prompt.id;
       setActiveFirstPrompt(prompt);
       selectThreadRequestRef.current += 1;
-      setThreadKindView("main");
-      setThreadSearch("");
-      setSearchResults(null);
     },
     onFirstPromptFinished: (id) => {
       const draftKey = firstPromptDraftKeysRef.current.get(id);
@@ -6530,14 +6412,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   } : undefined);
   const workspacePendingFirstPrompts = pendingFirstPrompts.filter((prompt) => !prompt.threadId
     && prompt.workspacePath === activeWorkspacePathRef.current);
-  // An empty search matches everything; skip lowercasing every draft and note.
-  const inboxQuery = threadSearch.trim().toLowerCase();
-  const displayedPendingFirstPrompts = threadKindView === "main" ? workspacePendingFirstPrompts.filter((prompt) => !inboxQuery || prompt.text.toLowerCase().includes(inboxQuery)) : [];
+  const displayedPendingFirstPrompts = workspacePendingFirstPrompts;
   const storedWorkspaceDraftKeys = activeWorkspace ? savedWorkspaceDraftKeys[normalizedProjectPath(activeWorkspace.path)] : undefined;
-  const displayedSavedDraftKeys = threadKindView === "main" && activeWorkspace && Array.isArray(storedWorkspaceDraftKeys)
-    ? storedWorkspaceDraftKeys.filter((key) => isWorkspaceDraftKey(key, activeWorkspace.path) && key !== attachmentKey
-      && hasSavedDraftContent(key) && (!inboxQuery || [draftFor(key), savedDraftTitle(key), ...notesForDraftKey(key).map((note) => note.comment), ...attachmentsFor(attachmentDrafts, key).map((entry) => entry.name)]
-        .join("\n").toLowerCase().includes(inboxQuery)))
+  const displayedSavedDraftKeys = activeWorkspace && Array.isArray(storedWorkspaceDraftKeys)
+    ? storedWorkspaceDraftKeys.filter((key) => isWorkspaceDraftKey(key, activeWorkspace.path) && key !== attachmentKey && hasSavedDraftContent(key))
     : [];
   const openSavedDraft = (key: string) => {
     if (localInputBlocked()) return;
@@ -7408,23 +7286,22 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const archiveThread = async (thread: Thread) => archiveThreadRecord(thread, true);
 
   const archiveAllThreadsInInbox = async () => {
-    if (!activeWorkspace || workspaceKindThreads.length === 0) return;
-    const kindLabel = threadKindView === "subagents" ? "sub-agent" : "main";
+    if (!activeWorkspace || workspaceThreads.length === 0) return;
     const { ready, active } = partitionBulkArchiveThreads(
-      workspaceKindThreads,
+      workspaceThreads,
       useTaskStore.getState().statuses,
       useTaskStore.getState().workflowOwners,
       (thread) => Boolean(threadRemovalBlockedReason(thread.id, "archive")),
     );
     if (ready.length === 0) {
-      setError(`Stop the ${kindLabel} ${active.length === 1 ? "thread that is" : "threads that are"} still working, running sub-agents or waiting to continue before archiving this inbox.`);
+      setError(`Stop the ${active.length === 1 ? "thread that is" : "threads that are"} still working, running sub-agents or waiting to continue before archiving them.`);
       return;
     }
     const activeNote = active.length
-      ? `\n\n${active.length} active ${active.length === 1 ? "thread" : "threads"} will remain in the inbox.`
+      ? `\n\n${active.length} active ${active.length === 1 ? "thread stays" : "threads stay"} in the sidebar.`
       : "";
     if (!await confirmDialog(
-      `Archive all ${ready.length} idle ${kindLabel} ${ready.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
+      `Archive all ${ready.length} idle ${ready.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
       + `\n\nThey move to the Archived list, where they can be restored or permanently deleted.${activeNote}`,
     )) return;
 
@@ -7434,11 +7311,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       if (await archiveThreadRecord(thread, false)) archived += 1;
     }
     const failed = ready.length - archived;
-    if (archived > 0) showSuccessToast(`Archived ${archived} ${kindLabel} ${archived === 1 ? "thread" : "threads"}${active.length ? ` · ${active.length} active skipped` : ""}`);
+    if (archived > 0) showSuccessToast(`Archived ${archived} ${archived === 1 ? "thread" : "threads"}${active.length ? ` · ${active.length} active skipped` : ""}`);
     if (failed > 0) {
-      setError(`${failed} ${kindLabel} ${failed === 1 ? "thread could" : "threads could"} not be archived. Try ${failed === 1 ? "it" : "them"} individually for details.`);
+      setError(`${failed} ${failed === 1 ? "thread could" : "threads could"} not be archived. Try ${failed === 1 ? "it" : "them"} individually for details.`);
     }
-    if (archived > 0) setArchivedOpen(true);
   };
 
   // Completion callbacks run before React has necessarily rendered the latest
@@ -7597,11 +7473,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const deleteThreadForever = async (threadId: string, label: string) => deleteThreadRecord(threadId, label, true);
 
   const deleteAllArchivedThreads = async () => {
+    const workspaceArchived = activeWorkspace ? archivedByWorkspace.get(normalizedProjectPath(activeWorkspace.path)) ?? [] : [];
     if (!activeWorkspace || workspaceArchived.length === 0) return;
-    const kindLabel = threadKindView === "subagents" ? "sub-agent" : "main";
     if (!await confirmDialog(
-      `Permanently delete all ${workspaceArchived.length} archived ${kindLabel} ${workspaceArchived.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
-      + "\n\nEvery conversation in this Archived section will be removed. This cannot be undone.",
+      `Permanently delete all ${workspaceArchived.length} archived ${workspaceArchived.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
+      + "\n\nEvery conversation in its Archived section will be removed. This cannot be undone.",
     )) return;
 
     setError(null);
@@ -7610,9 +7486,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       if (await deleteThreadRecord(record.id, record.label, false)) deleted += 1;
     }
     const failed = workspaceArchived.length - deleted;
-    if (deleted > 0) showSuccessToast(`Deleted ${deleted} archived ${kindLabel} ${deleted === 1 ? "thread" : "threads"}`);
+    if (deleted > 0) showSuccessToast(`Deleted ${deleted} archived ${deleted === 1 ? "thread" : "threads"}`);
     if (failed > 0) {
-      setError(`${failed} archived ${kindLabel} ${failed === 1 ? "thread could" : "threads could"} not be deleted. Try ${failed === 1 ? "it" : "them"} individually for details.`);
+      setError(`${failed} archived ${failed === 1 ? "thread could" : "threads could"} not be deleted. Try ${failed === 1 ? "it" : "them"} individually for details.`);
     }
   };
 
@@ -9218,7 +9094,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   /** ⌘⇧[ / ⌘⇧]: the next row in the sidebar's current list, wrapping. */
   const stepThread = (direction: -1 | 1) => {
     if (isRemoteMachineActive()) return;
-    const list = threadKindView === "subagents" ? subAgentGroups.flatMap((group) => group.threads) : displayedThreads;
+    const list = activeGroupOrder;
     if (!list.length) return;
     const index = activeThread ? list.findIndex((thread) => thread.id === activeThread.id) : -1;
     const target = index < 0 ? list[direction > 0 ? 0 : list.length - 1] : list[(index + direction + list.length) % list.length];
@@ -9272,7 +9148,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     escapeStopsRun: settings.escapeStopsRun,
     // Hidden local work must not answer keys meant for the machine on screen.
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
-    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || activityOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
+    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
     commandPaletteOpen,
     threadOpen: remoteActive ? remoteThreadOpen : Boolean(activeThreadId),
     workspaceOpen: remoteActive ? remoteStudioOpen : studioOpen && Boolean(activeProject),
@@ -9281,6 +9157,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // Escape leaves wide review before it closes the Tools panel.
     closeWorkspace: () => { if (remoteActive) setRemoteStudioOpen(false); else if (reviewWideShownRef.current) setReviewWide(false); else setStudioOpen(false); },
     toggleCommandPalette: () => setCommandPaletteOpen((open) => !open),
+    toggleInbox: () => { if (activityOpen) setActivityOpen(false); else openActivity(); },
     openConversationSearch: () => {
       if (isRemoteMachineActive()) { machineActions()?.findInConversation(); return; }
       setReviewWide(false);
@@ -9697,24 +9574,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   );
 
   const paletteTrigger = <PaletteTrigger onClick={() => setCommandPaletteOpen(true)} />;
-  const sidebarSplitter = (
-    <div
-      className="sidebar-section-resize"
-      onPointerDown={startSidebarSplitResize}
-      onKeyDown={resizeSidebarSplitWithKeyboard}
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="Resize projects and threads"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(sidebarSplitRatio * 100)}
-      tabIndex={0}
-    />
-  );
-
+  // The Inbox is a popover on the sidebar's Inbox row; a hidden sidebar
+  // shows (or peeks) first so it has somewhere to open from.
   const openActivity = () => {
-    if (sidebarPeeking) closeSidebarPeek();
+    if (!sidebarShown) showSidebar();
     setActivityOpen(true);
+  };
+  const [paletteInitialQuery, setPaletteInitialQuery] = useState("");
+  /** Opens the palette, optionally with text already typed (the sidebar's Search). */
+  const openPaletteWith = (initial = "") => {
+    setPaletteInitialQuery(initial);
+    setCommandPaletteOpen(true);
   };
   const openLocalActivity = (workspaceId: string, threadId: string) => {
     if (localInputBlocked()) return;
@@ -9741,89 +9611,377 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       setError("This conversation is no longer in the selected workspace.");
       return;
     }
-    setThreadSearch("");
-    setAttentionOnly(false);
-    setArchivedOpen(false);
     setReviewWide(false);
     setConvSearchOpen(false);
-    setThreadKindView(isSubAgentThread(thread, childThreadLinksRef.current, childThreadRootIdsRef.current) ? "subagents" : "main");
     void selectThreadRef.current(thread);
   }, [activityTarget, activeWorkspace?.id]);
-  // Main renders rows flat; Sub-agents renders the same rows under parents.
-  // Inbox cards are memoized; give each thread object one stable open handler
-  // so an App render does not re-render hundreds of unchanged cards.
+  // ── The sidebar tree (01 P5, P16) ──────────────────────────────────────
+  // Chats, then every project, each a group of thread cards. The open
+  // workspace lists its loaded threads; every other group lists the
+  // remembered snapshot, the same one a project paints the moment it opens.
+  useState(() => { hydrateSidebarTree(); return true; });
+  const treeExpanded = useSidebarTree((state) => state.expanded);
+  const treeShowAll = useSidebarTree((state) => state.showAll);
+  const treeArchived = useSidebarTree((state) => state.archived);
+  const revealedGroup = useSidebarTree((state) => state.revealed);
+  const chatGroupPath = chatWorkspacePath ? normalizedProjectPath(chatWorkspacePath) : "";
+  const groupKeyFor = (path: string) => {
+    const normalized = normalizedProjectPath(path);
+    return chatGroupPath && normalized === chatGroupPath ? CHATS_GROUP_KEY : localGroupKey(normalized);
+  };
+  const activeWorkspaceKey = activeWorkspace ? normalizedProjectPath(activeWorkspace.path) : "";
+  const archivedIdSet = useMemo(() => new Set(archivedThreads.map((record) => record.id)), [archivedThreads]);
+  const inboxCounts = useInboxCounts(sidebarKnownThreads ?? EMPTY_KNOWN_THREADS, archivedIdSet);
+  const rememberedByWorkspace = useMemo(
+    () => rememberedThreadsByWorkspace(sidebarKnownThreads ?? {}, sidebarThreadBindings ?? {}, archivedIdSet),
+    [archivedIdSet, sidebarKnownThreads, sidebarThreadBindings],
+  );
+  const pinnedThreadSet = useMemo(() => new Set(pinnedThreadIds), [pinnedThreadIds]);
+  const subAgentRootOf = useCallback((thread: Thread): string | undefined => (
+    isSubAgentThread(thread, childThreadLinks, childThreadRootIds) ? subAgentParents.info(thread.id, thread).top?.id ?? "" : undefined
+  ), [childThreadLinks, childThreadRootIds, subAgentParents]);
+  const activeTreeShape = useMemo(
+    () => shapeThreadTree(workspaceThreads, subAgentRootOf, pinnedThreadSet),
+    [pinnedThreadSet, subAgentRootOf, workspaceThreads],
+  );
+  // Shaped only while open: 20 collapsed projects cost one bucketing pass.
+  const otherTreeShapes = useMemo(() => {
+    const shapes = new Map<string, ThreadTreeShape<Thread>>();
+    for (const workspace of chatWorkspace ? [chatWorkspace, ...projects] : projects) {
+      const path = normalizedProjectPath(workspace.path);
+      if (path === activeWorkspaceKey) continue;
+      const key = chatGroupPath && path === chatGroupPath ? CHATS_GROUP_KEY : localGroupKey(path);
+      if (!treeExpanded[key]) continue;
+      shapes.set(path, shapeThreadTree(rememberedByWorkspace.get(path) ?? [], subAgentRootOf, pinnedThreadSet));
+    }
+    return shapes;
+  }, [activeWorkspaceKey, chatGroupPath, chatWorkspace, pinnedThreadSet, projects, rememberedByWorkspace, subAgentRootOf, treeExpanded]);
+  const treeShapeFor = (path: string) => (path === activeWorkspaceKey ? activeTreeShape : otherTreeShapes.get(path)) ?? EMPTY_TREE_SHAPE;
+  // ⌘⇧[ and ⌘⇧] walk the open group in the order it is drawn.
+  const activeGroupOrder = useMemo(() => activeTreeShape.roots.flatMap((root) => (
+    treeExpanded[`sub:${root.id}`] ? [root, ...(activeTreeShape.children[root.id] ?? [])] : [root]
+  )), [activeTreeShape, treeExpanded]);
+
+  // The palette's thread rows: provider mark, project and live state.
+  const paletteWorkspaceByPath = useMemo(() => new Map<string, { id: string; name: string }>([
+    ...(chatWorkspace ? [[normalizedProjectPath(chatWorkspace.path), { id: chatWorkspace.id, name: "Chats" }] as const] : []),
+    ...projects.map((project) => [normalizedProjectPath(project.path), { id: project.id, name: project.name }] as const),
+  ]), [chatWorkspace, projects]);
+  const paletteThreadInfo = useCallback((thread: Thread): PaletteThreadInfo => {
+    const status = threadTaskStatuses[thread.id];
+    const needsYou = attentionIds.has(thread.id);
+    return {
+      provider: providerFromThread(thread, projectDefaultProvider),
+      project: paletteWorkspaceByPath.get(normalizedProjectPath(sidebarThreadBindings?.[thread.id] || thread.cwd)),
+      state: needsYou ? "needs-you" : status === "running" ? "working" : status === "starting" ? "starting" : undefined,
+      needsYou,
+    };
+  }, [attentionIds, paletteWorkspaceByPath, projectDefaultProvider, sidebarThreadBindings, threadTaskStatuses]);
+
+  /** Expands the group (and parent) a thread is listed under. */
+  const revealThreadInSidebar = (thread: Thread, scroll = true) => {
+    revealGroup(groupKeyFor(threadProjectBindingsRef.current?.[thread.id] || thread.cwd), scroll);
+    const root = subAgentRootOf(thread);
+    if (root) setGroupExpanded(`sub:${root}`, true);
+  };
+  const revealThreadRef = useRef(revealThreadInSidebar);
+  revealThreadRef.current = revealThreadInSidebar;
+  useEffect(() => {
+    if (activeWorkspace) revealGroup(activeWorkspace.isChat ? CHATS_GROUP_KEY : localGroupKey(normalizedProjectPath(activeWorkspace.path)), false);
+  }, [activeWorkspace]);
+  useEffect(() => {
+    if (activeThread) revealThreadRef.current(activeThread);
+    // Only a newly opened thread reveals; renames and updates don't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeThread?.id]);
+  useEffect(() => {
+    if (!revealedGroup) return;
+    const frame = requestAnimationFrame(() => {
+      const group = document.querySelector(`.sidebar [data-group-key="${CSS.escape(revealedGroup.key)}"]`);
+      (group?.querySelector<HTMLElement>(".thread-row-wrap.active") ?? group?.querySelector<HTMLElement>(".sb-group-head"))?.scrollIntoView?.({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealedGroup]);
+
+  // Actions on a group that isn't open run once it is: switching workspace
+  // remounts the project controls, and a request made before that is lost.
+  type WorkspaceAction = "new" | "isolated" | "instructions" | "knowledge" | "run" | "pulls" | "archive-all" | "delete-archived";
+  const [pendingWorkspaceAction, setPendingWorkspaceAction] = useState<{ workspaceId: string; action: WorkspaceAction } | null>(null);
+  const runWorkspaceAction = (action: WorkspaceAction) => {
+    switch (action) {
+      case "new": newThread(); break;
+      case "isolated":
+        if (workspaceGitInfo?.isRepo && workspaceGitInfo.isRoot && workspaceGitInfo.hasCommit) { newThread(); setDraftThreadIsolated(true); }
+        else showToast("Isolated threads need a Git repository with at least one commit at the project folder.", "info");
+        break;
+      case "instructions": if (activeProject) setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 })); break;
+      case "knowledge": if (activeProject) setKnowledgeProjectId(activeProject.id); break;
+      case "run": openStudio("actions"); break;
+      case "pulls": openGitRoute({ view: "pulls", focus: "pullRequestSearch" }); break;
+      case "archive-all": void archiveAllThreadsInInbox(); break;
+      case "delete-archived": void deleteAllArchivedThreads(); break;
+    }
+  };
+  const runWorkspaceActionRef = useRef(runWorkspaceAction);
+  runWorkspaceActionRef.current = runWorkspaceAction;
+  const workspaceAction = (workspace: Project, action: WorkspaceAction) => {
+    if (localInputBlocked()) return;
+    if (sidebarPeeking) closeSidebarPeek(true);
+    if (workspace.id === activeWorkspace?.id) { runWorkspaceAction(action); return; }
+    if (workspace.isChat) setWorkspaceMode("chat");
+    else selectProject(workspace.id);
+    setPendingWorkspaceAction({ workspaceId: workspace.id, action });
+  };
+  useEffect(() => {
+    if (!pendingWorkspaceAction) return;
+    if (pendingWorkspaceAction.workspaceId !== activeWorkspace?.id) return;
+    setPendingWorkspaceAction(null);
+    runWorkspaceActionRef.current(pendingWorkspaceAction.action);
+  }, [pendingWorkspaceAction, activeWorkspace?.id]);
+
+  // Cards are memoized; give each thread object one stable open handler so
+  // an App render does not re-render hundreds of unchanged cards. A thread in
+  // another group opens its workspace first (as the Inbox does).
+  const openTreeThreadRef = useRef<(thread: Thread) => void>(() => undefined);
+  openTreeThreadRef.current = (thread: Thread) => {
+    if (sidebarPeeking) closeSidebarPeek(true);
+    const path = normalizedProjectPath(threadProjectBindingsRef.current?.[thread.id] || thread.cwd);
+    if (activeWorkspace && path === normalizedProjectPath(activeWorkspace.path)) { void selectThreadRef.current(thread); return; }
+    const workspace = chatWorkspace && path === chatGroupPath ? chatWorkspace : projectsRef.current.find((project) => normalizedProjectPath(project.path) === path);
+    if (workspace) openLocalActivity(workspace.id, thread.id);
+  };
   const threadOpenHandlers = useRef(new WeakMap<Thread, () => void>());
   const openHandlerFor = (thread: Thread) => {
     let handler = threadOpenHandlers.current.get(thread);
     if (!handler) {
-      handler = () => void selectThreadRef.current(thread);
+      handler = () => openTreeThreadRef.current(thread);
       threadOpenHandlers.current.set(thread, handler);
     }
     return handler;
   };
-  const pinnedThreadSet = useMemo(() => new Set(pinnedThreadIds), [pinnedThreadIds]);
   // The row on screen: the open thread, or (D3) the thread whose open just
   // failed, which the stage and top bar still name while it is Unavailable.
   const currentSidebarThreadId = activeThread?.id ?? (!visiblePendingFirstPrompt ? threadLoadFailure?.id : undefined);
   // An isolated thread (or a sub-agent of one) names its worktree's branch; a
   // removed worktree has none. A shared thread names the branch its last turn
   // ended on, or the project checkout's current branch before it has one.
-  // When the checkout has moved on since, the card says so.
+  // When the checkout has moved on since, the card says so. Only the open
+  // workspace's checkout is known, so other groups show worktrees only.
   const sharedCheckoutBranch = workspaceGitInfo?.isRepo ? workspaceGitInfo.branch ?? null : null;
-  const threadCardBranch = (threadId: string): { branch: string | null; worktree?: boolean; folderBranch?: string } => {
+  const threadCardBranch = (threadId: string, inOpenWorkspace = true): { branch: string | null; worktree?: boolean; folderBranch?: string } => {
     const worktree = threadWorktrees[ownershipTopId(childThreadLinks, threadId)];
     if (worktree) return worktree.status === "removed" ? { branch: null } : { branch: worktree.branch, worktree: true };
+    if (!inOpenWorkspace) return { branch: null };
     const remembered = threadBranches[threadId];
     if (!remembered || branchReadsPending.has(threadId)) return { branch: sharedCheckoutBranch ?? remembered ?? null };
     return sharedCheckoutBranch && sharedCheckoutBranch !== remembered ? { branch: remembered, folderBranch: sharedCheckoutBranch } : { branch: remembered };
   };
-  const renderThreadRow = (thread: Thread, cardParent?: { label: string; via?: string }) => (
-    <div key={thread.id} className={`thread-row-wrap ${currentSidebarThreadId === thread.id ? "active" : ""}`}>
-      {renamingThreadId === thread.id ? (
-        <div className="thread-rename-row">
-          <MessageSquare size={14} />
-          <ThreadRenameInput
-            initial={thread.name || thread.preview || "Untitled thread"}
-            onCommit={(name) => void renameThread(thread, name)}
-            onCancel={() => setRenamingThreadId(null)}
-          />
-        </div>
-      ) : (
-        <ThreadInboxCard
-          active={sidebarShown && !settingsOpen && !onboardingOpen}
-          threadId={thread.id}
-          title={thread.name || thread.preview || "Untitled thread"}
-          titlePending={automaticTitles.pendingIds.has(thread.id)}
-          provider={providerFromThread(thread, projectDefaultProvider)}
-          providerName={providerLabel(providerFromThread(thread, projectDefaultProvider))}
-          pinned={pinnedThreadSet.has(thread.id)}
-          {...threadCardBranch(thread.id)}
-          pullRequest={threadPullRequestCardSummary(threadPullRequest.links[thread.id])}
-          scheduledPromptCount={scheduledPromptCounts.threads[thread.id] ?? 0}
-          parentLabel={cardParent?.label}
-          parentVia={cardParent?.via}
-          subAgentIds={threadKindView === "main" ? subAgentsByParent[thread.id] : undefined}
-          nativeAgents={nativeAgentLinks}
-          current={currentSidebarThreadId === thread.id}
-          highlight={threadSearch}
-          unavailable={Boolean(unavailableThreads[thread.id])}
-          onOpen={openHandlerFor(thread)}
-        />
-      )}
-      <RowMenu
-        label={`Options for ${automaticTitles.pendingIds.has(thread.id) ? "Generating title" : thread.name || thread.preview || "thread"}`}
-        scale={(settings.uiScale || 100) / 100}
-        items={() => [
-          ...(unavailableThreads[thread.id] ? [{ label: "Remove from sidebar", icon: <X size={14} />, onSelect: () => removeUnavailableThread(thread.id) }] : []),
-          { label: pinnedThreadSet.has(thread.id) ? "Unpin" : "Pin", icon: pinnedThreadSet.has(thread.id) ? <PinOff size={14} /> : <Pin size={14} />, onSelect: () => toggleThreadPin(thread.id) },
-          { label: "Rename", icon: <Pencil size={14} />, onSelect: () => startThreadRename(thread) },
-          ...(activeProject ? [{ label: "Open folder", icon: <FolderOpen size={14} />, onSelect: () => void openThreadFolder(thread) }] : []),
-          { label: "Archive", icon: <Archive size={14} />, disabledReason: threadRemovalBlockedReason(thread.id, "archive") ?? undefined, onSelect: () => void archiveThread(thread) },
-          { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: threadRemovalBlockedReason(thread.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(thread.id, thread.name || thread.preview || "Untitled thread") },
-        ]}
-      />
-    </div>
-  );
+  const threadMenuItems = (thread: Thread, isChat: boolean) => (): TreeMenuItem[] => {
+    const pinned = pinnedThreadSet.has(thread.id);
+    const title = thread.name || thread.preview || "Untitled thread";
+    return [
+      ...(unavailableThreads[thread.id] ? [{ label: "Remove from sidebar", icon: X, onSelect: () => removeUnavailableThread(thread.id) }] : []),
+      { label: pinned ? "Unpin" : "Pin", icon: pinned ? PinOff : Pin, onSelect: () => toggleThreadPin(thread.id) },
+      { label: "Rename", icon: Pencil, onSelect: () => startThreadRename(thread) },
+      { label: "Fork", icon: GitFork, description: "Continue in a new copy of this conversation",
+        disabledReason: activeThread?.id === thread.id ? undefined : "Open this thread to fork it", onSelect: () => void forkThread() },
+      ...(!isChat ? [{ label: "Open folder", icon: FolderOpen, onSelect: () => void openThreadFolder(thread) }] : []),
+      { label: "Archive", icon: Archive, separatorBefore: true, disabledReason: threadRemovalBlockedReason(thread.id, "archive") ?? undefined, onSelect: () => void archiveThread(thread) },
+      { label: "Delete forever…", icon: Trash2, danger: true, disabledReason: threadRemovalBlockedReason(thread.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(thread.id, title) },
+    ];
+  };
+  const projectMenuItems = (workspace: Project, key: string, counts: { threads: number; archived: number }) => (): TreeMenuItem[] => {
+    const open = workspace.id === activeWorkspace?.id;
+    const isChat = Boolean(workspace.isChat);
+    return [
+      { label: isChat ? "New chat" : "New thread", icon: Plus, shortcut: open ? formatShortcut("newThread") : undefined, onSelect: () => workspaceAction(workspace, "new") },
+      ...(!isChat ? [
+        { label: "New thread in isolated worktree", icon: GitBranch, onSelect: () => workspaceAction(workspace, "isolated") },
+        { label: "Open folder", icon: FolderOpen, onSelect: () => void openWorkspaceFolder(workspace.path) },
+        { label: "Run command…", icon: Play, onSelect: () => workspaceAction(workspace, "run") },
+        { label: "Pull requests", icon: GitPullRequest, onSelect: () => workspaceAction(workspace, "pulls") },
+        { label: "Project instructions…", icon: NotebookPen, value: open ? projectPromptState || undefined : undefined, separatorBefore: true, onSelect: () => workspaceAction(workspace, "instructions") },
+        { label: "Project knowledge…", icon: BookOpen, value: open ? knowledgeStatus || undefined : undefined, onSelect: () => workspaceAction(workspace, "knowledge") },
+        { label: "Project settings…", icon: Settings, onSelect: () => openSettings("projects") },
+        { label: workspace.pinned ? "Unpin project" : "Pin project", icon: workspace.pinned ? PinOff : Pin, separatorBefore: true, onSelect: () => toggleProjectPin(workspace) },
+      ] : []),
+      { label: "Show archived threads", icon: Archive, checked: Boolean(treeArchived[key]), separatorBefore: isChat,
+        disabledReason: counts.archived || treeArchived[key] ? undefined : "No archived threads here", onSelect: () => setGroupArchivedShown(key, !treeArchived[key]) },
+      { label: "Archive all threads…", icon: Archive, disabledReason: counts.threads ? undefined : "No threads to archive", onSelect: () => workspaceAction(workspace, "archive-all") },
+      ...(counts.archived ? [{ label: "Delete all archived…", icon: Trash2, danger: true, onSelect: () => workspaceAction(workspace, "delete-archived") }] : []),
+      ...(!isChat ? [{ label: "Remove from sidebar", icon: X, danger: true, description: "The folder stays where it is", separatorBefore: true, onSelect: () => void removeProject(workspace) }] : []),
+    ];
+  };
+
+  /** One thread card, its `···` and (for a parent) its sub-agents. */
+  const renderTreeThread = (thread: Thread, options: { level: number; posinset: number; setsize: number; open: boolean; isChat: boolean; children?: Thread[] }): ReactNode => {
+    const { level, open, isChat, children = [] } = options;
+    const title = thread.name || thread.preview || "Untitled thread";
+    const titlePending = automaticTitles.pendingIds.has(thread.id);
+    const provider = providerFromThread(thread, projectDefaultProvider);
+    const childKey = `sub:${thread.id}`;
+    const childrenOpen = children.length > 0 && Boolean(treeExpanded[childKey]);
+    // A sub-agent listed on its own (its parent isn't here) says whose it is.
+    const orphanParent = level === 2 && subAgentRootOf(thread) !== undefined ? subAgentCardParent(subAgentParents.info(thread.id, thread)) : null;
+    const workingChildren = children.filter((child) => {
+      const status = threadTaskStatuses[child.id];
+      return status === "starting" || status === "running";
+    }).length;
+    const attentionChildren = children.filter((child) => attentionIds.has(child.id)).length;
+    return <ThreadTreeRow
+      key={thread.id}
+      current={currentSidebarThreadId === thread.id}
+      className={level > 2 ? "is-child" : undefined}
+      menuLabel={`Options for ${titlePending ? "Generating title" : title}`}
+      menu={threadMenuItems(thread, isChat)}
+      card={renamingThreadId === thread.id ? <ThreadRenameInput
+        initial={title}
+        onCommit={(name) => void renameThread(thread, name)}
+        onCancel={() => setRenamingThreadId(null)}
+      /> : <ThreadInboxCard
+        active={sidebarShown && !settingsOpen && !onboardingOpen}
+        threadId={thread.id}
+        title={title}
+        titlePending={titlePending}
+        provider={provider}
+        providerName={providerLabel(provider)}
+        pinned={pinnedThreadSet.has(thread.id)}
+        updatedAt={thread.updatedAt}
+        {...threadCardBranch(thread.id, open)}
+        pullRequest={threadPullRequestCardSummary(threadPullRequest.links[thread.id])}
+        scheduledPromptCount={scheduledPromptCounts.threads[thread.id] ?? 0}
+        parentLabel={orphanParent?.label}
+        context={orphanParent ? "Sub-agent" : undefined}
+        subAgentIds={children.length ? children.map((child) => child.id) : undefined}
+        nativeAgents={nativeAgentLinks}
+        current={currentSidebarThreadId === thread.id}
+        unavailable={Boolean(unavailableThreads[thread.id])}
+        compact={level > 2}
+        tree={{ level, posinset: options.posinset, setsize: options.setsize }}
+        onOpen={openHandlerFor(thread)}
+      />}
+    >
+      {children.length > 0 && <SubAgentDisclosure count={children.length} working={workingChildren} attention={attentionChildren}
+        expanded={childrenOpen} level={level + 1} onToggle={() => toggleGroupExpanded(childKey)} />}
+      {childrenOpen && children.map((child, index) => renderTreeThread(child, { level: level + 2, posinset: index + 1, setsize: children.length, open, isChat }))}
+    </ThreadTreeRow>;
+  };
+
+  /** Chats or a project, with its threads when open. */
+  const renderTreeGroup = (workspace: Project, posinset: number, setsize: number): ReactNode => {
+    const isChat = Boolean(workspace.isChat);
+    const path = normalizedProjectPath(workspace.path);
+    const key = isChat ? CHATS_GROUP_KEY : localGroupKey(path);
+    const open = path === activeWorkspaceKey;
+    const expanded = Boolean(treeExpanded[key]);
+    const name = isChat ? "Chats" : workspace.name;
+    const working = projectThreadCounts[path] ?? 0;
+    const attention = projectAttentionCounts[path] ?? 0;
+    const scheduled = isChat ? chatScheduledCounts : scheduledPromptCounts.workspaces[path];
+    const archived = archivedByWorkspace.get(path) ?? [];
+    const threadCount = open ? workspaceThreads.length : rememberedByWorkspace.get(path)?.length ?? 0;
+    const label = [
+      name,
+      attention ? `${attention} need${attention === 1 ? "s" : ""} approval` : "",
+      working ? `${working} working` : "",
+      scheduled ? scheduledCountsLabel(scheduled) : "",
+    ].filter(Boolean).join(", ");
+    let body: ReactNode = null;
+    if (expanded) {
+      const shape = treeShapeFor(path);
+      const keep = new Set<string>();
+      if (open && currentSidebarThreadId) {
+        keep.add(currentSidebarThreadId);
+        const current = workspaceThreads.find((thread) => thread.id === currentSidebarThreadId);
+        const root = current ? subAgentRootOf(current) : undefined;
+        if (root) keep.add(root);
+      }
+      const showAll = Boolean(treeShowAll[key]);
+      const { shown, hidden } = pageRoots(shape.roots, { showAll, pinned: pinnedThreadSet, keep });
+      const pending = open ? displayedPendingFirstPrompts : [];
+      const drafts = open ? displayedSavedDraftKeys : [];
+      const archivedShown = Boolean(treeArchived[key]) && archived.length > 0;
+      body = <>
+        {pending.map((prompt) => (
+          <div key={prompt.id} role="none" className={`thread-row-wrap ${selectedFirstPrompt?.id === prompt.id ? "active" : ""}`}>
+            <ThreadInboxCard
+              active={sidebarShown && !settingsOpen && !onboardingOpen}
+              threadId={prompt.id}
+              title={prompt.text || "New thread"}
+              pendingStatus={prompt.status}
+              provider={prompt.provider}
+              providerName={providerLabel(prompt.provider)}
+              pinned={false}
+              // An isolated first send's worktree branch isn't made yet.
+              branch={prompt.isolated ? null : sharedCheckoutBranch}
+              current={selectedFirstPrompt?.id === prompt.id}
+              tree={{ level: 2 }}
+              onOpen={() => openPendingFirstPrompt(prompt)}
+            />
+          </div>
+        ))}
+        {drafts.map((key) => (
+          <div key={key} role="none" className={`thread-row-wrap draft${attachmentKey === key ? " active" : ""}`}>
+            <button type="button" role="treeitem" aria-level={2} className="thread-card draft settled" onClick={() => openSavedDraft(key)} aria-label={`Open saved draft: ${savedDraftTitle(key)}`}>
+              <span className="thread-card-status-slot" aria-hidden="true"><Pencil size={12} /></span>
+              <ThreadTitle className="thread-card-title" title={savedDraftTitle(key)} pending={false} />
+              <span className="thread-card-context"><span className="thread-card-part"><span className="thread-card-state">Draft</span></span></span>
+            </button>
+          </div>
+        ))}
+        {shown.map((thread, index) => renderTreeThread(thread, { level: 2, posinset: index + 1, setsize: shape.roots.length, open, isChat, children: shape.children[thread.id] }))}
+        {(hidden > 0 || (showAll && shape.roots.length > GROUP_PAGE_SIZE + 1)) && <TreeShowMore hidden={hidden} expanded={showAll} onClick={() => setGroupShowAll(key, !showAll)} />}
+        {!shape.roots.length && !pending.length && !drafts.length && <TreeEmptyRow>{isChat ? "No chats yet" : open ? "No threads yet" : "No recent threads"}</TreeEmptyRow>}
+        {archivedShown && <>
+          <ArchivedDisclosure count={archived.length} expanded onToggle={() => setGroupArchivedShown(key, false)} />
+          {archived.map((record) => {
+            const scheduledCount = scheduledPromptCounts.threads[record.id] ?? 0;
+            return <ArchivedTreeRow key={record.id} title={record.label}
+              detail={`Archived ${new Date(record.archivedAt).toLocaleString()}`}
+              label={`${record.label}, archived${scheduledCount ? `, ${scheduledCount} scheduled prompt${scheduledCount === 1 ? "" : "s"}` : ""}`}
+              extra={<ScheduledCountBadge threadPrompts={scheduledCount} label={`${scheduledCount} scheduled prompts in this thread`} />}
+              menuLabel={`Options for archived ${record.label}`}
+              menu={() => [
+                { label: "Restore", icon: ArchiveRestore, onSelect: () => void unarchiveThread(record) },
+                { label: "Delete forever…", icon: Trash2, danger: true, disabledReason: threadRemovalBlockedReason(record.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(record.id, record.label) },
+              ]} />;
+          })}
+        </>}
+      </>;
+    }
+    return <TreeGroup
+      key={workspace.id}
+      kind={isChat ? "chats" : "project"}
+      name={name}
+      title={isChat ? undefined : workspace.path}
+      label={label}
+      expanded={expanded}
+      holdsCurrent={open}
+      pinned={Boolean(workspace.pinned)}
+      posinset={posinset}
+      setsize={setsize}
+      summary={<GroupSummary working={working} attention={attention} scheduled={scheduled} />}
+      onToggle={() => {
+        if (suppressProjectClickRef.current) return;
+        toggleGroupExpanded(key);
+      }}
+      newThread={{ label: isChat ? "New chat" : `New thread in ${name}`, onClick: () => workspaceAction(workspace, "new") }}
+      menuLabel={`Options for ${name}`}
+      menu={projectMenuItems(workspace, key, { threads: threadCount, archived: archived.length })}
+      className={[
+        draggedProjectId === workspace.id ? "dragging" : "",
+        projectDropTarget?.id === workspace.id ? `drop-${projectDropTarget.position}` : "",
+      ].filter(Boolean).join(" ")}
+      wrapProps={{
+        "data-group-key": key,
+        ...(!isChat ? {
+          "data-project-id": workspace.id,
+          "data-project-pinned": workspace.pinned ? "true" : "false",
+          onPointerDown: (event) => beginProjectPointerDrag(event, workspace.id),
+        } : {}),
+      }}
+    >{body}</TreeGroup>;
+  };
 
   // Everyday actions for the command palette. Each mirrors a control that is
   // already on screen (Stop, the sidebar and Tools toggles, the thread
@@ -9858,7 +10016,12 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const paletteCommands: PaletteCommand[] = [
     ...(!remoteActive ? [{ id: "reload-interface", group: "Window", label: "Reload interface", detail: "Keep running tasks and queues active", icon: RotateCcw, keywords: "refresh reconnect desktop window", run: () => void replaceInterface() }] : []),
     ...(!remoteActive && trayReady && trayStatus && keepRunningOnClose ? [{ id: "run-in-background", group: "Window", label: "Run in background", detail: "Close the interface and reopen it from the status icon", icon: Shrink, keywords: "hide desktop window tray", run: () => void replaceInterface(true) }] : []),
-    { id: "activity-inbox", label: "Activity inbox", icon: Inbox, detail: "Across projects and connected computers", keywords: "tasks waiting paused approval working failed completed remote", run: openActivity },
+    { id: "activity-inbox", label: "Inbox", icon: Inbox, detail: "Threads that need you, across projects and computers", shortcut: formatShortcut("inbox"), keywords: "activity tasks waiting paused approval working failed completed remote", run: openActivity },
+    ...(!remoteActive && activeThread ? [{ id: "reveal-thread", label: "Reveal thread in sidebar", group: "Thread", icon: PanelLeftOpen, keywords: "find locate show sidebar tree",
+      run: () => { showSidebar(); revealThreadInSidebar(activeThread); } }] : []),
+    ...(!remoteActive && activeWorkspace ? [{ id: "show-archived", label: `Show archived threads in ${activeWorkspace.isChat ? "Chats" : activeWorkspace.name}`, group: "Project", icon: Archive, keywords: "archive restore",
+      disabledReason: (archivedByWorkspace.get(normalizedProjectPath(activeWorkspace.path))?.length ?? 0) ? undefined : "No archived threads here",
+      run: () => { showSidebar(); setGroupArchivedShown(activeWorkspace.isChat ? CHATS_GROUP_KEY : localGroupKey(normalizedProjectPath(activeWorkspace.path)), true); } }] : []),
     ...(paletteRunning ? [{ id: "stop", label: "Stop running task", detail: "Stops the task and its sub-agents", icon: CircleStop, shortcut: formatShortcut("stop"),
       run: () => { if (isRemoteMachineActive()) machineActions()?.stopTurn(); else void stopTurnAndChildren(); } }] : []),
     ...(!remoteActive && activeApprovalWaiting ? [{ id: "focus-approval", label: "Go to the approval request", detail: "Moves focus to the request; you still choose Allow or Deny", icon: ShieldAlert, shortcut: formatShortcut("focusApproval"), run: () => requestAnimationFrame(focusApprovalRequest) }] : []),
@@ -9884,7 +10047,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     ...(!remoteActive && activeThread ? [
       { id: "thread-rename", label: "Rename thread", group: "Thread", icon: Pencil, run: () => {
         showSidebar();
-        setThreadKindView(activeThreadIsChild ? "subagents" : "main");
+        revealThreadInSidebar(activeThread);
         startThreadRename(activeThread);
       } },
       { id: "thread-pin", label: pinnedThreadSet.has(activeThread.id) ? "Unpin thread" : "Pin thread", group: "Thread", icon: pinnedThreadSet.has(activeThread.id) ? PinOff : Pin, run: () => toggleThreadPin(activeThread.id) },
@@ -9954,6 +10117,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           last committed width. */}
       {sidebarPeeking && <div className="sidebar-peek-scrim" aria-hidden="true" onMouseDown={() => closeSidebarPeek()} />}
       <aside ref={paneRefs.sidebar} inert={voiceSession || settingsOpen || onboardingOpen || !sidebarShown ? true : undefined} className={`sidebar ${sidebarShown ? "open" : "closed"}${sidebarPeeking ? " peek" : ""}`}
+        data-narrow={paneSizes.sidebar < 256 ? "" : undefined}
         {...(sidebarPeeking ? { role: "dialog", "aria-modal": true, "aria-label": "Sidebar" } : {})}
         onKeyDown={sidebarPeeking ? (event) => {
           if (event.defaultPrevented) return;
@@ -9976,196 +10140,56 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         )}
         <SidebarBrand machineSwitcher={<MachineSwitcher onManageDevices={() => openSettings("devices")} />} onHide={() => setSidebarOpen(false)} />
 
-        <div className={paneSizes.sidebar < 256 ? "activity-sidebar-actions compact" : "activity-sidebar-actions"}>
+        <div className="sb-primary">
           <NewThreadButton onClick={remoteActive ? () => {
             machineActions()?.newThread();
             if (sidebarPeeking) closeSidebarPeek(true);
           } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
-
-          <button type="button" className="activity-inbox-trigger" onClick={openActivity} title="Activity across projects and connected computers" aria-label="Activity inbox" aria-haspopup="dialog">
-            <Inbox size={16} aria-hidden="true" /> Activity
-          </button>
+          <SearchButton onOpen={openPaletteWith} compact={paneSizes.sidebar < 256} />
+          <InboxNavRow counts={inboxCounts} open={activityOpen && !voiceSession} onOpenChange={(open) => { if (open) openActivity(); else setActivityOpen(false); }}>
+            <ErrorBoundary label="inbox" retryable={false} onDismiss={() => setActivityOpen(false)}>
+              <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
+                known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
+                onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>
+            </ErrorBoundary>
+          </InboxNavRow>
         </div>
 
-        {/* Same arrangement as the sidebar edge: the split lives in
-            --sidebar-split on this container, written directly while dragging
-            and committed to React once on release. */}
-        <div className="sidebar-sections" ref={sidebarSectionsRef}>
+        <div className="sidebar-sections">
         <div className="sidebar-machine-lists" hidden={shownRemote || undefined} inert={remoteActive || undefined}>
-        <WorkspacesSection onAdd={addProject}>
-            <ChatsRow
-              active={workspaceMode === "chat"}
-              onOpen={() => setWorkspaceMode("chat")}
-              label={chatScheduledCounts ? `Chats, ${scheduledCountsLabel(chatScheduledCounts)}` : "Chats"}
-              scheduled={chatScheduledCounts}
-            />
-            {pinnedProjects.length > 0 && (
-              <PinnedWorkspaceGroup count={pinnedProjects.length} containsActiveWorkspace={workspaceMode === "project" && pinnedProjects.some((project) => project.id === activeProjectId)}>
-                {pinnedProjects.map(renderProjectRow)}
-              </PinnedWorkspaceGroup>
-            )}
-            {unpinnedProjects.map(renderProjectRow)}
-            {!projects.length && (
-              <button className="empty-project-button" onClick={addProject}>
-                <FolderOpen size={16} />
-                Open a folder
-              </button>
-            )}
-        </WorkspacesSection>
-
-        {sidebarSplitter}
-
-        <ThreadsSection
-          kindSwitch={activeWorkspace && (threadKindCounts.subagents > 0 || threadKindView === "subagents") && <div className="thread-kind-switch" role="group" aria-label="Thread type">
-              <button className={threadKindView === "main" ? "active" : ""} onClick={() => setThreadKindView("main")} aria-pressed={threadKindView === "main"}>Main <span>{threadKindCounts.main + workspacePendingFirstPrompts.length}</span></button>
-              <button className={threadKindView === "subagents" ? "active" : ""} onClick={() => setThreadKindView("subagents")} aria-pressed={threadKindView === "subagents"}>Sub-agents <span>{threadKindCounts.subagents}</span></button>
-            </div>}
-          menu={activeWorkspace && <RowMenu
-            label="Filter threads and list actions"
-            title="Filter threads: main, sub-agent or archived"
-            icon={<ListFilter size={14} />}
-            scale={(settings.uiScale || 100) / 100}
-            items={() => [
-              // Filters first: this is the list's "Filter threads" control.
-              ...(threadKindView === "subagents"
-                ? [{ label: "Show main threads", icon: <MessageSquare size={14} />, onSelect: () => setThreadKindView("main") }]
-                : [{ label: "Show sub-agent threads", icon: <UsersRound size={14} />, disabledReason: threadKindCounts.subagents === 0 ? "No sub-agent threads in this list yet" : undefined, onSelect: () => setThreadKindView("subagents") }]),
-              { label: attentionOnly ? "Show all threads" : "Show only threads that need you", icon: <Hand size={14} />,
-                disabledReason: !attentionOnly && !workspaceKindThreads.some((thread) => attentionIds.has(thread.id)) ? "Nothing here is waiting for you" : undefined,
-                onSelect: () => setAttentionOnly((current) => !current) },
-              { label: archivedOpen ? "Hide archived" : "Show archived", icon: <ArchiveRestore size={14} />,
-                disabledReason: workspaceArchived.length === 0 ? "No archived threads here" : undefined,
-                onSelect: () => setArchivedOpen((open) => !open) },
-              { label: "New thread", icon: <Plus size={14} />, shortcut: formatShortcut("newThread"), separatorBefore: true, onSelect: newThread },
-              { label: `Archive all ${threadKindView === "subagents" ? "sub-agent" : "main"} threads`, icon: <Archive size={14} />,
-                disabledReason: workspaceKindThreads.length === 0 ? "There are no threads to archive here" : undefined,
-                onSelect: () => void archiveAllThreadsInInbox() },
-              ...(workspaceArchived.length > 0 ? [
-                { label: "Delete all archived…", icon: <Trash2 size={14} />, danger: true, onSelect: () => void deleteAllArchivedThreads() },
-              ] : []),
-            ]}
-          />}
-          search={activeWorkspace && (
-            <ThreadSearch
-              value={threadSearch}
-              onChange={setThreadSearch}
-              placeholder={`Search ${workspaceMode === "chat" ? "chats" : (activeProject?.name ?? "threads")}…`}
-            />
-          )}
-          list={<>
-            {attentionOnly && <div className="thread-filter-note" role="status">
-              <Hand size={12} aria-hidden="true" />
-              <span>{displayedThreads.length ? `Showing ${displayedThreads.length} that need${displayedThreads.length === 1 ? "s" : ""} you` : "Nothing here needs you now"}</span>
-              <button type="button" onClick={() => setAttentionOnly(false)}>Show all</button>
-            </div>}
-            {displayedPendingFirstPrompts.map((prompt) => (
-              <div key={prompt.id} className={`thread-row-wrap ${selectedFirstPrompt?.id === prompt.id ? "active" : ""}`}>
-                <ThreadInboxCard
-                  active={sidebarShown && !settingsOpen && !onboardingOpen}
-                  threadId={prompt.id}
-                  title={prompt.text || "New thread"}
-                  pendingStatus={prompt.status}
-                  provider={prompt.provider}
-                  providerName={providerLabel(prompt.provider)}
-                  pinned={false}
-                  // An isolated first send's worktree branch isn't made yet.
-                  branch={prompt.isolated ? null : sharedCheckoutBranch}
-                  onOpen={() => openPendingFirstPrompt(prompt)}
-                />
-              </div>
-            ))}
-            {threadKindView === "subagents" ? subAgentGroups.map((group) => (
-              <SubAgentParentGroup
-                key={group.key || "parent-unknown"}
-                title={subAgentGroupTitle(group.parent)}
-                provider={group.parent?.provider}
-                providerName={group.parent?.provider ? providerLabel(group.parent.provider) : undefined}
-                state={group.parent?.state ?? null}
-                reported={group.reported}
-                shortId={group.shortId}
-                count={group.threads.length}
-                threadIds={group.threads.map((thread) => thread.id)}
-                nativeAgents={nativeAgentLinks}
-                onOpenParent={group.parent && group.parent.state !== "unavailable" ? () => openParentConversation(group.key) : undefined}
-              >
-                {group.threads.map((thread) => renderThreadRow(thread, subAgentCardParent(subAgentParents.info(thread.id, thread))))}
-              </SubAgentParentGroup>
-            )) : displayedThreads.map((thread) => renderThreadRow(thread))}
-            {displayedSavedDraftKeys.length > 0 && <>
-              <span className="section-label">Saved drafts</span>
-              {displayedSavedDraftKeys.map((key) => (
-                <div key={key} className="thread-row-wrap">
-                  <button className="thread-card" onClick={() => openSavedDraft(key)} aria-label={`Open saved draft: ${savedDraftTitle(key)}`}>
-                    <span className="thread-card-context"><span className="thread-card-workspace"><MessageSquare size={14} /><span>Draft</span></span></span>
-                    <ThreadTitle className="thread-card-title" title={savedDraftTitle(key)} pending={false} />
-                  </button>
-                </div>
-              ))}
-            </>}
-            {threadSearchStatus && threadSearchStatus !== "complete" && <div className="empty-threads" role="status">
-              {threadSearchStatus === "searching" ? "Searching conversation content… Matches found so far are shown above."
-                : threadSearchStatus === "partial" ? "Search is partial. More conversations may match. Narrow your search or try again."
-                : "Conversation content search is unavailable. Only name and preview matches are shown."}
-            </div>}
-            {activeWorkspace && !displayedThreads.length && !displayedPendingFirstPrompts.length && !displayedSavedDraftKeys.length
-              && (!threadSearchStatus || threadSearchStatus === "complete") && <EmptyState
-                variant="compact"
-                className="sidebar-empty"
-                role={threadSearchStatus ? "status" : undefined}
-                title={threadSearchStatus ? "No matching conversations"
-                  : threadKindView === "subagents" ? "No sub-agent threads yet" : workspaceMode === "chat" ? "No chats yet" : "No threads in this project yet"}
-                text={threadSearchStatus ? "Try fewer or different words." : undefined}
-              />}
-          </>}
-          footer={workspaceArchived.length > 0 && (
-            <div className="archived-threads">
-              <div className="archived-header">
-                <button className="archived-toggle" onClick={() => setArchivedOpen((open) => !open)} aria-expanded={archivedOpen}
-                  aria-label={archivedScheduledCount > 0 ? `Archived, ${workspaceArchived.length} thread${workspaceArchived.length === 1 ? "" : "s"}, ${archivedScheduledCount} scheduled prompt${archivedScheduledCount === 1 ? "" : "s"} in archived threads` : undefined}>
-                  <Archive size={12} />
-                  <span>Archived</span>
-                  <span className="thread-count">{workspaceArchived.length}</span>
-                  <ScheduledCountBadge threadPrompts={archivedScheduledCount} label={`${archivedScheduledCount} scheduled prompts in archived threads`} />
-                  <ChevronDown className={archivedOpen ? "open" : ""} size={12} />
-                </button>
-              </div>
-              {archivedOpen &&
-                workspaceArchived.map((record) => {
-                  // Archived sub-agents keep their durable link, so the parent
-                  // can still be named; nothing here changes how they are classified.
-                  const archivedParent = threadKindView === "subagents" ? subAgentParents.info(record.id).direct : null;
-                  const archivedParentTitle = archivedParent ? archivedParent.title ?? UNAVAILABLE_PARENT_TITLE : "";
-                  return (
-                    <div key={record.id} className="thread-row-wrap archived">
-                      <span className="thread-row archived-label" role="group" title={`Archived ${new Date(record.archivedAt).toLocaleString()}${archivedParent ? ` · Sub-agent of ${archivedParentTitle}` : ""}`}
-                        aria-label={`${record.label}${archivedParent ? `, sub-agent of ${archivedParent.title ?? "an unavailable parent"}` : ""}${scheduledPromptCounts.threads[record.id] ? `, ${scheduledPromptCounts.threads[record.id]} scheduled prompt${scheduledPromptCounts.threads[record.id] === 1 ? "" : "s"} in this thread` : ""}`}>
-                        <Archive size={14} />
-                        <span className="archived-thread-title">{record.label}</span>
-                        {archivedParent && <span className="archived-thread-parent" aria-hidden="true">{archivedParentTitle}</span>}
-                        <ScheduledCountBadge threadPrompts={scheduledPromptCounts.threads[record.id] ?? 0} label={`${scheduledPromptCounts.threads[record.id] ?? 0} scheduled prompts in this thread`} />
-                      </span>
-                      <RowMenu
-                        label={`Options for archived ${record.label}`}
-                        scale={(settings.uiScale || 100) / 100}
-                        items={() => [
-                          { label: "Restore", icon: <ArchiveRestore size={14} />, onSelect: () => void unarchiveThread(record) },
-                          { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: threadRemovalBlockedReason(record.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(record.id, record.label) },
-                        ]}
-                      />
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        />
+          <SidebarTreeScope label="Chats and projects">
+            {chatWorkspace && <SidebarTree label="Chats">{renderTreeGroup(chatWorkspace, 1, 1)}</SidebarTree>}
+            <TreeSectionHeader label="Projects" action={<IconButton label="Open a project folder" icon={Plus} size="sm" onClick={addProject} />} />
+            {projects.length
+              ? <SidebarTree label="Projects" dropList>{projects.map((project, index) => renderTreeGroup(project, index + 1, projects.length))}</SidebarTree>
+              : <NoProjectsCard onOpen={addProject} />}
+          </SidebarTreeScope>
         </div>
         {shownRemote && remoteUi && <ErrorBoundary label="remote device" key={shownMachine}>
-          <remoteUi.RemoteSidebar device={shownMachine} splitter={sidebarSplitter} scale={(settings.uiScale || 100) / 100}
+          <remoteUi.RemoteSidebar device={shownMachine} scale={(settings.uiScale || 100) / 100}
             active={sidebarShown && !settingsOpen && !onboardingOpen} onNavigate={() => { if (sidebarPeeking) closeSidebarPeek(true); }} />
         </ErrorBoundary>}
         </div>
 
-        <SidebarFooter label={remoteActive ? `Settings for ${localMachine}` : "Settings"} onOpen={() => openSettings()} onPreload={preloadSettingsModal} />
+        <SidebarFooter label={remoteActive ? `Settings for ${localMachine}` : "Settings"} onOpen={() => openSettings()} onPreload={preloadSettingsModal}
+          meter={headerUsageView && (effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? (
+            <UsagePopover
+              key={effectiveSettings.provider}
+              variant="meter"
+              provider={effectiveSettings.provider}
+              usage={accountUsageView}
+              header={headerUsageView}
+              selectedLabel={headerUsageWindows[effectiveSettings.provider]}
+              onSelect={(label) => setHeaderUsageWindows((current) => ({ ...current, [effectiveSettings.provider]: label }))}
+              onConnect={() => openSettings("models")}
+              onDetails={openUsage}
+              onOpen={requestUsageRefresh}
+              readStatus={usageRefreshEnabled ? usageReadStatus : ""}
+            />
+          ) : (
+            <UsageMeterButton text={headerUsageView.text} title={headerUsageView.title} needsConnection={headerUsageView.needsConnection}
+              onClick={() => { if (headerUsageView.needsConnection) openSettings("models"); else openUsage(); }} />
+          ))} />
       </aside>
 
       <main inert={settingsOpen || onboardingOpen || sidebarPeeking ? true : undefined} className="main-panel" data-review-wide={reviewWideShown || undefined} style={reviewWideShown ? { "--review-slot": `${dockWidth}px` } as CSSProperties : undefined}>
@@ -10318,7 +10342,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                     ...(activeThread ? [
                       { id: "rename", label: "Rename thread", icon: <Pencil size={14} />, onSelect: () => {
                         showSidebar();
-                        setThreadKindView(activeThreadIsChild ? "subagents" : "main");
+                        revealThreadInSidebar(activeThread);
                         startThreadRename(activeThread);
                       } },
                       { id: "fork", label: "Fork thread", description: "Continue in a new copy of this conversation", icon: <GitFork size={14} />, onSelect: () => void forkThread() },
@@ -10533,7 +10557,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                 ref={composerRef}
                 threadKey={attachmentKey}
                 offerProjectStarter={Boolean(activeProject && !activeWorkspace.isChat && !activeThread && !threadLoadFailure
-                  && !pendingHandoffForWorkspace && threadKindView === "main" && !workspaceKindThreads.length && !workspacePendingFirstPrompts.length)}
+                  && !pendingHandoffForWorkspace && !workspaceThreads.length && !workspacePendingFirstPrompts.length)}
                 chatFont={activeChatFont}
                 performanceProvider={effectiveSettings.provider}
                 running={running}
@@ -11249,11 +11273,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       <AuthRequiredModal open={authRequiredOpen && !voiceSession} busy={loginStarting} apiKeyBilling={openAiBilling === "apiKey"} onClose={() => setAuthRequiredOpen(false)} onSignIn={() => void beginChatGptLogin()}
         onUseApiKey={() => { setAuthRequiredOpen(false); openSettings("models"); }} />
 
-      {activityOpen && !pendingApproval && !voiceSession && <ErrorBoundary label="activity inbox" retryable={false} overlay onDismiss={() => setActivityOpen(false)}>
-        <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
-          known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
-          onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>
-      </ErrorBoundary>}
       {pendingApproval && !voiceSession && (
         <ApprovalCenter
           key={`${pendingApproval.threadId}:${pendingApproval.id}:${pendingApproval.receivedAt}`}
@@ -11274,9 +11293,19 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         open={commandPaletteOpen}
         projects={remoteActive ? machineActions()?.palette().projects ?? EMPTY_PROJECTS : projects}
         threads={remoteActive ? machineActions()?.palette().threads ?? EMPTY_THREADS : paletteThreads}
+        threadInfo={remoteActive ? undefined : paletteThreadInfo}
+        initialQuery={paletteInitialQuery}
+        onQueryChange={remoteActive ? undefined : setPaletteSearch}
+        contentMatches={remoteActive ? null : paletteContentSearch}
+        onNewThreadWithText={(text) => {
+          if (isRemoteMachineActive()) { machineActions()?.newThread(); return; }
+          newThread();
+          // The new thread's composer mounts on the next frame; nothing is sent.
+          requestAnimationFrame(() => { composerRef.current?.setDraft(text); composerRef.current?.focus(); });
+        }}
         workflows={remoteActive ? machineActions()?.palette().workflows ?? EMPTY_WORKFLOWS : workflows}
         projectActive={remoteActive || Boolean(activeProject)}
-        onClose={() => setCommandPaletteOpen(false)}
+        onClose={() => { setCommandPaletteOpen(false); setPaletteSearch(""); setPaletteInitialQuery(""); }}
         onProject={(project) => {
           if (isRemoteMachineActive()) { machineActions()?.openProject(project.id); return; }
           if (localInputBlocked()) return;

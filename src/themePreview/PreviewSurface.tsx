@@ -12,15 +12,15 @@
 // working/attention counts, and approval or question cards.
 
 import { useCallback, useMemo, useRef, type ComponentType, type CSSProperties, type ReactNode } from "react";
-import { Circle, Cpu, GitBranch, GitFork, Keyboard, ListFilter, Palette, PanelLeftClose, PanelRight, Pause, Pencil, Pin, RotateCcw, Search, TextCursorInput } from "lucide-react";
+import { Circle, Cpu, GitBranch, GitFork, Keyboard, Palette, PanelLeftClose, PanelRight, Pause, Pencil, Pin, Plus, RotateCcw, Search, TextCursorInput } from "lucide-react";
 import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusIndicator, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "../components/AppChrome";
 import { CustomThemeStyle } from "../components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "../components/ThemeEffectsLayer";
-import { ChatsRow, ThreadSearch, ThreadsSection, WorkspaceRow, WorkspacesSection } from "../components/SidebarLists";
-import { PinnedWorkspaceGroup } from "../components/PinnedWorkspaceGroup";
+import { NoProjectsCard, SidebarTree, SidebarTreeScope, ThreadTreeRow, TreeGroup, TreeSectionHeader } from "../components/SidebarLists";
+import { InboxNavRow, SearchButton } from "../components/sidebar/SidebarNav";
+import { IconButton } from "../components/ui/Button";
 import { ThreadInboxCard } from "../components/ThreadInboxCard";
 import { ThreadTitle } from "../components/ThreadTitle";
-import { RowMenu } from "../components/RowMenu";
 import { AppActionMenu } from "../components/AppActionMenu";
 import { ProjectRunControl } from "../components/ProjectRunControl";
 import { ChecksControl } from "../components/ChecksControl";
@@ -56,6 +56,8 @@ import {
   SAMPLE_THREADS, SAMPLE_WORKSPACE_GIT, SAMPLE_WORKTREE, SAMPLE_WORKTREE_STATUS,
 } from "./fixtures";
 
+/** Card times read "1h", "2h"… from when the preview renders. */
+const PREVIEW_NOW = Math.floor(Date.now() / 1000);
 const noop = () => {};
 const declined = () => Promise.resolve(false as const);
 const PROVIDERS: readonly Provider[] = ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"];
@@ -203,8 +205,6 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
   const modalOpen = scene.overlay === "settings-appearance";
   const motion = job.motion.animate && spec?.motion?.enabled !== false ? "on" : "paused";
   const current = scene.stage === "conversation" ? SAMPLE_THREADS.find((thread) => thread.current) ?? SAMPLE_THREADS[0]! : null;
-  const pinned = SAMPLE_PROJECTS.filter((project) => project.pinned);
-  const unpinned = SAMPLE_PROJECTS.filter((project) => !project.pinned);
   const permissionRef = useRef<HTMLDivElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
   useTopbarFit(topbarRef);
@@ -228,10 +228,6 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
     claude: job.logos?.claude ?? DEFAULT_SETTINGS.claudeLogo,
     cursor: job.logos?.cursor ?? DEFAULT_SETTINGS.cursorLogo,
   };
-  const projectRow = (project: (typeof SAMPLE_PROJECTS)[number]) => (
-    <WorkspaceRow key={project.id} name={project.name} title={project.name} label={project.name} pinned={project.pinned} scale={job.uiScale}
-      className={inProject && project.name === SAMPLE_PROJECT.name ? "active" : ""} menu={[{ label: "Rename", icon: <Pencil size={14} />, onSelect: noop }]} onOpen={noop} />
-  );
   const currentId = current?.id;
   const threadList = useMemo(() => {
     if (!hasWorkspace) return null;
@@ -239,13 +235,12 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
     const folderBranch = inChats ? null : SAMPLE_WORKSPACE_GIT.branch ?? null;
     return rows.map((thread) => {
       const selected = thread.id === currentId;
-      return <div key={thread.id} className={`thread-row-wrap ${selected ? "active" : ""}`}>
-        <ThreadInboxCard threadId={thread.id} title={thread.title} branch={thread.branch ?? folderBranch}
+      return <ThreadTreeRow key={thread.id} current={selected} menuLabel={`Options for ${thread.title}`} menu={() => []}
+        card={<ThreadInboxCard threadId={thread.id} title={thread.title} branch={thread.branch ?? folderBranch}
           folderBranch={thread.branch && folderBranch && thread.branch !== folderBranch ? folderBranch : undefined}
           provider={provider} providerName={providerDisplayName(provider)} pinned={Boolean(thread.pinned)} scheduledPromptCount={thread.scheduled ?? 0}
-          current={selected} presence={{ status: "idle", approvals: 0, unread: Boolean(thread.unread) }} onOpen={noop} />
-        <RowMenu label={`Options for ${thread.title}`} scale={job.uiScale} items={[]} />
-      </div>;
+          updatedAt={PREVIEW_NOW - 3600 * (rows.indexOf(thread) + 1)}
+          current={selected} presence={{ status: "idle", approvals: 0, unread: Boolean(thread.unread) }} tree={{ level: 2 }} onOpen={noop} />} />;
     });
   }, [provider, job.uiScale, hasWorkspace, inChats, currentId]);
   const workspaceLabel = inChats ? "Chats" : SAMPLE_PROJECT.name;
@@ -268,20 +263,27 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
       {sidebarPeeking && <div className="sidebar-peek-scrim" aria-hidden="true" />}
       <aside className={`sidebar ${sidebarShown ? "open" : "closed"}${sidebarPeeking ? " peek" : ""}`} inert={!sidebarShown || modalOpen || undefined} style={{ "--sidebar-width": paneWidthValue(sizes.sidebar, false, Infinity) } as CSSProperties}>
         <SidebarBrand onHide={noop} />
-        <NewThreadButton onClick={noop} disabled={!hasWorkspace} title={inChats ? "Start a chat without a project folder" : inProject ? `Start a thread in ${SAMPLE_PROJECT.name}` : "Select a workspace first"} />
+        <div className="sb-primary">
+          <NewThreadButton onClick={noop} disabled={!hasWorkspace} title={inChats ? "Start a chat without a project folder" : inProject ? `Start a thread in ${SAMPLE_PROJECT.name}` : "Select a workspace first"} />
+          <SearchButton onOpen={noop} />
+          <InboxNavRow counts={{ attention: 1, live: 1, unread: 0 }} open={false} onOpenChange={noop}>{null}</InboxNavRow>
+        </div>
         <div className="sidebar-sections">
           <div className="sidebar-machine-lists">
-            <WorkspacesSection onAdd={noop}>
-              <ChatsRow active={inChats} onOpen={noop} label="Chats" />
-              {pinned.length > 0 && <PinnedWorkspaceGroup count={pinned.length} containsActiveWorkspace={inProject && pinned.some((project) => project.name === SAMPLE_PROJECT.name)}>{pinned.map(projectRow)}</PinnedWorkspaceGroup>}
-              {unpinned.map(projectRow)}
-            </WorkspacesSection>
-            <div className="sidebar-section-resize" role="separator" aria-orientation="horizontal" aria-label="Resize projects and threads" />
-            <ThreadsSection
-              menu={hasWorkspace && <RowMenu label="Filter threads and list actions" title="Filter threads: main, sub-agent or archived" icon={<ListFilter size={14} />} scale={job.uiScale} items={[]} />}
-              search={hasWorkspace && <ThreadSearch value="" onChange={noop} placeholder={`Search ${inChats ? "chats" : SAMPLE_PROJECT.name}…`} />}
-              list={threadList}
-            />
+            <SidebarTreeScope label="Chats and projects">
+              <SidebarTree label="Chats">
+                <TreeGroup kind="chats" name="Chats" label="Chats" expanded={inChats} holdsCurrent={inChats} onToggle={noop} menuLabel="Options for Chats">{inChats && threadList}</TreeGroup>
+              </SidebarTree>
+              <TreeSectionHeader label="Projects" action={<IconButton label="Open a project folder" icon={Plus} size="sm" onClick={noop} />} />
+              {SAMPLE_PROJECTS.length ? <SidebarTree label="Projects">
+                {SAMPLE_PROJECTS.map((project) => {
+                  const open = inProject && project.name === SAMPLE_PROJECT.name;
+                  return <TreeGroup key={project.id} name={project.name} title={project.name} label={project.name} pinned={project.pinned}
+                    expanded={open} holdsCurrent={open} onToggle={noop} newThread={{ label: `New thread in ${project.name}`, onClick: noop }}
+                    menuLabel={`Options for ${project.name}`} menu={() => []}>{open && threadList}</TreeGroup>;
+                })}
+              </SidebarTree> : <NoProjectsCard onOpen={noop} />}
+            </SidebarTreeScope>
           </div>
         </div>
         <SidebarFooter label="Settings" onOpen={noop} />
