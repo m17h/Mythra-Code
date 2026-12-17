@@ -17,7 +17,6 @@
 /* ---- Frame ---- */
 .app-shell[data-theme][data-color-scheme] .studio-dock {
   margin-left: 0;
-  grid-template-columns: minmax(0, 1fr) 80px;
   border-left: 1px solid var(--line);
   background: var(--sidebar);
   background-image: none;
@@ -339,10 +338,6 @@
 .app-shell[data-theme][data-color-scheme="light"] .diff-file-stats em.added { color: var(--diff-add-mark); }
 
 /* Review: the summary line, then one card per file. */
-.app-shell[data-theme][data-color-scheme] .diff-summary { gap: 10px; margin: 2px 2px 8px; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .diff-summary span { flex: 0 0 auto; color: var(--ink-2); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .diff-summary span > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .diff-summary small { min-width: 0; overflow: hidden; color: var(--muted-2); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; text-align: right; }
 .app-shell[data-theme][data-color-scheme] .diff-file-sections { gap: 6px; }
 .app-shell[data-theme][data-color-scheme] .diff-file summary { min-height: 34px; padding: 4px 6px 4px 10px; color: var(--ink-2); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .diff-file summary:hover { background: var(--lm-hover); }
@@ -787,19 +782,18 @@
   .app-shell[data-theme][data-color-scheme] .github-create-button { transition: filter var(--lm-d-1) ease, opacity var(--lm-d-2) ease; }
 }
 /* While the docked panel slides open (StudioDockFrame sets data-sliding)
-   and while it is closed or closing, the panel column keeps the width it has
-   when fully open and the dock clips it. The tools slide in and out as one
-   sheet instead of re-laying out every frame, and a terminal left mounted
-   isn't squeezed to a couple of columns (one PTY resize each) on the way to
-   0px. 81px is the 80px rail plus the dock's hairline; at full width the 1fr
-   share is at least this, so nothing moves when the slide ends. A drag writes
-   the same --dock-width the dock is drawn at, so it stays live. Not for the
-   overlay sheet (it slides by transform at a fixed width) or wide review (its
-   width isn't --dock-width). No motion of its own, so reduced motion keeps it. */
-@media (min-width: 901px) {
-  .app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .studio-dock:is([data-sliding], .closed):not(.review-wide) {
-    grid-template-columns: minmax(calc(var(--dock-width, 430px) - 81px), 1fr) 80px;
-  }
+   and while it is closed or closing, the header and the tool keep the width
+   they have when fully open and the dock clips them. The tools slide in and
+   out as one sheet instead of re-laying out every frame, and a terminal left
+   mounted isn't squeezed to a couple of columns (one PTY resize each) on the
+   way to 0px. 1px is the dock's hairline. A drag writes the same --dock-width
+   the dock is drawn at, so it stays live. Not for the overlay sheet (it
+   slides by transform at a fixed width) or wide review (its width isn't
+   --dock-width). No motion of its own, so reduced motion keeps it. */
+.app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .studio-dock:is([data-sliding], .closed):not(.review-wide) > :is(.tools-header, .studio-panel) {
+  flex-shrink: 0;
+  width: calc(var(--dock-width, 430px) - 1px);
+  min-width: calc(var(--dock-width, 430px) - 1px);
 }
 
 /* ---- Thread usage panel (ThreadUsagePanel.css, added in 1.30.12) ----
@@ -843,9 +837,6 @@
 
 
 
-.app-shell[data-theme][data-color-scheme] .dock-note-text { min-width: 0; overflow-wrap: anywhere; }
-.app-shell[data-theme][data-color-scheme] .dock-note-text strong { color: var(--ink-2); font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .dock-note-text .secondary-button { min-height: 24px; margin-left: 4px; padding: 0 8px; font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .dock-note-info { align-self: start; margin: -2px -2px -2px 0; }
 .app-shell[data-theme][data-color-scheme] .dock-note-info-trigger {
   width: 22px;
@@ -1119,7 +1110,6 @@
 .app-shell[data-theme][data-color-scheme] .studio-dock .app-action-list > .danger-action { position: relative; }
 
 /* ---- Agents ---- */
-.app-shell[data-theme][data-color-scheme] .studio-list-row .studio-row-detail { color: var(--muted-2); font-size: 11px; }
 
 /* ---- Usage ---- */
 .app-shell[data-theme][data-color-scheme] .thread-usage-meta { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -1173,8 +1163,6 @@
 
 /* The checks control joins this row; its result and discovery cards wrap to a
    full-width line of their own at the end. */
-.app-shell[data-theme][data-color-scheme] .git-changes-extra { display: contents; }
-.app-shell[data-theme][data-color-scheme] .git-changes-extra .checks-split > button { min-height: 28px; }
 
 .app-shell[data-theme][data-color-scheme] .diff-scope-menu .app-action-trigger { min-height: 26px; padding: 0 8px; border: 0; border-radius: var(--r-control); color: var(--ink-2); background: var(--lm-hover); font-size: 12px; font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .diff-scope-menu .app-action-trigger:hover:not(:disabled) { color: var(--text); background: var(--lm-press); }
@@ -1459,7 +1447,6 @@
 
 /* ---- Checkpoints: the restore point and thread lead; the run's prompt is
    a two-line excerpt under them, shown in full while the card has focus ---- */
-.app-shell[data-theme][data-color-scheme] .checkpoint-card-head .checkpoint-thread { color: var(--muted); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-card-head .checkpoint-excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1684,17 +1671,4 @@
   line-height: 1.4;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-/* A narrow dock lets the summary take two short lines rather than cutting
-   "· N new" off: the same parts at every width (Opus I7). */
-@container diff-scope (max-width: 340px) {
-  .app-shell[data-theme][data-color-scheme] .diff-scope-line .diff-summary-meta {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
-    line-height: 1.35;
-  }
-  .app-shell[data-theme][data-color-scheme] .diff-scope-line .diff-summary-new { white-space: nowrap; }
 }

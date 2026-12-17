@@ -1057,7 +1057,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 /* The saved Cursor app-icon choice carries its own dark tile. Match every
    surrounding provider surface to that tile so it reads as one official icon. */
 .app-shell[data-cursor-logo="app-dark"] .provider-mark.cursor,
-.app-shell[data-cursor-logo="app-dark"] .thread-card-provider.cursor,
 .app-shell[data-cursor-logo="app-dark"] .message-avatar.provider-cursor,
 .app-shell[data-cursor-logo="app-dark"] .provider-logo.cursor,
 .app-shell[data-cursor-logo="app-dark"] .cursor-logo {
@@ -1067,7 +1066,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
   overflow: hidden;
 }
 .app-shell[data-cursor-logo="app-dark"] .provider-mark.cursor .cursor-logo-choice,
-.app-shell[data-cursor-logo="app-dark"] .thread-card-provider.cursor .cursor-logo-choice,
 .app-shell[data-cursor-logo="app-dark"] .message-avatar.provider-cursor .cursor-logo-choice,
 .app-shell[data-cursor-logo="app-dark"] .cursor-logo .cursor-logo-choice {
   transform: scale(1.35);
@@ -1282,8 +1280,8 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 }
 
 /* Provider tiles shared by the sidebar, transcript and sub-agent rows. */
-.provider-mark.lmstudio, .provider-logo.lmstudio, .thread-card-provider.lmstudio, .message-avatar.provider-lmstudio { background: transparent; }
-.provider-logo.lmstudio img, .provider-mark.lmstudio img, .thread-card-provider.lmstudio img, .message-avatar.provider-lmstudio img, .sa-tile.lmstudio img { border-radius: 22%; }
+.provider-mark.lmstudio, .provider-logo.lmstudio, .message-avatar.provider-lmstudio { background: transparent; }
+.provider-logo.lmstudio img, .provider-mark.lmstudio img, .message-avatar.provider-lmstudio img, .sa-tile.lmstudio img { border-radius: 22%; }
 .cursor-logo { color: var(--provider-plate-cursor-ink) !important; background: var(--provider-plate-cursor) !important; }
 
 /* The reasoning rail's base look (the composer's ReasoningRail). Each
@@ -1331,8 +1329,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .studio-actions button:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.05); }
 .studio-actions button.approved { color: var(--accent); border-color: var(--accent-line); background: var(--surface-selected); }
 .studio-actions button.danger-action:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 32%, var(--line)); background: color-mix(in srgb, var(--red) 9%, transparent); }
-.diff-summary { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--muted); font-size: var(--fs-meta); }
-.diff-summary span { display: flex; align-items: center; gap: 5px; }
 .git-screen { overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: #aeb5b0; background: #202327; font: 11px/1.5 ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: pre-wrap; }
 .git-screen { min-height: 210px; max-height: 390px; margin-bottom: 12px; }
 .git-commit-card { display: grid; gap: var(--s-3); margin-bottom: var(--s-3); padding: var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-quiet); }
@@ -1594,7 +1590,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 }
 
 /* Archived threads */
-.archived-header { display: flex; align-items: center; gap: 4px; margin: 0 12px 3px; }
 .archived-toggle { min-width: 0; flex: 1 1 auto; display: flex; align-items: center; gap: 5px; padding: 4px 5px; border: 0; border-radius: 6px; color: var(--muted-2); background: transparent; font-size: var(--fs-micro); cursor: pointer; }
 .archived-toggle:hover { color: var(--text); background: rgba(255,255,255,.04); }
 .archived-toggle span:nth-child(2) { flex: 1; text-align: left; }
@@ -1602,7 +1597,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .archived-toggle svg:last-child.open { transform: rotate(180deg); }
 .thread-row-wrap.archived .thread-row.archived-label { display: flex; align-items: center; gap: 7px; opacity: .62; cursor: default; }
 .archived-thread-title { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.archived-thread-parent { flex: 0 1 auto; min-width: 0; max-width: 42%; overflow: hidden; color: var(--muted-2); font-size: var(--fs-micro); white-space: nowrap; text-overflow: ellipsis; }
 
 /* Streaming text renders as plain pre-wrap until Markdown parses on completion */
 .plain-stream { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1935,7 +1929,6 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .provider-logo.claude.anthropic-mark,
 .app-shell[data-claude-logo="anthropic"] .provider-logo.claude,
 .app-shell[data-claude-logo="anthropic"] .provider-mark.claude,
-.app-shell[data-claude-logo="anthropic"] .thread-card-provider.claude,
 .app-shell[data-claude-logo="anthropic"] .message-avatar.provider-claude {
   border-color: rgba(23, 23, 20, .18);
   color: #171714;

@@ -38,7 +38,9 @@
   box-shadow: var(--lm-drawer-shadow), 0 0 0 100vmax var(--scrim);
 }
 
-/* ---- Reading measure and composer gutters (legacy 1180 / 1000 / 700) ---- */
+/* ---- Reading measure and composer gutters (legacy 1180 / 1000 / 700) ----
+   The composer card and the new-thread screen size themselves (composer.css,
+   stage.css); only the gutters around them change here. */
 @media (max-width: 1180px) {
   .app-shell[data-theme][data-color-scheme] .timeline-entry { width: min(var(--measure), calc(100% - 48px)); }
 }
@@ -49,11 +51,7 @@
 @media (max-width: 700px) {
   .app-shell[data-theme][data-color-scheme] .timeline-entry { width: calc(100% - 24px); }
   .app-shell[data-theme][data-color-scheme] .composer-zone { padding: 8px 12px 12px; }
-  .app-shell[data-theme][data-color-scheme] .composer-input-wrap { --composer-input-padding-block-start: 12px; --composer-input-padding-inline: 12px; }
-  .app-shell[data-theme][data-color-scheme] .welcome-screen h1,
-  .app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { font-size: 26px; }
   .app-shell[data-theme][data-color-scheme] .permission-menu { width: min(310px, calc(100vw - 40px)); }
-  .app-shell[data-theme][data-color-scheme] .isolation-choice { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- Settings: short windows (legacy max-height 720) ---- */

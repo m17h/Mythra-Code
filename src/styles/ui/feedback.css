@@ -34,12 +34,8 @@
 .app-shell[data-theme][data-color-scheme] .lm-empty-inline .lm-empty-title { color: var(--ink-secondary); font: var(--type-small-strong); }
 .app-shell[data-theme][data-color-scheme] .lm-empty-inline .lm-empty-text { flex-basis: 100%; padding-left: 22px; }
 /* Placements. Grid lists span the empty state across every column. */
-.app-shell[data-theme][data-color-scheme] .cursor-model-options > .lm-empty { grid-column: 1 / -1; min-height: 150px; }
-.app-shell[data-theme][data-color-scheme] .model-menu-empty { min-height: 120px; }
 .app-shell[data-theme][data-color-scheme] .palette-empty { padding: 36px 20px; }
-.app-shell[data-theme][data-color-scheme] .sidebar-empty { margin: 4px 0; padding: 16px 12px; }
 /* In a source list the empty line is secondary text, not a headline. */
-.app-shell[data-theme][data-color-scheme] .sidebar-empty .lm-empty-title { color: var(--ink-tertiary); font: var(--type-small-strong); }
 
 /* Skeleton: only where the final layout is known. */
 .app-shell[data-theme][data-color-scheme] .ui-skeleton { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

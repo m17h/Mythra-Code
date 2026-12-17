@@ -62,8 +62,8 @@ export const UI_MAP: UiMap = {
     {
       name: "Top bar",
       selector: ".topbar",
-      where: "A 52px strip across the top of the chat side.",
-      contains: "Project and thread name (.project-heading) with its chips, then status, Run, the thread menu and the Tools button (.topbar-right, recolour only). 48px tall.",
+      where: "The 48px title row across the top of the chat side (.topbar.stage-header); the sidebar header and the Tools panel's tab strip share its height and bottom hairline.",
+      contains: "Project crumb and thread title (.project-heading) with its chips (worktree, pull request, parent), then status when not idle, Run, the thread menu and the Tools button (.topbar-right, recolour only). While an agent works a 2px signal line (.stage-signal) runs under it.",
       tokens: "--bg (transparent on see-through themes, so the chat side's backdrop runs under it); bottom edge --line.",
       backdrop: "Same as the chat side.",
       decorate: "Positioned and its own stacking layer: z-index: -1 sits above its fill and under its buttons.",
@@ -80,8 +80,8 @@ export const UI_MAP: UiMap = {
     {
       name: "Composer",
       selector: ".composer-zone",
-      where: "The strip at the foot of the chat side; .composer is the rounded input card in it, .composer-caption the context meter under it (only once a conversation has one).",
-      contains: "The text field, provider/model/reasoning controls, Attach and the send button (.send-button).",
+      where: "The strip at the foot of the chat side; .composer is the rounded input card in it. Queued turns, attachments and a docked approval sit in a tray above the card (.composer-tray).",
+      contains: "The text field, then one control bar (.composer-bar): Attach, access, the model switcher (.model-switcher-trigger), the reasoning rail, the context ring (.context-ring) and the send button (.send-button).",
       tokens: "Card --panel, edge --line-strong, focused edge --accent-line, shadow --lm-composer-shadow; send uses --lm-fill/--on-accent.",
       backdrop: "The zone is clear on see-through themes; the card itself is solid.",
       decorate: "Protected: recolour only, no ::before/::after. Use the border effect (targets: composer), glow (targets: focus, send) or accentFlow instead. The Send and Attach buttons take the interaction feedback in controls.",
@@ -97,7 +97,7 @@ export const UI_MAP: UiMap = {
     },
     {
       name: "Menus and popovers",
-      selector: ".row-menu-list, .model-menu, .permission-menu",
+      selector: ".ui-menu, .row-menu-list, .model-switcher-panel, .permission-menu",
       where: "Float next to the control that opened them.",
       contains: "Menu items ([role=\"menuitem\"]).",
       tokens: "--menu-surface, edge --line-strong, shadow --lm-pop-shadow, keyboard focus --lm-menu-focus.",

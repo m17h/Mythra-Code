@@ -8282,8 +8282,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     cwd: activeProject && !activeWorkspace?.isChat ? activeExecutionPath || activeProject.path : null,
     projectPath: activeProject?.path ?? null,
     // Also read while Tools is closed: the header's Tools toggle shows the
-    // changed-file count then (01 P9), so it must not go stale.
+    // changed-file count then (01 P9). Closed, it rereads on window focus,
+    // when Tools opens and when a turn ends (below), not on a timer; the
+    // 10s poll runs only while a Git tool is on screen.
     enabled: Boolean(activeProject && !activeWorkspace?.isChat && (!studioOpen || ["git", "changes", "pulls"].includes(studioTab))),
+    poll: studioOpen && ["git", "changes", "pulls"].includes(studioTab),
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     blocked: (paths) => {
       if (effectiveSettings.permission === "read-only") return "Switch this thread to Ask to act or Full access before changing Git.";
@@ -8309,6 +8312,15 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const publishConfig = activeProject ? autoPublish.configs[activeProject.id] : undefined;
   const { onBranch: changeWorkspaceBranch, refresh: refreshWorkspace, refreshIfIdle: refreshWorkspaceIfIdle, updateBase: updateWorkspaceBase } = gitWorkspace;
   const { enable: enablePublishing, disable: disablePublishing, retry: retryPublishing } = autoPublish;
+  // A finished turn may have changed files: reread once so the Tools toggle's
+  // count and the Changes badge (both gitWorkspace.snapshot.changedFiles)
+  // are current without a background poll.
+  const refreshGitIfIdle = gitWorkspace.refreshIfIdle;
+  const gitTurnRunningRef = useRef(running);
+  useEffect(() => {
+    if (gitTurnRunningRef.current && !running) refreshGitIfIdle();
+    gitTurnRunningRef.current = running;
+  }, [running, refreshGitIfIdle]);
   const gitWorkflow = useMemo<GitWorkflowControls>(() => ({
     snapshot: gitWorkspace.snapshot,
     readRevision: gitWorkspace.readRevision,
@@ -10409,6 +10421,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
               )}
             </div>
           )}
+          // The toggle's count and the Changes tab badge both read
+          // gitWorkspace.snapshot.changedFiles (the dock via gitWorkflow).
           tools={activeProject && !activeWorkspace?.isChat && <ToolsToggle open={studioOpen} changedFiles={gitWorkspace.snapshot?.changedFiles}
             onClick={() => (studioOpen ? setStudioOpen(false) : openStudio(studioTab))} />}
         />

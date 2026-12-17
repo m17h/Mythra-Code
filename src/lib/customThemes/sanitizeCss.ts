@@ -371,10 +371,10 @@ function parseDeclarations(block: Tok[]): { decls: RawDecl[]; nested: number; ba
 
 /** Surfaces customCss may only recolour (cosmetic subset, no opacity/transform/filter/pseudo content). */
 export const PROTECTED_CLASSES: readonly string[] = [
-  "composer", "composer-input-wrap", "composer-toolbar", "composer-actions", "composer-controls", "composer-zone",
-  "send-button", "send-slot", "follow-up-split", "stop-button",
-  "confirm-dialog", "command-palette", "command-palette-trigger", "app-toast",
-  "ct-safe-notice", "topbar-right", "topbar-usage-chip", "topbar-usage-slot", "settings-close",
+  "composer", "composer-input-wrap", "composer-bar", "composer-bar-start", "composer-bar-end", "composer-controls", "composer-tray", "composer-zone",
+  "model-switcher-trigger", "send-button", "send-slot", "follow-up-split", "stop-button",
+  "confirm-dialog", "command-palette", "app-toast",
+  "ct-safe-notice", "topbar-right", "topbar-usage-chip", "sb-quota", "settings-close",
 ];
 /** Any class starting with one of these is protected too (settings sheet and rail, approvals, palette, dialogs, the Custom themes section,
  *  and the overlay primitives in src/components/ui: dialogs, toasts, menus, popovers, tooltips). */

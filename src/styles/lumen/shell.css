@@ -121,14 +121,12 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 
 /* Section captions: small, semibold, sentence case, as in Finder's sidebar
    and System Settings. Monospace and wide tracking are retired. */
-.app-shell[data-theme][data-color-scheme] .section-label,
+
 .app-shell[data-theme][data-color-scheme] .settings-nav-label,
 .app-shell[data-theme][data-color-scheme] .set-group > h4,
 .app-shell[data-theme][data-color-scheme] .set-group-head > h4,
 .app-shell[data-theme][data-color-scheme] .panel-label,
 .app-shell[data-theme][data-color-scheme] .palette-group-label,
-.app-shell[data-theme][data-color-scheme] .model-menu-heading,
-.app-shell[data-theme][data-color-scheme] .openrouter-menu-meta,
 .app-shell[data-theme][data-color-scheme] .queued-turns-heading,
 .app-shell[data-theme][data-color-scheme] .git-change-group h3 {
   font-family: var(--font-sans);
@@ -137,8 +135,6 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   letter-spacing: 0;
   text-transform: none;
 }
-.app-shell[data-theme][data-color-scheme] .section-label { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .section-label-row { height: 28px; gap: 6px; padding: 0 2px 0 8px; }
 
 /* ---- Pane resize handles: invisible until hovered, then a hairline ---- */
 .app-shell[data-theme][data-color-scheme] .pane-resize { width: 8px; }

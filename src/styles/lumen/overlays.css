@@ -21,8 +21,6 @@
 .app-shell[data-theme][data-color-scheme] .row-menu-list,
 .app-shell[data-theme][data-color-scheme] .app-select-menu,
 .app-shell[data-theme][data-color-scheme] .app-action-list,
-.app-shell[data-theme][data-color-scheme] .model-menu,
-.app-shell[data-theme][data-color-scheme] .openrouter-menu,
 .app-shell[data-theme][data-color-scheme] .project-prompt-popover,
 .app-shell[data-theme][data-color-scheme] .spelling-menu-panel {
   border: 0;
@@ -34,8 +32,6 @@
 .app-shell[data-theme][data-color-scheme] .row-menu-list,
 .app-shell[data-theme][data-color-scheme] .app-select-menu,
 .app-shell[data-theme][data-color-scheme] .app-action-list,
-.app-shell[data-theme][data-color-scheme] .model-menu,
-.app-shell[data-theme][data-color-scheme] .openrouter-menu,
 .app-shell[data-theme][data-color-scheme] .spelling-menu-panel { padding: 5px; }
 
 /* ---- Menu items ----
@@ -139,9 +135,7 @@
 .app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action:hover:not(:disabled) { color: var(--red); background: var(--red-soft); }
 
 /* Group captions: quiet sentence case. */
-.app-shell[data-theme][data-color-scheme] .model-group-label,
-.app-shell[data-theme][data-color-scheme] .model-menu-heading,
-.app-shell[data-theme][data-color-scheme] .openrouter-menu-meta {
+.app-shell[data-theme][data-color-scheme] .model-group-label {
   color: var(--muted-2);
   font-size: var(--fs-meta);
   font-weight: 600;
@@ -150,15 +144,9 @@
 }
 .app-shell[data-theme][data-color-scheme] .model-group-label { margin: 6px 0 2px; padding: 0 8px; }
 .app-shell[data-theme][data-color-scheme] .app-select-options .model-group-label { padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .model-menu-heading { min-height: 30px; padding: 2px 2px 4px 8px; }
-.app-shell[data-theme][data-color-scheme] .model-menu-heading small,
-.app-shell[data-theme][data-color-scheme] .openrouter-menu-meta small { color: var(--muted-2); font-size: var(--fs-meta); font-weight: 400; }
-.app-shell[data-theme][data-color-scheme] .openrouter-menu-meta { padding: 8px 8px 4px; }
 
 /* Search fields inside menus: the standard field. */
-.app-shell[data-theme][data-color-scheme] .app-select-search,
-.app-shell[data-theme][data-color-scheme] .openrouter-search-row,
-.app-shell[data-theme][data-color-scheme] .cursor-model-search {
+.app-shell[data-theme][data-color-scheme] .app-select-search {
   height: 30px;
   border: 1px solid var(--line);
   border-radius: var(--r-control);
@@ -167,16 +155,8 @@
   box-shadow: none;
 }
 .app-shell[data-theme][data-color-scheme] .app-select-search { margin-bottom: 5px; padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .cursor-model-search { grid-template-columns: 18px minmax(0, 1fr) 26px; padding: 0 2px 0 9px; }
-.app-shell[data-theme][data-color-scheme] .app-select-search:focus-within,
-.app-shell[data-theme][data-color-scheme] .openrouter-search-row:focus-within,
-.app-shell[data-theme][data-color-scheme] .cursor-model-search:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .app-select-search input,
-.app-shell[data-theme][data-color-scheme] .openrouter-search-row input,
-.app-shell[data-theme][data-color-scheme] .cursor-model-search input { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .cursor-model-search button { width: 24px; height: 24px; border-radius: var(--r-sm); }
-.app-shell[data-theme][data-color-scheme] .cursor-model-search button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .openrouter-search-row button:hover:not(:disabled) { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .app-select-search:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
+.app-shell[data-theme][data-color-scheme] .app-select-search input { font-size: var(--fs-ui); }
 
 .app-shell[data-theme][data-color-scheme] .app-select-empty { padding: 8px; color: var(--muted-2); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .model-show-all {
@@ -195,47 +175,11 @@
 .app-shell[data-theme][data-color-scheme] .model-show-all:hover { color: var(--text); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .model-star { border: 0; border-radius: var(--r-sm); }
 .app-shell[data-theme][data-color-scheme] .model-star:hover { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .model-meta-refresh { width: 26px; height: 26px; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .model-meta-refresh:hover:not(:disabled) { border-color: transparent; color: var(--text); background: var(--lm-press); }
 
 /* ---- Model pickers (OpenAI, Claude, OpenRouter, Cursor, LM Studio) ----
    Two-line rows (name and description), the provider's own logo, an accent
    check on the current model. No provider-tinted hovers. */
-.app-shell[data-theme][data-color-scheme] .model-menu { gap: 1px; }
-.app-shell[data-theme][data-color-scheme] .model-menu-option,
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button,
-.app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star) {
-  min-height: 40px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  color: var(--text);
-  background: transparent;
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .model-menu-option strong,
-.app-shell[data-theme][data-color-scheme] .openrouter-options strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .model-menu-option small,
-.app-shell[data-theme][data-color-scheme] .openrouter-options small { color: var(--muted-2); font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .model-menu-option:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button:hover,
-.app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star):hover { color: var(--text); background: var(--lm-press); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .model-menu-option.selected,
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button.selected,
-.app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star).selected { color: var(--text); background: transparent; box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .model-menu-option.selected:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button.selected:hover,
-.app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star).selected:hover { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .model-menu-option > svg,
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button > svg,
-.app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star) > svg { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button.custom-model-option { color: var(--text); background: transparent; }
 /* Keep keyboard focus above both selected rows and the custom-model action. */
-.app-shell[data-theme][data-color-scheme] .model-menu-option:focus-visible { outline: none; }
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button:focus-visible { outline: none; }
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button.custom-model-option:focus-visible { outline: none; background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star):focus-visible { outline: none; }
-.app-shell[data-theme][data-color-scheme] .openrouter-catalog-warning { border-radius: var(--r-md); color: var(--orange); background: var(--orange-soft); font-size: var(--fs-meta); }
 
 /* ---- Spelling menu (composer context menu) ---- */
 .app-shell[data-theme][data-color-scheme] .spelling-menu-heading { padding: 4px 8px 2px; color: var(--muted-2); font-size: var(--fs-meta); font-weight: 600; }
@@ -825,8 +769,6 @@
   .app-shell[data-theme][data-color-scheme] .row-menu-list,
   .app-shell[data-theme][data-color-scheme] .app-select-menu,
   .app-shell[data-theme][data-color-scheme] .app-action-list,
-  .app-shell[data-theme][data-color-scheme] .model-menu,
-  .app-shell[data-theme][data-color-scheme] .openrouter-menu,
   .app-shell[data-theme][data-color-scheme] .project-prompt-popover,
   .app-shell[data-theme][data-color-scheme] .spelling-menu-panel,
   .app-shell[data-theme][data-color-scheme] .command-palette,
@@ -838,10 +780,6 @@
   .app-shell[data-theme][data-color-scheme] .app-action-list > button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .app-select-options > button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .app-shell[data-theme][data-color-scheme] .model-menu-option:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .app-shell[data-theme][data-color-scheme] .openrouter-options > button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .app-shell[data-theme][data-color-scheme] .openrouter-options > button.custom-model-option:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .palette-results > button.active,
   .app-shell[data-theme][data-color-scheme] .palette-group > button.active { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .palette-row.active { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -863,21 +801,15 @@
   .app-shell[data-theme][data-color-scheme] .row-menu-list { animation: lm-pop-i var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: top right; }
   .app-shell[data-theme][data-color-scheme] .row-menu-list button,
   .app-shell[data-theme][data-color-scheme] .app-action-list > button,
-  .app-shell[data-theme][data-color-scheme] .model-menu-option,
-  .app-shell[data-theme][data-color-scheme] .openrouter-options > button,
   .app-shell[data-theme][data-color-scheme] .palette-results > button,
   .app-shell[data-theme][data-color-scheme] .palette-group > button { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .palette-results > button > span,
   .app-shell[data-theme][data-color-scheme] .palette-group > button > span { transition: color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .palette-row { transition: background-color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .shortcuts-sheet { animation: lm-pop-i var(--lm-d-2) var(--lm-ease-out) backwards; }
-  /* Model menus and the runtime sheet rise a few pixels and fade; the legacy
-     scale-pop is retired. Their open states are restated at this weight so
-     the resting transform never sticks. */
-  .app-shell[data-theme][data-color-scheme] .model-menu,
-  .app-shell[data-theme][data-color-scheme] .openrouter-menu { transform: translateY(3px); }
-  .app-shell[data-theme][data-color-scheme] .menu-open .model-menu,
-  .app-shell[data-theme][data-color-scheme] .openrouter-picker.open .openrouter-menu { transform: none; }
+  /* The runtime sheet rises a few pixels and fades; the legacy scale-pop is
+     retired. Its open states are restated at this weight so the resting
+     transform never sticks. */
   .app-shell[data-theme][data-color-scheme] .runtime-setup-modal { transform: translateY(4px); transition: opacity var(--lm-d-2) var(--lm-ease-out), transform var(--lm-d-3) var(--lm-ease-out); }
   .app-shell[data-theme][data-color-scheme] .runtime-setup-backdrop.open .runtime-setup-modal { transform: none; }
   .app-shell[data-theme][data-color-scheme] .runtime-setup-backdrop.closed .runtime-setup-modal { transform: translateY(4px); }
@@ -915,9 +847,6 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .app-action-list > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] .app-select-options > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-.app-shell[data-theme][data-color-scheme] .model-menu-option:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-.app-shell[data-theme][data-color-scheme] .openrouter-options > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
-.app-shell[data-theme][data-color-scheme] .openrouter-options .model-row > button:not(.model-star):focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button:focus-visible { background: var(--lm-menu-focus); box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] [role="menu"] button[role="menuitem"]:focus-visible { box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }
 .app-shell[data-theme][data-color-scheme] [role="menu"] button[role="menuitemradio"]:focus-visible { box-shadow: inset 0 0 0 1px var(--lm-menu-focus-edge); }

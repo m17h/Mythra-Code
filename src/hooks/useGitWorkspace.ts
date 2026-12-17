@@ -7,7 +7,12 @@ import { changeGitBranch, fetchGitWorkspace, getGitWorkspace, updateLocalGitBase
 interface Options {
   cwd: string | null;
   projectPath: string | null;
+  /** Read at all (on open, window focus and refresh requests). */
   enabled: boolean;
+  /** Also reread every 10s: only while a Git tool is on screen. Otherwise
+   *  reads happen on window focus, when Tools opens and when the caller asks
+   *  (a turn ending, a mutation). */
+  poll?: boolean;
   isolated: boolean;
   blocked: (paths: string[]) => string | null;
   onChanged?: () => void;
@@ -141,11 +146,11 @@ export function useGitWorkspace(options: Options) {
     generation.current += 1;
     void refresh(false);
     if (!options.enabled) return;
-    const timer = window.setInterval(() => { if (!document.hidden) void refresh(false); }, 10_000);
+    const timer = options.poll ? window.setInterval(() => { if (!document.hidden) void refresh(false); }, 10_000) : undefined;
     const focus = () => void refresh(false);
     window.addEventListener("focus", focus);
     return () => { generation.current += 1; window.clearInterval(timer); window.removeEventListener("focus", focus); };
-  }, [options.cwd, options.enabled, refresh]);
+  }, [options.cwd, options.enabled, options.poll, refresh]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current += 1; }; }, []);
 
   const mutate = useCallback(async (operation: (captured: Options) => Promise<boolean>): Promise<boolean> => {
