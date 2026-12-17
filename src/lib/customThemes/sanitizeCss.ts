@@ -376,8 +376,10 @@ export const PROTECTED_CLASSES: readonly string[] = [
   "confirm-dialog", "command-palette", "command-palette-trigger", "app-toast",
   "ct-safe-notice", "topbar-right", "topbar-usage-chip", "topbar-usage-slot", "settings-close",
 ];
-/** Any class starting with one of these is protected too (settings sheet and rail, approvals, palette, dialogs, the Custom themes section). */
-export const PROTECTED_PREFIXES: readonly string[] = ["settings-", "set-", "approval-", "confirm-dialog", "palette-", "app-toast", "ct-settings", "ct-safe", "modal-", "dialog-"];
+/** Any class starting with one of these is protected too (settings sheet and rail, approvals, palette, dialogs, the Custom themes section,
+ *  and the overlay primitives in src/components/ui: dialogs, toasts, menus, popovers, tooltips). */
+export const PROTECTED_PREFIXES: readonly string[] = ["settings-", "set-", "approval-", "confirm-dialog", "palette-", "app-toast", "ct-settings", "ct-safe", "modal-", "dialog-",
+  "ui-dialog", "ui-toast", "ui-menu", "ui-popover", "ui-tooltip"];
 
 const FORM_TYPES = new Set(["textarea", "input", "select", "button"]);
 

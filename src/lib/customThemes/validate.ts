@@ -15,9 +15,9 @@ import {
 import { areaCovers, backdropExtremes, effectPaints, normalizeEffects, resolveEffectParams, type EffectPaint, type EffectPalette } from "./effects";
 import { cleanCustomCss } from "./sanitizeCss";
 import {
-  BUILT_IN_THEMES, CHAT_FONTS, DESCRIPTION_MAX, DIFF_KEYS, DISPLAY_FONTS, ELEVATIONS, FLAT_TOKEN_KEYS, KIT_TOKENS, KIT_TOKEN_BY_KEY, MARK_KEYS, MONO_FONTS,
+  BUILT_IN_THEMES, CHAT_FONTS, DESCRIPTION_MAX, DIFF_KEYS, DISPLAY_FONTS, ELEVATIONS, FLAT_TOKEN_KEYS, GIT_KEYS, KIT_TOKENS, KIT_TOKEN_BY_KEY, MARK_KEYS, MONO_FONTS,
   NAME_MAX, SHAPES, SPEC_KEYS, SYNTAX_KEYS, THEME_LIMITS, THEME_SCHEMA, TRANSLUCENCY_MAX, UI_FONTS, builtInScheme, cleanText, closestMatch, didYouMean, isBuiltInTheme,
-  seeThroughAlpha, utf8Bytes, type ContrastAdjustment, type NormalizeResult, type ThemeEffects, type ThemeSpec, type ThemeTokens, type ThemeTypography, type ValidationIssue,
+  seeThroughAlpha, utf8Bytes, type ContrastAdjustment, type NormalizeResult, type ThemeEffects, type ThemeSpec, type ThemeTokens, type ThemeTypography, type TokenGroup, type ValidationIssue,
 } from "./spec";
 
 type Scheme = "light" | "dark";
@@ -126,7 +126,7 @@ function surfaceAdvice(scheme: Scheme, surfaceName: string, surface: Rgba | null
 
 function tokenValue(tokens: ThemeTokens, key: string): string | undefined {
   if (key.includes(".")) {
-    const [group, sub] = key.split(".") as ["syntax" | "diff" | "mark", string];
+    const [group, sub] = key.split(".") as [TokenGroup, string];
     return (tokens[group] as Record<string, string> | undefined)?.[sub];
   }
   return (tokens as Record<string, string | undefined>)[key];
@@ -217,6 +217,15 @@ export function resolveTheme(spec: ThemeSpec, baseTokens?: ResolvedTokens): Reso
   pick("chart2", () => base.chart2);
   for (const key of SYNTAX_KEYS) pick(`syntax.${key}`, () => base[`syntax.${key}`]);
   for (const key of DIFF_KEYS) pick(`diff.${key}`, () => base[`diff.${key}`]);
+
+  // Live-work signal: follows a given accent; otherwise the base's own ramp.
+  pick("signal1", () => (accentGiven ? p.accent : base.signal1 ?? p.accent));
+  pick("signal2", () => (accentGiven ? p.accent2 : base.signal2 ?? p.accent2));
+  pick("signal3", () => (accentGiven ? shiftLightness(p.accent2, dark ? -0.08 : -0.06) : base.signal3 ?? p.accent2));
+  // Git status letters follow the (possibly overridden) status inks.
+  const gitFrom: Record<string, string> = { modified: "warning", added: "success", untracked: "success", deleted: "danger", renamed: "info", conflict: "danger" };
+  const statusGiven = (key: string) => Boolean(given[key]);
+  for (const key of GIT_KEYS) pick(`git.${key}`, () => (statusGiven(gitFrom[key]) ? p[gitFrom[key]] : base[`git.${key}`] ?? p[gitFrom[key]]));
 
   // Logo: a tonal family from the accent unless the base already matches it.
   const markOffsets: Record<string, number> = { cyanA: 0.12, cyanB: 0.05, blueA: -0.05, blueB: -0.12, foldA: 0, foldB: -0.08 };
@@ -342,7 +351,7 @@ function normalizeTokens(raw: unknown, issues: ValidationIssue[]): ThemeTokens {
   const out: ThemeTokens = {};
   if (raw === undefined) return out;
   if (!isPlainObject(raw)) { issues.push({ path: "tokens", message: "tokens is an object of colours by kit key, e.g. {\"bg\":\"#16131f\",\"text\":\"#ece8f6\",\"accent\":\"#b794ff\"}." }); return out; }
-  const groups = { syntax: SYNTAX_KEYS, diff: DIFF_KEYS, mark: MARK_KEYS } as const;
+  const groups = { syntax: SYNTAX_KEYS, diff: DIFF_KEYS, mark: MARK_KEYS, git: GIT_KEYS } as const;
   const allowed = [...FLAT_TOKEN_KEYS, ...Object.keys(groups)];
   const one = (key: string, value: unknown, path: string): string | null => {
     if (value === null || value === undefined) return null;
@@ -383,7 +392,7 @@ function normalizeTokens(raw: unknown, issues: ValidationIssue[]): ThemeTokens {
       continue;
     }
     if (!FLAT_TOKEN_KEYS.includes(key)) {
-      issues.push({ path: `tokens.${key}`, message: `\`${key}\` is not a token.${didYouMean(key, allowed) || ` Tokens: ${FLAT_TOKEN_KEYS.join(", ")}, syntax.*, diff.*, mark.*.`}` });
+      issues.push({ path: `tokens.${key}`, message: `\`${key}\` is not a token.${didYouMean(key, allowed) || ` Tokens: ${FLAT_TOKEN_KEYS.join(", ")}, syntax.*, diff.*, mark.*, git.*.`}` });
       continue;
     }
     const color = one(key, value, `tokens.${key}`);
@@ -563,7 +572,7 @@ export function normalizeThemeInput(input: unknown, opts: NormalizeOptions = { m
 
 function setToken(tokens: ThemeTokens, key: string, value: string): void {
   if (key.includes(".")) {
-    const [group, sub] = key.split(".") as ["syntax" | "diff" | "mark", string];
+    const [group, sub] = key.split(".") as [TokenGroup, string];
     const target = ((tokens as Record<string, Record<string, string>>)[group] ??= {});
     target[sub] = value;
   } else (tokens as Record<string, string>)[key] = value;
@@ -576,7 +585,7 @@ const PATCH_KEYS = SPEC_KEYS.filter((key) => key !== "schema");
 function mergeTokens(current: ThemeTokens, patch: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = JSON.parse(JSON.stringify(current));
   for (const [key, value] of Object.entries(patch)) {
-    if ((key === "syntax" || key === "diff" || key === "mark") && isPlainObject(value)) {
+    if ((key === "syntax" || key === "diff" || key === "mark" || key === "git") && isPlainObject(value)) {
       const group: Record<string, unknown> = { ...(out[key] as Record<string, unknown> | undefined) };
       for (const [sub, subValue] of Object.entries(value)) {
         if (subValue === null) delete group[sub]; else group[sub] = subValue;

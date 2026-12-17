@@ -243,7 +243,7 @@ export function buildDesignKit(): DesignKit {
       name: `1–${NAME_MAX} characters`,
       description: `0–${DESCRIPTION_MAX} characters`,
       base: `one of ${BUILT_IN_THEMES.join(", ")}; the theme keeps its light/dark scheme and inherits everything you don't set`,
-      tokens: "colours by kit key (see tokenShape for nested syntax, diff and mark objects); #rrggbb, rgb(), rgba(), hsl() or oklch()",
+      tokens: "colours by kit key (see tokenShape for nested syntax, diff, mark and git objects); #rrggbb, rgb(), rgba(), hsl() or oklch()",
       shape: SHAPES.join(" | ") + " (corner radii; default standard)",
       elevation: ELEVATIONS.join(" | ") + " (shadow depth; default soft)",
       typography: "{ui, display, mono, chat} (see typography)",
@@ -256,7 +256,7 @@ export function buildDesignKit(): DesignKit {
     bases: BUILT_IN_THEMES.map((id) => ({ id, scheme: builtInScheme(id) })),
     required: ["name", "base", "tokens.bg", "tokens.text", "tokens.accent"],
     tokenShape: {
-      note: "Each token's path lists the JSON keys to use in order. Write syntax.comment, diff.addInk and mark.blueA as nested properties under tokens.syntax, tokens.diff and tokens.mark. mark colours the Mythra logo, including the animated one on the new-thread and new-chat landings. The example is a tokens object. A create needs bg, text and accent, and an update patch may send just the nested values you want to change.",
+      note: "Each token's path lists the JSON keys to use in order. Write syntax.comment, diff.addInk, mark.blueA and git.modified as nested properties under tokens.syntax, tokens.diff, tokens.mark and tokens.git. mark colours the Mythra logo, including the animated one on the new-thread and new-chat landings. The example is a tokens object. A create needs bg, text and accent, and an update patch may send just the nested values you want to change.",
       example: {
         bg: "#16131f", text: "#ece8f6", accent: "#b794ff",
         syntax: { comment: "#8a8299", keyword: "#c4a7f7", string: "#9fd8b8" },
@@ -276,6 +276,7 @@ export function buildDesignKit(): DesignKit {
       "ink2 = text mixed 15% toward bg; readingInk = text mixed 7% toward bg on dark themes; muted/muted2 = the softest ink that still reads at 4.5:1 everywhere.",
       "accent2 = accent a little darker; fill = accent; onAccent = near-black or near-white, whichever reads best on fill; accentSoft/accentLine = accent at 12%/34% alpha.",
       "success/warning/danger/info, syntax.*, diff.*, chart1/2 and scrim are inherited from the base (adjusted only if they fail contrast on your surfaces). mark.* is a tonal family from accent.",
+      "signal1/2/3 (the live-work signal: working-mark dots and the busy line) follow accent and accent2 when you set accent, otherwise the base. git.* follow the status inks (modified = warning, added/untracked = success, deleted/conflict = danger, renamed = info). All of them are optional.",
     ],
     contrast: [
       "text, readingInk, ink2: ≥ 4.5:1 on bg, sidebar, panel, panel2, menu, field, bubble and topbar (7:1 recommended for text).",
