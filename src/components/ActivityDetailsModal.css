@@ -55,7 +55,8 @@
 .activity-details-mark.state-running { color: var(--ink-2); }
 .activity-details-mark.state-failed { color: var(--danger, var(--red)); }
 .activity-details-mark.state-partial,
-.activity-details-mark.state-interrupted { color: var(--warning, var(--orange)); }
+.activity-details-mark.state-interrupted,
+.activity-details-mark.is-attention { color: var(--warning, var(--orange)); }
 .activity-details-mark.state-unknown,
 .activity-details-mark.unconfirmed { color: var(--muted); }
 .activity-details-heading { min-width: 0; flex: 1; }

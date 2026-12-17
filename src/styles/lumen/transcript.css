@@ -361,6 +361,9 @@
 .app-shell[data-theme][data-color-scheme] .code-copy:hover { color: var(--text); border-color: var(--line-strong); background: var(--panel-3); }
 .app-shell[data-theme][data-color-scheme] .code-block.has-header .code-copy { opacity: 1; border-color: transparent; background: transparent; }
 .app-shell[data-theme][data-color-scheme] .code-block.has-header .code-copy:hover { border-color: transparent; background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .code-block.is-command pre { padding: 8px 88px 8px 12px; }
+.app-shell[data-theme][data-color-scheme] .code-block.is-command .code-copy { top: 6px; opacity: 1; border-color: transparent; background: transparent; }
+.app-shell[data-theme][data-color-scheme] .code-block.is-command .code-copy:hover { border-color: transparent; background: var(--lm-hover); }
 @media (hover: none) {
   .app-shell[data-theme][data-color-scheme] .code-copy { opacity: 1; }
 }

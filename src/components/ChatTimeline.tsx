@@ -723,9 +723,13 @@ function CodePre({ children }: { children?: ReactNode }) {
   const preRef = useRef<HTMLPreElement>(null);
   const flushDisplay = useContext(FlushStreamingDisplay);
   const language = codeLanguageLabel(children);
+  // A one-line shell command (B.5 #78) is a compact command row with Copy
+  // always at hand, not a full block with a header for `npm test`.
+  const command = language === "Shell" && text.trim().length > 0 && text.trim().length <= 160 && !text.trim().includes("\n");
+  const header = language && !command;
   return (
-    <div className={`code-block${language ? " has-header" : ""}`}>
-      {language && <div className="code-block-header"><span className="code-block-language">{language}</span></div>}
+    <div className={`code-block${header ? " has-header" : ""}${command ? " is-command" : ""}`}>
+      {header && <div className="code-block-header"><span className="code-block-language">{language}</span></div>}
       <button
         className="code-copy"
         onClick={() => {

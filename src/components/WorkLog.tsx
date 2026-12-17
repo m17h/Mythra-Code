@@ -547,7 +547,11 @@ export const WorkLog = memo(function WorkLog({
   const parts = skillOnly ? [] : factParts(facts);
   // A failed run already leads with "Failed"; one failed step needs no count.
   const failedPart = !live && facts.failed && !(state === "failed" && facts.failed === 1) ? `${facts.failed} failed` : "";
-  const Icon = live ? null : entry.unconfirmed || entry.completionUnconfirmed ? CircleDashed : STATE_ICONS[state as Exclude<CompactWorkState, "running">];
+  // A run that completed with failed steps is not a clean "done": it leads
+  // with the attention glyph in the warning tone, never a green check.
+  const attention = !live && !skillOnly && state === "completed" && facts.failed > 0 && !entry.unconfirmed && !entry.completionUnconfirmed;
+  const Icon = live ? null : entry.unconfirmed || entry.completionUnconfirmed ? CircleDashed
+    : attention ? TriangleAlert : STATE_ICONS[state as Exclude<CompactWorkState, "running">];
   const summaryText = [lead, liveDetail, ...parts, facts.added || facts.removed ? `${facts.added} added, ${facts.removed} removed` : "", failedPart].filter(Boolean).join(", ");
   const canReview = !live && Boolean(root) && facts.files > 0 && state !== "interrupted";
 
@@ -562,7 +566,7 @@ export const WorkLog = memo(function WorkLog({
   const liveSpawns = live && !open ? steps.flatMap((step) => step.type === "spawns" ? step.activities : []) : [];
   const mounted = steps.length > STEP_WINDOW ? steps.slice(-STEP_WINDOW) : steps;
 
-  return <section ref={sectionRef} className={`worklog state-${state}${live ? " is-live" : ""}${waiting ? " is-waiting" : ""}${open ? " is-open" : ""}${entry.unconfirmed || entry.completionUnconfirmed ? " is-unconfirmed" : ""}${query ? " is-search-hit" : ""}${arriving ? " is-arriving" : ""}`}
+  return <section ref={sectionRef} className={`worklog state-${state}${live ? " is-live" : ""}${attention ? " is-attention" : ""}${waiting ? " is-waiting" : ""}${open ? " is-open" : ""}${entry.unconfirmed || entry.completionUnconfirmed ? " is-unconfirmed" : ""}${query ? " is-search-hit" : ""}${arriving ? " is-arriving" : ""}`}
     aria-label={`${providerLabel} work`}>
     {/* Real operations are announced; thinking text changes every delta and is not. */}
     {live && <span className="sr-only" role="status">{waiting ? lead : `${entry.live?.label ?? "Working"}${liveDetail && !thought ? ` ${liveDetail}` : ""}`}</span>}

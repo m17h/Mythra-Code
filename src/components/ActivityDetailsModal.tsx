@@ -624,13 +624,15 @@ export function ActivityDetailsModal({
   const stepCount = allSteps.filter((step) => !visibleIds?.has(step.id)).length;
   const stepText = stepCount ? `${stepCount} step${stepCount === 1 ? "" : "s"}` : "";
   const skillsText = `${usedSkills.length} skill${usedSkills.length === 1 ? "" : "s"} used`;
-  const StateIcon: LucideIcon = run.unconfirmed ? CircleDashed : STATE_MARKS[run.state === "running" ? "unknown" : run.state];
+  // Completed with failed steps: the attention glyph in the warning tone, as in the work log.
+  const attention = !live && run.state === "completed" && !run.unconfirmed && (filterCounts.get("failed") ?? 0) > 0;
+  const StateIcon: LucideIcon = run.unconfirmed ? CircleDashed : attention ? TriangleAlert : STATE_MARKS[run.state === "running" ? "unknown" : run.state];
   const filterOptions = (Object.keys(FILTER_LABELS) as Array<Exclude<StepFilter, "all">>).filter((filter) => filterCounts.get(filter));
 
   const contents = <>
     <header className="activity-details-header">
       <div className="activity-details-title-row">
-        <span className={`activity-details-mark state-${run.state}${run.unconfirmed ? " unconfirmed" : ""}`} aria-hidden="true">
+        <span className={`activity-details-mark state-${run.state}${run.unconfirmed ? " unconfirmed" : ""}${attention ? " is-attention" : ""}`} aria-hidden="true">
           {live ? <PixelStatus state={run.category === "approval" ? "needs-you" : "working"} size="md" tone="current" live /> : <StateIcon size={16} />}
         </span>
         <div className="activity-details-heading">
