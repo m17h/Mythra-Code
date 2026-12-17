@@ -6,6 +6,8 @@ import { isVoiceInputLocked } from "../lib/voiceInputLock";
 export interface AppShortcutContext {
   modalOpen: boolean;
   commandPaletteOpen: boolean;
+  /** ⌘K may open the palette over this (Settings): nothing else modal is open. */
+  paletteOverModal?: boolean;
   /** Opens or closes the Inbox popover (⇧⌘I). */
   toggleInbox?: () => void;
   threadOpen: boolean;
@@ -95,6 +97,15 @@ export function useAppShortcuts(context: AppShortcutContext): void {
     // The theme reset listens in the capture phase, before any menu, dialog or
     // field can take the key, so an unreadable theme can always be escaped.
     const onResetTheme = (event: KeyboardEvent) => {
+      // The terminal (xterm) cancels every key it sees, F6 included, so F6
+      // leaves it here, before it does; everywhere else F6 is handled below.
+      if (event.key === "F6" && !event.metaKey && !event.altKey && !event.ctrlKey && event.target instanceof Element
+        && event.target.closest(".xterm") && !contextRef.current.modalOpen && !isVoiceInputLocked() && contextRef.current.focusRegion) {
+        event.preventDefault();
+        event.stopPropagation();
+        contextRef.current.focusRegion(event.shiftKey ? -1 : 1);
+        return;
+      }
       if (!isResetThemeChord(event) || !contextRef.current.resetTheme) return;
       event.preventDefault();
       event.stopPropagation();
@@ -121,7 +132,7 @@ export function useAppShortcuts(context: AppShortcutContext): void {
         current.stopTurn();
         return;
       }
-      if (shortcutModifier && !event.altKey && key === "k" && (!current.modalOpen || current.commandPaletteOpen)) {
+      if (shortcutModifier && !event.altKey && key === "k" && (!current.modalOpen || current.commandPaletteOpen || current.paletteOverModal)) {
         event.preventDefault();
         current.toggleCommandPalette();
         return;

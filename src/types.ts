@@ -312,8 +312,9 @@ export interface ActivityToolEvidence {
   edits?: Array<{ old: string; new: string }>;
   /** Write: the new file's text, bounded. */
   content?: string;
-  /** Codex file changes: unified diff per path, bounded. */
-  patches?: Array<{ path: string; diff: string }>;
+  /** Codex file changes: unified diff per path, bounded. `delete` marks a
+   * removed file, whose diff is its old content rather than hunks. */
+  patches?: Array<{ path: string; diff: string; kind?: "delete" }>;
   /** Some text was cut to keep the transcript small. */
   truncated?: boolean;
 }

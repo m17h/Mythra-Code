@@ -127,11 +127,17 @@ export function ModelSwitcher({
   const custom = catalog?.custom && query.trim() ? catalog.custom(query) : null;
 
   // OpenRouter looks a typed slug up after a pause; the rest filter locally.
+  // The catalog object is rebuilt on every app render (a streaming turn
+  // renders often), so the timer keys on whether it can look up, not on the
+  // object, or it would restart before it ever fired.
+  const onQueryRef = useRef(catalog?.onQuery);
+  onQueryRef.current = catalog?.onQuery;
+  const canQuery = Boolean(catalog?.onQuery);
   useEffect(() => {
-    if (!open || !catalog?.onQuery || !query.trim()) return;
-    const timer = window.setTimeout(() => catalog.onQuery?.(query.trim()), SEARCH_DEBOUNCE_MS);
+    if (!open || !canQuery || !query.trim()) return;
+    const timer = window.setTimeout(() => onQueryRef.current?.(query.trim()), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [catalog, open, query]);
+  }, [canQuery, open, query]);
 
   function panes() {
     const panel = panelRef.current;

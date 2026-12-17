@@ -238,6 +238,26 @@ export function InlineApprovalCard({ approval, onRespond }: { approval: PendingA
   return <ApprovalCard approval={approval} onRespond={onRespond} />;
 }
 
+/** "Requested 12s ago": how long a request has waited, refreshed every few seconds. */
+function requestedAgo(receivedAt: number, now: number): string {
+  const seconds = Math.max(0, Math.round((now - receivedAt) / 1000));
+  if (seconds < 5) return "Requested just now";
+  if (seconds < 60) return `Requested ${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Requested ${minutes}m ago`;
+  return `Requested ${Math.floor(minutes / 60)}h ago`;
+}
+
+function RequestedAgo({ receivedAt }: { receivedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!Number.isFinite(receivedAt) || receivedAt <= 0) return null;
+  return <span className="inline-approval-age ui-num" title={new Date(receivedAt).toLocaleTimeString()}>{requestedAgo(receivedAt, now)}</span>;
+}
+
 function ApprovalMarker() {
   return <div className="approval-marker">
     <Pause size={12} aria-hidden="true" />
@@ -281,7 +301,9 @@ function ApprovalCard({ approval, onRespond, docked = false }: { approval: Pendi
   const described = [`${describedId}-reason`, command && `${describedId}-command`, hasFacts && `${describedId}-facts`, plan.risk && `${describedId}-risk`].filter(Boolean).join(" ");
   const once = plan.choices.find((choice) => choice.kind === "once");
   const sharingPreview = approval.method === APP_TOOL_APPROVAL_METHOD && approval.params.sharingPreview === true;
-  const quickAllow = docked && once && !plan.risk && !sharingPreview ? once : undefined;
+  // Mythra's own cards (API-billed sub-agents, project changes) are answered
+  // by a click only: ⌘↩ is the composer's send key.
+  const quickAllow = docked && once && !plan.risk && !sharingPreview && !approval.method.startsWith("openkiwi/") ? once : undefined;
   return (
     <div
       ref={cardRef}
@@ -303,6 +325,7 @@ function ApprovalCard({ approval, onRespond, docked = false }: { approval: Pendi
       <div className="inline-approval-head">
         <span className="approval-shield" aria-hidden="true"><ShieldAlert size={docked ? 16 : 14} /></span>
         <strong>{title}</strong>
+        {docked && <RequestedAgo receivedAt={approval.receivedAt} />}
         {quickAllow && <kbd className="inline-approval-key" aria-hidden="true">{isMacPlatform() ? "⌘↩" : "Ctrl+↩"} allows once</kbd>}
       </div>
       <p id={`${describedId}-reason`}>{reason}</p>
@@ -317,8 +340,11 @@ function ApprovalCard({ approval, onRespond, docked = false }: { approval: Pendi
 /**
  * A request from a thread that isn't open (03 P15, 05 P13). It no longer
  * takes over the screen; it stays impossible to miss instead:
- * - a warning toast that stays until the request is answered, with Review
- *   (opens the dialog) and Open thread;
+ * - a pinned warning toast (no close button, never folded under "+N more")
+ *   that stays until the request is answered, with Review (opens the
+ *   dialog) and Open thread. If code or an action closes it while the
+ *   request still waits, it comes back;
+ * - "Needs approval" in the stage header's status;
  * - a line in the composer tray of whatever thread is open (below);
  * - the sidebar's and inbox's "needs you" marks, as before.
  * A request whose thread can't be opened here still opens the dialog at once.
@@ -332,6 +358,8 @@ export function useApprovalElsewhereToast({ approval, label, others, suppressed,
   onOpen?: () => void;
 }) {
   const toastId = useRef<string | null>(null);
+  /** Bumped to show the toast again after something closed it early. */
+  const [raise, setRaise] = useState(0);
   const actions = useRef({ onReview, onOpen });
   actions.current = { onReview, onOpen };
   const key = approval ? `${approval.threadId}:${approval.id}:${approval.receivedAt}` : "";
@@ -339,24 +367,40 @@ export function useApprovalElsewhereToast({ approval, label, others, suppressed,
   const openable = Boolean(onOpen);
   useEffect(() => {
     if (!key || suppressed) {
-      if (toastId.current) toast.dismiss(toastId.current);
+      const leaving = toastId.current;
       toastId.current = null;
+      if (leaving) toast.dismiss(leaving);
       return;
     }
+    let timer = 0;
     const id = toast.show({
       kind: "warning",
       title: `${label} needs approval`,
       detail: others > 0 ? `${title} · ${others} more waiting` : title,
       durationMs: 0,
+      pinned: true,
+      // Closed by one of its actions or by code while still current: raise it
+      // again shortly. "Open thread" docks the request first when it works.
+      onClose: () => {
+        if (toastId.current !== id) return;
+        toastId.current = null;
+        timer = window.setTimeout(() => setRaise((value) => value + 1), 1_200);
+      },
       actions: [
         { label: "Review", run: () => actions.current.onReview() },
         ...(openable ? [{ label: "Open thread", run: () => actions.current.onOpen?.() }] : []),
       ],
     });
-    if (toastId.current && toastId.current !== id) toast.dismiss(toastId.current);
+    const previous = toastId.current;
     toastId.current = id;
-  }, [key, suppressed, label, title, others, openable]);
-  useEffect(() => () => { if (toastId.current) toast.dismiss(toastId.current); }, []);
+    if (previous && previous !== id) toast.dismiss(previous);
+    return () => window.clearTimeout(timer);
+  }, [key, suppressed, label, title, others, openable, raise]);
+  useEffect(() => () => {
+    const leaving = toastId.current;
+    toastId.current = null;
+    if (leaving) toast.dismiss(leaving);
+  }, []);
 }
 
 /** The composer tray's line for requests waiting in other threads. */

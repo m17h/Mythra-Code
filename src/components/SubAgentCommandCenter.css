@@ -40,7 +40,6 @@
 .subagent-panel .sa-engine-reason button:hover { color: var(--text); border-color: color-mix(in srgb, var(--orange) 46%, var(--line-strong)); }
 
 .subagent-panel .sa-native { display: flex; flex-direction: column; gap: var(--s-1); }
-.subagent-panel .sa-native.muted { opacity: .55; }
 .subagent-panel .sa-native-intro { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); font-size: var(--fs-meta); line-height: 1.45; }
 .subagent-panel .sa-native-mark { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--ink-2); background: var(--panel-3); }
 .subagent-panel .sa-native-mark.claude { color: var(--brand-on-claude); background: var(--brand-claude); }

@@ -46,6 +46,8 @@
 .app-shell[data-theme][data-color-scheme] .worklog.state-completed .worklog-mark { color: var(--success); }
 .app-shell[data-theme][data-color-scheme] .worklog.state-failed .worklog-mark { color: var(--danger, var(--red)); }
 .app-shell[data-theme][data-color-scheme] .worklog.state-partial .worklog-mark { color: var(--warning, var(--orange)); }
+.app-shell[data-theme][data-color-scheme] .worklog.is-attention .worklog-mark,
+.app-shell[data-theme][data-color-scheme] .worklog.is-attention .worklog-fact-bad { color: var(--warning, var(--orange)); }
 .app-shell[data-theme][data-color-scheme] .worklog.is-unconfirmed .worklog-mark { color: var(--ink-tertiary, var(--muted)); }
 .app-shell[data-theme][data-color-scheme] .worklog.is-live .worklog-mark { color: var(--ink-primary, var(--text)); }
 .app-shell[data-theme][data-color-scheme] .worklog-lead { flex: none; color: var(--ink-secondary, var(--ink-2)); font: var(--type-ui-strong); }

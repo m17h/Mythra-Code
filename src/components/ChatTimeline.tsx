@@ -14,7 +14,7 @@ import { remarkAlerts } from "../lib/markdownAlerts";
 import type { Activity, ChatMessage, PendingApproval, Provider, SkillReference } from "../types";
 import type { JsonObject } from "../lib/codex";
 import { InlineApprovalCard } from "./ApprovalCenter";
-import { WORK_LOG_STEP_WINDOW, WorkLog, WorkLogRuns, workDuration, workSummaryText } from "./WorkLog";
+import { WORK_LOG_STEP_WINDOW, WorkLog, WorkLogRuns, useWorkLogRunSource, workDuration, workSummaryText } from "./WorkLog";
 import { Button, IconButton, Menu, MenuItem, PixelStatus, ProviderMark, Tooltip, providerName } from "./ui";
 import { SCROLL_TO_LATEST_EVENT } from "../lib/shortcuts";
 import { TimelineRunReview } from "./TimelineRunReview";
@@ -723,9 +723,13 @@ function CodePre({ children }: { children?: ReactNode }) {
   const preRef = useRef<HTMLPreElement>(null);
   const flushDisplay = useContext(FlushStreamingDisplay);
   const language = codeLanguageLabel(children);
+  // A one-line shell command (B.5 #78) is a compact command row with Copy
+  // always at hand, not a full block with a header for `npm test`.
+  const command = language === "Shell" && text.trim().length > 0 && text.trim().length <= 160 && !text.trim().includes("\n");
+  const header = language && !command;
   return (
-    <div className={`code-block${language ? " has-header" : ""}`}>
-      {language && <div className="code-block-header"><span className="code-block-language">{language}</span></div>}
+    <div className={`code-block${header ? " has-header" : ""}${command ? " is-command" : ""}`}>
+      {header && <div className="code-block-header"><span className="code-block-language">{language}</span></div>}
       <button
         className="code-copy"
         onClick={() => {
@@ -992,8 +996,12 @@ export interface TurnSlot {
   at?: number;
   model?: string;
   effort?: string;
-  /** The turn's prompt, for Retry and E (edit). */
+  /** The turn's prompt, for E (edit). */
   prompt?: string;
+  /** The prompt row's id, for Retry (which resends its text and images). */
+  promptId?: string;
+  /** Guidance was steered into the turn while it ran: Retry can't replay it. */
+  steered?: boolean;
   /** The last reply of its turn: carries the turn's actions. */
   last?: boolean;
   /** Part of the newest turn: actions stay visible. */
@@ -1005,8 +1013,13 @@ export interface TurnSlot {
 
 const NO_SLOT: TurnSlot = {};
 
+/** Guidance sent into a running turn: part of that turn, not a new one. */
+function isSteerRow(entry: TimelineEntry): boolean {
+  return entry.kind === "message" && entry.value.role === "user" && Boolean(entry.value.steerStatus);
+}
+
 function isUserTurnStart(entry: TimelineEntry): boolean {
-  return entry.kind === "message" && entry.value.role === "user" && !isMythraNoticeMessage(entry.value);
+  return entry.kind === "message" && entry.value.role === "user" && !isMythraNoticeMessage(entry.value) && !entry.value.steerStatus;
 }
 
 function entryChangesFiles(entry: TimelineEntry): boolean {
@@ -1026,9 +1039,11 @@ export function turnSlots(entries: readonly TimelineEntry[]): TurnSlot[] {
     let at: number | undefined;
     let changedFiles = false;
     let runKey: string | undefined;
+    let steered = false;
     for (let index = start; index < end; index += 1) {
       const entry = entries[index];
       if (isUserTurnStart(entry)) continue;
+      if (isSteerRow(entry)) { steered = true; continue; }
       if (head < 0) head = index;
       if (entry.kind === "message" && entry.value.role === "assistant") {
         last = index;
@@ -1041,7 +1056,7 @@ export function turnSlots(entries: readonly TimelineEntry[]): TurnSlot[] {
     if (head >= 0) slots[head] = { head: true, at, model: prompt?.model, effort: prompt?.effort, latest };
     if (last >= 0) {
       slots[last] = {
-        ...(last === head ? slots[head] : { latest }), last: true, prompt: prompt?.text, changedFiles, runKey,
+        ...(last === head ? slots[head] : { latest }), last: true, prompt: prompt?.text, promptId: prompt?.id, steered, changedFiles, runKey,
         turnId: (entries[last] as { value: ChatMessage }).value.turnId,
       };
     }
@@ -1057,9 +1072,33 @@ export function turnSlots(entries: readonly TimelineEntry[]): TurnSlot[] {
   close(entries.length, prompt, true);
   // The newest prompt and its rows read as current too.
   for (let index = start; index < entries.length; index += 1) {
-    if (isUserTurnStart(entries[index])) slots[index] = { latest: true };
+    if (isUserTurnStart(entries[index]) || isSteerRow(entries[index])) slots[index] = { latest: true };
   }
   return slots;
+}
+
+const sameSlot = (left: TurnSlot, right: TurnSlot) => {
+  const keys = Object.keys(left) as (keyof TurnSlot)[];
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+};
+
+/** turnSlots with stable identities: an unchanged slot keeps its object, so
+ * memoized reply rows of other turns skip re-rendering while one streams. */
+function useStableTurnSlots(entries: readonly TimelineEntry[]): TurnSlot[] {
+  const previous = useRef(new Map<string, TurnSlot>());
+  return useMemo(() => {
+    const byKey = new Map<string, TurnSlot>();
+    const slots = turnSlots(entries).map((slot, index) => {
+      if (slot === NO_SLOT) return slot;
+      const key = timelineEntryKey(entries[index], index);
+      const prior = previous.current.get(key);
+      const kept = prior && sameSlot(prior, slot) ? prior : slot;
+      byKey.set(key, kept);
+      return kept;
+    });
+    previous.current = byKey;
+    return slots;
+  }, [entries]);
 }
 
 /** One header per assistant turn (P7): provider, model and effort, and when it ran. */
@@ -1078,7 +1117,7 @@ const TurnHeader = memo(function TurnHeader({ provider, at, model, effort }: { p
 const USER_CLAMP_LINES = 12;
 
 /** The prompt's bubble: images on top, text clamped past twelve lines. */
-function UserBubble({ message, attachments }: { message: ChatMessage; attachments: NonNullable<ChatMessage["attachments"]> }) {
+function UserBubble({ message, attachments, searching = false }: { message: ChatMessage; attachments: NonNullable<ChatMessage["attachments"]>; searching?: boolean }) {
   const textRef = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -1089,7 +1128,8 @@ function UserBubble({ message, attachments }: { message: ChatMessage; attachment
     const lineHeight = parseFloat(getComputedStyle(element).lineHeight) || 22;
     setOverflows(element.scrollHeight > lineHeight * USER_CLAMP_LINES + 4);
   }, [long, message.text]);
-  const clamped = overflows && !expanded;
+  // ⌘F opens every prompt, so a match past the twelfth line can be marked.
+  const clamped = overflows && !expanded && !searching;
   const hasText = message.text.trim() !== "";
   return <div className={`message-body${attachments.length ? " has-attachments" : ""}${attachments.length && !hasText ? " is-media-only" : ""}`}>
     {attachments.length > 0 && <div className="message-image-previews" data-count={attachments.length} aria-label="Attached images">
@@ -1117,7 +1157,7 @@ interface AssistantActionsProps {
   running: boolean;
   openFeedback: MessageFeedbackOpener;
   onCopied: () => void;
-  onRetry?: (text: string) => void;
+  onRetry?: (promptId: string) => void;
   onOpenRun?: (runKey: string, opener: HTMLElement | null) => void;
 }
 
@@ -1126,7 +1166,7 @@ function AssistantActions({ message, bodyRef, slot, running, openFeedback, onCop
   const [copied, copy] = useCopyFeedback();
   const [confirming, setConfirming] = useState(false);
   const review = useContext(TimelineRunReview);
-  const retry = onRetry && slot.prompt ? () => { setConfirming(false); onRetry(slot.prompt!); } : undefined;
+  const retry = onRetry && slot.promptId && !slot.steered ? () => { setConfirming(false); onRetry(slot.promptId!); } : undefined;
   const checkpoint = review?.fork && slot.turnId
     ? review.checkpoints.find((item) => item.threadId === review.threadId && item.turnId === slot.turnId && item.status !== "safety") : undefined;
   return <div className="message-actions" role="group" aria-label="Reply actions">
@@ -1134,8 +1174,10 @@ function AssistantActions({ message, bodyRef, slot, running, openFeedback, onCop
       {copied ? "Copied" : "Copy"}
     </Button>
     {retry && <Button variant="ghost" size="sm" icon={RotateCcw} disabled={running} aria-expanded={slot.changedFiles ? confirming : undefined}
-      title={running ? "Available when the current run ends" : "Send this turn’s prompt again"}
+      title={running ? "Available when the current run ends" : "Send this turn’s prompt and images again"}
       onClick={() => slot.changedFiles ? setConfirming((value) => !value) : retry()}>Retry</Button>}
+    {!retry && onRetry && slot.promptId && slot.steered && <Button variant="ghost" size="sm" icon={RotateCcw} disabled
+      title="This turn was steered while it ran, and Retry can’t replay that. Edit the prompt instead.">Retry</Button>}
     {openFeedback && <Button variant="ghost" size="sm" icon={MessageSquarePlus}
       // Keep a selection inside this reply so the note cites just that part.
       onMouseDown={(event) => event.preventDefault()}
@@ -1158,7 +1200,7 @@ function AssistantActions({ message, bodyRef, slot, running, openFeedback, onCop
 
 interface MessageRowProps {
   message: ChatMessage; provider: Provider; onEdit?: (text: string) => void; revealOnMount?: boolean; searching?: boolean;
-  slot?: TurnSlot; running?: boolean; onRetry?: (text: string) => void; onOpenRun?: (runKey: string, opener: HTMLElement | null) => void;
+  slot?: TurnSlot; running?: boolean; onRetry?: (promptId: string) => void; onOpenRun?: (runKey: string, opener: HTMLElement | null) => void;
 }
 export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
   const Feedback = useTimelineEnvironment().Feedback;
@@ -1213,7 +1255,7 @@ const MessageRowContent = memo(function MessageRowContent({ message, provider, o
       <article className={`message user${slot.latest ? " is-latest-turn" : ""}`} aria-label="You"
         onKeyDown={(event) => turnKey(event, { copy: () => copy(message.text), edit: canEdit ? () => onEdit(message.text) : undefined })}>
         <div className="message-stack">
-          <UserBubble message={message} attachments={attachments} />
+          <UserBubble message={message} attachments={attachments} searching={searching} />
           {steerStatus}
           {dependencies}
           {MessageExtras && <MessageExtras message={message} />}
@@ -1402,6 +1444,11 @@ export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity }: {
         {unconfirmedAssignment && <small>This saved activity does not identify its assignment. Open the conversation to inspect its current work.</small>}
         {question && <small className="subagent-card-question" role="status">{question.length > 240 ? `${question.slice(0, 240)}…` : question}</small>}
         {actionError && <small className="subagent-card-error" role="alert">{actionError}</small>}
+        {/* The status line shows the error's first line; the rest stays one click away. */}
+        {status === "failed" && failure && failure.trim().includes("\n") && <details className="subagent-card-failure">
+          <summary>Full error</summary>
+          <pre>{failure.trim()}</pre>
+        </details>}
       </div>
       {worker && (worker.canOpen !== false || active && worker.canStop !== false || awaitingReview && controls?.onAccept) && <div className="subagent-card-actions">
         {awaitingReview && controls?.onAccept && <Button variant="secondary" size="sm" title="Sign off this work, cancel queued guidance and close unanswered questions" disabled={Boolean(action)} onClick={() => void runAction("accept")}>Accept</Button>}
@@ -1419,7 +1466,14 @@ export const SubAgentRelayManifest = memo(function SubAgentRelayManifest({ activ
   const counts = summarizeSubAgentActivities(activities, controls?.historyWorkers ?? controls?.workers ?? []);
   const [all, setAll] = useState(false);
   const providers = [...new Set(activities.map((activity) => activity.agent?.provider).filter((value): value is Provider => Boolean(value)))].slice(0, 4);
-  const shown = all || activities.length <= WAVE_VISIBLE + 1 ? activities : activities.slice(0, WAVE_VISIBLE);
+  // Past the first four, cards that are running, failed or waiting on you
+  // still show; only settled, quiet ones fold into "+N more".
+  const readouts = controls?.historyWorkers ?? controls?.workers ?? [];
+  const needsEye = (activity: Activity) => resolveSubAgentActivityWorkers(activity, readouts).some((entry) => !entry.historical
+    && (entry.status === "starting" || entry.status === "working" || entry.status === "failed"
+      || entry.worker?.review === "awaiting" || Boolean(entry.worker?.mail?.openQuestions)));
+  const shown = all || activities.length <= WAVE_VISIBLE + 1 ? activities
+    : activities.filter((activity, index) => index < WAVE_VISIBLE || needsEye(activity));
   const summary = describeSubAgentActivity(counts);
   return (
     <section className={`subagent-wave${counts.starting + counts.working > 0 ? " is-live" : ""}`} aria-label={`Sub-agent wave: ${summary}`}>
@@ -1522,7 +1576,7 @@ interface ActivityRowControls {
   onOpen: (entry: WorkTimelineEntry, opener: HTMLElement | null, focusId?: string) => void;
   /** The newest work row: the only one that shows the task's error and Retry. */
   latestWorkKey: string | null;
-  onRetry?: (text: string) => void;
+  onRetry?: (promptId: string) => void;
   /** Opens the Activity window on a run by key (reply menu). */
   onOpenRun: (runKey: string, opener: HTMLElement | null) => void;
   running: boolean;
@@ -1649,7 +1703,7 @@ function FlowTimeline({
   submittedPromptId?: string;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const slots = useMemo(() => turnSlots(entries), [entries]);
+  const slots = useStableTurnSlots(entries);
   const revealPendingRef = useRef<string | null>(null);
   const revealFocusRef = useRef<(() => void) | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -2246,7 +2300,8 @@ export interface ChatTimelineProps {
   onLoadEarlier?: () => void;
   onEditMessage?: (text: string) => void;
   /** Sends a turn's prompt again (failed turns and the reply's Retry action). Local only. */
-  onRetryMessage?: (text: string) => void;
+  /** Resend a prompt row (by id) with its images, as a new turn. */
+  onRetryMessage?: (promptId: string) => void;
   onApprovalRespond?: (approval: PendingApproval, result: JsonObject) => void | Promise<void>;
   skills?: LocalSkill[];
   onOpenSkill?: (path: string) => void;
@@ -2315,6 +2370,7 @@ const TimelineContent = memo(function TimelineContent({
   const shownActivities = useMemo(() => withoutObsoleteCheckpointGitWarnings(activities), [activities]);
   const ordered = useMemo(() => orderedTimelineEntries(messages, shownActivities), [messages, shownActivities]);
   const runs = useMemo(() => timelineRuns(ordered), [ordered]);
+  const runSource = useWorkLogRunSource(runs.byKey);
   const presented = useMemo(() => presentTimeline(ordered, runs, running, awaiting, activeTurnId), [activeTurnId, awaiting, ordered, runs, running]);
   // What the previous commit folded into the live run. Exposing its answer
   // pauses following even during hydration; only a genuine new completion
@@ -2547,7 +2603,7 @@ const TimelineContent = memo(function TimelineContent({
   }, [closeActivity, subAgentControls]);
 
   return (
-    <SkillNavigation.Provider value={skillNavigation}><WorkLogRuns.Provider value={runs.byKey}><FlowTimeline
+    <SkillNavigation.Provider value={skillNavigation}><WorkLogRuns.Provider value={runSource}><FlowTimeline
       activeEntryIndex={activeEntryIndex}
       activity={activityControls}
       entries={entries}

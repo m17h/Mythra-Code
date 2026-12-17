@@ -71,6 +71,7 @@ export function EffortSlider({
   disabled,
   effortValues,
   onIndex,
+  onPreview,
 }: {
   index: number;
   count: number;
@@ -80,6 +81,9 @@ export function EffortSlider({
   /** Real effort ids; previews omit this so their decorative rail never warns. */
   effortValues?: readonly string[];
   onIndex: (index: number) => void;
+  /** The stop under the pointer (or being dragged to), null when it leaves;
+   * lets the level name preview each stop's name (06 B.4 #48). */
+  onPreview?: (index: number | null) => void;
 }) {
   const [visual, setVisual] = useState(index);
   const [dragging, setDragging] = useState(false);
@@ -175,6 +179,7 @@ export function EffortSlider({
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
+    if (onPreview && !disabled && event.pointerType !== "touch") onPreview(clampIndex(floatFromClientX(event.clientX), count));
     if (!drag || event.pointerId !== drag.pointerId) return;
     if (!drag.moved && Math.abs(event.clientX - drag.startX) < 4) return;
     if (!drag.moved) {
@@ -225,6 +230,7 @@ export function EffortSlider({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
+      onPointerLeave={onPreview ? () => onPreview(null) : undefined}
     >
       <input
         aria-label={ariaLabel}

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { Gauge, Zap } from "lucide-react";
 import { EffortSlider, effortFlairStyle } from "../effortFlair";
 import { effortIndexIn, type EffortStop, type ReasoningEffort } from "./models";
@@ -29,7 +29,7 @@ export function ReasoningRail({
   disabled?: boolean;
   fixedReason?: string;
   label?: string;
-  /** OpenAI's priority tier, a chip after the level. */
+  /** OpenAI's priority tier, a chip drawn before the rail (CSS order). */
   fast?: { on: boolean; onToggle: (on: boolean) => void };
 }) {
   const fixed = stops.length <= 1;
@@ -38,6 +38,11 @@ export function ReasoningRail({
   const count = Math.max(1, stops.length);
   const levelText = fixed ? "Fixed" : current.label;
   const atMax = !fixed && index === count - 1;
+  // Hovering a stop previews its name in the level slot (06 B.4 #48); the
+  // slot is as wide as the longest name, so neither shifts the bar.
+  const [preview, setPreview] = useState<number | null>(null);
+  const previewLabel = !fixed && preview !== null && preview !== index ? stops[preview]?.label : undefined;
+  const sizes = fixed ? ["Fixed"] : stops.map((stop) => stop.label);
   return (
     <div
       className={`reasoning-control compact${atMax ? " effort-max" : ""}${fixed ? " fixed" : ""}`}
@@ -48,7 +53,10 @@ export function ReasoningRail({
         <Gauge size={14} aria-hidden="true" />
         <span className="reasoning-word">Reasoning</span>
         {/* Keyed by level so each change replays the slider style's pop-in. */}
-        <strong key={levelText} aria-hidden="true">{levelText}</strong>
+        <strong key={levelText} className={previewLabel ? "is-preview" : undefined} aria-hidden="true">
+          <span className="reasoning-level-text">{previewLabel ?? levelText}</span>
+          {sizes.map((size) => <span key={size} className="reasoning-level-size">{size}</span>)}
+        </strong>
         {fast && (
           <button
             type="button"
@@ -70,6 +78,7 @@ export function ReasoningRail({
         valueText={fixed ? `Fixed. ${fixedReason}` : current.label}
         disabled={disabled || fixed}
         onIndex={(next) => { const stop = stops[next]; if (stop) onEffort(stop.value); }}
+        onPreview={fixed ? undefined : setPreview}
       />
     </div>
   );

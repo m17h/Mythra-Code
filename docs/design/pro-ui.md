@@ -291,10 +291,34 @@ program ("Codex CLI", "Claude Code", "Cursor Agent").
     blurred window pauses the timer.
   - **Copy:** past tense, no final period ("Thread archived"), with at most
     one action such as "Undo".
+  - **Pinned:** `pinned: true` (with `durationMs: 0`) is for a request that
+    is still waiting. It has no close button, sits above the others and never
+    folds into "+N more"; only its actions or code end it.
   - Mount `<ToastViewport />` once, in the app shell. Don't build another
     toast.
 - **Inline over overlay.** A persistent problem is a `Banner` in the pane it
   concerns, not a toast.
+
+## Approvals
+
+Rule: a request (approval, question, the API-billing sub-agent card) always
+has a visible surface until it is answered. Nothing but its own buttons
+answers it.
+- **The open thread's request** docks above its composer: shield, title,
+  "Requested 12s ago", the reason, the command and the choices. Its ⌘↩ hint
+  shows only while focus is inside the card; ⌘↩ never answers Mythra's own
+  `openkiwi/*` cards. The transcript keeps a one-line marker in the turn's
+  gutter ("Waiting for approval · Jump to request").
+- **When that composer isn't on screen** (Settings or the Welcome covers the
+  shell, another computer is shown, or the composer view crashed) the request
+  opens the dialog instead, over whatever covers it. "Later" there goes back
+  to the thread, where it stays docked. A desktop notification fires for it
+  when the window is in the background.
+- **Another thread's request** raises a pinned warning toast (Review, Open
+  thread; Open thread closes Settings or the Welcome first), a line in the
+  composer tray, "Needs approval" in the stage header status, and the
+  sidebar and Inbox marks. ⇧⌘A goes to the open thread's request, or reviews
+  another thread's.
 
 ## Copy
 
@@ -342,6 +366,7 @@ program ("Codex CLI", "Claude Code", "Cursor Agent").
 - **Signal line:** while the open thread works, a 2px band of `--signal-1…3`
   slides along the header's hairline; under reduced motion it is a still line.
 - Account usage moved from the header to the sidebar footer, beside Settings.
+  While another computer is shown, its quota renders in that same footer slot.
 
 ## Narrow windows
 
@@ -360,7 +385,8 @@ window's left 8px for 250ms floats the sidebar in (no scrim); it goes away
 F6 / Shift+F6 move between the sidebar, the stage header, the conversation,
 the message box and Tools (`lib/focusRegions.ts`). F2 renames the open
 thread. ⌥⌘1–6 open Changes, Pull request, Git, Files, Terminal and Agents
-(`lib/toolShortcuts.ts`); ⌥⌘7–0 keep their old tabs as unlisted aliases.
+(`lib/toolShortcuts.ts`); ⌥⌘7, 9 and 0 keep their old destinations as
+unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
 
 ## Lists and long panes
 
@@ -379,14 +405,41 @@ thread. ⌥⌘1–6 open Changes, Pull request, Git, Files, Terminal and Agents
   `PixelStatus` / `PixelWorkingMark`, which holds still under reduced motion.
   Owner decision (2026-11-18): never a spinning ring or a second spinner
   style.
-- **The composer bar keeps its original two-row layout** (owner decision,
-  2026-11-18): provider, model and the always-visible reasoning slider (with
-  its Fast badge) on the first row; Access, "Sub-agents: N" and Attach on the
-  left of the second, voice, schedule and send on the right. The effort slider
-  is never hidden behind a chip or pop-up. Narrow columns use the stacked
-  layout the bar has always had (provider and model share a row, the slider
-  goes under them); there is no extra compaction. Accessible names start
-  with the visible words ("Ask to act, access"; "Steer: …"; "Queue: …").
+- **The composer bar** is one row under the message box: Attach, the model
+  switcher, Fast (a 24px chip, OpenAI only) and the reasoning rail on the
+  left; Access, Sub-agents, voice and Send/Stop/Queue on the right. The rail
+  and its level name are always visible and inline (owner decision): the
+  level sits in a slot as wide as the longest stop name, so it never shifts
+  the bar, and hovering a stop previews its name in muted text. Width is by
+  buckets (`data-size`: words drop to icons below 800px, the bar wraps below
+  520px) plus `useBarFit` (`data-bar="tight"` when Fast, Stop, Queue or a crew
+  name crowd it). **Full access keeps its words at every width**; the bar
+  sheds the other words around it. The context ring appears once usage is
+  known. Accessible names start with the visible words ("Ask to act, access";
+  "Steer: …"; "Queue: …"). In the Access menu, 1 and 2 switch at once; 3 only
+  moves focus to Full access.
+- **Queued follow-ups** show three rows, then "+N more" (an edited or failed
+  row always shows).
+- **Sub-agents popover:** the header holds the on/off switch; off, the
+  popover says so in one line. On, it shows the mode (Auto or My crews), the
+  limits, and the engine under "Advanced" (open by itself when the chosen
+  engine can't start). Activity appears only when there is some. Where the
+  trigger's words drop to numbers, an unconfirmed status keeps a warning mark.
+- **Transcript turns:** a finished run with failed steps reads in the warning
+  tone with the attention glyph ("Worked for 4m · 2 failed"), never a green
+  check; warnings stay open in the log. A one-line shell command renders
+  without the code header, with its Copy inside the line. Retry resends the
+  turn's prompt row with its images and only when Send would start a turn; a
+  turn steered while it ran disables Retry and says why. The run footer's
+  "…" has Commit, Pull request and Thread usage. While streaming, only the
+  streaming turn's rows re-render (stable turn slots, per-run work-log
+  subscriptions). While searching, prompts unclamp and the matched row is
+  outlined as well as the words. A sub-agent wave folds only quiet, settled
+  cards into "+N more".
+- **Sidebar rhythm:** New thread, Search, Inbox and Chats sit on a 4px gap
+  under an 8px top inset. The Inbox counts its own badges; ⇧⌘I with the
+  sidebar hidden floats it in as a peek. Palette results from another project
+  switch project first.
 - A Settings pane longer than about two screens gets a sticky "On this page"
   index of its section names (`SettingsJumpList`). It reads as an anchor strip,
   not tabs (every section stays on the page): the section filling most of the

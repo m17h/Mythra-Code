@@ -1,6 +1,6 @@
 import { modelOptionsFor, REASONING_OPTIONS, type ChildAgentModelCatalogs } from "./subAgentModelOptions";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Info, Lock, MessageCircleQuestion, Minus, Plus, Settings2, Square, SquareArrowOutUpRight, UsersRound, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Info, Lock, MessageCircleQuestion, Minus, Plus, Settings2, Square, SquareArrowOutUpRight, UsersRound, X } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { ProviderLogo } from "./BrandLogos";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
@@ -591,7 +591,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
     () => isChild ? [] : [...new Set(automaticChildAgentSettings(readiness, 1, props.modelHints).targets.map((target) => target.provider))],
     [isChild, props.modelHints, readiness],
   );
-  const dimmed = !delegationOn;
   const setPanelNode = useCallback((node: HTMLDivElement | null) => {
     panelRef.current = node;
   }, []);
@@ -930,15 +929,6 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
             : `${delegationOn ? "Sub-agents are on" : "Sub-agents are off"} for this thread. Open to see this turn's sub-agents.`}
         onClick={() => (open ? dismiss() : show())}
       >
-        {/* No viewBox on purpose: the rect is measured in real pixels, so the
-            glowing corners stay the button's own radius however wide the label
-            makes it. The provider-logo traces inside the panel are separate. */}
-        {confirmedActive > 0 && (
-          <svg className="sa-trigger-trace" aria-hidden="true" focusable="false">
-            <rect className="sa-trigger-trace-halo" width="100%" height="100%" rx="9" />
-            <rect className="sa-trigger-trace-outline" width="100%" height="100%" rx="9" />
-          </svg>
-        )}
         <span className="sa-trigger-content">
           {triggerLive
             ? <PixelWorkingMark size="sm" />
@@ -951,6 +941,8 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
             {triggerLive && <span className="sa-trigger-word"> working</span>}
             {unknownWords && <span className="sa-trigger-word">{unknownWords}</span>}
           </span>
+          {/* Where the words drop to numbers, an unconfirmed status keeps a mark. */}
+          {unknownWords && <span className="sa-trigger-unknown" title={`${counts.unknown} status unknown`} aria-hidden="true"><AlertTriangle size={12} /></span>}
           {showPending && <span className="sa-trigger-attention" title={pendingDescription}>
             {pendingLabel}<span className="sr-only"> · {pendingDescription}</span>
           </span>}
@@ -990,9 +982,25 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   ? "Sub-agent conversation"
                   : crewActive
                     ? "Working on this turn"
-                    : `This turn in ${props.scopeLabel}`}
+                    : `For ${props.scopeLabel}`}
               </small>
             </span>
+            {/* 03 P4: the on/off switch is the header's control; everything
+                below depends on it and is hidden while it is off. */}
+            {!isChild && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={policy.enabled}
+                aria-label="Allow sub-agent spawning"
+                aria-describedby={runLocked ? lockNoteId : undefined}
+                disabled={runLocked}
+                className={`toggle-switch sa-header-switch ${policy.enabled ? "on" : ""}`}
+                onClick={() => onChange({ ...policy, enabled: !policy.enabled })}
+              >
+                <span />
+              </button>
+            )}
             <button type="button" className="sa-close" onClick={dismiss} aria-label="Close sub-agent command center" data-autofocus>
               <X size={14} />
             </button>
@@ -1025,52 +1033,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
           )}
 
           <div className="sa-policy">
-            {showEngineSelector && (
-              <fieldset
-                className="sa-engine"
-                disabled={runLocked}
-                aria-describedby={runLocked ? lockNoteId : undefined}
-              >
-                <legend className="sr-only">Sub-agent system</legend>
-                <label className={`sa-engine-option ${engine === "mythra" ? "selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name={engineGroupName}
-                    value="mythra"
-                    checked={engine === "mythra"}
-                    onChange={() => props.onEngineChange?.("mythra")}
-                  />
-                  <span className="sa-engine-mark" aria-hidden="true"><UsersRound size={14} /></span>
-                  <span className="sa-engine-copy">
-                    <strong>Mythra Code</strong>
-                    <small>{props.crewMode === "crews" ? "Your crews" : "Any signed-in provider"}</small>
-                  </span>
-                </label>
-                <label
-                  className={`sa-engine-option ${native ? "selected" : ""} ${nativeSelectionBlocked ? "unavailable" : ""}`}
-                  title={nativeSelectionBlocked ?? undefined}
-                >
-                  <input
-                    type="radio"
-                    name={engineGroupName}
-                    value="native"
-                    checked={engine === "native"}
-                    disabled={Boolean(nativeSelectionBlocked)}
-                    aria-describedby={nativeSelectionBlocked ? nativeReasonId : undefined}
-                    onChange={() => { if (!nativeSelectionBlocked) props.onEngineChange?.("native"); }}
-                  />
-                  <span className={`sa-engine-mark ${nativeProvider ?? ""}`} aria-hidden="true">
-                    {nativeProvider ? <ProviderLogo provider={nativeProvider} size={13} /> : <UsersRound size={14} />}
-                  </span>
-                  <span className="sa-engine-copy">
-                    <strong>{nativeName ? `Native ${nativeName}` : "Provider native"}</strong>
-                    <small>{nativeName ? `${nativeName} picks its agents` : "Codex CLI or Claude Code"}</small>
-                  </span>
-                </label>
-              </fieldset>
-            )}
-
-            {(nativeUnavailable || nativeSelectionBlocked) && (showEngineSelector || native) && (
+            {delegationOn && (nativeUnavailable || nativeSelectionBlocked) && (showEngineSelector || native) && (
               <p className="sa-engine-reason">
                 <AlertTriangle size={12} aria-hidden="true" />
                 {nativeSelectionBlocked && <span id={nativeReasonId}>{nativeSelectionBlocked}</span>}
@@ -1081,38 +1044,14 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
               </p>
             )}
 
-            <div className={`sa-row ${delegationOn ? "on" : ""}`}>
-              <span className="sa-row-copy">
-                <strong>Sub-agents</strong>
-                <small>
-                  {!delegationOn
-                    ? "Sub-agents are off for this task."
-                    : native
-                      ? `${nativeName ?? "The provider"} may split work across its own parallel agents.`
-                      : "The model may split work across parallel sub-agents."}
-                </small>
-              </span>
-              {isChild ? (
-                <span className="sa-readout">Off</span>
-              ) : (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={policy.enabled}
-                  aria-label="Allow sub-agent spawning"
-                  aria-describedby={runLocked ? lockNoteId : undefined}
-                  disabled={runLocked}
-                  className={`toggle-switch ${policy.enabled ? "on" : ""}`}
-                  onClick={() => onChange({ ...policy, enabled: !policy.enabled })}
-                >
-                  <span />
-                </button>
-              )}
-            </div>
+            {isChild ? null : !delegationOn ? (
+              <p className="sa-off-note">Off. The model works alone.</p>
+            ) : native && nativeName ? (
+              <p className="sa-off-note">{nativeName} may split work across its own parallel agents.</p>
+            ) : null}
 
-
-            {native ? (
-              <div className={`sa-native ${dimmed ? "muted" : ""}`}>
+            {!delegationOn ? null : native ? (
+              <div className="sa-native">
                 <p className="sa-native-intro">
                   {nativeProvider && (
                     <span className={`sa-native-mark ${nativeProvider}`} aria-hidden="true">
@@ -1334,7 +1273,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                 )}
               </div>
             ) : !isChild && (
-              <div className={`sa-crew-choice ${dimmed ? "muted" : ""}`}>
+              <div className="sa-crew-choice">
                 {props.onCrewModeChange && (
                   <CrewModeChoice compact mode={props.crewMode === "crews" ? "crews" : "automatic"} disabled={runLocked} onChange={(mode) => props.onCrewModeChange?.(mode)} />
                 )}
@@ -1399,19 +1338,71 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                     )}
                     <p className="sa-native-note sa-crew-hint">
                       {availableProviders.length
-                        ? `Name the sub-agents you want in your message, such as “use two Opus agents”, or let the agent decide. Available: ${availableProviders.map(providerDisplayName).join(", ")}.${automaticLimitShown ? "" : ` Up to ${maxConcurrent} at once.`}`
+                        ? `Name agents in your message, such as “use two Opus agents”, or let the agent decide. Available: ${availableProviders.map(providerDisplayName).join(", ")}.${automaticLimitShown ? "" : ` Up to ${maxConcurrent} at once.`}`
                         : "Sign in to a provider in Models & accounts to use sub-agents."}
                     </p>
                   </>
                 )}
               </div>
             )}
-            {/* This conversation's own auto-compaction lives in Tools →
-                Usage, next to "Compact context" (G5): this popover is only
-                about sub-agents. */}
+            {/* The engine is rarely changed, so it waits behind "Advanced"
+                (03 P4). Its selected-state treatment is unchanged. */}
+            {showEngineSelector && delegationOn && (
+              <details className="sa-advanced-engine" open={native && Boolean(nativeUnavailable || nativeSelectionBlocked) ? true : undefined}>
+                <summary className="lm-summary">
+                  <ChevronRight size={12} aria-hidden="true" className="lm-chevron" />
+                  <span>Advanced</span>
+                  <small>{native ? (nativeName ? `Native ${nativeName}` : "Provider native") : "Mythra Code"}</small>
+                </summary>
+              <fieldset
+                className="sa-engine"
+                disabled={runLocked}
+                aria-describedby={runLocked ? lockNoteId : undefined}
+              >
+                <legend className="sr-only">Sub-agent system</legend>
+                <label className={`sa-engine-option ${engine === "mythra" ? "selected" : ""}`}>
+                  <input
+                    type="radio"
+                    name={engineGroupName}
+                    value="mythra"
+                    checked={engine === "mythra"}
+                    onChange={() => props.onEngineChange?.("mythra")}
+                  />
+                  <span className="sa-engine-mark" aria-hidden="true"><UsersRound size={14} /></span>
+                  <span className="sa-engine-copy">
+                    <strong>Mythra Code</strong>
+                    <small>{props.crewMode === "crews" ? "Your crews" : "Any signed-in provider"}</small>
+                  </span>
+                </label>
+                <label
+                  className={`sa-engine-option ${native ? "selected" : ""} ${nativeSelectionBlocked ? "unavailable" : ""}`}
+                  title={nativeSelectionBlocked ?? undefined}
+                >
+                  <input
+                    type="radio"
+                    name={engineGroupName}
+                    value="native"
+                    checked={engine === "native"}
+                    disabled={Boolean(nativeSelectionBlocked)}
+                    aria-describedby={nativeSelectionBlocked ? nativeReasonId : undefined}
+                    onChange={() => { if (!nativeSelectionBlocked) props.onEngineChange?.("native"); }}
+                  />
+                  <span className={`sa-engine-mark ${nativeProvider ?? ""}`} aria-hidden="true">
+                    {nativeProvider ? <ProviderLogo provider={nativeProvider} size={13} /> : <UsersRound size={14} />}
+                  </span>
+                  <span className="sa-engine-copy">
+                    <strong>{nativeName ? `Native ${nativeName}` : "Provider native"}</strong>
+                    <small>{nativeName ? `${nativeName} picks its agents` : "Codex CLI or Claude Code"}</small>
+                  </span>
+                </label>
+              </fieldset>
+              </details>
+            )}
           </div>
 
-          <div className="sa-activity">
+          {/* Live sub-agents are in the conversation (03 P9); the popover
+              lists this turn's only once there are some, with no empty block. */}
+          {(listedWorkers.length > 0 || showPending || windowNote || statusUnknown || earlierWaiting || workerActionError || (pendingCounts.questions ?? 0) > 0) && <div className="sa-activity">
             {showPending && <p className="sa-attention-note">{pendingDescription}</p>}
             {windowNote && <p className="sa-attention-note">{windowNote}</p>}
             <div className="sa-activity-head">
@@ -1594,15 +1585,9 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                   );
                 })}
               </ul>
-            ) : !isChild ? (
-              <p className="sa-empty">
-                {native
-                  ? `Agents appear here when ${nativeName ?? "the provider"} starts them.`
-                  : "Sub-agents started this turn appear here."}
-              </p>
             ) : null}
             {workerActionError && <p className="sa-worker-error" role="alert"><AlertTriangle size={12} /> {workerActionError}</p>}
-          </div>
+          </div>}
 
           <footer className="sa-footer">
             <button type="button" className="sa-advanced" onClick={() => { close(); props.onOpenSettings(); }}>

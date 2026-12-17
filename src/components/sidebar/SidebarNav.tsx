@@ -84,6 +84,18 @@ export function inboxLabel({ attention, live, unread }: InboxCounts): string {
   ].filter(Boolean).join(", ");
 }
 
+/** The app's Inbox row: it counts its own badges, so their 6s clock
+ * re-renders this row and not the whole app. */
+export function LiveInboxNavRow({ known, archived, ...props }: {
+  known: Readonly<Record<string, Thread>>;
+  archived: ReadonlySet<string>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return <InboxNavRow counts={useInboxCounts(known, archived)} {...props} />;
+}
+
 /** The Inbox nav row and its anchored popover (05 P20). */
 export function InboxNavRow({ counts, open, onOpenChange, children }: {
   counts: InboxCounts;

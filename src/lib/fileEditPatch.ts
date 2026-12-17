@@ -139,12 +139,17 @@ function createdPatch(path: string, content: string, truncated: boolean): FilePa
   return { path, diff, added: lines.length, removed: 0, created: true, truncated };
 }
 
-/** A Codex change's diff: unified hunks for an update, the bare content for an add. */
-function codexPatch(path: string, diff: string, truncated: boolean): FilePatch {
+/** A Codex change's diff: unified hunks for an update, the bare content for
+ * an add, or the old content for a delete. */
+function codexPatch(path: string, diff: string, truncated: boolean, kind?: "delete"): FilePatch {
   const body = diff.replace(/^(?:diff --git|index |--- |\+\+\+ ).*\n/gm, "");
   if (/^@@ /m.test(body)) {
     const trimmed = body.slice(body.search(/^@@ /m)).replace(/\n$/, "");
     return { path, diff: trimmed, ...countChanges(trimmed), created: false, truncated };
+  }
+  if (kind === "delete") {
+    const lines = splitLines(body);
+    return { path, diff: [`@@ -1,${lines.length} +0,0 @@`, ...lines.map((line) => `-${line}`)].join("\n"), added: 0, removed: lines.length, created: false, truncated };
   }
   return createdPatch(path, body, truncated);
 }
@@ -187,7 +192,7 @@ export function filePatches(activity: Activity): FilePatch[] | null {
   if (evidence) {
     const truncated = Boolean(evidence.truncated);
     const path = evidence.path || activity.title;
-    if (evidence.patches?.length) result = evidence.patches.map((patch) => codexPatch(patch.path, patch.diff, truncated));
+    if (evidence.patches?.length) result = evidence.patches.map((patch) => codexPatch(patch.path, patch.diff, truncated, patch.kind));
     else if (evidence.edits?.length) { const patch = editPatch(path, evidence.edits, truncated); result = patch ? [patch] : null; }
     else if (typeof evidence.content === "string") result = [createdPatch(path, evidence.content, truncated)];
   }

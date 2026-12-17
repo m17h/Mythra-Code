@@ -1,6 +1,6 @@
-import { createContext, memo, type ComponentType, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, type ComponentType, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  ArrowUpRight, Check, ChevronRight, CircleDashed, CircleDot, Copy, FileDiff, FilePen, FilePlus, FileText, FileX, FoldVertical, Globe,
+  ArrowUpRight, Check, ChevronRight, CircleDashed, CircleDot, Copy, Ellipsis, FileDiff, FilePen, FilePlus, FileText, FileX, FoldVertical, Gauge, GitCommitHorizontal, GitPullRequest, Globe,
   ListChecks, Maximize2, MessageSquareText, RotateCcw, Search, Sparkles, Square, SquareTerminal, TriangleAlert, UsersRound, Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -18,7 +18,7 @@ import { splitChangePath } from "../lib/gitChanges";
 import { showTurnError } from "../lib/shownTurnError";
 import { liveThought, type ActivityStatusCategory, type LiveActivityDescriptor } from "./ActivityStatus";
 import { DiffText } from "./DiffView";
-import { Button, IconButton, PixelStatus } from "./ui";
+import { Button, IconButton, Menu, MenuItem, PixelStatus } from "./ui";
 import { TimelineProjectRoot, projectRelativePath } from "./TimelineProjectRoot";
 import { TimelineRunReview } from "./TimelineRunReview";
 import { TimelineParentTurnLabel, useTimelineEnvironment, useTimelineTask } from "./TimelineEnvironment";
@@ -48,7 +48,58 @@ export interface WorkLogEntry {
 }
 
 /** The whole logical run (prompt included) per run key, for clocks, checks and checkpoints. */
-export const WorkLogRuns = createContext<ReadonlyMap<string, { entries: CompactWorkEntry[] }>>(new Map());
+export interface WorkLogRun { entries: CompactWorkEntry[] }
+/**
+ * Runs are published through a small store instead of a context value: the
+ * runs are rebuilt on every streamed delta, and a context Map would
+ * re-render every work log in the thread. Each log subscribes to its own run
+ * key, and a run whose items are unchanged keeps its object, so only the
+ * streaming turn's log updates.
+ */
+export interface WorkLogRunSource {
+  get(key: string): WorkLogRun | undefined;
+  subscribe(listener: () => void): () => void;
+}
+const NO_RUNS: WorkLogRunSource = { get: () => undefined, subscribe: () => () => undefined };
+export const WorkLogRuns = createContext<WorkLogRunSource>(NO_RUNS);
+
+const sameItem = (left: CompactWorkEntry, right: CompactWorkEntry) => left === right || (left.kind === right.kind && (left.value === right.value
+  || (Array.isArray(left.value) && Array.isArray(right.value) && left.value.length === right.value.length
+    && left.value.every((value, index) => value === (right.value as unknown[])[index]))));
+const sameRun = (left: WorkLogRun, right: WorkLogRun) => left === right || (left.entries.length === right.entries.length
+  && left.entries.every((entry, index) => sameItem(entry, right.entries[index])));
+
+/** The store for one timeline. Runs update while rendering (so a newly
+ * mounted log reads its run at once); subscribers hear of it after commit. */
+export function useWorkLogRunSource(runs: ReadonlyMap<string, WorkLogRun>): WorkLogRunSource {
+  const [store] = useState(() => {
+    let current = new Map<string, WorkLogRun>();
+    const listeners = new Set<() => void>();
+    return {
+      source: {
+        get: (key: string) => current.get(key),
+        subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+      } satisfies WorkLogRunSource,
+      update(next: ReadonlyMap<string, WorkLogRun>) {
+        const merged = new Map<string, WorkLogRun>();
+        for (const [key, run] of next) {
+          const previous = current.get(key);
+          merged.set(key, previous && sameRun(previous, run) ? previous : run);
+        }
+        current = merged;
+      },
+      notify() { for (const listener of listeners) listener(); },
+    };
+  });
+  useMemo(() => store.update(runs), [runs, store]);
+  useLayoutEffect(() => store.notify(), [runs, store]);
+  return store.source;
+}
+
+function useWorkLogRun(key: string | undefined): WorkLogRun | undefined {
+  const source = useContext(WorkLogRuns);
+  return useSyncExternalStore(source.subscribe, () => source.get(key ?? ""));
+}
 
 export type StepItem =
   | { id: string; type: "activity"; activity: Activity }
@@ -319,7 +370,8 @@ export const StepRow = memo(function StepRow({ step, match, context, defaultOpen
   /** Extra classes from the Activity window (current match, target). */
   flags?: string;
 }) {
-  const [open, setOpen] = useState(match || defaultOpen);
+  // Warnings are short and are why the run needs a look: they stay open.
+  const [open, setOpen] = useState(match || defaultOpen || (step.type === "activity" && step.activity.kind === "warning"));
   useEffect(() => { if (match) setOpen(true); }, [match]);
   const detailId = useId();
 
@@ -425,6 +477,12 @@ export const StepRow = memo(function StepRow({ step, match, context, defaultOpen
         Show full output
       </Button>}
     </div>;
+    // In the Activity window a shortened file record (paths or raw input)
+    // can be read in full from another computer, like command output.
+    if (activity.kind === "file" && !patches?.length && context.fullOutput && context.DetailWrapper && body) {
+      const Wrapper = context.DetailWrapper;
+      body = <Wrapper activity={activity}>{body}</Wrapper>;
+    }
   }
   return <li className={`worklog-step kind-${described.kind}${failed ? " is-failed" : ""}${open && hasDetail ? " is-open" : ""}${match ? " is-match" : ""}${flags}`} data-step-id={step.id}>
     {hasDetail
@@ -464,8 +522,8 @@ export interface WorkLogProps {
   latest: boolean;
   providerLabel: string;
   onOpenActivity: (entry: WorkLogEntry, opener: HTMLElement | null, focusId?: string) => void;
-  /** Sends the run's prompt again (local conversations only). */
-  onRetry?: (text: string) => void;
+  /** Sends the run's prompt row again, by id, with its images (local conversations only). */
+  onRetry?: (promptId: string) => void;
   renderMessage: (message: ChatMessage) => ReactNode;
   renderSubAgents: (activities: Activity[]) => ReactNode;
 }
@@ -482,11 +540,13 @@ export const WorkLog = memo(function WorkLog({
   const category: ActivityStatusCategory = entry.live?.category ?? "working";
   const waiting = live && category === "approval";
   const root = useContext(TimelineProjectRoot);
-  const run = useContext(WorkLogRuns).get(entry.runKey ?? "");
+  const run = useWorkLogRun(entry.runKey);
   const runKey = entry.runKey ?? "live";
   const [expanded, setExpandedState] = useState(() => expandedRuns.get(runKey) ?? false);
   const setExpanded = useCallback((next: boolean) => {
-    expandedRuns.set(runKey, next);
+    // The live run's key is shared by every run while it streams: its
+    // open state must not carry over to the next one.
+    if (runKey !== "live") expandedRuns.set(runKey, next);
     setExpandedState(next);
   }, [runKey]);
   const query = searchQuery.trim().toLowerCase();
@@ -498,7 +558,11 @@ export const WorkLog = memo(function WorkLog({
   // The live clock counts from the prompt that started this run.
   const startedAt = useMemo(() => run?.entries.find((item) => item.kind === "message" && item.value.createdAt)
     ?.value as ChatMessage | undefined, [run])?.createdAt;
-  const prompt = useMemo(() => (run?.entries.find((item) => item.kind === "message" && item.value.role === "user")?.value as ChatMessage | undefined)?.text, [run]);
+  // Retry replays the run's prompt; a run steered while it ran can't be replayed.
+  const retryId = useMemo(() => {
+    const users = (run?.entries ?? []).filter((item) => item.kind === "message" && item.value.role === "user").map((item) => item.value as ChatMessage);
+    return users[0] && !users.some((message) => message.steerStatus) ? users[0].id : undefined;
+  }, [run]);
   const lastChangeAt = useMemo(() => Date.now(), [entry.value, entry.live?.label, entry.live?.detail]);
   const showSteps = open || live;
   const steps = useMemo(() => showSteps ? workSteps(entry.value) : [], [showSteps, entry.value]);
@@ -547,7 +611,11 @@ export const WorkLog = memo(function WorkLog({
   const parts = skillOnly ? [] : factParts(facts);
   // A failed run already leads with "Failed"; one failed step needs no count.
   const failedPart = !live && facts.failed && !(state === "failed" && facts.failed === 1) ? `${facts.failed} failed` : "";
-  const Icon = live ? null : entry.unconfirmed || entry.completionUnconfirmed ? CircleDashed : STATE_ICONS[state as Exclude<CompactWorkState, "running">];
+  // A run that completed with failed steps is not a clean "done": it leads
+  // with the attention glyph in the warning tone, never a green check.
+  const attention = !live && !skillOnly && state === "completed" && facts.failed > 0 && !entry.unconfirmed && !entry.completionUnconfirmed;
+  const Icon = live ? null : entry.unconfirmed || entry.completionUnconfirmed ? CircleDashed
+    : attention ? TriangleAlert : STATE_ICONS[state as Exclude<CompactWorkState, "running">];
   const summaryText = [lead, liveDetail, ...parts, facts.added || facts.removed ? `${facts.added} added, ${facts.removed} removed` : "", failedPart].filter(Boolean).join(", ");
   const canReview = !live && Boolean(root) && facts.files > 0 && state !== "interrupted";
 
@@ -562,7 +630,7 @@ export const WorkLog = memo(function WorkLog({
   const liveSpawns = live && !open ? steps.flatMap((step) => step.type === "spawns" ? step.activities : []) : [];
   const mounted = steps.length > STEP_WINDOW ? steps.slice(-STEP_WINDOW) : steps;
 
-  return <section ref={sectionRef} className={`worklog state-${state}${live ? " is-live" : ""}${waiting ? " is-waiting" : ""}${open ? " is-open" : ""}${entry.unconfirmed || entry.completionUnconfirmed ? " is-unconfirmed" : ""}${query ? " is-search-hit" : ""}${arriving ? " is-arriving" : ""}`}
+  return <section ref={sectionRef} className={`worklog state-${state}${live ? " is-live" : ""}${attention ? " is-attention" : ""}${waiting ? " is-waiting" : ""}${open ? " is-open" : ""}${entry.unconfirmed || entry.completionUnconfirmed ? " is-unconfirmed" : ""}${query ? " is-search-hit" : ""}${arriving ? " is-arriving" : ""}`}
     aria-label={`${providerLabel} work`}>
     {/* Real operations are announced; thinking text changes every delta and is not. */}
     {live && <span className="sr-only" role="status">{waiting ? lead : `${entry.live?.label ?? "Working"}${liveDetail && !thought ? ` ${liveDetail}` : ""}`}</span>}
@@ -592,7 +660,8 @@ export const WorkLog = memo(function WorkLog({
         title="Open Tools › Changes. It shows the files as they are now, which can include later edits.">Review changes</Button>}
     </div>
 
-    {live && !waiting && <QuietNote since={lastChangeAt} />}
+    {/* While the answer streams, its text is the output; the steps are quiet. */}
+    {live && !waiting && category !== "writing" && <QuietNote since={lastChangeAt} />}
     {(entry.unconfirmed || entry.completionUnconfirmed) && <p className="worklog-quiet">The provider went quiet without confirming the turn ended. Check the result before continuing.</p>}
 
     {preview.length > 0 && <ol className="worklog-steps worklog-preview" aria-label="Latest steps">
@@ -611,7 +680,7 @@ export const WorkLog = memo(function WorkLog({
     </div>}
 
     {state === "failed" && !live && <TurnError providerLabel={providerLabel} taskError={taskError} entries={entry.value}
-      onRetry={onRetry && latest && prompt ? () => onRetry(prompt) : undefined} />}
+      onRetry={onRetry && latest && retryId ? () => onRetry(retryId) : undefined} />}
   </section>;
 }, (previous, next) => previous.dialogOpen === next.dialogOpen && previous.searchQuery === next.searchQuery && previous.latest === next.latest
   && previous.providerLabel === next.providerLabel && previous.onOpenActivity === next.onOpenActivity && previous.onRetry === next.onRetry
@@ -642,7 +711,7 @@ function WorkLogFooter({ entry, live, onOpenFull }: {
   live: boolean;
   onOpenFull: (opener: HTMLElement) => void;
 }) {
-  const run = useContext(WorkLogRuns).get(entry.runKey ?? "");
+  const run = useWorkLogRun(entry.runKey);
   const review = useContext(TimelineRunReview);
   const { SavedRunDiff } = useTimelineEnvironment();
   const { checks, turnId } = useMemo(() => {
@@ -685,6 +754,13 @@ function WorkLogFooter({ entry, live, onOpenFull }: {
       </Button>}
       {cost != null && !live && <span className="worklog-cost ui-num" title="API-equivalent estimate for usage attributed to this turn. Separately metered sub-agents are excluded.">Main turn · {costLabel(cost)} estimated</span>}
       <Button variant="ghost" size="sm" iconAfter={Maximize2} onClick={(event) => onOpenFull(event.currentTarget)}>Open full activity</Button>
+      {/* What the old run summary offered after a run: the next steps. */}
+      {review && !live && <Menu label="More for this run" placement="bottom" align="end"
+        trigger={(props) => <IconButton {...props} size="sm" icon={Ellipsis} label="More for this run" />}>
+        <MenuItem icon={GitCommitHorizontal} onSelect={() => review.open("commit")}>Commit current changes…</MenuItem>
+        <MenuItem icon={GitPullRequest} onSelect={() => review.open("pulls")}>Pull request</MenuItem>
+        <MenuItem icon={Gauge} onSelect={() => review.open("usage")}>Thread usage</MenuItem>
+      </Menu>}
     </div>
   </>;
 }

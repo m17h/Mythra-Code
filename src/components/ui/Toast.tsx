@@ -20,6 +20,8 @@ import { supportsTopLayer } from "./anchor";
  *   edge (plus `--toast-inset-right`, which the shell sets to the Tools
  *   panel's width while it is open, so toasts never cover a toolbar).
  * - Newest on top, at most 3 visible; older ones collapse into "+N more".
+ *   A `pinned` toast (a request that is still waiting) has no close button,
+ *   sits above the others and never folds; only its actions or code end it.
  * - The same message twice refreshes the visible toast instead of stacking.
  * - Rendered in the top layer, exempt from modal inertness, so Undo stays
  *   reachable over dialogs. Class prefix `app-toast` (protected for themes).
@@ -38,6 +40,8 @@ export interface ToastInput {
   durationMs?: number;
   /** Called once when the toast leaves the queue, before an action's own `run`. */
   onClose?: (reason: ToastCloseReason) => void;
+  /** No close button, always visible above the others (use with durationMs 0). */
+  pinned?: boolean;
 }
 export interface ToastEntry extends Required<Pick<ToastInput, "kind" | "title">> {
   id: string;
@@ -45,6 +49,7 @@ export interface ToastEntry extends Required<Pick<ToastInput, "kind" | "title">>
   actions?: ToastAction[];
   durationMs: number;
   onClose?: (reason: ToastCloseReason) => void;
+  pinned?: boolean;
   /** Bumped when the same toast is shown again, restarting its timer. */
   revision: number;
 }
@@ -72,12 +77,12 @@ function show(input: ToastInput | string, kind?: ToastKind): string {
   const actions = value.actions?.length ? value.actions : undefined;
   const same = entries.find((entry) => entry.title === value.title && entry.kind === resolvedKind && entry.detail === value.detail);
   if (same) {
-    entries = [{ ...same, actions, onClose: value.onClose ?? same.onClose, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: same.revision + 1 }, ...entries.filter((entry) => entry !== same)];
+    entries = [{ ...same, actions, onClose: value.onClose ?? same.onClose, pinned: value.pinned ?? same.pinned, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: same.revision + 1 }, ...entries.filter((entry) => entry !== same)];
     emit();
     return same.id;
   }
   const id = `toast-${++counter}`;
-  entries = [{ id, kind: resolvedKind, title: value.title, detail: value.detail, actions, onClose: value.onClose, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: 0 }, ...entries];
+  entries = [{ id, kind: resolvedKind, title: value.title, detail: value.detail, actions, onClose: value.onClose, pinned: value.pinned, durationMs: lifetime(resolvedKind, actions, value.durationMs), revision: 0 }, ...entries];
   emit();
   return id;
 }
@@ -166,9 +171,9 @@ function ToastItem({ entry }: { entry: ToastEntry }) {
           {entry.actions.map((action) => <button type="button" key={action.label} className="ui-button ui-button-ghost ui-button-sm" onClick={() => { dismiss(entry.id, "action"); action.run(); }}><span className="ui-button-label">{action.label}</span></button>)}
         </span>}
       </div>
-      <button type="button" className="ui-toast-close" onClick={() => dismiss(entry.id)} aria-label="Dismiss notification">
+      {!entry.pinned && <button type="button" className="ui-toast-close" onClick={() => dismiss(entry.id)} aria-label="Dismiss notification">
         <X size={14} aria-hidden="true" />
-      </button>
+      </button>}
     </div>
   );
 }
@@ -191,7 +196,9 @@ export function ToastViewport() {
     } catch { /* detached */ }
   }, [newest, newestRevision]);
   if (!list.length) return null;
-  const shown = expanded ? list : list.slice(0, VISIBLE);
+  const pinned = list.filter((entry) => entry.pinned);
+  const rest = pinned.length ? list.filter((entry) => !entry.pinned) : list;
+  const shown = expanded ? [...pinned, ...rest] : [...pinned, ...rest.slice(0, Math.max(0, VISIBLE - pinned.length))];
   const hidden = list.length - shown.length;
   return (
     <section

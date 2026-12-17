@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -19,7 +20,8 @@ import { ErrorBoundary } from "../ErrorBoundary";
 import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "../SidebarLists";
 import { hydrateSidebarTree, remoteGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, toggleGroupExpanded, useSidebarTree } from "../sidebar/sidebarTreeStore";
 import { GROUP_PAGE_SIZE, pageRoots, shapeThreadTree } from "../../lib/sidebarTree";
-import type { AttachmentRecord, StudioTab } from "../StudioDock";
+import type { AttachmentRecord } from "../StudioDock";
+import type { StudioDestination } from "../../lib/studioTabs";
 import { ThreadInboxCard, type ThreadCardPresence } from "../ThreadInboxCard";
 import type { TimelineEnvironment } from "../TimelineEnvironment";
 import type { VoiceInputConfig } from "../../hooks/useVoiceInput";
@@ -42,7 +44,7 @@ import { remoteFindNearby } from "../../lib/remote/client";
 import { acceptRemoteSnapshot, deviceHelp, deviceHelpOffersRetry, namingDevice, useRemoteDevices, startRemoteDevices } from "../../lib/remote/devices";
 import {
   useRemoteStore, mountRemoteDevice, openRemoteThread, selectRemoteWorkspace, selectRemoteThread,
-  loadRemoteThreads, loadRemoteEarlier, readRemoteTranscript, refreshRemoteDevice, watchRemoteThreads, type RemoteTimeline, type ViewState,
+  loadRemoteThreads, loadRemoteEarlier, forgetRemoteList, readRemoteTranscript, refreshRemoteDevice, watchRemoteThreads, type RemoteTimeline, type ViewState,
 } from "../../lib/remote/remoteStore";
 import type { WireResourceResult } from "../../lib/remote/wire-resources";
 import type { WireQueuedSteer } from "../../lib/remote/wire";
@@ -357,7 +359,8 @@ function RemoteThreadRow({ device, name, thread, timeline, selected, active, can
   const title = thread.title || thread.preview || "Untitled thread";
   const run = (op: RemoteRowOperation, args: object = {}) => {
     void runRemoteRowAction(device, name, op, { threadId: thread.id, ...args }).then((failure) => {
-      if (failure) onError(failure); else refreshRemoteDevice(device);
+      if (failure) onError(failure);
+      else { forgetRemoteList(device, thread.workspaceId); refreshRemoteDevice(device); }
     });
   };
   const blocked = canWork ? undefined : remoteWorkAccessHint(name);
@@ -387,7 +390,22 @@ function RemoteThreadRow({ device, name, thread, timeline, selected, active, can
   </ThreadTreeRow>;
 }
 
-const remoteRoot = (thread: WireThread) => thread.child ? thread.parentThreadId ?? "" : undefined;
+/** A sub-agent's top listed parent (a sub-agent of a sub-agent nests under
+ * the main thread, as on this computer), or undefined for a main thread. */
+const remoteRootIn = (threads: readonly WireThread[]) => {
+  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+  return (thread: WireThread): string | undefined => {
+    if (!thread.child) return undefined;
+    let root = thread.parentThreadId ?? "";
+    for (let hops = 0; root && hops < 16; hops += 1) {
+      const parent = byId.get(root);
+      const up = parent?.child ? parent.parentThreadId : undefined;
+      if (!up || !byId.has(up) || up === thread.id) break;
+      root = up;
+    }
+    return root;
+  };
+};
 
 /**
  * The sidebar's tree, filled with this machine's projects and threads (01
@@ -422,8 +440,10 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
   useEffect(() => {
     if (!activityJump || activityJump.threadId !== useRemoteStore.getState().devices[device]?.threadId) return;
     const state = useRemoteStore.getState().devices[device];
-    const thread = state?.lists.get(state.workspaceId ?? "")?.threads.find((entry) => entry.id === activityJump.threadId);
-    if (thread?.parentThreadId) setGroupExpanded(`sub:${device}:${thread.parentThreadId}`, true);
+    const threads = state?.lists.get(state.workspaceId ?? "")?.threads ?? [];
+    const thread = threads.find((entry) => entry.id === activityJump.threadId);
+    const root = thread ? remoteRootIn(threads)(thread) : undefined;
+    if (root) setGroupExpanded(`sub:${device}:${root}`, true);
   }, [activityJump, device]);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -446,6 +466,7 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
       const outcome = await hostProjectWrite(device, name, workspaceId, op, { threadIds: ids.slice(start, start + THREAD_BATCH), ...extra });
       if (!outcome.ok) { setError(outcome.message); break; }
     }
+    forgetRemoteList(device, workspaceId);
     refreshRemoteDevice(device);
   };
   const archiveAll = (workspaceId: string, ids: string[]) => {
@@ -466,9 +487,10 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
       if (failure) setError(failure); else refreshRemoteDevice(device);
     });
   };
-  const runArchived = (op: RemoteRowOperation, threadId: string) => {
+  const runArchived = (op: RemoteRowOperation, threadId: string, workspaceId: string) => {
     void runRemoteRowAction(device, name, op, { threadId }).then((failure) => {
-      if (failure) setError(failure); else refreshRemoteDevice(device);
+      if (failure) setError(failure);
+      else { forgetRemoteList(device, workspaceId); refreshRemoteDevice(device); }
     });
   };
   const openWorkspace = (id: string) => {
@@ -476,9 +498,11 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
     selectRemoteWorkspace(device, id);
     onNavigate?.();
   };
-  const openThread = (id: string) => {
+  // A group other than the current one keeps its last list: its rows open
+  // by switching to that workspace with the thread selected.
+  const openThread = (thread: WireThread) => {
     setNewThreadTarget(device, undefined);
-    selectRemoteThread(device, id);
+    selectRemoteThread(device, thread.id, thread.workspaceId);
     onNavigate?.();
   };
   const newThreadIn = (workspaceId: string) => {
@@ -503,7 +527,7 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
     return <RemoteThreadRow key={thread.id} device={device} name={name} thread={thread}
       timeline={remote?.timelines.get(thread.id)} selected={!composing && remote?.threadId === thread.id} active={active} canWork={canWork}
       level={level} posinset={posinset} setsize={setsize} childIds={children.length ? children.map((child) => child.id) : undefined}
-      onError={setError} onCopyPath={() => copyProjectPath(thread.workspaceId)} onOpen={() => openThread(thread.id)}>
+      onError={setError} onCopyPath={() => copyProjectPath(thread.workspaceId)} onOpen={() => openThread(thread)}>
       {children.length > 0 && <SubAgentDisclosure count={children.length} working={working} attention={waiting} expanded={childrenOpen} level={level + 1} onToggle={() => toggleGroupExpanded(childKey)} />}
       {childrenOpen && children.map((child, index) => renderThread(child, level + 2, index + 1, children.length))}
     </RemoteThreadRow>;
@@ -522,10 +546,11 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
     const displayName = workspace.isChat ? "Chats" : workspace.name;
     let body: ReactNode = null;
     if (isOpen) {
-      const shape = shapeThreadTree(liveThreads, remoteRoot, new Set(liveThreads.filter((thread) => thread.pinned).map((thread) => thread.id)));
+      const rootOf = remoteRootIn(liveThreads);
+      const shape = shapeThreadTree(liveThreads, rootOf, new Set(liveThreads.filter((thread) => thread.pinned).map((thread) => thread.id)));
       const keep = new Set<string>();
       const current = liveThreads.find((thread) => thread.id === remote?.threadId);
-      if (current) { keep.add(current.id); if (current.parentThreadId) keep.add(current.parentThreadId); }
+      if (current) { keep.add(current.id); const root = rootOf(current); if (root) keep.add(root); }
       const all = Boolean(showAll[key]);
       const pinned = new Set(liveThreads.filter((thread) => thread.pinned).map((thread) => thread.id));
       const { shown, hidden } = pageRoots(shape.roots, { showAll: all, pinned, keep });
@@ -549,7 +574,10 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
         </div>}
         {shown.map((thread, index) => renderThread(thread, 2, index + 1, shape.roots.length, shape.children[thread.id]))}
         {(hidden > 0 || (all && shape.roots.length > GROUP_PAGE_SIZE + 1)) && <TreeShowMore hidden={hidden} expanded={all} onClick={() => setGroupShowAll(key, !all)} />}
-        {list.cursor && (all || hidden === 0) && <button type="button" role="treeitem" aria-level={2} className="sb-more-row" disabled={list.loading} onClick={() => loadRemoteThreads(device)}>More threads</button>}
+        {list.cursor && (all || hidden === 0) && (open
+          ? <button type="button" role="treeitem" aria-level={2} className="sb-more-row" disabled={list.loading} onClick={() => loadRemoteThreads(device, workspace.id)}>More threads</button>
+          // Only the current workspace's list pages; another group opens first.
+          : <button type="button" role="treeitem" aria-level={2} className="sb-more-row" onClick={() => openWorkspace(workspace.id)}>Open to load more</button>)}
         {!liveThreads.length && !list.loading && !savedDraft && !savedHandoffs.length && <TreeEmptyRow>{workspace.isChat ? "No chats yet" : "No threads yet"}</TreeEmptyRow>}
         {archivedShown[key] && archived.length > 0 && <>
           <ArchivedDisclosure count={archived.length} expanded onToggle={() => setGroupArchivedShown(key, false)} />
@@ -557,9 +585,9 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
             label={`${thread.title || "Untitled thread"}, archived`} menuLabel={`Options for archived ${thread.title}`}
             extra={<ScheduledCountBadge threadPrompts={thread.scheduled ?? 0} label={`${thread.scheduled ?? 0} scheduled prompts in this archived thread`} />}
             menu={() => [
-              { label: "Restore", icon: ArchiveRestore, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => runArchived("thread.restore", thread.id) },
+              { label: "Restore", icon: ArchiveRestore, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => runArchived("thread.restore", thread.id, workspace.id) },
               { label: "Delete forever…", icon: Trash2, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => {
-                void confirmDialog(`Delete “${thread.title || "this thread"}” from ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => { if (confirmed) runArchived("thread.delete", thread.id); });
+                void confirmDialog(`Delete “${thread.title || "this thread"}” from ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => { if (confirmed) runArchived("thread.delete", thread.id, workspace.id); });
               } },
             ]} />)}
         </>}
@@ -630,7 +658,9 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
 }
 
 /** Sits over the local main pane, which stays mounted and laid out underneath. */
-export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, onShowSidebar, onManageDevices, onOpenTool }: {
+export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, meterSlot, onShowSidebar, onManageDevices, onOpenTool }: {
+  /** The sidebar footer's meter slot; the other computer's quota renders there (01 P8). */
+  meterSlot?: HTMLElement | null;
   device: string;
   /** This person's chosen quota window per provider, the same choice the local header keeps. */
   headerUsageWindows?: HeaderUsageWindows;
@@ -652,7 +682,8 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   studioToggle: ReactNode;
   onShowSidebar: () => void;
   onManageDevices: () => void;
-  onOpenTool: (tab: StudioTab, gitView?: GitView) => void;
+  /** A tool, or a section inside one ("usage" is Agents › Context & cost). */
+  onOpenTool: (tab: StudioDestination, gitView?: GitView) => void;
 }) {
   const remote = useRemoteStore((state) => state.devices[device]);
   const snapshot = useRemoteDevices((state) => state.snapshot);
@@ -1306,13 +1337,17 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             if (!canRun) { setNotice(accessReason(name, "save this command", "Terminal")); return; }
             void hostProjectWrite(device, name, workspaceId!, "projects.run.set", { command: next?.command ?? "", ...(next?.label ? { label: next.label } : {}), ...(next?.setupCommand ? { setupCommand: next.setupCommand } : {}) }).then((outcome) => { if (report(outcome) && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); });
           }} remoteDiscovery={canRun ? runDiscovery : undefined} discoveryModelNote={`The model saved on ${name}${context?.discovery?.model ? ` · ${context.discovery.model}` : ""}`} />}
-        {/* The other computer's quota. The sidebar footer meter shows this
-            computer's; until it can show the remote one too, it stays here. */}
-        {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? <UsagePopover key={provider} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
-          selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
-          onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("agents")}
-          onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />
-        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("agents")}>
+        {/* The other computer's quota lives in the sidebar footer's meter
+            slot, where this computer's own sits (01 P8). Without a slot (the
+            sidebar is not mounted) it stays in the header. */}
+        {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? (() => {
+          const popover = <UsagePopover key={provider} variant={meterSlot ? "meter" : "chip"} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
+            selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
+            onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("usage")}
+            onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />;
+          return meterSlot ? createPortal(popover, meterSlot) : popover;
+        })()
+        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("usage")}>
           <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}
       </>}

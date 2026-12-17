@@ -89,7 +89,10 @@ export function PermissionPicker({ value, open, rootRef, description = LOCAL_DES
           const index = ["1", "2", "3"].indexOf(event.key);
           if (index >= 0 && !event.metaKey && !event.ctrlKey && !event.altKey) {
             event.preventDefault();
-            choose(MODES[index]);
+            // A digit picks the safer modes at once; for Full access it only
+            // moves focus to the row, so one stray key can't grant it.
+            if (MODES[index] === "full" && value !== "full") menuRef.current?.querySelectorAll<HTMLElement>("[role='menuitemradio']")[index]?.focus();
+            else choose(MODES[index]);
             return;
           }
           keys.onMenuKeyDown(event);

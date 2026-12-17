@@ -4,16 +4,17 @@ import { STUDIO_TAB_IDS, type StudioDestination } from "./studioTabs";
 /**
  * ⌥⌘1 … ⌥⌘6 open the six tools by name, in the Tools strip's order
  * (01 P18, 04 P15): Changes, Pull request, Git, Files, Terminal, Agents.
- * ⌥⌘7 … ⌥⌘0 keep the destinations they had before (the Terminal's tasks,
- * Agents, and its Context & cost and Skills & MCP sections) as unlisted
- * aliases, so nobody's muscle memory opens nothing; they are not shown in
- * the sheet or the palette.
+ * ⌥⌘7, ⌥⌘9 and ⌥⌘0 keep the destinations they had before (the Terminal's
+ * tasks, and Agents' Context & cost and Skills & MCP sections) as unlisted
+ * aliases, so nobody's muscle memory opens nothing. ⌥⌘8 (Agents before,
+ * now ⌥⌘6) opens Checkpoints, which lost ⌥⌘3. None are shown in the sheet
+ * or the palette.
  */
 export type ToolShortcutTarget = StudioDestination;
 
 export const TOOL_SHORTCUTS: readonly ToolShortcutTarget[] = [
   ...STUDIO_TAB_IDS,
-  "actions", "agents", "usage", "skills",
+  "actions", "checkpoints", "usage", "skills",
 ];
 
 /** How many of TOOL_SHORTCUTS are advertised (the named six). */
