@@ -10866,7 +10866,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           <remoteUi.RemoteConversation device={shownMachine} notifications={settings.notificationsEnabled} leaving={activeMachine !== shownMachine} sidebarOpen={sidebarDocked} chatFont={activeChatFont} voiceInput={voiceInputConfig}
             followUpDefault={settings.followUpDefault} onFollowUpDefaultChange={persistFollowUpDefault}
             modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
-            headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(tab); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
+            headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
             studioToggle={<ToolsToggle open={remoteStudioOpen} where={remoteMachineName} onClick={() => setRemoteStudioOpen((open) => !open)} />}
             meterSlot={remoteActive ? remoteMeterSlot : null}
             onShowSidebar={showSidebar} onManageDevices={() => openSettings("devices")} />
