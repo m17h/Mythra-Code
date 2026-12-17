@@ -268,6 +268,14 @@ export interface ChatMessage {
   turnStatus?: Turn["status"];
   /** Wall-clock duration copied onto completed turn entries for timeline summaries. */
   turnDurationMs?: number;
+  /** When this row first appeared on this computer (epoch ms). Set for local
+   * sends and live replies only; history read back from a provider has none,
+   * and the transcript then shows no time rather than a guessed one. */
+  createdAt?: number;
+  /** Model and reasoning effort the user's turn was sent with (user rows only),
+   * captured at dispatch so each answer's header can name them. */
+  model?: string;
+  effort?: string;
   /** Local delivery feedback for guidance inserted into an already-active turn.
    * "queued": the provider has the steer but has not read it yet (Claude
    * reads steering between steps, so a waiting sub-agent delays it).
@@ -291,6 +299,23 @@ export interface CoordinationMetadata {
   messageId?: string;
   /** Bounded structured result headers, never the child's result or mailbox. */
   receipt?: Record<string, unknown>;
+}
+
+export interface ActivityToolEvidence {
+  /** Provider tool name, e.g. Read, Grep, Edit, MultiEdit, Write, WebFetch, apply_patch. */
+  name: string;
+  path?: string;
+  pattern?: string;
+  query?: string;
+  url?: string;
+  /** Edit / MultiEdit replacements, each side bounded. */
+  edits?: Array<{ old: string; new: string }>;
+  /** Write: the new file's text, bounded. */
+  content?: string;
+  /** Codex file changes: unified diff per path, bounded. */
+  patches?: Array<{ path: string; diff: string }>;
+  /** Some text was cut to keep the transcript small. */
+  truncated?: boolean;
 }
 
 export interface Activity {
@@ -339,6 +364,10 @@ export interface Activity {
   };
   /** Number of concrete operations represented by a grouped runtime activity. */
   itemCount?: number;
+  /** Bounded provider tool evidence kept after a tool's result replaces
+   * `detail`, so the transcript can name the step ("Searched "x" in src") and
+   * draw an edit's real diff. Older rows omit it; their detail is used. */
+  tool?: ActivityToolEvidence;
   timelineOrder?: number;
   turnId?: string;
   turnStatus?: Turn["status"];

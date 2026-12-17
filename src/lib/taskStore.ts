@@ -1456,7 +1456,8 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   appendUserMessage: (threadId, message) => set((state) => {
     const task = state.tasks[threadId] ?? emptyTask(threadId);
     if (task.messages.some((entry) => entry.id === message.id || entry.clientMessageId === message.id)) return state;
-    const candidate = { ...sanitizeSkillUsage(sanitizeMessageSkillDependencies(message)), clientMessageId: message.id, turnId: message.turnId ?? task.activeTurnId };
+    const candidate = { ...sanitizeSkillUsage(sanitizeMessageSkillDependencies(message)), clientMessageId: message.id, turnId: message.turnId ?? task.activeTurnId,
+      createdAt: message.createdAt ?? Date.now() };
     // A very fast child can deliver its runtime echo before spawn returns.
     const echoedIndex = task.messages.findIndex((entry) => Boolean(message.turnId) && entry.role === "user" && !entry.clientMessageId
       && userEchoIndex([candidate], entry) === 0);
@@ -1469,7 +1470,9 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         steerRuntimeId: candidate.steerRuntimeId ?? previous.steerRuntimeId,
         skillReferences: candidate.skillReferences ?? previous.skillReferences, skillsFolder: candidate.skillsFolder ?? previous.skillsFolder,
         skillDependencies: candidate.skillDependencies ?? previous.skillDependencies,
-        skillUsage: candidate.skillUsage ?? previous.skillUsage };
+        skillUsage: candidate.skillUsage ?? previous.skillUsage,
+        createdAt: previous.createdAt ?? candidate.createdAt,
+        ...(candidate.model ? { model: candidate.model } : {}), ...(candidate.effort ? { effort: candidate.effort } : {}) };
       return { tasks: { ...state.tasks, [threadId]: { ...task, messages,
         estimatedTranscriptBytes: adjustedBytes(task.estimatedTranscriptBytes, estimateMessageBytes(previous), estimateMessageBytes(messages[echoedIndex])) } } };
     }
@@ -1565,7 +1568,11 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       return { tasks: { ...state.tasks, [threadId]: { ...task, messages,
         estimatedTranscriptBytes: adjustedBytes(task.estimatedTranscriptBytes, estimateMessageBytes(previous), estimateMessageBytes(next)) } } };
     }
-    const started = withTimelineOrder<ChatMessage>({ ...message, streaming: true, turnId: message.turnId ?? task.activeTurnId });
+    // A reply that starts while its turn runs here gets its arrival time;
+    // replayed or hydrated history never acquires an invented one.
+    const live = task.status === "running" || task.status === "starting";
+    const started = withTimelineOrder<ChatMessage>({ ...message, streaming: true, turnId: message.turnId ?? task.activeTurnId,
+      ...(message.createdAt === undefined && live ? { createdAt: Date.now() } : {}) });
     const assistantOutputTurnId = task.status === "running"
       && Boolean(started.text)
       && started.turnId === task.activeTurnId
@@ -1774,7 +1781,9 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       ? { ...original, ...normalized, ...display,
         ...(normalized.phase === undefined && original.phase ? { phase: original.phase } : {}),
         streaming: false, turnId: message.turnId ?? task.messages[existingIndex].turnId ?? task.activeTurnId, turnStatus: message.turnStatus ?? task.messages[existingIndex].turnStatus, timelineOrder: task.messages[existingIndex].timelineOrder }
-      : withTimelineOrder({ ...normalized, streaming: false, turnId: message.turnId ?? task.activeTurnId });
+      : withTimelineOrder({ ...normalized, streaming: false, turnId: message.turnId ?? task.activeTurnId,
+        ...(normalized.createdAt === undefined && message.role === "assistant" && task.status === "running"
+          && (message.turnId ?? task.activeTurnId) === task.activeTurnId ? { createdAt: Date.now() } : {}) });
     const messages = existingIndex >= 0
       ? task.messages.map((entry, index) => index === existingIndex ? nextMessage : entry)
       : [...task.messages, nextMessage];
