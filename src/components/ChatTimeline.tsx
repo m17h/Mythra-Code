@@ -1,7 +1,7 @@
 import { AsyncAgentQuestions, LocalAsyncAgentQuestions } from "./AsyncAgentQuestions";
-import { Children, createContext, Fragment, isValidElement, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, createContext, Fragment, isValidElement, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { AlertTriangle, Check, ChevronDown, ChevronRight, CircleDot, Clipboard, Clock, CornerUpRight, FileCode2, FoldVertical, MessageSquarePlus, Pencil, TerminalSquare, UsersRound } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Check, ChevronDown, ChevronRight, CircleDot, Clipboard, Clock, CornerUpRight, Ellipsis, FileCode2, FoldVertical, GitFork, Maximize2, MessageSquarePlus, Pencil, RotateCcw, Sparkles, Square, TerminalSquare, UsersRound } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Markdown, { type Options as MarkdownOptions } from "react-markdown";
 import remarkBreaks from "remark-breaks";
@@ -10,19 +10,22 @@ import type { Element } from "hast";
 import type { LocalSkill } from "../lib/skills";
 import { remarkSkillMentions } from "../lib/skillMentionMarkdown";
 import { splitMarkdownBlocks } from "../lib/markdownBlocks";
+import { remarkAlerts } from "../lib/markdownAlerts";
 import type { Activity, ChatMessage, PendingApproval, Provider, SkillReference } from "../types";
 import type { JsonObject } from "../lib/codex";
 import { InlineApprovalCard } from "./ApprovalCenter";
-import { RunSummary, SummaryRuns, unsuccessfulStep } from "./RunSummary";
+import { WORK_LOG_STEP_WINDOW, WorkLog, WorkLogRuns, workSummaryText } from "./WorkLog";
+import { Button, IconButton, Menu, MenuItem, PixelStatus, ProviderMark, Tooltip, providerName } from "./ui";
+import { TimelineRunReview } from "./TimelineRunReview";
+import { clockDuration, effortLabel, modelLabel, turnTime, turnTimeFull } from "../lib/turnMeta";
 import { HighlightedCode } from "./SyntaxCode";
 import { SubAgentClock, SubAgentControls } from "./SubAgentControls";
 import { CoordinationPresentation, CoordinationReceipt, CoordinationRoute, CoordinationState } from "./CoordinationRoute";
 import { activityTurnSegments, compactActivityPresentation, hasTerminalTurnEvidence, runtimeTurnOutcome, settledRunPresentationState, type CompactWorkState } from "../lib/compactActivity";
-import { ActivityStatus, describeLiveActivity, type LiveActivityDescriptor } from "./ActivityStatus";
+import { describeLiveActivity, type LiveActivityDescriptor } from "./ActivityStatus";
 import { ActivityDetailsModal, workEntrySearchText, type ActivityDetailsRun } from "./ActivityDetailsModal";
 import { useFeedbackMessageSource } from "./FeedbackProvider";
 import { useTaskStore } from "../lib/taskStore";
-import { ProviderLogo } from "./BrandLogos";
 import { decodeHtmlEntities } from "../lib/text";
 import { providerDisplayName } from "../lib/childAgents";
 import { compactionState, compactionTitle } from "../lib/contextCompaction";
@@ -36,7 +39,7 @@ import "./ChatTimeline.skills.css";
 import { SkillDependencyDetails } from "./SkillDependencyDetails";
 import { usedSkillsForRun } from "../lib/skillUsage";
 import { createStreamingTextPacer, STREAMING_TEXT_LEAD, type StreamingTextPacer } from "../lib/streamingTextPacer";
-import { noteAssistantTextRendered, noteLiveActivityRendered, noteThinkingRendered, noteWritingStatusRendered } from "../lib/firstTokenTiming";
+import { noteAssistantTextRendered } from "../lib/firstTokenTiming";
 import { createLineStreamingTextPacer } from "../lib/lineStreamingTextPacer";
 import { createCompletionReveal, type CompletionReveal } from "../lib/completionReveal";
 import { MessageImagePreview, LocalMessageImagePreview } from "./MessageImagePreview";
@@ -51,6 +54,7 @@ import { getChildMailbox, subscribeChildMailbox } from "../lib/childAgentMailbox
 import { isMythraNoticeMessage } from "../lib/userMessageEcho";
 import { inlinePathParts, type InlinePathParts } from "../lib/inlinePath";
 import "./InlinePath.css";
+import { clearSearchHighlights, paintSearchHighlights, searchHighlightSupported } from "../lib/searchHighlight";
 import { HtmlRenderBlock, HtmlRenderSource, HtmlRenderStreaming, LOCAL_HTML_VIEWS, useHtmlRenderFence } from "./HtmlRenderBlock";
 
 export type WorkItemEntry =
@@ -107,19 +111,6 @@ function workItemId(entry: WorkItemEntry): string | undefined {
  */
 function sameActivities(left: Activity[], right: Activity[]): boolean {
   return left.length === right.length && left.every((activity, index) => activity === right[index]);
-}
-
-function sameWorkItem(left: WorkItemEntry, right: WorkItemEntry): boolean {
-  if (left === right) return true;
-  if (left.kind !== right.kind) return false;
-  if (left.kind === "commands" || left.kind === "files" || left.kind === "spawns") {
-    return sameActivities(left.value, (right as typeof left).value);
-  }
-  return left.value === (right as typeof left).value;
-}
-
-function sameWorkItems(left: WorkItemEntry[], right: WorkItemEntry[]): boolean {
-  return left.length === right.length && left.every((entry, index) => sameWorkItem(entry, right[index]));
 }
 
 function workItemTurnId(entry: WorkItemEntry): string | undefined {
@@ -567,25 +558,6 @@ function liveArrivals(presented: TimelineEntry[], messages: ChatMessage[], histo
   return arrived.size ? { arrived, reveal } : NO_ARRIVALS;
 }
 
-function countWorkItems(entries: WorkItemEntry[]): number {
-  return entries.reduce((total, entry) => total + (entry.kind === "message" || entry.kind === "activity" ? 1 : entry.value.length), 0);
-}
-
-function workSummary(entries: WorkItemEntry[]): string {
-  const parts = completedWorkParts(entries);
-  const durationMs = completedWorkDuration(entries);
-  return (durationMs === undefined ? parts : [`Worked for ${formatCompletedDuration(durationMs)}`, ...parts]).join(" · ");
-}
-
-function stepCountLabel(count: number): string {
-  return count ? `${count} step${count === 1 ? "" : "s"}` : "";
-}
-
-/** A settled outcome inferred from recorded work says so, without a cause. */
-function withCompletionNote(summary: string, completionUnconfirmed?: boolean): string {
-  return completionUnconfirmed ? ["Completion unconfirmed", summary].filter(Boolean).join(" · ") : summary;
-}
-
 const QUESTION_APPROVAL_METHODS = new Set(["item/tool/requestUserInput", "cursor/ask_question", "mcpServer/elicitation/request"]);
 
 /** Whether this thread is blocked on the user, so status never implies progress. */
@@ -669,6 +641,7 @@ function MarkdownLink({ href, children, node }: { href?: string; children?: Reac
       }}
     >
       <InsideMarkdownLink.Provider value>{children}</InsideMarkdownLink.Provider>
+      {external && <ArrowUpRight className="md-external" size={12} aria-hidden="true" />}
     </a>
   );
 }
@@ -780,9 +753,9 @@ function MarkdownPre({ children, node }: { children?: ReactNode; node?: Element 
 
 const MARKDOWN_COMPONENTS = { pre: MarkdownPre, a: MarkdownLink, code: MarkdownCode, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd, img: TimelineMarkdownImage };
 const REASONING_MARKDOWN_COMPONENTS = { a: MarkdownLink, table: TimelineMarkdownTable, th: MarkdownTh, td: MarkdownTd, img: TimelineMarkdownImage };
-const DEFAULT_MARKDOWN_PLUGINS = [remarkGfm];
+const DEFAULT_MARKDOWN_PLUGINS = [remarkGfm, remarkAlerts];
 // Model-authored soft newlines are intentional line breaks (for example, poetry).
-const ASSISTANT_MARKDOWN_PLUGINS = [remarkGfm, remarkBreaks];
+const ASSISTANT_MARKDOWN_PLUGINS = [remarkGfm, remarkAlerts, remarkBreaks];
 
 const MarkdownBlock = memo(function MarkdownBlock({ text, plugins }: { text: string; plugins: NonNullable<MarkdownOptions["remarkPlugins"]> }) {
   return <Markdown remarkPlugins={plugins} components={MARKDOWN_COMPONENTS} urlTransform={markdownUrlTransform}>{text}</Markdown>;
@@ -1010,56 +983,210 @@ function QueuedSteerStatus({ message }: { message: ChatMessage }) {
   );
 }
 
+/** Where a row sits in its turn (P7/P11): header, prompt, and whether it ends the turn. Primitives only, so memoized rows hold. */
+export interface TurnSlot {
+  /** First assistant-side row of a turn: draws the turn header. */
+  head?: boolean;
+  /** Turn time (first reply, else the prompt), model and effort, when recorded. */
+  at?: number;
+  model?: string;
+  effort?: string;
+  /** The turn's prompt, for Retry and E (edit). */
+  prompt?: string;
+  /** The last reply of its turn: carries the turn's actions. */
+  last?: boolean;
+  /** Part of the newest turn: actions stay visible. */
+  latest?: boolean;
+  changedFiles?: boolean;
+  runKey?: string;
+  turnId?: string;
+}
+
+const NO_SLOT: TurnSlot = {};
+
+function isUserTurnStart(entry: TimelineEntry): boolean {
+  return entry.kind === "message" && entry.value.role === "user" && !isMythraNoticeMessage(entry.value);
+}
+
+function entryChangesFiles(entry: TimelineEntry): boolean {
+  if (entry.kind === "files") return true;
+  if (entry.kind === "activity") return entry.value.kind === "file";
+  if (entry.kind !== "work") return false;
+  return entry.value.some((item) => item.kind === "files" || (item.kind === "activity" && item.value.kind === "file"));
+}
+
+/** One pass over the presented rows: turn boundaries, headers and the reply that ends each turn. */
+export function turnSlots(entries: readonly TimelineEntry[]): TurnSlot[] {
+  const slots: TurnSlot[] = entries.map(() => NO_SLOT);
+  let start = 0;
+  const close = (end: number, prompt: ChatMessage | undefined, latest: boolean) => {
+    let head = -1;
+    let last = -1;
+    let at: number | undefined;
+    let changedFiles = false;
+    let runKey: string | undefined;
+    for (let index = start; index < end; index += 1) {
+      const entry = entries[index];
+      if (isUserTurnStart(entry)) continue;
+      if (head < 0) head = index;
+      if (entry.kind === "message" && entry.value.role === "assistant") {
+        last = index;
+        at ??= entry.value.createdAt;
+      }
+      if (entry.kind === "work") runKey ??= entry.runKey;
+      changedFiles ||= entryChangesFiles(entry);
+    }
+    at ??= prompt?.createdAt;
+    if (head >= 0) slots[head] = { head: true, at, model: prompt?.model, effort: prompt?.effort, latest };
+    if (last >= 0) {
+      slots[last] = {
+        ...(last === head ? slots[head] : { latest }), last: true, prompt: prompt?.text, changedFiles, runKey,
+        turnId: (entries[last] as { value: ChatMessage }).value.turnId,
+      };
+    }
+  };
+  let prompt: ChatMessage | undefined;
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (!isUserTurnStart(entry)) continue;
+    close(index, prompt, false);
+    start = index;
+    prompt = (entry as { value: ChatMessage }).value;
+  }
+  close(entries.length, prompt, true);
+  // The newest prompt and its rows read as current too.
+  for (let index = start; index < entries.length; index += 1) {
+    if (isUserTurnStart(entries[index])) slots[index] = { latest: true };
+  }
+  return slots;
+}
+
+/** One header per assistant turn (P7): provider, model and effort, and when it ran. */
+const TurnHeader = memo(function TurnHeader({ provider, at, model, effort }: { provider: Provider; at?: number; model?: string; effort?: string }) {
+  const meta = [modelLabel(model), effortLabel(effort)].filter(Boolean).join(" · ");
+  return <div className="turn-header">
+    <span className="turn-header-mark"><ProviderMark provider={provider} size={20} /></span>
+    <span className="turn-header-name">{providerName(provider)}</span>
+    {meta && <span className="turn-header-meta">{meta}</span>}
+    {at !== undefined && <Tooltip content={turnTimeFull(at)}>
+      <time className="turn-header-time ui-num" dateTime={new Date(at).toISOString()}>{turnTime(at)}</time>
+    </Tooltip>}
+  </div>;
+});
+
+const USER_CLAMP_LINES = 12;
+
+/** The prompt's bubble: images on top, text clamped past twelve lines. */
+function UserBubble({ message, attachments }: { message: ChatMessage; attachments: NonNullable<ChatMessage["attachments"]> }) {
+  const textRef = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const long = message.text.length > 600 || message.text.split("\n").length > USER_CLAMP_LINES;
+  useLayoutEffect(() => {
+    const element = textRef.current;
+    if (!long || !element) { setOverflows(false); return; }
+    const lineHeight = parseFloat(getComputedStyle(element).lineHeight) || 22;
+    setOverflows(element.scrollHeight > lineHeight * USER_CLAMP_LINES + 4);
+  }, [long, message.text]);
+  const clamped = overflows && !expanded;
+  const hasText = message.text.trim() !== "";
+  return <div className={`message-body${attachments.length ? " has-attachments" : ""}${attachments.length && !hasText ? " is-media-only" : ""}`}>
+    {attachments.length > 0 && <div className="message-image-previews" data-count={attachments.length} aria-label="Attached images">
+      {attachments.map((attachment) => <MessageImagePreview key={attachment.path} path={attachment.path} name={attachment.name} />)}
+    </div>}
+    {hasText && <div ref={textRef} className={`message-bubble-text${clamped ? " is-clamped" : ""}`}>
+      <UserMessageMarkdown text={message.text} references={message.skillReferences} />
+    </div>}
+    {overflows && <button type="button" className="message-bubble-more" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+      {expanded ? "Show less" : "Show more"}
+    </button>}
+  </div>;
+}
+
+/** The plain text a reader sees (Markdown syntax removed), from the rendered reply. */
+function renderedText(root: HTMLElement | null, fallback: string): string {
+  const text = root?.querySelector<HTMLElement>(".message-text")?.innerText;
+  return text?.trim() ? text.replace(/\n{3,}/g, "\n\n").trim() : fallback;
+}
+
+interface AssistantActionsProps {
+  message: ChatMessage;
+  bodyRef: { current: HTMLDivElement | null };
+  slot: TurnSlot;
+  running: boolean;
+  openFeedback: MessageFeedbackOpener;
+  onCopied: () => void;
+  onRetry?: (text: string) => void;
+  onOpenRun?: (runKey: string, opener: HTMLElement | null) => void;
+}
+
+/** Copy, Retry, Feedback and more, under the reply (P11). Always shown on the newest turn. */
+function AssistantActions({ message, bodyRef, slot, running, openFeedback, onCopied, onRetry, onOpenRun }: AssistantActionsProps) {
+  const [copied, copy] = useCopyFeedback();
+  const [confirming, setConfirming] = useState(false);
+  const review = useContext(TimelineRunReview);
+  const retry = onRetry && slot.prompt ? () => { setConfirming(false); onRetry(slot.prompt!); } : undefined;
+  const checkpoint = review?.fork && slot.turnId
+    ? review.checkpoints.find((item) => item.threadId === review.threadId && item.turnId === slot.turnId && item.status !== "safety") : undefined;
+  return <div className="message-actions" role="group" aria-label="Reply actions">
+    <Button variant="ghost" size="sm" icon={copied ? Check : Clipboard} onClick={() => { onCopied(); copy(message.text); }} title="Copy this reply as Markdown">
+      {copied ? "Copied" : "Copy"}
+    </Button>
+    {retry && <Button variant="ghost" size="sm" icon={RotateCcw} disabled={running} aria-expanded={slot.changedFiles ? confirming : undefined}
+      title={running ? "Available when the current run ends" : "Send this turn’s prompt again"}
+      onClick={() => slot.changedFiles ? setConfirming((value) => !value) : retry()}>Retry</Button>}
+    {openFeedback && <Button variant="ghost" size="sm" icon={MessageSquarePlus}
+      // Keep a selection inside this reply so the note cites just that part.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => openFeedback(event.currentTarget)}
+      title="Add feedback on the selected text, or on this whole reply">Feedback</Button>}
+    <Menu label="More reply actions" placement="bottom" align="start" trigger={(props) => <IconButton {...props} size="sm" icon={Ellipsis} label="More" />}>
+      <MenuItem icon={Clipboard} onSelect={() => { onCopied(); copy(message.text); }}>Copy as Markdown</MenuItem>
+      <MenuItem icon={Clipboard} onSelect={() => { onCopied(); copy(renderedText(bodyRef.current, message.text)); }}>Copy as plain text</MenuItem>
+      {review?.fork && <MenuItem icon={GitFork} disabled={!checkpoint || running} reason={running ? "Available when the current run ends" : "No checkpoint was saved for this turn"}
+        onSelect={() => checkpoint && review.fork?.(checkpoint)}>Fork thread from here</MenuItem>}
+      {onOpenRun && slot.runKey && <MenuItem icon={Maximize2} onSelect={() => onOpenRun(slot.runKey!, null)}>Open full activity</MenuItem>}
+    </Menu>
+    {confirming && retry && <span className="message-retry-confirm" role="group" aria-label="Confirm retry">
+      <span>Retry will run again on top of the current files. Continue?</span>
+      <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
+      <Button variant="secondary" size="sm" onClick={retry}>Retry</Button>
+    </span>}
+  </div>;
+}
+
 interface MessageRowProps {
   message: ChatMessage; provider: Provider; onEdit?: (text: string) => void; revealOnMount?: boolean; searching?: boolean;
+  slot?: TurnSlot; running?: boolean; onRetry?: (text: string) => void; onOpenRun?: (runKey: string, opener: HTMLElement | null) => void;
 }
 export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
   const Feedback = useTimelineEnvironment().Feedback;
   return Feedback ? <Feedback message={props.message}>{(openFeedback) => <MessageRowContent {...props} openFeedback={openFeedback} />}</Feedback>
     : <MessageRowContent {...props} openFeedback={null} />;
 });
-const MessageRowContent = memo(function MessageRowContent({ message, provider, onEdit, revealOnMount = false, searching = false, openFeedback }: MessageRowProps & { openFeedback: MessageFeedbackOpener }) {
+
+/** Single-key turn shortcuts (P11): C copies, E edits the prompt; never while typing. */
+function turnKey(event: ReactKeyboardEvent<HTMLElement>, actions: { copy?: () => void; edit?: () => void }) {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
+  const target = event.target as HTMLElement;
+  if (target.closest("input, textarea, select, [contenteditable='true'], [role='menu']")) return;
+  const run = event.key === "c" || event.key === "C" ? actions.copy : event.key === "e" || event.key === "E" ? actions.edit : undefined;
+  if (!run) return;
+  event.preventDefault();
+  run();
+}
+
+const MessageRowContent = memo(function MessageRowContent({ message, provider, onEdit, revealOnMount = false, searching = false, openFeedback, slot = NO_SLOT, running = false, onRetry, onOpenRun }: MessageRowProps & { openFeedback: MessageFeedbackOpener }) {
   const environment = useTimelineEnvironment();
   const skillNavigation = useContext(SkillNavigation);
   const dependencies = message.role === "user" && <SkillDependencyDetails report={message.skillDependencies} skills={skillNavigation?.skills} onOpenSkill={environment.canOpenSkills ? skillNavigation?.onOpenSkill : undefined} mode="history" />;
   const [copied, copy] = useCopyFeedback();
   // Copying the whole reply also ends its completion reveal.
   const [copiedOnce, setCopiedOnce] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const MessageExtras = environment.MessageExtras;
   const attachments = message.role === "user" ? message.attachments ?? [] : [];
-  const actions = !message.streaming && (
-    <div className="message-actions">
-      <button
-        type="button"
-        onClick={() => {
-          setCopiedOnce(true);
-          copy(message.text);
-        }}
-        title="Copy message"
-      >
-        {copied ? <Check size={12} /> : <Clipboard size={12} />}
-        {copied ? "Copied" : "Copy"}
-      </button>
-      {message.role === "user" && environment.canEdit && onEdit && (
-        <button type="button" onClick={() => onEdit(message.text)} title="Copy into the message box to edit and send again">
-          <Pencil size={12} />
-          Edit
-        </button>
-      )}
-      {openFeedback && (
-        <button
-          // Keep a selection inside this reply so the note cites just that part.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) => openFeedback(event.currentTarget)}
-          type="button"
-          title="Add feedback on the selected text, or on this whole reply"
-        >
-          <MessageSquarePlus size={12} />
-          Feedback
-        </button>
-      )}
-    </div>
-  );
+  const canEdit = environment.canEdit && onEdit;
   const claudeReadUnconfirmed = message.steerStatus === "unconfirmed" && Boolean(message.steerRuntimeId);
   const steerStatus = message.role === "user" && message.steerStatus && (
     message.steerStatus === "queued"
@@ -1079,61 +1206,42 @@ const MessageRowContent = memo(function MessageRowContent({ message, provider, o
   if (isMythraNoticeMessage(message)) {
     return <div className="message-notice" role="note"><CornerUpRight size={12} aria-hidden="true" />Mythra Code continued the parent</div>;
   }
-  // Sol R6 B03: the author is part of the message for assistive tech too,
-  // not only the visual avatar ("You" / "OpenAI assistant").
-  const authorLabel = message.role === "assistant" ? `${providerDisplayName(provider)} assistant` : "You";
-  const avatar = (
-    <div className={`message-avatar ${message.role === "assistant" ? `provider-${provider}` : ""}`} aria-hidden="true">
-      {message.role === "assistant" ? <ProviderLogo provider={provider} size={14} /> : <span>You</span>}
-    </div>
-  );
-  if (attachments.length > 0) {
-    // A prompt sent with images: the photos share one bubble and the typed
-    // text follows in its own bubble underneath, so the images read as a
-    // distinct item rather than a footnote to the prose.
+  if (message.role === "user") {
+    const at = message.createdAt;
     return (
-      <article className={`message ${message.role} with-attachments`} aria-label={authorLabel}>
-        {avatar}
+      <article className={`message user${slot.latest ? " is-latest-turn" : ""}`} aria-label="You"
+        onKeyDown={(event) => turnKey(event, { copy: () => copy(message.text), edit: canEdit ? () => onEdit(message.text) : undefined })}>
         <div className="message-stack">
-          {actions}
-          <div className="message-body message-attachments" data-count={attachments.length}>
-            <div className="message-image-previews" aria-label="Attached images">
-              {attachments.map((attachment) => (
-                <MessageImagePreview key={attachment.path} path={attachment.path} name={attachment.name} />
-              ))}
-            </div>
-          </div>
-          {message.text.trim() !== "" && (
-            <div className="message-body">
-              <UserMessageMarkdown text={message.text} references={message.skillReferences} />
-            </div>
-          )}
+          <UserBubble message={message} attachments={attachments} />
           {steerStatus}
           {dependencies}
+          {MessageExtras && <MessageExtras message={message} />}
+          {!message.streaming && <div className="message-meta" role="group" aria-label="Prompt actions">
+            {at !== undefined && <Tooltip content={turnTimeFull(at)}><time className="ui-num" dateTime={new Date(at).toISOString()}>{turnTime(at)}</time></Tooltip>}
+            {canEdit && <Button variant="ghost" size="sm" icon={Pencil} onClick={() => onEdit(message.text)} title="Copy into the message box to edit and send again">Edit</Button>}
+            <Button variant="ghost" size="sm" icon={copied ? Check : Clipboard} onClick={() => copy(message.text)} title="Copy prompt">{copied ? "Copied" : "Copy"}</Button>
+          </div>}
         </div>
       </article>
     );
   }
+  const name = providerName(provider);
   return (
-    <article className={`message ${message.role}`} aria-label={authorLabel}>
-      {avatar}
-      <div className="message-body">
-        {message.role !== "assistant" && actions}
-        {message.role === "assistant"
-          // One stable wrapper keeps the Markdown DOM (and its completion tail)
-          // intact when a finished reply becomes a feedback source.
-          ? <div className="message-feedback-source" data-feedback-message={openFeedback ? message.id : undefined}>
-            <AssistantMessageMarkdown text={message.text} streaming={Boolean(message.streaming)} revealOnMount={revealOnMount} revealImmediate={searching || copiedOnce} timingRowId={message.id} />
-          </div>
-          : <UserMessageMarkdown text={message.text} references={message.skillReferences} />}
-        {message.role === "assistant" && message.questions?.length ? <AsyncAgentQuestions message={message} /> : null}
-        {steerStatus}
-        {dependencies}
+    <article className={`message assistant${message.streaming ? " is-streaming" : ""}${slot.latest ? " is-latest-turn" : ""}${slot.last ? " is-turn-end" : ""}`}
+      aria-label={slot.head && slot.at !== undefined ? `${name}, ${turnTime(slot.at)}` : `${name} assistant`}
+      onKeyDown={(event) => turnKey(event, { copy: () => { setCopiedOnce(true); copy(message.text); }, edit: canEdit && slot.prompt ? () => onEdit(slot.prompt!) : undefined })}>
+      <div className="message-body" ref={bodyRef}>
+        {/* One stable wrapper keeps the Markdown DOM (and its completion tail)
+            intact when a finished reply becomes a feedback source. */}
+        <div className="message-feedback-source" data-feedback-message={openFeedback ? message.id : undefined}>
+          <AssistantMessageMarkdown text={message.text} streaming={Boolean(message.streaming)} revealOnMount={revealOnMount} revealImmediate={searching || copiedOnce} timingRowId={message.id} />
+        </div>
+        {message.questions?.length ? <AsyncAgentQuestions message={message} /> : null}
         {MessageExtras && <MessageExtras message={message} />}
-        {message.streaming && <span className="stream-caret" />}
-        {/* A reply's actions follow its last line, where reading ends. */}
-        {message.role === "assistant" && actions}
       </div>
+      {/* A reply's actions follow its last line, where reading ends. */}
+      {!message.streaming && <AssistantActions message={message} bodyRef={bodyRef} slot={slot} running={running} openFeedback={openFeedback}
+        onCopied={() => setCopiedOnce(true)} onRetry={slot.last ? onRetry : undefined} onOpenRun={onOpenRun} />}
     </article>
   );
 });
@@ -1156,8 +1264,10 @@ export const ContextCompactionMarker = memo(function ContextCompactionMarker({ a
     >
       <span className="context-compaction-seam" aria-hidden="true" />
       <span className="context-compaction-pill">
-        <span className="context-compaction-glyph" aria-hidden="true"><FoldVertical size={12} /></span>
-        <strong>{heading}</strong>
+        <span className="context-compaction-glyph" aria-hidden="true">
+          {state === "active" ? <PixelStatus state="working" size="sm" tone="current" /> : <FoldVertical size={12} />}
+        </span>
+        <strong>{state === "active" ? `${heading}…` : heading}</strong>
         {activity.detail && <small>{activity.detail}</small>}
       </span>
       <span className="context-compaction-seam" aria-hidden="true" />
@@ -1165,9 +1275,11 @@ export const ContextCompactionMarker = memo(function ContextCompactionMarker({ a
   );
 });
 
+/** A step shown on its own in the conversation (warnings, coordination), drawn like a work-log step. */
 export const ActivityRow = memo(function ActivityRow({ activity: source }: { activity: Activity }) {
   const activity = presentManagedAgentActivities([source])[0] ?? source;
   const [expanded, setExpanded] = useState(false);
+  const detailId = useId();
   if (activity.kind === "compaction") {
     return <ContextCompactionMarker activity={activity} />;
   }
@@ -1184,39 +1296,33 @@ export const ActivityRow = memo(function ActivityRow({ activity: source }: { act
   const expandable = Boolean(activity.detail) && (activity.kind === "command" || coordination?.source === "bridge");
   const displayTitle = activity.kind === "agent" ? decodeHtmlEntities(activity.title) : activity.title;
   const displayDetail = activity.kind === "agent" && coordination?.source !== "bridge" && activity.detail ? decodeHtmlEntities(activity.detail) : activity.detail;
-  const Icon = activity.kind === "command"
-    ? TerminalSquare
-    : activity.kind === "file"
-      ? FileCode2
-      : activity.kind === "agent"
-        ? UsersRound
-        : CircleDot;
+  const warning = activity.kind === "warning";
+  const Icon = warning ? AlertTriangle : activity.kind === "command" ? TerminalSquare : activity.kind === "file" ? FileCode2 : activity.kind === "agent" ? UsersRound : CircleDot;
+  const status = coordination
+    ? <CoordinationState fallback={activity.status && <small>{activity.status}</small>} render={(state) => <small>{state.label}</small>} />
+    : activity.status && !warning && <small>{activity.status}</small>;
+  const head = <>
+    <span className="activity-row-icon" aria-hidden="true"><Icon size={14} /></span>
+    <span className={`activity-row-title${activity.kind === "command" ? " code" : ""}`}>{displayTitle}</span>
+    {status}
+    {expandable && <ChevronRight className="activity-row-chevron" size={12} aria-hidden="true" />}
+  </>;
   const row = (
-    <div className={`activity-row ${activity.kind === "command" ? "command-activity" : ""} ${coordination ? "coordination-activity" : ""} ${expanded ? "expanded" : "collapsed"}`}>
-      <div className={`activity-icon ${activity.kind}`}><Icon size={14} /></div>
-      <div className="activity-copy">
-        {expandable ? (
-          <button
-            className="activity-toggle"
-            onClick={() => setExpanded((value) => !value)}
-            aria-expanded={expanded}
-          >
-            <ChevronRight className="activity-chevron" size={12} />
-            <span>{displayTitle}</span>
-          </button>
-        ) : <span>{displayTitle}</span>}
-        {coordination && <CoordinationRoute />}
-        {displayDetail && (!expandable || expanded) && <pre>{coordination ? displayDetail : displayDetail.slice(-1200)}</pre>}
-        {coordination?.receiptDetail && <CoordinationReceipt detail={coordination.receiptDetail} />}
-      </div>
-      {coordination
-        ? <CoordinationState fallback={activity.status && <small>{activity.status}</small>} render={(state) => <small>{state.label}</small>} />
-        : activity.status && <small>{activity.status}</small>}
+    <div className={`activity-row kind-${activity.kind}${coordination ? " coordination-activity" : ""}${expanded ? " is-open" : ""}`}>
+      {expandable
+        ? <button type="button" className="activity-row-head" aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded((value) => !value)}>{head}</button>
+        : <div className="activity-row-head">{head}</div>}
+      {coordination && <div className="activity-row-detail"><CoordinationRoute /></div>}
+      {displayDetail && (!expandable || expanded) && <div className="activity-row-detail" id={detailId}>
+        {warning ? <p>{displayDetail}</p> : <pre>{coordination ? displayDetail : displayDetail.slice(-1200)}</pre>}
+      </div>}
+      {coordination?.receiptDetail && <div className="activity-row-detail"><CoordinationReceipt detail={coordination.receiptDetail} /></div>}
     </div>
   );
   return coordination ? <CoordinationPresentation activity={activity} record={coordination}>{row}</CoordinationPresentation> : row;
 });
 
+/** A sub-agent's card (P9): its task, model and one status line; Open, Stop and Accept. */
 export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity }: { activity: Activity }) {
   const metadata = activity.agent;
   const controls = useContext(TimelineSubAgentControls);
@@ -1234,7 +1340,7 @@ export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity }: {
   const [actionError, setActionError] = useState<string | null>(null);
   const active = !historical && !unconfirmedAssignment && worker ? isSubAgentWorkerActive(worker.status) : false;
   const elapsed = !historical && !unconfirmedAssignment && worker && worker.createdAt > 0 && (active || worker.finishedAt)
-    ? Math.max(0, Math.floor(((worker.finishedAt ?? now) - worker.createdAt) / 1000)) : null;
+    ? Math.max(0, (worker.finishedAt ?? now) - worker.createdAt) : null;
   const awaitingReview = !historical && !unconfirmedAssignment && worker?.review === "awaiting" && !active;
   const runAction = async (kind: "open" | "stop" | "accept") => {
     if (!worker || !controls || action) return;
@@ -1249,66 +1355,80 @@ export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity }: {
   const provider = metadata?.provider;
   const status = single?.status ?? (["working", "starting", "unknown", "failed", "cancelled", "completed", "idle"] as const)
     .find((value) => represented.some((entry) => entry.status === value)) ?? "unknown";
-  // Managed children separate "finished this turn" from "accepted".
+  const question = !historical && !unconfirmedAssignment && worker?.mail?.openQuestions ? worker.mail.latestQuestion : undefined;
+  const questions = question ? worker!.mail!.openQuestions : 0;
+  // Settled history never says "Status unknown": it either finished or left no record.
+  const settledUnknown = status === "unknown" && !active;
   const statusLabel = historical ? "Earlier assignment" : unconfirmedAssignment ? "Assignment unconfirmed" : count > 1
     ? describeSubAgentActivity(summarizeSubAgentActivities([activity], readouts))
-    : worker ? subAgentWorkerLabel(worker) : subAgentStatusLabel(status);
-  const question = !historical && !unconfirmedAssignment && worker?.mail?.openQuestions ? worker.mail.latestQuestion : undefined;
+    : awaitingReview ? "Needs review"
+      : status === "completed" ? elapsed !== null ? `Done in ${clockDuration(elapsed)}` : "Done"
+        : status === "working" || status === "starting" ? `${status === "starting" ? "Starting" : "Working"}${elapsed !== null ? ` ${clockDuration(elapsed)}` : ""}`
+          : status === "failed" && failure ? failure.split("\n")[0]
+            : settledUnknown ? activity.status === "completed" ? "Finished" : "No status recorded"
+              : worker ? subAgentWorkerLabel(worker) : subAgentStatusLabel(status);
+  const tone = historical || unconfirmedAssignment || settledUnknown ? "quiet" : awaitingReview || questions ? "attention"
+    : status === "failed" ? "bad" : status === "completed" ? "done" : active ? "live" : "quiet";
   const providerLabel = provider ? providerDisplayName(provider) : "Mythra Code";
   const task = decodeHtmlEntities(metadata?.task?.trim() || activity.title || "Delegated task");
   const model = decodeHtmlEntities(metadata?.model?.trim() || "");
 
   return (
     <article
-      className={`subagent-relay-card provider-${provider ?? "unknown"} status-${status}`}
-      // Crew launches deal cards in one-by-one; the delay caps so a large
-      // wave (or reopening an old transcript) never feels sluggish.
-      aria-label={`${providerLabel} sub-agent ${statusLabel.toLowerCase()}: ${task}`}
+      className={`subagent-card status-${status} tone-${tone}${active ? " is-active" : ""}`}
+      aria-label={`${providerLabel} sub-agent, ${statusLabel}: ${task}`}
     >
-      <div className="subagent-relay-emblem" aria-hidden="true">
-        <span className="subagent-relay-avatar">
-          {provider ? <ProviderLogo provider={provider} size={15} /> : <UsersRound size={16} />}
-        </span>
-      </div>
-      <div className="subagent-relay-copy">
-        <div className="subagent-relay-identity">
-          <span>{providerLabel} sub-agent{count > 1 ? ` wave · ${count}` : ""}</span>
-          {model && <code>{model}</code>}
+      <span className="subagent-card-mark" aria-hidden="true">
+        {provider ? <ProviderMark provider={provider} size={20} /> : <UsersRound size={16} />}
+      </span>
+      <div className="subagent-card-main">
+        <div className="subagent-card-line">
+          <strong className="subagent-card-task" title={task}>{task}{count > 1 ? ` · ${count} agents` : ""}</strong>
+          {model && <code className="subagent-card-model" title={model}>{model}</code>}
         </div>
-        <strong>{task}</strong>
+        <div className="subagent-card-status">
+          <span className="subagent-card-glyph" aria-hidden="true">
+            {active ? <PixelStatus state="working" size="sm" tone="current" />
+              : tone === "done" ? <Check size={12} />
+                : tone === "bad" ? <AlertTriangle size={12} />
+                  : tone === "attention" ? <CircleDot size={12} /> : null}
+          </span>
+          <span className="subagent-card-status-text" title={statusLabel}>{questions ? `${questions} ${questions === 1 ? "question" : "questions"}` : statusLabel}</span>
+        </div>
         {historical && <small>This conversation has a newer assignment. Open it to see its current work.</small>}
         {unconfirmedAssignment && <small>This saved activity does not identify its assignment. Open the conversation to inspect its current work.</small>}
-        {elapsed !== null && <small>{Math.floor(elapsed / 60)}m {elapsed % 60}s{active ? " elapsed" : " total"}</small>}
-        {!historical && status === "failed" && failure && <small role="status">{failure}</small>}
-        {question && <small className="subagent-relay-question" role="status">{worker!.mail!.openQuestions} unanswered {worker!.mail!.openQuestions === 1 ? "question" : "questions"} · {question.length > 240 ? `${question.slice(0, 240)}…` : question}</small>}
-        {worker && (worker.canOpen !== false || active && worker.canStop !== false || awaitingReview && controls?.onAccept) && <div className="subagent-relay-actions">
-          {worker.canOpen !== false && <button type="button" disabled={Boolean(action)} onClick={() => void runAction("open")}>Open sub-agent</button>}
-          {active && worker.canStop !== false && <button type="button" disabled={Boolean(action)} onClick={() => void runAction("stop")}>Stop sub-agent</button>}
-          {awaitingReview && controls?.onAccept && <button type="button" title="Sign off this work, cancel queued guidance and close unanswered questions" disabled={Boolean(action)} onClick={() => void runAction("accept")}>Accept work</button>}
-        </div>}
-        {actionError && <small role="alert">{actionError}</small>}
+        {question && <small className="subagent-card-question" role="status">{question.length > 240 ? `${question.slice(0, 240)}…` : question}</small>}
+        {actionError && <small className="subagent-card-error" role="alert">{actionError}</small>}
       </div>
-      <span className="subagent-relay-status">
-        <i aria-hidden="true" />
-        {statusLabel}
-      </span>
+      {worker && (worker.canOpen !== false || active && worker.canStop !== false || awaitingReview && controls?.onAccept) && <div className="subagent-card-actions">
+        {awaitingReview && controls?.onAccept && <Button variant="secondary" size="sm" title="Sign off this work, cancel queued guidance and close unanswered questions" disabled={Boolean(action)} onClick={() => void runAction("accept")}>Accept</Button>}
+        {worker.canOpen !== false && <Button variant="ghost" size="sm" iconAfter={ArrowUpRight} disabled={Boolean(action)} onClick={() => void runAction("open")} aria-label="Open sub-agent">Open</Button>}
+        {active && worker.canStop !== false && <Button variant="ghost" size="sm" icon={Square} disabled={Boolean(action)} onClick={() => void runAction("stop")} aria-label="Stop sub-agent">Stop</Button>}
+      </div>}
     </article>
   );
 });
 
+const WAVE_VISIBLE = 4;
+
 export const SubAgentRelayManifest = memo(function SubAgentRelayManifest({ activities }: { activities: Activity[] }) {
   const controls = useContext(TimelineSubAgentControls);
   const counts = summarizeSubAgentActivities(activities, controls?.historyWorkers ?? controls?.workers ?? []);
+  const [all, setAll] = useState(false);
+  const providers = [...new Set(activities.map((activity) => activity.agent?.provider).filter((value): value is Provider => Boolean(value)))].slice(0, 4);
+  const shown = all || activities.length <= WAVE_VISIBLE + 1 ? activities : activities.slice(0, WAVE_VISIBLE);
+  const summary = describeSubAgentActivity(counts);
   return (
-    <section className={`subagent-relay-manifest ${counts.starting + counts.working > 0 ? "live" : ""}`} aria-label={`Sub-agent wave: ${describeSubAgentActivity(counts)}`}>
-      <header>
-        <UsersRound size={14} aria-hidden="true" />
-        <strong>Dispatched {counts.total} sub-agents</strong>
-        <small>{describeSubAgentActivity(counts)}</small>
+    <section className={`subagent-wave${counts.starting + counts.working > 0 ? " is-live" : ""}`} aria-label={`Sub-agent wave: ${summary}`}>
+      <header className="subagent-wave-head">
+        {providers.length > 0 && <span className="subagent-wave-marks" aria-hidden="true">{providers.map((provider) => <ProviderMark key={provider} provider={provider} size={14} />)}</span>}
+        <strong>{counts.total} sub-agents</strong>
+        <span>{summary}</span>
       </header>
-      <div className="subagent-relay-list">
-        {activities.map((activity) => <SubAgentRelayCard activity={activity} key={activity.id} />)}
+      <div className="subagent-wave-list">
+        {shown.map((activity) => <SubAgentRelayCard activity={activity} key={activity.id} />)}
       </div>
+      {shown.length < activities.length && <Button variant="ghost" size="sm" className="subagent-wave-more" onClick={() => setAll(true)}>+{activities.length - shown.length} more</Button>}
     </section>
   );
 }, (previous, next) => sameActivities(previous.activities, next.activities));
@@ -1323,158 +1443,35 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure({
   label?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const detailId = useId();
   return (
-    <div className={`reasoning-disclosure ${expanded ? "expanded" : "collapsed"} ${inProgress ? "active" : "complete"}`}>
+    <div className={`reasoning-disclosure${expanded ? " is-open" : ""}${inProgress ? " is-live" : ""}`}>
       <button
         type="button"
         className="reasoning-toggle"
         onClick={() => setExpanded((value) => !value)}
         aria-expanded={expanded}
+        aria-controls={expanded ? detailId : undefined}
         aria-label={`${expanded ? "Hide" : "Show"} thinking`}
       >
-        <ChevronRight className="reasoning-chevron" size={14} />
-        <span>{label || "Thinking"}</span>
-        {inProgress && <i className="reasoning-live-dot" aria-label="Thinking in progress" />}
+        <span className="reasoning-icon" aria-hidden="true">{inProgress ? <PixelStatus state="working" size="sm" tone="current" /> : <Sparkles size={14} />}</span>
+        <span>{label || (inProgress ? "Thinking" : "Thought")}</span>
+        <ChevronRight className="reasoning-chevron" size={12} aria-hidden="true" />
       </button>
-      <div className="reasoning-panel" aria-hidden={!expanded}>
-        <div className="reasoning-panel-inner">
-          {/* The panel is only materialized when open: reasoning deltas stream
-              constantly, and parsing Markdown per frame for a collapsed panel
-              is the single largest hidden CPU cost during a turn. While the
-              stream is live the text renders plain; Markdown renders once the
-              item completes. */}
-          {expanded && (
-            <div className="reasoning-text rich-markdown">
-              {inProgress
-                ? <div className="plain-stream">{detail || "Waiting for the model’s thoughts…"}</div>
-                : <Markdown remarkPlugins={[remarkGfm]} components={REASONING_MARKDOWN_COMPONENTS} urlTransform={markdownUrlTransform}>{detail || "Waiting for the model’s thoughts…"}</Markdown>}
-            </div>
-          )}
+      {/* Materialized only when open: reasoning deltas stream constantly, and
+          parsing Markdown per frame for a collapsed panel is the single largest
+          hidden CPU cost during a turn. Live text renders plain; Markdown
+          renders once the item completes. */}
+      {expanded && (
+        <div className="reasoning-text rich-markdown" id={detailId}>
+          {inProgress
+            ? <div className="plain-stream">{detail || "Waiting for the model’s thoughts…"}</div>
+            : <Markdown remarkPlugins={[remarkGfm]} components={REASONING_MARKDOWN_COMPONENTS} urlTransform={markdownUrlTransform}>{detail || "Waiting for the model’s thoughts…"}</Markdown>}
         </div>
-      </div>
+      )}
     </div>
   );
 });
-
-const ToolDisclosure = memo(function ToolDisclosure({
-  activities,
-  type,
-}: {
-  activities: Activity[];
-  type: "command" | "file";
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const displayedActivities = useMemo(() => expanded ? presentManagedAgentActivities(activities) : activities, [activities, expanded]);
-  const inProgress = activities.some((activity) => activity.status === "inProgress");
-  const isCommand = type === "command";
-  const count = isCommand
-    ? activities.length
-    : activities.reduce((total, activity) => total + (activity.itemCount ?? 1), 0);
-  const noun = isCommand ? (count === 1 ? "command" : "commands") : (count === 1 ? "file change" : "file changes");
-  const label = isCommand ? `Executed ${count} ${noun}` : `Made ${count} ${noun}`;
-  const Icon = isCommand ? TerminalSquare : FileCode2;
-  return (
-    <div className={`reasoning-disclosure tool-disclosure ${isCommand ? "command-disclosure" : "file-disclosure"} ${expanded ? "expanded" : "collapsed"} ${inProgress ? "active" : "complete"}`}>
-      <button
-        type="button"
-        className={`reasoning-toggle ${isCommand ? "command-toggle" : "file-toggle"}`}
-        onClick={() => setExpanded((value) => !value)}
-        aria-expanded={expanded}
-        aria-label={`${expanded ? "Hide" : "Show"} ${count} ${isCommand ? `executed ${noun}` : noun}`}
-      >
-        <ChevronRight className="reasoning-chevron" size={14} />
-        <span>{label}</span>
-        {inProgress && <i className="reasoning-live-dot" aria-label={`${isCommand ? "Command" : "File change"} in progress`} />}
-      </button>
-      <div className={`reasoning-panel ${isCommand ? "command-panel" : "file-panel"}`} aria-hidden={!expanded}>
-        <div className="reasoning-panel-inner">
-          {expanded && (
-            <div className="command-list">
-              {displayedActivities.map((activity) => coordinationRecord(activity)
-                ? <ActivityRow key={activity.id} activity={activity} />
-                : (
-                <div className="command-list-item" key={activity.id}>
-                  <div className="command-list-title">
-                    <Icon size={12} />
-                    <code>{activity.title}</code>
-                    {activity.status && <small>{activity.status}</small>}
-                  </div>
-                  {activity.detail && <pre>{activity.detail.slice(-1200)}</pre>}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-});
-
-export const CommandDisclosure = memo(
-  function CommandDisclosure({ commands }: { commands: Activity[] }) {
-    return <ToolDisclosure activities={commands} type="command" />;
-  },
-  (previous, next) => sameActivities(previous.commands, next.commands),
-);
-
-export const FileDisclosure = memo(
-  function FileDisclosure({ files }: { files: Activity[] }) {
-    return <ToolDisclosure activities={files} type="file" />;
-  },
-  (previous, next) => sameActivities(previous.files, next.files),
-);
-
-function completedWorkParts(entries: WorkItemEntry[]): string[] {
-  let commands = 0;
-  let files = 0;
-  let otherSteps = 0;
-  let unsuccessful = 0;
-  for (const entry of entries) {
-    if (entry.kind === "activity") unsuccessful += Number(unsuccessfulStep(entry.value));
-    else if (entry.kind !== "message") for (const step of entry.value) if (unsuccessfulStep(step)) unsuccessful++;
-    if (entry.kind === "commands") commands += entry.value.length;
-    else if (entry.kind === "files") files += entry.value.reduce((total, activity) => total + (activity.itemCount ?? 1), 0);
-    else if (entry.kind === "spawns") otherSteps += entry.value.length;
-    else if (entry.kind === "activity" && entry.value.kind === "command") commands += 1;
-    else if (entry.kind === "activity" && entry.value.kind === "file") files += entry.value.itemCount ?? 1;
-    else otherSteps += 1;
-  }
-  const parts: string[] = [];
-  if (unsuccessful) parts.push(`${unsuccessful} unsuccessful step${unsuccessful === 1 ? "" : "s"}`);
-  if (commands) parts.push(`${commands} command${commands === 1 ? "" : "s"}`);
-  if (files) parts.push(`${files} file change${files === 1 ? "" : "s"}`);
-  if (otherSteps) parts.push(`${otherSteps} other step${otherSteps === 1 ? "" : "s"}`);
-  return parts;
-}
-
-function completedWorkDuration(entries: WorkItemEntry[]): number | undefined {
-  for (const entry of entries) {
-    if (entry.kind === "commands" || entry.kind === "files" || entry.kind === "spawns") {
-      const duration = entry.value.find((activity) => activity.turnDurationMs !== undefined)?.turnDurationMs;
-      if (duration !== undefined) return duration;
-      continue;
-    }
-    if (entry.value.turnDurationMs !== undefined) return entry.value.turnDurationMs;
-  }
-  return undefined;
-}
-
-export function formatCompletedDuration(durationMs: number): string {
-  const totalSeconds = Math.max(1, Math.round(durationMs / 1_000));
-  if (totalSeconds < 60) {
-    return `${totalSeconds} second${totalSeconds === 1 ? "" : "s"}`;
-  }
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (totalMinutes < 60) {
-    const minutes = `${totalMinutes} minute${totalMinutes === 1 ? "" : "s"}`;
-    return seconds ? `${minutes} ${seconds} second${seconds === 1 ? "" : "s"}` : minutes;
-  }
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  const hourPart = `${hours} hour${hours === 1 ? "" : "s"}`;
-  return minutes ? `${hourPart} ${minutes} minute${minutes === 1 ? "" : "s"}` : hourPart;
-}
 
 /** Details-window renderers: chat-quality Markdown (including working skill
  * mentions) and sub-agent relay cards with their Open/Stop controls. */
@@ -1494,100 +1491,6 @@ function renderActivityMessage(message: ChatMessage): ReactNode {
 function renderActivitySubAgents(activities: Activity[]): ReactNode {
   return activities.length === 1 ? <SubAgentRelayCard activity={activities[0]} /> : <SubAgentRelayManifest activities={activities} />;
 }
-
-/**
- * Compatibility wrapper for a standalone completed-work group. The quiet line
- * opens the details window; it never expands work inline in chat.
- */
-export const CompletedWorkDisclosure = memo(function CompletedWorkDisclosure({ entries, reveal = false, skills, onOpenSkill }: { entries: WorkItemEntry[]; reveal?: boolean; skills?: LocalSkill[]; onOpenSkill?: (path: string) => void }) {
-  const parentNavigation = useContext(SkillNavigation);
-  const navigation = useMemo(() => skills ? { skills, onOpenSkill } : parentNavigation, [skills, onOpenSkill, parentNavigation]);
-  const [open, setOpen] = useState(false);
-  const anchorRef = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (reveal) setOpen(true);
-  }, [reveal]);
-  const close = useCallback(() => setOpen(false), []);
-  const summary = workSummary(entries) || stepCountLabel(countWorkItems(entries));
-  const run = useMemo<ActivityDetailsRun>(() => ({ entries, state: "completed", summary }), [entries, summary]);
-  return (
-    <SkillNavigation.Provider value={navigation}>
-      <span ref={anchorRef} hidden />
-      <ActivityStatus state="completed" summary={summary} open={open} onOpen={() => setOpen(true)} />
-      {open && <WorkHistoryStreaming.Provider value={WORK_HISTORY_STREAMING}>
-        <ActivityDetailsModal run={run} sourceRef={anchorRef} renderMessage={renderActivityMessage} renderSubAgents={renderActivitySubAgents} onClose={close} />
-      </WorkHistoryStreaming.Provider>}
-    </SkillNavigation.Provider>
-  );
-}, (previous, next) => previous.skills === next.skills && previous.onOpenSkill === next.onOpenSkill && (previous.reveal ?? false) === (next.reveal ?? false) && sameWorkItems(previous.entries, next.entries));
-
-const WorkStatusRow = memo(function WorkStatusRow({ entry, open, searchMatches, onOpenActivity }: {
-  entry: WorkTimelineEntry;
-  open: boolean;
-  searchMatches: number;
-  onOpenActivity: (entry: WorkTimelineEntry, opener: HTMLElement | null) => void;
-}) {
-  const parentTurn = useContext(TimelineParentTurnLabel);
-  const recorded = entry.state ?? "completed";
-  const live = recorded === "running";
-  // Presentation only: the turn's history and grouping keep its real outcome.
-  const parentLabel = !live && recorded === "completed" && parentTurn && entry.turnId === parentTurn.turnId ? parentTurn : undefined;
-  const state = parentLabel?.state ?? recorded;
-  const entryRef = useRef(entry);
-  entryRef.current = entry;
-  const openFull = useCallback((opener: HTMLButtonElement) => onOpenActivity(entryRef.current, opener), [onOpenActivity]);
-  // Only expanded cards read the ledger and scan the run. Streaming rows,
-  // skill-only records and search hits keep the direct path to Full activity.
-  const discloses = !live && !searchMatches && entry.skillCount === undefined && Boolean(entry.runKey)
-    && entry.value.some((item) => item.kind !== "message" && (item.kind !== "activity"
-      || item.value.kind !== "reasoning"));
-  const [expanded, setExpanded] = useState(false);
-  const digestId = useId();
-  const onOpen = useCallback((opener: HTMLButtonElement) => {
-    if (discloses) setExpanded((value) => !value);
-    else openFull(opener);
-  }, [discloses, openFull]);
-  // First-token diagnostics: the live line switching to "Writing response".
-  const writing = live && entry.live?.category === "writing";
-  useLayoutEffect(() => {
-    if (writing) noteWritingStatusRendered(entry.turnId);
-  }, [writing, entry.turnId]);
-  // ... the line first showing thinking text, or any model-generated step.
-  const thinkingShown = live && entry.live?.category === "thinking" && Boolean(entry.live.detail);
-  const workShown = live && (Boolean(entry.live?.detail)
-    || entry.value.some((item) => item.kind !== "activity" || (item.value.kind !== "warning" && item.value.kind !== "compaction")));
-  useLayoutEffect(() => {
-    if (thinkingShown) noteThinkingRendered(entry.turnId);
-  }, [thinkingShown, entry.turnId]);
-  useLayoutEffect(() => {
-    if (workShown) noteLiveActivityRendered(entry.turnId);
-  }, [workShown, entry.turnId]);
-  const summary = entry.skillCount !== undefined ? `${entry.skillCount} skill${entry.skillCount === 1 ? "" : "s"} used`
-    : live ? stepCountLabel(countWorkItems(entry.value)) : workSummary(entry.value) || stepCountLabel(countWorkItems(entry.value));
-  return <>
-    <ActivityStatus
-      state={state}
-      label={live ? entry.live?.label : parentLabel?.label}
-      detail={live ? entry.live?.detail : undefined}
-      category={entry.live?.category}
-      playful={entry.live?.playful}
-      unconfirmed={entry.unconfirmed}
-      seed={entry.runKey}
-      summary={live ? summary : withCompletionNote(summary, entry.completionUnconfirmed)}
-      searchMatches={searchMatches}
-      runKey={entry.runKey}
-      open={discloses ? expanded : open}
-      controls={discloses ? digestId : undefined}
-      onOpen={onOpen}
-    />
-    {discloses && expanded && entry.runKey && <RunSummary id={digestId} runKey={entry.runKey} onFullActivity={openFull} />}
-  </>;
-}, (previous, next) => previous.open === next.open && previous.searchMatches === next.searchMatches
-  && previous.onOpenActivity === next.onOpenActivity && previous.entry.state === next.entry.state
-  && previous.entry.turnId === next.entry.turnId && previous.entry.unconfirmed === next.entry.unconfirmed && previous.entry.runKey === next.entry.runKey && previous.entry.live?.label === next.entry.live?.label && previous.entry.live?.detail === next.entry.live?.detail
-  && previous.entry.skillCount === next.entry.skillCount && previous.entry.completionUnconfirmed === next.entry.completionUnconfirmed
-  && previous.entry.live?.category === next.entry.live?.category && previous.entry.live?.playful === next.entry.live?.playful
-  && sameWorkItems(previous.entry.value, next.entry.value));
 
 export const TIMELINE_FOLLOW_REARM_THRESHOLD_PX = 40;
 export const TIMELINE_MOUNT_ROWS = 40;
@@ -1613,14 +1516,13 @@ interface TimelineReveal { key: string; token: number }
 /** Timeline-scoped details selection, threaded to the virtualized rows. */
 interface ActivityRowControls {
   openRunKey: string | null;
-  onOpen: (entry: WorkTimelineEntry, opener: HTMLElement | null) => void;
-}
-
-function matchingWorkItems(entries: WorkItemEntry[], query: string): number {
-  return entries.reduce((total, entry) => {
-    if (entry.kind === "message" || entry.kind === "activity") return total + (workEntrySearchText(entry).toLowerCase().includes(query) ? 1 : 0);
-    return total + entry.value.filter((activity) => `${activity.title} ${activity.detail ?? ""}`.toLowerCase().includes(query)).length;
-  }, 0);
+  onOpen: (entry: WorkTimelineEntry, opener: HTMLElement | null, focusId?: string) => void;
+  /** The newest work row: the only one that shows the task's error and Retry. */
+  latestWorkKey: string | null;
+  onRetry?: (text: string) => void;
+  /** Opens the Activity window on a run by key (reply menu). */
+  onOpenRun: (runKey: string, opener: HTMLElement | null) => void;
+  running: boolean;
 }
 
 function TimelineEntryContent({
@@ -1633,10 +1535,12 @@ function TimelineEntryContent({
   onEditMessage,
   provider,
   searchQuery,
+  slot = NO_SLOT,
 }: {
   activeEntryIndex: number;
   activity: ActivityRowControls;
   entry: TimelineEntry;
+  slot?: TurnSlot;
   /** Completed answers that arrived in this commit (see ChatTimeline). */
   revealIds: ReadonlySet<string>;
   index: number;
@@ -1646,31 +1550,38 @@ function TimelineEntryContent({
   searchQuery?: string;
 }) {
   const environment = useTimelineEnvironment();
-  const hitClass = index === activeEntryIndex ? " search-hit" : "";
-  const row = (className: string, content: ReactNode) => <div className={className}>{content}</div>;
+  const hitClass = `${index === activeEntryIndex ? " search-hit" : ""}${slot.head ? " turn-head" : ""}`;
+  const head = slot.head && <TurnHeader provider={provider} at={slot.at} model={slot.model} effort={slot.effort} />;
+  const row = (className: string, content: ReactNode) => <div className={className}>{head}{content}</div>;
   if (entry.kind === "message") {
-    return row(`timeline-entry timeline-entry-message${hitClass}`, <MessageRow message={entry.value} provider={provider} onEdit={onEditMessage}
-      revealOnMount={revealIds.has(entry.value.id) && !searchQuery?.trim()} searching={Boolean(searchQuery?.trim())} />);
+    const user = entry.value.role === "user";
+    return row(`timeline-entry timeline-entry-message ${user ? "is-user" : "is-assistant"}${hitClass}`, <MessageRow message={entry.value} provider={provider} onEdit={onEditMessage}
+      revealOnMount={revealIds.has(entry.value.id) && !searchQuery?.trim()} searching={Boolean(searchQuery?.trim())}
+      slot={slot} running={!user && slot.latest ? activity.running : false} onRetry={activity.onRetry} onOpenRun={activity.onOpenRun} />);
   }
   if (entry.kind === "activity") {
     return row(`timeline-entry timeline-entry-activity${hitClass}`, <ActivityRow activity={entry.value} />);
   }
-  if (entry.kind === "commands") {
-    return row(`timeline-entry timeline-entry-disclosure${hitClass}`, <CommandDisclosure commands={entry.value} />);
-  }
-  if (entry.kind === "files") {
-    return row(`timeline-entry timeline-entry-disclosure${hitClass}`, <FileDisclosure files={entry.value} />);
+  if (entry.kind === "commands" || entry.kind === "files") {
+    // Not produced by the chat presentation (it folds tools into work rows); kept for completeness.
+    return row(`timeline-entry timeline-entry-status${hitClass}`, <WorkLog entry={{ kind: "work", value: [entry], state: "completed" }} dialogOpen={false}
+      latest={false} providerLabel={providerDisplayName(provider)} onOpenActivity={activity.onOpen} renderMessage={renderActivityMessage} renderSubAgents={renderActivitySubAgents} />);
   }
   if (entry.kind === "spawns") {
     return row(`timeline-entry timeline-entry-activity${hitClass}`, <SubAgentRelayManifest activities={entry.value} />);
   }
   if (entry.kind === "work") {
-    const query = index === activeEntryIndex ? searchQuery?.trim().toLowerCase() : "";
-    return row(`timeline-entry timeline-entry-status${hitClass}`, <WorkStatusRow
+    const query = index === activeEntryIndex ? searchQuery?.trim() : "";
+    return row(`timeline-entry timeline-entry-status${hitClass}`, <WorkLog
       entry={entry}
-      open={Boolean(entry.runKey) && activity.openRunKey === entry.runKey}
-      searchMatches={query ? matchingWorkItems(entry.value, query) : 0}
+      dialogOpen={Boolean(entry.runKey) && activity.openRunKey === entry.runKey}
+      searchQuery={query || undefined}
+      latest={Boolean(entry.runKey) && activity.latestWorkKey === entry.runKey}
+      providerLabel={providerDisplayName(provider)}
       onOpenActivity={activity.onOpen}
+      onRetry={activity.onRetry}
+      renderMessage={renderActivityMessage}
+      renderSubAgents={renderActivitySubAgents}
     />);
   }
   if (entry.kind === "approval") {
@@ -1735,6 +1646,7 @@ function FlowTimeline({
   submittedPromptId?: string;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const slots = useMemo(() => turnSlots(entries), [entries]);
   const revealPendingRef = useRef<string | null>(null);
   const revealFocusRef = useRef<(() => void) | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -2072,8 +1984,59 @@ function FlowTimeline({
     }
   }, [activeEntryIndex, releaseCompletion, searchActiveMatch, searchQuery]);
 
+  // P17: mark the matched words, not whole rows. Repaints follow DOM changes
+  // (streaming text, a work log opening at its match) once per frame, and
+  // only while a query is active, so ordinary streaming pays nothing.
+  const paintedTargetRef = useRef("");
+  useEffect(() => {
+    const content = contentRef.current;
+    const query = searchQuery?.trim() ?? "";
+    if (!content || !query || !searchHighlightSupported()) {
+      clearSearchHighlights();
+      paintedTargetRef.current = "";
+      return;
+    }
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      const current = activeEntryIndex >= 0 ? content.querySelector<HTMLElement>(`[data-entry-index="${activeEntryIndex}"]`) : null;
+      const range = paintSearchHighlights(content, query, current);
+      const target = `${query}\u0000${activeEntryIndex}\u0000${searchActiveMatch ?? 0}`;
+      const scroller = scrollerRef.current;
+      if (!range || !scroller || paintedTargetRef.current === target) return;
+      paintedTargetRef.current = target;
+      // A long entry is centred as a whole; bring the word itself into view.
+      const box = range.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      if (box.top < view.top + 48 || box.bottom > view.bottom - 96) {
+        scroller.scrollTop += box.top - (view.top + view.height / 2);
+      }
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    schedule();
+    const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(schedule);
+    observer?.observe(content, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer?.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [activeEntryIndex, searchActiveMatch, searchQuery]);
+  useEffect(() => () => clearSearchHighlights(), []);
+
+  // P18: the way down names what is below when it is more than older text.
+  const lastEntryKey = entries.length ? timelineEntryKey(entries[entries.length - 1], entries.length - 1) : "";
+  const [leftAtKey, setLeftAtKey] = useState<string | null>(null);
+  useEffect(() => {
+    setLeftAtKey(showScrollToLatest ? lastEntryKey : null);
+    // Only the moment the reader leaves the end is recorded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showScrollToLatest]);
+  const latestLabel = activity.running
+    ? "Working…"
+    : leftAtKey !== null && leftAtKey !== lastEntryKey ? "New messages" : "";
+
   return (
-    <div className="timeline-shell" data-scroll-mode={followingEndRef.current ? "following-end" : "free-scrolling"}>
+    <div className="timeline-shell" data-search-paint={searchQuery?.trim() && !searchHighlightSupported() ? "tint" : undefined} data-scroll-mode={followingEndRef.current ? "following-end" : "free-scrolling"}>
       <span className="sr-only" role="status">{[liveSubAgentSummary, windowAnnouncement].filter(Boolean).join(" ")}</span>
       <div
         ref={scrollerRef}
@@ -2208,6 +2171,7 @@ function FlowTimeline({
                 entry={entry}
                 revealIds={NO_IDS}
                 index={index}
+                slot={slots[index]}
                 onApprovalRespond={onApprovalRespond}
                 onEditMessage={onEditMessage}
                 provider={provider}
@@ -2227,6 +2191,7 @@ function FlowTimeline({
                 entry={entry}
                 revealIds={arrivals.reveal}
                 index={index}
+                slot={slots[index]}
                 onApprovalRespond={onApprovalRespond}
                 onEditMessage={onEditMessage}
                 provider={provider}
@@ -2240,12 +2205,13 @@ function FlowTimeline({
       {showScrollToLatest && (
         <button
           type="button"
-          className="timeline-scroll-latest"
+          className={`timeline-scroll-latest${latestLabel ? " has-label" : ""}`}
           onClick={jumpToLatest}
-          aria-label="Scroll to latest message"
+          aria-label={latestLabel ? `${latestLabel.replace("…", "")}: scroll to latest` : "Scroll to latest message"}
+          title={latestLabel ? undefined : "Scroll to latest"}
         >
-          <ChevronDown size={14} />
-          Scroll to latest
+          {activity.running ? <PixelStatus state="working" size="xs" tone="current" /> : <ChevronDown size={16} aria-hidden="true" />}
+          {latestLabel && <span>{latestLabel}</span>}
         </button>
       )}
     </div>
@@ -2270,6 +2236,8 @@ export interface ChatTimelineProps {
   history?: ThreadHistoryState;
   onLoadEarlier?: () => void;
   onEditMessage?: (text: string) => void;
+  /** Sends a turn's prompt again (failed turns and the reply's Retry action). Local only. */
+  onRetryMessage?: (text: string) => void;
   onApprovalRespond?: (approval: PendingApproval, result: JsonObject) => void | Promise<void>;
   skills?: LocalSkill[];
   onOpenSkill?: (path: string) => void;
@@ -2320,7 +2288,7 @@ export function TimelinePresentation({ environment, ...props }: ChatTimelineProp
 
 const TimelineContent = memo(function TimelineContent({
   messages, activities, running, activeTurnId, approval, provider = "openai", searchQuery,
-  searchActiveMatch, onSearchMatches, history, onLoadEarlier, onEditMessage, onApprovalRespond,
+  searchActiveMatch, onSearchMatches, history, onLoadEarlier, onEditMessage, onRetryMessage, onApprovalRespond,
   skills = NO_SKILLS, onOpenSkill, submittedPromptId, awaitingState,
 }: ChatTimelineProps) {
   const environment = useTimelineEnvironment();
@@ -2405,7 +2373,22 @@ const TimelineContent = memo(function TimelineContent({
     closeReasonRef.current = reason;
     setSelection(null);
   }, []);
-  const activityControls = useMemo<ActivityRowControls>(() => ({ openRunKey: selection?.runKey ?? null, onOpen: openActivity }), [openActivity, selection?.runKey]);
+  const latestWorkKey = useMemo(() => {
+    for (let index = presented.length - 1; index >= 0; index -= 1) {
+      const entry = presented[index];
+      if (entry.kind === "work") return entry.runKey ?? null;
+    }
+    return null;
+  }, [presented]);
+  const presentedRef = useRef(presented);
+  presentedRef.current = presented;
+  const openRun = useCallback((runKey: string, opener: HTMLElement | null) => {
+    const entry = presentedRef.current.find((item): item is WorkTimelineEntry => item.kind === "work" && item.runKey === runKey);
+    if (entry) openActivity(entry, opener);
+  }, [openActivity]);
+  const activityControls = useMemo<ActivityRowControls>(() => ({
+    openRunKey: selection?.runKey ?? null, onOpen: openActivity, latestWorkKey, onRetry: onRetryMessage, onOpenRun: openRun, running,
+  }), [latestWorkKey, onRetryMessage, openActivity, openRun, running, selection?.runKey]);
 
   const selectedRun = useMemo<TimelineRun | undefined>(() => {
     if (!selection) return undefined;
@@ -2451,7 +2434,7 @@ const TimelineContent = memo(function TimelineContent({
         entries: selectedRun.entries,
         state: groups[0]?.state ?? settledRunPresentationState(selectedRun.entries, activeTurnId).state,
         summary: groups[0]?.skillCount !== undefined ? undefined
-          : withCompletionNote(workSummary(hidden), groups.some((group) => group.completionUnconfirmed)),
+          : workSummaryText(hidden, groups[0]?.state ?? "completed", false, groups.some((group) => group.completionUnconfirmed)),
         unconfirmed: groups.some((group) => group.unconfirmed),
       };
     return { run, visibleIds };
@@ -2507,8 +2490,8 @@ const TimelineContent = memo(function TimelineContent({
     target?.focus({ preventScroll: true });
   }, [isOpen]);
 
-  // Navigating search results onto folded work opens it at the match.
-  // Typing never opens the window; only explicit next/previous navigation.
+  // Navigating search results onto a very long run opens the activity window
+  // at the match. Typing never opens it; only explicit next/previous does.
   const searchNavRef = useRef({ query: searchQuery?.trim() ?? "", match: searchActiveMatch ?? 0 });
   useEffect(() => {
     const previous = searchNavRef.current;
@@ -2519,11 +2502,14 @@ const TimelineContent = memo(function TimelineContent({
     const entry = entries[activeEntryIndex];
     if (entry?.kind !== "work") return;
     const needle = query.toLowerCase();
-    const hit = entry.value
+    const items = entry.value
       .flatMap((item): Array<{ kind: "message"; value: ChatMessage } | { kind: "activity"; value: Activity }> => item.kind === "message" || item.kind === "activity"
-        ? [item] : item.value.map((value) => ({ kind: "activity" as const, value })))
-      .find((item) => workEntrySearchText(item).toLowerCase().includes(needle));
-    openActivity(entry, null, hit?.value.id);
+        ? [item] : item.value.map((value) => ({ kind: "activity" as const, value })));
+    const at = items.findIndex((item) => workEntrySearchText(item).toLowerCase().includes(needle));
+    // The work log opens in place at its match (WorkLog); only a hit older
+    // than the steps it shows in place needs the full activity window.
+    if (at < 0 || items.length - at <= WORK_LOG_STEP_WINDOW) return;
+    openActivity(entry, null, items[at].value.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchActiveMatch, searchQuery]);
 
@@ -2551,7 +2537,7 @@ const TimelineContent = memo(function TimelineContent({
   }, [closeActivity, subAgentControls]);
 
   return (
-    <SkillNavigation.Provider value={skillNavigation}><SummaryRuns.Provider value={runs.byKey}><FlowTimeline
+    <SkillNavigation.Provider value={skillNavigation}><WorkLogRuns.Provider value={runs.byKey}><FlowTimeline
       activeEntryIndex={activeEntryIndex}
       activity={activityControls}
       entries={entries}
@@ -2566,7 +2552,7 @@ const TimelineContent = memo(function TimelineContent({
       provider={provider}
       searchQuery={searchQuery}
       searchActiveMatch={searchActiveMatch}
-    /></SummaryRuns.Provider>
+    /></WorkLogRuns.Provider>
     {selection && details && <>
       <span ref={anchorRef} hidden />
       <SkillNavigation.Provider value={modalSkillNavigation}>

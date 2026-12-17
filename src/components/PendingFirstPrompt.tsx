@@ -1,6 +1,6 @@
 import type { PendingFirstPrompt as PendingPrompt } from "../lib/pendingFirstPrompt";
-import { PixelWorkingMark } from "./PixelWorkingMark";
-import "./ActivityStatus.css";
+import { PixelStatus } from "./ui";
+import "../styles/lumen/worklog.css";
 import "./PendingFirstPrompt.css";
 
 /** Acknowledges Send while guarded preparation still owns the authored prompt. */
@@ -17,13 +17,15 @@ export function PendingFirstPrompt({ prompt, accepted = false, activityStatus = 
           </div>
         </article>
       </div>
-      {activityStatus && <div className="timeline-entry timeline-entry-activity">
-        <div className="activity-status state-running live" role="status">
-          <span className="activity-status-pill">
-            <span className="activity-status-mark working"><PixelWorkingMark live={!stopping} /></span>
-            <span className="activity-status-text">{stopping ? "Stopping…" : activityStatus === "working" ? "Working…" : "Starting…"}</span>
-          </span>
-        </div>
+      {activityStatus && <div className="timeline-entry timeline-entry-status">
+        <section className="worklog state-running is-live" role="status">
+          <div className="worklog-head">
+            <span className="worklog-toggle is-static">
+              <span className="worklog-mark" aria-hidden="true"><PixelStatus state="working" size="md" live={!stopping} /></span>
+              <span className="worklog-lead">{stopping ? "Stopping…" : activityStatus === "working" ? "Working…" : "Starting…"}</span>
+            </span>
+          </div>
+        </section>
       </div>}
     </div>
   );

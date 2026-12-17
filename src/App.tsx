@@ -708,7 +708,7 @@ function RendererLaunchCommitMarker() {
 // Memoized: the app shell re-renders for many unrelated reasons (usage,
 // Git status, sidebar input); the transcript re-renders only for its own
 // props and store slices.
-const ConversationTimeline = memo(function ConversationTimeline({ Timeline, threadId, pendingMessage, running, thinkingLabel, approval, provider, searchQuery, searchActiveMatch, onSearchMatches, onEditMessage, onApprovalRespond, onLoadEarlier, skills, onOpenSkill }: { Timeline: ChatTimelineView; threadId: string; pendingMessage?: ChatMessage; running: boolean; thinkingLabel: string; approval: PendingApproval | null; provider: AppSettings["provider"]; searchQuery?: string; searchActiveMatch?: number; onSearchMatches?: (count: number) => void; onEditMessage: (text: string) => void; onApprovalRespond: (approval: PendingApproval, result: JsonObject) => void | Promise<void>; onLoadEarlier: () => void; skills: LocalSkill[]; onOpenSkill: (path: string) => void }) {
+const ConversationTimeline = memo(function ConversationTimeline({ Timeline, threadId, pendingMessage, running, thinkingLabel, approval, provider, searchQuery, searchActiveMatch, onSearchMatches, onEditMessage, onRetryMessage, onApprovalRespond, onLoadEarlier, skills, onOpenSkill }: { Timeline: ChatTimelineView; threadId: string; pendingMessage?: ChatMessage; running: boolean; thinkingLabel: string; approval: PendingApproval | null; provider: AppSettings["provider"]; searchQuery?: string; searchActiveMatch?: number; onSearchMatches?: (count: number) => void; onEditMessage: (text: string) => void; onRetryMessage: (text: string) => void; onApprovalRespond: (approval: PendingApproval, result: JsonObject) => void | Promise<void>; onLoadEarlier: () => void; skills: LocalSkill[]; onOpenSkill: (path: string) => void }) {
   const { messages: storedMessages, activities, activeTurnId: turnId, history } = useTimeline(threadId);
   const activeTurnId = turnId ?? undefined;
   const preview = pendingMessage && !storedMessages.some((message) => message.id === pendingMessage.id || message.clientMessageId === pendingMessage.id)
@@ -717,7 +717,7 @@ const ConversationTimeline = memo(function ConversationTimeline({ Timeline, thre
   useLayoutEffect(() => { chatTimelineCommitted = true; }, []);
   // A thread change must create a fresh virtual scroller so its initial
   // position is applied to the newly selected conversation.
-  return <Timeline key={threadId} messages={messages} activities={activities} submittedPromptId={pendingMessage?.id} running={running} activeTurnId={preview && !preview.turnId ? undefined : activeTurnId} thinkingLabel={thinkingLabel} approval={approval} provider={provider} history={history} onLoadEarlier={onLoadEarlier} searchQuery={searchQuery} searchActiveMatch={searchActiveMatch} onSearchMatches={onSearchMatches} onEditMessage={onEditMessage} onApprovalRespond={onApprovalRespond} skills={skills} onOpenSkill={onOpenSkill} />;
+  return <Timeline key={threadId} messages={messages} activities={activities} submittedPromptId={pendingMessage?.id} running={running} activeTurnId={preview && !preview.turnId ? undefined : activeTurnId} thinkingLabel={thinkingLabel} approval={approval} provider={provider} history={history} onLoadEarlier={onLoadEarlier} searchQuery={searchQuery} searchActiveMatch={searchActiveMatch} onSearchMatches={onSearchMatches} onEditMessage={onEditMessage} onRetryMessage={onRetryMessage} onApprovalRespond={onApprovalRespond} skills={skills} onOpenSkill={onOpenSkill} />;
 });
 
 /** Every local navigation and gesture checks this. Voice owns input, or another
@@ -6138,6 +6138,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (composer?.editMessage) composer.editMessage(text);
     else composer?.setDraft(text);
   }, []);
+  // Transcript Retry (P11/P14): the turn's prompt again, as a new message. Its
+  // original images are not re-attached; Edit keeps the full composer path.
+  const retryMessageRef = useRef<(text: string) => void>(() => {});
+  const retryMessage = useCallback((text: string) => retryMessageRef.current(text), []);
 
   const openNewThread = (nextDraftKey?: string) => {
     if (localInputBlocked()) return;
@@ -8299,6 +8303,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (accepted) feedback.removeNotes(notes);
     return accepted;
   }, [activeThreadId, activeTurnId, activeWorkspace?.id, agentRunId, agentRunStartedAt, attachmentKey, attachmentPreparations, desktop, feedback, feedbackScope, running]);
+
+  retryMessageRef.current = (text: string) => {
+    if (localInputBlocked() || !activeThreadId || running || !text.trim()) return;
+    void desktop.send(activeThreadId, activeWorkspace?.id, text, { typedFollowUp: true }).catch((reason) => setError(friendlyError(reason)));
+  };
 
   // Scheduling persists the prompt and its attachments now, so it waits for
   // durable attachment copies exactly like Send does.
@@ -10497,6 +10506,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         openStudio("checkpoints");
                         void previewCheckpoint(checkpoint, true);
                       },
+                      fork: (checkpoint) => void forkThread(checkpoint),
                       open: (target) => {
                         if (localInputBlocked() || selectedLocalThreadId() !== activeThreadId) return;
                         if (target === "usage") openStudio("usage");
@@ -10508,7 +10518,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                       },
                     } : null}>
                     <SubAgentControlsProvider workers={subAgentWorkers} historyWorkers={historicalSubAgentWorkers} onOpen={openSubAgentWorker} onStop={stopSubAgentWorker} onAccept={acceptSubAgentWorker}>
-                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
+                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onRetryMessage={retryMessage} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
                     </SubAgentControlsProvider>
                     </TimelineRunReview.Provider>
                   </Suspense>

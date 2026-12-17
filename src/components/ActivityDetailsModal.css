@@ -222,8 +222,8 @@ html[data-input-modality="pointer"] .activity-details-scroll:focus { outline: no
 .activity-step-action { margin-top: 6px; min-height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-control, 6px); color: var(--text); background: var(--lm-press, var(--accent-soft)); font: 500 12px/1.3 var(--font-sans); cursor: pointer; }
 .activity-step-action:hover { border-color: var(--line-strong); }
 .activity-step-action:focus-visible { outline: none; box-shadow: var(--ring); }
-.activity-step.kind-agents .subagent-relay-card,
-.activity-step.kind-agents .subagent-relay-manifest { margin: 0; }
+.activity-step.kind-agents .subagent-card,
+.activity-step.kind-agents .subagent-wave { margin: 0; }
 
 .activity-step.is-match { background: color-mix(in srgb, var(--orange) 5%, transparent); }
 .activity-step.is-current-match { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 55%, transparent); background: color-mix(in srgb, var(--orange) 9%, transparent); }

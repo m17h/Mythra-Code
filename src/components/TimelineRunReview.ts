@@ -11,4 +11,6 @@ export const TimelineRunReview = createContext<{
   busy: boolean;
   review: (checkpoint: CheckpointRecord) => void;
   open: (target: "usage" | "commit" | "pulls") => void;
+  /** Forks the thread at a turn's checkpoint ("Fork thread from here"). */
+  fork?: (checkpoint: CheckpointRecord) => void;
 } | null>(null);

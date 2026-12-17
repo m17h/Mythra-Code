@@ -16,9 +16,6 @@
 .coordination-note { min-width: 0; overflow-wrap: anywhere; }
 .coordination-party + .coordination-note::before { content: "·"; margin-right: 5px; }
 
-/* Long delivery states and provider/model names wrap inside narrow threads. */
-.activity-row.coordination-activity { grid-template-columns: 24px minmax(0, 1fr); }
-.activity-row.coordination-activity > small { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
 .coordination-receipt { min-width: 0; margin-top: 4px; }
 .coordination-receipt-toggle { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 1px 2px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; font: inherit; font-size: var(--fs-meta, 11px); text-align: left; cursor: pointer; }
 .coordination-receipt-toggle > svg { flex: 0 0 auto; }

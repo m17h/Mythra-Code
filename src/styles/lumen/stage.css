@@ -169,19 +169,6 @@
 .app-shell[data-theme][data-color-scheme] .project-run-trigger.running { color: var(--text); border-color: transparent; background: var(--orange-soft); }
 .app-shell[data-theme][data-color-scheme] .project-run-trigger.running > svg:first-child { color: var(--amber); }
 
-/* ---- Conversation search: a find bar under the toolbar ---- */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar {
-  width: min(520px, calc(100% - 32px));
-  margin: 8px auto 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-/* Pro-ui field text is 13px; the match count stays small and tabular. */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar input { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .conv-search-bar small { color: var(--muted); font-variant-numeric: tabular-nums; }
-
 /* ---- Buttons ----
    Primary: a flat accent push button. Secondary: a neutral push button
    (raised white in light themes, a soft fill in dark ones). */
@@ -514,7 +501,6 @@
     transition: color var(--lm-d-1) ease, border-color var(--lm-d-1) ease, background-color var(--lm-d-1) ease, box-shadow var(--lm-d-2) ease;
   }
   .app-shell[data-theme][data-color-scheme] .error-banner { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .conv-search-bar { animation: lm-pop-down var(--lm-d-2) var(--lm-ease-out) backwards; }
   .app-shell[data-theme][data-color-scheme] .app-update-notice-progress > span { transition: width var(--lm-d-3) var(--lm-ease-out); }
 }
 
@@ -645,8 +631,6 @@
 .app-shell[data-theme][data-color-scheme] .runtime-status.attention > svg { color: var(--orange); }
 .app-shell[data-theme][data-color-scheme] .runtime-status.working { color: var(--ink-2); }
 
-/* Conversation search (⌘F) shows focus like every other field (K13). */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
 /* Whatever ends the landing stack takes the bottom auto margin, so the stack
    stays vertically centred when the Chats landing ends on its subtitle. */
 .app-shell[data-theme][data-color-scheme] .thread-empty-state > :last-child { margin-bottom: auto; }
