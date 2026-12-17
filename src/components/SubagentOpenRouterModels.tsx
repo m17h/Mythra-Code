@@ -4,7 +4,7 @@ import { AppSelectMenu } from "./AppSelectMenu";
 import { ProviderLogo } from "./BrandLogos";
 import { EmptyState } from "./SettingsBits";
 import { MAX_SUBAGENT_MODEL_HINTS, sanitizeSubagentOpenRouterModels } from "../lib/childAgents";
-import type { OpenRouterModel } from "./OpenRouterModelControl";
+import type { OpenRouterModel } from "../lib/openRouterCatalog";
 import "./SubagentModelGuidance.css";
 import "./SubagentOpenRouterModels.css";
 

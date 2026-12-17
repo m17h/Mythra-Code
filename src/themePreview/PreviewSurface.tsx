@@ -13,7 +13,7 @@
 
 import { useCallback, useMemo, useRef, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Circle, Cpu, GitBranch, GitFork, Keyboard, ListFilter, Palette, PanelLeftClose, PanelRight, Pause, Pencil, Pin, RotateCcw, Search, TextCursorInput } from "lucide-react";
-import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusIndicator, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "../components/AppChrome";
+import { NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusIndicator, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "../components/AppChrome";
 import { CustomThemeStyle } from "../components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "../components/ThemeEffectsLayer";
 import { ChatsRow, ThreadSearch, ThreadsSection, WorkspaceRow, WorkspacesSection } from "../components/SidebarLists";
@@ -29,13 +29,8 @@ import { TimelineProjectRoot } from "../components/TimelineProjectRoot";
 import type { TimelineEnvironment } from "../components/TimelineEnvironment";
 import { Composer } from "../components/Composer";
 import { PermissionPicker, permissionDescriptions } from "../components/PermissionPicker";
-import { ThreadProviderControl } from "../components/ThreadProviderControl";
-import { ModelPowerControl } from "../components/ModelPowerControl";
-import { ClaudeModelControl } from "../components/ClaudeModelControl";
-import { CursorModelControl } from "../components/CursorModelControl";
-import { OpenRouterModelControl } from "../components/OpenRouterModelControl";
-import { OpenAiCustomModelControl } from "../components/OpenAiCustomModelControl";
-import { LMStudioModelControl } from "../components/LMStudioModelControl";
+import { ComposerModelControls } from "../components/composer/ComposerModelControls";
+import { AttachButton, ContextRing } from "../components/composer/ComposerBits";
 import { StudioDock } from "../components/StudioDock";
 import { ThreadLanding, WelcomeLanding } from "../components/ThreadLanding";
 import { CommandPalette, type PaletteCommand } from "../components/CommandPalette";
@@ -68,14 +63,36 @@ const SAMPLE_TIMELINE: TimelineEnvironment = Object.freeze({
   openExternalUrl: async () => undefined,
 });
 
-function ModelControls({ provider, providerControl }: { provider: Provider; providerControl: ReactNode }) {
-  const common = { providerControl, effort: "high" as const, onModel: noop, onEffort: noop };
-  if (provider === "claude") return <ClaudeModelControl {...common} model={DEFAULT_CLAUDE_MODEL} signedIn />;
-  if (provider === "cursor") return <CursorModelControl {...common} model={DEFAULT_CURSOR_MODEL} models={[]} onRefresh={noop} />;
-  if (provider === "openrouter") return <OpenRouterModelControl {...common} model="openrouter/auto" models={[]} loading={false} error="" onRefresh={noop} />;
-  if (provider === "openai_custom") return <OpenAiCustomModelControl {...common} model="preview-model" models={[]} loading={false} error="" ready onRefresh={noop} />;
-  if (provider === "lmstudio") return <LMStudioModelControl {...common} model="local-model" models={[]} loading={false} error="" onRefresh={noop} />;
-  return <ModelPowerControl {...common} model={DEFAULT_OPENAI_MODEL} fast={false} runtimeModels={[]} signedIn onFast={noop} />;
+const NO_CATALOG = { models: [] as never[], loading: false, error: "" };
+const noFavorites = () => [] as string[];
+
+/** The composer's real model switcher and reasoning rail, on sample settings. */
+function ModelControls({ provider, threadStarted }: { provider: Provider; threadStarted: boolean }) {
+  const model = provider === "claude" ? DEFAULT_CLAUDE_MODEL : provider === "cursor" ? DEFAULT_CURSOR_MODEL : provider === "openrouter" ? "openrouter/auto"
+    : provider === "openai_custom" ? "preview-model" : provider === "lmstudio" ? "local-model" : DEFAULT_OPENAI_MODEL;
+  return <ComposerModelControls
+    provider={provider}
+    model={model}
+    effort="high"
+    fast={false}
+    threadStarted={threadStarted}
+    issues={{}}
+    defaults={{ provider, model }}
+    openai={NO_CATALOG}
+    claude={{ ...NO_CATALOG, signedIn: true }}
+    cursor={NO_CATALOG}
+    openrouter={NO_CATALOG}
+    openaiCustom={{ ...NO_CATALOG, ready: true }}
+    lmstudio={NO_CATALOG}
+    favorites={noFavorites}
+    onToggleFavorite={noop}
+    onPick={noop}
+    onProvider={noop}
+    onEffort={noop}
+    onFast={noop}
+    onIssue={noop}
+    onOpenDefaults={noop}
+  />;
 }
 
 /** The real Tools panel on the scene's tab, fed sample data and passive handlers. */
@@ -222,7 +239,6 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
   const dockRef = useCallback((node: HTMLElement | null) => {
     node?.style.setProperty("--dock-width", paneWidthValue(sizes.dock, dockAuto, dockMax));
   }, [sizes.dock, dockAuto, dockMax]);
-  const providerControl = <ThreadProviderControl provider={provider} defaultProvider={provider} threadStarted={Boolean(current)} onProvider={noop} onDefaultSettings={noop} />;
   const logos = {
     openai: job.logos?.openai ?? DEFAULT_SETTINGS.openAiLogo,
     claude: job.logos?.claude ?? DEFAULT_SETTINGS.claudeLogo,
@@ -350,13 +366,11 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
               onSchedule={declined}
               scheduleContextLabel={current ? "Joins this thread's queue; never interrupts a running task." : `Starts a new ${providerDisplayName(provider)} thread with these settings.`}
               onStop={noop}
-              modelControls={<ModelControls provider={provider} providerControl={providerControl} />}
-              controls={<>
-                <PermissionPicker value="ask" open={false} rootRef={permissionRef} description={permissionDescriptions(provider)} onOpenChange={noop} onChange={noop} />
-                <AttachButton count={0} onClick={noop} />
-              </>}
+              modelControls={<ModelControls provider={provider} threadStarted={Boolean(current)} />}
+              attach={<AttachButton count={0} onClick={noop} />}
+              context={<ContextRing percent={current ? 18 : null} cost={current ? "$0.04" : null} />}
+              controls={<PermissionPicker value="ask" open={false} rootRef={permissionRef} description={permissionDescriptions(provider)} onOpenChange={noop} onChange={noop} />}
             />
-            <ComposerCaption contextPercent={current ? 18 : null} costEstimate={current ? "$0.04" : null} />
           </section>
           </>}
         </div>

@@ -1,21 +1,17 @@
 import { useMemo } from "react";
 import type { Provider } from "../../types";
 import type { HostContextResult, WireEffort, WireHostModel } from "../../lib/remote/wire";
-import { ClaudeModelControl } from "../ClaudeModelControl";
-import { CursorModelControl } from "../CursorModelControl";
-import { LMStudioModelControl } from "../LMStudioModelControl";
-import { ModelPowerControl, type ReasoningEffort, type RuntimeModel } from "../ModelPowerControl";
-import { OpenAiCustomModelControl } from "../OpenAiCustomModelControl";
-import { OpenRouterModelControl } from "../OpenRouterModelControl";
-import { ThreadProviderControl } from "../ThreadProviderControl";
 import { favoriteModels, type ModelFavorites } from "../../lib/modelFavorites";
+import { ModelSwitcher, type SwitcherEntry } from "../composer/ModelSwitcher";
+import { ReasoningRail } from "../composer/ReasoningRail";
+import { SWITCHER_PROVIDERS, switcherDefaultLabel } from "../composer/ComposerModelControls";
+import { effortStops, type EffortStop, type ReasoningEffort, type SwitcherModel } from "../composer/models";
 
 const NO_MODELS: WireHostModel[] = [];
 const hostEffort = (effort: ReasoningEffort): WireEffort => effort === "ultra" ? "max" : effort;
-const noRefresh = () => undefined;
 
-/** The real pickers, filled with what the host offers. The host checks every
- * change, so nothing here decides what is allowed.
+/** The real model switcher and reasoning rail, filled with what the host
+ * offers. The host checks every change, so nothing here decides what is allowed.
  *
  * Stars are this person's own picker preference, so they are the same ones the
  * local pickers use (per provider, by model id) and never change the host. */
@@ -33,53 +29,61 @@ export function RemoteModelControls({ context, chosen, name, provider, running, 
   onDefaults: () => void;
   onNotice: (message: string) => void;
 }) {
-  const models = context?.providers.find((entry) => entry.id === provider)?.models ?? NO_MODELS;
-  const unavailable = useMemo(() => Object.fromEntries((context?.providers ?? []).filter((entry) => !entry.ready)
-    .map((entry) => [entry.id, `${entry.name} isn't signed in on ${name}. Sign in on that device first.`])) as Partial<Record<Provider, string>>, [context?.providers, name]);
   const model = chosen?.model ?? context?.selected.model ?? "";
   // Only Experiential Labs has "default" (send none), so it never carries over to or from another provider.
   const inherited = context?.selected.effort;
   const effort: ReasoningEffort = chosen?.effort
     ?? (provider === "openai_custom" ? context?.selected.provider === provider && inherited || "default" : inherited === "default" ? "medium" : inherited ?? "medium");
-  const changeModel = (next: string) => onSettings({ model: next });
-  const changeEffort = (next: ReasoningEffort) => onSettings({ effort: hostEffort(next) });
-  const stars = favorites && onToggleFavorite ? { favorites: favoriteModels(favorites, provider), onToggleFavorite: (id: string) => onToggleFavorite(provider, id) } : {};
-  const shared = { model, effort, loading: !context, error: "", onModel: changeModel, onEffort: changeEffort, onRefresh: noRefresh, ...stars };
-  const providerControl = <ThreadProviderControl
-    provider={provider}
-    defaultProvider={context?.selected.provider ?? provider}
-    threadStarted={threadStarted}
-    disabled={running || !context}
-    unavailable={unavailable}
-    onUnavailable={onNotice}
-    onProvider={(next) => onSettings({ provider: next, ...(chosen?.effort === "default" ? { effort: undefined } : {}) })}
-    onDefaultSettings={onDefaults}
-  />;
-  if (provider === "openai") {
-    const runtimeModels: RuntimeModel[] = models.map((entry) => ({
-      id: entry.id, model: entry.id, displayName: entry.name, description: "",
-      supportedReasoningEfforts: entry.efforts.map((reasoningEffort) => ({ reasoningEffort, description: "" })),
-      defaultReasoningEffort: entry.defaultEffort ?? entry.efforts[0] ?? "medium",
-      isDefault: false,
-    }));
-    return <ModelPowerControl {...shared} providerControl={providerControl} fast={false} runtimeModels={runtimeModels} onFast={() => onNotice(`Fast mode is set on ${name}.`)} />;
-  }
-  if (provider === "claude") {
-    return <ClaudeModelControl {...shared} providerControl={providerControl} models={models.map((entry) => ({
-      id: entry.id, displayName: entry.name, description: "", resolvedModel: entry.id, disabled: false, supportedEfforts: entry.efforts,
-    }))} />;
-  }
-  if (provider === "cursor") {
-    return <CursorModelControl {...shared} providerControl={providerControl} models={models.map((entry) => ({ id: entry.id, name: entry.name, configOptions: [] }))} />;
-  }
-  if (provider === "openai_custom") {
-    return <OpenAiCustomModelControl {...shared} ready providerControl={providerControl} models={models.map((entry) => ({ id: entry.id, added: false }))} />;
-  }
-  if (provider === "lmstudio") {
-    return <LMStudioModelControl {...shared} providerControl={providerControl} models={models.map((entry) => ({
-      id: entry.id, displayName: entry.name, publisher: "", trainedForToolUse: false,
-      reasoningEfforts: entry.efforts.filter((value) => value !== "default"), ...(entry.defaultEffort && entry.defaultEffort !== "default" ? { defaultReasoningEffort: entry.defaultEffort } : {}),
-    }))} />;
-  }
-  return <OpenRouterModelControl {...shared} providerControl={providerControl} models={models.map((entry) => ({ id: entry.id, name: entry.name }))} />;
+  const entries = useMemo<SwitcherEntry[]>(() => {
+    const hosted = context?.providers ?? [];
+    const ids = SWITCHER_PROVIDERS.filter((id) => id === provider || hosted.some((entry) => entry.id === id));
+    return ids.map((id) => {
+      const host = hosted.find((entry) => entry.id === id);
+      const models: SwitcherModel[] = (host?.models ?? NO_MODELS).map((entry) => ({ id: entry.id, name: entry.name || entry.id, title: entry.id }));
+      const own = id === provider ? model : "";
+      return {
+        id,
+        issue: host && !host.ready ? `${host.name} isn't signed in on ${name}. Sign in on that device first.` : undefined,
+        catalog: {
+          source: `On ${name}`,
+          models,
+          selectedId: own,
+          selectedName: models.find((entry) => entry.id === own)?.name ?? own,
+          loading: !context,
+          favorites: favorites ? favoriteModels(favorites, id) : undefined,
+          onToggleFavorite: favorites && onToggleFavorite ? (value: string) => onToggleFavorite(id, value) : undefined,
+          search: id === "openrouter" || id === "cursor" ? "always" : "auto",
+        },
+      };
+    });
+  }, [context, favorites, model, name, onToggleFavorite, provider]);
+  const hostModel = context?.providers.find((entry) => entry.id === provider)?.models.find((entry) => entry.id === model);
+  // LM Studio models list the efforts they accept; the rest use the provider's scale.
+  const scale = effortStops(provider);
+  const stops: EffortStop[] = provider === "lmstudio" && hostModel?.efforts.length
+    ? scale.filter((stop) => hostModel.efforts.includes(stop.value as WireEffort))
+    : scale;
+  const defaultProvider = context?.selected.provider ?? provider;
+  return <>
+    <ModelSwitcher
+      provider={provider}
+      entries={entries}
+      threadStarted={threadStarted}
+      providerLock={running ? "Stop the running task before switching providers." : !context ? `Waiting for ${name}…` : undefined}
+      defaultLabel={switcherDefaultLabel(entries, { provider: defaultProvider, model: context?.selected.provider === defaultProvider ? context?.selected.model ?? "" : "" })}
+      onPick={(next, nextModel) => onSettings(next === provider
+        ? { model: nextModel }
+        : { provider: next, model: nextModel, ...(chosen?.effort === "default" ? { effort: undefined } : {}) })}
+      onProvider={(next) => onSettings({ provider: next, ...(chosen?.effort === "default" ? { effort: undefined } : {}) })}
+      onIssue={onNotice}
+      onOpenDefaults={onDefaults}
+    />
+    <ReasoningRail
+      stops={stops.length ? stops : scale}
+      effort={effort}
+      label={`Reasoning effort on ${name}`}
+      onEffort={(next) => onSettings({ effort: hostEffort(next) })}
+      fast={provider === "openai" ? { on: false, onToggle: () => onNotice(`Fast mode is set on ${name}.`) } : undefined}
+    />
+  </>;
 }

@@ -4,7 +4,7 @@ import { AlertTriangle, Check, Info, Lock, MessageCircleQuestion, Minus, Plus, S
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { ProviderLogo } from "./BrandLogos";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
-import type { ReasoningEffort } from "./ModelPowerControl";
+import type { ReasoningEffort } from "./composer/models";
 import {
   MAX_SUBAGENT_CONCURRENCY,
   automaticChildAgentSettings,

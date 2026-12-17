@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { AttachmentRecord } from "../components/StudioDock";
-import type { ReasoningEffort } from "../components/ModelPowerControl";
+import type { ReasoningEffort } from "../components/composer/models";
 import type { AppSettings, NativeSubagentOptions, PermissionMode, Provider, SubagentEngine } from "../types";
 import { nativeSubagentOptionsError, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, storedAutoCompactTokens } from "./threadSubagentSettings";
 import { loadStored, removeStoredValue, storeValue } from "./storage";

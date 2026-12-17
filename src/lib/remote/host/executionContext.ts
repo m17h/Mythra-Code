@@ -7,7 +7,7 @@ import { latestSolModel, modelForProvider, providerFromThread } from "../../thre
 import { settingsForThreadSubagents, threadOwnSubagentMax } from "../../threadSubagentSettings";
 import { DEFAULT_OPENAI_MODEL } from "../../appConfig";
 import { useTaskStore } from "../../taskStore";
-import type { RuntimeModel } from "../../../components/ModelPowerControl";
+import type { RuntimeModel } from "../../../components/composer/models";
 import type { WorkspaceGitInfo } from "../../worktrees";
 import type { DeviceGrant } from "../types";
 import { HostReadError, requireThread, requireWorkspace, workspaceAllowed, type HostSources } from "./scope";

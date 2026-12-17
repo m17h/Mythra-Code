@@ -2,19 +2,17 @@
    Studio effort control (the default since 2026-11-01)
    Dot steps with a provider-colored fill:
 
-     ⏱ Reasoning  ⚡Fast
-     ●──────────●──────────◉──────────○──────────○
-                           High
+     ⏱ Reasoning ●───●───◉───○───○ High ⚡Fast
 
    - One small dot per level, joined by a thin line. The line is the accent
      up to the chosen level and a neutral groove after it.
    - Dots below the chosen level are small accent dots. Dots above it are
      small neutral dots. The chosen level is a larger accent dot with a soft
-     ring, and only its name shows, centred under it.
+     ring; its name follows the rail (the compact composer row).
    - There is no knob, track bar, glow or heat colour. The native range
      input stays, invisible, for keyboard and assistive tech.
-   - The heading (gauge icon, "Reasoning", Fast) sits on top like the other
-     styles, and the dots run the full width of the reasoning column.
+   - The gauge icon and "Reasoning" lead the row, the dots run the rail's
+     fixed width, then the level name and Fast follow (03 P1 compact row).
      Hovering the dots also names the setting (the rail's title).
    Behaviour is shared with every slider style: EffortSlider handles click,
    drag and keyboard, sets `--reasoning-fill` on the rail, and marks ticks
@@ -28,38 +26,25 @@
 .app-shell[data-theme][data-color-scheme] { --studio-accent: var(--accent); --studio-accent-soft: var(--accent-soft); }
 
 /* ---- Heading ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading > svg:first-child,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-heading > svg:first-child,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-heading > svg:first-child,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-heading > svg:first-child {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading > svg:first-child {
   color: var(--muted-2);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-heading strong {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading strong {
   color: var(--text);
   text-shadow: none;
   animation: none;
 }
 
 /* ---- Rail: the dots sit on it, the native input is invisible over it ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-rail,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-rail,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-rail {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail {
   position: relative;
   display: block;
   height: 20px;
   cursor: pointer;
   outline-color: var(--studio-accent);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail.disabled,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-rail.disabled { cursor: default; opacity: .5; }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"],
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-rail input[type="range"],
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-rail input[type="range"],
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-rail input[type="range"] {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail.disabled { cursor: default; opacity: .5; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"] {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -74,10 +59,7 @@
 /* The line between the first and last dot: accent up to the chosen level.
    The ticks box is inset by 8px, the same inset the shared pointer maths
    uses, so --reasoning-fill lines up exactly with the dots. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-ticks,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-ticks {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks {
   position: absolute;
   inset: 0 8px;
   z-index: 1;
@@ -96,13 +78,7 @@
 /* Each tick is a zero-width anchor at its exact stop; the dot is drawn
    centred on it, so dot size never shifts the layout. */
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.reached,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks i.reached,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-ticks i.reached,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-ticks i.reached {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.reached {
   position: relative;
   flex: 0 0 0;
   width: 0;
@@ -115,10 +91,7 @@
   transform: none;
   animation: none;
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks i::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-ticks i::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-ticks i::before {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i::before {
   content: "";
   position: absolute;
   left: -3.5px;
@@ -129,16 +102,10 @@
   background: var(--line-strong);
   box-shadow: 0 0 0 2px var(--panel);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.reached::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks i.reached::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-ticks i.reached::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-ticks i.reached::before {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.reached::before {
   background: var(--studio-accent);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-ticks i.current::before {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i.current::before {
   left: -6px;
   top: -6px;
   width: 12px;
@@ -147,76 +114,23 @@
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--studio-accent-soft);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i::before,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks i::before {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks i::before {
     transition: width var(--lm-d-1) var(--lm-ease-out), height var(--lm-d-1) var(--lm-ease-out), left var(--lm-d-1) var(--lm-ease-out), top var(--lm-d-1) var(--lm-ease-out), background-color var(--lm-d-1) ease;
   }
 }
 /* The input is invisible, so draw focus on its chosen dot. Use :focus so
    keyboard focus stays visible on the older WebKit supported by Lumen. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"]:focus + .reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-rail input[type="range"]:focus + .openrouter-reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-rail input[type="range"]:focus + .reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-rail input[type="range"]:focus + .openrouter-reasoning-ticks i.current::before {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"]:focus + .reasoning-ticks i.current::before {
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--studio-accent);
 }
 
-/* ---- Only the chosen level's name, centred under its dot ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-labels,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-labels,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-labels,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-labels {
-  display: flex;
-  justify-content: space-between;
-  margin: 1px 8px 0;
-  font-size: 11px;
-  line-height: 1.2;
-}
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-labels span,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-labels span,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-labels span,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-labels span {
-  display: flex;
-  justify-content: center;
-  width: 0;
-  overflow: visible;
-  white-space: nowrap;
-  color: var(--text);
-  font-weight: 600;
-  text-shadow: none;
-  visibility: hidden;
-}
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-labels span.active,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-labels span.active,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-labels span.active,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-labels span.active {
-  color: var(--text);
-  text-shadow: none;
-  visibility: visible;
-}
-
 /* ---- Decorations from the older sliders stay off ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .effort-sparks,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .effort-sparks { display: none; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .effort-sparks { display: none; }
 .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .reasoning-rail::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .reasoning-rail::after,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .openrouter-reasoning-rail::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .openrouter-reasoning-rail::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-rail::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-rail::after {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .reasoning-rail::after {
   content: none;
   display: none;
 }
-
-/* ---- Composer: same stacked layout as the other slider styles ----
-   Morgan: keep the dots, but lay them out like the others, with the gauge
-   icon and "Reasoning" on top and the dots running the full width of the
-   reasoning column. The chosen dot's name sits under it, so the heading's
-   readout is hidden here to avoid saying the level twice. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-heading strong { display: none; }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-heading,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-heading { margin-bottom: 1px; }
 
 /* ---- Settings card preview: a line of dots, the chosen one larger ---- */
 .app-shell[data-theme][data-color-scheme] .slider-style-preview.studio .slider-style-rail {
@@ -240,10 +154,7 @@
 @media (forced-colors: active) {
   .app-shell[data-theme][data-color-scheme],
   .app-shell[data-theme][data-color-scheme][data-model-provider] { --studio-accent: Highlight; }
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"],
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-rail input[type="range"],
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-rail input[type="range"],
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-rail input[type="range"] {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-rail input[type="range"] {
     all: revert;
     -webkit-appearance: auto;
     appearance: auto;
@@ -255,21 +166,16 @@
     opacity: 1;
     pointer-events: none;
   }
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer input[type="range"]::-webkit-slider-thumb,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] input[type="range"]::-webkit-slider-thumb {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer input[type="range"]::-webkit-slider-thumb {
     all: revert;
     -webkit-appearance: auto;
     appearance: auto;
   }
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer input[type="range"]:focus,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] input[type="range"]:focus {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer input[type="range"]:focus {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .openrouter-reasoning-ticks,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .reasoning-ticks,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="studio"] .openrouter-reasoning-ticks { display: none; }
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="studio"] .composer .reasoning-ticks { display: none; }
   .app-shell[data-theme][data-color-scheme] .slider-style-preview.studio .slider-style-rail {
     height: 0;
     border-top: 2px solid CanvasText;
@@ -289,12 +195,6 @@
   .app-shell[data-theme][data-color-scheme] .composer .reasoning-control *,
   .app-shell[data-theme][data-color-scheme] .composer .reasoning-control *::before,
   .app-shell[data-theme][data-color-scheme] .composer .reasoning-control *::after,
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning *,
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning *::before,
-  .app-shell[data-theme][data-color-scheme] .composer .openrouter-reasoning *::after,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell *,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell *::before,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell *::after,
   .app-shell[data-theme][data-color-scheme] .slider-style-preview *,
   .app-shell[data-theme][data-color-scheme] .slider-style-preview *::before,
   .app-shell[data-theme][data-color-scheme] .slider-style-preview *::after {

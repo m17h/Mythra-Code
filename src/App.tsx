@@ -45,7 +45,7 @@ import { armBootGuard, checkBootGuard, getCustomTheme, pendingThemeDesigner, res
 import { useCustomThemeHost, type ThemeToastAction } from "./hooks/useCustomThemeHost";
 import { CustomThemeStyle } from "./components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "./components/ThemeEffectsLayer";
-import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusAnnouncement, RuntimeStatusIndicator, RuntimeStatusWords, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "./components/AppChrome";
+import { NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusAnnouncement, RuntimeStatusIndicator, RuntimeStatusWords, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "./components/AppChrome";
 import { useThemeMotionGate } from "./lib/customThemes/motion";
 import type { ThemeDesignerChoice } from "./components/CustomThemesSettings";
 import { modelCatalogRecentlyRefreshed, shareModelRefresh, type ModelRefreshState } from "./lib/modelCatalogRefresh";
@@ -68,13 +68,10 @@ import { isRemoteMachineActive, LOCAL_MACHINE, machineActions, machineSwitchGene
 import { SpellingMenu } from "./components/SpellingMenu";
 import { useSpellingMenu } from "./lib/spelling";
 import { MaxReasoningWarningContext } from "./hooks/useMaxReasoningWarning";
-import { ModelPowerControl, openAiModelOptions, type ReasoningEffort, type RuntimeModel } from "./components/ModelPowerControl";
-import { OpenRouterModelControl, type OpenRouterModel } from "./components/OpenRouterModelControl";
-import { ClaudeModelControl } from "./components/ClaudeModelControl";
-import { CursorModelControl } from "./components/CursorModelControl";
-import { OpenAiCustomModelControl } from "./components/OpenAiCustomModelControl";
-import { LMStudioModelControl } from "./components/LMStudioModelControl";
-import { ThreadProviderControl } from "./components/ThreadProviderControl";
+import { openAiModelOptions, type ReasoningEffort, type RuntimeModel } from "./components/composer/models";
+import type { OpenRouterModel } from "./lib/openRouterCatalog";
+import { ComposerModelControls } from "./components/composer/ComposerModelControls";
+import { AttachButton, ContextRing } from "./components/composer/ComposerBits";
 import { ThreadTitle } from "./components/ThreadTitle";
 import { ThreadInboxCard } from "./components/ThreadInboxCard";
 import "./components/ActivityInboxTrigger.css";
@@ -6164,7 +6161,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
   const newThread = () => openNewThread();
 
-  const startNewThreadWithProvider = async (provider: Provider) => {
+  /** Switch the draft (or hand a started thread off) to `provider`; `model`
+   * is the model chosen in the switcher, otherwise the provider's default. */
+  const startNewThreadWithProvider = async (provider: Provider, model?: string) => {
+    const draftModel = model ?? (provider === projectDefaultProvider ? null : draftModelFor(provider));
     if (localInputBlocked()) return;
     const voiceGeneration = localInputGeneration();
     if (running) {
@@ -6225,7 +6225,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       openNewThread(key);
       setHandoffDrafts((current) => ({ ...current, [key]: handoff }));
       setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-      setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
+      setDraftThreadModel(draftModel);
       setDraftThreadIsolated(Boolean(tree));
       return;
     }
@@ -6237,13 +6237,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setActiveThread(null);
     useTaskStore.getState().setActiveThread(null);
     setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
+    setDraftThreadModel(draftModel);
     setDraftThreadIsolated(Boolean(pendingHandoffForWorkspace?.worktree));
     setError(null);
-    // Chosen from the provider menu: focus returns to the (new) provider chip,
+    // Chosen from the model switcher: focus returns to its (new) trigger,
     // like every composer menu (B04); the message box is one Tab away.
     requestAnimationFrame(() => {
-      const pill = document.querySelector<HTMLElement>(".composer-zone .provider-pill");
+      const pill = document.querySelector<HTMLElement>(".composer-zone [data-model-trigger]");
       if (pill) pill.focus();
       else composerRef.current?.focus();
     });
@@ -9683,18 +9683,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeDesignerRequest, workspaceMode, settingsOpen, activeWorkspace]);
   const activeEffortSlider = previewEffortSlider ?? projectDefaults?.effortSlider ?? settings.effortSlider;
-  const composerProviderControl = (
-    <ThreadProviderControl
-      provider={effectiveSettings.provider}
-      defaultProvider={projectDefaultProvider}
-      threadStarted={Boolean(activeThread)}
-      disabled={!activeWorkspace || running}
-      unavailable={{ openai: providerSignInIssue("openai", childAgentReadiness) ?? undefined, claude: providerSignInIssue("claude", childAgentReadiness) ?? undefined }}
-      onUnavailable={(message) => showToast(message, "info")}
-      onProvider={startNewThreadWithProvider}
-      onDefaultSettings={() => openSettings(activeProject ? "projects" : "models")}
-    />
-  );
+  /** Sign-in problems the model switcher shows on its provider rows. */
+  const composerProviderIssues: Partial<Record<Provider, string>> = {
+    openai: providerSignInIssue("openai", childAgentReadiness) ?? undefined,
+    claude: providerSignInIssue("claude", childAgentReadiness) ?? undefined,
+  };
 
   const paletteTrigger = <PaletteTrigger onClick={() => setCommandPaletteOpen(true)} />;
   const sidebarSplitter = (
@@ -10582,67 +10575,42 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                 voiceInput={voiceInputConfig}
                 onStop={() => void stopTurnAndChildren()}
                 modelControls={
-                  <>
-                    {effectiveSettings.provider === "openai" && <ModelPowerControl signedIn={childAgentReadiness.openAiSignedIn} onSignInRequired={() => showToast(providerSignInIssue("openai", childAgentReadiness)!, "info")} providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_OPENAI_MODEL} effort={effectiveSettings.reasoningEffort} fast={effectiveSettings.serviceTier === "priority"} runtimeModels={runtimeModels} loading={runtimeModelsLoading} error={runtimeModelsError} onRefresh={() => void refreshOpenAiModelsFromPicker()} favorites={favoriteModels(modelFavorites, "openai")} onToggleFavorite={(model) => toggleModelFavorite("openai", model)} onModel={persistComposerModel} onEffort={persistComposerReasoning} onFast={persistComposerFast} />}
-                    {effectiveSettings.provider === "openrouter" && (
-                      <OpenRouterModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        effort={effectiveSettings.reasoningEffort}
-                        models={openRouterModels}
-                        loading={openRouterModelsLoading}
-                        error={openRouterModelsError}
-                        searching={openRouterSearching}
-                        favorites={favoriteModels(modelFavorites, "openrouter")}
-                        onToggleFavorite={(model) => toggleModelFavorite("openrouter", model)}
-                        onModel={(model) => {
-                          persistComposerModel(model);
-                        }}
-                        onEffort={persistComposerReasoning}
-                        onRefresh={() => void refreshOpenRouterModels()}
-                        onDiscover={(query) => void discoverOpenRouterModels(query)}
-                      />
-                    )}
-                    {effectiveSettings.provider === "openai_custom" && (
-                      <OpenAiCustomModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        models={openAiCustomModels}
-                        effort={effectiveSettings.reasoningEffort}
-                        loading={openAiCustom.loading}
-                        error={openAiCustom.error}
-                        ready={openAiCustomReady}
-                        favorites={favoriteModels(modelFavorites, "openai_custom")}
-                        onToggleFavorite={(model) => toggleModelFavorite("openai_custom", model)}
-                        onRefresh={() => void openAiCustom.refresh()}
-                        onModel={persistComposerModel}
-                        onEffort={persistComposerReasoning}
-                      />
-                    )}
-                    {effectiveSettings.provider === "lmstudio" && (
-                      <LMStudioModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        models={lmStudioModels}
-                        effort={effectiveSettings.reasoningEffort}
-                        loading={lmStudioModelsLoading}
-                        error={lmStudioModelsError}
-                        favorites={favoriteModels(modelFavorites, "lmstudio")}
-                        onToggleFavorite={(model) => toggleModelFavorite("lmstudio", model)}
-                        onRefresh={() => void refreshLMStudioModels(settings.lmStudioBaseUrl)}
-                        onModel={persistComposerModel}
-                        onEffort={persistComposerReasoning}
-                      />
-                    )}
-                    {effectiveSettings.provider === "claude" && <ClaudeModelControl providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_CLAUDE_MODEL} effort={effectiveSettings.reasoningEffort} models={claudeModels} loading={claudeModelsLoading} error={claudeModelsError} signedIn={childAgentReadiness.claudeReady} favorites={favoriteModels(modelFavorites, "claude")} onToggleFavorite={(model) => toggleModelFavorite("claude", model)} onRefresh={() => void refreshClaudeCatalog()} onSignInRequired={() => showToast(providerSignInIssue("claude", childAgentReadiness)!, "info")} onUnavailableModel={(model) => { void confirmDialog(`${model.displayName} needs a Claude Code update\n\n${model.requiredVersion ? `Claude Code ${model.requiredVersion} or newer is required. ` : ""}Open Updates to install the latest version without leaving Mythra Code.`, { confirmLabel: "Go to Updates", cancelLabel: "Not now" }).then((confirmed) => { if (confirmed) openSettings("updates"); }); }} onModel={(model) => persistComposerModel(model)} onEffort={persistComposerReasoning} />}
-                    {effectiveSettings.provider === "cursor" && <CursorModelControl providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_CURSOR_MODEL} models={cursorModels} effort={effectiveSettings.reasoningEffort} loading={cursorModelsLoading} error={cursorModelsError} favorites={favoriteModels(modelFavorites, "cursor")} onToggleFavorite={(model) => toggleModelFavorite("cursor", model)} onRefresh={() => void refreshCursorStatus()} onModel={(model) => persistComposerModel(model)} onEffort={persistComposerReasoning} />}
-                    {running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) && (
-                      <p className="composer-reasoning-notice" role="status" aria-live="polite">
-                        Reasoning change will apply to the next prompt.
-                      </p>
-                    )}
-                  </>
+                  <ComposerModelControls
+                    provider={effectiveSettings.provider}
+                    model={effectiveSettings.model || (effectiveSettings.provider === "openai" ? DEFAULT_OPENAI_MODEL : effectiveSettings.provider === "claude" ? DEFAULT_CLAUDE_MODEL : effectiveSettings.provider === "cursor" ? DEFAULT_CURSOR_MODEL : "")}
+                    effort={effectiveSettings.reasoningEffort}
+                    fast={effectiveSettings.serviceTier === "priority"}
+                    threadStarted={Boolean(activeThread)}
+                    providerLock={!activeWorkspace ? "Open a project or Chats first." : running ? "Stop the running task before switching providers." : undefined}
+                    issues={composerProviderIssues}
+                    defaults={{ provider: projectDefaultProvider, model: projectSettings.model }}
+                    openai={{ models: runtimeModels, loading: runtimeModelsLoading, error: runtimeModelsError, onRefresh: () => void refreshOpenAiModelsFromPicker() }}
+                    claude={{ models: claudeModels, loading: claudeModelsLoading, error: claudeModelsError, onRefresh: () => void refreshClaudeCatalog(), signedIn: childAgentReadiness.claudeReady,
+                      onUnavailableModel: (model) => { void confirmDialog(`${model.displayName} needs a Claude Code update\n\n${model.requiredVersion ? `Claude Code ${model.requiredVersion} or newer is required. ` : ""}Open Updates to install the latest version without leaving Mythra Code.`, { confirmLabel: "Go to Updates", cancelLabel: "Not now" }).then((confirmed) => { if (confirmed) openSettings("updates"); }); } }}
+                    cursor={{ models: cursorModels, loading: cursorModelsLoading, error: cursorModelsError, onRefresh: () => void refreshCursorStatus() }}
+                    openrouter={{ models: openRouterModels, loading: openRouterModelsLoading, error: openRouterModelsError, searching: openRouterSearching, onRefresh: () => void refreshOpenRouterModels(), onDiscover: (query) => void discoverOpenRouterModels(query) }}
+                    openaiCustom={{ models: openAiCustomModels, loading: openAiCustom.loading, error: openAiCustom.error, ready: openAiCustomReady, onRefresh: () => void openAiCustom.refresh() }}
+                    lmstudio={{ models: lmStudioModels, loading: lmStudioModelsLoading, error: lmStudioModelsError, onRefresh: () => void refreshLMStudioModels(settings.lmStudioBaseUrl) }}
+                    favorites={(provider) => favoriteModels(modelFavorites, provider)}
+                    onToggleFavorite={toggleModelFavorite}
+                    onPick={(provider, model) => {
+                      if (provider === effectiveSettings.provider) persistComposerModel(model);
+                      else void startNewThreadWithProvider(provider, model);
+                    }}
+                    onProvider={(provider) => void startNewThreadWithProvider(provider)}
+                    onEffort={persistComposerReasoning}
+                    onFast={persistComposerFast}
+                    onIssue={(message) => showToast(message, "info")}
+                    onOpenDefaults={() => openSettings(activeProject ? "projects" : "models")}
+                  />
                 }
+                banners={running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) ? (
+                  <p className="composer-reasoning-notice" role="status" aria-live="polite">
+                    Reasoning change will apply to the next prompt.
+                  </p>
+                ) : null}
+                attach={<AttachButton count={attachments.length} onClick={() => void addAttachment()} />}
+                context={<ContextRing percent={contextPercent} cost={costEstimate} />}
                 controls={
                   <>
                     <PermissionPicker value={effectiveSettings.permission} open={permissionOpen} rootRef={permissionControlRef} description={permissionDescriptions(effectiveSettings.provider)} onOpenChange={setPermissionOpen} onChange={persistComposerPermission} />
@@ -10705,12 +10673,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         onManageCrews: () => openSettings("agents", { row: "agents.crews" }),
                       }}
                     />
-                    <AttachButton count={attachments.length} onClick={() => void addAttachment()} />
                   </>
                 }
               />
               </ErrorBoundary>
-              <ComposerCaption contextPercent={contextPercent} costEstimate={costEstimate} />
             </section>
           </>
         )}

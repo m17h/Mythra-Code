@@ -12,7 +12,7 @@ import { ConversationSearchBar } from "../ConversationSearchBar";
 import { ProjectPromptControl } from "../ProjectPromptControl";
 import { ProjectRunControl } from "../ProjectRunControl";
 import { AppActionMenu } from "../AppActionMenu";
-import { ComposerCaption } from "../AppChrome";
+import { ContextRing } from "../composer/ComposerBits";
 import { SubAgentParentGroup } from "../SubAgentParentGroup";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "../Composer";
 import { ThreadTitle } from "../ThreadTitle";
@@ -1491,14 +1491,18 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           controls={<>
             <RemoteComposerControls device={device} workspaceId={workspaceId} revision={revision} onOpenThread={(id) => { setNewThreadTarget(device, undefined); selectRemoteThread(device, id); }} context={context} chosen={chosen} name={name} provider={provider} running={running} threadId={threadId} scopeKey={draftKey}
               onSettings={changeSettings} onNotice={setNotice} onOpenSettings={() => setEditingProject(true)} />
-            <button className={`toolbar-button ${attachments.length ? "has-attachments" : ""}`} disabled={!canWork} title={canWork ? `Attach a file from this device. It's sent to ${name}.` : remoteWorkAccessHint(name)} onClick={() => fileInput.current?.click()}>
-              <Paperclip size={14} />{attachments.length ? attachments.length : "Attach"}
+          </>}
+          attach={<>
+            <button type="button" className={`toolbar-button attach-button${attachments.length ? " has-attachments" : ""}`} data-ct-control="attach" disabled={!canWork}
+              title={canWork ? `Attach a file from this device. It's sent to ${name}.` : remoteWorkAccessHint(name)}
+              aria-label={attachments.length ? `Attach files, ${attachments.length} attached` : "Attach files"} onClick={() => fileInput.current?.click()}>
+              <Paperclip size={16} aria-hidden="true" />{attachments.length > 0 && <span className="ui-num">{attachments.length}</span>}
             </button>
             <input ref={fileInput} type="file" multiple hidden onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void upload(files); }} />
           </>}
+          context={<ContextRing percent={contextPercent} />}
         />
       </ErrorBoundary>
-      <ComposerCaption contextPercent={contextPercent} />
     </section>
     {workflowDialog}
     {viewingSkill && <RemoteSkillViewer device={device} name={name} skillName={viewingSkill} target={parityTarget} skills={context?.skills} onClose={() => setViewingSkill(null)} />}

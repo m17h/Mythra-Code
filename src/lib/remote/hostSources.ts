@@ -3,7 +3,7 @@ import type { CursorModel } from "../cursor";
 import type { LMStudioModel } from "../lmStudio";
 import { OPENAI_CUSTOM_NAME, type OpenAiCustomModel } from "../openaiCustom";
 import type { OpenRouterModel } from "../openRouterCatalog";
-import { OPENAI_MODELS, type RuntimeModel } from "../../components/ModelPowerControl";
+import { OPENAI_MODELS, type RuntimeModel } from "../../components/composer/models";
 import type { Thread } from "../../types";
 import type { WireEffort, WireHostProvider } from "./wire";
 

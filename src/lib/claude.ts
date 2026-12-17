@@ -9,7 +9,7 @@ import type {
   PermissionMode,
   Thread,
 } from "../types";
-import type { ReasoningEffort } from "../components/ModelPowerControl";
+import type { ReasoningEffort } from "../components/composer/models";
 import type { JsonObject } from "./codex";
 import { clampUsedPercent, type ProviderRateLimits } from "./providerUsage";
 import { parseResetLabelToEpochSeconds } from "./resetTimeParsing";
