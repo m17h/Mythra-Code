@@ -11,6 +11,7 @@ import { isMacPlatform } from "./platform";
  */
 export type ShortcutId =
   | "palette"
+  | "inbox"
   | "newThread"
   | "stop"
   | "toggleSidebar"
@@ -42,6 +43,7 @@ export interface ShortcutDefinition {
 
 export const SHORTCUTS: readonly ShortcutDefinition[] = [
   { id: "palette", keys: ["Mod", "K"], label: "Command palette", group: "General" },
+  { id: "inbox", keys: ["Mod", "Shift", "I"], label: "Inbox", group: "General", note: "Threads that need you, across projects and computers" },
   { id: "shortcuts", keys: ["Mod", "/"], label: "Keyboard shortcuts", group: "General" },
   { id: "settings", keys: ["Mod", ","], label: "Settings", group: "General" },
   { id: "resetTheme", keys: ["Mod", "Alt", "Shift", "T"], label: "Switch back to the default theme", group: "General", note: "Works everywhere, even in dialogs" },
@@ -155,6 +157,3 @@ export const FOCUS_COMPOSER_EVENT = "mythra:focus-composer";
 /** Asks the visible approval card to take keyboard focus. Focus only: no
  * shortcut ever answers a request. */
 export const FOCUS_APPROVAL_EVENT = "mythra:focus-approval";
-/** Asks the sidebar to show and expand a project's group (the stage header's
- * crumb). detail: { projectId: string | null, chats: boolean }. */
-export const REVEAL_PROJECT_EVENT = "mythra:reveal-project";

@@ -19,7 +19,7 @@
 import "./CustomThemePreview.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, CalendarClock, ChevronDown, Ellipsis, Folder, Gauge, GitBranch, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowUp, CalendarClock, ChevronDown, Ellipsis, Folder, Gauge, GitBranch, Inbox, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, Users } from "lucide-react";
 import { ProviderLogo } from "./BrandLogos";
 import { MythraMark } from "./MythraMark";
 import { ThemeEffectsLayer } from "./ThemeEffectsLayer";
@@ -231,53 +231,49 @@ function ReplicaSidebar() {
         </div>
         <Row className="icon-button subtle collapse-button"><PanelLeftClose size={16} /></Row>
       </div>
-      <Row className="new-thread-button"><Plus size={16} /><span>New thread</span><kbd>⌘N</kbd></Row>
-      <div className="sidebar-sections" style={{ "--sidebar-split": "30%" } as Vars}>
+      <div className="sb-primary">
+        <Row className="new-thread-button"><Plus size={16} /><span>New thread</span><kbd>⌘N</kbd></Row>
+        <Row className="sb-search"><Search size={16} /><span className="sb-search-text">Search</span><kbd>⌘K</kbd></Row>
+        <Row className="sb-nav-row sb-inbox"><Inbox size={16} className="sb-nav-icon" /><span className="sb-nav-label">Inbox</span><span className="sb-inbox-badges"><span className="sb-attention-pill">1</span></span></Row>
+      </div>
+      <div className="sidebar-sections">
         <div className="sidebar-machine-lists">
-          <div className="sidebar-section workspaces-section">
-            <div className="section-label-row">
-              <span className="section-label">Projects</span>
-              <Row className="icon-button tiny"><Plus size={14} /></Row>
+          <div className="sb-scroll"><div className="sb-scroll-content">
+            <div className="sb-tree">
+              <div className="sb-group workspace-row-wrap"><div className="sb-group-head">
+                <Row className="sb-group-row workspace-row chat"><span className="sb-group-icon"><MessageSquare size={16} className="sb-group-glyph" /></span><span className="sb-group-name workspace-name">Chats</span></Row>
+              </div></div>
             </div>
-            <div className="workspace-list">
-              <Row className="workspace-row chat"><span className="workspace-icon chat"><MessageSquare size={14} /></span><span className="workspace-name">Chats</span></Row>
+            <div className="sb-section-head"><span className="sb-section-label">Projects</span></div>
+            <div className="sb-tree">
               {PROJECTS.map((name, index) => (
-                <div key={name} className={`workspace-row-wrap${index === 0 ? " active" : ""}`}>
-                  <Row className="workspace-row"><span className="workspace-icon"><Folder size={14} /></span><span className="workspace-name">{name}</span><span className="workspace-counts" /></Row>
+                <div key={name} className={`sb-group workspace-row-wrap${index === 0 ? " is-open active" : ""}`}>
+                  <div className="sb-group-head">
+                    <Row className="sb-group-row workspace-row"><span className="sb-group-icon"><Folder size={16} className="sb-group-glyph" /></span><span className="sb-group-name workspace-name">{name}</span></Row>
+                  </div>
+                  {index === 0 && <div className="sb-group-rows">
+                    {THREADS.map((thread) => (
+                      <div key={thread.title} className={`thread-row-wrap${thread.active ? " active" : ""}`}>
+                        <Row className={`thread-card settled provider-openai${thread.active ? " is-current" : ""}`}>
+                          <span className="thread-card-status-slot" />
+                          <span className="thread-title thread-card-title" data-state="settled"><span className="thread-title-text">{thread.title}</span></span>
+                          <span className="thread-card-mark"><ProviderLogo provider="openai" size={13} /></span>
+                          <span className="thread-card-context"><span className="thread-card-part"><span className={`thread-card-workspace thread-card-branch${thread.branch ? " thread-card-drift" : ""}`}><GitBranch size={12} /><span>{thread.branch ?? "main"}</span></span></span></span>
+                        </Row>
+                      </div>
+                    ))}
+                  </div>}
                 </div>
               ))}
             </div>
-          </div>
-          <div className="sidebar-section-resize" />
-          <div className="sidebar-section threads-section">
-            <div className="section-label-row">
-              <span className="section-label">Threads</span>
-              <span className="section-label-tools"><span className="row-menu"><Row className="row-menu-trigger"><SlidersHorizontal size={14} /></Row></span></span>
-            </div>
-            <div className="thread-search-actions">
-              <label className="thread-search"><Search size={12} /><input tabIndex={-1} readOnly placeholder={`Search ${PROJECTS[0]}…`} defaultValue="" /></label>
-            </div>
-            <div className="thread-list">
-              {THREADS.map((thread) => (
-                <div key={thread.title} className={`thread-row-wrap${thread.active ? " active" : ""}`}>
-                  <Row className="thread-card provider-openai">
-                    <span className="thread-card-context"><span className={`thread-card-workspace${thread.branch ? " thread-card-drift" : ""}`}><GitBranch size={12} /><span>{thread.branch ?? "main"}</span></span></span>
-                    <span className="thread-title thread-card-title" data-state="settled"><span className="thread-title-text">{thread.title}</span></span>
-                    <span className="thread-card-meta">
-                      <span className="thread-card-provider openai"><ProviderLogo provider="openai" size={13} /></span>
-                    </span>
-                  </Row>
-                </div>
-              ))}
-            </div>
-          </div>
+          </div></div>
         </div>
       </div>
       <div className="sidebar-footer">
         <Row className="sidebar-settings"><Settings size={16} /><span>Settings</span><kbd>⌘,</kbd></Row>
-        <span className="account-usage-slot"><span className="usage-popover-anchor">
-          <Row className="topbar-usage-chip openai"><Gauge size={14} /><span className="usage-chip-text"><span className="usage-chip-value">62%</span><span className="usage-chip-suffix"> left</span></span></Row>
-        </span></span>
+        <span className="usage-popover-anchor is-meter">
+          <Row className="sb-quota openai"><ProviderLogo provider="openai" size={14} /><span className="sb-quota-figure ui-num">62%</span><span className="sb-quota-bar"><span style={{ width: "62%" }} /></span><span className="sb-quota-window">5h</span></Row>
+        </span>
       </div>
     </aside>
   );

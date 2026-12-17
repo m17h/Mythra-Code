@@ -382,24 +382,6 @@ html[data-titlebar="overlay"]:not([data-fullscreen]) .app-shell[data-theme][data
    it (the open Tools width), so a change restyles the toasts, not the app. */
 .toast-inset { display: contents; }
 
-/* ---- Account usage in the sidebar footer (moved from the header) ---- */
-.app-shell[data-theme][data-color-scheme] .sidebar-footer { position: relative; display: flex; align-items: center; gap: 4px; }
-.app-shell[data-theme][data-color-scheme] .sidebar-footer > .sidebar-settings { flex: 1 1 auto; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .account-usage-slot { display: flex; flex: 0 0 auto; max-width: 60%; }
-.app-shell[data-theme][data-color-scheme] .account-usage-slot > .usage-popover-anchor { display: flex; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .account-usage-slot .topbar-usage-chip { max-width: 132px; padding: 0 7px; color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .account-usage-slot .topbar-usage-chip:hover { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .account-usage-slot .usage-chip-window { display: none; }
-.app-shell[data-theme][data-color-scheme] .sidebar-footer .usage-popover {
-  top: auto;
-  right: 8px;
-  bottom: calc(100% + 6px);
-  left: 8px;
-  width: auto;
-  max-width: none;
-  transform-origin: bottom left;
-}
-
 /* ---- Hover peek (01 P19) ----
    An invisible 8px strip on the window's left edge while the sidebar is
    hidden or tucked; resting on it floats the sidebar in (shell.css draws

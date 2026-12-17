@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Clock3, Gauge, X } from "lucide-react";
-import { hasUsageCountdown, selectedUsageWindow, usageFreshnessText, usageResetText, usageWindowPace, type AccountUsageView, type ProviderHeaderUsageView } from "../lib/providerUsage";
+import { compactWindowName, hasUsageCountdown, selectedUsageWindow, usageFreshnessText, usageResetText, usageWindowPace, windowUsedPercent, type AccountUsageView, type ProviderHeaderUsageView } from "../lib/providerUsage";
+import { ProviderMark } from "./ui/ProviderMark";
 import { UsagePaceNote, UsagePaceTrack } from "./UsagePace";
 import "./UsagePopover.css";
 import { usePopoverFade } from "../hooks/usePopoverFade";
@@ -11,8 +12,11 @@ import { usePopoverFade } from "../hooks/usePopoverFade";
  * one the user cares about right now. The request is throttled upstream, so a
  * hover sweep or a panel opened twice in a row costs a single round trip.
  */
-export function UsagePopover({ provider, usage, header, selectedLabel, onSelect, onDetails, onConnect, onOpen, readStatus }: {
+export function UsagePopover({ provider, usage, header, selectedLabel, onSelect, onDetails, onConnect, onOpen, readStatus, variant = "chip" }: {
   provider: "openai" | "claude";
+  /** `chip`: the top bar's chip, opening down. `meter`: the sidebar footer's
+   * quota meter (01 P8), opening up. */
+  variant?: "chip" | "meter";
   usage: AccountUsageView;
   header: ProviderHeaderUsageView;
   selectedLabel?: string;
@@ -33,6 +37,7 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
   const heading = apiBilling ? usage.label : `${provider === "claude" ? "Claude Code" : "OpenAI"} usage`;
   const windows = usage.windows ?? [];
   const selected = selectedUsageWindow(windows, selectedLabel);
+  const shownIn = variant === "meter" ? "Sidebar shows" : "Top bar shows";
   const [now, setNow] = useState(Date.now);
   const readingAge = usageFreshnessText(usage.updatedAt, now);
   const freshness = provider === "claude"
@@ -109,7 +114,7 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
   }, [mode, panelRef]);
 
   return (
-    <div className="usage-popover-anchor" ref={rootRef}
+    <div className={`usage-popover-anchor${variant === "meter" ? " is-meter" : ""}`} ref={rootRef}
       onFocusCapture={clearTimer}
       onPointerEnter={(event) => {
         if (event.pointerType === "touch") return;
@@ -126,7 +131,7 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
         }
       }}
     >
-      <button ref={triggerRef} className={`topbar-usage-chip ${provider}`} type="button"
+      <button ref={triggerRef} className={variant === "meter" ? `sb-quota ${provider}` : `topbar-usage-chip ${provider}`} type="button"
         aria-label={`Quota: ${usage.label}, ${header.text}. Open quota details`}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={() => { clearTimer(); if (mode === "pinned") close(true); else setMode("pinned"); }}
@@ -134,7 +139,9 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
           if (event.key === "ArrowDown") { event.preventDefault(); clearTimer(); setMode("pinned"); }
         }}
       >
-        <Gauge size={14} aria-hidden="true" /><UsageChipText text={header.text} /><ChevronDown size={12} aria-hidden="true" />
+        {variant === "meter"
+          ? <QuotaMeterFace provider={provider} header={header} window={selected} />
+          : <><Gauge size={14} aria-hidden="true" /><UsageChipText text={header.text} /><ChevronDown size={12} aria-hidden="true" /></>}
       </button>
       {present && <div ref={panelRef} id={id} className="usage-popover" style={{ opacity: 0 }} role="dialog" aria-hidden={!open || undefined} inert={!open || undefined} aria-label={apiBilling ? `${usage.label} billing details` : `${provider === "claude" ? "Claude Code" : "OpenAI"} usage details`}>
         <div className="usage-popover-heading">
@@ -164,7 +171,7 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
             {header.needsConnection ? "Models & accounts" : "More usage details"}
           </button>
           {windows.length > 1 && <div className="usage-popover-show">
-            <span id={`${id}-show`}>Top bar shows</span>
+            <span id={`${id}-show`}>{shownIn}</span>
             <div className="usage-popover-segments" role="radiogroup" aria-labelledby={`${id}-show`}
               onKeyDown={(event) => {
                 if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
@@ -178,7 +185,7 @@ export function UsagePopover({ provider, usage, header, selectedLabel, onSelect,
               {windows.map((window, index) => <button key={`${window.label}-${index}`} type="button" role="radio"
                 aria-checked={window === selected} tabIndex={window === selected ? 0 : -1}
                 className={window === selected ? "selected" : ""}
-                aria-label={`Show ${window.label} in top bar`}
+                aria-label={`Show ${window.label} in ${variant === "meter" ? "the sidebar" : "top bar"}`}
                 onClick={() => { clearTimer(); setMode("pinned"); onSelect(window.label); }}>{window.label}</button>)}
             </div>
           </div>}
@@ -203,4 +210,41 @@ export function UsageChipText({ text }: { text: string }) {
     {windowName && <span className="usage-chip-window">{windowName} · </span>}
     {figure ? <><span className="usage-chip-value">{figure[1]}</span>{figure[2] && <span className="usage-chip-suffix">{figure[2]}</span>}</> : <span className="usage-chip-value">{value}</span>}
   </span>;
+}
+
+/**
+ * The sidebar footer's quota meter (01 P8): provider mark, the share left,
+ * a 28×4 bar and the window's name. The bar turns orange under 20% left and
+ * red under 5%; the figure always says it in words too (the button's name).
+ */
+function QuotaMeterFace({ provider, header, window }: { provider: "openai" | "claude"; header: ProviderHeaderUsageView; window?: import("../lib/providerUsage").AccountUsageWindowView }) {
+  if (header.needsConnection || !window) return <>
+    <ProviderMark provider={provider} size={14} />
+    <span className="sb-quota-text">{header.needsConnection ? "Connect" : header.text}</span>
+  </>;
+  const used = windowUsedPercent(window);
+  const left = used === null ? null : Math.max(0, Math.min(100, Math.round(100 - used)));
+  const level = left === null ? "" : left < 5 ? "danger" : left < 20 ? "low" : "";
+  return <>
+    <ProviderMark provider={provider} size={14} />
+    <span className="sb-quota-figure ui-num">{left === null ? window.percentLabel : `${left}%`}</span>
+    {left !== null && <span className="sb-quota-bar" data-level={level || undefined}><span style={{ width: `${left}%` }} /></span>}
+    {meterWindowName(window.label) && <span className="sb-quota-window">{meterWindowName(window.label)}</span>}
+  </>;
+}
+
+/** "5h", "Weekly", "Session": the meter has room for a word, the panel has the full name. */
+function meterWindowName(label: string): string {
+  const short = compactWindowName(label).replace(/^current\s+/i, "").replace(/\s*\(.*\)\s*$/, "");
+  // A longer name ("Session") would squeeze Settings; the panel names it.
+  return short && short.length <= 6 ? short[0].toUpperCase() + short.slice(1) : "";
+}
+
+/** A quota or credit reading with no panel (OpenRouter credits): opens Usage. */
+export function UsageMeterButton({ text, title, needsConnection, onClick }: { text: string; title: string; needsConnection?: boolean; onClick: () => void }) {
+  return <button type="button" className="sb-quota" title={title} onClick={onClick}
+    aria-label={`${title}. ${needsConnection ? "Open Models & accounts" : "Open usage details"}`}>
+    <Gauge size={14} aria-hidden="true" />
+    <span className="sb-quota-text">{text}</span>
+  </button>;
 }

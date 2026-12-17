@@ -1,207 +1,360 @@
-import { useCallback, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
-import { Folder, MessageSquare, Pin, Plus, Search } from "lucide-react";
-import { RowMenu, type RowMenuItem } from "./RowMenu";
+import {
+  useCallback, useEffect, useLayoutEffect, useRef, useState,
+  type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject,
+} from "react";
+import { Archive, ChevronDown, ChevronRight, CircleAlert, CornerDownRight, Folder, FolderOpen, MessageSquare, MoreHorizontal, Pin, Plus } from "lucide-react";
+import { IconButton, Menu, MenuItem, MenuSeparator, PixelStatus, type IconComponent } from "./ui";
 import { ScheduledCountBadge } from "./ScheduledCountBadge";
-import { TransitionInput } from "./TransitionInput";
+import type { WorkspaceScheduledCounts } from "../lib/scheduledPromptCounts";
 
-const visibleRow = (row: HTMLElement) => !row.closest("[hidden], [inert]") && row.getClientRects().length > 0;
+/*
+ * The sidebar tree (01 P5): Chats, then every project, each a group of
+ * thread cards. One flat list of `role="treeitem"` buttons with
+ * `aria-level` (groups 1, threads 2, sub-agent rows 3–4), so paging,
+ * nesting and drag-reorder never fight a nested DOM. Every machine (this
+ * computer, a remote one) and the theme preview fill the same components.
+ */
+
+const visible = (item: HTMLElement) => !item.closest("[hidden], [inert]") && item.getClientRects().length > 0;
+const TREE_ITEM = "[role='treeitem']";
 
 /**
- * Source-list keyboard model, as in Finder and Mail: the list is one Tab
- * stop, ↑/↓/Home/End move between rows, → reaches a row's "…" and ← comes
- * back, Shift+F10 or the context-menu key opens it. Rows are memoized
- * elsewhere, so tab stops are kept in the DOM rather than in props.
+ * Tree keyboard model over one scope (both trees of a machine):
+ * ↑/↓ move, Home/End jump, → expands a closed group or enters an open one,
+ * ← collapses an open one or goes to the parent, Enter/Space activate,
+ * Shift+F10 or the context-menu key opens the row's menu. The scope is one
+ * Tab stop (roving tabindex); a row's own buttons (+, ···) are pointer-only
+ * and stay out of the Tab order, their actions are in the row menu.
  */
-export function useRovingRows(rootRef: RefObject<HTMLElement | null>, rowSelector: string) {
-  const syncTabStops = useCallback(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const rows = Array.from(root.querySelectorAll<HTMLElement>(rowSelector));
-    const visible = rows.filter(visibleRow);
+export function useTreeKeyboard(scopeRef: RefObject<HTMLElement | null>) {
+  const sync = useCallback(() => {
+    const scope = scopeRef.current;
+    if (!scope) return;
+    const items = Array.from(scope.querySelectorAll<HTMLElement>(TREE_ITEM));
+    const shown = items.filter(visible);
     // Writes are guarded: this runs on every render of a list that can hold
     // hundreds of rows, and an unchanged attribute must not touch the DOM.
-    root.querySelectorAll<HTMLElement>(".row-menu-trigger").forEach((trigger) => { if (trigger.tabIndex !== -1) trigger.tabIndex = -1; });
-    const keep = visible.find((row) => row === document.activeElement)
-      ?? visible.find((row) => row.getAttribute("aria-current") === "page")
-      ?? visible.find((row) => row.tabIndex === 0 && row.dataset.roving === "kept")
-      ?? visible[0];
-    rows.forEach((row) => {
-      const tabIndex = row === keep ? 0 : -1;
-      if (row.tabIndex !== tabIndex) row.tabIndex = tabIndex;
-      if (row === keep) { if (row.dataset.roving !== "kept") row.dataset.roving = "kept"; }
-      else if (row.dataset.roving) delete row.dataset.roving;
-    });
-  }, [rootRef, rowSelector]);
+    scope.querySelectorAll<HTMLElement>("[data-tree-action]").forEach((action) => { if (action.tabIndex !== -1) action.tabIndex = -1; });
+    const keep = shown.find((item) => item === document.activeElement)
+      ?? shown.find((item) => item.getAttribute("aria-current") === "page")
+      ?? shown.find((item) => item.dataset.roving === "kept")
+      ?? shown[0];
+    for (const item of items) {
+      const tabIndex = item === keep ? 0 : -1;
+      if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex;
+      if (item === keep) { if (item.dataset.roving !== "kept") item.dataset.roving = "kept"; }
+      else if (item.dataset.roving) delete item.dataset.roving;
+    }
+  }, [scopeRef]);
 
-  useLayoutEffect(syncTabStops);
+  useLayoutEffect(sync);
   useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    // Group disclosures can expand their rows without re-rendering this list.
-    const observer = new MutationObserver(syncTabStops);
-    observer.observe(root, { subtree: true, childList: true, attributeFilter: ["inert", "hidden"] });
+    const scope = scopeRef.current;
+    if (!scope) return;
+    const observer = new MutationObserver(sync);
+    observer.observe(scope, { subtree: true, childList: true, attributeFilter: ["inert", "hidden"] });
     return () => observer.disconnect();
-  }, [rootRef, syncTabStops]);
+  }, [scopeRef, sync]);
 
   return useCallback((event: ReactKeyboardEvent<HTMLElement>) => {
-    const root = rootRef.current;
+    const scope = scopeRef.current;
     const target = event.target as HTMLElement;
-    if (!root || event.defaultPrevented || target.closest(".row-menu-list") || target.tagName === "INPUT") return;
-    const rows = Array.from(root.querySelectorAll<HTMLElement>(rowSelector)).filter(visibleRow);
-    const triggerOf = (row: HTMLElement) => row.parentElement?.querySelector<HTMLElement>(":scope > .row-menu > .row-menu-trigger") ?? null;
-    const onTrigger = target.classList.contains("row-menu-trigger");
-    const row = onTrigger ? rows.find((candidate) => triggerOf(candidate) === target) : rows.find((candidate) => candidate === target);
-    if (!row) return;
-    const index = rows.indexOf(row);
-    let next: HTMLElement | null | undefined;
-    if (event.key === "ArrowDown") next = rows[Math.min(rows.length - 1, index + 1)];
-    else if (event.key === "ArrowUp") next = rows[Math.max(0, index - 1)];
-    else if (event.key === "Home") next = rows[0];
-    else if (event.key === "End") next = rows[rows.length - 1];
-    else if (event.key === "ArrowRight" && !onTrigger) next = triggerOf(row);
-    else if (event.key === "ArrowLeft" && onTrigger) next = row;
-    else if (!onTrigger && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
+    if (!scope || event.defaultPrevented || target.tagName === "INPUT" || !target.matches(TREE_ITEM)) return;
+    const items = Array.from(scope.querySelectorAll<HTMLElement>(TREE_ITEM)).filter(visible);
+    const index = items.indexOf(target);
+    if (index < 0) return;
+    const level = Number(target.getAttribute("aria-level") || 1);
+    const expanded = target.getAttribute("aria-expanded");
+    let next: HTMLElement | undefined;
+    if (event.key === "ArrowDown") next = items[index + 1];
+    else if (event.key === "ArrowUp") next = items[index - 1];
+    else if (event.key === "Home") next = items[0];
+    else if (event.key === "End") next = items[items.length - 1];
+    else if (event.key === "ArrowRight") {
+      if (expanded === "false") { event.preventDefault(); target.click(); return; }
+      if (expanded === "true") next = items[index + 1];
+      else return;
+    } else if (event.key === "ArrowLeft") {
+      if (expanded === "true") { event.preventDefault(); target.click(); return; }
+      for (let cursor = index - 1; cursor >= 0; cursor--) {
+        if (Number(items[cursor].getAttribute("aria-level") || 1) < level) { next = items[cursor]; break; }
+      }
+      if (!next) return;
+    } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
       event.preventDefault();
-      triggerOf(row)?.click();
+      target.closest("[data-tree-row]")?.querySelector<HTMLElement>("[data-tree-menu]")?.click();
       return;
     } else return;
-    if (!next) return;
     event.preventDefault();
-    if (next !== row && !next.classList.contains("row-menu-trigger")) {
-      rows.forEach((candidate) => { candidate.tabIndex = candidate === next ? 0 : -1; });
-    }
-    next.focus();
-    next.scrollIntoView?.({ block: "nearest" });
-  }, [rootRef, rowSelector]);
+    if (!next) return;
+    for (const item of items) item.tabIndex = item === next ? 0 : -1;
+    next.focus({ preventScroll: true });
+    scrollTreeRowIntoView(next);
+  }, [scopeRef]);
 }
 
-/** The sidebar's lists, written once. Each machine fills them with its own data. */
-export function WorkspacesSection({ onAdd, addTitle = "Add project", addDisabled = false, children }: {
-  onAdd: () => void;
-  addTitle?: string;
-  addDisabled?: boolean;
-  children: ReactNode;
-}) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const onListKeyDown = useRovingRows(listRef, ".workspace-row");
-  return <div className="sidebar-section workspaces-section">
-    <div className="section-label-row">
-      <span className="section-label">Projects</span>
-      <button className="icon-button tiny" onClick={onAdd} disabled={addDisabled} title={addTitle} aria-label="Add project">
-        <Plus size={14} />
-      </button>
-    </div>
-    <div className="workspace-list" ref={listRef} onKeyDown={onListKeyDown} role="group" aria-label="Projects">{children}</div>
+/**
+ * Bring a row into view by scrolling only its tree's scroller. scrollIntoView
+ * would also scroll the sidebar itself (overflow: hidden still scrolls), which
+ * slides the header and the footer out of place.
+ */
+export function scrollTreeRowIntoView(row: HTMLElement | null | undefined) {
+  const scroller = row?.closest<HTMLElement>(".sb-scroll");
+  if (!row || !scroller) return;
+  const box = scroller.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  const pad = 8;
+  if (rect.top < box.top + pad) scroller.scrollTop -= box.top + pad - rect.top;
+  else if (rect.bottom > box.bottom - pad) scroller.scrollTop += Math.min(rect.bottom - (box.bottom - pad), rect.top - (box.top + pad));
+}
+
+/** One scrollable region holding a machine's trees, with the shared keyboard model. */
+export function SidebarTreeScope({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onKeyDown = useTreeKeyboard(ref);
+  const [edges, setEdges] = useState({ top: false, bottom: false });
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    // The fades say "there is more"; they are computed, not always drawn.
+    const update = () => {
+      const top = node.scrollTop > 1;
+      const bottom = node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+      setEdges((current) => current.top === top && current.bottom === bottom ? current : { top, bottom });
+    };
+    update();
+    node.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    observer?.observe(node);
+    if (node.firstElementChild) observer?.observe(node.firstElementChild);
+    return () => { node.removeEventListener("scroll", update); observer?.disconnect(); };
+  }, []);
+  return <div ref={ref} className={["sb-scroll", className].filter(Boolean).join(" ")} role="group" aria-label={label}
+    data-fade-top={edges.top || undefined} data-fade-bottom={edges.bottom || undefined} onKeyDown={onKeyDown}>
+    <div className="sb-scroll-content">{children}</div>
   </div>;
 }
 
-export function ChatsRow({ active, onOpen, label, scheduled }: {
-  active: boolean;
-  onOpen: () => void;
+/** A tree (Chats, Projects). Groups inside it are flat siblings. */
+export function SidebarTree({ label, children, className, dropList = false }: { label: string; children: ReactNode; className?: string; dropList?: boolean }) {
+  return <div role="tree" aria-label={label} className={["sb-tree", className].filter(Boolean).join(" ")} data-project-drop-list={dropList || undefined}>{children}</div>;
+}
+
+/** "Projects  +" between the Chats group and the projects. */
+export function TreeSectionHeader({ label, action }: { label: string; action?: ReactNode }) {
+  return <div className="sb-section-head">
+    <span className="sb-section-label">{label}</span>
+    {action}
+  </div>;
+}
+
+/** A row menu item. `icon` is a lucide component. */
+export interface TreeMenuItem {
   label: string;
-  scheduled?: Parameters<typeof ScheduledCountBadge>[0];
-}) {
-  return <button
-    className={`workspace-row chat ${active ? "active" : ""}`}
-    aria-current={active ? "page" : undefined}
-    onClick={onOpen}
-    title="Conversations without a project folder"
-    aria-label={label}
-  >
-    <span className="workspace-icon chat">
-      <MessageSquare size={14} />
-    </span>
-    <span className="workspace-name">Chats</span>
+  icon?: IconComponent;
+  description?: string;
+  shortcut?: string;
+  /** Current value, after the label ("None", "Off"). */
+  value?: string;
+  checked?: boolean;
+  danger?: boolean;
+  /** Says why it can't be used; the item stays listed. */
+  disabledReason?: string;
+  separatorBefore?: boolean;
+  onSelect: () => void;
+}
+
+/**
+ * The `···` of a tree row, on the Menu primitive. Items are built only while
+ * the menu is open (a tree can hold hundreds of rows). Right-clicking the row
+ * opens the same menu (see `TreeRow`).
+ */
+export function TreeRowMenu({ label, items, className }: { label: string; items: () => TreeMenuItem[]; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return <Menu label={label} open={open} onOpenChange={setOpen} placement="bottom" align="end" minWidth={208}
+    trigger={(props) => <IconButton {...props} label={label} icon={MoreHorizontal} size="sm" tooltip={false}
+      className={["sb-row-menu-trigger", className].filter(Boolean).join(" ")} data-tree-action="" data-tree-menu="" tabIndex={-1} />}>
+    {open && items().map((item) => [
+      item.separatorBefore ? <MenuSeparator key={`${item.label}-separator`} /> : null,
+      <MenuItem key={item.label} icon={item.icon} description={item.description} shortcut={item.shortcut} value={item.value}
+        checked={item.checked} danger={item.danger} disabled={Boolean(item.disabledReason)} reason={item.disabledReason} onSelect={item.onSelect}>
+        {item.label}
+      </MenuItem>,
+    ])}
+  </Menu>;
+}
+
+/** Right-click on a row opens its `···` menu, where the pointer is. */
+function openRowMenu(event: ReactMouseEvent<HTMLElement>) {
+  const trigger = event.currentTarget.querySelector<HTMLElement>("[data-tree-menu]");
+  if (!trigger) return;
+  event.preventDefault();
+  trigger.click();
+}
+
+/** The live and waiting counts a collapsed group shows instead of its rows. */
+export function GroupSummary({ working = 0, attention = 0, scheduled }: { working?: number; attention?: number; scheduled?: Partial<WorkspaceScheduledCounts> }) {
+  return <span className="sb-group-summary" aria-hidden="true">
     <ScheduledCountBadge {...scheduled} />
+    {working > 0 && <span className="sb-live-count" title={`${working} working`}><PixelStatus state="working" size="sm" />{working > 1 && <span className="ui-num">{working}</span>}</span>}
+    {attention > 0 && <span className="sb-attention-pill ui-num" title={`${attention} need${attention === 1 ? "s" : ""} you`}>{attention}</span>}
+  </span>;
+}
+
+/**
+ * A group header: Chats or a project. Clicking toggles it; it never changes
+ * what the stage shows (the group's `+` starts a thread there). The folder
+ * opens with the group, and the chevron takes the icon's place on hover.
+ */
+export function TreeGroup({
+  name, kind = "project", title, label, expanded, holdsCurrent = false, pinned = false, error,
+  summary, onToggle, newThread, menuLabel, menu, posinset, setsize, wrapProps, className, children,
+}: {
+  name: string;
+  kind?: "chats" | "project";
+  /** Tooltip: the folder path. */
+  title?: string;
+  /** Accessible name with counts ("mythra-web, 1 needs approval, 2 working"). */
+  label: string;
+  expanded: boolean;
+  /** The open thread or landing is in this group. */
+  holdsCurrent?: boolean;
+  pinned?: boolean;
+  /** The project failed to load; shown instead of its folder icon. */
+  error?: string;
+  /** Shown while the group is collapsed. */
+  summary?: ReactNode;
+  onToggle: () => void;
+  newThread?: { label: string; onClick: () => void; disabledReason?: string };
+  menuLabel: string;
+  menu?: () => TreeMenuItem[];
+  posinset?: number;
+  setsize?: number;
+  wrapProps?: HTMLAttributes<HTMLDivElement> & { [data: `data-${string}`]: string | undefined };
+  className?: string;
+  children?: ReactNode;
+}) {
+  const Icon = error ? CircleAlert : kind === "chats" ? MessageSquare : expanded ? FolderOpen : Folder;
+  return <div role="none" {...wrapProps} className={["sb-group", "workspace-row-wrap", expanded ? "is-open" : "", holdsCurrent ? "active" : "", className].filter(Boolean).join(" ")}>
+    <div role="none" className="sb-group-head" data-tree-row="" onContextMenu={menu ? openRowMenu : undefined}>
+      <button type="button" role="treeitem" aria-level={1} aria-expanded={expanded} aria-posinset={posinset} aria-setsize={setsize}
+        aria-label={label} title={error ?? title} className={["sb-group-row", "workspace-row", kind === "chats" ? "chat" : ""].filter(Boolean).join(" ")} onClick={onToggle}>
+        <span className={`sb-group-icon${error ? " is-error" : ""}`} aria-hidden="true">
+          <Icon size={16} className="sb-group-glyph" />
+          <ChevronRight size={12} className="sb-group-chevron" />
+        </span>
+        <span className="sb-group-name workspace-name">{name}</span>
+        {pinned && <Pin size={12} className="sb-group-pin" aria-hidden="true" />}
+        {!expanded && summary}
+      </button>
+      <div className="sb-group-actions">
+        {newThread && <IconButton label={newThread.disabledReason ?? newThread.label} icon={Plus} size="sm" data-tree-action="" tabIndex={-1}
+          disabled={Boolean(newThread.disabledReason)} onClick={newThread.onClick} className="sb-group-new" />}
+        {menu && <TreeRowMenu label={menuLabel} items={menu} />}
+      </div>
+    </div>
+    {expanded && <div role="none" className="sb-group-rows">{children}</div>}
+  </div>;
+}
+
+/** One thread row: the card plus its `···`, and its nested rows (sub-agents). */
+export function ThreadTreeRow({ current, card, menuLabel, menu, className, children }: {
+  current: boolean;
+  card: ReactNode;
+  menuLabel: string;
+  menu?: () => TreeMenuItem[];
+  className?: string;
+  children?: ReactNode;
+}) {
+  return <>
+    <div role="none" className={["thread-row-wrap", current ? "active" : "", className].filter(Boolean).join(" ")} data-tree-row="" onContextMenu={menu ? openRowMenu : undefined}>
+      {card}
+      {menu && <TreeRowMenu label={menuLabel} items={menu} className="sb-card-menu" />}
+    </div>
+    {children}
+  </>;
+}
+
+/** "↳ 2 sub-agents · 1 working" under a parent card; expands its children in place. */
+export function SubAgentDisclosure({ count, working, attention = 0, expanded, onToggle, level }: {
+  count: number; working: number; attention?: number; expanded: boolean; onToggle: () => void; level: number;
+}) {
+  const words = `${count} sub-agent${count === 1 ? "" : "s"}${attention ? ` · ${attention} need${attention === 1 ? "s" : ""} you` : working ? ` · ${working} working` : ""}`;
+  return <button type="button" role="treeitem" aria-level={level} aria-expanded={expanded} className="sb-subagents-row" onClick={onToggle}>
+    <CornerDownRight size={12} aria-hidden="true" className="sb-subagents-icon" />
+    {working > 0 && <PixelStatus state="working" size="sm" />}
+    <span className="ui-truncate">{words}</span>
+    <ChevronDown size={12} aria-hidden="true" className="sb-subagents-chevron" />
   </button>;
 }
 
-/** One workspace row. Pinned and unpinned rows differ only in which group lists them. */
-export function WorkspaceRow({ name, title, label, pinned = false, className = "", current, counts, scale, menu, wrapProps, onOpen }: {
-  name: string;
-  title: string;
-  label: string;
-  pinned?: boolean;
-  className?: string;
-  /** The project on screen. Defaults to whether `className` marks it active. */
-  current?: boolean;
-  counts?: ReactNode;
-  scale: number;
-  menu: RowMenuItem[];
-  wrapProps?: HTMLAttributes<HTMLDivElement> & { [data: `data-${string}`]: string };
-  onOpen: HTMLAttributes<HTMLButtonElement>["onClick"];
-}) {
-  return <div {...wrapProps} className={["workspace-row-wrap", className].filter(Boolean).join(" ")}>
-    <button className="workspace-row" aria-label={label} aria-current={(current ?? /\bactive\b/.test(className)) ? "page" : undefined} onClick={onOpen} title={title}>
-      <span className="workspace-icon">{pinned ? <Pin size={14} /> : <Folder size={14} />}</span>
-      <span className="workspace-name">{name}</span>
-      <span className="workspace-counts">{counts}</span>
+/** "Show 9 more" / "Show less" at the end of a paged group. */
+export function TreeShowMore({ hidden, expanded, onClick, level = 2 }: { hidden: number; expanded: boolean; onClick: () => void; level?: number }) {
+  return <button type="button" role="treeitem" aria-level={level} className="sb-more-row" onClick={onClick}>
+    {expanded ? "Show less" : `Show ${hidden} more`}
+  </button>;
+}
+
+/** A quiet line in an empty group ("No chats yet"). Not a tree item. */
+export function TreeEmptyRow({ children }: { children: ReactNode }) {
+  return <div role="none" className="sb-empty-row">{children}</div>;
+}
+
+/** "Archived · 4" at the end of a group whose archived threads are shown. */
+export function ArchivedDisclosure({ count, expanded, onToggle, scheduledLabel }: { count: number; expanded: boolean; onToggle: () => void; scheduledLabel?: string }) {
+  return <button type="button" role="treeitem" aria-level={2} aria-expanded={expanded} className="sb-archived-row archived-toggle" onClick={onToggle}
+    aria-label={`Archived, ${count} thread${count === 1 ? "" : "s"}${scheduledLabel ? `, ${scheduledLabel}` : ""}`}>
+    <Archive size={12} aria-hidden="true" />
+    <span>Archived</span>
+    <span className="sb-archived-count ui-num">{count}</span>
+    <ChevronDown size={12} aria-hidden="true" className="sb-archived-chevron" />
+  </button>;
+}
+
+/** An archived thread: Enter or a click opens its menu (Restore, Delete forever). */
+export function ArchivedTreeRow({ title, detail, label, menuLabel, menu, extra }: { title: string; detail?: string; label: string; menuLabel: string; menu: () => TreeMenuItem[]; extra?: ReactNode }) {
+  return <div role="none" className="thread-row-wrap archived sb-archived-thread" data-tree-row="" onContextMenu={openRowMenu}>
+    <button type="button" role="treeitem" aria-level={3} aria-label={label} title={detail} className="thread-row archived-label"
+      onClick={(event) => event.currentTarget.parentElement?.querySelector<HTMLElement>("[data-tree-menu]")?.click()}>
+      <span className="archived-thread-title ui-truncate">{title}</span>
+      {extra}
     </button>
-    {menu.length > 0 && <RowMenu label={`Options for ${name}`} scale={scale} items={menu} />}
+    <TreeRowMenu label={menuLabel} items={menu} className="sb-card-menu" />
   </div>;
 }
 
-export function ThreadsSection({ kindSwitch, menu, search, list, footer, listRef }: {
-  kindSwitch?: ReactNode;
-  /** Bulk actions for the listed threads ("Archive all", "Delete archived"), behind a "…". */
-  menu?: ReactNode;
-  /** Absent with no workspace selected. */
-  search?: ReactNode;
-  list: ReactNode;
-  footer?: ReactNode;
-  listRef?: Ref<HTMLDivElement>;
-}) {
-  const ownListRef = useRef<HTMLDivElement | null>(null);
-  const onListKeyDown = useRovingRows(ownListRef, ".thread-card");
-  const setListRef = useCallback((node: HTMLDivElement | null) => {
-    ownListRef.current = node;
-    if (typeof listRef === "function") listRef(node);
-    else if (listRef) (listRef as { current: HTMLDivElement | null }).current = node;
-  }, [listRef]);
-  return <div className="sidebar-section threads-section">
-    <div className="section-label-row">
-      <span className="section-label">Threads</span>
-      <span className="section-label-tools">
-        {kindSwitch}
-        {menu}
-      </span>
-    </div>
-    {search}
-    <div className="thread-list" ref={setListRef} onKeyDown={onListKeyDown} role="group" aria-label="Threads">{list}</div>
-    {footer}
-  </div>;
-}
-
-export function ThreadSearch({ value, onChange, placeholder, action }: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  action?: ReactNode;
-}) {
-  return <div className="thread-search-actions">
-    <label className="thread-search">
-      <Search size={12} />
-      <TransitionInput value={value} onValueChange={onChange} placeholder={placeholder} />
-    </label>
-    {action}
-  </div>;
+/** First run: no projects yet. Chats stays above it, so chatting works right away. */
+export function NoProjectsCard({ onOpen, disabledReason }: { onOpen: () => void; disabledReason?: string }) {
+  return <button type="button" className="sb-no-projects empty-project-button" onClick={onOpen} disabled={Boolean(disabledReason)} title={disabledReason}>
+    <FolderOpen size={16} aria-hidden="true" />
+    <span className="sb-no-projects-copy">
+      <strong>Open a project folder</strong>
+      <span>Agents work inside a folder on this computer.</span>
+    </span>
+  </button>;
 }
 
 export function ThreadRenameInput({ initial, onCommit, onCancel }: { initial: string; onCommit: (name: string) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState(initial);
   const cancelled = useRef(false);
-  return <input
-    autoFocus
-    value={draft}
-    onChange={(event) => setDraft(event.target.value)}
-    onBlur={() => { if (!cancelled.current) onCommit(draft); }}
-    onKeyDown={(event) => {
-      if (event.key === "Enter") onCommit(draft);
-      if (event.key === "Escape") {
-        cancelled.current = true;
-        onCancel();
-      }
-    }}
-    aria-label="Thread name"
-  />;
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { ref.current?.select(); }, []);
+  return <div className="thread-rename-row" role="none">
+    <input
+      ref={ref}
+      autoFocus
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => { if (!cancelled.current) onCommit(draft); }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") onCommit(draft);
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          onCancel();
+        }
+      }}
+      aria-label="Thread name"
+    />
+  </div>;
 }

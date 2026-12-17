@@ -369,7 +369,7 @@
 }
 
 /* ---- Command palette: a Spotlight-style sheet ---- */
-.app-shell[data-theme][data-color-scheme] .modal-backdrop.palette-backdrop { padding-top: min(16vh, 140px); }
+.app-shell[data-theme][data-color-scheme] .modal-backdrop.palette-backdrop { padding-top: max(64px, 14vh); }
 .app-shell[data-theme][data-color-scheme] .command-palette {
   width: min(640px, calc(100vw - 40px));
   border: 0;
@@ -379,19 +379,36 @@
 }
 .app-shell[data-theme][data-color-scheme] .palette-search {
   height: 52px;
-  grid-template-columns: 20px minmax(0, 1fr) 26px;
+  display: flex;
+  align-items: center;
   gap: 10px;
-  padding: 0 12px 0 18px;
+  padding: 0 14px 0 18px;
   border-bottom: 1px solid var(--line);
   color: var(--muted-2);
 }
 .app-shell[data-theme][data-color-scheme] .palette-search::after { content: none; display: none; }
 .app-shell[data-theme][data-color-scheme] .palette-search > svg:first-child { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .palette-search input { font-family: var(--font-sans); font-size: 18px; font-weight: 400; letter-spacing: 0; }
+.app-shell[data-theme][data-color-scheme] .palette-search > svg:first-child { flex: 0 0 auto; }
+.app-shell[data-theme][data-color-scheme] .palette-search input { flex: 1 1 auto; min-width: 0; font-family: var(--font-sans); font-size: 16px; font-weight: 400; letter-spacing: 0; }
 .app-shell[data-theme][data-color-scheme] .palette-search input::placeholder { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .palette-search button { width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .palette-search button:hover { color: var(--text); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .palette-results { max-height: min(440px, 56vh); padding: 6px; }
+.app-shell[data-theme][data-color-scheme] .palette-scope {
+  flex: 0 1 auto;
+  max-width: 40%;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  overflow: hidden;
+  border-radius: var(--radius-chip);
+  color: var(--ink-primary);
+  background: var(--surface-selected);
+  font: var(--type-small-strong);
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] .palette-scope button { flex: 0 0 auto; width: 18px; height: 18px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); color: var(--ink-tertiary); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .palette-scope button:hover { color: var(--ink-primary); background: var(--surface-pressed); }
+.app-shell[data-theme][data-color-scheme] .palette-results { max-height: min(480px, 60vh); padding: 6px; }
 .app-shell[data-theme][data-color-scheme] .palette-group + .palette-group { margin-top: 4px; }
 .app-shell[data-theme][data-color-scheme] .palette-group-label {
   padding: 6px 8px 4px;
@@ -422,11 +439,12 @@
 .app-shell[data-theme][data-color-scheme] .palette-results strong { font-size: var(--fs-ui); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .palette-results small { color: var(--muted-2); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .palette-empty { color: var(--muted-2); font-size: var(--fs-ui); }
-/* Single-line rows (32px): icon, label, the highlighted row's detail, and a
-   right-aligned key hint. Section headings replace repeated prefixes. */
+/* Single-line rows (36px): icon (a thread's provider mark), label, the
+   highlighted row's detail, and on the right a key hint or, for a thread,
+   its status, project and age. Section headings replace repeated prefixes. */
 .app-shell[data-theme][data-color-scheme] .palette-row {
   width: 100%;
-  height: 32px;
+  height: 36px;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
@@ -464,6 +482,10 @@
 .app-shell[data-theme][data-color-scheme] .palette-footer kbd { margin-right: 4px; }
 .app-shell[data-theme][data-color-scheme] .palette-row .palette-row-keys { opacity: 1; border-color: transparent; color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .palette-row.active .palette-row-keys { color: var(--ink-2); }
+.app-shell[data-theme][data-color-scheme] .palette-row-meta { max-width: 220px; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; color: var(--ink-quaternary); font: var(--type-caption); font-weight: 400; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .palette-row-meta .palette-row-keys { padding: 0 4px; }
+.app-shell[data-theme][data-color-scheme] .palette-row.active .palette-row-meta { color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .palette-note { margin: 4px 8px 6px; color: var(--ink-tertiary); font: var(--type-caption); font-weight: 400; }
 
 /* ---- Keyboard shortcuts sheet ---- */
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.shortcuts-backdrop { place-items: center; }
@@ -589,7 +611,6 @@
 .app-shell[data-theme][data-color-scheme] .approval-backdrop,
 .app-shell[data-theme][data-color-scheme] .runtime-setup-backdrop,
 .app-shell[data-theme][data-color-scheme] .auth-required-backdrop,
-.app-shell[data-theme][data-color-scheme] .activity-inbox-backdrop,
 .app-shell[data-theme][data-color-scheme] .workflow-dialog-backdrop { place-items: start center; padding-top: max(48px, 10vh); }
 
 /* ---- Dialogs: confirm, approval, runtime setup, sign-in, workflow run ---- */
