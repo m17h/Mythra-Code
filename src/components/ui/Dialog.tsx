@@ -11,7 +11,8 @@ import { Tooltip } from "./Tooltip";
  * - Sizes sm 400 · md 560 · lg 720 · xl 960; height grows with content up to
  *   the window minus 96px, and the body scrolls.
  * - Top-anchored (top: max(48px, 10vh)) so growing content extends downward
- *   instead of re-centring.
+ *   instead of re-centring. Short decisions whose size never changes (a
+ *   confirmation) may pass `placement="center"`.
  * - Scrim, no backdrop blur. Themes may opt into blur by setting
  *   `data-backdrop-blur` on the shell.
  * - Title 16/22 semibold with an optional 32px icon tile (tinted by `tone`)
@@ -45,6 +46,7 @@ export function Dialog({
   dismissable = true,
   closeButton = false,
   role = "dialog",
+  placement = "top",
   initialFocus,
   className,
   "aria-label": ariaLabel,
@@ -64,6 +66,8 @@ export function Dialog({
   dismissable?: boolean;
   closeButton?: boolean;
   role?: "dialog" | "alertdialog";
+  /** "center" for fixed-size decisions; editors stay top-anchored. */
+  placement?: "top" | "center";
   initialFocus?: () => HTMLElement | null | undefined;
   className?: string;
   "aria-label"?: string;
@@ -76,7 +80,7 @@ export function Dialog({
   const descriptionId = `${id}-description`;
   return (
     <div
-      className="modal-backdrop ui-dialog-backdrop"
+      className={cx("modal-backdrop", "ui-dialog-backdrop", placement === "center" && "is-centered")}
       onMouseDown={(event) => { if (dismissable && event.target === event.currentTarget) onClose(); }}
     >
       <div

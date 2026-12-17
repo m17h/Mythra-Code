@@ -551,7 +551,6 @@
    opt-in honours reduced transparency. */
 .app-shell[data-theme][data-color-scheme] .modal-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.palette-backdrop,
-.app-shell[data-theme][data-color-scheme] .modal-backdrop.confirm-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.runtime-setup-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.onboarding-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.shortcuts-backdrop,
@@ -585,7 +584,6 @@
    disclosure) extends downwards instead of re-centring under the pointer.
    Settings, onboarding, the palette and the shortcuts sheet keep their own
    placement. */
-.app-shell[data-theme][data-color-scheme] .confirm-backdrop,
 .app-shell[data-theme][data-color-scheme] .approval-backdrop,
 .app-shell[data-theme][data-color-scheme] .runtime-setup-backdrop,
 .app-shell[data-theme][data-color-scheme] .auth-required-backdrop,
@@ -609,7 +607,6 @@
 .app-shell[data-theme][data-color-scheme] .auth-required-modal { width: min(480px, 100%); }
 .app-shell[data-theme][data-color-scheme] .workflow-run-dialog { gap: 12px; padding: 18px; }
 
-.app-shell[data-theme][data-color-scheme] .confirm-dialog-icon,
 .app-shell[data-theme][data-color-scheme] .approval-shield {
   width: 32px;
   height: 32px;
@@ -618,10 +615,8 @@
   background: var(--orange-soft);
   box-shadow: none;
 }
-.app-shell[data-theme][data-color-scheme] .confirm-dialog-icon { margin-bottom: 12px; }
 /* Opus R6 D9: the inline approval card uses the modal's icon tile, smaller. */
 .app-shell[data-theme][data-color-scheme] .inline-approval-head .approval-shield { display: inline-grid; flex: 0 0 auto; place-items: center; width: 24px; height: 24px; border-radius: var(--r-sm); }
-.app-shell[data-theme][data-color-scheme] .confirm-dialog-icon.danger { color: var(--red); background: var(--red-soft); box-shadow: none; }
 .app-shell[data-theme][data-color-scheme] .confirm-dialog h2,
 .app-shell[data-theme][data-color-scheme] .approval-modal h2,
 .app-shell[data-theme][data-color-scheme] .runtime-setup-copy h2 {
@@ -635,21 +630,18 @@
 .app-shell[data-theme][data-color-scheme] .confirm-dialog p,
 .app-shell[data-theme][data-color-scheme] .approval-modal > p,
 .app-shell[data-theme][data-color-scheme] .runtime-setup-copy p { color: var(--muted); font-size: var(--fs-ui); line-height: 1.5; }
-.app-shell[data-theme][data-color-scheme] .confirm-dialog p.confirm-dialog-footnote { color: var(--muted-2); font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .confirm-dialog-links a { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .confirm-dialog-actions,
 .app-shell[data-theme][data-color-scheme] .runtime-setup-actions { gap: 8px; margin-top: 20px; }
 .app-shell[data-theme][data-color-scheme] .approval-actions { gap: 8px; }
-/* A destructive confirm is a push button with red ink: the red edge and a
-   faint red fill appear on hover only. */
-.app-shell[data-theme][data-color-scheme] .confirm-dialog-actions .primary-button.confirm-danger {
-  border: 1px solid var(--line);
-  color: var(--red);
-  background: var(--lm-press);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme="light"] .confirm-dialog-actions .primary-button.confirm-danger { border-color: var(--line-strong); background: var(--panel); box-shadow: var(--lm-control-lift); }
-.app-shell[data-theme][data-color-scheme] .confirm-dialog-actions .primary-button.confirm-danger:hover:not(:disabled) { border-color: var(--red); color: var(--red); background: var(--red-soft); filter: none; }
+/* Confirmations (05 P12) render with ui/Dialog; the caller's paragraph
+   breaks survive in the description. */
+.app-shell[data-theme][data-color-scheme] .confirm-dialog-sheet .ui-dialog-title,
+.app-shell[data-theme][data-color-scheme] .confirm-dialog-sheet .ui-dialog-description { overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .confirm-dialog-sheet .ui-dialog-description { white-space: pre-line; }
+.app-shell[data-theme][data-color-scheme] .confirm-dialog-sheet .ui-dialog-body { gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .confirm-dialog-links { display: grid; gap: 8px; font: var(--type-ui); }
+.app-shell[data-theme][data-color-scheme] .confirm-dialog-links a { color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .confirm-dialog-footnote { margin: 0; color: var(--ink-tertiary); font: var(--type-small); }
 
 /* Runtime setup and sign-in: a mark, a title block, option cards. */
 .app-shell[data-theme][data-color-scheme] .runtime-setup-close { top: 12px; right: 12px; width: 28px; height: 28px; border-radius: var(--r-control); color: var(--muted-2); }

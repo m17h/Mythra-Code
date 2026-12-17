@@ -383,7 +383,7 @@ function RemoteThreadRow({ device, name, thread, timeline, selected, active, sca
       { label: "Fork", icon: <GitFork size={14} />, disabledReason: blocked, onSelect: () => run("thread.fork") },
       { label: "Archive", icon: <Archive size={14} />, disabledReason: blocked ?? (working ? "Stop this thread before archiving it." : undefined), onSelect: () => run("thread.archive") },
       { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: blocked ?? (working ? "Stop this thread before deleting it." : undefined), onSelect: () => {
-        void confirmDialog(`Delete “${title}” from ${name}?\n\nThis can't be undone.`).then((confirmed) => { if (confirmed) run("thread.delete", { confirmed: true }); });
+        void confirmDialog(`Delete “${title}” from ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => { if (confirmed) run("thread.delete", { confirmed: true }); });
       } },
     ]} />
   </div>;
@@ -477,7 +477,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
   const archiveAll = () => {
     const ids = shown.map((thread) => thread.id);
     if (!ids.length || !remote?.workspaceId) return;
-    void confirmDialog(`Archive ${ids.length} ${kind === "subagents" ? "sub-agent" : "main"} thread${ids.length === 1 ? "" : "s"} on ${name}?\n\nYou can restore them from Archived.`).then((confirmed) => {
+    void confirmDialog(`Archive ${ids.length} ${kind === "subagents" ? "sub-agent" : "main"} thread${ids.length === 1 ? "" : "s"} on ${name}?\n\nYou can restore them from Archived.`, { tone: "danger" }).then((confirmed) => {
       if (!confirmed) return;
       void eachThread(ids, "thread.archiveMany");
     });
@@ -485,7 +485,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
   const deleteAllArchived = () => {
     const ids = archived.map((thread) => thread.id);
     if (!ids.length || !remote?.workspaceId) return;
-    void confirmDialog(`Permanently delete all ${ids.length} archived threads on ${name}?\n\nThis can't be undone.`).then((confirmed) => {
+    void confirmDialog(`Permanently delete all ${ids.length} archived threads on ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => {
       if (!confirmed) return;
       void eachThread(ids, "thread.deleteMany", { confirmed: true });
     });
@@ -542,7 +542,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
     ]} />;
   const pinnedProjects = projects.filter((entry) => entry.pinned);
   const removeProject = (id: string, projectName: string) => {
-    void confirmDialog(`Remove “${projectName}” from Mythra Code on ${name}?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on that device.`).then((confirmed) => {
+    void confirmDialog(`Remove “${projectName}” from Mythra Code on ${name}?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on that device.`, { tone: "danger" }).then((confirmed) => {
       if (!confirmed) return;
       void runRemoteRowAction(device, name, "projects.remove", { workspaceId: id, confirmed: true }).then((failure) => {
         if (failure) setError(failure); else refreshRemoteDevice(device);
@@ -639,7 +639,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
           <RowMenu label={`Options for archived ${thread.title}`} scale={scale} items={[
             { label: "Restore", icon: <ArchiveRestore size={14} />, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => runArchived("thread.restore", thread.id) },
             { label: "Delete forever", icon: <Trash2 size={14} />, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => {
-              void confirmDialog(`Delete “${thread.title || "this thread"}” from ${name}?\n\nThis can't be undone.`).then((confirmed) => { if (confirmed) runArchived("thread.delete", thread.id); });
+              void confirmDialog(`Delete “${thread.title || "this thread"}” from ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => { if (confirmed) runArchived("thread.delete", thread.id); });
             } },
           ]} />
         </div>)}

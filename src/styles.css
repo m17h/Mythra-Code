@@ -2664,17 +2664,11 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
   .effort-sparks i { opacity: 0; }
 }
 
-/* -- In-app confirmation dialog (replaces the OS-native confirm window) -- */
-.confirm-backdrop { z-index: 95; }
+/* -- Legacy confirm-dialog surface: only the phone pairing sheet
+   (MobileCompanion) still uses it; confirmations render with ui/Dialog. -- */
 .confirm-dialog { width: min(440px, 100%); padding: var(--s-5); border: 1px solid var(--line-strong); border-radius: var(--r-xl); background: var(--panel); box-shadow: var(--shadow); animation: palette-in 170ms var(--ease); }
-.confirm-dialog-icon { width: 32px; height: 32px; display: grid; place-items: center; margin-bottom: var(--s-3); border-radius: var(--r-md); color: var(--orange); background: color-mix(in srgb, var(--orange) 12%, transparent); }
 .confirm-dialog h2 { margin: 0 0 var(--s-2); font-size: 16px; font-weight: 600; letter-spacing: var(--track-tight); line-height: 1.4; overflow-wrap: anywhere; }
 .confirm-dialog p { margin: 0; color: var(--muted); font-size: var(--fs-ui); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.confirm-dialog-links { display: grid; gap: var(--s-2); margin-top: var(--s-3); font-size: var(--fs-ui); }
-.confirm-dialog-links a { color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
-.confirm-dialog p.confirm-dialog-footnote { margin-top: var(--s-3); font-size: 11px; color: var(--muted-2); }
-.confirm-dialog-detailed { max-height: calc(100dvh / var(--ui-scale, 1) - 60px); overflow-y: auto; }
-.confirm-dialog-detailed .confirm-dialog-actions { flex-wrap: wrap; }
 .confirm-dialog-actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-5); }
 .spelling-menu { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: transparent; color: var(--text); z-index: 10000; }
 /* Outrank the theme's `.app-shell[data-theme][data-color-scheme] [tabindex]:focus-visible`
@@ -2696,8 +2690,6 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .spelling-menu button { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text); text-align: start; font: inherit; font-size: var(--fs-ui); cursor: pointer; overflow-wrap: anywhere; }
 .spelling-menu button[data-highlighted]:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .spelling-menu-empty { display: block; padding: 7px; font-size: var(--fs-ui); color: var(--muted); }
-.confirm-dialog-actions .primary-button.confirm-danger { border-color: color-mix(in srgb, var(--red) 44%, var(--line-strong)); color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
-.confirm-dialog-actions .primary-button.confirm-danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--red) 64%, var(--line-strong)); background: color-mix(in srgb, var(--red) 13%, transparent); }
 @media (prefers-reduced-motion: reduce) { .confirm-dialog { animation: none; } }
 
 /* ===== Extended themes =====

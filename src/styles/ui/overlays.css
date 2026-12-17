@@ -54,6 +54,9 @@
   font: var(--type-ui);
   outline: none;
 }
+/* Centred placement: auto margins centre the panel yet let a tall one scroll from its top edge. */
+.app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop.is-centered { padding-top: 16px; }
+.app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop.is-centered > .ui-dialog { max-height: calc(100vh - 32px); margin-block: auto; }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-sm { width: var(--dialog-sm); }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-lg { width: var(--dialog-lg); }
 .app-shell[data-theme][data-color-scheme] .ui-dialog-xl { width: var(--dialog-xl); }

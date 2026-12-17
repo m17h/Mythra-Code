@@ -1,13 +1,19 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { TriangleAlert } from "lucide-react";
+import { Trash2, TriangleAlert } from "lucide-react";
 import { settleConfirm, useConfirmStore, type ConfirmRequest } from "../lib/confirmDialog";
-import { useModalFocus } from "../hooks/useModalFocus";
+import { Button, Dialog } from "./ui";
 
 /**
  * Mythra Code's own confirmation dialog, replacing the OS-native window that
- * Tauri's confirm() shows. Messages follow the app-wide convention of
+ * Tauri's confirm() shows (05 P12). Messages follow the app-wide convention of
  * "Question?\n\nConsequences." — the first paragraph becomes the heading.
+ *
+ * Small and centred. A plain confirmation has no icon and a primary button.
+ * `tone: "danger"` (the caller decides; nothing is guessed from the wording)
+ * adds a red icon tile, a solid red confirm and `role="alertdialog"`. Cancel
+ * always takes focus first, so Enter never confirms until the person moves
+ * to the confirm button.
  */
 export function ConfirmDialogModal() {
   const request = useConfirmStore((state) => state.queue[0] ?? null);
@@ -26,26 +32,41 @@ function actionLabel(label: string, title: string): string {
   return verb ? verb.charAt(0).toUpperCase() + verb.slice(1) : label;
 }
 
+/** Deleting things gets the bin; every other danger gets the warning sign. */
+const DELETE_WORDS = /\b(delete|discard|remove)\b/i;
+
 function ConfirmDialogContents({ request }: { request: ConfirmRequest }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const [linkError, setLinkError] = useState("");
-  useModalFocus(dialogRef, true, { onEscape: () => settleConfirm(request.id, false) });
+  const cancel = () => settleConfirm(request.id, false);
 
   const [title, ...body] = request.message.split("\n\n");
-  const destructive = /delete|remove|revert|discard|archive/i.test(request.message);
+  const danger = request.tone === "danger";
   const confirmLabel = actionLabel(request.confirmLabel, title);
+  const bodyText = body.join("\n\n");
   return (
-    <div
-      className="modal-backdrop confirm-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) settleConfirm(request.id, false);
-      }}
+    <Dialog
+      onClose={cancel}
+      size="sm"
+      placement="center"
+      role={danger ? "alertdialog" : "dialog"}
+      tone={danger ? "danger" : "default"}
+      icon={danger ? (DELETE_WORDS.test(confirmLabel) ? Trash2 : TriangleAlert) : undefined}
+      title={title}
+      description={bodyText || undefined}
+      className={`confirm-dialog-sheet${request.footer ? " confirm-dialog-detailed" : ""}`}
+      footer={<>
+        <Button variant="secondary" data-autofocus onClick={cancel}>{request.cancelLabel}</Button>
+        <Button
+          variant={danger ? "danger-solid" : "primary"}
+          className={danger ? "confirm-danger" : undefined}
+          onClick={() => settleConfirm(request.id, true)}
+        >
+          {confirmLabel}
+        </Button>
+      </>}
     >
-      <div className={`confirm-dialog ${request.footer ? "confirm-dialog-detailed" : ""}`} role="alertdialog" aria-modal="true" aria-label={title} aria-describedby={body.length ? `confirm-body-${request.id}` : undefined} ref={dialogRef}>
-        <div className={`confirm-dialog-icon ${destructive ? "danger" : ""}`}><TriangleAlert size={16} /></div>
-        <h2>{title}</h2>
-        {body.length > 0 && <p id={`confirm-body-${request.id}`}>{body.join("\n\n")}</p>}
-        {request.links?.length ? <nav className="confirm-dialog-links" aria-label="Learn about reasoning effort">
+      {request.links?.length || linkError || request.footer ? <>
+        {request.links?.length ? <nav className="confirm-dialog-links" aria-label="Related links">
           {request.links.map((link) => <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
             if (!("__TAURI_INTERNALS__" in window)) return;
             event.preventDefault();
@@ -53,19 +74,8 @@ function ConfirmDialogContents({ request }: { request: ConfirmRequest }) {
           }}>{link.label} ↗</a>)}
         </nav> : null}
         {linkError && <p className="confirm-dialog-footnote" role="status">{linkError}</p>}
-        <div className="confirm-dialog-actions">
-          <button className="secondary-button" data-autofocus onClick={() => settleConfirm(request.id, false)}>
-            {request.cancelLabel}
-          </button>
-          <button
-            className={`primary-button ${destructive ? "confirm-danger" : ""}`}
-            onClick={() => settleConfirm(request.id, true)}
-          >
-            {confirmLabel}
-          </button>
-        </div>
         {request.footer && <p className="confirm-dialog-footnote">{request.footer}</p>}
-      </div>
-    </div>
+      </> : null}
+    </Dialog>
   );
 }
