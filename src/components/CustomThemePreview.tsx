@@ -19,7 +19,7 @@
 import "./CustomThemePreview.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, CalendarClock, ChevronDown, Circle, Folder, Gauge, GitBranch, GitPullRequest, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowUp, CalendarClock, ChevronDown, Ellipsis, Folder, Gauge, GitBranch, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
 import { ProviderLogo } from "./BrandLogos";
 import { MythraMark } from "./MythraMark";
 import { ThemeEffectsLayer } from "./ThemeEffectsLayer";
@@ -224,9 +224,8 @@ function Row({ children, className }: { children: ReactNode; className: string }
 function ReplicaSidebar() {
   return (
     <aside className="sidebar open" style={{ "--sidebar-width": "260px" } as Vars}>
-      <div className="sidebar-brand">
-        <div className="brand-mark"><MythraMark /></div>
-        <span>Mythra Code</span>
+      <div className="sidebar-brand sidebar-header">
+        <span className="brand-mark"><MythraMark /></span>
         <div className="machine-switcher">
           <Row className="machine-switcher-trigger"><span>This Mac</span><ChevronDown size={14} /></Row>
         </div>
@@ -276,6 +275,9 @@ function ReplicaSidebar() {
       </div>
       <div className="sidebar-footer">
         <Row className="sidebar-settings"><Settings size={16} /><span>Settings</span><kbd>⌘,</kbd></Row>
+        <span className="account-usage-slot"><span className="usage-popover-anchor">
+          <Row className="topbar-usage-chip openai"><Gauge size={14} /><span className="usage-chip-text"><span className="usage-chip-value">62%</span><span className="usage-chip-suffix"> left</span></span></Row>
+        </span></span>
       </div>
     </aside>
   );
@@ -285,26 +287,26 @@ function ReplicaMain() {
   return (
     <main className="main-panel">
       <div className="local-machine-surface">
-        <header className="topbar">
+        <header className="topbar stage-header" data-size="lg">
           <div className="topbar-left">
-            <div className="project-heading">
-              <span>{PROJECTS[0]}</span>
-              <small><span className="thread-title" data-state="settled"><span className="thread-title-text">{THREADS[0].title}</span></span></small>
+            <div className="project-heading stage-heading">
+              <span className="stage-crumb">{PROJECTS[0]}</span>
+              <span className="stage-crumb-sep">/</span>
+              <span className="stage-title"><span className="thread-title" data-state="settled"><span className="thread-title-text">{THREADS[0].title}</span></span></span>
             </div>
-            <Row className="thread-pr-chip empty"><GitPullRequest size={14} /><span>Pull requests</span></Row>
+            <div className="stage-chips">
+              <Row className="stage-chip isolation-chip"><span className="stage-chip-icon"><GitBranch size={12} /></span><span className="stage-chip-text mono">ada/sync-retry</span></Row>
+            </div>
           </div>
           <div className="topbar-right">
-            <div className="runtime-status" data-status="ready"><Circle size={12} /><span>Ready</span></div>
             <div className="project-run-control">
               <Row className="project-run-trigger unset"><Play size={14} /><span>Run</span></Row>
               <Row className="project-run-edit"><ChevronDown size={14} /></Row>
             </div>
-            <Row className="command-palette-trigger"><Search size={14} /><span>Search</span><kbd>⌘K</kbd></Row>
-            <span className="topbar-usage-slot"><span className="usage-popover-anchor">
-              <Row className="topbar-usage-chip openai"><Gauge size={14} /><span className="usage-chip-text"><span className="usage-chip-window">5h · </span><span className="usage-chip-value">62%</span><span className="usage-chip-suffix"> left</span></span><ChevronDown size={12} /></Row>
-            </span></span>
-            <Row className="workspace-tools-trigger studio-toggle"><PanelRight size={16} /><span>Tools</span><kbd>⌘B</kbd></Row>
+            <Row className="icon-button ui-icon-button stage-thread-menu-trigger"><Ellipsis size={16} /></Row>
+            <Row className="workspace-tools-trigger studio-toggle stage-tools-toggle"><PanelRight size={16} /><span className="stage-tools-label">Tools</span><span className="stage-tools-badge ui-num">3</span></Row>
           </div>
+          <span className="stage-signal" />
         </header>
         <section className="conversation">
           <div className="timeline-shell" data-scroll-mode="following-end">

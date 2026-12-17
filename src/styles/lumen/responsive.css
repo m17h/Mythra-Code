@@ -9,54 +9,31 @@
    Loaded last.
    ========================================================================== */
 
-/* ---- Workbench overlay (legacy max-width 1250) ----
-   Below 1250px legacy floats the dock over the chat as a fixed sheet. Pro
-   keeps that behaviour as a flush inspector sheet with a soft edge shadow. */
-@media (max-width: 1250px) {
-  /* The sheet starts below the chat header, so the header (including the
-     Tools toggle that closes it, Search and Run) is never covered while
-     the dock is open. The header is raised above the sheet for the rare case
-     where a very narrow column wraps it onto two rows. */
-  .app-shell[data-theme][data-color-scheme] .studio-dock {
-    top: calc(var(--lm-gutter) + var(--topbar-h));
-    right: var(--lm-gutter);
-    bottom: var(--lm-gutter);
-    margin-left: 0;
-    z-index: var(--z-drawer);
-    border-left: 1px solid var(--line);
-    box-shadow: var(--lm-drawer-shadow);
-  }
-  .app-shell[data-theme][data-color-scheme] .studio-dock.closed { box-shadow: none; }
-  .app-shell[data-theme][data-color-scheme] .topbar { z-index: var(--z-drawer-chrome); }
+/* ---- Tools over the stage (01 P20) ----
+   usePaneResize sets data-tools-overlay on the shell when not even a 340px
+   Tools panel fits beside a 560px chat (a narrow shell, or a large UI scale).
+   Tools then floats over the chat as a flush sheet with a scrim, starting
+   below the header so the Tools toggle that closes it is never covered.
+   Otherwise Tools always takes its own column (the base dock rules). */
+.app-shell[data-theme][data-color-scheme][data-tools-overlay] .studio-dock {
+  position: fixed;
+  top: calc(var(--lm-gutter) + var(--chrome-h));
+  right: var(--lm-gutter);
+  bottom: var(--lm-gutter);
+  z-index: var(--z-drawer);
+  width: min(var(--dock-width, 420px), 92vw);
+  margin-left: 0;
+  border-left: 1px solid var(--line);
+  box-shadow: var(--lm-drawer-shadow);
 }
-
-/* ---- D11: 901-1250px keeps the Tools panel in the layout ----
-   An overlay here covered the chat and the composer's Send button. Instead
-   the dock takes its column and the chat narrows; App tucks the sidebar away
-   while the dock is open at these widths, so the chat keeps ~590px at 1024.
-   Below 901px the overlay sheet above remains, with a dimmed backdrop. */
-@media (min-width: 901px) and (max-width: 1250px) {
-  .app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .studio-dock:not(.review-wide) {
-    position: relative;
-    top: auto;
-    right: auto;
-    bottom: auto;
-    z-index: auto;
-    flex: 0 0 var(--dock-width, 430px);
-    width: var(--dock-width, 430px);
-    max-width: var(--dock-width, 430px);
-    box-shadow: none;
-    transform: none;
-  }
-  .app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .studio-dock.closed {
-    flex-basis: 0;
-    width: 0;
-    border-left-color: transparent;
-    opacity: 0;
-    transform: translateX(28px);
-  }
-  .app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .topbar { z-index: auto; }
+.app-shell[data-theme][data-color-scheme][data-tools-overlay] .studio-dock.closed {
+  width: min(var(--dock-width, 420px), 92vw);
+  box-shadow: none;
+  opacity: 0;
+  transform: translateX(104%);
 }
+.app-shell[data-theme][data-color-scheme][data-tools-overlay] .studio-panel { width: auto; min-width: 0; }
+.app-shell[data-theme][data-color-scheme][data-tools-overlay] .topbar { z-index: var(--z-drawer-chrome); }
 .app-shell[data-theme][data-color-scheme][data-tools-overlay] .studio-dock:not(.closed, .review-wide) {
   box-shadow: var(--lm-drawer-shadow), 0 0 0 100vmax var(--scrim);
 }
@@ -77,11 +54,6 @@
   .app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { font-size: 26px; }
   .app-shell[data-theme][data-color-scheme] .permission-menu { width: min(310px, calc(100vw - 40px)); }
   .app-shell[data-theme][data-color-scheme] .isolation-choice { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* ---- Chat column container ladder (legacy chat-main 520) ---- */
-@container chat-main (max-width: 520px) {
-  .app-shell[data-theme][data-color-scheme] .topbar { padding-left: 8px; padding-right: 8px; }
 }
 
 /* ---- Settings: short windows (legacy max-height 720) ---- */

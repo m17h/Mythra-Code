@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
-import { AlertTriangle, Archive, ArchiveRestore, Check, ChevronDown, Circle, Clock, CornerUpRight, Copy, Download, Folder, Gauge, GitBranch, GitFork, MessageSquare, NotebookPen, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Settings, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, Check, ChevronDown, Clock, CornerUpRight, Copy, Download, Ellipsis, Folder, Gauge, GitBranch, GitFork, MessageSquare, NotebookPen, Paperclip, Pencil, Pin, PinOff, Settings, Trash2, X } from "lucide-react";
 import { PixelWorkingMark } from "../PixelWorkingMark";
 import type { Activity, ChatFont, ChatMessage, FollowUpMode, Provider } from "../../types";
 import { TimelinePresentation } from "../ChatTimeline";
@@ -11,7 +11,8 @@ import { AnimatedMythraLogo } from "../AnimatedMythraLogo";
 import { ConversationSearchBar } from "../ConversationSearchBar";
 import { ProjectPromptControl } from "../ProjectPromptControl";
 import { ProjectRunControl } from "../ProjectRunControl";
-import { AppActionMenu } from "../AppActionMenu";
+import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, StageTitle, WorktreeChip, useRunClock } from "../StageHeader";
+import { IconButton, Menu, MenuItem, MenuSeparator } from "../ui";
 import { ComposerCaption } from "../AppChrome";
 import { SubAgentParentGroup } from "../SubAgentParentGroup";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "../Composer";
@@ -24,7 +25,6 @@ import type { AttachmentRecord, StudioTab } from "../StudioDock";
 import { ThreadInboxCard, type ThreadCardPresence } from "../ThreadInboxCard";
 import type { TimelineEnvironment } from "../TimelineEnvironment";
 import type { VoiceInputConfig } from "../../hooks/useVoiceInput";
-import { useTopbarFit } from "../../hooks/useTopbarFit";
 import { providerDisplayName } from "../../lib/childAgents";
 import { confirmDialog } from "../../lib/confirmDialog";
 import { exportTextFile } from "../../lib/codex";
@@ -652,7 +652,7 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
 }
 
 /** Sits over the local main pane, which stays mounted and laid out underneath. */
-export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, actions, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, onShowSidebar, onManageDevices, onOpenTool }: {
+export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, onShowSidebar, onManageDevices, onOpenTool }: {
   device: string;
   /** This person's chosen quota window per provider, the same choice the local header keeps. */
   headerUsageWindows?: HeaderUsageWindows;
@@ -671,7 +671,6 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   /** This device's saved follow-up default, so the composer acts as it does locally. */
   followUpDefault?: FollowUpMode;
   onFollowUpDefaultChange?: (mode: FollowUpMode) => void;
-  actions: ReactNode;
   studioToggle: ReactNode;
   onShowSidebar: () => void;
   onManageDevices: () => void;
@@ -806,8 +805,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   const [promptOpenRequest, setPromptOpenRequest] = useState<{ name: string; nonce: number } | null>(null);
   const remoteInstructionIO = useMemo(() => workspaceId && device ? remoteInstructionFileIo(device, workspaceId, name) : null, [device, workspaceId, name]);
   const threadMenuRef = useRef<HTMLDivElement>(null);
-  const topbarRef = useRef<HTMLElement>(null);
-  useTopbarFit(topbarRef);
+  const runSince = useRunClock(running, null, threadId);
   const canRun = Boolean(context?.capabilities.terminal);
   const blockedIsolation = context?.execution?.isolationBlocked;
   const isolationReason = blockedIsolation === "repository" ? `Needs a Git repository on ${name}` : blockedIsolation === "root" ? "Open the repository root folder" : blockedIsolation === "commit" ? "Requires at least one Git commit"
@@ -1299,32 +1297,21 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   const guideCard = guide && <RemoteGuideCard guide={guide} onAddProject={() => useActiveMachine.setState((current) => ({ remoteAddProject: current.remoteAddProject + 1 }))}
     onOpenChats={() => { const chats = remote?.workspaces.find((entry) => entry.isChat); if (chats) { selectRemoteWorkspace(device, chats.id); setNewThreadTarget(device, newThreadTargetFor(chats.id)); } }} onCheckAgain={checkAgain} />;
   return <section className="remote-stage" data-remote-device={device} inert={leaving || undefined} aria-label={`Conversation on ${name}`}>
-    <header className="topbar" ref={topbarRef}>
-      <div className="topbar-left">
-        {!sidebarOpen && <button className="icon-button sidebar-show-button" onClick={onShowSidebar} title="Show sidebar" aria-label="Show sidebar"><PanelLeftOpen size={16} /></button>}
-        <div className="project-heading">
-          <span>{workspace?.isChat ? "Chats" : workspace?.name ?? name}</span>
-          {/* As here: an isolated thread names its branch and folder, a project with no thread its folder. Always on that machine. */}
-          <small title={header ? header.executionPath : undefined}>{name}{compose ? " · New thread"
-            : header?.checkout === "worktree" && header.worktreeStatus !== "removed" && thread ? ` · ${header.branch ? `${header.branch} · ` : ""}${header.executionPath}`
-            : thread ? ` · ${thread.title || thread.preview || "New thread"}` : header && !workspace?.isChat ? ` · ${header.projectPath}` : ""}</small>
-        </div>
-        {thread && context?.execution?.isolated && <button className="isolation-chip" title={header?.checkout === "worktree" ? `${header.executionPath} · Copy path` : "Copy path"} onClick={copyWorktreePath}>
-          <GitBranch size={12} /> <span>Isolated</span>
-        </button>}
+    <StageHeader
+      busy={running}
+      edge={!sidebarOpen}
+      leading={!sidebarOpen && <CollapsedSidebarControls onShow={onShowSidebar} onNewThread={canWork ? () => machineActions()?.newThread() : undefined} />}
+      crumb={<StageCrumb label={workspace?.isChat ? "Chats" : workspace?.name ?? name} title={header && !workspace?.isChat ? `${header.projectPath} on ${name}` : `On ${name}`} />}
+      title={<StageTitle threadKey={thread?.id ?? "landing"} title={compose || !thread ? (workspace?.isChat ? "New chat" : "New thread") : thread.title || thread.preview || "New thread"} muted={Boolean(compose) || !thread} />}
+      chips={<>
+        {thread && context?.execution?.isolated && <WorktreeChip branch={header?.checkout === "worktree" ? header.branch ?? null : null} path={header?.checkout === "worktree" ? header.executionPath : name} onClick={copyWorktreePath} actionLabel="Copy path" />}
         {workspace && !workspace.isChat && workspaceId && <RemotePullRequestChip key={`${workspaceId}:${threadId ?? ""}`} device={device} name={name} target={parityTarget} connected={connected} onOpen={() => onOpenTool("git", "pulls")} />}
-        {thread && lineage?.threadId === thread.id && lineage.sourceThreadId && lineage.sourceProvider && <button className="handoff-chip" title={`Open source task: ${lineage.sourceTitle || "Source thread"}`} onClick={() => selectRemoteThread(device, lineage.sourceThreadId!)}>
-          <GitFork size={12} /> <span>From {providerDisplayName(lineage.sourceProvider)}</span>
-        </button>}
-        {thread?.parentThreadId && <button type="button" className="handoff-chip parent-chip" title={`Open parent conversation: ${parentTitle}`} aria-label={`Open parent conversation: ${parentTitle}`} onClick={() => selectRemoteThread(device, thread.parentThreadId!)}>
-          <GitFork size={12} aria-hidden="true" /> <span>Parent: {parentTitle}</span>
-        </button>}
-      </div>
-      <div className="topbar-right">
-        <div className="runtime-status" title={`Status on ${name}`}>
-          {running ? <PixelWorkingMark size="md" /> : <Circle size={12} fill="currentColor" />}
-          <span>{running ? "Working" : connected ? "Ready" : "Not connected"}</span>
-        </div>
+        {thread && lineage?.threadId === thread.id && lineage.sourceThreadId && lineage.sourceProvider && <HandoffChip label={`From ${providerDisplayName(lineage.sourceProvider)}`}
+          tooltip={`Open source task: ${lineage.sourceTitle || "Source thread"}`} onClick={() => selectRemoteThread(device, lineage.sourceThreadId!)} />}
+        {thread?.parentThreadId && <HandoffChip parent label={`Parent: ${parentTitle}`} tooltip={`Open parent conversation: ${parentTitle}`} onClick={() => selectRemoteThread(device, thread.parentThreadId!)} />}
+      </>}
+      status={<StageStatus kind={running ? "working" : connected ? "idle" : "offline"} word={running ? "Working" : connected ? "Ready" : "Not connected"} detail={`Status on ${name}`} since={runSince ?? undefined} />}
+      run={<>
         {workspace && !workspace.isChat && workspaceId && canWork && <RemotePreviews device={device} workspaceId={workspaceId} threadId={threadId} name={name} onNotice={setNotice} />}
         {workspace && !workspace.isChat && <ProjectRunControl key={`run-${workspaceId}`} projectName={workspace.name}
           run={context?.run ? { ...context.run, updatedAt: 0 } : undefined} running={Boolean(runHandle)}
@@ -1341,7 +1328,8 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             if (!canRun) { setNotice(accessReason(name, "save this command", "Terminal")); return; }
             void hostProjectWrite(device, name, workspaceId!, "projects.run.set", { command: next?.command ?? "", ...(next?.label ? { label: next.label } : {}), ...(next?.setupCommand ? { setupCommand: next.setupCommand } : {}) }).then((outcome) => { if (report(outcome) && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); });
           }} remoteDiscovery={canRun ? runDiscovery : undefined} discoveryModelNote={`The model saved on ${name}${context?.discovery?.model ? ` · ${context.discovery.model}` : ""}`} />}
-        {actions}
+        {/* The other computer's quota. The sidebar footer meter shows this
+            computer's; until it can show the remote one too, it stays here. */}
         {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? <UsagePopover key={provider} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
           selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
           onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("usage")}
@@ -1349,20 +1337,19 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("usage")}>
           <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}
-        {(thread || (workspace && !workspace.isChat)) && <div className="thread-menu" ref={threadMenuRef}>
-          <AppActionMenu compact label="Thread actions" ariaLabel="Thread and project actions" triggerTitle="Thread and project actions" items={[
-            ...(workspace && !workspace.isChat ? [{ id: "instructions", label: "Project instructions…", icon: <NotebookPen size={14} />, onSelect: () => setPromptOpenRequest((current) => ({ name: workspace.name, nonce: (current?.nonce ?? 0) + 1 })) }] : []),
-            ...(thread ? [
-              { id: "fork", label: "Fork thread", description: "Continue in a new copy of this conversation", icon: <GitFork size={14} />, onSelect: () => machineActions()?.forkThread() },
-              { id: "export", label: "Export conversation", description: "Save as a Markdown file", icon: <Download size={14} />, onSelect: () => machineActions()?.exportTranscript() },
-            ] : []),
-          ]} />
-          {workspace && !workspace.isChat && remoteInstructionIO && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")} projectName={workspace.name} io={remoteInstructionIO}
-            viewOnlyReason={context?.capabilities.manageProjects ? undefined : `To edit these files here, open Settings → Connections → Devices on ${name} and turn on Work with all projects and Manage projects for this device.`} />}
-        </div>}
-        {studioToggle}
-      </div>
-    </header>
+      </>}
+      menu={(thread || (workspace && !workspace.isChat)) && <div className="thread-menu" ref={threadMenuRef}>
+        <Menu label="Thread actions" align="end" minWidth={260} trigger={(props) => <IconButton {...props} className="stage-thread-menu-trigger" icon={Ellipsis} label={thread ? "Thread actions" : "Project actions"} />}>
+          {thread && <MenuItem icon={GitFork} description="Continue in a new copy" onSelect={() => machineActions()?.forkThread()}>Fork thread</MenuItem>}
+          {thread && <MenuItem icon={Download} onSelect={() => machineActions()?.exportTranscript()}>Export conversation…</MenuItem>}
+          {thread && workspace && !workspace.isChat && <MenuSeparator />}
+          {workspace && !workspace.isChat && <MenuItem icon={NotebookPen} onSelect={() => setPromptOpenRequest((current) => ({ name: workspace.name, nonce: (current?.nonce ?? 0) + 1 }))}>Project instructions…</MenuItem>}
+        </Menu>
+        {workspace && !workspace.isChat && remoteInstructionIO && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".stage-thread-menu-trigger")} projectName={workspace.name} io={remoteInstructionIO}
+          viewOnlyReason={context?.capabilities.manageProjects ? undefined : `To edit these files here, open Settings → Connections → Devices on ${name} and turn on Work with all projects and Manage projects for this device.`} />}
+      </div>}
+      tools={studioToggle}
+    />
     <section className="conversation">
       {banner && <div className="remote-banner" role="status"><span>{banner}</span>
         {(help || !machine) && <button type="button" className="secondary-button" onClick={onManageDevices}>Open Devices settings</button>}

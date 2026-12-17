@@ -1,0 +1,430 @@
+/* ============================================================================
+   Lumen chrome: the 48px title row across the window (01 P1, P2, P9; 06 A.5).
+   ----------------------------------------------------------------------------
+   One row height for every pane header: the sidebar header, the stage header
+   and the Tools header all use --chrome-h and end in the same 1px --line
+   hairline, so the three meet on one line. A pane header that is not built
+   from these components can opt in with .chrome-row.
+
+   On macOS the window uses an overlay title bar (useWindowChrome sets
+   html[data-titlebar="overlay"]); the traffic lights sit inside this row, so
+   whichever header starts at the window's left edge is inset by
+   --traffic-inset. Fullscreen hides the lights and the inset goes to 0.
+   Windows keeps native decorations and never gets the inset.
+
+   Scope: .app-shell[data-theme][data-color-scheme] (see tokens.css).
+   ========================================================================== */
+
+html[data-titlebar="overlay"]:not([data-fullscreen]) .app-shell[data-theme][data-color-scheme] { --traffic-inset: 78px; }
+
+/* ---- Shared row geometry ---- */
+.app-shell[data-theme][data-color-scheme] .chrome-row,
+.app-shell[data-theme][data-color-scheme] .topbar.stage-header,
+.app-shell[data-theme][data-color-scheme] .sidebar-header {
+  box-sizing: border-box;
+  flex: 0 0 var(--chrome-h);
+  height: var(--chrome-h);
+  min-height: var(--chrome-h);
+  border-bottom: 1px solid var(--line);
+}
+
+/* ---- Sidebar header: [traffic lights] [machine] ......... [collapse] ---- */
+.app-shell[data-theme][data-color-scheme] .sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px 0 max(16px, var(--traffic-inset));
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-shell[data-theme][data-color-scheme] .sidebar-header > .brand-mark {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+.app-shell[data-theme][data-color-scheme] .sidebar-header > .machine-switcher { margin: 0; }
+.app-shell[data-theme][data-color-scheme] .sidebar-header .machine-switcher-trigger {
+  height: 28px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.app-shell[data-theme][data-color-scheme] .sidebar-header > .collapse-button {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.app-shell[data-theme][data-color-scheme] .sidebar-header > .collapse-button:hover { color: var(--text); background: var(--lm-hover); }
+
+/* ---- Stage header ---- */
+.app-shell[data-theme][data-color-scheme] .topbar.stage-header {
+  position: relative;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 10px 0 16px;
+  color: var(--text);
+  background: var(--bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The sidebar is hidden, so this row meets the window's left edge. */
+.app-shell[data-theme][data-color-scheme] .topbar.stage-header[data-edge] { padding-left: calc(var(--traffic-inset) + 8px); }
+
+/* Left: [leading] crumb / title [chips]. Everything here may shrink; only the
+   title keeps a floor, so the right-hand controls never overlap it. */
+.app-shell[data-theme][data-color-scheme] .stage-header > .topbar-left {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.app-shell[data-theme][data-color-scheme] .stage-header > .topbar-right {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.app-shell[data-theme][data-color-scheme] .stage-leading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  margin-left: -4px;
+}
+.app-shell[data-theme][data-color-scheme] .stage-leading > .ui-icon-button { width: 28px; height: 28px; }
+
+.app-shell[data-theme][data-color-scheme] .stage-heading {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 80px;
+  overflow: hidden;
+}
+.app-shell[data-theme][data-color-scheme] .stage-crumb {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 160px;
+  height: 24px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  font: 500 13px/1 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] button.stage-crumb { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] button.stage-crumb:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] button.stage-crumb:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: 0; }
+.app-shell[data-theme][data-color-scheme] .stage-crumb-sep {
+  flex: 0 0 auto;
+  color: var(--muted-2);
+  font-size: 13px;
+}
+.app-shell[data-theme][data-color-scheme] .stage-title {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font: 600 14px/20px var(--font-sans);
+  letter-spacing: -.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.app-shell[data-theme][data-color-scheme] .stage-title.muted { color: var(--muted); font-weight: 500; }
+
+/* Rename in place: the sizer and the field share one cell, so the field is as
+   wide as its text and the row does not jump. */
+.app-shell[data-theme][data-color-scheme] .stage-title-editor {
+  display: inline-grid;
+  flex: 0 1 auto;
+  min-width: 80px;
+  max-width: 100%;
+}
+.app-shell[data-theme][data-color-scheme] .stage-title-sizer,
+.app-shell[data-theme][data-color-scheme] .stage-title-editor > input {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 28px;
+  margin: 0 -7px 0 -3px;
+  padding: 0 6px 0 2px;
+  border: 1px solid transparent;
+  font: 600 14px/26px var(--font-sans);
+  letter-spacing: -.005em;
+}
+.app-shell[data-theme][data-color-scheme] .stage-title-sizer {
+  overflow: hidden;
+  padding-right: 18px;
+  visibility: hidden;
+  white-space: pre;
+}
+.app-shell[data-theme][data-color-scheme] .stage-title-editor > input {
+  width: 100%;
+  border-color: var(--focus-color);
+  border-radius: var(--r-control);
+  outline: none;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: var(--focus-ring-field);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Chips: 22px, quiet panel fill. They give way before the title does. */
+.app-shell[data-theme][data-color-scheme] .stage-chips {
+  display: flex;
+  flex: 0 100 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.app-shell[data-theme][data-color-scheme] .stage-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px 0 6px;
+  border: 0;
+  border-radius: var(--r-chip);
+  color: var(--ink-2);
+  background: var(--panel-2);
+  font: 500 12px/1 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .stage-chip:hover { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .stage-chip:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .stage-chip-icon { display: inline-flex; flex: 0 0 auto; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .stage-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .stage-chip-text.mono { font: 400 12px/1 var(--font-mono); }
+/* The pull-request chip (agent C's control) sits in the same slot. */
+.app-shell[data-theme][data-color-scheme] .stage-chips .thread-pr-chip {
+  flex: 0 1 auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--r-chip);
+  background: var(--panel-2);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .stage-chips .thread-pr-chip:hover { background: var(--lm-press); }
+
+/* Status: only when not idle. A glyph, the word, and the run timer. */
+.app-shell[data-theme][data-color-scheme] .stage-status-slot { display: inline-flex; flex: 0 0 auto; align-items: center; }
+.app-shell[data-theme][data-color-scheme] .stage-status-slot[data-status="idle"] { display: contents; }
+.app-shell[data-theme][data-color-scheme] .stage-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  color: var(--muted);
+  font: 550 12px/1 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] .stage-status-glyph { display: inline-grid; place-items: center; width: 16px; height: 16px; }
+.app-shell[data-theme][data-color-scheme] .stage-status.unavailable { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .stage-status-dot { margin: 0 -2px; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .stage-status-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .stage-status-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--orange);
+  background: var(--orange-soft);
+  font: 600 12px/1 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .stage-status-action:hover { filter: brightness(1.08); }
+.app-shell[data-theme][data-color-scheme] .stage-status-action:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: var(--focus-offset); }
+
+/* The "…" thread menu and its anchored instructions editor. */
+.app-shell[data-theme][data-color-scheme] .stage-header .thread-menu { position: relative; display: flex; flex: 0 0 auto; align-items: center; }
+.app-shell[data-theme][data-color-scheme] .stage-thread-menu-trigger { width: 28px; height: 28px; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .stage-thread-menu-trigger[aria-expanded="true"] { color: var(--text); background: var(--lm-press); }
+
+/* Tools toggle: always last. Pressed while the panel is open; a small count
+   of changed files while it is closed. */
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-left: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font: 500 13px/1 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle > svg { flex: 0 0 auto; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle:active { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: var(--focus-offset); }
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle.active { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle.active > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .stage-tools-toggle:disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .stage-tools-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: var(--r-chip);
+  color: var(--accent);
+  background: var(--accent-soft);
+  font: 600 11px/1 var(--font-sans);
+}
+
+/* Header controls owned elsewhere, sized for this row. */
+.app-shell[data-theme][data-color-scheme] .stage-header .topbar-usage-chip { flex: 0 1 auto; min-width: 28px; }
+
+/* ---- Width buckets (useWidthBucket writes data-size on the header) ----
+   md (< 760): the crumb and the Tools label go; sm (< 560): chip text, the Run
+   label, the status word and timer go too. Every hidden label stays in a
+   tooltip or an aria-label. */
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="md"] .stage-crumb,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="md"] .stage-crumb-sep,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="md"] .stage-tools-label,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="md"] .project-run-trigger > small,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-crumb,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-crumb-sep,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-tools-label,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .project-run-trigger > small,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-chip-text,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .project-run-trigger > span,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-status-word,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-status-dot,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-status-time,
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .topbar-usage-chip > span { display: none; }
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-chip { padding: 0 5px; }
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-status { padding: 0 4px; }
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-status-action { padding: 0 7px; }
+.app-shell[data-theme][data-color-scheme] .stage-header[data-size="sm"] .stage-tools-toggle { gap: 4px; padding: 0 6px; }
+
+/* ---- Signal line (06 A.4): 2px under the header while the open thread works ----
+   A soft band of the theme's signal colours slides along the hairline. Under
+   reduced motion it is a still line. */
+.app-shell[data-theme][data-color-scheme] .stage-signal {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .stage-signal::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: var(--signal-2);
+  background: linear-gradient(90deg, transparent, var(--signal-1), var(--signal-2), var(--signal-3), transparent);
+}
+.app-shell[data-theme][data-color-scheme] .stage-header[data-busy] > .stage-signal { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .stage-signal { transition: opacity var(--lm-d-3) var(--lm-ease-out); }
+  .app-shell[data-theme][data-color-scheme] .stage-header[data-busy] > .stage-signal::before { animation: lm-stage-signal 2.4s var(--ease-in-out) infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] .stage-signal::before { width: 100%; }
+  .app-shell[data-theme][data-color-scheme] .stage-header[data-busy] > .stage-signal { opacity: .6; }
+}
+@keyframes lm-stage-signal {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* ---- Toasts clear the open Tools panel ----
+   App wraps the toast viewport in .toast-inset and sets --toast-inset-right on
+   it (the open Tools width), so a change restyles the toasts, not the app. */
+.toast-inset { display: contents; }
+
+/* ---- Account usage in the sidebar footer (moved from the header) ---- */
+.app-shell[data-theme][data-color-scheme] .sidebar-footer { position: relative; display: flex; align-items: center; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .sidebar-footer > .sidebar-settings { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .account-usage-slot { display: flex; flex: 0 0 auto; max-width: 60%; }
+.app-shell[data-theme][data-color-scheme] .account-usage-slot > .usage-popover-anchor { display: flex; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .account-usage-slot .topbar-usage-chip { max-width: 132px; padding: 0 7px; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .account-usage-slot .topbar-usage-chip:hover { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .account-usage-slot .usage-chip-window { display: none; }
+.app-shell[data-theme][data-color-scheme] .sidebar-footer .usage-popover {
+  top: auto;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  left: 8px;
+  width: auto;
+  max-width: none;
+  transform-origin: bottom left;
+}
+
+/* ---- Hover peek (01 P19) ----
+   An invisible 8px strip on the window's left edge while the sidebar is
+   hidden or tucked; resting on it floats the sidebar in (shell.css draws
+   .sidebar.peek). The hover peek has no scrim and slides in; under reduced
+   motion it fades in 120ms. */
+.app-shell[data-theme][data-color-scheme] .sidebar-peek-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-peek-scrim);
+  width: 8px;
+}
+@media (hover: none) {
+  .app-shell[data-theme][data-color-scheme] .sidebar-peek-edge { display: none; }
+}
+.app-shell[data-theme][data-color-scheme] .sidebar.peek-hover { box-shadow: var(--lm-drawer-shadow); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .sidebar.peek-hover { animation: lm-peek-slide var(--lm-d-2) var(--lm-ease-out) backwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] .sidebar.peek-hover { animation: lm-peek-fade 120ms ease backwards; }
+}
+@keyframes lm-peek-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lm-peek-slide {
+  from { opacity: .6; transform: translateX(-24px); }
+  to { opacity: 1; transform: none; }
+}

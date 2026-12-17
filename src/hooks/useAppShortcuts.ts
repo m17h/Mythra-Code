@@ -32,6 +32,10 @@ export interface AppShortcutContext {
   focusApproval?: () => void;
   /** The escape hatch from an unreadable custom theme. Works inside dialogs too. */
   resetTheme?: () => void;
+  /** F2: rename the open thread in place. Absent when it can't be renamed. */
+  renameThread?: () => void;
+  /** F6 / Shift+F6: move focus to the next or previous region of the window. */
+  focusRegion?: (direction: 1 | -1) => void;
 }
 
 /** ⌘⌥⇧T / Ctrl+Alt+Shift+T. Option changes `event.key` on macOS, so the physical key is read. */
@@ -113,6 +117,17 @@ export function useAppShortcuts(context: AppShortcutContext): void {
       if (shortcutModifier && event.shiftKey && !event.altKey && event.code === "KeyA" && current.focusApproval) {
         event.preventDefault();
         current.focusApproval();
+        return;
+      }
+      // Function keys type nothing, so these work from fields too.
+      if (event.key === "F6" && !shortcutModifier && !event.altKey && !event.ctrlKey && current.focusRegion) {
+        event.preventDefault();
+        current.focusRegion(event.shiftKey ? -1 : 1);
+        return;
+      }
+      if (event.key === "F2" && !shortcutModifier && !event.altKey && !event.shiftKey && !event.ctrlKey && current.renameThread) {
+        event.preventDefault();
+        current.renameThread();
         return;
       }
       if (shortcutModifier && !event.shiftKey && !event.altKey && (event.key === "/" || event.code === "Slash") && current.openShortcuts) {

@@ -25,7 +25,9 @@ export type ShortcutId =
   | "shortcuts"
   | "workspaceTab"
   | "focusApproval"
-  | "resetTheme";
+  | "resetTheme"
+  | "renameThread"
+  | "focusRegion";
 
 export interface ShortcutDefinition {
   id: ShortcutId;
@@ -44,9 +46,11 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
   { id: "settings", keys: ["Mod", ","], label: "Settings", group: "General" },
   { id: "resetTheme", keys: ["Mod", "Alt", "Shift", "T"], label: "Switch back to the default theme", group: "General", note: "Works everywhere, even in dialogs" },
   { id: "toggleSidebar", keys: ["Mod", "\\"], label: "Show or hide the sidebar", group: "General" },
+  { id: "focusRegion", keys: ["F6"], label: "Move to the next area", group: "General", note: "Sidebar, header, conversation, message box, Tools · Shift goes back", alias: ["Shift", "F6"] },
   { id: "newThread", keys: ["Mod", "N"], label: "New thread", group: "Threads" },
   { id: "previousThread", keys: ["Mod", "Shift", "["], label: "Previous thread", group: "Threads", note: "In this project or Chats, in sidebar order" },
   { id: "nextThread", keys: ["Mod", "Shift", "]"], label: "Next thread", group: "Threads", note: "In this project or Chats, in sidebar order" },
+  { id: "renameThread", keys: ["F2"], label: "Rename thread", group: "Threads", note: "The open thread, in its title" },
   { id: "searchConversation", keys: ["Mod", "F"], label: "Search in conversation", group: "Conversation", note: "With a thread open" },
   { id: "searchNext", keys: ["Mod", "G"], label: "Next search match", group: "Conversation", note: "While searching · Shift goes back" },
   { id: "focusApproval", keys: ["Mod", "Shift", "A"], label: "Go to the approval request", group: "Conversation", note: "Moves focus to the request; never answers it" },
@@ -54,7 +58,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
   { id: "stop", keys: ["Mod", "."], label: "Stop the running task", group: "Composer", note: "Works while typing" },
   { id: "modelPicker", keys: ["Mod", "Shift", "M"], label: "Choose model", group: "Composer" },
   { id: "toggleWorkspace", keys: ["Mod", "B"], label: "Show or hide Tools", group: "Tools", alias: ["Mod", "Alt", "B"] },
-  { id: "workspaceTab", keys: ["Mod", "Alt", "1…0"], label: "Open a Tools tab", group: "Tools", note: "With a project open:" },
+  { id: "workspaceTab", keys: ["Mod", "Alt", "1…6"], label: "Open a tool", group: "Tools", note: "With a project open:" },
 ];
 
 const MAC_SYMBOLS: Record<string, string> = { Mod: "⌘", Alt: "⌥", Shift: "⇧", Ctrl: "⌃", Enter: "↩", Escape: "Esc" };
@@ -140,7 +144,7 @@ export function withShortcut(label: string, id: ShortcutId, platform?: string): 
  * Events other packages can listen to. The keyboard layer only announces the
  * request; the control that owns the picker decides how to open it.
  */
-/** ⌥⌘1 … ⌥⌘0 for the n-th Tools destination (1-based, 10 = 0; see STUDIO_SHORTCUT_DESTINATIONS). */
+/** ⌥⌘1 … ⌥⌘0 for the n-th tool (1-based, 10 = 0; see TOOL_SHORTCUTS in toolShortcuts.ts). */
 export function workspaceTabShortcut(position: number, platform?: string): string {
   if (position < 1 || position > 10) return "";
   return formatKeys(["Mod", "Alt", position === 10 ? "0" : String(position)], platform);
@@ -151,3 +155,6 @@ export const FOCUS_COMPOSER_EVENT = "mythra:focus-composer";
 /** Asks the visible approval card to take keyboard focus. Focus only: no
  * shortcut ever answers a request. */
 export const FOCUS_APPROVAL_EVENT = "mythra:focus-approval";
+/** Asks the sidebar to show and expand a project's group (the stage header's
+ * crumb). detail: { projectId: string | null, chats: boolean }. */
+export const REVEAL_PROJECT_EVENT = "mythra:reveal-project";

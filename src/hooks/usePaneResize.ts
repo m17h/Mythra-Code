@@ -17,11 +17,13 @@ export interface PaneSizes {
 
 export type PaneKey = keyof PaneSizes;
 
-const DEFAULT_PANE_SIZES: PaneSizes = { sidebar: 260, dock: 430 };
+const DEFAULT_PANE_SIZES: PaneSizes = { sidebar: 280, dock: 420 };
+/** The dock default before 01 P20; a save with this width was never dragged. */
+const LEGACY_DEFAULT_DOCK = 430;
 
 /** Exposed so the separators can publish honest `aria-valuemin`/`max`. */
 export const PANE_BOUNDS: Record<PaneKey, { min: number; max: number }> = {
-  sidebar: { min: 230, max: 420 },
+  sidebar: { min: 240, max: 400 },
   dock: { min: 340, max: 760 },
 };
 
@@ -45,18 +47,28 @@ const PANE_VARIABLE: Record<PaneKey, string> = {
 const KEYBOARD_STEP = 16;
 
 /* ---------------------------------------------------------------------------
- * Fitting saved widths to the window (Sol R5 B02). A width saved on a large
- * window, or at 100% UI scale, can leave the chat a sliver on a smaller window
- * or at 125%. The saved preference is kept; only the width drawn is clamped,
- * from the shell's real width (the window divided by the UI zoom) and the
- * sidebar beside it, so the chat column never drops below STAGE_MIN_WIDTH.
+ * Fitting the panes to the window (01 P20): one rule instead of breakpoints.
+ * Everything is measured in the shell's own pixels (the window divided by the
+ * UI zoom), so UI scale is included. With the Tools panel open:
+ *
+ *   1. sidebar + stage (560) + dock (up to 420) fit  → everything docked
+ *   2. else, while the sidebar is open               → tuck the sidebar (peek available)
+ *   3. the dock is drawn no wider than what is left  → shrinks toward 340
+ *   4. not even 340 beside a 560 stage               → Tools floats over the stage
+ *
+ * Saved preferences are kept: a tucked sidebar or a narrowed dock comes back
+ * when the window grows. Nothing here is written to storage.
  * ------------------------------------------------------------------------- */
 
 /** The narrowest chat column (shell pixels) the composer and transcript are laid out for. */
-export const STAGE_MIN_WIDTH = 360;
+export const STAGE_MIN_WIDTH = 560;
 
-/** Below this window width (CSS px) the Tools panel floats over the chat as a sheet. */
-const DOCK_OVERLAY_MAX = 900;
+/** The dock width the layout tries to keep beside an open sidebar before tucking it. */
+const DOCK_COMFORT_WIDTH = 420;
+
+function shellWidth(windowWidth: number, scale: number): number {
+  return windowWidth / (scale > 0 ? scale : 1);
+}
 
 export interface PaneFitInput {
   /** Window width in CSS pixels. */
@@ -70,14 +82,14 @@ export interface PaneFitInput {
 /** Tools floats over the chat instead of beside it (the shell's `data-tools-overlay`). */
 export function toolsNeedOverlay(windowWidth: number, scale: number): boolean {
   if (!Number.isFinite(windowWidth) || windowWidth <= 0) return false;
-  return windowWidth <= DOCK_OVERLAY_MAX || windowWidth / (scale > 0 ? scale : 1) < PANE_BOUNDS.dock.min + STAGE_MIN_WIDTH;
+  return shellWidth(windowWidth, scale) < PANE_BOUNDS.dock.min + STAGE_MIN_WIDTH;
 }
 
 /** The widest the dock may be drawn so the chat keeps STAGE_MIN_WIDTH. */
 export function dockFitMax({ windowWidth, scale, sidebarWidth }: PaneFitInput): number {
   const { min, max } = PANE_BOUNDS.dock;
   if (!Number.isFinite(windowWidth) || windowWidth <= 0) return max;
-  const shell = windowWidth / (scale > 0 ? scale : 1);
+  const shell = shellWidth(windowWidth, scale);
   if (toolsNeedOverlay(windowWidth, scale)) return Math.max(min, Math.min(max, Math.floor(shell * 0.92)));
   return Math.max(min, Math.min(max, Math.floor(shell - sidebarWidth - STAGE_MIN_WIDTH)));
 }
@@ -88,14 +100,14 @@ export function fittedDockWidth(saved: number, input: PaneFitInput): number {
 }
 
 /**
- * True when even the narrowest dock beside the sidebar would squeeze the chat
- * below its minimum: opening the Tools panel then tucks the sidebar away, as
- * the 901-1250px window range already does.
+ * Step 2 of the fit: the sidebar, the stage minimum and a comfortable dock
+ * (the saved width, at most 420) don't fit side by side, so opening the Tools
+ * panel tucks the sidebar away. Not when Tools floats over the stage anyway.
  */
-export function sidebarCrowdsDock({ windowWidth, scale, sidebarWidth }: PaneFitInput): boolean {
-  if (!Number.isFinite(windowWidth) || windowWidth <= DOCK_OVERLAY_MAX || sidebarWidth <= 0) return false;
-  const shell = windowWidth / (scale > 0 ? scale : 1);
-  return shell - sidebarWidth - PANE_BOUNDS.dock.min < STAGE_MIN_WIDTH;
+export function sidebarCrowdsDock({ windowWidth, scale, sidebarWidth }: PaneFitInput, dockWidth: number = DOCK_COMFORT_WIDTH): boolean {
+  if (!Number.isFinite(windowWidth) || windowWidth <= 0 || sidebarWidth <= 0 || toolsNeedOverlay(windowWidth, scale)) return false;
+  const dock = Math.max(PANE_BOUNDS.dock.min, Math.min(dockWidth, DOCK_COMFORT_WIDTH));
+  return shellWidth(windowWidth, scale) - sidebarWidth - dock < STAGE_MIN_WIDTH;
 }
 
 /** How wide wide review's drawer is, and the strip of chat it leaves (shell pixels). */
@@ -177,31 +189,23 @@ export interface PaneResizeApi {
 export interface PaneLayout {
   /** The sidebar is open (the preference), before any tucking. */
   sidebarOpen: boolean;
-  /** Something else already tucks the sidebar while the Tools panel is open. */
-  sidebarTucked: boolean;
   /** The Tools is open beside the chat. */
   dockOpen: boolean;
 }
 
-/**
- * D11: between 901 and 1250px the Tools panel can't share the window with
- * the sidebar and still leave a usable chat column.
- */
-export const NARROW_WINDOW_QUERY = "(min-width: 901px) and (max-width: 1250px)";
-
-/** How the panes fit a window: whether the sidebar crowds the dock, and the widest dock. */
+/** How the panes fit a window: whether the sidebar tucks for the dock, and the widest dock. */
 export function paneFit(windowWidth: number, scale: number, sizes: PaneSizes, layout: PaneLayout): { sidebarCrowded: boolean; dockMax: number } {
-  const sidebarCrowded = layout.dockOpen && layout.sidebarOpen && !layout.sidebarTucked
-    && sidebarCrowdsDock({ windowWidth, scale, sidebarWidth: sizes.sidebar });
+  const sidebarCrowded = layout.dockOpen && layout.sidebarOpen
+    && sidebarCrowdsDock({ windowWidth, scale, sidebarWidth: sizes.sidebar }, sizes.dock);
   // Only a sidebar that takes room in the layout narrows what the dock may use.
-  const sidebarInLayout = layout.sidebarOpen && !layout.sidebarTucked && !sidebarCrowded;
+  const sidebarInLayout = layout.sidebarOpen && !sidebarCrowded;
   const dockMax = dockFitMax({ windowWidth, scale, sidebarWidth: sidebarInLayout ? sizes.sidebar : 0 });
   return { sidebarCrowded, dockMax };
 }
 
 /** The sidebar steps aside while the Tools panel is open beside the chat (App and the theme preview). */
-export function sidebarTuckedFor(narrowWindow: boolean, sidebarCrowded: boolean, dockOpen: boolean): boolean {
-  return (narrowWindow || sidebarCrowded) && dockOpen;
+export function sidebarTuckedFor(sidebarCrowded: boolean, dockOpen: boolean): boolean {
+  return sidebarCrowded && dockOpen;
 }
 
 /** A pane's width property: the saved width (or the dock's automatic one) within the fit. */
@@ -211,13 +215,13 @@ export function paneWidthValue(saved: number, auto: boolean, fitMax: number): st
     : `${Math.min(saved, fitMax)}px`;
 }
 
-export function usePaneResize(uiScale: number, layout: PaneLayout = { sidebarOpen: true, sidebarTucked: false, dockOpen: false }): PaneResizeApi {
+export function usePaneResize(uiScale: number, layout: PaneLayout = { sidebarOpen: true, dockOpen: false }): PaneResizeApi {
   const [storedSizes] = useState(() => loadStored<StoredPaneSizes | null>("kiwi.paneSizes", null));
   const [paneSizes, setPaneSizes] = useState<PaneSizes>(() => normalizePaneSizes(storedSizes ?? DEFAULT_PANE_SIZES));
   // Older saves have no flag: a dock width other than the old default was a
   // deliberate drag, and keeps winning over the automatic width.
   const autoDockRef = useRef(!(storedSizes?.dockUserSized
-    ?? (typeof storedSizes?.dock === "number" && storedSizes.dock !== DEFAULT_PANE_SIZES.dock)));
+    ?? (typeof storedSizes?.dock === "number" && storedSizes.dock !== DEFAULT_PANE_SIZES.dock && storedSizes.dock !== LEGACY_DEFAULT_DOCK)));
   const paneSizesRef = useRef(paneSizes);
   paneSizesRef.current = paneSizes;
   const uiScaleRef = useRef(uiScale);
