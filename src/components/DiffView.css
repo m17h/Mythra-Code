@@ -1,0 +1,203 @@
+/* ============================================================================
+   The diff itself (04 P7). Owned by DiffView.tsx and used wherever a diff
+   shows: Tools › Changes, checkpoints, Git previews and the transcript.
+   Custom themes target `.diff-row.diff-line-add` / `.diff-line-del` and the
+   `--diff-*` / `--syntax-*` variables: keep those names.
+   ========================================================================== */
+
+/* ---- Code surface ---- */
+.app-shell[data-theme][data-color-scheme] .diff-view {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--lm-code-ink);
+  background: var(--lm-code-bg);
+  font: 12px/18px var(--font-mono);
+}
+.app-shell[data-theme][data-color-scheme] .diff-body { position: relative; display: flex; flex-direction: column; }
+
+/* ---- Numbered rows ----
+   Each line is one row: a gutter that draws the old and new numbers from data
+   attributes (::before old, ::after new, so they are never selected or
+   copied), the +/− sign and the code. Without wrapping every row is as wide
+   as the longest line and the pre scrolls sideways while the gutter stays. */
+.app-shell[data-theme][data-color-scheme] .diff-view.numbered {
+  --diff-gutter-col: calc(var(--diff-digits, 3) * 1ch + 9px);
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  align-content: start;
+  padding: 4px 0;
+  overflow-x: auto;
+  font: 12px/18px var(--font-mono);
+  white-space: pre;
+  tab-size: 4;
+}
+.app-shell[data-theme][data-color-scheme] .diff-view.numbered.wrap { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.app-shell[data-theme][data-color-scheme] .diff-row { display: flex; min-width: 0; color: var(--lm-code-ink); }
+.app-shell[data-theme][data-color-scheme] .diff-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex: 0 0 auto;
+  width: calc(var(--diff-gutter-col) * 2);
+  border-right: 1px solid var(--line-quiet);
+  color: var(--diff-gutter-ink);
+  background: var(--lm-code-bg);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-shell[data-theme][data-color-scheme] .diff-gutter::before,
+.app-shell[data-theme][data-color-scheme] .diff-gutter::after {
+  flex: 0 0 var(--diff-gutter-col);
+  box-sizing: border-box;
+  padding-right: 6px;
+  text-align: right;
+}
+.app-shell[data-theme][data-color-scheme] .diff-gutter::before { content: attr(data-old); }
+.app-shell[data-theme][data-color-scheme] .diff-gutter::after { content: attr(data-new); }
+.app-shell[data-theme][data-color-scheme] .diff-code { flex: 1 0 auto; padding: 0 12px 0 6px; }
+.app-shell[data-theme][data-color-scheme] .diff-sign { display: inline-block; width: 1ch; color: var(--muted-2); user-select: none; -webkit-user-select: none; }
+/* Wrapped lines hang under their own code, never under the sign. */
+.app-shell[data-theme][data-color-scheme] .diff-view.numbered.wrap .diff-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: calc(6px + 1ch);
+  text-indent: -1ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A narrow Tools panel keeps one number column: the new line's number for
+   added and unchanged lines, the old one for removed lines. */
+.app-shell[data-theme][data-color-scheme] [data-dock-size="narrow"] .diff-gutter { width: var(--diff-gutter-col); }
+.app-shell[data-theme][data-color-scheme] [data-dock-size="narrow"] .diff-gutter::before { display: none; }
+.app-shell[data-theme][data-color-scheme] [data-dock-size="narrow"] .diff-row.diff-line-del > .diff-gutter::before { display: block; }
+.app-shell[data-theme][data-color-scheme] [data-dock-size="narrow"] .diff-row.diff-line-del > .diff-gutter::after { display: none; }
+
+/* ---- Added and removed lines: a faint tint across the row, a 2px mark on the gutter ---- */
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add { color: var(--lm-code-ink); background: var(--diff-add-bg); }
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del { color: var(--lm-code-ink); background: var(--diff-del-bg); }
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add > .diff-gutter {
+  background: linear-gradient(var(--diff-add-bg), var(--diff-add-bg)), var(--lm-code-bg);
+  box-shadow: inset 2px 0 0 var(--diff-add-mark);
+}
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del > .diff-gutter {
+  background: linear-gradient(var(--diff-del-bg), var(--diff-del-bg)), var(--lm-code-bg);
+  box-shadow: inset 2px 0 0 var(--diff-del-mark);
+}
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add .diff-sign { color: var(--diff-add-mark); }
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del .diff-sign { color: var(--diff-del-mark); }
+
+/* Changed words inside a paired line: a stronger tint of the same hue. The
+   tokens set a plain value first and a color-mix one where supported. */
+.app-shell[data-theme][data-color-scheme] .diff-word-add,
+.app-shell[data-theme][data-color-scheme] .diff-word-del { border-radius: 2px; }
+.app-shell[data-theme][data-color-scheme] .diff-word-add { background: rgba(87, 196, 104, .28); background: var(--diff-add-word-bg, rgba(87, 196, 104, .28)); }
+.app-shell[data-theme][data-color-scheme] .diff-word-del { background: rgba(240, 110, 104, .26); background: var(--diff-del-word-bg, rgba(240, 110, 104, .26)); }
+
+/* ---- Hunk headers: a quiet separator; the enclosing function reads as its label ---- */
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk { margin-top: 4px; color: var(--muted-2); background: var(--diff-hunk-bg); }
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk:first-child { margin-top: 0; }
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk > .diff-gutter { background: linear-gradient(var(--diff-hunk-bg), var(--diff-hunk-bg)), var(--lm-code-bg); }
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk > .diff-code { padding-top: 1px; padding-bottom: 1px; font-size: 11px; line-height: 16px; }
+.app-shell[data-theme][data-color-scheme] .diff-hunk-range { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .diff-hunk-context { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-meta,
+.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-note { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .diff-line-end,
+.app-shell[data-theme][data-color-scheme] .diff-line-file-header { display: none; }
+
+/* The rows the keyboard cursor covers (only while the diff has focus). */
+.app-shell[data-theme][data-color-scheme] .diff-row.cursor > .diff-code { background: var(--accent-soft); }
+.app-shell[data-theme][data-color-scheme] .diff-row.cursor > .diff-gutter { box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
+
+/* ---- Long lines: a visible thin scrollbar and an edge fade while more code is to the right ---- */
+.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar { height: 8px; }
+.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: var(--line-strong) padding-box; }
+.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar-track { background: transparent; }
+.app-shell[data-theme][data-color-scheme] .diff-edge-fade {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  width: 28px;
+  background: linear-gradient(to right, transparent, var(--lm-code-bg));
+  pointer-events: none;
+}
+
+/* ---- Line feedback: one gutter button follows the pointer or the keyboard cursor ---- */
+.app-shell[data-theme][data-color-scheme] .diff-line-comment {
+  position: absolute;
+  left: 3px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  /* An outlined chip in the text accent (AA on every theme's panel). */
+  color: var(--accent);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--accent-line), var(--lm-chip-shadow);
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .diff-line-comment:hover { background: var(--accent-soft); }
+.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line-quiet);
+  color: var(--muted);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint[hidden] { display: none; }
+/* Each key stays on the same line as what it does. */
+.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint kbd {
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-2);
+  background: var(--lm-hover);
+  font: 500 11px/16px var(--font-sans);
+  text-align: center;
+}
+
+/* ---- Show more: long diffs reveal in steps ---- */
+.app-shell[data-theme][data-color-scheme] .diff-more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line-quiet);
+  color: var(--muted-2);
+  background: transparent;
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .diff-more span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .diff-more button {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: var(--lm-hover);
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .diff-more button:hover { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .diff-more button:focus-visible { outline: none; box-shadow: var(--ring); }

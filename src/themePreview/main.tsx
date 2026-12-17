@@ -158,7 +158,7 @@ async function run(): Promise<void> {
     if (shell?.dataset.theme !== job.theme.base) throw new Error("the app did not draw the requested theme");
     await settle(shell);
     if (scene.tools === "files") {
-      await waitForScene(() => Boolean(shell.querySelector(".file-results [data-file-row]")), "file list");
+      await waitForScene(() => Boolean(shell.querySelector(".files-tree [data-file-row]")), "file list");
     }
     if (scene.tools === "terminal") {
       await waitForScene(() => Boolean(shell.querySelector(".terminal-screen .xterm-rows")?.textContent?.includes(SAMPLE_TERMINAL_RESULT)), "terminal output");

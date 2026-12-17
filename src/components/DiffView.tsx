@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, MessageSquarePlus, Minus, Plus, Undo2, WrapText } from "lucide-react";
+import { ChevronRight, MessageSquarePlus, Minus, Plus, Undo2 } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { splitChangePath } from "../lib/gitChanges";
 import type { DiffSection, ReviewDiff } from "../lib/gitDiff";
-import { gutterDigits, highlightDiff, numberDiffLines, type DiffRowInfo } from "../lib/diffRows";
+import { gutterDigits, highlightDiff, intralineMarks, numberDiffLines, type DiffRowInfo, type WordSpan } from "../lib/diffRows";
 import { useFeedbackDiffSource, useFeedbackRangeOpener, type FeedbackDiffSource } from "./FeedbackProvider";
 import { renderSyntaxTokens } from "./SyntaxCode";
+import type { SyntaxToken } from "../lib/syntaxHighlight";
+import "./DiffView.css";
 
 /**
  * Lines rendered before a diff asks to be expanded further. A refactor that
@@ -44,32 +46,6 @@ export function useDiffWrap(): boolean {
   );
 }
 
-/**
- * Opus R6 D6: with several long-line files open, only the first one (in
- * document order) carries the "Wrap lines" button; the others keep the edge
- * fade and the scroll cue, and the Changes toolbar toggle stays the one
- * lasting control.
- */
-const overflowBodies = new Set<HTMLElement>();
-const overflowListeners = new Set<() => void>();
-let firstOverflowBody: HTMLElement | null = null;
-function recomputeFirstOverflow(): void {
-  let first: HTMLElement | null = null;
-  for (const body of overflowBodies) {
-    if (!first || (first.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_PRECEDING)) first = body;
-  }
-  if (first === firstOverflowBody) return;
-  firstOverflowBody = first;
-  overflowListeners.forEach((listener) => listener());
-}
-function useFirstOverflowBody(): HTMLElement | null {
-  return useSyncExternalStore(
-    (listener) => { overflowListeners.add(listener); return () => { overflowListeners.delete(listener); }; },
-    () => firstOverflowBody,
-    () => null,
-  );
-}
-
 const ROW_CLASS: Record<DiffRowInfo["kind"], string> = {
   add: "diff-line-add",
   del: "diff-line-del",
@@ -78,6 +54,52 @@ const ROW_CLASS: Record<DiffRowInfo["kind"], string> = {
   header: "diff-line-meta",
   note: "diff-line-note",
 };
+
+/**
+ * A line's code with its changed words marked: syntax tokens are cut at the
+ * mark edges so colours and marks both survive. The text is unchanged, so
+ * copying and line feedback read exactly the line.
+ */
+function renderMarkedCode(tokens: SyntaxToken[] | null, code: string, marks: WordSpan[], kind: "add" | "del", key: number): ReactNode[] {
+  const pieces = tokens ?? [{ text: code }];
+  const out: ReactNode[] = [];
+  let group: ReactNode[] = [];
+  let groupOpen = false;
+  let offset = 0;
+  let mark = 0;
+  let piece = 0;
+  const flush = () => {
+    if (!group.length) return;
+    out.push(groupOpen ? <span key={`${key}:m${out.length}`} className={`diff-word-${kind}`}>{group}</span> : group);
+    group = [];
+  };
+  for (const token of pieces) {
+    let start = 0;
+    while (start < token.text.length) {
+      const at = offset + start;
+      while (mark < marks.length && marks[mark].end <= at) mark += 1;
+      const span = marks[mark];
+      const inside = Boolean(span && span.start <= at);
+      const edge = inside ? span.end : span ? span.start : Number.POSITIVE_INFINITY;
+      const end = Math.min(token.text.length, edge - offset);
+      const text = token.text.slice(start, end);
+      if (inside !== groupOpen) { flush(); groupOpen = inside; }
+      group.push(token.kind ? <span key={`${key}:${piece}`} className={`syn-${token.kind}`}>{text}</span> : text);
+      piece += 1;
+      start = end;
+    }
+    offset += token.text.length;
+  }
+  flush();
+  return out;
+}
+
+/** "@@ -10,3 +10,4 @@ function x() {": the range stays quiet, the enclosing function reads as the label. */
+function renderHunk(line: string): ReactNode {
+  const match = /^(@@ [^@]* @@)(.*)$/.exec(line);
+  if (!match) return line;
+  return <><span className="diff-hunk-range">{match[1]}</span>{match[2] && <span className="diff-hunk-context">{match[2]}</span>}</>;
+}
 
 const commentable = (row: DiffRowInfo | undefined) => row?.kind === "add" || row?.kind === "del" || row?.kind === "context";
 
@@ -96,8 +118,10 @@ function describeRow(row: DiffRowInfo, text: string): string {
  * Each line is one row (a direct child of the `<pre>`, which line feedback
  * relies on): an old/new line-number gutter drawn from data attributes (so
  * numbers are never copied with the code), the +/− sign, and the code with
- * syntax colours. Lines keep their shape and scroll sideways unless wrapping
- * is turned on; wrapped lines hang under their own code, not under the sign.
+ * syntax colours. A removed line followed by its replacement marks the words
+ * that changed on both. Lines keep their shape and scroll sideways unless
+ * wrapping is turned on; wrapped lines hang under their own code, not under
+ * the sign.
  */
 export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, scrollLabel, hideFileHeader, path }: {
   text: string;
@@ -134,12 +158,12 @@ export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, sc
     setCursor(null);
   }
   const tokens = useMemo(() => highlightDiff(lines.slice(0, visible), path), [lines, visible, path]);
+  const marks = useMemo(() => intralineMarks(lines, rows, visible), [lines, rows, visible]);
   const hidden = lines.length - visible;
   // A text ending in a newline splits into a last empty string: it is not a line.
   const lastLine = lines.length > 1 && lines[lines.length - 1] === "" ? lines.length - 1 : -1;
 
   const preRef = useRef<HTMLPreElement | null>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const commentRef = useRef<HTMLButtonElement>(null);
   const setPre = useCallback((node: HTMLPreElement | null) => {
     preRef.current = node;
@@ -147,8 +171,8 @@ export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, sc
   }, [feedbackRef]);
   const [focused, setFocused] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
-  // Long lines (wrap off): an edge fade while more code sits to the right, and
-  // a labeled way to see it (Sol R5 B05, Opus I6). Measured, never guessed.
+  // Long lines (wrap off): an edge fade while more code sits to the right.
+  // Measured, never guessed. Wrapping is the toolbar's Wrap toggle.
   const [overflow, setOverflow] = useState<{ wide: boolean; atEnd: boolean; height: number }>({ wide: false, atEnd: true, height: 0 });
   useLayoutEffect(() => {
     const pre = preRef.current;
@@ -225,33 +249,12 @@ export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, sc
     }
   };
 
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (!body || !overflow.wide) return;
-    overflowBodies.add(body);
-    recomputeFirstOverflow();
-    return () => { overflowBodies.delete(body); recomputeFirstOverflow(); };
-  }, [overflow.wide]);
-  const firstOverflow = useFirstOverflowBody();
-  const leadsOverflow = overflow.wide && (firstOverflow === null || firstOverflow === bodyRef.current);
-  // Sol R6 B03: the inline button disappears once lines wrap, so keyboard
-  // focus moves to the code that was just wrapped (or, for a diff that isn't
-  // focusable, the toolbar's wrap toggle) instead of falling to <body>.
-  const wrapFromHint = () => {
-    const pre = preRef.current;
-    setDiffWrap(true);
-    requestAnimationFrame(() => {
-      if (pre?.isConnected && pre.tabIndex >= 0) pre.focus({ preventScroll: true });
-      else document.querySelector<HTMLButtonElement>(".diff-wrap-toggle:not(:disabled)")?.focus({ preventScroll: true });
-    });
-  };
-
   const low = cursor ? Math.min(cursor.active, cursor.anchor) : -1;
   const high = cursor ? Math.max(cursor.active, cursor.anchor) : -1;
   const describedRow = focused && cursor ? rows[cursor.active] : undefined;
 
   return (
-    <div className={`diff-body${canComment ? " can-comment" : ""}${overflow.wide ? " overflows" : ""}${overflow.wide && !overflow.atEnd ? " more-right" : ""}`} ref={bodyRef} onMouseLeave={() => setHover(null)}>
+    <div className={`diff-body${canComment ? " can-comment" : ""}${overflow.wide ? " overflows" : ""}${overflow.wide && !overflow.atEnd ? " more-right" : ""}`} onMouseLeave={() => setHover(null)}>
       <pre
         className={`diff-view numbered ${wrap ? "wrap" : "nowrap"}`}
         style={{ "--diff-digits": digits } as CSSProperties}
@@ -279,15 +282,20 @@ export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, sc
           if (index === lastLine) return <span key={index} className="diff-line-end" />;
           const row = rows[index];
           const code = tokens[index];
+          const wordMarks = marks[index];
           const inCursor = focused && index >= low && index <= high;
           return (
             <span key={index} data-line={index} className={`diff-row ${ROW_CLASS[row.kind]}${inCursor ? " cursor" : ""}`}>
               <span className="diff-gutter" aria-hidden="true" data-old={row.oldLine ?? ""} data-new={row.newLine ?? ""} />
-              {code
-                ? <span className="diff-code"><span className="diff-sign">{line[0]}</span>{renderSyntaxTokens(code, index)}</span>
-                : row.kind === "add" || row.kind === "del" || row.kind === "context"
-                  ? <span className="diff-code"><span className="diff-sign">{line[0] ?? " "}</span>{line.slice(1)}</span>
-                  : <span className="diff-code">{line}</span>}
+              {wordMarks && (row.kind === "add" || row.kind === "del")
+                ? <span className="diff-code"><span className="diff-sign">{line[0]}</span>{renderMarkedCode(code, line.slice(1), wordMarks, row.kind, index)}</span>
+                : code
+                  ? <span className="diff-code"><span className="diff-sign">{line[0]}</span>{renderSyntaxTokens(code, index)}</span>
+                  : row.kind === "add" || row.kind === "del" || row.kind === "context"
+                    ? <span className="diff-code"><span className="diff-sign">{line[0] ?? " "}</span>{line.slice(1)}</span>
+                    : row.kind === "hunk"
+                      ? <span className="diff-code">{renderHunk(line)}</span>
+                      : <span className="diff-code">{line}</span>}
             </span>
           );
         })}
@@ -312,12 +320,6 @@ export function DiffText({ text, initialLines = DIFF_INITIAL_LINES, feedback, sc
         </button>
       )}
       {overflow.wide && !overflow.atEnd && <span className="diff-edge-fade" aria-hidden="true" style={{ height: overflow.height }} />}
-      {overflow.wide && !(canComment && focused) && (
-        <p className={`diff-overflow-hint${leadsOverflow ? "" : " quiet"}`}>
-          <span>Long lines{scrollLabel || canComment ? <>: <kbd>←</kbd><kbd>→</kbd> to scroll</> : ": scroll sideways"}</span>
-          {leadsOverflow && <button type="button" className="diff-overflow-wrap" onClick={wrapFromHint} title="Wrap long lines in every diff. Remembered; turn off with the wrap button above."><WrapText size={12} aria-hidden="true" /> Wrap lines</button>}
-        </p>
-      )}
       {canComment && (
         <p className="diff-keyboard-hint" id={hintId} hidden={!focused}>
           <span><kbd>↑</kbd><kbd>↓</kbd> choose a line</span><span aria-hidden="true">·</span><span><kbd>⇧</kbd> extend</span><span aria-hidden="true">·</span><span><kbd>Return</kbd> add feedback</span>

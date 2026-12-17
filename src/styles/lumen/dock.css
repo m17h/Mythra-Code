@@ -419,23 +419,13 @@
 }
 
 /* ---- Code surfaces: diffs, previews and the git console ---- */
-.app-shell[data-theme][data-color-scheme] .diff-view,
-.app-shell[data-theme][data-color-scheme] .git-screen,
-.app-shell[data-theme][data-color-scheme] .file-preview {
+.app-shell[data-theme][data-color-scheme] .git-screen{
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   color: var(--lm-code-ink);
   background: var(--lm-code-bg);
 }
-.app-shell[data-theme][data-color-scheme] .diff-view,
 .app-shell[data-theme][data-color-scheme] .git-screen { font: 11px/1.55 var(--font-mono); }
-.app-shell[data-theme][data-color-scheme] .file-preview pre { color: var(--lm-code-ink); font: 11px/1.55 var(--font-mono); }
-/* Diff lines: semantic green and red (not the theme accent), as faint tints. */
-.app-shell[data-theme][data-color-scheme] .diff-line-add { color: var(--diff-add-ink); background: var(--diff-add-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-line-del { color: var(--diff-del-ink); background: var(--diff-del-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-line-hunk { color: var(--info); }
-.app-shell[data-theme][data-color-scheme="light"] .diff-line-add { color: var(--diff-add-ink); background: var(--diff-add-bg); }
-.app-shell[data-theme][data-color-scheme="light"] .diff-line-del { color: var(--diff-del-ink); background: var(--diff-del-bg); }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em.added { color: var(--diff-add-mark); }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em.removed { color: var(--red); }
 .app-shell[data-theme][data-color-scheme="light"] .diff-file-stats em.added { color: var(--diff-add-mark); }
@@ -450,8 +440,7 @@
 .app-shell[data-theme][data-color-scheme] .diff-file summary:hover { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .diff-file summary code { color: var(--text); font: 12px var(--font-mono); }
 .app-shell[data-theme][data-color-scheme] .diff-file .diff-view { border: 0; border-top: 1px solid var(--line-quiet); border-radius: 0; }
-.app-shell[data-theme][data-color-scheme] .diff-file-actions button,
-.app-shell[data-theme][data-color-scheme] .diff-more button {
+.app-shell[data-theme][data-color-scheme] .diff-file-actions button{
   height: 24px;
   gap: 4px;
   padding: 0 7px;
@@ -462,59 +451,11 @@
   font-size: 12px;
   font-weight: 500;
 }
-.app-shell[data-theme][data-color-scheme] .diff-file-actions button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .diff-more button:hover { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .diff-file-actions button:hover:not(:disabled){ color: var(--text); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions button.staged { color: var(--info); background: var(--dock-info-soft); }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions button.danger-action { width: 24px; padding: 0; justify-content: center; color: var(--red); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions button.danger-action:hover:not(:disabled) { background: var(--dock-red-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-more { border-top-color: var(--line-quiet); background: transparent; font-size: 12px; }
 
-/* ---- Files ---- */
-.app-shell[data-theme][data-color-scheme] .file-browser-toolbar { grid-template-columns: 28px minmax(0, 1fr) 28px; gap: 4px; min-height: 28px; margin-bottom: 8px; }
-.app-shell[data-theme][data-color-scheme] .file-nav-button { width: 28px; height: 28px; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .file-nav-button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .file-nav-button.active { color: var(--accent); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .file-breadcrumbs button { height: 28px; border-radius: var(--r-control); color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .file-breadcrumbs button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .file-breadcrumbs > span:last-child button { color: var(--text); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .file-search {
-  height: 30px;
-  padding: 0 6px 0 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  color: var(--muted-2);
-  background: var(--field);
-}
-.app-shell[data-theme][data-color-scheme] .file-search input { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .file-search button { border-radius: var(--r-chip); }
-.app-shell[data-theme][data-color-scheme] .file-search:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .file-browser-body { gap: 8px; margin-top: 8px; }
-.app-shell[data-theme][data-color-scheme] .file-results {
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
-.app-shell[data-theme][data-color-scheme] .file-results button { min-height: 28px; gap: 6px; padding: 0 6px 0 8px; border-radius: var(--r-sm); color: var(--ink-2); }
-.app-shell[data-theme][data-color-scheme] .file-results button span { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .file-results button svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .file-results button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .file-results button.selected { color: var(--text); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .file-results button.selected svg:first-child { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .file-empty { color: var(--muted-2); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar { height: 34px; padding: 0 5px 0 11px; border-bottom-color: var(--line-quiet); color: var(--muted); font: 12px var(--font-mono); }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar button {
-  height: 24px;
-  gap: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: var(--lm-hover);
-  font: 500 12px var(--font-sans);
-}
-.app-shell[data-theme][data-color-scheme] .file-preview-bar button > svg { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar button:hover { color: var(--text); background: var(--lm-press); }
 
 /* ---- Terminal: theme chrome around a screen that stays dark ---- */
 .app-shell[data-theme][data-color-scheme] .studio-panel.fill { padding-bottom: 14px; }
@@ -1001,7 +942,6 @@
   .app-shell[data-theme][data-color-scheme] .studio-list-row,
   .app-shell[data-theme][data-color-scheme] .checkpoint-card,
   .app-shell[data-theme][data-color-scheme] .git-change-row,
-  .app-shell[data-theme][data-color-scheme] .file-results button,
   .app-shell[data-theme][data-color-scheme] .git-pr-row { transition: background-color var(--lm-d-1) ease, color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .git-commit-button,
   .app-shell[data-theme][data-color-scheme] .github-create-button { transition: filter var(--lm-d-1) ease, opacity var(--lm-d-2) ease; }
@@ -1430,23 +1370,6 @@
 .app-shell[data-theme][data-color-scheme] .thread-usage-summary-value { margin-left: auto; color: var(--ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .thread-usage-subhead { margin: 10px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 
-/* ---- Files: the preview takes room only once a file is open ---- */
-.app-shell[data-theme][data-color-scheme] .file-browser-body { grid-template-rows: minmax(0, 1fr); }
-.app-shell[data-theme][data-color-scheme] .file-browser-body.has-preview { grid-template-rows: minmax(120px, 40%) minmax(0, 1fr); }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar { gap: 4px; }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar > span { flex: 1 1 auto; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .file-preview-close {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .file-preview-close:hover { color: var(--text); background: var(--lm-hover); }
 
 /* Round 2 fixes after the first look. */
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-row { flex-wrap: nowrap; }
@@ -1468,7 +1391,6 @@
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals { padding: 8px 2px 0; }
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals dl > div { grid-template-columns: minmax(0, 1fr) auto; }
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals dd { text-align: right; font-variant-numeric: tabular-nums; }
-.app-shell[data-theme][data-color-scheme] .file-browser-body:not(.has-preview) .file-results { align-self: start; max-height: 100%; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-card:last-of-type { border-bottom-width: 1px; border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
 .app-shell[data-theme][data-color-scheme] .studio-panel-meta + .checkpoint-list { margin-top: 0; }
 /* Stage and discard keep fixed columns, so rows without a discard (new files) line up. */
@@ -1563,7 +1485,6 @@
 .app-shell[data-theme][data-color-scheme] .diff-file-actions > button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions > button.staged { color: var(--info); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions > em { grid-column: 1 / -1; }
-.app-shell[data-theme][data-color-scheme] .diff-line-file-header { display: none; }
 .app-shell[data-theme][data-color-scheme] .diff-file-action-slot { width: 24px; }
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action { opacity: 1; color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action:hover:not(:disabled) { color: var(--red); }
@@ -1655,133 +1576,12 @@
    Round 4: the diff viewer, the Changes footer and wide review.
    ========================================================================== */
 
-/* ---- Diff rows: gutter | sign | code ----
-   Each line is a grid row of the <pre>. Numbers come from data attributes
-   (::before old, ::after new), so they are never selected or copied. Without
-   wrapping every row is as wide as the longest line and the pre scrolls
-   sideways while the gutter stays put. */
-.app-shell[data-theme][data-color-scheme] .diff-body { position: relative; }
-.app-shell[data-theme][data-color-scheme] .diff-view.numbered {
-  --diff-gutter-col: calc(var(--diff-digits, 3) * 1ch + 9px);
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr);
-  align-content: start;
-  padding: 4px 0;
-  overflow-x: auto;
-  font: 12px/1.6 var(--font-mono);
-  white-space: pre;
-  tab-size: 4;
-}
-.app-shell[data-theme][data-color-scheme] .diff-view.numbered.wrap { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
-.app-shell[data-theme][data-color-scheme] .diff-row { display: flex; min-width: 0; color: var(--lm-code-ink); }
-.app-shell[data-theme][data-color-scheme] .diff-gutter {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  display: flex;
-  flex: 0 0 auto;
-  width: calc(var(--diff-gutter-col) * 2);
-  border-right: 1px solid var(--line-quiet);
-  color: var(--diff-gutter-ink);
-  background: var(--lm-code-bg);
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.app-shell[data-theme][data-color-scheme] .diff-gutter::before,
-.app-shell[data-theme][data-color-scheme] .diff-gutter::after {
-  flex: 0 0 var(--diff-gutter-col);
-  box-sizing: border-box;
-  padding-right: 5px;
-  text-align: right;
-}
-.app-shell[data-theme][data-color-scheme] .diff-gutter::before { content: attr(data-old); }
-.app-shell[data-theme][data-color-scheme] .diff-gutter::after { content: attr(data-new); }
-.app-shell[data-theme][data-color-scheme] .diff-code { flex: 1 0 auto; padding: 0 14px 0 6px; }
-.app-shell[data-theme][data-color-scheme] .diff-sign { display: inline-block; width: 1ch; color: var(--muted-2); user-select: none; -webkit-user-select: none; }
-/* Wrapped lines hang under their own code, never under the sign. */
-.app-shell[data-theme][data-color-scheme] .diff-view.numbered.wrap .diff-code {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-left: calc(6px + 1ch);
-  text-indent: -1ch;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-/* Added and removed lines: the tint across the row, a 2px mark on the gutter's edge. */
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add { color: var(--lm-code-ink); background: var(--diff-add-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del { color: var(--lm-code-ink); background: var(--diff-del-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add > .diff-gutter {
-  background: linear-gradient(color-mix(in srgb, var(--diff-add-bg) 55%, transparent), color-mix(in srgb, var(--diff-add-bg) 55%, transparent)), var(--lm-code-bg);
-  box-shadow: inset 2px 0 0 var(--diff-add-mark);
-}
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del > .diff-gutter {
-  background: linear-gradient(color-mix(in srgb, var(--diff-del-bg) 55%, transparent), color-mix(in srgb, var(--diff-del-bg) 55%, transparent)), var(--lm-code-bg);
-  box-shadow: inset 2px 0 0 var(--diff-del-mark);
-}
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add .diff-sign { color: var(--diff-add-mark); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del .diff-sign { color: var(--diff-del-mark); }
-/* Hunk headers read as quiet separators; meta lines (several files) stay muted. */
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk { color: var(--muted); background: var(--diff-hunk-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk > .diff-gutter { background: linear-gradient(var(--diff-hunk-bg), var(--diff-hunk-bg)), var(--lm-code-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk > .diff-code { padding-top: 2px; padding-bottom: 2px; font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-meta,
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-note { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .diff-line-end { display: none; }
-/* The rows the keyboard cursor covers (only while the diff has focus). */
-.app-shell[data-theme][data-color-scheme] .diff-row.cursor > .diff-code { background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-row.cursor > .diff-gutter { box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
 
 /* Inside a file card the diff flows with the panel (one vertical scroller). */
 .app-shell[data-theme][data-color-scheme] .diff-file-body .diff-view.numbered { min-height: 0; max-height: none; border: 0; border-radius: 0; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-preview .diff-view.numbered,
 .app-shell[data-theme][data-color-scheme] .git-change-preview .diff-view.numbered { min-height: 0; max-height: 420px; overflow: auto; }
 
-/* ---- Line feedback: one gutter button follows the pointer or the keyboard cursor ---- */
-.app-shell[data-theme][data-color-scheme] .diff-line-comment {
-  position: absolute;
-  left: 3px;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  /* An outlined chip in the text accent (AA on every theme's panel), not
-     the solid fill: a dark glyph on the light theme's sky fill read weakly
-     at this size. */
-  color: var(--accent);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--accent-line), var(--lm-chip-shadow);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .diff-line-comment:hover { background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  padding: 5px 10px;
-  border-top: 1px solid var(--line-quiet);
-  color: var(--muted);
-  font-size: 12px;
-}
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint[hidden] { display: none; }
-/* Each key stays on the same line as what it does. */
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint kbd {
-  min-width: 16px;
-  padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--ink-2);
-  background: var(--lm-hover);
-  font: 500 11px/16px var(--font-sans);
-  text-align: center;
-}
 
 /* ---- Syntax colours (shared with code blocks in the conversation) ---- */
 .app-shell[data-theme][data-color-scheme] .syn-keyword { color: var(--syntax-keyword); }
@@ -2140,69 +1940,6 @@
    Round 6 (R6-1): Tools dock and review
    ========================================================================== */
 
-/* ---- Long diff lines: an edge cue, a visible scrollbar and Wrap beside them (Sol B05, Opus I6) ----
-   Only a file whose lines are actually wider than the panel shows any of it.
-   The fade sits over the code's right edge while more code is to the right
-   and goes once the reader has scrolled to the end. */
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar { height: 8px; }
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: var(--line-strong) padding-box; }
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar-track { background: transparent; }
-.app-shell[data-theme][data-color-scheme] .diff-edge-fade {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  right: 0;
-  width: 28px;
-  background: linear-gradient(to right, transparent, var(--lm-code-bg));
-  pointer-events: none;
-}
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 10px;
-  margin: 0;
-  padding: 4px 6px 4px 10px;
-  border-top: 1px solid var(--line-quiet);
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-/* Opus R6 D6: files after the first overflowing one keep only the scroll cue. */
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint.quiet { min-height: 0; padding-block: 3px; }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint kbd {
-  min-width: 16px;
-  padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--ink-2);
-  background: var(--lm-hover);
-  font: 500 11px/16px var(--font-sans);
-  text-align: center;
-}
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
-  min-height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-  font: 500 12px var(--font-sans);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* ---- One shape at every width (Opus I7) ----
    The Files / Diff switch keeps its icons and the summary keeps "· N new"
