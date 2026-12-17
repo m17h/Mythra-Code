@@ -1,6 +1,6 @@
 /* ============================================================================
-   Lumen overlays (Pro): menus, popovers, the command palette, dialogs and
-   the onboarding sheet.
+   Lumen overlays (Pro): menus, popovers, the command palette and dialogs.
+   (First run is a full-window surface with its own sheet, Welcome.css.)
    One macOS recipe for everything that floats:
    - Menus and popovers: --menu-surface, 12px radius, 5px padding and
      --lm-pop-shadow (which already carries the hairline edge), no border.
@@ -12,7 +12,7 @@
      30px buttons, the shared --scrim (see "Scrims" below).
    Scope: .app-shell[data-theme][data-color-scheme] (see tokens.css).
    Component sheets owned by these surfaces (InfoPopover.css, UsagePopover.css,
-   TimedPrompts.css, Feedback.css, OnboardingModal.css ...) carry their own
+   TimedPrompts.css, Feedback.css ...) carry their own
    look with token fallbacks, so portalled copies outside the shell still
    render.
    ========================================================================== */
@@ -357,9 +357,7 @@
 .app-shell[data-theme][data-color-scheme] .approval-actions .secondary-button,
 .app-shell[data-theme][data-color-scheme] .runtime-setup-actions .primary-button,
 .app-shell[data-theme][data-color-scheme] .runtime-setup-actions .secondary-button,
-.app-shell[data-theme][data-color-scheme] .workflow-run-dialog .workflow-editor-actions button,
-.app-shell[data-theme][data-color-scheme] .onboarding-modal .primary-button,
-.app-shell[data-theme][data-color-scheme] .onboarding-modal .secondary-button {
+.app-shell[data-theme][data-color-scheme] .workflow-run-dialog .workflow-editor-actions button {
   height: 30px;
   min-height: 30px;
   gap: 6px;
@@ -447,8 +445,7 @@
 .app-shell[data-theme][data-color-scheme] .palette-row-label mark { color: inherit; background: transparent; font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .app-shell[data-theme][data-color-scheme] .palette-row-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .palette-row-keys,
-.app-shell[data-theme][data-color-scheme] .palette-footer kbd,
-.app-shell[data-theme][data-color-scheme] .shortcuts-row kbd {
+.app-shell[data-theme][data-color-scheme] .palette-footer kbd {
   min-width: 0;
   height: auto;
   padding: 1px 5px;
@@ -465,83 +462,48 @@
 .app-shell[data-theme][data-color-scheme] .palette-row .palette-row-keys { opacity: 1; border-color: transparent; color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .palette-row.active .palette-row-keys { color: var(--ink-2); }
 
-/* ---- Keyboard shortcuts sheet ---- */
-.app-shell[data-theme][data-color-scheme] .modal-backdrop.shortcuts-backdrop { place-items: center; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-sheet {
-  width: min(720px, calc(100vw - 48px));
-  max-height: min(720px, calc(100vh - 64px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 12px;
-  color: var(--text);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 10px 20px; border-bottom: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-head h2 { flex: 1 1 auto; margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-head .icon-button { width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; }
-/* Filter: the palette's field, sized for a sheet header. */
+/* ---- Keyboard shortcuts sheet (05 P19): ui/Dialog lg, filter in the header ---- */
 .app-shell[data-theme][data-color-scheme] .shortcuts-filter {
-  flex: 0 1 220px;
-  min-width: 120px;
-  height: 28px;
+  box-sizing: border-box;
+  width: 240px;
+  height: var(--ctl-md);
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 0 8px;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: var(--lm-hover);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  color: var(--ink-tertiary);
+  background: var(--surface-field);
 }
-.app-shell[data-theme][data-color-scheme] .shortcuts-filter:focus-within { box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .shortcuts-filter input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: none;
-  color: var(--text);
-  background: transparent;
-  font: 400 var(--fs-ui) var(--font-sans);
-}
-.app-shell[data-theme][data-color-scheme] .shortcuts-filter input::placeholder { color: var(--muted-2); }
-/* Escape clears the filter; the engine's own clear glyph would be a second, accent-tinted control. */
+.app-shell[data-theme][data-color-scheme] .shortcuts-filter:focus-within { border-color: var(--focus-color); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-filter input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; color: var(--ink-primary); background: transparent; font: var(--type-ui); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-filter input::placeholder { color: var(--ink-tertiary); }
+/* Escape clears the filter; the engine's clear glyph would be a second control. */
 .app-shell[data-theme][data-color-scheme] .shortcuts-filter input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
-/* D8/M14/O5: whole groups are split into two columns of near-equal measured
-   weight (ShortcutsSheet → splitIntoColumns), laid out as a two-track grid;
-   the body scrolls with shadows at whichever edge has more to show. */
-.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-body {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  column-gap: 28px;
-  min-height: 0;
-  padding: 4px 20px 20px;
-  overflow: auto;
-  outline: none;
-  background:
-    linear-gradient(var(--menu-surface) 30%, transparent) center top / 100% 28px no-repeat local,
-    linear-gradient(transparent, var(--menu-surface) 70%) center bottom / 100% 28px no-repeat local,
-    linear-gradient(var(--lm-scroll-shadow), transparent) center top / 100% 12px no-repeat scroll,
-    linear-gradient(transparent, var(--lm-scroll-shadow)) center bottom / 100% 12px no-repeat scroll;
-  background-color: var(--menu-surface);
-}
+.app-shell[data-theme][data-color-scheme] .shortcuts-sheet .ui-dialog-body { padding-bottom: 20px; }
+/* Whole groups split into two columns of near-equal weight (splitIntoColumns). */
+.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 32px; }
 .app-shell[data-theme][data-color-scheme] .shortcuts-column { min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-group { break-inside: avoid; -webkit-column-break-inside: avoid; padding-top: 8px; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-group h3 { margin: 4px 0 4px; color: var(--muted); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-group dl { margin: 0; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-row { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .shortcuts-row:last-child { border-bottom: 0; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-row dt { min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .shortcuts-row dt small { margin-top: 1px; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-row dd { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin: 0; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-or { color: var(--muted); font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-empty { grid-column: 1 / -1; margin: 16px 0 4px; color: var(--muted); font-size: var(--fs-ui); }
-/* Narrow or short windows: one list, so nothing is clipped side by side. */
-@media (max-width: 640px), (max-height: 560px) {
+.app-shell[data-theme][data-color-scheme] .shortcuts-group + .shortcuts-group { margin-top: 16px; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-group h3 { margin: 0 0 4px; color: var(--ink-primary); font: 600 var(--fs-small)/16px var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-group ul { margin: 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-row { box-sizing: border-box; min-height: var(--row-md); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-group > ul > li + li > .shortcuts-row { border-top: 1px solid var(--line-quiet); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-label { min-width: 0; display: flex; flex-direction: column; color: var(--ink-primary); font: var(--type-ui); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-label small { color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-chords, .app-shell[data-theme][data-color-scheme] .shortcuts-keys { flex: none; display: flex; align-items: center; gap: 3px; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-chords { gap: 6px; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-or { color: var(--ink-tertiary); font: var(--type-small); }
+/* ⌥⌘1…0: which digit opens which Tools tab, as rows nested under the shortcut. */
+.app-shell[data-theme][data-color-scheme] .shortcuts-group ul.shortcuts-legend { margin: 0 0 6px 4px; padding-left: 12px; border-left: 1px solid var(--line-quiet); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-row.is-nested { min-height: var(--row-sm); padding: 2px 0; }
+.app-shell[data-theme][data-color-scheme] .shortcuts-row.is-nested .shortcuts-label { color: var(--ink-secondary); }
+.app-shell[data-theme][data-color-scheme] .shortcuts-empty { grid-column: 1 / -1; margin: 8px 0; color: var(--ink-tertiary); font: var(--type-ui); }
+/* Narrow or short windows: one list. */
+@media (max-width: 760px), (max-height: 560px) {
   .app-shell[data-theme][data-color-scheme] .shortcuts-sheet-body { grid-template-columns: minmax(0, 1fr); }
+  .app-shell[data-theme][data-color-scheme] .shortcuts-filter { width: 160px; }
 }
 .app-shell[data-theme][data-color-scheme] .palette-footer { height: 34px; gap: 14px; padding: 0 14px; border-top: 1px solid var(--line-quiet); color: var(--muted-2); font-size: var(--fs-meta); }
 
@@ -552,8 +514,6 @@
 .app-shell[data-theme][data-color-scheme] .modal-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.palette-backdrop,
 .app-shell[data-theme][data-color-scheme] .modal-backdrop.runtime-setup-backdrop,
-.app-shell[data-theme][data-color-scheme] .modal-backdrop.onboarding-backdrop,
-.app-shell[data-theme][data-color-scheme] .modal-backdrop.shortcuts-backdrop,
 .app-shell[data-theme][data-color-scheme] .approval-backdrop,
 .app-shell[data-theme][data-color-scheme] .workflow-dialog-backdrop,
 .app-shell[data-theme][data-color-scheme] .skill-editor-backdrop,
@@ -700,44 +660,6 @@
 .app-shell[data-theme][data-color-scheme] .workflow-command-warning,
 .app-shell[data-theme][data-color-scheme] .workflow-user-prompt { border-radius: var(--r-lg); }
 
-/* ---- Onboarding sheet (the rest lives in OnboardingModal.css) ---- */
-.app-shell[data-theme][data-color-scheme] .onboarding-modal {
-  border: 0;
-  border-radius: 12px;
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-/* The step heading takes focus from script so screen readers announce it.
-   It is not a control (tabindex -1, never in the Tab order), so it draws no
-   ring; the shell-wide [tabindex]:focus-visible ring would otherwise box it. */
-.app-shell[data-theme][data-color-scheme] .onboarding-modal .ob-head h2[tabindex="-1"]:focus { outline: none; box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .ob-glyph { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel-2); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .ob-stepper button { border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .ob-segmented [role="radio"].checked { background: var(--panel-3); box-shadow: var(--lm-seg-shadow-strong); }
-.app-shell[data-theme][data-color-scheme="light"] .ob-segmented [role="radio"].checked { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow-strong); }
-.app-shell[data-theme][data-color-scheme] .ob-step-num,
-.app-shell[data-theme][data-color-scheme] .ob-route-icon,
-.app-shell[data-theme][data-color-scheme] .ob-swatch,
-.app-shell[data-theme][data-color-scheme] .ob-chip,
-.app-shell[data-theme][data-color-scheme] .ob-scope,
-.app-shell[data-theme][data-color-scheme] .ob-status,
-.app-shell[data-theme][data-color-scheme] .ob-preview-badge { border-radius: var(--r-chip); }
-.app-shell[data-theme][data-color-scheme] .ob-swatch-option { border-radius: var(--r-control); }
-/* The OpenAI and Claude marks are drawn in white for brand chips, so light
-   themes give every provider logo a dark app-icon tile (as the composer's
-   provider chip does); dark themes keep the neutral tile. */
-.app-shell[data-theme][data-color-scheme="light"] .ob-tile-logo { color: var(--brand-on-tile-light); background: var(--brand-tile-light); }
-/* Opus R6 D7: onboarding's provider tiles use the same brand treatment as
-   Settings → Models & accounts (the .provider-logo tiles), in every theme,
-   so a provider looks the same on first run and later. The saved Claude and
-   Cursor logo choices apply here too (styles.css data-*-logo rules). */
-.app-shell[data-theme][data-color-scheme] :is(.ob-tile-logo.openai, .ob-tile-logo.openai_custom) { color: var(--brand-on-openai); background: var(--brand-openai); }
-.app-shell[data-theme][data-color-scheme] .ob-tile-logo.claude { color: var(--brand-on-claude); background: var(--brand-claude); }
-.app-shell[data-theme][data-color-scheme] .ob-tile-logo.cursor { color: var(--brand-on-cursor); background: var(--brand-cursor); }
-.app-shell[data-theme][data-color-scheme] .ob-tile-logo.openrouter { color: var(--brand-openrouter); background: var(--panel-3); }
-.app-shell[data-theme][data-color-scheme] .ob-tile-logo.lmstudio { background: transparent; }
-.app-shell[data-theme][data-color-scheme="light"] .ob-tile-logo.openrouter { color: var(--brand-openrouter-light); background: var(--lm-press); }
-
 /* ---- Sub-agent command center (the panel itself is styled in composer.css) ---- */
 .app-shell[data-theme][data-color-scheme] .sa-header { padding: 2px 2px 8px; }
 .app-shell[data-theme][data-color-scheme] .sa-header-copy small { font-size: var(--fs-meta); }
@@ -845,7 +767,6 @@
   .app-shell[data-theme][data-color-scheme] .palette-results > button > span,
   .app-shell[data-theme][data-color-scheme] .palette-group > button > span { transition: color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .palette-row { transition: background-color var(--lm-d-1) ease; }
-  .app-shell[data-theme][data-color-scheme] .shortcuts-sheet { animation: lm-pop-i var(--lm-d-2) var(--lm-ease-out) backwards; }
   /* Model menus and the runtime sheet rise a few pixels and fade; the legacy
      scale-pop is retired. Their open states are restated at this weight so
      the resting transform never sticks. */
@@ -859,10 +780,6 @@
   .app-shell[data-theme][data-color-scheme] .project-prompt-modes > button,
   .app-shell[data-theme][data-color-scheme] .project-prompt-layer-toggle { transition: border-color var(--lm-d-1) ease, background-color var(--lm-d-1) ease, box-shadow var(--lm-d-1) ease; }
 }
-/* M14: the list is a Tab stop so arrow keys and Page Down scroll it; from
-   the keyboard it shows the same inset ring as other focusable regions. */
-.app-shell[data-theme][data-color-scheme] .shortcuts-sheet-body:focus { outline: none; }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .shortcuts-sheet-body:focus { box-shadow: inset 0 0 0 2px var(--accent-line); }
 
 /* Runtime setup, round 3 (C4): the guide card is a real link button. */
 .app-shell[data-theme][data-color-scheme] button.runtime-option {
@@ -878,10 +795,6 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] button.runtime-option:hover { border-color: var(--line-strong); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] button.runtime-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app-shell[data-theme][data-color-scheme] button.runtime-option div { display: grid; gap: 2px; min-width: 0; }
-/* ⌥⌘1…0: which digit opens which tab, in rail order. */
-.app-shell[data-theme][data-color-scheme] .shortcuts-row dt small.shortcuts-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-legend > span { white-space: nowrap; }
-.app-shell[data-theme][data-color-scheme] .shortcuts-legend b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ---- Menu focus, round 3 (M07) ----
    Keyboard focus = fill plus a solid 1px accent edge (--lm-menu-focus-edge),

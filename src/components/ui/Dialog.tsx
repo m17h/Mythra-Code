@@ -43,6 +43,7 @@ export function Dialog({
   children,
   footer,
   footerStart,
+  headerActions,
   dismissable = true,
   closeButton = false,
   role = "dialog",
@@ -63,6 +64,8 @@ export function Dialog({
   footer?: ReactNode;
   /** Left side of the footer: tertiary actions and disclosures. */
   footerStart?: ReactNode;
+  /** Small controls at the header's end, before the close button (a filter field). */
+  headerActions?: ReactNode;
   dismissable?: boolean;
   closeButton?: boolean;
   role?: "dialog" | "alertdialog";
@@ -99,6 +102,7 @@ export function Dialog({
             {title && <h2 id={titleId} className="ui-dialog-title">{title}</h2>}
             {description && <p id={descriptionId} className="ui-dialog-description">{description}</p>}
           </div>
+          {headerActions && <div className="ui-dialog-header-actions">{headerActions}</div>}
           {closeButton && <Tooltip content="Close" shortcut="Esc">
             <button type="button" className="ui-icon-button ui-icon-button-ghost ui-icon-button-md ui-dialog-close" aria-label="Close" onClick={onClose}><X size={16} aria-hidden="true" /></button>
           </Tooltip>}
