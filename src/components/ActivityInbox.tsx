@@ -83,9 +83,9 @@ function useDeviceActivity(devices: string, refresh: number) {
 }
 
 /**
- * The Inbox (05 P20): threads that need you, at work or finished, across
+ * Activity (05 P20; formerly called the Inbox): threads that need you, at work or finished, across
  * projects and connected computers. The body of an anchored popover beside
- * the sidebar's Inbox row; its rows are inbox-style two-line cards.
+ * the sidebar's Activity row; its rows are inbox-style two-line cards.
  */
 export default function ActivityInbox({ localName, projects, chat, known, bindings, archived, links, onLocal, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -113,7 +113,7 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, []);
-  // The search field takes focus however the Inbox was opened.
+  // The search field takes focus however Activity was opened.
   useEffect(() => { const frame = requestAnimationFrame(() => searchRef.current?.focus()); return () => cancelAnimationFrame(frame); }, []);
   const local = useMemo(() => {
     const hidden = new Set(archived.map((thread) => thread.id));
@@ -165,7 +165,7 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
       return;
     }
     // Reauthorize after a grant change or archive, and abandon a late reply
-    // if the Inbox closed, a different machine took focus or access went away.
+    // if Activity closed, a different machine took focus or access went away.
     const generation = machineSwitchGeneration();
     setOpening(device);
     setError("");

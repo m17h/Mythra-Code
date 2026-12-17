@@ -227,7 +227,7 @@ interface ThreadInboxCardProps {
   compact?: boolean;
   /** Place in the sidebar tree (role="treeitem"); omitted elsewhere (Inbox). */
   tree?: ThreadTreeItem;
-  /** Extra words after the context line (the Inbox names project and computer). */
+  /** Extra words after the context line (Activity names project and computer). */
   context?: ReactNode;
   onOpen: () => void;
 }

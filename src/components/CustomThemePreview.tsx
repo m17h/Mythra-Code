@@ -234,7 +234,7 @@ function ReplicaSidebar() {
       <div className="sb-primary">
         <Row className="new-thread-button"><Plus size={16} /><span>New thread</span><kbd>⌘N</kbd></Row>
         <Row className="sb-search"><Search size={16} /><span className="sb-search-text">Search</span><kbd>⌘K</kbd></Row>
-        <Row className="sb-nav-row sb-inbox"><Inbox size={16} className="sb-nav-icon" /><span className="sb-nav-label">Inbox</span><span className="sb-inbox-badges"><span className="sb-attention-pill">1</span></span></Row>
+        <Row className="sb-nav-row sb-inbox"><Inbox size={16} className="sb-nav-icon" /><span className="sb-nav-label">Activity</span><span className="sb-inbox-badges"><span className="sb-attention-pill">1</span></span></Row>
       </div>
       <div className="sidebar-sections">
         <div className="sidebar-machine-lists">

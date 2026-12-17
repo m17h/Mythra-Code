@@ -1077,7 +1077,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityTarget, setActivityTarget] = useState<{ workspaceId: string; threadId: string; generation: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // The Inbox is a popover in the top layer: anything full-window that opens
+  // Activity is a popover in the top layer: anything full-window that opens
   // closes it, or it would float above the palette, Settings or the Welcome.
   useEffect(() => {
     if (commandPaletteOpen || shortcutsOpen || settingsOpen || onboardingOpen) setActivityOpen(false);
@@ -9821,9 +9821,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       document.querySelector<HTMLElement>(`.sidebar [data-group-key="${CSS.escape(key)}"] .sb-group-row`)?.focus({ preventScroll: true });
     }));
   };
-  // The Inbox is a popover on the sidebar's Inbox row; a hidden sidebar
+  // Activity is a popover on the sidebar's Activity row; a hidden sidebar
   // shows (or peeks) first so it has somewhere to open from.
-  // A hidden sidebar floats in for the Inbox (a peek, like hovering the
+  // A hidden sidebar floats in for Activity (a peek, like hovering the
   // window edge) instead of being shown for good; closing it closes both.
   const openActivity = () => {
     if (!sidebarShown) setSidebarPeek("modal");
@@ -10003,7 +10003,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
 
   // Cards are memoized; give each thread object one stable open handler so
   // an App render does not re-render hundreds of unchanged cards. A thread in
-  // another group opens its workspace first (as the Inbox does).
+  // another group opens its workspace first (as Activity does).
   const openTreeThreadRef = useRef<(thread: Thread) => void>(() => undefined);
   openTreeThreadRef.current = (thread: Thread) => {
     if (sidebarPeeking) closeSidebarPeek(true);
@@ -10283,7 +10283,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const paletteCommands: PaletteCommand[] = [
     ...(!remoteActive ? [{ id: "reload-interface", group: "Window", label: "Reload interface", detail: "Keep running tasks and queues active", icon: RotateCcw, keywords: "refresh reconnect desktop window", run: () => void replaceInterface() }] : []),
     ...(!remoteActive && trayReady && trayStatus && keepRunningOnClose ? [{ id: "run-in-background", group: "Window", label: "Run in background", detail: "Close the interface and reopen it from the status icon", icon: Shrink, keywords: "hide desktop window tray", run: () => void replaceInterface(true) }] : []),
-    { id: "activity-inbox", label: "Inbox", icon: Inbox, detail: "Threads that need you, across projects and computers", shortcut: formatShortcut("inbox"), keywords: "activity tasks waiting paused approval working failed completed remote", run: openActivity },
+    { id: "activity-inbox", label: "Activity", icon: Inbox, detail: "Threads that need you, across projects and computers", shortcut: formatShortcut("inbox"), keywords: "inbox tasks waiting paused approval working failed completed remote", run: openActivity },
     ...(!remoteActive && activeThread ? [{ id: "reveal-thread", label: "Reveal thread in sidebar", group: "Thread", icon: PanelLeftOpen, keywords: "find locate show sidebar tree",
       run: () => { showSidebar(); revealThreadInSidebar(activeThread); } }] : []),
     ...(!remoteActive && activeWorkspace ? [{ id: "show-archived", label: `Show archived threads in ${activeWorkspace.isChat ? "Chats" : activeWorkspace.name}`, group: "Project", icon: Archive, keywords: "archive restore",
@@ -10415,7 +10415,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
           <SearchButton onOpen={openPaletteWith} compact={paneSizes.sidebar < 256} />
           <LiveInboxNavRow known={sidebarKnownThreads ?? EMPTY_KNOWN_THREADS} archived={archivedIdSet} open={activityOpen && !voiceSession && !approvalDialogShown} onOpenChange={(open) => { if (open) openActivity(); else setActivityOpen(false); }}>
-            <ErrorBoundary label="inbox" retryable={false} onDismiss={() => setActivityOpen(false)}>
+            <ErrorBoundary label="activity" retryable={false} onDismiss={() => setActivityOpen(false)}>
               <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
                 known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
                 onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>

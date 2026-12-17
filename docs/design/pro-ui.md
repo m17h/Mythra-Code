@@ -331,7 +331,7 @@ answers it.
 - **Another thread's request** raises a pinned warning toast (Review, Open
   thread; Open thread closes Settings or the Welcome first), a line in the
   composer tray, "Needs approval" in the stage header status, and the
-  sidebar and Inbox marks. ⇧⌘A goes to the open thread's request, or reviews
+  sidebar and Activity marks. ⇧⌘A goes to the open thread's request, or reviews
   another thread's.
 
 ## Copy
@@ -450,8 +450,8 @@ unlisted aliases and ⌥⌘8 opens Checkpoints. F6 also leaves the terminal.
   subscriptions). While searching, prompts unclamp and the matched row is
   outlined as well as the words. A sub-agent wave folds only quiet, settled
   cards into "+N more".
-- **Sidebar rhythm:** New thread, Search, Inbox and Chats sit on a 4px gap
-  under an 8px top inset. The Inbox counts its own badges; ⇧⌘I with the
+- **Sidebar rhythm:** New thread, Search, Activity and Chats sit on a 4px gap
+  under an 8px top inset. Activity counts its own badges (it was briefly called "Inbox"; Morgan prefers Activity); ⇧⌘I with the
   sidebar hidden floats it in as a peek. Palette results from another project
   switch project first.
 - Settings pages have no "On this page" strip (05 P3): a page is a title, a

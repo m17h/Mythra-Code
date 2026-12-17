@@ -8,7 +8,7 @@ export interface AppShortcutContext {
   commandPaletteOpen: boolean;
   /** ⌘K may open the palette over this (Settings): nothing else modal is open. */
   paletteOverModal?: boolean;
-  /** Opens or closes the Inbox popover (⇧⌘I). */
+  /** Opens or closes the Activity popover (⇧⌘I). */
   toggleInbox?: () => void;
   threadOpen: boolean;
   running: boolean;
