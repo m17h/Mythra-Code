@@ -58,6 +58,7 @@ interface EditingCopy {
 const DRAFTS_KEY = "kiwi.drafts";
 const MAX_DRAFTS = 100;
 const QUEUED_EDIT_PREFIX = "queued-edit:";
+const QUEUE_FOLD_AT = 3;
 let draftsCache: Record<string, string> | null = null;
 let draftSaveTimer: number | null = null;
 
@@ -355,6 +356,14 @@ export const Composer = forwardRef<ComposerHandle, {
   const scheduledTurns = useMemo(() => pendingTimedTurns(props.queuedTurns ?? []), [props.queuedTurns]);
   const scheduledNewThreads = useMemo(() => pendingTimedTurns(props.newThreadPrompts ?? []), [props.newThreadPrompts]);
   const willQueue = props.queueing || eligibleTurns.length > 0;
+  // A long queue folds to its first three rows plus "+N more" (03 P5), so the
+  // tray never pushes the conversation out of view. A row being edited, or a
+  // failed one, always stays visible.
+  const [queueExpanded, setQueueExpanded] = useState(false);
+  const queueFolds = eligibleTurns.length > QUEUE_FOLD_AT + 1;
+  const queueShown = queueFolds && !queueExpanded
+    ? eligibleTurns.filter((entry, index) => index < QUEUE_FOLD_AT || entry.editing || entry.status === "failed")
+    : eligibleTurns;
   // Ctrl held (on every platform) previews the other follow-up action.
   const [followUpSwapHeld, setFollowUpSwapHeldState] = useState(false);
   const followUpSwapHeldRef = useRef(false);
@@ -932,7 +941,8 @@ export const Composer = forwardRef<ComposerHandle, {
             <small>{eligibleTurns.length} queued</small>
           </div>
           <div className="queued-turns-list" role="list" aria-label="Queued follow-up messages">
-            {eligibleTurns.map((queuedTurn, index) => {
+            {queueShown.map((queuedTurn) => {
+              const index = eligibleTurns.indexOf(queuedTurn);
               if (queuedTurn.editing && props.onFinishEditQueued) return (
                 <div className="queued-turn editing" key={queuedTurn.id} role="listitem">
                   <span className="queued-turn-index">{index + 1}</span>
@@ -982,6 +992,16 @@ export const Composer = forwardRef<ComposerHandle, {
               );
             })}
           </div>
+          {queueFolds && (
+            <button
+              type="button"
+              className="queued-turns-more"
+              aria-expanded={queueExpanded}
+              onClick={() => setQueueExpanded((value) => !value)}
+            >
+              {queueExpanded ? "Show fewer" : `+${eligibleTurns.length - queueShown.length} more`}
+            </button>
+          )}
         </div>
       )}
       {props.timedActions && (

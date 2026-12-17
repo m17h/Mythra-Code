@@ -238,6 +238,26 @@ export function InlineApprovalCard({ approval, onRespond }: { approval: PendingA
   return <ApprovalCard approval={approval} onRespond={onRespond} />;
 }
 
+/** "Requested 12s ago": how long a request has waited, refreshed every few seconds. */
+function requestedAgo(receivedAt: number, now: number): string {
+  const seconds = Math.max(0, Math.round((now - receivedAt) / 1000));
+  if (seconds < 5) return "Requested just now";
+  if (seconds < 60) return `Requested ${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Requested ${minutes}m ago`;
+  return `Requested ${Math.floor(minutes / 60)}h ago`;
+}
+
+function RequestedAgo({ receivedAt }: { receivedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!Number.isFinite(receivedAt) || receivedAt <= 0) return null;
+  return <span className="inline-approval-age ui-num" title={new Date(receivedAt).toLocaleTimeString()}>{requestedAgo(receivedAt, now)}</span>;
+}
+
 function ApprovalMarker() {
   return <div className="approval-marker">
     <Pause size={12} aria-hidden="true" />
@@ -303,6 +323,7 @@ function ApprovalCard({ approval, onRespond, docked = false }: { approval: Pendi
       <div className="inline-approval-head">
         <span className="approval-shield" aria-hidden="true"><ShieldAlert size={docked ? 16 : 14} /></span>
         <strong>{title}</strong>
+        {docked && <RequestedAgo receivedAt={approval.receivedAt} />}
         {quickAllow && <kbd className="inline-approval-key" aria-hidden="true">{isMacPlatform() ? "⌘↩" : "Ctrl+↩"} allows once</kbd>}
       </div>
       <p id={`${describedId}-reason`}>{reason}</p>

@@ -273,15 +273,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agents-button { position: relative; }
 .agents-button.live { color: var(--accent); background: var(--surface-selected); }
 .sa-trigger-content { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; }
-/* The prompt-bar control uses a quiet, fully lit breathing outline. The moving
-   provider-colored traces inside the crew panel intentionally remain separate. */
-.sa-trigger-trace { position: absolute; inset: -2px; z-index: 0; width: calc(100% + 4px); height: calc(100% + 4px); overflow: visible; opacity: 0; pointer-events: none; animation: sa-trigger-trace-in 2s linear forwards; }
-.sa-trigger-trace rect { fill: none; stroke: var(--accent); vector-effect: non-scaling-stroke; }
-.sa-trigger-trace-halo { stroke-width: 5; opacity: .1; animation: sa-trigger-breathe-halo 2.8s ease-in-out infinite; }
-.sa-trigger-trace-outline { stroke-width: 1.35; opacity: .7; animation: sa-trigger-breathe-outline 2.8s ease-in-out infinite; }
-@keyframes sa-trigger-trace-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sa-trigger-breathe-halo { 0%, 100% { opacity: .08; } 50% { opacity: .24; } }
-@keyframes sa-trigger-breathe-outline { 0%, 100% { opacity: .58; } 50% { opacity: 1; } }
 .sa-trigger-lock { color: var(--muted-2); }
 
 .subagent-panel { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 12; width: max(240px, min(448px, calc(100cqw - 190px))); max-height: min(560px, calc(100vh - 210px)); overflow-y: auto; scrollbar-gutter: stable; padding: var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel-2); box-shadow: var(--shadow); transform-origin: bottom left; animation: sa-pop 180ms var(--ease) both; }
@@ -402,10 +393,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .sa-advanced:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.04); }
 
 @media (prefers-reduced-motion: reduce) {
-  .subagent-panel, .subagent-panel.closing, .sa-flash, .sa-worker.completed, .sa-worker.failed, .sa-trigger-trace, .sa-trigger-trace-halo, .sa-trigger-trace-outline, .sa-worker.working .sa-worker-orb, .sa-worker.starting .sa-worker-orb { animation: none; }
-  .sa-trigger-trace { opacity: 1; }
-  .sa-trigger-trace-halo { opacity: .12; }
-  .sa-trigger-trace-outline { opacity: .72; }
+  .subagent-panel, .subagent-panel.closing, .sa-flash, .sa-worker.completed, .sa-worker.failed, .sa-worker.working .sa-worker-orb, .sa-worker.starting .sa-worker-orb { animation: none; }
   .sa-worker.working::after { animation: none; opacity: 0; }
   .sa-worker.has-question .sa-worker-orb { animation: none; }
 }
