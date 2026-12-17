@@ -1,0 +1,70 @@
+/* Switch, Checkbox, Radio (02 §9.7). Component: ui/Switch.tsx.
+   `.toggle-switch` is the custom-theme hook and the one switch look in the
+   app (SettingsBits.tsx and remote screens use the same class). */
+.app-shell[data-theme][data-color-scheme] .toggle-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--lm-switch-off);
+  box-shadow: inset 0 0 0 1px var(--lm-switch-off-edge);
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .toggle-switch > span { display: block; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--lm-knob); box-shadow: var(--lm-knob-shadow); }
+.app-shell[data-theme][data-color-scheme] .toggle-switch.on { background: var(--accent-fill); box-shadow: none; }
+/* On: the knob takes the accent's own ink (dark knob on a bright fill in dark
+   themes); light schemes keep the white --lm-knob-on. */
+.app-shell[data-theme][data-color-scheme] .toggle-switch.on > span { background: var(--on-accent); box-shadow: var(--lm-knob-on-shadow); transform: translateX(14px); }
+.app-shell[data-theme][data-color-scheme="light"] .toggle-switch.on > span { background: var(--lm-knob-on); }
+.app-shell[data-theme][data-color-scheme] .toggle-switch.lm-switch-sm { width: 26px; height: 14px; }
+.app-shell[data-theme][data-color-scheme] .toggle-switch.lm-switch-sm > span { width: 10px; height: 10px; }
+.app-shell[data-theme][data-color-scheme] .toggle-switch.lm-switch-sm.on > span { transform: translateX(12px); }
+.app-shell[data-theme][data-color-scheme] .toggle-switch:hover:not(:disabled):not(.on) { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.app-shell[data-theme][data-color-scheme] span.lm-switch { cursor: inherit; }
+.app-shell[data-theme][data-color-scheme] .lm-switch:disabled { cursor: default; opacity: .45; }
+.app-shell[data-theme][data-color-scheme] .lm-switch.unavailable { cursor: default; opacity: .55; }
+/* A whole row that is the switch takes the clicks and shows the focus ring. */
+.app-shell[data-theme][data-color-scheme] [role="switch"] > .lm-switch { pointer-events: none; }
+
+/* Checkbox and radio: a native input kept for semantics and keyboard, drawn
+   by the box next to it. */
+.app-shell[data-theme][data-color-scheme] .ui-check-row { display: inline-flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--ink-primary); font: var(--type-ui); cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .ui-check-row.is-disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .ui-checkbox-wrap { position: relative; display: inline-grid; flex: none; place-items: center; width: 16px; height: 18px; }
+.app-shell[data-theme][data-color-scheme] .ui-checkbox, .app-shell[data-theme][data-color-scheme] .ui-radio { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.app-shell[data-theme][data-color-scheme] .ui-checkbox-box, .app-shell[data-theme][data-color-scheme] .ui-radio-dot {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--control-edge-strong);
+  border-radius: var(--r-xs);
+  color: var(--on-accent);
+  background: var(--surface-field);
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .ui-radio-dot { border-radius: 50%; }
+.app-shell[data-theme][data-color-scheme] .ui-checkbox:checked + .ui-checkbox-box, .app-shell[data-theme][data-color-scheme] .ui-checkbox:indeterminate + .ui-checkbox-box { border-color: transparent; background: var(--accent-fill); }
+.app-shell[data-theme][data-color-scheme] .ui-radio:checked + .ui-radio-dot { border-color: transparent; background: var(--accent-fill); }
+.app-shell[data-theme][data-color-scheme] .ui-radio:checked + .ui-radio-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--on-accent); }
+.app-shell[data-theme][data-color-scheme] .ui-check-row:hover .ui-checkbox:not(:checked):not(:disabled) + .ui-checkbox-box,
+.app-shell[data-theme][data-color-scheme] .ui-check-row:hover .ui-radio:not(:checked):not(:disabled) + .ui-radio-dot { border-color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-check-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-check-label { color: var(--ink-primary); }
+.app-shell[data-theme][data-color-scheme] .ui-check-description { color: var(--ink-tertiary); font: var(--type-small); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .toggle-switch { transition: background-color var(--dur-base) var(--ease-in-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .app-shell[data-theme][data-color-scheme] .toggle-switch > span { transition: transform var(--dur-base) var(--ease-in-out), background-color var(--dur-base) var(--ease-in-out); }
+  .app-shell[data-theme][data-color-scheme] .ui-checkbox-box, .app-shell[data-theme][data-color-scheme] .ui-radio-dot { transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+}
+@media (forced-colors: active) {
+  .app-shell[data-theme][data-color-scheme] .toggle-switch { border: 1px solid ButtonText; }
+  .app-shell[data-theme][data-color-scheme] .toggle-switch.on > span, .app-shell[data-theme][data-color-scheme] .ui-checkbox:checked + .ui-checkbox-box, .app-shell[data-theme][data-color-scheme] .ui-radio:checked + .ui-radio-dot { background: Highlight; }
+}

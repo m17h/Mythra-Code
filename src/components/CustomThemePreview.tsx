@@ -19,7 +19,7 @@
 import "./CustomThemePreview.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, CalendarClock, ChevronDown, Circle, Folder, Gauge, GitBranch, GitPullRequest, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowUp, CalendarClock, ChevronDown, Ellipsis, Folder, Gauge, GitBranch, Inbox, MessageSquare, Mic, PanelLeftClose, PanelRight, Paperclip, Play, Plus, Search, Settings, ShieldCheck, Users } from "lucide-react";
 import { ProviderLogo } from "./BrandLogos";
 import { MythraMark } from "./MythraMark";
 import { ThemeEffectsLayer } from "./ThemeEffectsLayer";
@@ -224,58 +224,56 @@ function Row({ children, className }: { children: ReactNode; className: string }
 function ReplicaSidebar() {
   return (
     <aside className="sidebar open" style={{ "--sidebar-width": "260px" } as Vars}>
-      <div className="sidebar-brand">
-        <div className="brand-mark"><MythraMark /></div>
-        <span>Mythra Code</span>
+      <div className="sidebar-brand sidebar-header">
+        <span className="brand-mark"><MythraMark /></span>
         <div className="machine-switcher">
-          <Row className="machine-switcher-trigger"><span>This Mac</span><ChevronDown size={13} /></Row>
+          <Row className="machine-switcher-trigger"><span>This Mac</span><ChevronDown size={14} /></Row>
         </div>
-        <Row className="icon-button subtle collapse-button"><PanelLeftClose size={17} /></Row>
+        <Row className="icon-button subtle collapse-button"><PanelLeftClose size={16} /></Row>
       </div>
-      <Row className="new-thread-button"><Plus size={16} /><span>New thread</span><kbd>⌘N</kbd></Row>
-      <div className="sidebar-sections" style={{ "--sidebar-split": "30%" } as Vars}>
+      <div className="sb-primary">
+        <Row className="new-thread-button"><Plus size={16} /><span>New thread</span><kbd>⌘N</kbd></Row>
+        <Row className="sb-search"><Search size={16} /><span className="sb-search-text">Search</span><kbd>⌘K</kbd></Row>
+        <Row className="sb-nav-row sb-inbox"><Inbox size={16} className="sb-nav-icon" /><span className="sb-nav-label">Activity</span><span className="sb-inbox-badges"><span className="sb-attention-pill">1</span></span></Row>
+      </div>
+      <div className="sidebar-sections">
         <div className="sidebar-machine-lists">
-          <div className="sidebar-section workspaces-section">
-            <div className="section-label-row">
-              <span className="section-label">Projects</span>
-              <Row className="icon-button tiny"><Plus size={14} /></Row>
+          <div className="sb-scroll"><div className="sb-scroll-content">
+            <div className="sb-tree">
+              <div className="sb-group workspace-row-wrap"><div className="sb-group-head">
+                <Row className="sb-group-row workspace-row chat"><span className="sb-group-icon"><MessageSquare size={16} className="sb-group-glyph" /></span><span className="sb-group-name workspace-name">Chats</span></Row>
+              </div></div>
             </div>
-            <div className="workspace-list">
-              <Row className="workspace-row chat"><span className="workspace-icon chat"><MessageSquare size={14} /></span><span className="workspace-name">Chats</span></Row>
+            <div className="sb-section-head"><span className="sb-section-label">Projects</span></div>
+            <div className="sb-tree">
               {PROJECTS.map((name, index) => (
-                <div key={name} className={`workspace-row-wrap${index === 0 ? " active" : ""}`}>
-                  <Row className="workspace-row"><span className="workspace-icon"><Folder size={14} /></span><span className="workspace-name">{name}</span><span className="workspace-counts" /></Row>
+                <div key={name} className={`sb-group workspace-row-wrap${index === 0 ? " is-open active" : ""}`}>
+                  <div className="sb-group-head">
+                    <Row className="sb-group-row workspace-row"><span className="sb-group-icon"><Folder size={16} className="sb-group-glyph" /></span><span className="sb-group-name workspace-name">{name}</span></Row>
+                  </div>
+                  {index === 0 && <div className="sb-group-rows">
+                    {THREADS.map((thread) => (
+                      <div key={thread.title} className={`thread-row-wrap${thread.active ? " active" : ""}`}>
+                        <Row className={`thread-card settled provider-openai${thread.active ? " is-current" : ""}`}>
+                          <span className="thread-card-status-slot" />
+                          <span className="thread-title thread-card-title" data-state="settled"><span className="thread-title-text">{thread.title}</span></span>
+                          <span className="thread-card-mark"><ProviderLogo provider="openai" size={13} /></span>
+                          <span className="thread-card-context"><span className="thread-card-part"><span className={`thread-card-workspace thread-card-branch${thread.branch ? " thread-card-drift" : ""}`}><GitBranch size={12} /><span>{thread.branch ?? "main"}</span></span></span></span>
+                        </Row>
+                      </div>
+                    ))}
+                  </div>}
                 </div>
               ))}
             </div>
-          </div>
-          <div className="sidebar-section-resize" />
-          <div className="sidebar-section threads-section">
-            <div className="section-label-row">
-              <span className="section-label">Threads</span>
-              <span className="section-label-tools"><span className="row-menu"><Row className="row-menu-trigger"><SlidersHorizontal size={14} /></Row></span></span>
-            </div>
-            <div className="thread-search-actions">
-              <label className="thread-search"><Search size={11} /><input tabIndex={-1} readOnly placeholder={`Search ${PROJECTS[0]}…`} defaultValue="" /></label>
-            </div>
-            <div className="thread-list">
-              {THREADS.map((thread) => (
-                <div key={thread.title} className={`thread-row-wrap${thread.active ? " active" : ""}`}>
-                  <Row className="thread-card provider-openai">
-                    <span className="thread-card-context"><span className={`thread-card-workspace${thread.branch ? " thread-card-drift" : ""}`}><GitBranch size={11} /><span>{thread.branch ?? "main"}</span></span></span>
-                    <span className="thread-title thread-card-title" data-state="settled"><span className="thread-title-text">{thread.title}</span></span>
-                    <span className="thread-card-meta">
-                      <span className="thread-card-provider openai"><ProviderLogo provider="openai" size={13} /></span>
-                    </span>
-                  </Row>
-                </div>
-              ))}
-            </div>
-          </div>
+          </div></div>
         </div>
       </div>
       <div className="sidebar-footer">
-        <Row className="sidebar-settings"><Settings size={15} /><span>Settings</span><kbd>⌘,</kbd></Row>
+        <Row className="sidebar-settings"><Settings size={16} /><span>Settings</span><kbd>⌘,</kbd></Row>
+        <span className="usage-popover-anchor is-meter">
+          <Row className="sb-quota openai"><ProviderLogo provider="openai" size={14} /><span className="sb-quota-figure ui-num">62%</span><span className="sb-quota-bar"><span style={{ width: "62%" }} /></span><span className="sb-quota-window">5h</span></Row>
+        </span>
       </div>
     </aside>
   );
@@ -285,43 +283,50 @@ function ReplicaMain() {
   return (
     <main className="main-panel">
       <div className="local-machine-surface">
-        <header className="topbar">
+        <header className="topbar stage-header" data-size="lg">
           <div className="topbar-left">
-            <div className="project-heading">
-              <span>{PROJECTS[0]}</span>
-              <small><span className="thread-title" data-state="settled"><span className="thread-title-text">{THREADS[0].title}</span></span></small>
+            <div className="project-heading stage-heading">
+              <span className="stage-crumb">{PROJECTS[0]}</span>
+              <span className="stage-crumb-sep">/</span>
+              <span className="stage-title"><span className="thread-title" data-state="settled"><span className="thread-title-text">{THREADS[0].title}</span></span></span>
             </div>
-            <Row className="thread-pr-chip empty"><GitPullRequest size={13} /><span>Pull requests</span></Row>
+            <div className="stage-chips">
+              <Row className="stage-chip isolation-chip"><span className="stage-chip-icon"><GitBranch size={12} /></span><span className="stage-chip-text mono">ada/sync-retry</span></Row>
+            </div>
           </div>
           <div className="topbar-right">
-            <div className="runtime-status" data-status="ready"><Circle size={7} /><span>Ready</span></div>
             <div className="project-run-control">
-              <Row className="project-run-trigger unset"><Play size={13} /><span>Run</span></Row>
-              <Row className="project-run-edit"><ChevronDown size={13} /></Row>
+              <Row className="project-run-trigger unset"><Play size={14} /><span>Run</span></Row>
+              <Row className="project-run-edit"><ChevronDown size={14} /></Row>
             </div>
-            <Row className="command-palette-trigger"><Search size={13} /><span>Search</span><kbd>⌘K</kbd></Row>
-            <span className="topbar-usage-slot"><span className="usage-popover-anchor">
-              <Row className="topbar-usage-chip openai"><Gauge size={13} /><span className="usage-chip-text"><span className="usage-chip-window">5h · </span><span className="usage-chip-value">62%</span><span className="usage-chip-suffix"> left</span></span><ChevronDown size={12} /></Row>
-            </span></span>
-            <Row className="workspace-tools-trigger studio-toggle"><PanelRight size={15} /><span>Tools</span><kbd>⌘B</kbd></Row>
+            <Row className="icon-button ui-icon-button stage-thread-menu-trigger"><Ellipsis size={16} /></Row>
+            <Row className="workspace-tools-trigger studio-toggle stage-tools-toggle"><PanelRight size={16} /><span className="stage-tools-label">Tools</span><span className="stage-tools-badge ui-num">3</span></Row>
           </div>
+          <span className="stage-signal" />
         </header>
         <section className="conversation">
           <div className="timeline-shell" data-scroll-mode="following-end">
             <div className="timeline flow-timeline">
               <div className="timeline-top-space" />
               <div className="flow-timeline-list">
-                <div className="timeline-entry timeline-entry-message">
-                  <article className="message user">
-                    <div className="message-avatar"><span>You</span></div>
-                    <div className="message-body">
-                      <div className="message-text rich-markdown"><p>The settings page feels cramped. Can you tighten the spacing and line up the switches?</p></div>
+                <div className="timeline-entry timeline-entry-message is-user">
+                  <article className="message user" aria-label="You">
+                    <div className="message-stack">
+                      <div className="message-body">
+                        <div className="message-bubble-text"><div className="message-text rich-markdown"><p>The settings page feels cramped. Can you tighten the spacing and line up the switches?</p></div></div>
+                      </div>
                     </div>
                   </article>
                 </div>
-                <div className="timeline-entry timeline-entry-message">
-                  <article className="message assistant">
-                    <div className="message-avatar provider-openai"><ProviderLogo provider="openai" size={14} /></div>
+                {/* The turn header the transcript draws above each reply (provider, model, time). */}
+                <div className="timeline-entry timeline-entry-message is-assistant turn-head">
+                  <div className="turn-header">
+                    <span className="turn-header-mark"><span className="ui-provider-mark" data-provider="openai" data-size="20" style={{ "--mark-size": "20px", "--mark-glyph": "12px" } as Vars}><ProviderLogo provider="openai" size={12} /></span></span>
+                    <span className="turn-header-name">OpenAI</span>
+                    <span className="turn-header-meta">GPT-5.5 · High</span>
+                    <time className="turn-header-time ui-num">2:14 PM</time>
+                  </div>
+                  <article className="message assistant is-turn-end">
                     <div className="message-body">
                       <div className="message-text rich-markdown">
                         <p>Done. The rows now share one <strong>8px grid</strong>, and every switch sits on the same edge.</p>
@@ -343,47 +348,41 @@ function ReplicaMain() {
             </div>
           </div>
         </section>
-        <section className="composer-zone ambiance-openai">
-          <div className="composer">
+        <section className="composer-zone">
+          <div className="composer-stack">
+          <div className="composer" data-size="lg">
             <div className="composer-input-wrap">
-              <textarea tabIndex={-1} readOnly rows={1} aria-hidden="true" defaultValue="Yes, and match the empty states too." style={{ height: 68, overflowY: "hidden" }} />
+              <textarea tabIndex={-1} readOnly rows={1} aria-hidden="true" defaultValue="Yes, and match the empty states too." style={{ height: 58, overflowY: "hidden" }} />
             </div>
-            <div className="model-power-control sol">
-              <div className="thread-provider-control composer-provider-control">
-                <Row className="provider-pill openrouter-trigger">
-                  <span className="provider-mark openai"><ProviderLogo provider="openai" size={13} /></span>
-                  <span className="openrouter-trigger-copy"><small>Provider</small><strong>OpenAI</strong></span>
-                  <ChevronDown size={13} />
+            {/* The composer bar (03 P1): attach, model switcher, reasoning; access, sub-agents, context, voice, send. */}
+            <div className="composer-bar">
+              <div className="composer-bar-start">
+                <Row className="toolbar-button attach-button"><Paperclip size={16} /></Row>
+                <Row className="model-switcher-trigger">
+                  <span className="ui-provider-mark" data-provider="openai" data-size="14" style={{ "--mark-size": "14px", "--mark-glyph": "9px" } as Vars}><ProviderLogo provider="openai" size={9} /></span>
+                  <span className="model-switcher-name">GPT-5.6 Sol</span>
+                  <ChevronDown size={12} className="model-switcher-chevron" />
                 </Row>
-              </div>
-              <div className="model-picker">
-                <Row className="model-picker-trigger">
-                  <span className="model-orb named-model-art"><img alt="" draggable={false} src="/model-icons/sol.png" /></span>
-                  <span className="model-picker-copy"><small>Model</small><strong>GPT-5.6 Sol</strong><em>Detail and polish</em></span>
-                  <ChevronDown size={13} />
-                </Row>
-              </div>
-              <div className="reasoning-control">
-                <div className="reasoning-heading"><Gauge size={12} /><span>Reasoning</span><strong>Medium</strong></div>
-                <div className="reasoning-rail" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
-                  <div className="reasoning-ticks"><i className="reached" /><i className="reached current" /><i /><i /><i /></div>
-                  <input tabIndex={-1} readOnly min="0" max="4" step="any" type="range" defaultValue="1" />
+                <div className="reasoning-control compact" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
+                  <div className="reasoning-heading"><Gauge size={14} /><span className="reasoning-word">Reasoning</span><strong>Medium</strong></div>
+                  <div className="reasoning-rail" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
+                    <input tabIndex={-1} readOnly min="0" max="4" step="any" type="range" defaultValue="1" />
+                    <div className="reasoning-ticks"><i className="reached" /><i className="reached current" /><i /><i /><i /></div>
+                  </div>
                 </div>
-                <div className="reasoning-labels"><span>Light</span><span className="active">Medium</span><span>High</span><span>Extra</span><span>Max</span></div>
               </div>
-            </div>
-            <div className="composer-toolbar">
-              <div className="composer-controls">
-                <div className="permission-control"><Row className="toolbar-button permission-trigger mode-ask"><ShieldCheck size={14} />Ask to act<ChevronDown size={12} /></Row></div>
-                <div className="subagent-control"><Row className="toolbar-button agents-button enabled"><span className="sa-trigger-content"><Users size={14} />Sub-agents: 1</span></Row></div>
-                <Row className="toolbar-button attach-button"><Paperclip size={14} />Attach</Row>
-              </div>
-              <div className="composer-actions">
-                <Row className="voice-input-button"><Mic size={15} /></Row>
-                <Row className="schedule-button"><CalendarClock size={15} /></Row>
+              <div className="composer-bar-end">
+                <div className="composer-controls">
+                  <div className="permission-control"><Row className="toolbar-button composer-pill permission-trigger mode-ask"><ShieldCheck size={16} /><span className="composer-pill-label">Ask to act</span><ChevronDown size={12} className="composer-pill-chevron" /></Row></div>
+                  <div className="subagent-control"><Row className="toolbar-button agents-button enabled"><span className="sa-trigger-content"><Users size={16} /><span className="sa-trigger-label">Auto · 1</span></span></Row></div>
+                </div>
+                <span className="context-ring"><svg width="16" height="16" viewBox="0 0 16 16"><circle className="context-ring-track" cx="8" cy="8" r="6" /><circle className="context-ring-value" cx="8" cy="8" r="6" strokeDasharray="7 38" transform="rotate(-90 8 8)" /></svg></span>
+                <Row className="voice-input-button"><Mic size={16} /></Row>
+                <Row className="schedule-button"><CalendarClock size={16} /></Row>
                 <Row className="send-button"><ArrowUp size={16} /></Row>
               </div>
             </div>
+          </div>
           </div>
         </section>
       </div>

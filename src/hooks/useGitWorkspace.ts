@@ -7,7 +7,16 @@ import { changeGitBranch, fetchGitWorkspace, getGitWorkspace, updateLocalGitBase
 interface Options {
   cwd: string | null;
   projectPath: string | null;
+  /** Read at all (on open, window focus and refresh requests). */
   enabled: boolean;
+  /** Also reread every 10s: only while a Git tool is on screen. Otherwise
+   *  reads happen on window focus, when Tools opens and when the caller asks
+   *  (a turn ending, a mutation). */
+  poll?: boolean;
+  /** Nothing on screen needs every read (Tools closed, or on another tool):
+   *  a read that changes nothing keeps the old state, so the caller doesn't
+   *  re-render, and window focus rereads at most once per settle. */
+  quiet?: boolean;
   isolated: boolean;
   blocked: (paths: string[]) => string | null;
   onChanged?: () => void;
@@ -53,7 +62,10 @@ export function useGitWorkspace(options: Options) {
       const next = { ...(old.cwd === cwd ? old : empty(cwd)), ...value, cwd };
       // A successful read always advances readRevision, so it can never equal
       // the old state; skip serializing both snapshots to find that out.
-      if (next.readRevision !== old.readRevision) return next;
+      if (next.readRevision !== old.readRevision) {
+        if (!optionsRef.current.quiet || old.cwd !== cwd) return next;
+        return JSON.stringify({ ...old, readRevision: 0 }) === JSON.stringify({ ...next, readRevision: 0 }) ? old : next;
+      }
       return JSON.stringify(old) === JSON.stringify(next) ? old : next;
     });
   }, []);
@@ -141,11 +153,13 @@ export function useGitWorkspace(options: Options) {
     generation.current += 1;
     void refresh(false);
     if (!options.enabled) return;
-    const timer = window.setInterval(() => { if (!document.hidden) void refresh(false); }, 10_000);
-    const focus = () => void refresh(false);
+    const timer = options.poll ? window.setInterval(() => { if (!document.hidden) void refresh(false); }, 10_000) : undefined;
+    // Focus can fire in bursts (Cmd-Tab through windows): one read once it settles.
+    let focusTimer: number | undefined;
+    const focus = () => { window.clearTimeout(focusTimer); focusTimer = window.setTimeout(() => void refresh(false), 250); };
     window.addEventListener("focus", focus);
-    return () => { generation.current += 1; window.clearInterval(timer); window.removeEventListener("focus", focus); };
-  }, [options.cwd, options.enabled, refresh]);
+    return () => { generation.current += 1; window.clearInterval(timer); window.clearTimeout(focusTimer); window.removeEventListener("focus", focus); };
+  }, [options.cwd, options.enabled, options.poll, refresh]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current += 1; }; }, []);
 
   const mutate = useCallback(async (operation: (captured: Options) => Promise<boolean>): Promise<boolean> => {

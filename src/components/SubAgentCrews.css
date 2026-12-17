@@ -63,7 +63,7 @@
   transition: background var(--t-fast, 120ms), border-color var(--t-fast, 120ms), color var(--t-fast, 120ms);
 }
 .crew-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.crew-chip small { color: var(--muted-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.crew-chip small { color: var(--muted-2); font-size: 11px; font-variant-numeric: tabular-nums; }
 .crew-chip:hover:not(:disabled):not(.selected) { color: var(--text); border-color: var(--line-strong); background: var(--lm-hover, var(--panel-3)); }
 .crew-chip.selected { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
 .crew-chip.selected svg { color: var(--accent); }
@@ -106,7 +106,7 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--text);
   background: var(--field, var(--bg));
 }
@@ -131,7 +131,7 @@
 .crew-member-name input:hover { border-color: var(--line); }
 .crew-member-name input:focus { outline: none; border-color: var(--accent); background: var(--field, var(--bg)); }
 .crew-member-flags { display: flex; flex-wrap: wrap; gap: 3px; }
-.crew-flag { display: inline-flex; align-items: center; gap: 3px; color: var(--muted-2); font-size: 10.5px; white-space: nowrap; }
+.crew-flag { display: inline-flex; align-items: center; gap: 3px; color: var(--muted-2); font-size: 11px; white-space: nowrap; }
 .crew-flag.warn { color: var(--orange); }
 .crew-flag.cost { color: var(--orange); }
 .crew-member-model, .crew-member-reasoning { min-width: 0; }
@@ -310,7 +310,6 @@
 
 .subagent-panel .sa-crew-choice { display: grid; padding-top: 2px; }
 .subagent-panel .sa-crew-choice .crew-mode { margin: 6px 0 0; }
-.subagent-panel .sa-crew-choice.muted .crew-picker { opacity: .55; }
 /* Automatic mode's thread limit, between the mode choice and the hint. */
 .subagent-panel .sa-crew-choice > .sa-row { margin: 6px 0; }
 .subagent-panel .sa-limit-reset { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

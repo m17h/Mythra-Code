@@ -76,16 +76,16 @@ export function controlAttribute(id: ControlTargetId): string {
  */
 export const CONTROL_TARGETS: readonly ControlTarget[] = [
   { id: "send", label: "Composer Send", selector: ".send-button", where: "Right end of the composer card. Disabled until there is text." },
-  { id: "attach", label: "Composer Attach", selector: ".attach-button", where: "Composer toolbar, under the text field.", shared: "Other composer toolbar buttons share .toolbar-button but don't move." },
+  { id: "attach", label: "Composer Attach", selector: ".attach-button", where: "Left end of the composer's control bar (.composer-bar), under the text field.", shared: "Other control-bar buttons share .toolbar-button but don't move." },
   { id: "new-thread", label: "New thread", selector: ".new-thread-button", where: "Top of the left navigator." },
-  { id: "sidebar-icon", label: "Hide sidebar", selector: ".sidebar-brand .icon-button", where: "Beside the app name in the left navigator.", shared: "Every .icon-button shares its base styles; only this one moves." },
+  { id: "sidebar-icon", label: "Hide sidebar", selector: ".sidebar-brand .icon-button", where: "In the left navigator's header, beside the machine switcher.", shared: "Every .icon-button shares its base styles; only this one moves." },
   { id: "sidebar-settings", label: "Settings button", selector: ".sidebar-settings", where: "Foot of the left navigator." },
-  { id: "tools-toggle", label: "Tools toggle", selector: ".workspace-tools-trigger", where: "Right end of the top bar in a project." },
-  { id: "tools-tab", label: "Tools tab", selector: ".studio-tabs button", where: "The Tools panel's tab column (button.active is the open tab and the one that takes keyboard focus)." },
+  { id: "tools-toggle", label: "Tools toggle", selector: ".workspace-tools-trigger", where: "Right end of the stage header (the 48px title row) in a project." },
+  { id: "tools-tab", label: "Tools tab", selector: ".studio-tabs button", where: "The Tools panel's tab row along its top (button.active is the open tab and the one that takes keyboard focus)." },
   { id: "primary", label: "Primary button (welcome screen)", selector: ".primary-button", where: "Open project on the welcome screen.", shared: "Approvals, dialogs and Settings use .primary-button too; they take its colours but never move." },
   { id: "secondary", label: "Secondary button (welcome screen)", selector: ".secondary-button", where: "Open Chats on the welcome screen.", shared: "Settings rows, dialogs and approvals use .secondary-button too; they take its colours but never move." },
-  { id: "landing-action", label: "New-thread tool shortcut", selector: ".empty-state-actions button", where: "Files, Terminal and Changes shortcuts on the new-thread landing." },
-  { id: "isolation-choice", label: "Shared project / Isolated worktree", selector: ".isolation-choice button", where: "The where-this-thread-works choice on the new-thread landing (button.active is chosen)." },
+  { id: "landing-action", label: "New-thread shortcut key", selector: ".empty-state-actions button", where: "The row of shortcut keys (Commands, Tools, Model, Shortcuts) under the new-thread heading." },
+  { id: "isolation-choice", label: "This checkout / New worktree", selector: ".isolation-choice button", where: "The \"Work in\" choice beside the composer on the new-thread landing (button.active is chosen)." },
 ];
 
 export function controlTarget(id: string): ControlTarget | undefined {
@@ -125,7 +125,7 @@ export const PREVIEW_SCENES: Record<PreviewSceneId, PreviewScene> = {
   },
   "new-thread": {
     id: "new-thread", chrome: "project", stage: "new-thread", controls: ["send", "landing-action", "isolation-choice", "attach", "tools-toggle", ...SHELL_CONTROLS],
-    shows: "New thread in a sample project: the app's real new-thread landing (heading, Shared project / Isolated worktree choice, Files/Terminal/Changes shortcuts) above an empty composer",
+    shows: "New thread in a sample project: the app's real new-thread landing (logo, heading, project and branch chips, shortcut keys, the This checkout / New worktree choice) above an empty composer",
   },
   "new-chat": {
     id: "new-chat", chrome: "chats", stage: "new-chat", controls: ["send", "attach", ...SHELL_CONTROLS],
@@ -157,19 +157,19 @@ export const PREVIEW_SCENES: Record<PreviewSceneId, PreviewScene> = {
   },
   "tools-actions": {
     id: "tools-actions", chrome: "project", stage: "conversation", tools: "actions", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Actions (a sample run command and checks)",
+    shows: "the conversation scene with Tools open on Terminal, its task bar showing a sample run command and checks",
   },
   "tools-agents": {
     id: "tools-agents", chrome: "project", stage: "conversation", tools: "agents", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Sub-agents (none running)",
+    shows: "the conversation scene with Tools open on Agents (no sub-agents running)",
   },
   "tools-usage": {
     id: "tools-usage", chrome: "project", stage: "conversation", tools: "usage", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Usage (no usage recorded for the sample thread)",
+    shows: "the conversation scene with Tools open on Agents, scrolled to Context & cost (no usage recorded for the sample thread)",
   },
   "tools-skills": {
     id: "tools-skills", chrome: "project", stage: "conversation", tools: "skills", controls: ["tools-tab", ...PROJECT_CONTROLS],
-    shows: "the conversation scene with Tools open on Skills & MCP (sample skills and MCP servers)",
+    shows: "the conversation scene with Tools open on Agents, scrolled to Skills & MCP (sample skills and MCP servers)",
   },
   "settings-appearance": {
     id: "settings-appearance", chrome: "project", stage: "conversation", overlay: "settings-appearance", controls: ["secondary"],

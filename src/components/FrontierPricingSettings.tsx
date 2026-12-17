@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { ExternalLink, LoaderCircle, RefreshCw, Search, X } from "lucide-react";
+import { ExternalLink, RefreshCw, Search, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AnthropicLogo, OpenAILogo } from "./BrandLogos";
 import { useFrontierPricing } from "../hooks/useFrontierPricing";
@@ -224,7 +225,7 @@ export function FrontierPricingView({ entries, providers, checking, onRefresh }:
         ))}
       </div>
       <label className="frontier-pricing-search">
-        <Search size={13} aria-hidden="true" />
+        <Search size={14} aria-hidden="true" />
         <input
           ref={searchRef}
           type="text"
@@ -237,7 +238,7 @@ export function FrontierPricingView({ entries, providers, checking, onRefresh }:
         {query && <button type="button" aria-label="Clear model search" onClick={() => { setQuery(""); searchRef.current?.focus(); }}><X size={12} /></button>}
       </label>
       <button type="button" className="secondary-button frontier-pricing-refresh" disabled={busy} aria-busy={busy} onClick={() => void refresh()}>
-        {busy ? <LoaderCircle size={13} className="spin" aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
+        {busy ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} aria-hidden="true" />}
         {busy ? "Checking…" : "Refresh prices"}
       </button>
     </div>

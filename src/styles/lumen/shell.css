@@ -60,7 +60,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] bu
 }
 /* Outrank this theme's general focus rule only for mouse/touch-focused work
    history surfaces. Keyboard focus and every other control keep their rings. */
-html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .activity-status-pill:focus,
+html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .worklog-toggle:focus,
 html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .activity-details-scroll:focus {
   outline: none;
   box-shadow: none;
@@ -97,7 +97,7 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   padding: 0 8px 0 16px;
   font-family: var(--font-sans);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -.01em;
 }
 /* The brand mark stands on its own (no tile); the inline mark takes the active
@@ -119,50 +119,14 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 .app-shell[data-theme][data-color-scheme] .icon-button:hover { color: var(--text); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .icon-button:active { background: var(--lm-press); }
 
-/* New thread: a quiet push button. Neutral in every theme. */
-.app-shell[data-theme][data-color-scheme] .new-thread-button {
-  height: 30px;
-  margin: 0 10px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  color: var(--text);
-  background: var(--lm-hover);
-  box-shadow: none;
-  font-size: var(--fs-ui);
-  font-weight: 500;
-  letter-spacing: 0;
-}
-.app-shell[data-theme][data-color-scheme] .new-thread-button:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--line-strong);
-  background: var(--lm-press);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .new-thread-button:active:not(:disabled) { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .new-thread-button:disabled { opacity: .45; cursor: default; }
-.app-shell[data-theme][data-color-scheme] .new-thread-button kbd {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--muted-2);
-  background: transparent;
-  font: 400 11.5px var(--font-sans);
-  letter-spacing: .02em;
-}
-
 /* Section captions: small, semibold, sentence case, as in Finder's sidebar
    and System Settings. Monospace and wide tracking are retired. */
-.app-shell[data-theme][data-color-scheme] .section-label,
-.app-shell[data-theme][data-color-scheme] .thread-count,
-.app-shell[data-theme][data-color-scheme] .workspace-group-toggle,
-.app-shell[data-theme][data-color-scheme] .archived-toggle,
+
 .app-shell[data-theme][data-color-scheme] .settings-nav-label,
 .app-shell[data-theme][data-color-scheme] .set-group > h4,
 .app-shell[data-theme][data-color-scheme] .set-group-head > h4,
 .app-shell[data-theme][data-color-scheme] .panel-label,
 .app-shell[data-theme][data-color-scheme] .palette-group-label,
-.app-shell[data-theme][data-color-scheme] .model-menu-heading,
-.app-shell[data-theme][data-color-scheme] .openrouter-menu-meta,
 .app-shell[data-theme][data-color-scheme] .queued-turns-heading,
 .app-shell[data-theme][data-color-scheme] .git-change-group h3 {
   font-family: var(--font-sans);
@@ -171,232 +135,6 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
   letter-spacing: 0;
   text-transform: none;
 }
-.app-shell[data-theme][data-color-scheme] .section-label { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .section-label-row { height: 28px; gap: 6px; padding: 0 2px 0 8px; }
-.app-shell[data-theme][data-color-scheme] .sidebar .section-label { letter-spacing: 0; }
-.app-shell[data-theme][data-color-scheme] .sidebar-section { padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .sidebar-section-resize::after { left: 16px; right: 16px; background: var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .sidebar-section-resize:hover::after,
-.app-shell[data-theme][data-color-scheme] .sidebar-section-resize:active::after { background: var(--line-strong); }
-.app-shell[data-theme][data-color-scheme] .sidebar-section-resize:focus-visible::after { background: var(--accent-line); }
-
-/* ---- Tools rows: source-list rows ---- */
-.app-shell[data-theme][data-color-scheme] .workspace-list { gap: 1px; }
-.app-shell[data-theme][data-color-scheme] .workspace-list > .workspace-row { flex-basis: 30px; }
-.app-shell[data-theme][data-color-scheme] .workspace-row {
-  height: 30px;
-  gap: 8px;
-  border-radius: var(--r-sm);
-  color: var(--ink-2);
-  font-weight: 450;
-}
-.app-shell[data-theme][data-color-scheme] .workspace-row:hover { color: var(--text); background: var(--lm-hover); }
-/* Plain line icons in the secondary ink; the selected row is a neutral fill
-   and only its icon takes the accent. */
-.app-shell[data-theme][data-color-scheme] .workspace-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .workspace-icon.chat { color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .workspace-row.active,
-.app-shell[data-theme][data-color-scheme] .workspace-row-wrap.active {
-  color: var(--text);
-  background: var(--lm-press);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .workspace-row-wrap.active .workspace-row { background: transparent; box-shadow: none; font-weight: 550; }
-.app-shell[data-theme][data-color-scheme] .workspace-row.active { font-weight: 550; }
-.app-shell[data-theme][data-color-scheme] .workspace-row-wrap.active .workspace-icon { color: var(--accent); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .workspace-row.chat.active .workspace-icon { color: var(--accent); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .workspace-group.pinned {
-  margin-bottom: 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line-quiet);
-  background: none;
-}
-.app-shell[data-theme][data-color-scheme] .workspace-group-toggle { height: 26px; border-radius: var(--r-sm); color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .workspace-group-toggle:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .workspace-row-wrap.drop-before::after,
-.app-shell[data-theme][data-color-scheme] .workspace-row-wrap.drop-after::after { height: 2px; background: var(--accent); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .empty-project-button {
-  margin-top: var(--s-2);
-  min-height: 56px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-md);
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .empty-project-button:hover { color: var(--text); border-color: var(--muted-2); background: var(--lm-hover); }
-
-/* ---- Thread type: a macOS segmented control ----
-   A recessed track with a raised selected segment. Each segment sizes to its
-   own label because the two labels differ in length. */
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch {
-  flex: 0 1 auto;
-  min-width: 0;
-  gap: 0;
-  padding: 2px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--lm-press);
-}
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch button {
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 5px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch button:hover { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch button.active {
-  color: var(--text);
-  background: var(--panel-3);
-  box-shadow: var(--lm-seg-shadow);
-}
-.app-shell[data-theme][data-color-scheme="light"] .thread-kind-switch button.active { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch button span { font-family: var(--font-sans); font-size: 10.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
-
-/* ---- Thread search and bulk actions ---- */
-.app-shell[data-theme][data-color-scheme] .thread-search-actions { gap: 6px; padding: 0 0 6px; }
-.app-shell[data-theme][data-color-scheme] .thread-search {
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: var(--r-control);
-  background: var(--lm-hover);
-}
-.app-shell[data-theme][data-color-scheme] .thread-search:focus-within { border-color: var(--accent-line); background: var(--field); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .thread-bulk-button { height: 28px; padding: 0 9px; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; font-size: 12px; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .thread-bulk-button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-
-/* ---- Thread rows ----
-   Two-line source-list rows, as in Mail or Notes: the title and its badges on
-   the first line, the thread's Git branch and the live status on the second.
-   The card's three DOM groups are laid onto a grid. A thread with no known
-   branch and no status has an empty second line, which collapses (:empty in
-   styles.css), so its title sits centred in the row. */
-.app-shell[data-theme][data-color-scheme] .thread-list { gap: 1px; padding: 0 0 12px; }
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap { border-radius: var(--r-md); }
-.app-shell[data-theme][data-color-scheme] .thread-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-auto-rows: auto;
-  align-content: center;
-  column-gap: 8px;
-  row-gap: 2px;
-  min-height: 48px;
-  padding: 6px 30px 6px 10px;
-  border: 0;
-  border-radius: var(--r-md);
-  color: var(--muted);
-  background: transparent;
-  box-shadow: none;
-  animation: none;
-}
-.app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-title { grid-row: 1; grid-column: 1; }
-.app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-meta { grid-row: 1; grid-column: 2; gap: 5px; min-height: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-context { grid-row: 2; grid-column: 1 / -1; min-height: 15px; }
-.app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-via { grid-row: 3; grid-column: 1 / -1; }
-.app-shell[data-theme][data-color-scheme] .thread-card:hover {
-  color: var(--ink-2);
-  background: var(--lm-hover);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card {
-  color: var(--text);
-  border-color: transparent;
-  background: var(--lm-press);
-  background-image: none;
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .thread-card-title { color: var(--text); font-family: var(--font-sans); font-size: var(--fs-ui); font-weight: 500; line-height: 1.3; letter-spacing: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-title,
-.app-shell[data-theme][data-color-scheme] .thread-card:hover .thread-card-title { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-title { font-weight: 550; }
-.app-shell[data-theme][data-color-scheme] .thread-card-workspace { gap: 4px; color: var(--muted-2); font-weight: 400; }
-.app-shell[data-theme][data-color-scheme] .thread-card-workspace svg { width: 12px; height: 12px; opacity: .8; }
-.app-shell[data-theme][data-color-scheme] .thread-card-pin { color: var(--muted-2); opacity: 1; }
-/* Provider marks: small, untiled glyphs (Claude keeps its brand tile). */
-.app-shell[data-theme][data-color-scheme] .thread-card-provider { width: 16px; height: 16px; border: 0; border-radius: 4px; color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .thread-card-provider.claude { width: 16px; height: 16px; border: 0; color: var(--brand-on-claude); background: var(--brand-claude); }
-/* Preserve the saved Anthropic logo treatment; the generic Claude rule above
-   otherwise outranks the original preference selector in styles.css. */
-.app-shell[data-theme][data-color-scheme][data-claude-logo="anthropic"] .thread-card-provider.claude { color: var(--brand-on-anthropic); background: var(--brand-anthropic); }
-.app-shell[data-theme][data-color-scheme] .thread-card-provider.subagent-group-provider { width: 14px; height: 14px; border-radius: 4px; }
-/* The OpenAI mark ships white for dark tiles; untiled, it takes the ink. */
-.app-shell[data-theme][data-color-scheme] .thread-card-provider.openai { color: var(--muted); background: transparent; }
-/* A thinner mark, so it takes the full ink. */
-.app-shell[data-theme][data-color-scheme] .thread-card-provider.openai_custom { color: var(--text); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .thread-card-provider .openai-logo-option { fill: currentColor; }
-/* Status: coloured secondary text, no pill. */
-.app-shell[data-theme][data-color-scheme] .thread-card-status { gap: 4px; font-size: 11px; font-weight: 500; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .thread-card-pr { padding: 0 4px; border-radius: var(--r-chip); }
-/* Lifecycle: no breathing glow, sweeps or coloured outlines. A running row
-   says so in its status; one waiting on you gets a faint warm fill; an
-   unread result reads in a heavier title, as in Mail. */
-.app-shell[data-theme][data-color-scheme] .thread-card.live,
-.app-shell[data-theme][data-color-scheme] .thread-card.faulted,
-.app-shell[data-theme][data-color-scheme] .thread-card.settled { border-color: transparent; animation: none; }
-.app-shell[data-theme][data-color-scheme] .thread-card.settled::after { display: none; }
-.app-shell[data-theme][data-color-scheme] .thread-card.settled .thread-card-title { font-weight: 650; }
-.app-shell[data-theme][data-color-scheme] .thread-card.attention { border-color: transparent; background: var(--orange-soft); animation: none; }
-
-.app-shell[data-theme][data-color-scheme] .thread-rename-row { height: 48px; padding: 0 8px; border: 0; border-radius: var(--r-md); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .thread-rename-row input { height: 28px; padding: 0 9px; border-radius: var(--r-control); font-size: var(--fs-ui); }
-/* G21: the rename field shows the standard field focus (accent hairline + ring). */
-.app-shell[data-theme][data-color-scheme] .thread-rename-row input:focus { border-color: var(--accent-line); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .empty-threads {
-  margin: 4px 0;
-  padding: 16px 12px;
-  border: 0;
-  border-radius: var(--r-md);
-  color: var(--muted-2);
-  background: transparent;
-  text-align: center;
-}
-
-/* Sub-agent groups: a disclosure heading above indented rows. */
-.app-shell[data-theme][data-color-scheme] .subagent-group-toggle { min-height: 28px; border-radius: var(--r-sm); color: var(--muted); font-weight: 600; font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .subagent-group-toggle:hover { background: var(--lm-hover); }
-
-/* Row overflow menus: a small borderless trigger that appears on the row. */
-.app-shell[data-theme][data-color-scheme] .row-menu-trigger { width: 22px; height: 22px; border-radius: var(--r-sm); color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .row-menu-trigger:hover,
-.app-shell[data-theme][data-color-scheme] .row-menu.open .row-menu-trigger { color: var(--text); background: var(--lm-press); }
-
-/* ---- Archived ---- */
-.app-shell[data-theme][data-color-scheme] .archived-threads {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line-quiet);
-  background: none;
-}
-.app-shell[data-theme][data-color-scheme] .archived-toggle { border-radius: var(--r-sm); }
-.app-shell[data-theme][data-color-scheme] .archived-toggle:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .thread-row { height: 30px; border-radius: var(--r-sm); }
-.app-shell[data-theme][data-color-scheme] .thread-row:hover { background: var(--lm-hover); }
-
-/* ---- Footer ---- */
-.app-shell[data-theme][data-color-scheme] .sidebar-footer {
-  padding: 8px 8px 10px;
-  border-top: 1px solid var(--line-quiet);
-  background: none;
-}
-.app-shell[data-theme][data-color-scheme] .sidebar-settings {
-  height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  color: var(--ink-2);
-  background: transparent;
-  font-weight: 450;
-}
-.app-shell[data-theme][data-color-scheme] .sidebar-settings:hover { color: var(--text); background: var(--lm-hover); }
 
 /* ---- Pane resize handles: invisible until hovered, then a hairline ---- */
 .app-shell[data-theme][data-color-scheme] .pane-resize { width: 8px; }
@@ -440,21 +178,6 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
      outrank the rule above; this one does, and lifts on release so opening
      and closing keep their motion. */
   body[data-pane-resizing] .app-shell[data-theme][data-color-scheme] .sidebar { transition: none; }
-  .app-shell[data-theme][data-color-scheme] .new-thread-button { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease, border-color var(--lm-d-1) ease; }
-  .app-shell[data-theme][data-color-scheme] .workspace-row,
-  .app-shell[data-theme][data-color-scheme] .workspace-row-wrap { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
-  .app-shell[data-theme][data-color-scheme] .thread-kind-switch button { transition: color var(--lm-d-2) ease, background-color var(--lm-d-2) ease, box-shadow var(--lm-d-2) ease; }
-  .app-shell[data-theme][data-color-scheme] .thread-search { transition: border-color var(--lm-d-2) ease, box-shadow var(--lm-d-2) ease, background-color var(--lm-d-2) ease; }
-  /* A plain fade for the list; no stagger, rise or hover lift. Animate the
-     card, not its row: a transformed row would become the containing block for
-     RowMenu's viewport-fixed popup and move it away from its trigger. */
-  .app-shell[data-theme][data-color-scheme] .thread-list > .thread-row-wrap > .thread-card { animation: lm-fade var(--lm-d-2) ease backwards; }
-  .app-shell[data-theme][data-color-scheme] .thread-card.live,
-  .app-shell[data-theme][data-color-scheme] .thread-card.attention { animation: none; }
-  .app-shell[data-theme][data-color-scheme] .thread-card {
-    transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease;
-  }
-  .app-shell[data-theme][data-color-scheme] .row-menu-trigger { transition: color var(--lm-d-1) ease, background var(--lm-d-1) ease, opacity var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .pane-resize::after { transition: opacity var(--lm-d-2) ease; }
 }
 /* Legacy transitions remain in the cascade even when Lumen's motion block is
@@ -462,139 +185,11 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 @media (prefers-reduced-motion: reduce) {
   .app-shell[data-theme][data-color-scheme],
   .app-shell[data-theme][data-color-scheme] .sidebar,
-  .app-shell[data-theme][data-color-scheme] .new-thread-button,
-  .app-shell[data-theme][data-color-scheme] .workspace-row,
-  .app-shell[data-theme][data-color-scheme] .workspace-row-wrap,
-  .app-shell[data-theme][data-color-scheme] .workspace-icon,
-  .app-shell[data-theme][data-color-scheme] .thread-kind-switch button,
-  .app-shell[data-theme][data-color-scheme] .thread-search,
-  .app-shell[data-theme][data-color-scheme] .thread-card,
-  .app-shell[data-theme][data-color-scheme] .row-menu-trigger,
-  .app-shell[data-theme][data-color-scheme] .sidebar-section-resize::after,
   .app-shell[data-theme][data-color-scheme] .pane-resize::after { transition: none; }
 }
 
-/* ---- Sidebar organisation (2026-11-17) ----
-   - The project list is only as tall as its rows. The divider's position is
-     now its maximum, so a short list no longer leaves a band of empty space
-     above Threads; a long one still scrolls inside that limit.
-   - Bulk actions ("Archive all", "Delete all archived") moved from beside the
-     search field into the "…" next to the Threads heading, so the search
-     field takes the whole row.
-   - Thread rows keep the inbox card (round 7, owner decision): title, pin
-     and provider mark on the first line; folder or branch and the live
-     status on the second (see "Thread rows" above). */
-.app-shell[data-theme][data-color-scheme] .workspaces-section {
-  flex: 0 1 auto;
-  min-height: 64px;
-  max-height: var(--sidebar-split, 30%);
-}
-.app-shell[data-theme][data-color-scheme] .workspace-list { min-height: 0; overflow-y: auto; }
-.app-shell[data-theme][data-color-scheme] .threads-section { flex: 1 1 0; }
-.app-shell[data-theme][data-color-scheme] .section-label-tools { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .section-label-tools > .row-menu { position: static; opacity: 1; pointer-events: auto; }
-.app-shell[data-theme][data-color-scheme] .section-label-tools > .row-menu .row-menu-trigger { width: 24px; height: 24px; color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .section-label-tools > .row-menu .row-menu-trigger:hover,
-.app-shell[data-theme][data-color-scheme] .section-label-tools > .row-menu.open .row-menu-trigger { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .thread-search-actions { display: flex; }
-.app-shell[data-theme][data-color-scheme] .thread-search-actions > .thread-search { flex: 1 1 auto; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-search input { min-width: 0; font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch button,
-.app-shell[data-theme][data-color-scheme] .thread-kind-switch button span { font-size: 11px; }
-
-.app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-title { min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-card-workspace { font-size: 11.5px; }
-.app-shell[data-theme][data-color-scheme] .thread-card-pr { font-size: 11px; }
-/* Sub-agent group badges: rounded squares, readable size. */
-.app-shell[data-theme][data-color-scheme] .subagent-group-tag,
-.app-shell[data-theme][data-color-scheme] .subagent-group-count { border-radius: var(--r-chip); font-size: 11px; }
-
-/* ---- Sidebar rows, round 2 (2026-11-17) ----
-   - The search term is marked in titles with an accent underline, no fill.
-   - Hover is a faint fill (--lm-hover, lowered in tokens.css); selection is
-     the press fill and a heavier title, so the two never read alike (D09).
-   - Keyboard focus on a row is the same ring as everywhere else, inset so
-     neighbouring rows don't clip it. */
-.app-shell[data-theme][data-color-scheme] .thread-card-title mark {
-  color: inherit;
-  background: transparent;
-  font-weight: 650;
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 2px;
-}
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap { position: relative; }
-.app-shell[data-theme][data-color-scheme] .thread-card { position: relative; }
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card:hover { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .thread-card:focus-visible { outline-offset: -2px; }
-.app-shell[data-theme][data-color-scheme] .workspace-row:focus-visible { outline-offset: -2px; }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .thread-card:focus { outline-offset: -2px; }
-html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .workspace-row:focus { outline-offset: -2px; }
-/* Selected rows read secondary text in --muted, which keeps AA on the fill. */
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-workspace,
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-pin { color: var(--ink-2); }
-
-/* Settings shortcut hint, quiet, at the row's end. */
-.app-shell[data-theme][data-color-scheme] .sidebar-settings { display: flex; align-items: center; gap: 8px; }
-.app-shell[data-theme][data-color-scheme] .sidebar-settings > span { flex: 1 1 auto; text-align: left; }
-.app-shell[data-theme][data-color-scheme] .sidebar-settings > kbd {
-  padding: 0;
-  border: 0;
-  color: var(--muted-2);
-  background: transparent;
-  font: 400 11.5px var(--font-sans);
-  letter-spacing: .02em;
-  opacity: 0;
-}
-.app-shell[data-theme][data-color-scheme] .sidebar-settings:hover > kbd,
-.app-shell[data-theme][data-color-scheme] .sidebar-settings:focus > kbd { opacity: 1; }
-
-/* L03: in light themes the search field is a real field (white, hairline). */
-.app-shell[data-theme][data-color-scheme="light"] .thread-search { border-color: var(--line); background: var(--field); }
-
-/* ---- Sidebar rows, round 3 (G12, G14, M02) / round 6 (I8) ---- */
-/* A project with work running shows the shared working mark (the same arc
-   as the thread row and the top bar), plus a count when more than one is
-   working. A project with a thread waiting on you shows only the amber hand
-   and count instead; both counts are in the tooltip and the row's name. */
-.app-shell[data-theme][data-color-scheme] .workspace-working-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 16px;
-  height: 16px;
-  color: var(--info);
-}
-.app-shell[data-theme][data-color-scheme] .workspace-working-count > b { color: var(--muted); font: 500 11px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
-/* The "…" has its own 30px slot at the end of the title line (the card's
-   right padding), so hovering never covers the pin, provider or status. */
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap:not(.archived) > .row-menu { top: 6px; right: 5px; transform: none; }
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap:hover > .thread-card .thread-card-meta,
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap:focus-within > .thread-card .thread-card-meta { visibility: visible; }
-/* Second line: the branch name gives way before the status does, so
-   "Working 12s" or "Needs approval" is never cut, down to the 230px sidebar.
-   The mark is the dot-matrix PixelWorkingMark in the status ink. */
-.app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-context { gap: 8px; }
-.app-shell[data-theme][data-color-scheme] .thread-card-context > .thread-card-workspace { flex: 0 1 auto; }
-/* A shared thread whose last turn ended on another branch than the project
-   folder is on now: the branch reads in the warning ink, softened toward the
-   row meta so it informs without alarming. Both inks keep AA on every
-   theme's sidebar and selected fill, so the mix does too. */
-.app-shell[data-theme][data-color-scheme] .thread-card-workspace.thread-card-drift,
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-workspace.thread-card-drift { color: color-mix(in srgb, var(--orange) 78%, var(--muted-2)); }
-.app-shell[data-theme][data-color-scheme] .thread-card-context > .thread-card-status { flex: 0 0 auto; min-width: max-content; margin-left: auto; line-height: 15px; }
-.app-shell[data-theme][data-color-scheme] .thread-card-status .thread-card-working-mark { color: inherit; }
-.app-shell[data-theme][data-color-scheme] .thread-card-duration[hidden] { display: none; }
-.app-shell[data-theme][data-color-scheme] .thread-card-status.unavailable { color: var(--orange); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .thread-card.unavailable .thread-card-title { color: var(--ink-2); }
-/* Selected: the press fill and a heavier title, as the inbox card always
-   had (no edge mark). A thread that failed to open is still the selected
-   row while it is the one on screen (D3); only its title is dimmed. */
-
 /* ---- Floating sidebar over a tucked layout (B05) ----
-   901-1250px with the Tools panel open: the sidebar opens over the chat
+   When Tools tucks the sidebar away (01 P20), the sidebar opens over the chat
    instead of closing the Tools panel. */
 .app-shell[data-theme][data-color-scheme] .sidebar.peek {
   position: absolute;
@@ -617,55 +212,4 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 }
 @media (prefers-reduced-motion: no-preference) {
   .app-shell[data-theme][data-color-scheme] .sidebar.peek { animation: lm-fade var(--lm-d-2) ease backwards; }
-}
-.app-shell[data-theme][data-color-scheme] .thread-card-status.done { color: var(--success); }
-
-/* ---- Sidebar attention, round 4 (M05) / round 5 (O2, M01) ----
-   A status is never truncated, in any row state (pinned, selected, hover,
-   running, menu open): it sits on the card's second line and only the folder
-   name beside it shrinks. The first line's badges keep their width; only the
-   title shrinks. The row's "…" has its own 30px slot. */
-.app-shell[data-theme][data-color-scheme] .thread-card { grid-template-columns: minmax(0, 1fr) max-content; }
-.app-shell[data-theme][data-color-scheme] .thread-card > .thread-card-meta { min-width: max-content; overflow: visible; }
-/* Project rows say how many threads wait on you (amber hand + number) and,
-   when more than one is working, how many are working. */
-.app-shell[data-theme][data-color-scheme] .workspace-attention-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--r-chip);
-  color: var(--orange);
-  background: var(--orange-soft);
-  font: 600 11px/1 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-/* The "Needs you" filter says it's on and offers the way back. */
-.app-shell[data-theme][data-color-scheme] .thread-filter-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 4px 4px;
-  padding: 4px 6px 4px 8px;
-  border-radius: var(--r-sm);
-  color: var(--orange);
-  background: var(--orange-soft);
-  font-size: var(--fs-meta);
-}
-.app-shell[data-theme][data-color-scheme] .thread-filter-note > span { flex: 1 1 auto; min-width: 0; color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .thread-filter-note > button {
-  height: 22px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--text);
-  background: transparent;
-  font: 500 var(--fs-meta) var(--font-sans);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .thread-filter-note > button:hover { background: var(--lm-hover); }
-@media (forced-colors: active) {
-  .app-shell[data-theme][data-color-scheme] .workspace-attention-count,
-  .app-shell[data-theme][data-color-scheme] .thread-filter-note { border: 1px solid CanvasText; }
 }

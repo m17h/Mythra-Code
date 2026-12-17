@@ -9,6 +9,7 @@ import { isRoutedProvider } from "../lib/providerIds";
 import { contextUsagePercent } from "../lib/contextUsage";
 import { formatEstimatedCost, getUsageRevision, subscribeUsage } from "../lib/usageLedger";
 import { ThreadSpendingLimits } from "./SpendingLimits";
+import { Empty } from "./tools/ToolFrame";
 import "./ThreadUsagePanel.css";
 
 export interface ThreadUsagePanelProps {
@@ -117,11 +118,7 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
   const previousSample = Boolean(nativeContext?.report && contextRead?.key !== requestKey);
   const report = nativeContext?.report;
 
-  if (!activeThread) return <div className="thread-usage thread-usage-empty">
-    <Layers3 size={22} aria-hidden="true" />
-    <strong>No usage yet</strong>
-    <p>Context and cost appear here after the first message.</p>
-  </div>;
+  if (!activeThread) return <Empty compact icon={Layers3} title="No usage yet" text="Context and cost appear here after the first message." />;
 
   const usage = readableUsage(summary?.total);
   const childCount = summary?.descendants.length ?? 0;
@@ -164,12 +161,19 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
     ...(available(usage.reasoningOutputTokens) && usage.reasoningOutputTokens > 0 ? [{ label: "Reasoning", hint: "within output", value: outputReading(usage.reasoningOutputTokens, usage.outputTokensReported) }] : []),
   ] : [];
 
+  // 06 B.7 #111: until the first reply reports anything, one empty state
+  // instead of a "Not reported yet", a "Not priced", a "—" and a "None yet".
+  if (!report && !available(contextTotal) && !usage && !hasEstimate && !unpriced && !partialHistoryCount) return <div className="thread-usage">
+    <Empty compact icon={Layers3} title="No usage yet" text={childCount ? "Context and cost appear after the first reply reports them. Sub-agents count once each." : "Context and cost appear after the first reply reports them."} />
+    {!remote && threadId && <ThreadSpendingLimits threadId={managedLinks[threadId]?.rootThreadId ?? threadId} />}
+  </div>;
+
   return <div className="thread-usage">
     {!hideToolbar && <div className="thread-usage-toolbar">
       <span className="thread-usage-scope" title={threadTitle || "Current conversation"}><span className="thread-usage-scope-dot" aria-hidden="true" /><span className="thread-usage-scope-title">{threadTitle || "Current conversation"}</span></span>
       <div className="thread-usage-actions">
-        {onRefresh && <button type="button" onClick={onRefresh} aria-label="Refresh prices" title="Refresh prices"><RefreshCw size={13} aria-hidden="true" /></button>}
-        <button type="button" onClick={onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns to free context" : "This provider manages its own context compaction"}><Shrink size={13} aria-hidden="true" />Compact context</button>
+        {onRefresh && <button type="button" onClick={onRefresh} aria-label="Refresh prices" title="Refresh prices"><RefreshCw size={14} aria-hidden="true" /></button>}
+        <button type="button" onClick={onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns to free context" : "This provider manages its own context compaction"}><Shrink size={14} aria-hidden="true" />Compact context</button>
       </div>
     </div>}
 
@@ -188,7 +192,7 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
         <div className="thread-usage-context-freshness"><span className={`thread-usage-badge${previousSample || nativeContext.status === "cached" ? " partial" : ""}`}>{previousSample ? "Previous sample" : nativeContext.status === "cached" ? "Cached" : "Snapshot"}</span><span title={nativeContext.sampledAt ? new Date(nativeContext.sampledAt).toLocaleString() : undefined}>{sampledAge(nativeContext.sampledAt)}</span></div>
         {nativeContext.status === "cached" && nativeContext.reason && <p className="thread-usage-note">{nativeContext.reason}</p>}
         <details className="thread-usage-details">
-          <summary><ChevronRight size={13} aria-hidden="true" />Breakdown</summary>
+          <summary><ChevronRight size={14} aria-hidden="true" />Breakdown</summary>
           <dl className="thread-usage-provider-categories">{report.categories.map((category, index) => <div key={`${category.id ?? category.name}-${index}`}><dt>{category.name}{category.kind && category.kind !== "used" && <small>{category.kind === "free" ? "free capacity" : category.kind === "buffer" ? "reserved buffer" : "deferred"}</small>}</dt><dd className={!available(category.tokens) ? "unavailable" : undefined}>{available(category.tokens) ? `≈ ${tokens(category.tokens)}` : "Unavailable"}</dd></div>)}</dl>
           {report.messageBreakdown?.attachmentsByType && report.messageBreakdown.attachmentsByType.length > 0 && <div className="thread-usage-native-attachments"><h4>Attachment tokens by type</h4><dl>{report.messageBreakdown.attachmentsByType.map((attachment, index) => <div key={`${attachment.name}-${index}`}><dt>{attachment.name}</dt><dd>{available(attachment.tokens) ? `≈ ${tokens(attachment.tokens)}` : "Unavailable"}</dd></div>)}</dl></div>}
           {messageRows.length > 0 && <><h4 className="thread-usage-subhead">Messages &amp; tools</h4><dl>{messageRows.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>≈ {tokens(value)}</dd></div>)}</dl></>}
@@ -210,7 +214,7 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
         {childCount > 0 && <AmountRow label="Sub-agents" amounts={summary.subagents} />}
       </div>}
       {(unpriced > 0 || ownMissing || missingChildren > 0 || partialHistoryCount > 0 || outputPartial || summary?.claudeNativeIncluded) && <div className="thread-usage-coverage">
-        <Info size={13} aria-hidden="true" />
+        <Info size={14} aria-hidden="true" />
         <div>
           {unpriced > 0 && <p>{tokens(unpriced)} tokens have no price and aren&rsquo;t in the estimate.</p>}
           {ownMissing && <p>No usage has been recorded for this thread yet.</p>}
@@ -225,7 +229,7 @@ export function ThreadUsagePanel({ activeThread, threadId, turnId, provider, thr
     {!remote && threadId && <ThreadSpendingLimits threadId={managedLinks[threadId]?.rootThreadId ?? threadId} />}
 
     <details className="thread-usage-details thread-usage-totals">
-      <summary><ChevronRight size={13} aria-hidden="true" />Token totals<span className="thread-usage-summary-value">{usage ? tokens(usage.totalTokens) : "None yet"}</span></summary>
+      <summary><ChevronRight size={14} aria-hidden="true" />Token totals<span className="thread-usage-summary-value">{usage ? tokens(usage.totalTokens) : "None yet"}</span></summary>
       <p className="thread-usage-note">Every recorded request{childCount ? ", including sub-agents" : ""}. History sent again counts again, so this is not the context size.</p>
       {totalRows.length > 0 && <dl>{totalRows.map((row) => <div key={row.label}><dt>{row.label}{row.hint && <small>{row.hint}</small>}</dt><dd>{row.value}</dd></div>)}</dl>}
       {usage?.tokenAvailability === "partial" && <p className="thread-usage-note">Token reporting is partial; totals cover what was reported.</p>}

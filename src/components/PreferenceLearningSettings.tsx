@@ -180,7 +180,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
   };
 
   const clear = () => run(async () => {
-    const confirmed = await confirmDialog(`Clear the learned preferences for ${scopeName}?\n\nAuthored prompts and conversations are preserved. You can undo this clear while this panel remains open.`, { confirmLabel: "Clear preferences" });
+    const confirmed = await confirmDialog(`Clear the learned preferences for ${scopeName}?\n\nAuthored prompts and conversations are preserved. You can undo this clear while this panel remains open.`, { confirmLabel: "Clear preferences", tone: "danger" });
     if (!confirmed || !mounted.current) return;
     const previous = scope.markdown;
     const cleared = await clearPreferenceLearning(scopeKey, scope.revision);
@@ -236,12 +236,12 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
         <div className="set-control">
           {/* M10 (round 6): the remedy sits beside the blocked switch. It
               opens the learning-model menu below; nothing is turned on. */}
-          {!scope.enabled && !usableModel && <button type="button" className="secondary-button preference-learning-remedy" onClick={() => {
+          {!scope.enabled && !usableModel && <button type="button" className="secondary-button preference-learning-remedy" title="Opens the learning model menu below" onClick={() => {
             const trigger = modelRowRef.current?.querySelector<HTMLButtonElement>(".set-control button");
             trigger?.scrollIntoView?.({ block: "nearest" });
             trigger?.focus();
             trigger?.click();
-          }}>Choose a learning model</button>}
+          }}>Choose model</button>}
           <Switch checked={scope.enabled} label="Automatically learn preferences" disabled={!scope.enabled && !usableModel} onChange={() => void run(() => configurePreferenceLearning(scopeKey, { enabled: !scope.enabled }), `Preference learning ${scope.enabled ? "disabled" : "enabled"} for ${scopeName}.`)} /></div>
       </div>
       <div className="set-row">
@@ -263,7 +263,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
           <button type="button" className="secondary-button" disabled={!scope.markdown} onClick={() => void clear()}>Clear learned preferences</button>
           {recoverable !== null && <button type="button" className="secondary-button" disabled={recoverable.revision !== scope.revision} onClick={() => void run(async () => { await editPreferenceLearning(scopeKey, recoverable.markdown, recoverable.revision); if (mounted.current) { setRecoverable(null); setDraft(null); } }, `Learned preferences restored for ${scopeName}.`)}>Undo clear</button>}
           {removedProject && <button type="button" className="secondary-button" onClick={() => void run(async () => {
-            const confirmed = await confirmDialog(`Forget the saved preferences for ${scopeName}?\n\nThis removes only this project's learned preferences and learning metadata. Conversations and authored prompts are preserved. This cannot be undone.`, { confirmLabel: "Forget preferences" });
+            const confirmed = await confirmDialog(`Forget the saved preferences for ${scopeName}?\n\nThis removes only this project's learned preferences and learning metadata. Conversations and authored prompts are preserved. This cannot be undone.`, { confirmLabel: "Forget preferences", tone: "danger" });
             if (!confirmed || !mounted.current) return;
             await forgetPreferenceLearning(scopeKey, scope.revision);
             onForgot(scopeName);
@@ -272,7 +272,7 @@ function ScopeEditor({ scopeKey, scopeName, removedProject, modelCatalogs, onLea
       </div>}
     </fieldset>
       {onLearnPastConversations && <details className="set-body preference-learning-history" open={historyOpen} onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
-        <summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />Learn from past conversations</summary>
+        <summary className="set-disclosure"><ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />Learn from past conversations</summary>
         <p>Analyzes up to eight recent chats in this scope, three pages each. The chosen provider receives those messages, using quota or credits. <SettingInfo label="About learning from past conversations">One pass covers recent history, not all of it. Older chats can hold automated input that isn&rsquo;t marked as such, so review what is learned.</SettingInfo></p>
         {historyStatus}
         <div className="preference-learning-actions">

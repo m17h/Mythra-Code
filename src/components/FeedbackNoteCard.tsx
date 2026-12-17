@@ -230,7 +230,7 @@ export function FeedbackNoteCard({ anchor, comment, submitLabel, error, stale, o
         {summary.detail && <small>{summary.detail}</small>}
       </div>
       {quote && <blockquote className={`feedback-card-quote ${summary.code ? "code" : ""}`}>{quote}</blockquote>}
-      {stale && <p className="feedback-card-stale"><TriangleAlert size={11} aria-hidden="true" /> Changed since you noted this. It is sent as it was.</p>}
+      {stale && <p className="feedback-card-stale"><TriangleAlert size={12} aria-hidden="true" /> Changed since you noted this. It is sent as it was.</p>}
       <textarea
         ref={inputRef}
         value={comment}

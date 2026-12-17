@@ -13,7 +13,7 @@
 .workflow-card-copy strong { overflow: hidden; color: var(--text); font-size: var(--fs-ui); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .workflow-card-copy small, .workflow-card-copy em { overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta); font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
 .workflow-card-copy em { color: var(--muted); }
-.workflow-run-chip { max-width: 130px; overflow: hidden; padding: 3px 8px; color: var(--muted); background: var(--lm-press); font-size: var(--fs-micro); font-weight: 550; white-space: nowrap; text-overflow: ellipsis; }
+.workflow-run-chip { max-width: 130px; overflow: hidden; padding: 3px 8px; color: var(--muted); background: var(--lm-press); font-size: var(--fs-micro); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .workflow-run-chip.running, .workflow-run-chip.completed { color: var(--accent); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .workflow-run-chip.failed, .workflow-run-chip.interrupted { color: var(--red); background: var(--red-soft); }
 .workflow-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); padding-top: var(--s-2); border-top: 1px solid var(--line); }
@@ -22,11 +22,11 @@
 .workflow-card-actions button:hover:not(:disabled), .workflow-steps-heading button:hover:not(:disabled), .workflow-step-title button:hover:not(:disabled), .workflow-runtime-summary button:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); background: var(--lm-hover); }
 .workflow-card-actions button:disabled, .workflow-step-title button:disabled { opacity: .35; cursor: default; }
 .workflow-editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-.workflow-editor-grid label { min-width: 0; display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: var(--fs-meta); font-weight: 550; }
+.workflow-editor-grid label { min-width: 0; display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: var(--fs-meta); font-weight: 500; }
 .workflow-editor-grid label.wide { grid-column: 1 / -1; }
 .workflow-editor-grid input, .workflow-editor-grid select, .workflow-step input, .workflow-step textarea { min-width: 0; width: 100%; min-height: 32px; padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-sm); outline: 0; color: var(--text); background: var(--field); font-size: var(--fs-meta); font-weight: 400; resize: vertical; transition: border-color var(--t-fast) ease; }
 .workflow-editor-grid input:focus, .workflow-editor-grid select:focus, .workflow-step input:focus, .workflow-step textarea:focus { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.workflow-runtime-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted-2); background: var(--surface-quiet); font-size: var(--fs-micro); }
+.workflow-runtime-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted-2); background: var(--surface-quiet); font-size: var(--fs-micro); }
 .workflow-runtime-summary > span { display: flex; align-items: center; gap: 4px; padding-right: 6px; border-right: 1px solid var(--line); }
 .workflow-runtime-summary button { margin-left: auto; min-height: 22px; }
 .workflow-skills { display: flex; flex-direction: column; gap: 5px; }
@@ -37,7 +37,7 @@
 .workflow-skills code { font-size: var(--fs-micro); }
 .workflow-steps-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .workflow-steps-heading > span { display: flex; flex-direction: column; gap: 2px; }
-.workflow-steps-heading strong { color: var(--text); font-size: var(--fs-ui); font-weight: 620; }
+.workflow-steps-heading strong { color: var(--text); font-size: var(--fs-ui); font-weight: 600; }
 .workflow-steps-heading small { color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.45; }
 .workflow-steps-heading > div { display: flex; gap: 5px; }
 .workflow-steps { display: flex; flex-direction: column; gap: 7px; }
@@ -67,12 +67,12 @@
 .workflow-run-inspector { display: flex; flex-direction: column; gap: 9px; padding: 11px; }
 .workflow-run-steps { display: flex; flex-direction: column; gap: 6px; }
 .workflow-run-step { display: grid; grid-template-columns: 23px minmax(0,1fr); gap: 7px; padding: 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-quiet); }
-.workflow-run-step > span { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); background: var(--lm-press); font: 10.5px ui-monospace, monospace; }
+.workflow-run-step > span { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); background: var(--lm-press); font: 11px ui-monospace, monospace; }
 .workflow-run-step > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .workflow-run-step strong { font-size: var(--fs-meta); }
 .workflow-run-step small { color: var(--muted-2); font-size: var(--fs-micro); text-transform: capitalize; }
 .workflow-run-step em { color: var(--red); font-size: var(--fs-micro); font-style: normal; }
-.workflow-run-step pre { max-height: 150px; overflow: auto; margin: 4px 0 0; padding: 7px; border-radius: 6px; color: var(--muted); background: var(--lm-inset-well); font: 10.5px/1.45 ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: pre-wrap; }
+.workflow-run-step pre { max-height: 150px; overflow: auto; margin: 4px 0 0; padding: 7px; border-radius: 6px; color: var(--muted); background: var(--lm-inset-well); font: 11px/1.45 ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: pre-wrap; }
 .workflow-run-step.completed { border-left: 2px solid var(--accent); }
 .workflow-run-step.failed, .workflow-run-step.interrupted { border-left: 2px solid var(--red); }
 .workflow-run-step.running { border-left: 2px solid var(--info); }

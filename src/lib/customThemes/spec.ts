@@ -39,9 +39,12 @@ export function newCustomThemeId(random: () => number = Math.random): CustomThem
 export const SYNTAX_KEYS = ["keyword", "string", "comment", "number", "function", "type", "tag", "attr", "property", "punct", "operator", "heading"] as const;
 export const DIFF_KEYS = ["addInk", "addBg", "addMark", "delInk", "delBg", "delMark", "gutterInk", "hunkBg"] as const;
 export const MARK_KEYS = ["cyanA", "cyanB", "blueA", "blueB", "foldA", "foldB", "caret"] as const;
+/** Git file-status inks (optional; derived from the status inks when omitted). */
+export const GIT_KEYS = ["modified", "added", "untracked", "deleted", "renamed", "conflict"] as const;
 export type SyntaxKey = (typeof SYNTAX_KEYS)[number];
 export type DiffKey = (typeof DIFF_KEYS)[number];
 export type MarkKey = (typeof MARK_KEYS)[number];
+export type GitKey = (typeof GIT_KEYS)[number];
 
 export interface ThemeTokens {
   canvas?: ColorString; bg?: ColorString; sidebar?: ColorString; panel?: ColorString; panel2?: ColorString;
@@ -54,11 +57,15 @@ export interface ThemeTokens {
   success?: ColorString; warning?: ColorString; danger?: ColorString; info?: ColorString; onDanger?: ColorString;
   hover?: ColorString; press?: ColorString; selectedHover?: ColorString; menuFocus?: ColorString;
   scrim?: ColorString; shadowTint?: ColorString; chart1?: ColorString; chart2?: ColorString;
+  signal1?: ColorString; signal2?: ColorString; signal3?: ColorString;
   syntax?: Partial<Record<SyntaxKey, ColorString>>;
   diff?: Partial<Record<DiffKey, ColorString>>;
   mark?: Partial<Record<MarkKey, ColorString>>;
+  git?: Partial<Record<GitKey, ColorString>>;
 }
-export type FlatTokenKey = Exclude<keyof ThemeTokens, "syntax" | "diff" | "mark">;
+export type FlatTokenKey = Exclude<keyof ThemeTokens, "syntax" | "diff" | "mark" | "git">;
+/** Nested token groups, written as objects under tokens (tokens.syntax.comment). */
+export type TokenGroup = "syntax" | "diff" | "mark" | "git";
 
 export type UiFont = "system" | "rounded" | "humanist" | "serif-headings";
 export type DisplayFont = "system" | "rounded" | "serif" | "pixel" | "mono";
@@ -190,7 +197,7 @@ export type NormalizeResult =
 
 // ---- Design-kit token table -------------------------------------------------
 
-export type TokenRole = "surface" | "ink" | "accent" | "status" | "line" | "interaction" | "overlay" | "code" | "chart" | "mark" | "diff";
+export type TokenRole = "surface" | "ink" | "accent" | "status" | "line" | "interaction" | "overlay" | "code" | "chart" | "mark" | "diff" | "signal" | "git";
 
 export interface KitToken {
   /** Kit key: a flat key ("muted") or a grouped key ("syntax.keyword"). */
@@ -246,6 +253,15 @@ export const KIT_TOKENS: readonly KitToken[] = [
   t("shadowTint", "--ct-shadow-tint", "overlay", false, "Colour of shadows (defaults to black)."),
   t("chart1", "--chart-1", "chart", false, "First data series in charts."),
   t("chart2", "--chart-2", "chart", false, "Second data series in charts."),
+  t("signal1", "--signal-1", "signal", false, "Live-work signal, first stop: the working mark's dots and the busy line (defaults to accent)."),
+  t("signal2", "--signal-2", "signal", false, "Live-work signal, middle stop (defaults to accent2)."),
+  t("signal3", "--signal-3", "signal", false, "Live-work signal, last stop (defaults to accent2)."),
+  t("git.modified", "--git-modified", "git", false, "Git status: modified files (defaults to warning)."),
+  t("git.added", "--git-added", "git", false, "Git status: added files (defaults to success)."),
+  t("git.untracked", "--git-untracked", "git", false, "Git status: untracked files (defaults to success)."),
+  t("git.deleted", "--git-deleted", "git", false, "Git status: deleted files (defaults to danger)."),
+  t("git.renamed", "--git-renamed", "git", false, "Git status: renamed or copied files (defaults to info)."),
+  t("git.conflict", "--git-conflict", "git", false, "Git status: conflicts (defaults to danger)."),
   ...SYNTAX_KEYS.map((key) => t(`syntax.${key}`, `--syntax-${key}`, "code", false, `Code colour for ${key} tokens.`)),
   t("diff.addInk", "--diff-add-ink", "diff", false, "Added-line text."),
   t("diff.addBg", "--diff-add-bg", "diff", true, "Added-line wash (translucent)."),
@@ -273,12 +289,27 @@ export const DERIVED_ONLY_VARS = [
   "--lm-pop-shadow", "--elev-1", "--elev-2", "--elev-3", "--lm-composer-shadow", "--lm-drawer-shadow",
   "--r-xs", "--r-sm", "--r-md", "--r-lg", "--r-xl", "--r-control", "--r-chip",
   "--lm-island-edge", "--lm-selected-hover",
+  "--success-line", "--warning-line", "--danger-line",
+] as const;
+
+/** Authoring names (Tier B, tokens.css) derived on the shell from the contract
+ *  variables above; customCss may read them, themes never need to set them. */
+export const AUTHORING_VARS = [
+  "--surface-canvas", "--surface-base", "--surface-source", "--surface-card", "--surface-raised", "--surface-strong", "--surface-field",
+  "--surface-menu", "--surface-code", "--surface-hover", "--surface-pressed", "--surface-selected-hover",
+  "--ink-primary", "--ink-secondary", "--ink-tertiary", "--ink-quaternary", "--ink-reading", "--ink-code",
+  "--border-subtle", "--border", "--border-strong", "--control-bg", "--control-bg-hover", "--control-border", "--control-edge-strong",
+  "--accent-ink", "--accent-fill", "--accent-fill-hover", "--accent-fill-press", "--danger", "--danger-soft", "--warning", "--warning-soft",
+  "--info-ink", "--on-danger", "--focus-color", "--radius-chip", "--radius-control", "--radius-card", "--radius-popover", "--radius-tooltip", "--radius-dialog",
+  "--shadow-control", "--shadow-popover", "--shadow-drag", "--shadow-dialog", "--dur-press", "--dur-fast", "--dur-base", "--dur-slow", "--dur-slower",
+  "--ease-out", "--ease-in", "--ease-in-out",
 ] as const;
 
 /** Every CSS custom property a custom theme may set; customCss can only read these (plus --ct-*). */
 export function knownTokenVars(): Set<string> {
   const out = new Set<string>(KIT_TOKENS.map((token) => token.cssVar));
   for (const name of DERIVED_ONLY_VARS) out.add(name);
+  for (const name of AUTHORING_VARS) out.add(name);
   for (const name of ["--accent-soft", "--accent-line", "--green", "--green-soft", "--green-line", "--amber", "--lm-grad", "--lm-tint", "--lm-tint-strong", "--ring",
     "--font-sans", "--font-mono", "--font-display", "--chat-font", "--lm-reading-ink", "--fs-micro", "--fs-meta", "--fs-ui", "--fs-body", "--fs-lede", "--fs-title", "--fs-display",
     "--lm-d-1", "--lm-d-2", "--lm-d-3", "--lm-d-4", "--lm-ease-out", "--lm-ease-in", "--lm-spring", "--lm-spring-soft", "--r-pill", "--lm-clear", "--lm-fill-2", "--lm-grad-soft",

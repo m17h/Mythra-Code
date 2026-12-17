@@ -1,6 +1,6 @@
 import "./git-workflow.css";
 import "./thread-pull-requests.css";
-import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   CheckCircle2,
@@ -13,11 +13,8 @@ import {
   GitBranchPlus,
   GitCommitHorizontal,
   GitFork,
-  GitPullRequest,
-  History,
   Info,
   ListTree,
-  LoaderCircle,
   Minus,
   Plus,
   RefreshCw,
@@ -26,7 +23,9 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { createPortal } from "react-dom";
+import { PixelWorkingMark } from "./PixelWorkingMark";
+import { IconButton, SegmentedControl } from "./ui";
+import { ToolMenu, ToolToolbar } from "./tools/ToolFrame";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { FriendlyGitError, GitChangesView, type GitPathAction } from "./GitChangesView";
@@ -128,7 +127,8 @@ export interface GitPanelProps {
    * checkout (branch, fetch, pull, push), pull requests and history.
    * Omitted, the panel shows everything behind its own view switcher.
    */
-  surface?: "changes" | "repository";
+  /** Changes (files, diff, commit), Git (checkout, history, worktree) or Pull request. */
+  surface?: "changes" | "repository" | "pulls";
   /** Changes surface only: the full diff review shown under "Diff". */
   diffView?: ReactNode;
   /**
@@ -153,6 +153,8 @@ export interface GitPanelProps {
    * the thread still has a worktree to clean up.
    */
   worktreeSection?: ReactNode;
+  /** The section is one row (no worktree): it joins the checkout card. */
+  worktreeInCard?: boolean;
   /** Changes surface only: a line above the commit bar when the diff shows something other than what Commit records. */
   commitContextNote?: ReactNode;
   /**
@@ -178,10 +180,14 @@ export interface GitPanelProps {
   diffCount?: number;
   /** Changes surface only: extra commands for the toolbar row (Run checks). */
   toolbarExtra?: ReactNode;
+  /** Changes surface only: the toolbar's selector (the scope menu and summary). */
+  toolbarStart?: ReactNode;
+  /** Changes surface only: the toolbar's trailing meta ("On <device>" on a remote machine). */
+  toolbarMeta?: string;
+  /** Changes surface only: icon actions after the list/diff toggle (review, wrap, widen). */
+  toolbarActions?: ReactNode;
   /** Changes surface only: reports each settled read of the file list. */
   onChangesLoaded?: (state: { loadedAt: number | null; loading: boolean }) => void;
-  /** Changes surface only: where the "More Git actions" menu goes (the panel header), instead of the toolbar. */
-  moreMenuHost?: HTMLElement | null;
   /** Changes surface only: select this file (from the transcript), once per nonce. */
   selectRequest?: { path: string; nonce: number } | null;
   /** Changes surface only: list, full diff or checkpoints; the dock keeps it across tab switches. */
@@ -208,13 +214,6 @@ export interface GitPanelProps {
 
 const THREAD_READ_ONLY_REASON = "Switch this thread from Read only to Ask to act or Full access before changing Git or contacting GitHub.";
 
-const VIEWS: Array<{ id: GitView; label: string; icon: typeof FileDiff }> = [
-  { id: "changes", label: "Changes", icon: FileDiff },
-  { id: "pulls", label: "Pull requests", icon: GitPullRequest },
-  { id: "history", label: "History", icon: History },
-];
-/** The dock's Git tab: Changes has a tab of its own there. */
-const REPOSITORY_VIEWS = VIEWS.filter((entry) => entry.id !== "changes");
 
 function focusTarget(root: HTMLElement | null, target: GitFocusTarget): HTMLElement | null {
   const node = root?.querySelector<HTMLElement>(`[data-git-focus="${target}"]`);
@@ -223,7 +222,7 @@ function focusTarget(root: HTMLElement | null, target: GitFocusTarget): HTMLElem
 }
 
 function focusDestination(root: HTMLElement | null, node: HTMLElement) {
-  const header = root?.closest(".studio-panel")?.querySelector<HTMLElement>(":scope > .studio-header");
+  const header = root?.querySelector<HTMLElement>(":scope > .tool-toolbar");
   // Measure in CSS pixels, so the clearance follows the real header's height
   // and UI zoom. The variable and scroll margin stay inside this Git workspace.
   root?.style.setProperty("--git-route-header-height", `${header?.offsetHeight ?? 0}px`);
@@ -285,6 +284,7 @@ function GitPanelInner(props: GitPanelProps) {
   }, [onDraftChange]);
   const updateDraft = (patch: Partial<GitPanelDraft>) => setDraft({ ...draft, ...patch });
   const messageRef = useRef<HTMLTextAreaElement>(null);
+  const subjectHintId = useId();
   // In the Changes tab the commit bar rests as one line (message + button) and
   // opens into the full editor while the message field has focus.
   const [commitEditing, setCommitEditing] = useState(false);
@@ -299,12 +299,8 @@ function GitPanelInner(props: GitPanelProps) {
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const surface = props.surface;
-  const [localView, setLocalView] = useState<GitView>(surface === "repository" ? "history" : "changes");
-  const requestedView = props.view ?? localView;
-  // Each surface shows only its own views.
-  const view: GitView = surface === "changes" ? "changes"
-    : surface === "repository" && requestedView === "changes" ? "history" : requestedView;
-  const views = surface === "repository" ? REPOSITORY_VIEWS : VIEWS;
+  // Each surface is one view: Changes, the Git tool's history, or pull requests.
+  const view: GitView = surface === "changes" ? "changes" : surface === "pulls" ? "pulls" : "history";
   const [localChangesMode, setLocalChangesMode] = useState<ChangesMode>("list");
   const hasDiffView = Boolean(props.renderDiff || props.diffView);
   const hasCheckpoints = surface === "changes" && Boolean(props.renderCheckpoints);
@@ -340,13 +336,11 @@ function GitPanelInner(props: GitPanelProps) {
   const [creatingBranch, setCreatingBranch] = useState(false);
   const [showGitHub, setShowGitHub] = useState(false);
   const [publishAction, setPublishAction] = useState<"attach" | "create" | null>(null);
-  const setView = (next: GitView) => { setLocalView(next); props.onViewChange?.(next); };
   const submittedMessage = useRef<{ message: string; previousSuccess: string; previousRevision?: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const routeNoticeRef = useRef<HTMLParagraphElement>(null);
   const handledFocusNonce = useRef<number | null>(null);
   const [routeNotice, setRouteNotice] = useState<{ nonce: number; text: string } | null>(null);
-  const tabsId = useId();
   const syncId = useId();
 
   // A confirmed commit consumes the message it was made with.
@@ -470,9 +464,6 @@ function GitPanelInner(props: GitPanelProps) {
   useEffect(() => {
     if (!focusRequest || handledFocusNonce.current === focusRequest.nonce) return;
     setRouteNotice(null);
-    // A surface only switches between its own views; the checkout and the
-    // commit box are always visible on theirs.
-    if (focusRequest.view !== view && surface !== "changes" && !(surface === "repository" && focusRequest.view === "changes")) setView(focusRequest.view);
     const target = focusRequest.focus;
     let frames = 0;
     let noticeFrames = 0;
@@ -608,7 +599,7 @@ function GitPanelInner(props: GitPanelProps) {
           id: `branch:${item.name}`,
           label: item.name,
           description: item.worktreePath ? "Checked out in another worktree" : undefined,
-          icon: <GitBranch size={13} aria-hidden="true" />,
+          icon: <GitBranch size={14} aria-hidden="true" />,
           disabled: mutationDisabled || workflow.isolated || !!item.worktreePath,
           title: workflow.isolated ? "This thread keeps its isolated branch. Use a shared project thread to change branches." : item.worktreePath
             ? `${item.name} is checked out in ${item.worktreePath}. Two checkouts cannot share one branch.`
@@ -619,7 +610,7 @@ function GitPanelInner(props: GitPanelProps) {
         id: "branch:new",
         label: "New branch…",
         description: workflow.autoPublish?.enabled ? "Branches from the current commit and publishes automatically." : "Branches from the current commit. Nothing is pushed.",
-        icon: <GitBranchPlus size={13} aria-hidden="true" />,
+        icon: <GitBranchPlus size={14} aria-hidden="true" />,
         disabled: mutationDisabled || workflow.isolated,
         title: localDisabled ? localDisabledReason : workflow.isolated ? "This thread keeps its isolated branch. Use a shared project thread to change branches." : "Create a branch here and switch to it",
         onSelect: () => setCreatingBranch(true),
@@ -632,7 +623,7 @@ function GitPanelInner(props: GitPanelProps) {
     {
       id: "stage",
       label: "Stage all",
-      icon: <Plus size={13} aria-hidden="true" />,
+      icon: <Plus size={14} aria-hidden="true" />,
       disabled: mutationDisabled,
       title: mutationDisabled ? mutationDisabledReason : "Mark every current change for the next commit",
       onSelect: () => props.onAction("stage"),
@@ -640,7 +631,7 @@ function GitPanelInner(props: GitPanelProps) {
     {
       id: "unstage",
       label: "Unstage all",
-      icon: <Minus size={13} aria-hidden="true" />,
+      icon: <Minus size={14} aria-hidden="true" />,
       disabled: mutationDisabled || (!!snapshot && !hasStaged),
       title: mutationDisabled
         ? mutationDisabledReason
@@ -651,21 +642,21 @@ function GitPanelInner(props: GitPanelProps) {
     {
       id: "status",
       label: "Show Git status output",
-      icon: <RefreshCw size={13} aria-hidden="true" />,
+      icon: <RefreshCw size={14} aria-hidden="true" />,
       title: "Read-only. Prints Git's own summary below.",
       onSelect: () => props.onAction("status"),
     },
     {
       id: "diff",
       label: "Show full diff output",
-      icon: <CodeXml size={13} aria-hidden="true" />,
+      icon: <CodeXml size={14} aria-hidden="true" />,
       title: "Read-only. Every tracked change against the last commit.",
       onSelect: () => props.onAction("diff"),
     },
     {
       id: "revert",
       label: "Revert all changes…",
-      icon: <RotateCcw size={13} aria-hidden="true" />,
+      icon: <RotateCcw size={14} aria-hidden="true" />,
       danger: true,
       disabled: mutationDisabled,
       title: mutationDisabled ? mutationDisabledReason : "Restore committed files and unstage everything. Added and new files are kept. Asks first.",
@@ -678,7 +669,7 @@ function GitPanelInner(props: GitPanelProps) {
       id: "comments",
       label: "Review comments",
       description: "Prints this branch's pull request comments below.",
-      icon: <CodeXml size={13} aria-hidden="true" />,
+      icon: <CodeXml size={14} aria-hidden="true" />,
       disabled: props.readOnly,
       title: props.readOnly ? READ_ONLY_REASON : "Read this pull request's review comments",
       onSelect: () => props.onAction("comments"),
@@ -687,7 +678,7 @@ function GitPanelInner(props: GitPanelProps) {
       {
         id: "ci",
         label: "CI checks",
-        icon: <ShieldCheck size={13} aria-hidden="true" />,
+        icon: <ShieldCheck size={14} aria-hidden="true" />,
         disabled: props.readOnly,
         title: props.readOnly ? READ_ONLY_REASON : "Read this pull request's checks",
         onSelect: () => props.onAction("ci"),
@@ -695,7 +686,7 @@ function GitPanelInner(props: GitPanelProps) {
       {
         id: "pr",
         label: "Draft PR",
-        icon: <GitFork size={13} aria-hidden="true" />,
+        icon: <GitFork size={14} aria-hidden="true" />,
         disabled: mutationDisabled,
         title: mutationDisabled ? mutationDisabledReason : "Open a draft pull request",
         onSelect: () => props.onAction("pr"),
@@ -721,16 +712,6 @@ function GitPanelInner(props: GitPanelProps) {
     ? `${upstreamLabel} · ${fetched ? `fetched ${fetched}` : "not fetched"}`
     : null;
 
-  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = views.findIndex((entry) => entry.id === view);
-    const next = event.key === "ArrowRight" ? (index + 1) % views.length
-      : event.key === "ArrowLeft" ? (index - 1 + views.length) % views.length
-        : event.key === "Home" ? 0 : event.key === "End" ? views.length - 1 : -1;
-    if (next < 0) return;
-    event.preventDefault();
-    setView(views[next].id);
-    event.currentTarget.querySelector<HTMLButtonElement>(`[data-git-view="${views[next].id}"]`)?.focus();
-  };
 
   const pushReady = !!repository && (readiness === "push" || readiness === "push-unknown");
   // The label names exactly what the button records: the staged files, or
@@ -744,7 +725,7 @@ function GitPanelInner(props: GitPanelProps) {
   const commitMenuItems: AppActionMenuItem[] = repository ? [{
     id: "commit-push",
     label: commitStaged ? "Commit staged & push" : "Commit & push",
-    icon: <Upload size={13} aria-hidden="true" />,
+    icon: <Upload size={14} aria-hidden="true" />,
     disabled: mutationDisabled || !branch,
     // The same message the person is looking at: the button once
     // committed under a default message while their text sat above it.
@@ -755,7 +736,6 @@ function GitPanelInner(props: GitPanelProps) {
         : `Commit${commitStaged ? " the staged files" : " every current change"} and push it to ${repository}`,
     onSelect: () => void commit(commitStaged ? "commitStagedPush" : "commitPush"),
   }] : [];
-  const generateLabel = props.commitSuggestion ? "Write a new message" : "Generate message";
   const commitSuccessNote = props.gitCommitSuccess ? (
     <div className="git-commit-success" role="status" aria-live="polite">
       <CheckCircle2 size={14} aria-hidden="true" />
@@ -787,6 +767,9 @@ function GitPanelInner(props: GitPanelProps) {
     </p>
   ) : null;
   commitCollapsedRef.current = commitCollapsed;
+  // 04 P6: the subject is the first line; past 50 characters say how long it is.
+  const subjectLength = commitMessage.split("\n", 1)[0].length;
+  const subjectHint = !commitCollapsed && !commitProgress && subjectLength > 50;
   const commitCard = nothingToCommit && !commitProgress ? null : (
     <form
       className={`git-commit-card git-commit-bar${commitCollapsed ? " collapsed" : ""}${surface === "changes" && props.diffUnavailable && changesMode === "diff" ? " diff-unavailable" : ""}`}
@@ -796,7 +779,7 @@ function GitPanelInner(props: GitPanelProps) {
       onBlur={(event) => {
         const next = event.relatedTarget as Node | null;
         // Menus that render outside the form (More ways to commit) keep it open.
-        if (next && (event.currentTarget.contains(next) || (next instanceof Element && next.closest(".app-action-list")))) return;
+        if (next && (event.currentTarget.contains(next) || (next instanceof Element && next.closest(".ui-menu")))) return;
         setCommitEditing(false);
       }}
       onSubmit={(event) => {
@@ -814,18 +797,8 @@ function GitPanelInner(props: GitPanelProps) {
         <button type="button" onClick={() => setChangesMode("list")}>Show changed files</button>
       </p>}
       {commitTargetNote}
-      {hasStaged && !commitCollapsed && <div className="git-commit-scope" role="group" aria-label="Changes to commit">
-        <button type="button" aria-pressed={commitStaged} disabled={mutationBusy} onClick={() => updateDraft({ commitScope: "staged" })}>Staged ({staged})</button>
-        <button type="button" aria-pressed={!commitStaged} disabled={mutationBusy} onClick={() => {
-          updateDraft({ commitScope: "all" });
-          // Sol R6 B01: committing everything while the staged-only patch is
-          // on screen would contradict what's shown, so the review follows
-          // the commit target. The draft and focus stay where they are.
-          if (stagedReview?.active) stagedReview.onChange(false);
-        }}>All changes{changed ? ` (${changed})` : ""}</button>
-      </div>}
-      <div className={`git-commit-field${draft.commitMessageSuggestionId && !draft.commitMessageEdited ? " suggested" : ""}`}>
-        <textarea ref={messageRef} className="git-commit-message" rows={commitCollapsed ? 1 : 2} wrap={commitCollapsed ? "off" : "soft"} maxLength={8000} value={commitMessage} readOnly={commitProgress} aria-label="Commit message" onChange={(event) => {
+      <div className={`git-commit-field${draft.commitMessageSuggestionId && !draft.commitMessageEdited ? " suggested" : ""}${props.onRegenerateCommitMessage ? " has-generate" : ""}`}>
+        <textarea ref={messageRef} className="git-commit-message" rows={commitCollapsed ? 1 : 2} wrap={commitCollapsed ? "off" : "soft"} maxLength={8000} value={commitMessage} readOnly={commitProgress} aria-label="Commit message" aria-describedby={subjectHint ? subjectHintId : undefined} onChange={(event) => {
           setCommitDraftNotice("");
           updateDraft({ commitMessage: event.target.value, commitMessageEdited: true });
         }} onKeyDown={(event) => {
@@ -834,42 +807,69 @@ function GitPanelInner(props: GitPanelProps) {
           event.preventDefault();
           event.currentTarget.form?.requestSubmit();
         }} placeholder={commitCollapsed ? "Commit message" : "Commit message (optional)"} data-git-focus="commit" />
-        {!commitCollapsed && (props.onRegenerateCommitMessage || (suggestedMessage && draft.commitMessageEdited) || (draft.commitMessageSuggestionId && !draft.commitMessageEdited)) && <div className="git-commit-field-actions">
-          {draft.commitMessageSuggestionId && !draft.commitMessageEdited && <span className="git-commit-suggested">Suggested</span>}
+        {/* 04 P6: the agent's message is one click inside the field, at rest too. */}
+        {props.onRegenerateCommitMessage && !commitProgress && (
+          <IconButton
+            className="git-commit-generate"
+            size="sm"
+            label={props.commitSuggestionBusy ? "The agent is busy. Write a message when it finishes." : props.commitSuggestion ? "Write a new message from the changes" : "Write a message from the changes"}
+            icon={Sparkles}
+            disabled={mutationBusy || props.commitSuggestionBusy}
+            onClick={props.onRegenerateCommitMessage}
+          />
+        )}
+        {!commitCollapsed && ((suggestedMessage && draft.commitMessageEdited) || (draft.commitMessageSuggestionId && !draft.commitMessageEdited)) && <div className="git-commit-field-actions">
+          {draft.commitMessageSuggestionId && !draft.commitMessageEdited && <span className="git-commit-suggested"><Sparkles size={12} aria-hidden="true" /> Written by the agent</span>}
           {suggestedMessage && draft.commitMessageEdited && <button type="button" className="git-commit-field-button" disabled={mutationBusy} onClick={() => {
             const suggestion = props.commitSuggestion!;
             updateDraft({ commitMessage: suggestedMessage, commitMessageEdited: false, commitMessageSuggestionId: suggestion.id, commitMessageToken: commitStaged ? suggestion.context.stagedToken : suggestion.context.changesToken });
             setCommitDraftNotice("");
-          }}>Use suggestion</button>}
-          {props.onRegenerateCommitMessage && <button
-            type="button"
-            className="git-commit-field-button"
-            disabled={mutationBusy || props.commitSuggestionBusy}
-            onClick={props.onRegenerateCommitMessage}
-            title={props.commitSuggestionBusy ? "The agent is busy. Generate a message when it finishes." : "Ask the agent to write a message for these changes"}
-          ><Sparkles size={12} aria-hidden="true" /> {generateLabel}</button>}
+          }}>Use the agent's message</button>}
         </div>}
       </div>
+      {subjectHint && <p id={subjectHintId} className={`git-commit-subject-hint${subjectLength > 72 ? " over" : ""}`}><span className="ui-num">{subjectLength}/72</span>{subjectLength > 72 ? " · Git tools cut subjects after 72 characters" : " · keep the first line short"}</p>}
       {commitDraftNotice && <p className="git-local-note bad" role="status">{commitDraftNotice}</p>}
-      <div className="git-commit-actions">
-        {commitProgress ? (
-          <button className="git-commit-button" type="button" disabled>
-            <LoaderCircle className="spin" size={14} aria-hidden="true" />
-            {props.gitCommitBusy ? "Committing…" : "Working…"}
-          </button>
-        ) : (
-          <button className="git-commit-button" type="submit" disabled={mutationDisabled} title={commitTitle} aria-keyshortcuts="Meta+Enter Control+Enter">
-            <GitCommitHorizontal size={14} aria-hidden="true" />
-            {commitLabel}
-          </button>
-        )}
-        {commitMenuItems.length > 0 && !commitProgress && (
-          <AppActionMenu className="git-commit-more" label="" ariaLabel="More ways to commit" items={commitMenuItems} disabled={mutationDisabled} />
-        )}
+      <div className="git-commit-row">
+        {hasStaged ? (
+          <SegmentedControl
+            className="git-commit-scope"
+            size="sm"
+            label="Changes to commit"
+            value={commitStaged ? "staged" : "all"}
+            options={[
+              { value: "all", label: "All", count: changed || undefined, disabled: mutationBusy },
+              { value: "staged", label: "Staged", count: staged, disabled: mutationBusy },
+            ]}
+            onChange={(scope) => {
+              updateDraft({ commitScope: scope });
+              // Sol R6 B01: committing everything while the staged-only patch is
+              // on screen would contradict what's shown, so the review follows
+              // the commit target. The draft and focus stay where they are.
+              if (scope === "all" && stagedReview?.active) stagedReview.onChange(false);
+            }}
+          />
+        ) : !commitProgress && !commitCollapsed ? <CommitIncludes plan={plan} /> : <span />}
+        <div className="git-commit-actions">
+          {commitProgress ? (
+            <button className="git-commit-button" type="button" disabled>
+              <PixelWorkingMark size="sm" />
+              {props.gitCommitBusy ? "Committing…" : "Working…"}
+            </button>
+          ) : (
+            <button className="git-commit-button" type="submit" disabled={mutationDisabled} title={commitTitle} aria-keyshortcuts="Meta+Enter Control+Enter">
+              <GitCommitHorizontal size={14} aria-hidden="true" />
+              {commitLabel}
+            </button>
+          )}
+          {commitMenuItems.length > 0 && !commitProgress && (
+            <AppActionMenu className="git-commit-more" label="" ariaLabel="More ways to commit" items={commitMenuItems} disabled={mutationDisabled} />
+          )}
+        </div>
       </div>
-      {!commitProgress && !commitCollapsed && <CommitIncludes plan={plan} />}
+      {hasStaged && !commitProgress && !commitCollapsed && <CommitIncludes plan={plan} />}
+      {localDisabled && !commitProgress && !nothingToCommit && <p className="git-commit-reason">{mutationDisabledReason}</p>}
       {!commitProgress && autoPublish?.enabled && (
-        <p className="git-commit-publish"><Upload size={11} aria-hidden="true" /> Publishing is on: the commit is also pushed to {autoPublish.repository || repository || "GitHub"}.</p>
+        <p className="git-commit-publish"><Upload size={12} aria-hidden="true" /> Publishing is on: the commit is also pushed to {autoPublish.repository || repository || "GitHub"}.</p>
       )}
     </form>
   );
@@ -889,7 +889,7 @@ function GitPanelInner(props: GitPanelProps) {
           : readiness === "push" && !upstream
             ? `Push ${branch} to ${repository} and track it there. Nothing new is committed.`
             : `Push saved commits on ${branch} to ${repository}. Nothing new is committed.`}
-      ><Upload size={13} aria-hidden="true" /> Push</button>
+      ><Upload size={14} aria-hidden="true" /> Push</button>
     </div>
   ) : null;
 
@@ -899,7 +899,7 @@ function GitPanelInner(props: GitPanelProps) {
       <strong>Not a Git repository</strong>
       <span>Initialize Git to review changes, commit, and use checkpoints and worktrees. Nothing is uploaded.</span>
       <button type="button" className="studio-empty-action" onClick={props.onInitializeGit} disabled={props.gitInitializing || props.readOnly} aria-busy={props.gitInitializing} title={props.readOnly ? READ_ONLY_REASON : "Create a local Git repository and initial snapshot"}>
-        {props.gitInitializing ? <LoaderCircle className="spin" size={13} aria-hidden="true" /> : <GitBranch size={13} aria-hidden="true" />}
+        {props.gitInitializing ? <PixelWorkingMark size="md" /> : <GitBranch size={14} aria-hidden="true" />}
         {props.gitInitializing ? "Initializing…" : "Initialize Git"}
       </button>
     </div>
@@ -928,34 +928,41 @@ function GitPanelInner(props: GitPanelProps) {
           : "Nothing is waiting to be committed."}
       </p>
       <button type="button" className="github-secondary-button" onClick={props.comparison!.onSwitch} title="Show the uncommitted files, where Commit, Stage and Discard act on exactly what is listed">
-        <GitCommitHorizontal size={13} aria-hidden="true" /> {changed ? `Switch to Uncommitted (${changed})` : "Switch to Uncommitted"}
+        <GitCommitHorizontal size={14} aria-hidden="true" /> {changed ? `Switch to Uncommitted (${changed})` : "Switch to Uncommitted"}
       </button>
     </div>
   ) : null;
 
-  // Files and Diff read the repository; Checkpoints are kept apart from it, so
-  // without Git they are the one view that still has something to show.
-  const changesModeGroup = surface === "changes" && (hasDiffView || hasCheckpoints) ? (
-    <div className="git-view-tabs git-changes-mode" role="group" aria-label="Show changes as">
-      <button type="button" aria-pressed={changesMode === "list"} className={changesMode === "list" ? "active" : ""} onClick={() => setChangesMode("list")} title={absent ? "Initialize Git to list changed files" : "Uncommitted files grouped as staged, not staged and new. Select one to see its diff."}>
-        <ListTree size={13} aria-hidden="true" /><span>Files</span>
-        {changed > 0 && <b aria-label={`${changed} changed`}>{changed}</b>}
-      </button>
-      {hasDiffView && !absent && <button type="button" aria-pressed={changesMode === "diff"} className={changesMode === "diff" ? "active" : ""} onClick={() => setChangesMode("diff")} title="Each changed file's diff, with notes for the agent">
-        <FileDiff size={13} aria-hidden="true" /><span>Diff</span>
-        {props.diffCount ? <b aria-label={`${props.diffCount} in the diff`}>{props.diffCount}</b> : null}
-      </button>}
-      {hasCheckpoints && <button type="button" aria-pressed={showingCheckpoints} className={showingCheckpoints ? "active" : ""} onClick={() => setChangesMode("checkpoints")} title="The project's files as each model run left them: preview, restore, reapply or fork from one">
-        <History size={13} aria-hidden="true" /><span>Checkpoints</span>
-      </button>}
-    </div>
+  // The list and the full diff are one toggle in the toolbar; Checkpoints is
+  // reached from the scope menu (and Back returns from it).
+  const changesModeToggle = surface === "changes" && hasDiffView && !absent && !showingCheckpoints ? (
+    <IconButton
+      className="changes-mode-toggle"
+      size="sm"
+      icon={changesMode === "diff" ? ListTree : FileDiff}
+      label={changesMode === "diff" ? "Show the file list" : "Show every file's diff"}
+      pressed={changesMode === "diff"}
+      onClick={() => setChangesMode(changesMode === "diff" ? "list" : "diff")}
+    />
+  ) : null;
+  const changesToolbar = surface === "changes" ? (
+    <>
+      <ToolToolbar label="Changes" start={props.toolbarStart} meta={props.toolbarMeta}>
+        {changesModeToggle}
+        {props.toolbarActions}
+      </ToolToolbar>
+      {/* Checks show under the toolbar once a command is set (the unset control
+          stays mounted so its editor can open from the ··· menu). A
+          comparison can't act on anything, so it holds no checks. */}
+      {props.toolbarExtra && !comparing && !showingCheckpoints && <div className="changes-checks-strip studio-actions">{props.toolbarExtra}</div>}
+    </>
   ) : null;
 
   if (absent) {
     return (
-      <div className={`git-workspace${surface === "changes" ? " changes-surface" : ""}`} ref={rootRef}>
-        {props.readOnly && <div className="history-warning"><ShieldCheck size={13} /> {props.readOnlyReason ?? "Read only: switch thread access to Ask to act or Full access to initialize Git."}</div>}
-        {changesModeGroup && <div className="git-changes-toolbar">{changesModeGroup}</div>}
+      <div className={`git-workspace${surface === "changes" ? " changes-surface" : surface === "pulls" ? " pulls-surface" : " repository-surface"}`} ref={rootRef}>
+        {props.readOnly && <div className="history-warning"><ShieldCheck size={14} /> {props.readOnlyReason ?? "Read only: switch thread access to Ask to act or Full access to initialize Git."}</div>}
+        {changesToolbar}
         {showingCheckpoints ? <div className="git-changes-scroll">{props.renderCheckpoints!()}</div> : initializeState}
         {surface === "repository" && props.worktreeSection}
       </div>
@@ -963,21 +970,22 @@ function GitPanelInner(props: GitPanelProps) {
   }
 
   return (
-    <div className={`git-workspace${surface === "changes" ? " changes-surface" : ""}`} ref={rootRef}>
-      {props.readOnly && <div className="history-warning"><ShieldCheck size={13} /> {props.readOnlyReason ?? "Read only: you can inspect changes, history and pull requests. Switch thread access to Ask to act or Full access before changing Git or contacting GitHub."}</div>}
-      {outsideRepositoryRoot && <div className="git-local-note bad" role="alert"><CircleAlert size={13} aria-hidden="true" /><span>{rootRequiredReason}</span></div>}
+    <div className={`git-workspace${surface === "changes" ? " changes-surface" : surface === "pulls" ? " pulls-surface" : " repository-surface"}`} ref={rootRef}>
+      {changesToolbar}
+      {props.readOnly && <div className="history-warning"><ShieldCheck size={14} /> {props.readOnlyReason ?? "Read only: you can inspect changes, history and pull requests. Switch thread access to Ask to act or Full access before changing Git or contacting GitHub."}</div>}
+      {outsideRepositoryRoot && <div className="git-local-note bad" role="alert"><CircleAlert size={14} aria-hidden="true" /><span>{rootRequiredReason}</span></div>}
       {props.repositoryState === "unknown" && (
         <div className="history-warning">
-          <ShieldCheck size={13} /> {props.repositoryStateDetail || "Mythra Code could not read this project's repository status."} Local Git actions stay available; GitHub actions need a working connection.
+          <ShieldCheck size={14} /> {props.repositoryStateDetail || "Mythra Code could not read this project's repository status."} Local Git actions stay available; GitHub actions need a working connection.
         </div>
       )}
 
       {/* ------------------- which checkout, and where it stands ------------------- */}
 
-      {!absent && surface !== "changes" && (
+      {!absent && surface === "repository" && (
         <section className="git-checkout" aria-label="Checkout">
           <div className="git-checkout-repo">
-            <GitFork size={13} aria-hidden="true" />
+            <GitFork size={14} aria-hidden="true" />
             <strong title={repository ?? undefined}>{repository || (props.githubRepoError ? "GitHub status unavailable" : "No GitHub remote configured")}</strong>
             {remoteItems.length > 0 && <AppActionMenu compact ariaLabel="More GitHub actions" items={remoteItems} />}
           </div>
@@ -986,14 +994,14 @@ function GitPanelInner(props: GitPanelProps) {
               <AppActionMenu
                 className="git-branch-menu"
                 label={branch ?? "No branch checked out"}
-                icon={<GitBranch size={13} aria-hidden="true" />}
+                icon={<GitBranch size={14} aria-hidden="true" />}
                 ariaLabel="Switch or create a branch"
                 items={branchItems}
                 disabled={mutationBusy}
                 align="start"
               />
             ) : (
-              <span className="git-branch-static" title={branch ?? undefined}><GitBranch size={13} aria-hidden="true" /><span>{branch ?? "No branch checked out"}</span></span>
+              <span className="git-branch-static" title={branch ?? undefined}><GitBranch size={14} aria-hidden="true" /><span>{branch ?? "No branch checked out"}</span></span>
             )}
           </div>
           {/* Repository, branch and where this checkout stands each get a line:
@@ -1016,7 +1024,7 @@ function GitPanelInner(props: GitPanelProps) {
                 onClick={() => props.onAction("fetch")}
                 disabled={mutationDisabled}
                 title={mutationDisabled ? mutationDisabledReason : "Download what changed on GitHub. Your files and branches do not change."}
-              ><RefreshCw size={13} aria-hidden="true" /> Fetch</button>
+              ><RefreshCw size={14} aria-hidden="true" /> Fetch</button>
               <button
                 type="button"
                 data-git-focus="pull"
@@ -1024,7 +1032,7 @@ function GitPanelInner(props: GitPanelProps) {
                 disabled={mutationDisabled || !upstream}
                 aria-describedby={syncId}
                 title={mutationDisabled ? mutationDisabledReason : upstream ? `Fast-forward ${branch ?? "this branch"} from ${upstream}. Never merges or rewrites.` : "Set a tracked branch first"}
-              ><ArrowDownToLine size={13} aria-hidden="true" /> Pull{upstream && behind !== null && behind > 0 ? <b aria-label={`${behind} to pull`}>{behind}</b> : null}</button>
+              ><ArrowDownToLine size={14} aria-hidden="true" /> Pull{upstream && behind !== null && behind > 0 ? <b aria-label={`${behind} to pull`}>{behind}</b> : null}</button>
               <button
                 type="button"
                 data-git-focus="push"
@@ -1035,13 +1043,13 @@ function GitPanelInner(props: GitPanelProps) {
                 title={mutationDisabled
                   ? mutationDisabledReason
                   : !branch ? "Check out a named branch before pushing" : nothingToPush ? "No saved commits are waiting to push." : `Push committed changes on ${branch} to ${repository}`}
-              ><Upload size={13} aria-hidden="true" /> Push{upstream && ahead !== null && ahead > 0 ? <b>{ahead}</b> : null}</button>
+              ><Upload size={14} aria-hidden="true" /> Push{upstream && ahead !== null && ahead > 0 ? <b>{ahead}</b> : null}</button>
               {!props.githubAuthenticated && <button type="button" onClick={props.onOpenGitHubSettings}>Connect account</button>}
             </div>
           )}
           {/* Commit, connect and initialize show their own progress. */}
           {(workflowBusy || props.gitOperationBusy) && (
-            <p className="git-fineprint" role="status"><LoaderCircle className="spin" size={11} aria-hidden="true" /> Waiting for the current Git operation to finish…</p>
+            <p className="git-fineprint" role="status"><PixelWorkingMark size="sm" /> Waiting for the current Git operation to finish…</p>
           )}
 
           {creatingBranch && (
@@ -1064,7 +1072,7 @@ function GitPanelInner(props: GitPanelProps) {
                   title={localDisabled ? localDisabledReason : workflow?.isolated
                     ? "This thread keeps its isolated branch. Use a shared project thread to change branches."
                     : "Create this branch and switch to it"}
-                ><GitBranchPlus size={13} /> Create branch</button>
+                ><GitBranchPlus size={14} /> Create branch</button>
                 <button onClick={() => { setCreatingBranch(false); setBranchDraft(""); }}>Cancel</button>
               </div>
               <small className="git-fineprint">
@@ -1079,7 +1087,7 @@ function GitPanelInner(props: GitPanelProps) {
           {workspaceError && <FriendlyGitError raw={workspaceError} onRetry={workflow.onRefresh} />}
           {workflow?.notice && !workspaceError && (
             <div className="git-local-note" role="status" aria-live="polite">
-              <CheckCircle2 size={13} aria-hidden="true" />
+              <CheckCircle2 size={14} aria-hidden="true" />
               <span>{workflow.notice}</span>
             </div>
           )}
@@ -1092,10 +1100,11 @@ function GitPanelInner(props: GitPanelProps) {
               disabledReason={props.readOnly ? READ_ONLY_REASON : outsideRepositoryRoot && !autoPublish.enabled ? rootRequiredReason : undefined}
             />
           )}
+          {surface === "repository" && props.worktreeInCard && props.worktreeSection}
         </section>
       )}
 
-      {surface === "repository" && props.worktreeSection}
+      {surface === "repository" && (!props.worktreeInCard || absent) && props.worktreeSection}
 
       {/* Publishing this project to GitHub is optional and stays folded away
           until asked for. It is not a step anyone is behind on. */}
@@ -1103,7 +1112,7 @@ function GitPanelInner(props: GitPanelProps) {
         <div className="github-connect-project">
           {!showGitHub ? (
             <button className="github-secondary-button" onClick={() => setShowGitHub(true)} aria-expanded={false}>
-              <CloudUpload size={13} /> Connect a GitHub repository…
+              <CloudUpload size={14} /> Connect a GitHub repository…
             </button>
           ) : (
             <>
@@ -1119,7 +1128,7 @@ function GitPanelInner(props: GitPanelProps) {
                   className="github-secondary-button"
                   disabled={mutationDisabled || !remoteInput.trim()}
                   title={mutationDisabled ? mutationDisabledReason : "Attach this GitHub repository as the origin remote"}
-                >{props.githubBusy && publishAction === "attach" ? <LoaderCircle className="spin" size={13} /> : <GitFork size={13} />} {props.githubBusy && publishAction === "attach" ? "Attaching…" : "Attach remote"}</button>
+                >{props.githubBusy && publishAction === "attach" ? <PixelWorkingMark size="md" /> : <GitFork size={14} />} {props.githubBusy && publishAction === "attach" ? "Attaching…" : "Attach remote"}</button>
               </form>
               <small className="git-fineprint">Attaching only records the address. Nothing is uploaded until you push.</small>
               <div className="github-create-divider"><span>or create one</span></div>
@@ -1146,15 +1155,15 @@ function GitPanelInner(props: GitPanelProps) {
                     className="github-create-button"
                     disabled={mutationDisabled || !repositoryName.trim()}
                     title={mutationDisabled ? mutationDisabledReason : "Create this repository on GitHub and attach it"}
-                  >{props.githubBusy && publishAction === "create" ? <LoaderCircle className="spin" size={13} /> : <Plus size={13} />} {props.githubBusy && publishAction === "create" ? "Creating…" : "Create"}</button>
+                  >{props.githubBusy && publishAction === "create" ? <PixelWorkingMark size="md" /> : <Plus size={14} />} {props.githubBusy && publishAction === "create" ? "Creating…" : "Create"}</button>
                 </fieldset>
                 <small className="git-fineprint">Creates an empty repository and attaches it. Your files stay local until you push.</small>
               </form> : <div className="git-connect-form">
                 <small className="git-fineprint">Connect your GitHub account in Settings to create a repository.</small>
                 <button type="button" className="github-secondary-button" onClick={props.onOpenGitHubSettings}>Connect GitHub account</button>
               </div>}
-              {props.githubBusy && <div className="git-local-note" role="status"><LoaderCircle className="spin" size={13} aria-hidden="true" /><span>Connecting this project to GitHub…</span></div>}
-              {props.githubOperationError && <div className="git-local-note bad" role="alert"><CircleAlert size={13} aria-hidden="true" /><span>{props.githubOperationError}</span></div>}
+              {props.githubBusy && <div className="git-local-note" role="status"><PixelWorkingMark size="md" /><span>Connecting this project to GitHub…</span></div>}
+              {props.githubOperationError && <div className="git-local-note bad" role="alert"><CircleAlert size={14} aria-hidden="true" /><span>{props.githubOperationError}</span></div>}
             </>
           )}
         </div>
@@ -1165,15 +1174,7 @@ function GitPanelInner(props: GitPanelProps) {
       {routeNotice && <p className="git-blocked-reason git-route-notice" role="status" tabIndex={-1} ref={routeNoticeRef} data-git-route-nonce={routeNotice.nonce}>{routeNotice.text}</p>}
       {surface === "changes" ? <>
         {commitSuccessNote}
-        <div className="git-changes-toolbar">
-          {changesModeGroup}
-          {/* A comparison can't act on anything, so its toolbar holds no checks (Opus I4). */}
-          {props.toolbarExtra && !comparing && !showingCheckpoints && <div className="git-changes-extra studio-actions">{props.toolbarExtra}</div>}
-          <span className="git-changes-spacer" aria-hidden="true" />
-          {props.moreMenuHost
-            ? createPortal(<AppActionMenu compact ariaLabel="More Git actions" triggerTitle="More Git actions" items={changesMenuItems} />, props.moreMenuHost)
-            : <AppActionMenu compact ariaLabel="More Git actions" triggerTitle="More Git actions" items={changesMenuItems} />}
-        </div>
+        <ToolMenu label="More Git actions" items={showingCheckpoints ? [] : changesMenuItems} />
         {/* The list or diff scrolls on its own; the commit bar below is the
             panel's footer and never moves with it. */}
         <div className="git-changes-scroll">
@@ -1200,43 +1201,9 @@ function GitPanelInner(props: GitPanelProps) {
         {!showingCheckpoints && props.footerNote}
         {showingCheckpoints ? null : comparing ? comparisonFooter : commitCard}
       </> : <>
-      <div className="git-view-tabs" role="tablist" aria-label="Git views" onKeyDown={onTabKeyDown}>
-        {views.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`${tabsId}-${id}`}
-            data-git-view={id}
-            aria-selected={view === id}
-            aria-controls={`${tabsId}-panel`}
-            tabIndex={view === id ? 0 : -1}
-            className={view === id ? "active" : ""}
-            onClick={() => setView(id)}
-          >
-            <Icon size={13} aria-hidden="true" />
-            <span>{label}</span>
-            {id === "changes" && changed > 0 && <b aria-label={`${changed} changed`}>{changed}</b>}
-          </button>
-        ))}
-      </div>
-      <div className="git-view-panel" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${view}`} key={view}>
-        {view === "changes" && (
-          <GitChangesView
-            changes={changes}
-            snapshot={snapshot}
-            absent={absent}
-            mutationDisabled={mutationDisabled}
-            mutationDisabledReason={mutationDisabledReason}
-            onPathAction={props.onPathAction}
-            onStageAll={() => props.onAction("stage")}
-            onUnstageAll={() => props.onAction("unstage")}
-            moreItems={localItems}
-            commit={commitCard}
-          />
-        )}
+      <div className="git-view-panel">
         {view === "pulls" && (
-          <Suspense fallback={<p className="git-changes-empty" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Loading pull requests…</p>}>
+          <Suspense fallback={<p className="git-changes-empty" role="status"><PixelWorkingMark size="sm" /> Loading pull requests…</p>}>
             <ProjectPullRequestsView
               access={props.pullRequests}
               visible
@@ -1248,7 +1215,7 @@ function GitPanelInner(props: GitPanelProps) {
           </Suspense>
         )}
         {view === "history" && (
-          <GitHistoryView history={history} branch={branch} currentHeadOid={snapshot?.headOid ?? null} currentHeadKnown={snapshot !== null} absent={absent} onOpenTool={props.onOpenTool} />
+          <GitHistoryView history={history} branch={branch} currentHeadOid={snapshot?.headOid ?? null} currentHeadKnown={snapshot !== null} absent={absent} ahead={upstream ? ahead : null} />
         )}
       </div>
       </>}
@@ -1270,7 +1237,7 @@ function CommitIncludes({ plan }: { plan: CommitPlan }) {
   );
   return (
     <details className="git-commit-includes">
-      <summary><ChevronRight size={11} aria-hidden="true" /> What's included</summary>
+      <summary><ChevronRight size={12} aria-hidden="true" /> What's included</summary>
       {plan.staged > 0 && (
         <div>
           <strong>Commit staged · {fileCount(plan.staged)}</strong>
@@ -1330,7 +1297,7 @@ function AutoPublishControl({ autoPublish, repository, disabled, disabledReason 
         </label>
         {!confirming && (
           <button type="button" className="git-auto-publish-info" aria-expanded={expanded} aria-controls={explanationId} aria-label={expanded ? "Hide what automatic publishing does" : "What automatic publishing does"} title={expanded ? "Hide details" : "What it does"} onClick={() => setExpanded(!expanded)}>
-            <Info size={13} aria-hidden="true" />
+            <Info size={14} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1344,7 +1311,7 @@ function AutoPublishControl({ autoPublish, repository, disabled, disabledReason 
       {confirming && (
         <div className="git-auto-publish-confirm" role="group" aria-label="Confirm automatic publishing">
           <button type="button" className="github-create-button" onClick={() => { setConfirming(false); autoPublish.onToggle?.(true); }} disabled={disabled}>
-            <CloudUpload size={13} aria-hidden="true" /> Turn on and publish
+            <CloudUpload size={14} aria-hidden="true" /> Turn on and publish
           </button>
           <button type="button" className="github-secondary-button" onClick={() => setConfirming(false)}>Keep it off</button>
         </div>

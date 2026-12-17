@@ -1,0 +1,701 @@
+/* ============================================================================
+   The Tools panel frame (04 P1, P2, P13, P14, P16).
+   One column: a header row (the tab strip, ···, close) aligned with the
+   window's title row, then the current tool: its 36px toolbar, content that
+   scrolls, and an optional footer. Themes keep targeting `.studio-dock`,
+   `.studio-panel` and `.studio-tabs button.active`.
+   Scope: .app-shell[data-theme][data-color-scheme].
+   ========================================================================== */
+
+/* ---- Frame ---- */
+.app-shell[data-theme][data-color-scheme] .studio-dock {
+  display: flex;
+  flex-direction: column;
+  margin-left: 0;
+  border-left: 1px solid var(--line);
+  background: var(--sidebar);
+  background-image: none;
+}
+.app-shell[data-theme][data-color-scheme] .studio-dock.closed { margin-left: 0; border-width: 0; box-shadow: none; }
+
+/* ---- Header: tab strip, ··· and close ---- */
+.app-shell[data-theme][data-color-scheme] .tools-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: var(--chrome-h, 48px);
+  padding: 0 6px 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sidebar);
+}
+.app-shell[data-theme][data-color-scheme] .studio-tabs {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  scrollbar-width: none;
+}
+.app-shell[data-theme][data-color-scheme] .studio-tabs::-webkit-scrollbar { display: none; }
+.app-shell[data-theme][data-color-scheme] .studio-tabs button {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  font: 500 13px/1 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .studio-tabs button.icon-only { width: 32px; padding: 0; }
+.app-shell[data-theme][data-color-scheme] .studio-tabs button > svg { flex: 0 0 auto; }
+.app-shell[data-theme][data-color-scheme] .studio-tabs button:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .studio-tabs button.active { color: var(--text); background: transparent; box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .studio-tabs button.active > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .studio-tabs button:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-color, var(--accent)); outline-offset: -2px; }
+/* Hairlines between the groups (Code · Project · Thread). */
+.app-shell[data-theme][data-color-scheme] .studio-tab-separator {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+/* The selected fill travels to the selected tab (offset and width set by
+   StudioDockFrame when the tab, label mode or a badge changes). */
+.app-shell[data-theme][data-color-scheme] .studio-tab-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 0;
+  width: var(--tab-w, 0px);
+  height: 28px;
+  margin-top: -14px;
+  border-radius: var(--r-control);
+  background: var(--lm-press);
+  transform: translateX(var(--tab-x, 0px));
+  pointer-events: none;
+}
+/* Badges: after the label, or on the icon's corner when the label is hidden. */
+.app-shell[data-theme][data-color-scheme] .tool-tab-count {
+  color: var(--muted-2);
+  font: 500 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell[data-theme][data-color-scheme] .studio-tabs button.active .tool-tab-count { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .tool-tab-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted-2);
+}
+.app-shell[data-theme][data-color-scheme] .tool-tab-dot.success { background: var(--success, #3fb27f); }
+.app-shell[data-theme][data-color-scheme] .tool-tab-dot.warning { background: var(--orange, #e2a869); }
+.app-shell[data-theme][data-color-scheme] .tool-tab-dot.danger { background: var(--red, #e5484d); }
+.app-shell[data-theme][data-color-scheme] .tool-tab-dot.info { background: var(--info, #5b8def); }
+.app-shell[data-theme][data-color-scheme] .studio-tabs button.icon-only .tool-tab-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+.app-shell[data-theme][data-color-scheme] .studio-tabs button.icon-only .tool-tab-count {
+  min-width: 12px;
+  padding: 1px 3px;
+  border-radius: 6px;
+  background: var(--sidebar);
+  font-size: 10px;
+}
+.app-shell[data-theme][data-color-scheme] .tools-header-menu { display: contents; }
+.app-shell[data-theme][data-color-scheme] .tools-header .tool-menu,
+.app-shell[data-theme][data-color-scheme] .tools-close { flex: 0 0 auto; }
+
+/* ---- One frame for every tool ---- */
+.app-shell[data-theme][data-color-scheme] .studio-panel.tool-panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+.app-shell[data-theme][data-color-scheme] .studio-panel.tool-panel > * { flex: 0 0 auto; }
+.app-shell[data-theme][data-color-scheme] .studio-panel.tool-panel > .tool-body,
+.app-shell[data-theme][data-color-scheme] .studio-panel.tool-panel > .git-workspace,
+.app-shell[data-theme][data-color-scheme] .studio-panel.tool-panel > .terminal-panel,
+.app-shell[data-theme][data-color-scheme] .studio-panel.tool-panel > .files-tool { flex: 1 1 auto; min-height: 0; }
+.app-shell[data-theme][data-color-scheme] .tool-body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px 12px 16px;
+}
+.app-shell[data-theme][data-color-scheme] .tool-toolbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line-quiet, var(--line));
+  background: var(--sidebar);
+}
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-start {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-meta,
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-summary { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-meta { flex: 0 1 auto; margin-left: auto; }
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-start + .tool-toolbar-meta { margin-left: 0; }
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.app-shell[data-theme][data-color-scheme] .tool-toolbar-meta + .tool-toolbar-actions { margin-left: 4px; }
+.app-shell[data-theme][data-color-scheme] .tool-toolbar .diff-summary-meta {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app-shell[data-theme][data-color-scheme] .tool-toolbar .diff-scope-menu .app-action-trigger,
+.app-shell[data-theme][data-color-scheme] .tool-toolbar .diff-scope-menu > button {
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--text);
+  background: transparent;
+  font: 600 13px/1 var(--font-sans);
+}
+.app-shell[data-theme][data-color-scheme] .tool-toolbar .diff-scope-menu .app-action-trigger:hover,
+.app-shell[data-theme][data-color-scheme] .tool-toolbar .diff-scope-menu > button:hover { background: var(--lm-hover); }
+
+/* ---- Sections, notes and empty states ---- */
+.app-shell[data-theme][data-color-scheme] .tool-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin: 16px 0 4px;
+}
+.app-shell[data-theme][data-color-scheme] .tool-section-head:first-child { margin-top: 4px; }
+.app-shell[data-theme][data-color-scheme] .tool-section-heading,
+.app-shell[data-theme][data-color-scheme] .panel-label {
+  display: block;
+  min-width: 0;
+  margin: 16px 0 6px;
+  overflow: hidden;
+  color: var(--muted-2);
+  font: 600 12px/16px var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app-shell[data-theme][data-color-scheme] .tool-section-head > .tool-section-heading { margin: 0; }
+.app-shell[data-theme][data-color-scheme] .tool-body > .tool-section-heading:first-child,
+.app-shell[data-theme][data-color-scheme] .agents-section:first-child > .tool-section-head { margin-top: 4px; }
+.app-shell[data-theme][data-color-scheme] .tool-section-count { color: var(--muted-2); font-weight: 400; }
+.app-shell[data-theme][data-color-scheme] .tool-section-actions { display: inline-flex; align-items: center; gap: 2px; }
+.app-shell[data-theme][data-color-scheme] .tool-button-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-shell[data-theme][data-color-scheme] .dock-note { margin: 0 0 8px; }
+.app-shell[data-theme][data-color-scheme] .tool-empty { align-items: flex-start; text-align: left; padding: 12px 4px; }
+.app-shell[data-theme][data-color-scheme] .tool-empty .lm-empty-text { max-width: 280px; }
+
+/* ---- Agents ---- */
+.app-shell[data-theme][data-color-scheme] .agents-section + .agents-section { margin-top: 8px; }
+.app-shell[data-theme][data-color-scheme] .subagent-list,
+.app-shell[data-theme][data-color-scheme] .capability-list { margin: 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .subagent-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 4px 6px 6px;
+  border-radius: var(--r-sm);
+}
+.app-shell[data-theme][data-color-scheme] .subagent-row:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .subagent-row-mark { margin-top: 2px; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .subagent-row.status-completed .subagent-row-mark { color: var(--success, #3fb27f); }
+.app-shell[data-theme][data-color-scheme] .subagent-row.status-failed .subagent-row-mark { color: var(--red, #e5484d); }
+.app-shell[data-theme][data-color-scheme] .subagent-row.status-working .subagent-row-mark { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .subagent-row-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-copy summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  list-style: none;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .subagent-row-copy summary::-webkit-details-marker { display: none; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-line .lm-chevron { flex: 0 0 auto; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .subagent-row-copy details[open] .lm-chevron { transform: rotate(90deg); }
+.app-shell[data-theme][data-color-scheme] .subagent-row-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app-shell[data-theme][data-color-scheme] .subagent-row-meta { display: block; overflow: hidden; color: var(--muted-2); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-detail { display: grid; gap: 8px; margin-top: 6px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--panel); }
+.app-shell[data-theme][data-color-scheme] .subagent-row-detail small { display: block; color: var(--muted-2); font-size: 11px; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-detail p { margin: 2px 0 0; color: var(--ink-2, var(--text)); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-actions { display: flex; align-items: center; gap: 2px; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-actions .danger { opacity: 0; }
+.app-shell[data-theme][data-color-scheme] .subagent-row:hover .subagent-row-actions .danger,
+.app-shell[data-theme][data-color-scheme] .subagent-row-actions .danger:focus { opacity: 1; }
+.app-shell[data-theme][data-color-scheme] .subagent-row-actions .danger:hover { color: var(--red, #e5484d); }
+.app-shell[data-theme][data-color-scheme] .capability-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px 0 6px;
+  border-radius: var(--r-sm);
+}
+.app-shell[data-theme][data-color-scheme] .capability-row:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .capability-name { flex: 0 0 auto; max-width: 50%; overflow: hidden; color: var(--text); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .capability-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted-2); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .capability-row.off .capability-name { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .capability-state { color: var(--muted-2); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .capability-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .capability-dot.on { background: var(--success, #3fb27f); }
+.app-shell[data-theme][data-color-scheme] .capability-dot.error,
+.app-shell[data-theme][data-color-scheme] .capability-dot.failed { background: var(--red, #e5484d); }
+.app-shell[data-theme][data-color-scheme] .capability-dot.needs_auth,
+.app-shell[data-theme][data-color-scheme] .capability-dot.auth { background: var(--orange, #e2a869); }
+.app-shell[data-theme][data-color-scheme] .usage-context-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+
+/* ---- Terminal: toolbar, task bar, full-bleed screen, prompt row ---- */
+.app-shell[data-theme][data-color-scheme] .terminal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+}
+.app-shell[data-theme][data-color-scheme] .terminal-session {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: var(--lm-hover);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .terminal-session-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .terminal-session code { font: 12px var(--font-mono); color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .terminal-session .terminal-status-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .terminal-session.running .terminal-status-dot { background: var(--success, #3fb27f); }
+.app-shell[data-theme][data-color-scheme] .terminal-shell { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .task-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line-quiet, var(--line));
+}
+.app-shell[data-theme][data-color-scheme] .task-bar-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app-shell[data-theme][data-color-scheme] .task-bar-chips::-webkit-scrollbar { display: none; }
+.app-shell[data-theme][data-color-scheme] .task-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  border-radius: var(--r-control);
+  background: var(--lm-hover);
+}
+.app-shell[data-theme][data-color-scheme] .task-chip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2, var(--text));
+  background: transparent;
+  font: 500 12px/1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .task-chip button:hover:not(:disabled) { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .task-chip button:disabled { opacity: .5; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .task-chip .task-chip-open { width: 24px; padding: 0; justify-content: center; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .task-chip-label { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .task-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success, #3fb27f); }
+.app-shell[data-theme][data-color-scheme] .task-chip.running button { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .task-bar-checks { flex: 0 0 auto; display: inline-flex; align-items: center; }
+.app-shell[data-theme][data-color-scheme] .task-bar-menu { flex: 0 0 auto; }
+.app-shell[data-theme][data-color-scheme] .terminal-window {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--lm-code-bg, #15171b);
+}
+.app-shell[data-theme][data-color-scheme] .terminal-elsewhere-list { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 0; }
+.app-shell[data-theme][data-color-scheme] .terminal-elsewhere {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: rgba(255, 255, 255, .06);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .terminal-elsewhere .terminal-status-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .terminal-elsewhere .terminal-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success, #3fb27f); }
+.app-shell[data-theme][data-color-scheme] .terminal-input {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border-top: 1px solid rgba(255, 255, 255, .06);
+  color: var(--lm-code-ink, #c9ced6);
+  background: var(--lm-code-bg, #15171b);
+  font: 12px/1 var(--font-mono);
+}
+.app-shell[data-theme][data-color-scheme] .terminal-prompt { flex: 0 1 auto; max-width: 40%; overflow: hidden; color: var(--muted-2); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .terminal-cwd { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .terminal-input input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+
+/* ---- Checkpoints: a timeline ---- */
+.app-shell[data-theme][data-color-scheme] .checkpoint-timeline-view { padding: 0 0 8px; }
+.app-shell[data-theme][data-color-scheme] .checkpoint-timeline { position: relative; display: grid; gap: 2px; padding-left: 14px; }
+.app-shell[data-theme][data-color-scheme] .checkpoint-timeline::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 5px;
+  width: 1px;
+  background: var(--line);
+}
+
+/* ---- Motion ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .studio-tab-indicator { transition: transform 160ms ease, width 160ms ease; }
+  .app-shell[data-theme][data-color-scheme] .studio-tabs button { transition: color var(--lm-d-1, 120ms) ease, background-color var(--lm-d-1, 120ms) ease; }
+}
+
+/* Run and stop in the prompt row. */
+.app-shell[data-theme][data-color-scheme] .terminal-input input::placeholder { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .terminal-run {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .terminal-run:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, .08); }
+.app-shell[data-theme][data-color-scheme] .terminal-run.stop { color: var(--red, #e5484d); }
+.app-shell[data-theme][data-color-scheme] .terminal-run:disabled { opacity: .4; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .terminal-run:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-color, var(--accent)); outline-offset: -2px; }
+
+/* ---- Git surfaces inside the frame ---- */
+.app-shell[data-theme][data-color-scheme] .git-workspace.repository-surface,
+.app-shell[data-theme][data-color-scheme] .git-workspace.pulls-surface {
+  align-content: start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px 12px 16px;
+}
+.app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-changes-scroll { padding: 8px 12px 12px; }
+.app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .history-warning,
+.app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-local-note,
+.app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-route-notice { margin: 8px 12px 0; }
+
+/* Checks under the Changes toolbar: only once a command is set. */
+.app-shell[data-theme][data-color-scheme] .changes-checks-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px; }
+.app-shell[data-theme][data-color-scheme] .changes-checks-strip .checks-split.quiet { display: none; }
+.app-shell[data-theme][data-color-scheme] .changes-checks-strip .checks-split:not(.quiet) { margin-top: 8px; }
+.app-shell[data-theme][data-color-scheme] .changes-checks-strip .checks-reveal { flex: 1 0 100%; }
+.app-shell[data-theme][data-color-scheme] .task-bar-checks .checks-reveal { display: none; }
+.app-shell[data-theme][data-color-scheme] .task-bar .checks-split > button { height: 24px; }
+
+/* A text action inside a note. */
+.app-shell[data-theme][data-color-scheme] .dock-note-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .dock-note-link:hover { text-decoration: underline; }
+.app-shell[data-theme][data-color-scheme] .dock-note-link:focus-visible { outline: none; border-radius: 3px; box-shadow: var(--ring); }
+
+/* ---- Changes: list insets and columns ----
+   The list sits 8px inside the panel; rows and group headers pad 6px more, so
+   status letters and headings start 14px from the edge, under the toolbar's
+   "Uncommitted". The +/− counts take a fixed right-hand column on every row,
+   with or without a folder, and the stage / discard buttons two 24px columns. */
+.app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-changes-scroll { padding: 8px 8px 16px; }
+.app-shell[data-theme][data-color-scheme] .git-changes-scroll .git-change-groups { gap: 16px; }
+.app-shell[data-theme][data-color-scheme] .git-changes-scroll .git-change-group { gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .git-changes-scroll .git-change-group > header { min-height: 24px; padding: 0 4px 0 6px; }
+.app-shell[data-theme][data-color-scheme] .git-changes-scroll .git-change-group h3 { margin: 0; font: 600 12px/16px var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .git-changes-scroll .git-change-group > header > .git-row-action { gap: 4px; padding: 0 6px; }
+.app-shell[data-theme][data-color-scheme] .git-change-line { display: grid; align-items: center; padding: 0 4px 0 0; }
+.app-shell[data-theme][data-color-scheme] .git-change-select { gap: 8px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .git-change-counts {
+  flex: 0 0 auto;
+  display: inline-grid;
+  grid-template-columns: minmax(24px, auto) minmax(24px, auto);
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 8px;
+  text-align: right;
+}
+.app-shell[data-theme][data-color-scheme] .git-changes-scroll .git-change-preview { padding: 4px 6px 8px; }
+.app-shell[data-theme][data-color-scheme] .git-changes-scroll .studio-empty.git-clean-state { margin-top: 24px; }
+
+/* ---- Changes: the commit footer (04 P6) ----
+   A full-width message field (subject on the first line, ✦ at its right
+   edge), then one row: the All / Staged scope or "What's included" on the
+   left, the commit split button on the right. */
+.app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar.collapsed { gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-field { position: relative; }
+.app-shell[data-theme][data-color-scheme] .git-commit-field.has-generate .git-commit-message { padding-right: 34px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed .git-commit-field .git-commit-message,
+.app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed .git-commit-field .git-commit-message:focus { min-height: 30px; height: 30px; padding: 6px 10px; line-height: 18px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed .git-commit-field.has-generate .git-commit-message { padding-right: 34px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-generate.ui-icon-button {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  color: var(--muted);
+}
+.app-shell[data-theme][data-color-scheme] .git-commit-generate.ui-icon-button:hover:not(:disabled) { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .git-commit-suggested { display: inline-flex; align-items: center; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-suggested > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .git-commit-subject-hint,
+.app-shell[data-theme][data-color-scheme] .git-commit-reason { margin: -4px 0 0; color: var(--muted-2); font: 11px/14px var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .git-commit-subject-hint.over { color: var(--warning, var(--orange)); }
+.app-shell[data-theme][data-color-scheme] .git-commit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.app-shell[data-theme][data-color-scheme] .git-commit-row > .git-commit-includes { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .git-commit-row > .git-commit-actions { flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-actions .git-commit-button { min-width: 0; min-height: 28px; height: 28px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-more .app-action-trigger { min-height: 28px; height: 28px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-button > svg { flex: 0 0 auto; }
+
+/* ---- Git: commit history markers (04 P9) ---- */
+.app-shell[data-theme][data-color-scheme] .git-history-marks { display: inline-flex; align-items: center; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .git-history-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-chip);
+  color: var(--muted);
+  background: var(--lm-hover);
+  font: 500 11px/1 var(--font-sans);
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] .git-history-mark.unpushed { color: var(--info-ink, var(--info)); background: var(--info-soft, var(--lm-hover)); }
+.app-shell[data-theme][data-color-scheme] .git-history-mark.head { color: var(--ink-2); font-family: var(--font-mono); letter-spacing: 0; }
+
+/* ---- Git: "No worktree" is a row of the checkout card (06 B.7 #102, #105) ---- */
+.app-shell[data-theme][data-color-scheme] .git-checkout > .worktree-section.shared {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 2px -12px 0;
+  padding: 10px 8px 0 12px;
+  border-top: 1px solid var(--line-quiet, var(--line));
+}
+.app-shell[data-theme][data-color-scheme] .worktree-section.shared { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* A jump target (palette "Worktree"), focused by code only: no ring (06 A.14). */
+.app-shell[data-theme][data-color-scheme] .worktree-section[tabindex="-1"]:focus,
+.app-shell[data-theme][data-color-scheme] .worktree-section[tabindex="-1"]:focus-visible { outline: none; }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .worktree-section[tabindex="-1"]:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .worktree-shared-icon { flex: 0 0 auto; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .worktree-section.shared .dock-note-info { align-self: center; margin: 0; }
+.app-shell[data-theme][data-color-scheme] .worktree-shared-copy { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; }
+.app-shell[data-theme][data-color-scheme] .worktree-shared-copy strong { color: var(--text); font: 500 13px/18px var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .worktree-shared-copy span { color: var(--muted-2); font: 12px/16px var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .worktree-shared-action {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2, var(--text));
+  background: var(--lm-hover);
+  font: 500 12px/1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .worktree-shared-action:hover { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .worktree-shared-action:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-color, var(--accent)); outline-offset: 2px; }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .worktree-shared-action:focus { outline: var(--focus-width, 2px) solid var(--focus-color, var(--accent)); outline-offset: 2px; }
+
+/* ---- Agents: Auto-compact stacks its description over the controls (06 B.7 #112) ---- */
+.app-shell[data-theme][data-color-scheme] .thread-compaction-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .thread-compaction-controls > .thread-compaction-field { flex: 1 1 auto; }
+.app-shell[data-theme][data-color-scheme] .thread-compaction-controls > .usage-compact-now { flex: 0 0 auto; }
+.app-shell[data-theme][data-color-scheme] .agents-body .thread-usage > .tool-empty { padding-top: 8px; }
+
+/* ---- Agents: skills and MCP rows, name over a two-line description (06 B.7 #113) ---- */
+.app-shell[data-theme][data-color-scheme] .capability-row { align-items: center; min-height: 40px; padding: 4px 4px 4px 6px; }
+.app-shell[data-theme][data-color-scheme] .capability-copy { flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .capability-copy .capability-name { max-width: none; font-size: 13px; line-height: 18px; }
+.app-shell[data-theme][data-color-scheme] .capability-copy .capability-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.app-shell[data-theme][data-color-scheme] .tool-section-actions .dock-note-info { align-self: center; margin: 0; }
+
+/* ---- Pull request: attach by reference is one row (field + button) ---- */
+.app-shell[data-theme][data-color-scheme] .thread-pr-field-label { display: block; margin: 0 0 6px; color: var(--muted); font: 500 12px/16px var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  color: var(--text);
+  background: var(--field);
+  font: 13px var(--font-sans);
+  outline: none;
+}
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-row input::placeholder { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-row input:focus { border-color: var(--accent-line); box-shadow: var(--focus-ring-field, var(--ring)); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-row input[aria-invalid="true"] { border-color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  color: var(--text);
+  background: var(--panel);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-button > svg { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-button:hover:not(:disabled) { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-attach-button:disabled { opacity: .45; cursor: default; }
+
+/* ---- Pull request detail: the actions stay in reach while the card scrolls (06 B.7 #117) ---- */
+.app-shell[data-theme][data-color-scheme] .pulls-surface .thread-pr-card > .thread-pr-actions {
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  margin: 4px -12px -12px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line-quiet, var(--line));
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--panel);
+}

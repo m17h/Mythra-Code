@@ -17,6 +17,9 @@ updater, pricing and release URLs in this repository.
 - Preserve unrelated changes, active applications and user data.
 - Never commit credentials, private operator files or generated release assets.
 - Keep user-facing copy platform-neutral unless the behavior is OS-specific.
+- Before any UI change, read and follow the "Owner rules" at the top of
+  `docs/design/pro-ui.md` (no left-edge selection lines, condensed agent work
+  in the Work log, names unchanged unless asked, effort sliders intact).
 - Automated tests and checks are disabled locally and on GitHub until Morgan
   explicitly reintroduces them. Do not add or run lint, type checks, unit tests,
   browser tests, native GUI tests, performance gates, CI verification, upgrade

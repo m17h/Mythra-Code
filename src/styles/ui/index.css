@@ -1,0 +1,15 @@
+/* The UI primitive layer (src/components/ui). Loaded from
+   src/styles/lumen/index.css after the Lumen surfaces, so a primitive's own
+   rule wins at equal specificity, and before custom-themes.css so themes
+   still win. Reference: docs/design/pro-ui.md. */
+@import "./base.css";
+@import "./button.css";
+@import "./field.css";
+@import "./menu.css";
+@import "./choice.css";
+@import "./toggle.css";
+@import "./badge.css";
+@import "./surfaces.css";
+@import "./overlays.css";
+@import "./feedback.css";
+@import "./pixel-status.css";

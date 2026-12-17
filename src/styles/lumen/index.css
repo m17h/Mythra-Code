@@ -4,7 +4,9 @@
 @import "./tokens.css";
 @import "./motion.css";
 @import "./shell.css";
+@import "./sidebar.css";
 @import "./stage.css";
+@import "./chrome.css";
 @import "./transcript.css";
 @import "./composer.css";
 @import "./effort-studio.css";
@@ -13,5 +15,6 @@
 @import "./settings.css";
 @import "./overlays.css";
 @import "./primitives.css";
+@import "../ui/index.css";
 @import "./custom-themes.css";
 @import "./responsive.css";

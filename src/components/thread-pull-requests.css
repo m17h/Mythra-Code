@@ -47,7 +47,7 @@
 .thread-pr-note { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) 10px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); background: color-mix(in srgb, var(--text) 2%, transparent); font-size: var(--fs-meta); line-height: 1.5; animation: thread-pr-pop var(--t-mid) var(--ease) both; }
 .thread-pr-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--muted-2); }
 .thread-pr-note > span { flex: 1 1 140px; min-width: 0; }
-.thread-pr-note strong { color: var(--text); font-weight: 620; }
+.thread-pr-note strong { color: var(--text); font-weight: 600; }
 .thread-pr-note.bad { color: color-mix(in srgb, var(--red) 70%, var(--text)); border-color: color-mix(in srgb, var(--red) 30%, var(--line)); background: color-mix(in srgb, var(--red) 8%, transparent); }
 .thread-pr-note.bad svg { color: var(--red); }
 .thread-pr-note.good { color: var(--ink-2); border-color: var(--accent-line); background: color-mix(in srgb, var(--text) 2%, transparent); }
@@ -69,7 +69,7 @@
 .thread-pr-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
 .thread-pr-number { color: var(--muted-2); font: 600 var(--fs-meta) var(--font-mono); }
 
-.thread-pr-state { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--r-chip, 4px); color: var(--muted); background: color-mix(in srgb, var(--text) 4%, transparent); font-size: var(--fs-micro); font-weight: 650; letter-spacing: var(--track-tight); white-space: nowrap; }
+.thread-pr-state { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--r-chip, 4px); color: var(--muted); background: color-mix(in srgb, var(--text) 4%, transparent); font-size: var(--fs-micro); font-weight: 600; letter-spacing: var(--track-tight); white-space: nowrap; }
 .thread-pr-state.open { color: var(--accent); border-color: var(--accent-line); background: color-mix(in srgb, var(--text) 4%, transparent); }
 .thread-pr-state.draft { color: var(--muted-2); }
 .thread-pr-state.merged { color: var(--info); border-color: color-mix(in srgb, var(--info) 30%, var(--line)); background: color-mix(in srgb, var(--info) 9%, transparent); }
@@ -135,7 +135,7 @@
 .thread-pr-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
 .thread-pr-slot-head { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--s-2); align-items: start; }
 .thread-pr-slot-head > svg { margin-top: 2px; color: var(--muted-2); }
-.thread-pr-slot-head strong { display: block; font-size: var(--fs-meta); font-weight: 620; }
+.thread-pr-slot-head strong { display: block; font-size: var(--fs-meta); font-weight: 600; }
 .thread-pr-slot-head small { display: block; margin-top: 2px; color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.5; }
 
 .thread-pr-row { display: flex; gap: var(--s-1); }
@@ -144,7 +144,7 @@
 
 .thread-pr-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: var(--muted); font-size: var(--fs-meta); }
 .thread-pr-field > span { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-.thread-pr-field em { padding: 2px 5px; border-radius: var(--r-xs); color: var(--muted-2); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: 10.5px; font-style: normal; font-weight: 500; }
+.thread-pr-field em { padding: 2px 5px; border-radius: var(--r-xs); color: var(--muted-2); background: color-mix(in srgb, var(--text) 5%, transparent); font-size: 11px; font-style: normal; font-weight: 500; }
 .thread-pr-field input, .thread-pr-field textarea { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); outline: 0; color: var(--text); background: var(--field); font: var(--fs-meta)/1.5 var(--font-mono); transition: border-color var(--t-fast) ease; }
 .thread-pr-field input { height: 32px; padding-block: 0; }
 .thread-pr-field textarea { resize: vertical; font-family: var(--font-sans); font-size: var(--fs-ui); }
@@ -154,7 +154,7 @@
 
 .thread-pr-check { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: var(--s-2); align-items: start; cursor: pointer; }
 .thread-pr-check input { width: 15px; height: 15px; margin: 1px 0 0; accent-color: var(--accent); cursor: pointer; }
-.thread-pr-check strong { display: block; color: var(--ink-2); font-size: var(--fs-meta); font-weight: 620; }
+.thread-pr-check strong { display: block; color: var(--ink-2); font-size: var(--fs-meta); font-weight: 600; }
 .thread-pr-check small { display: block; margin-top: 2px; color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.5; }
 
 .thread-pr-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: color-mix(in srgb, var(--text) 3%, transparent); animation: thread-pr-expand var(--t-mid) var(--ease) both; }
@@ -164,7 +164,7 @@
 .thread-pr-editor.confirm.stopped { border-color: color-mix(in srgb, var(--red) 26%, var(--line)); background: color-mix(in srgb, var(--red) 6%, transparent); }
 
 .thread-pr-confirm-line { margin: 0; color: var(--text); font-size: var(--fs-ui); line-height: 1.45; }
-.thread-pr-confirm-line b { font-weight: 650; }
+.thread-pr-confirm-line b { font-weight: 600; }
 
 .thread-pr-methods { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); margin: 0; padding: 0; border: 0; }
 .thread-pr-methods legend { padding: 0 0 var(--s-1); color: var(--muted-2); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; }
@@ -215,7 +215,7 @@
 
 .thread-pr-editor-head { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
 .thread-pr-editor-head > svg { color: var(--accent); }
-.thread-pr-editor-head strong { font-size: var(--fs-ui); font-weight: 650; letter-spacing: var(--track-tight); }
+.thread-pr-editor-head strong { font-size: var(--fs-ui); font-weight: 600; letter-spacing: var(--track-tight); }
 
 .thread-pr-empty { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; padding: var(--s-5) var(--s-4); border: 1px dashed var(--line-strong); border-radius: var(--r-md); text-align: center; }
 .thread-pr-empty > svg { color: var(--muted-2); }

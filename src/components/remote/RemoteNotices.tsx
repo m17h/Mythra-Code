@@ -9,7 +9,7 @@ export function RemoteNotices() {
     {notices.map((notice) => <div className="remote-notice" key={notice.id}>
       <div><strong>{notice.title}</strong><small>{notice.body}</small></div>
       <button type="button" className="remote-notice-open" onClick={() => openRemoteNotice(notice)}>Open</button>
-      <button type="button" className="icon-button" aria-label={`Dismiss: ${notice.title}`} onClick={() => dismissRemoteNotice(notice.id)}><X size={13} /></button>
+      <button type="button" className="icon-button" aria-label={`Dismiss: ${notice.title}`} onClick={() => dismissRemoteNotice(notice.id)}><X size={14} /></button>
     </div>)}
   </div>;
 }

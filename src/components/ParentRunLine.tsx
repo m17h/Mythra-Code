@@ -1,5 +1,6 @@
 import { createContext } from "react";
-import { CirclePause, LoaderCircle } from "lucide-react";
+import { CirclePause } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import type { ParentRunView } from "../lib/parentRun";
 import type { CompactWorkState } from "../lib/compactActivity";
 import "./ParentRunLine.css";
@@ -25,7 +26,7 @@ export function ParentRunLine({ view, continueLabel, onContinue, onDismiss }: {
   const showUsage = !paused && !view.followUpLimitReached;
   return (
     <div className={`parent-run-line ${view.kind}`}>
-      {paused || view.attention ? <CirclePause size={12} aria-hidden="true" /> : <LoaderCircle className="spin" size={12} aria-hidden="true" />}
+      {paused || view.attention ? <CirclePause size={12} aria-hidden="true" /> : <PixelWorkingMark size="sm" />}
       <div className="parent-run-line-copy" role="status" title={[view.title, view.detail, showUsage && USAGE_NOTE].filter(Boolean).join(" ")}>
         <span>{view.title}</span>
         {view.detail && <small>{view.detail}{showUsage && <span className="parent-run-line-usage"> {USAGE_NOTE}</span>}</small>}

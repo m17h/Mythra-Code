@@ -391,7 +391,7 @@ function TrendCard({ buckets, range, grain, onGrain }: {
     <UsageColumnChart periods={labels} series={[{ label: title, values }]} format={formatMeasure(measure)} describe={describe} />
     {measure === "cost" && unpricedPeriods > 0 && <p className="usage-card-note">Striped marks: usage with no rate, so no cost to show.</p>}
     <details className="usage-table-toggle">
-      <summary><ChevronRight size={13} aria-hidden="true" className="usage-disclosure" />Show as table</summary>
+      <summary><ChevronRight size={14} aria-hidden="true" className="usage-disclosure" />Show as table</summary>
       <div className="usage-table-scroll">
         <table>
           <caption className="sr-only">{title} · {formatDay(range.from)} – {formatDay(range.to)}</caption>
@@ -430,7 +430,7 @@ function UsageEvidenceDetails({ detail, helperCoverage }: { detail: UsageDetail;
   }
   const requests = detail.totals.auxiliaryRequests ?? 0;
   return <details className="usage-evidence">
-    <summary><ChevronRight size={13} aria-hidden="true" className="usage-disclosure" />Cache and service-tier evidence</summary>
+    <summary><ChevronRight size={14} aria-hidden="true" className="usage-disclosure" />Cache and service-tier evidence</summary>
     <div className="usage-evidence-body" tabIndex={0} role="region" aria-label="Usage metric evidence">
       <p>Unknown cache metrics are not zero. Partial counts show only reported use; neither API-equivalent estimates nor cache counts establish your actual subscription bill or savings.</p>
       {cacheGap(detail.totals, "cacheRead") > 0 && <p>{compact(cacheGap(detail.totals, "cacheRead"))} input tokens lack cache-read metrics.</p>}
@@ -611,7 +611,7 @@ function ModelsView({ detail, range, periodRange, grain, onGrain, expanded, onEx
             <tr className={open ? "open" : undefined}>
               <th scope="row">
                 <button type="button" className="usage-model-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => onExpand(open ? null : key)}>
-                  <ChevronRight size={13} aria-hidden="true" className="usage-disclosure" />
+                  <ChevronRight size={14} aria-hidden="true" className="usage-disclosure" />
                   <span>{modelLabel(model.model)}<small>{LABELS[model.provider]} · {model.modelTurns ? plural(model.modelTurns, "prompt") : "no prompt ids"}</small></span>
                 </button>
               </th>
@@ -720,7 +720,7 @@ function CompareView({ detail, allTimeModels, rangeLabel, periodRange, grain, on
       <UsageColumnChart periods={labels} series={series} format={format}
         describe={(index) => `${labels[index]} · ${columns.map((item, column) => `${item.label} ${cell(series[column].values[index])}`).join(" · ")}`} />
       <details className="usage-table-toggle">
-        <summary><ChevronRight size={13} aria-hidden="true" className="usage-disclosure" />Show as table</summary>
+        <summary><ChevronRight size={14} aria-hidden="true" className="usage-disclosure" />Show as table</summary>
         <div className="usage-table-scroll">
           <table className="usage-compare-periods">
             <caption className="sr-only">{`${chartTitle} · ${a.label} compared with ${b.label} · ${rangeLabel}`}</caption>
@@ -770,7 +770,7 @@ function CompareView({ detail, allTimeModels, rangeLabel, periodRange, grain, on
     </p>
 
     <details className="usage-compare-hypothetical">
-      <summary><ChevronRight size={13} aria-hidden="true" className="usage-disclosure" />Hypothetical: re-price at current standard rates</summary>
+      <summary><ChevronRight size={14} aria-hidden="true" className="usage-disclosure" />Hypothetical: re-price at current standard rates</summary>
       <p>Not what was recorded. Today’s published rates, and each model’s usage above re-priced at the other’s.</p>
       <table className="usage-compare-table usage-compare-rates">
         <caption className="sr-only">{`Current standard rates per million tokens · ${a.label} and ${b.label}`}</caption>
@@ -871,7 +871,7 @@ export function PricingStatus({ onRefreshPricing, openRouterPricingError, explan
   return <div className="usage-pricing">
     <details className="usage-pricing-details">
       <summary className={warn ? "warn" : verified ? "ok" : "idle"}>
-        <span className="usage-pricing-dot" aria-hidden="true" /><span>{headline}</span><ChevronRight size={13} aria-hidden="true" className="usage-disclosure" />
+        <span className="usage-pricing-dot" aria-hidden="true" /><span>{headline}</span><ChevronRight size={14} aria-hidden="true" className="usage-disclosure" />
         <span className="sr-only"> · rate sources and what estimates include</span>
       </summary>
       <div className="usage-pricing-panel">
@@ -898,7 +898,7 @@ export function PricingStatus({ onRefreshPricing, openRouterPricingError, explan
         </div>
       </div>
     </details>
-    {onRefreshPricing && <button type="button" className="secondary-button usage-refresh" disabled={checking} onClick={() => void refresh()}><RefreshCw size={13} aria-hidden="true" />{checking ? "Checking…" : "Refresh pricing"}</button>}
+    {onRefreshPricing && <button type="button" className="secondary-button usage-refresh" disabled={checking} onClick={() => void refresh()}><RefreshCw size={14} aria-hidden="true" />{checking ? "Checking…" : "Refresh pricing"}</button>}
     {(pricing.error || refreshError) && <p className="usage-pricing-error" role="status">Some pricing sources couldn’t be checked. Last known rates remain in use.</p>}
   </div>;
 }

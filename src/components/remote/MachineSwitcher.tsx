@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Switch } from "../Switch";
-import { Check, ChevronDown, LoaderCircle, MonitorSmartphone, Radar, RefreshCw, Settings2 } from "lucide-react";
+import { Check, ChevronDown, MonitorSmartphone, Radar, RefreshCw, Settings2 } from "lucide-react";
+import { PixelWorkingMark } from "../PixelWorkingMark";
 import { safeErrorText } from "../../lib/errors";
 import { LOCAL_MACHINE, switchMachine, useActiveMachine } from "../../lib/remote/activeMachine";
 import { remoteFindNearby, remoteSetHosting } from "../../lib/remote/client";
@@ -163,7 +164,7 @@ export function MachineSwitcher({ onManageDevices }: { onManageDevices: () => vo
         {!device && network?.localNetwork && <span className="machine-dot unreachable" role="img" aria-label="Local network access is off" />}
         {incoming.length > 0 && <span className="access-badge" aria-label={`${incoming.length} asking to use this computer`}>{incoming.length}</span>}
         {!quiet && <span>{activeLabel}</span>}
-        <ChevronDown size={13} aria-hidden="true" />
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
 
       {open && (
@@ -210,7 +211,7 @@ export function MachineSwitcher({ onManageDevices }: { onManageDevices: () => vo
           {ready && nearby.length === 0 && outgoing.length === 0 && (looking
             ? <p className="machine-menu-note" role="status">Looking for your other computers… On the other one, turn on {HOSTING_LABEL} in Mythra Code.</p>
             : <button type="button" className="machine-row" disabled={searching} onClick={findNearby}>
-              {searching ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Radar size={14} aria-hidden="true" />}
+              {searching ? <PixelWorkingMark size="md" /> : <Radar size={14} aria-hidden="true" />}
               <span className="machine-row-name">Find my other computers</span>
             </button>)}
 

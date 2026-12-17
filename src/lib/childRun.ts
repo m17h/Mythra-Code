@@ -14,7 +14,7 @@ import type { ChildAgentLink } from "./childAgents";
 import { optimisticStartedThread } from "./threadList";
 import { buildTurnInput } from "./turnInput";
 import type { ChildAgentPolicy } from "./childAgents";
-import type { ReasoningEffort } from "../components/ModelPowerControl";
+import type { ReasoningEffort } from "../components/composer/models";
 import type { ChildAgentTarget, ScheduleRunSettings, SkillDependencyReport, SkillReference, Thread, Turn } from "../types";
 import type { ResolvedSkillPrompts } from "./skills";
 import { appendCurrentLearnedPreferences } from "./currentLearnedPreferences";

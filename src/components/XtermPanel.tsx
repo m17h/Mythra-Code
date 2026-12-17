@@ -167,7 +167,9 @@ export function XtermPanel({
       if (generation !== generationRef.current) {
         generationRef.current = generation;
         cursorRef.current = 0;
-        terminal.reset();
+        // Through the write queue (see below), so output still queued from
+        // before the clear can't land on the fresh screen.
+        terminal.write("\x1bc");
         placeholderShown = false;
         setHasLinks(false);
       }
@@ -176,8 +178,6 @@ export function XtermPanel({
       if (!text) return;
       if (/\bhttps?:\/\/\S/.test(text)) setHasLinks(true);
       if (placeholderShown) {
-        // Through the write queue, so it lands after the queued placeholder
-        // rather than before it (reset() is immediate; writes are not).
         terminal.write("\x1bc");
         placeholderShown = false;
       }
@@ -185,7 +185,10 @@ export function XtermPanel({
     };
     cursorRef.current = 0;
     generationRef.current = outputStore.generation();
-    terminalRef.current?.reset();
+    // Clear through the write queue, never with reset(): reset() is
+    // immediate while writes are not, so a placeholder still queued by the
+    // previous run of this effect would land after it and print twice.
+    terminalRef.current?.write("\x1bc");
     if (!outputStore.appendedLength() && placeholder) {
       terminalRef.current?.write(placeholder.replace(/\n/g, "\r\n"));
       placeholderShown = true;
@@ -209,20 +212,20 @@ export function XtermPanel({
       <div className="terminal-link-strip" data-state={notice?.kind ?? "idle"} title={notice ? notice.kind === "error" ? `${notice.url}\n${notice.detail}` : notice.url : undefined}>
         {notice?.kind === "error" ? (
           <span className="terminal-link-message" role="alert">
-            <TriangleAlert size={11} aria-hidden="true" />
+            <TriangleAlert size={12} aria-hidden="true" />
             <span>Couldn’t open link:</span>{" "}
             <span className="terminal-link-detail">{notice.detail}</span>{" "}
             <code>{notice.url}</code>
           </span>
         ) : notice?.kind === "hover" ? (
           <span className="terminal-link-message">
-            <ExternalLink size={11} aria-hidden="true" />
+            <ExternalLink size={12} aria-hidden="true" />
             <span>Click to open</span>{" "}
             <code>{notice.url}</code>
           </span>
         ) : hasLinks ? (
           <span className="terminal-link-message">
-            <ExternalLink size={11} aria-hidden="true" />
+            <ExternalLink size={12} aria-hidden="true" />
             <span>Click a link to open it in your browser</span>
           </span>
         ) : null}

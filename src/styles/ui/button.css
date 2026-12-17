@@ -1,0 +1,101 @@
+/* Button and IconButton (02 §9.1–9.2). Components: src/components/ui/Button.tsx.
+   Compat classes primary-button / secondary-button / icon-button stay on the
+   element for themes; contextual legacy rules (0,5,0) still win in their
+   surfaces until those surfaces adopt the primitive. */
+.app-shell[data-theme][data-color-scheme] .ui-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: var(--ctl-md);
+  min-height: 0;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font: var(--type-ui-strong);
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  filter: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.app-shell[data-theme][data-color-scheme] .ui-button-sm { height: var(--ctl-sm); gap: 4px; padding: 0 8px; font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-button-lg { height: var(--ctl-lg); padding: 0 12px; border-radius: var(--r-md); }
+.app-shell[data-theme][data-color-scheme] .ui-button-full { display: flex; width: 100%; }
+.app-shell[data-theme][data-color-scheme] .ui-button-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .ui-button-icon { display: inline-flex; flex: none; margin-left: -2px; }
+.app-shell[data-theme][data-color-scheme] .ui-button-icon-after { margin: 0 -2px 0 0; }
+.app-shell[data-theme][data-color-scheme] .ui-button-kbd { margin-left: 2px; color: inherit; opacity: .72; font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .ui-button-sm .ui-button-kbd { font: var(--type-caption); }
+
+.app-shell[data-theme][data-color-scheme] .ui-button-primary { border-color: transparent; color: var(--on-accent); background: var(--accent-fill); box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .ui-button-primary:hover:not(:disabled) { color: var(--on-accent); background: var(--accent-fill-hover); filter: none; }
+.app-shell[data-theme][data-color-scheme] .ui-button-primary:active:not(:disabled) { background: var(--accent-fill-press); filter: none; }
+
+.app-shell[data-theme][data-color-scheme] .ui-button-secondary { border-color: var(--control-border); color: var(--ink-primary); background: var(--control-bg); box-shadow: none; }
+.app-shell[data-theme][data-color-scheme][data-color-scheme="light"] .ui-button-secondary { box-shadow: var(--shadow-control); }
+.app-shell[data-theme][data-color-scheme] .ui-button-secondary:hover:not(:disabled) { color: var(--ink-primary); border-color: var(--border-strong); background: var(--control-bg-hover); filter: none; }
+.app-shell[data-theme][data-color-scheme] .ui-button-secondary:active:not(:disabled) { background: var(--surface-pressed); }
+
+.app-shell[data-theme][data-color-scheme] .ui-button-ghost { border-color: transparent; color: var(--ink-secondary); background: transparent; box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .ui-button-ghost .ui-button-icon { color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-button-ghost:hover:not(:disabled) { color: var(--ink-primary); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-button-ghost:hover:not(:disabled) .ui-button-icon { color: inherit; }
+.app-shell[data-theme][data-color-scheme] .ui-button-ghost:active:not(:disabled) { background: var(--surface-pressed); }
+
+.app-shell[data-theme][data-color-scheme] .ui-button-danger { border-color: var(--control-border); color: var(--danger); background: var(--control-bg); box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .ui-button-danger:hover:not(:disabled) { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); filter: none; }
+.app-shell[data-theme][data-color-scheme] .ui-button-danger:active:not(:disabled) { color: var(--danger); background: var(--danger-soft); box-shadow: inset 0 0 0 100px rgba(0, 0, 0, .06); }
+
+.app-shell[data-theme][data-color-scheme] .ui-button-danger-solid { border-color: transparent; color: var(--on-danger); background: var(--danger); }
+.app-shell[data-theme][data-color-scheme] .ui-button-danger-solid:hover:not(:disabled) { color: var(--on-danger); background: var(--danger); filter: brightness(1.06); }
+.app-shell[data-theme][data-color-scheme] .ui-button-danger-solid:active:not(:disabled) { filter: brightness(.94); }
+
+.app-shell[data-theme][data-color-scheme] .ui-button-inverse { border-color: transparent; color: var(--approval-allow-ink); background: var(--approval-allow-bg); }
+.app-shell[data-theme][data-color-scheme] .ui-button-inverse:hover:not(:disabled) { color: var(--approval-allow-ink); background: var(--approval-allow-hover); }
+
+.app-shell[data-theme][data-color-scheme] .ui-button-link { height: auto; padding: 0; border: 0; color: var(--accent-ink); background: none; font: inherit; font-weight: var(--fw-medium); }
+.app-shell[data-theme][data-color-scheme] .ui-button-link:hover:not(:disabled) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+
+.app-shell[data-theme][data-color-scheme] .ui-button[aria-pressed="true"] { color: var(--ink-primary); background: var(--surface-selected); }
+.app-shell[data-theme][data-color-scheme] .ui-button[aria-pressed="true"] .ui-button-icon { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .ui-button:disabled, .app-shell[data-theme][data-color-scheme] .ui-button[aria-disabled="true"] { opacity: .45; cursor: default; filter: none; }
+.app-shell[data-theme][data-color-scheme] .ui-button.is-busy { cursor: progress; }
+.app-shell[data-theme][data-color-scheme] .ui-button.is-busy .ui-button-icon { color: inherit; }
+
+/* IconButton: square 24 / 28 / 32, radius 6. */
+.app-shell[data-theme][data-color-scheme] .ui-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ink-tertiary);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-icon-button-sm { width: var(--ctl-sm); height: var(--ctl-sm); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button-lg { width: var(--ctl-lg); height: var(--ctl-lg); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button:hover:not(:disabled) { color: var(--ink-primary); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button:active:not(:disabled) { background: var(--surface-pressed); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button-secondary { border-color: var(--control-border); color: var(--ink-secondary); background: var(--control-bg); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button-secondary:hover:not(:disabled) { border-color: var(--border-strong); background: var(--control-bg-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button[aria-pressed="true"] { color: var(--accent); background: var(--surface-selected); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button[aria-pressed="true"]:hover:not(:disabled) { color: var(--accent); background: var(--surface-selected-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-icon-button:disabled, .app-shell[data-theme][data-color-scheme] .ui-icon-button[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .ui-button, .app-shell[data-theme][data-color-scheme] .ui-icon-button {
+    transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out);
+  }
+  .app-shell[data-theme][data-color-scheme] .ui-button:active, .app-shell[data-theme][data-color-scheme] .ui-icon-button:active { transition-duration: var(--dur-press); }
+}

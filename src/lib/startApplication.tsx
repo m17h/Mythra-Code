@@ -6,7 +6,7 @@ import { createDesktopPresentation } from "./desktopPresentation";
 import { hydrateNativeStorage } from "./storage";
 import { installContextMenuBlocker } from "./contextMenu";
 import { installGlobalErrorCapture } from "./errorLog";
-import { failStartup, hasStartupFailed, registerStartupNotifier, setStartupStage } from "./startup";
+import { failStartup, hasStartupFailed, markStartupReady, registerStartupNotifier, setStartupStage } from "./startup";
 import { markDocumentPlatform } from "./platform";
 // Global stylesheets in cascade order (shared with the hidden theme preview).
 import "./appStyles";
@@ -39,6 +39,17 @@ async function mountApplication(): Promise<void> {
   // Platform-specific tuning in CSS (for example Windows' heavier text
   // rendering on dark themes, see lumen/tokens.css) keys off this marker.
   markDocumentPlatform();
+
+  // Dev-only primitive gallery (src/dev/UiGallery.tsx). The DEV guard is a
+  // compile-time constant, so production bundles drop the import entirely.
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("ui-gallery")) {
+    const root = document.getElementById("root");
+    if (!root) throw new Error("Missing application root");
+    const { mountUiGallery } = await import("../dev/UiGallery");
+    mountUiGallery(root);
+    markStartupReady();
+    return;
+  }
 
   setStartupStage("hydration");
   await hydrateNativeStorage();

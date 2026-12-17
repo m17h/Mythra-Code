@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Brain, ChevronRight, FolderOpen, Info, NotebookPen, RotateCcw } from "lucide-react";
+import { BookOpen, Brain, ChevronRight, FolderOpen, Info, NotebookPen, RotateCcw } from "lucide-react";
+import { Banner, Button } from "./ui";
 import type { AppSettings, PromptProfile } from "../types";
 import { confirmDialog } from "../lib/confirmDialog";
 import {
@@ -70,7 +71,7 @@ export function PromptsSettings({
   onGlobalInstructionFileSaved?: (file: InstructionFileDescriptor) => void;
   onOpenMemory: () => void;
   /** The open project's instructions editor (top bar … menu), when a project is open. */
-  projectInstructions?: { name: string; open: () => void };
+  projectInstructions?: { name: string; open: () => void; openKnowledge?: () => void };
   /** Projects that still hold project instructions from earlier versions. */
   legacyProjectNames?: string[];
 }) {
@@ -152,7 +153,7 @@ export function PromptsSettings({
     await editor.append(text);
   };
   const deleteLegacy = async (block: LegacyInstructionBlock) => {
-    if (!await confirmDialog(`Delete “${block.label}” from earlier versions? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete" })) return;
+    if (!await confirmDialog(`Delete “${block.label}” from earlier versions? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete", tone: "danger" })) return;
     if (block.id.startsWith("profile:")) {
       const id = block.id.slice("profile:".length);
       onProfiles((current) => current.filter((profile) => profile.id !== id));
@@ -204,11 +205,14 @@ export function PromptsSettings({
         </div>
         <div className="prompts-panel" role="tabpanel" id={panelId} aria-labelledby={tabId(family)}>
           <InstructionFileUsedBy providers={INSTRUCTION_FAMILY_PROVIDERS[family].global} />
-          {globalInstructionDiscoveryError && <p className="instruction-discovery-error" role="alert">{globalInstructionDiscoveryError}</p>}
           <div className="prompts-files">{fileRows}</div>
-          {active && !familyHasFile && <p className="prompt-file-note" role="status">{globalInstructionDiscoveryBusy
-            ? <><PixelWorkingMark /> Looking for your global {family === "claude" ? "CLAUDE.md" : "AGENTS.md"}…</>
-            : `Couldn't find where your global ${family === "claude" ? "CLAUDE.md" : "AGENTS.md"} belongs. Refresh to try again.`}</p>}
+          {/* One status block: looking, or why there is no file, with the way to try again. */}
+          {active && !familyHasFile && globalInstructionDiscoveryBusy && <p className="prompt-file-note" role="status"><PixelWorkingMark /> Looking for your global {family === "claude" ? "CLAUDE.md" : "AGENTS.md"}…</p>}
+          {active && !globalInstructionDiscoveryBusy && (globalInstructionDiscoveryError || !familyHasFile) && <Banner tone={globalInstructionDiscoveryError ? "warning" : "info"} className="prompts-discovery-status"
+            role={globalInstructionDiscoveryError ? "alert" : "status"}
+            action={onRefreshGlobalInstructionFiles ? <Button size="sm" variant="secondary" icon={RotateCcw} onClick={() => { void onRefreshGlobalInstructionFiles(); }}>Try again</Button> : undefined}>
+            {globalInstructionDiscoveryError || `Couldn’t find where your global ${family === "claude" ? "CLAUDE.md" : "AGENTS.md"} belongs.`}
+          </Banner>}
         </div>
       </div>
     </section>
@@ -228,11 +232,13 @@ export function PromptsSettings({
           <span className="prompts-layer-name">2. Project files</span>
           {projectInstructions
             ? <button type="button" className="prompts-link" onClick={projectInstructions.open}><NotebookPen size={12} /> Edit {projectInstructions.name}&rsquo;s instruction files <ChevronRight size={12} /></button>
-            : <span className="prompts-layer-value">AGENTS.md, CLAUDE.md and CLAUDE.local.md in the project. Open a project, then use the top bar&rsquo;s &hellip; menu → Project instructions.</span>}
+            : <span className="prompts-layer-value">AGENTS.md, CLAUDE.md and CLAUDE.local.md in the project. Open a project to edit them.</span>}
         </div>
         <div className="prompts-layer">
           <span className="prompts-layer-name">3. Project knowledge</span>
-          <span className="prompts-layer-value">Only notes you’ve chosen to include. Open a project, then use the top bar&rsquo;s &hellip; menu → Project knowledge.</span>
+          {projectInstructions?.openKnowledge
+            ? <button type="button" className="prompts-link" onClick={projectInstructions.openKnowledge}><BookOpen size={12} /> Open {projectInstructions.name}&rsquo;s knowledge <ChevronRight size={12} /></button>
+            : <span className="prompts-layer-value">Only notes you’ve chosen to include. Open a project to choose them.</span>}
         </div>
         <div className="prompts-layer">
           <span className="prompts-layer-name">4. Memory</span>

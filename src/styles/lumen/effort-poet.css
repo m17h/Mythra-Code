@@ -18,7 +18,7 @@
      (· ✢ ✳ ✻ ✳ ✢), the way Claude Code's thinking spinner does. A grown
      copy of each frame in the panel colour gives it a one-pixel outline.
    - Small pixel pips mark each level under the track.
-   - Only the chosen level's name shows, in the monospace font, with a
+   - The chosen level's name follows the rail in the monospace font, with a
      blinking block cursor after it.
    - The march and the spin keep one steady pace at every effort level.
      Change sparks are square pixels that jump in steps.
@@ -35,7 +35,6 @@
   --cc-spark-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='9' viewBox='0 0 54 9' shape-rendering='crispEdges' fill='%23000'%3E%3Crect x='2' y='3' width='1' height='1'/%3E%3Crect x='2' y='4' width='1' height='1'/%3E%3Crect x='2' y='5' width='1' height='1'/%3E%3Crect x='3' y='2' width='1' height='1'/%3E%3Crect x='3' y='3' width='1' height='1'/%3E%3Crect x='3' y='4' width='1' height='1'/%3E%3Crect x='3' y='5' width='1' height='1'/%3E%3Crect x='3' y='6' width='1' height='1'/%3E%3Crect x='4' y='2' width='1' height='1'/%3E%3Crect x='4' y='3' width='1' height='1'/%3E%3Crect x='4' y='4' width='1' height='1'/%3E%3Crect x='4' y='5' width='1' height='1'/%3E%3Crect x='4' y='6' width='1' height='1'/%3E%3Crect x='5' y='2' width='1' height='1'/%3E%3Crect x='5' y='3' width='1' height='1'/%3E%3Crect x='5' y='4' width='1' height='1'/%3E%3Crect x='5' y='5' width='1' height='1'/%3E%3Crect x='5' y='6' width='1' height='1'/%3E%3Crect x='6' y='3' width='1' height='1'/%3E%3Crect x='6' y='4' width='1' height='1'/%3E%3Crect x='6' y='5' width='1' height='1'/%3E%3Crect x='10' y='3' width='1' height='1'/%3E%3Crect x='10' y='4' width='1' height='1'/%3E%3Crect x='10' y='5' width='1' height='1'/%3E%3Crect x='11' y='3' width='1' height='1'/%3E%3Crect x='11' y='4' width='1' height='1'/%3E%3Crect x='11' y='5' width='1' height='1'/%3E%3Crect x='12' y='1' width='1' height='1'/%3E%3Crect x='12' y='2' width='1' height='1'/%3E%3Crect x='12' y='3' width='1' height='1'/%3E%3Crect x='12' y='4' width='1' height='1'/%3E%3Crect x='12' y='5' width='1' height='1'/%3E%3Crect x='12' y='6' width='1' height='1'/%3E%3Crect x='12' y='7' width='1' height='1'/%3E%3Crect x='13' y='1' width='1' height='1'/%3E%3Crect x='13' y='2' width='1' height='1'/%3E%3Crect x='13' y='3' width='1' height='1'/%3E%3Crect x='13' y='4' width='1' height='1'/%3E%3Crect x='13' y='5' width='1' height='1'/%3E%3Crect x='13' y='6' width='1' height='1'/%3E%3Crect x='13' y='7' width='1' height='1'/%3E%3Crect x='14' y='1' width='1' height='1'/%3E%3Crect x='14' y='2' width='1' height='1'/%3E%3Crect x='14' y='3' width='1' height='1'/%3E%3Crect x='14' y='4' width='1' height='1'/%3E%3Crect x='14' y='5' width='1' height='1'/%3E%3Crect x='14' y='6' width='1' height='1'/%3E%3Crect x='14' y='7' width='1' height='1'/%3E%3Crect x='15' y='3' width='1' height='1'/%3E%3Crect x='15' y='4' width='1' height='1'/%3E%3Crect x='15' y='5' width='1' height='1'/%3E%3Crect x='16' y='3' width='1' height='1'/%3E%3Crect x='16' y='4' width='1' height='1'/%3E%3Crect x='16' y='5' width='1' height='1'/%3E%3Crect x='19' y='1' width='1' height='1'/%3E%3Crect x='19' y='2' width='1' height='1'/%3E%3Crect x='19' y='3' width='1' height='1'/%3E%3Crect x='19' y='4' width='1' height='1'/%3E%3Crect x='19' y='5' width='1' height='1'/%3E%3Crect x='19' y='6' width='1' height='1'/%3E%3Crect x='19' y='7' width='1' height='1'/%3E%3Crect x='20' y='1' width='1' height='1'/%3E%3Crect x='20' y='2' width='1' height='1'/%3E%3Crect x='20' y='3' width='1' height='1'/%3E%3Crect x='20' y='4' width='1' height='1'/%3E%3Crect x='20' y='5' width='1' height='1'/%3E%3Crect x='20' y='6' width='1' height='1'/%3E%3Crect x='20' y='7' width='1' height='1'/%3E%3Crect x='21' y='1' width='1' height='1'/%3E%3Crect x='21' y='2' width='1' height='1'/%3E%3Crect x='21' y='3' width='1' height='1'/%3E%3Crect x='21' y='4' width='1' height='1'/%3E%3Crect x='21' y='5' width='1' height='1'/%3E%3Crect x='21' y='6' width='1' height='1'/%3E%3Crect x='21' y='7' width='1' height='1'/%3E%3Crect x='22' y='1' width='1' height='1'/%3E%3Crect x='22' y='2' width='1' height='1'/%3E%3Crect x='22' y='3' width='1' height='1'/%3E%3Crect x='22' y='4' width='1' height='1'/%3E%3Crect x='22' y='5' width='1' height='1'/%3E%3Crect x='22' y='6' width='1' height='1'/%3E%3Crect x='22' y='7' width='1' height='1'/%3E%3Crect x='23' y='1' width='1' height='1'/%3E%3Crect x='23' y='2' width='1' height='1'/%3E%3Crect x='23' y='3' width='1' height='1'/%3E%3Crect x='23' y='4' width='1' height='1'/%3E%3Crect x='23' y='5' width='1' height='1'/%3E%3Crect x='23' y='6' width='1' height='1'/%3E%3Crect x='23' y='7' width='1' height='1'/%3E%3Crect x='24' y='1' width='1' height='1'/%3E%3Crect x='24' y='2' width='1' height='1'/%3E%3Crect x='24' y='3' width='1' height='1'/%3E%3Crect x='24' y='4' width='1' height='1'/%3E%3Crect x='24' y='5' width='1' height='1'/%3E%3Crect x='24' y='6' width='1' height='1'/%3E%3Crect x='24' y='7' width='1' height='1'/%3E%3Crect x='25' y='1' width='1' height='1'/%3E%3Crect x='25' y='2' width='1' height='1'/%3E%3Crect x='25' y='3' width='1' height='1'/%3E%3Crect x='25' y='4' width='1' height='1'/%3E%3Crect x='25' y='5' width='1' height='1'/%3E%3Crect x='25' y='6' width='1' height='1'/%3E%3Crect x='25' y='7' width='1' height='1'/%3E%3Crect x='27' y='0' width='1' height='1'/%3E%3Crect x='27' y='1' width='1' height='1'/%3E%3Crect x='27' y='2' width='1' height='1'/%3E%3Crect x='27' y='3' width='1' height='1'/%3E%3Crect x='27' y='4' width='1' height='1'/%3E%3Crect x='27' y='5' width='1' height='1'/%3E%3Crect x='27' y='6' width='1' height='1'/%3E%3Crect x='27' y='7' width='1' height='1'/%3E%3Crect x='27' y='8' width='1' height='1'/%3E%3Crect x='28' y='0' width='1' height='1'/%3E%3Crect x='28' y='1' width='1' height='1'/%3E%3Crect x='28' y='2' width='1' height='1'/%3E%3Crect x='28' y='3' width='1' height='1'/%3E%3Crect x='28' y='4' width='1' height='1'/%3E%3Crect x='28' y='5' width='1' height='1'/%3E%3Crect x='28' y='6' width='1' height='1'/%3E%3Crect x='28' y='7' width='1' height='1'/%3E%3Crect x='28' y='8' width='1' height='1'/%3E%3Crect x='29' y='0' width='1' height='1'/%3E%3Crect x='29' y='1' width='1' height='1'/%3E%3Crect x='29' y='2' width='1' height='1'/%3E%3Crect x='29' y='3' width='1' height='1'/%3E%3Crect x='29' y='4' width='1' height='1'/%3E%3Crect x='29' y='5' width='1' height='1'/%3E%3Crect x='29' y='6' width='1' height='1'/%3E%3Crect x='29' y='7' width='1' height='1'/%3E%3Crect x='29' y='8' width='1' height='1'/%3E%3Crect x='30' y='0' width='1' height='1'/%3E%3Crect x='30' y='1' width='1' height='1'/%3E%3Crect x='30' y='2' width='1' height='1'/%3E%3Crect x='30' y='3' width='1' height='1'/%3E%3Crect x='30' y='4' width='1' height='1'/%3E%3Crect x='30' y='5' width='1' height='1'/%3E%3Crect x='30' y='6' width='1' height='1'/%3E%3Crect x='30' y='7' width='1' height='1'/%3E%3Crect x='30' y='8' width='1' height='1'/%3E%3Crect x='31' y='0' width='1' height='1'/%3E%3Crect x='31' y='1' width='1' height='1'/%3E%3Crect x='31' y='2' width='1' height='1'/%3E%3Crect x='31' y='3' width='1' height='1'/%3E%3Crect x='31' y='4' width='1' height='1'/%3E%3Crect x='31' y='5' width='1' height='1'/%3E%3Crect x='31' y='6' width='1' height='1'/%3E%3Crect x='31' y='7' width='1' height='1'/%3E%3Crect x='31' y='8' width='1' height='1'/%3E%3Crect x='32' y='0' width='1' height='1'/%3E%3Crect x='32' y='1' width='1' height='1'/%3E%3Crect x='32' y='2' width='1' height='1'/%3E%3Crect x='32' y='3' width='1' height='1'/%3E%3Crect x='32' y='4' width='1' height='1'/%3E%3Crect x='32' y='5' width='1' height='1'/%3E%3Crect x='32' y='6' width='1' height='1'/%3E%3Crect x='32' y='7' width='1' height='1'/%3E%3Crect x='32' y='8' width='1' height='1'/%3E%3Crect x='33' y='0' width='1' height='1'/%3E%3Crect x='33' y='1' width='1' height='1'/%3E%3Crect x='33' y='2' width='1' height='1'/%3E%3Crect x='33' y='3' width='1' height='1'/%3E%3Crect x='33' y='4' width='1' height='1'/%3E%3Crect x='33' y='5' width='1' height='1'/%3E%3Crect x='33' y='6' width='1' height='1'/%3E%3Crect x='33' y='7' width='1' height='1'/%3E%3Crect x='33' y='8' width='1' height='1'/%3E%3Crect x='34' y='0' width='1' height='1'/%3E%3Crect x='34' y='1' width='1' height='1'/%3E%3Crect x='34' y='2' width='1' height='1'/%3E%3Crect x='34' y='3' width='1' height='1'/%3E%3Crect x='34' y='4' width='1' height='1'/%3E%3Crect x='34' y='5' width='1' height='1'/%3E%3Crect x='34' y='6' width='1' height='1'/%3E%3Crect x='34' y='7' width='1' height='1'/%3E%3Crect x='34' y='8' width='1' height='1'/%3E%3Crect x='35' y='0' width='1' height='1'/%3E%3Crect x='35' y='1' width='1' height='1'/%3E%3Crect x='35' y='2' width='1' height='1'/%3E%3Crect x='35' y='3' width='1' height='1'/%3E%3Crect x='35' y='4' width='1' height='1'/%3E%3Crect x='35' y='5' width='1' height='1'/%3E%3Crect x='35' y='6' width='1' height='1'/%3E%3Crect x='35' y='7' width='1' height='1'/%3E%3Crect x='35' y='8' width='1' height='1'/%3E%3Crect x='37' y='1' width='1' height='1'/%3E%3Crect x='37' y='2' width='1' height='1'/%3E%3Crect x='37' y='3' width='1' height='1'/%3E%3Crect x='37' y='4' width='1' height='1'/%3E%3Crect x='37' y='5' width='1' height='1'/%3E%3Crect x='37' y='6' width='1' height='1'/%3E%3Crect x='37' y='7' width='1' height='1'/%3E%3Crect x='38' y='1' width='1' height='1'/%3E%3Crect x='38' y='2' width='1' height='1'/%3E%3Crect x='38' y='3' width='1' height='1'/%3E%3Crect x='38' y='4' width='1' height='1'/%3E%3Crect x='38' y='5' width='1' height='1'/%3E%3Crect x='38' y='6' width='1' height='1'/%3E%3Crect x='38' y='7' width='1' height='1'/%3E%3Crect x='39' y='1' width='1' height='1'/%3E%3Crect x='39' y='2' width='1' height='1'/%3E%3Crect x='39' y='3' width='1' height='1'/%3E%3Crect x='39' y='4' width='1' height='1'/%3E%3Crect x='39' y='5' width='1' height='1'/%3E%3Crect x='39' y='6' width='1' height='1'/%3E%3Crect x='39' y='7' width='1' height='1'/%3E%3Crect x='40' y='1' width='1' height='1'/%3E%3Crect x='40' y='2' width='1' height='1'/%3E%3Crect x='40' y='3' width='1' height='1'/%3E%3Crect x='40' y='4' width='1' height='1'/%3E%3Crect x='40' y='5' width='1' height='1'/%3E%3Crect x='40' y='6' width='1' height='1'/%3E%3Crect x='40' y='7' width='1' height='1'/%3E%3Crect x='41' y='1' width='1' height='1'/%3E%3Crect x='41' y='2' width='1' height='1'/%3E%3Crect x='41' y='3' width='1' height='1'/%3E%3Crect x='41' y='4' width='1' height='1'/%3E%3Crect x='41' y='5' width='1' height='1'/%3E%3Crect x='41' y='6' width='1' height='1'/%3E%3Crect x='41' y='7' width='1' height='1'/%3E%3Crect x='42' y='1' width='1' height='1'/%3E%3Crect x='42' y='2' width='1' height='1'/%3E%3Crect x='42' y='3' width='1' height='1'/%3E%3Crect x='42' y='4' width='1' height='1'/%3E%3Crect x='42' y='5' width='1' height='1'/%3E%3Crect x='42' y='6' width='1' height='1'/%3E%3Crect x='42' y='7' width='1' height='1'/%3E%3Crect x='43' y='1' width='1' height='1'/%3E%3Crect x='43' y='2' width='1' height='1'/%3E%3Crect x='43' y='3' width='1' height='1'/%3E%3Crect x='43' y='4' width='1' height='1'/%3E%3Crect x='43' y='5' width='1' height='1'/%3E%3Crect x='43' y='6' width='1' height='1'/%3E%3Crect x='43' y='7' width='1' height='1'/%3E%3Crect x='46' y='3' width='1' height='1'/%3E%3Crect x='46' y='4' width='1' height='1'/%3E%3Crect x='46' y='5' width='1' height='1'/%3E%3Crect x='47' y='3' width='1' height='1'/%3E%3Crect x='47' y='4' width='1' height='1'/%3E%3Crect x='47' y='5' width='1' height='1'/%3E%3Crect x='48' y='1' width='1' height='1'/%3E%3Crect x='48' y='2' width='1' height='1'/%3E%3Crect x='48' y='3' width='1' height='1'/%3E%3Crect x='48' y='4' width='1' height='1'/%3E%3Crect x='48' y='5' width='1' height='1'/%3E%3Crect x='48' y='6' width='1' height='1'/%3E%3Crect x='48' y='7' width='1' height='1'/%3E%3Crect x='49' y='1' width='1' height='1'/%3E%3Crect x='49' y='2' width='1' height='1'/%3E%3Crect x='49' y='3' width='1' height='1'/%3E%3Crect x='49' y='4' width='1' height='1'/%3E%3Crect x='49' y='5' width='1' height='1'/%3E%3Crect x='49' y='6' width='1' height='1'/%3E%3Crect x='49' y='7' width='1' height='1'/%3E%3Crect x='50' y='1' width='1' height='1'/%3E%3Crect x='50' y='2' width='1' height='1'/%3E%3Crect x='50' y='3' width='1' height='1'/%3E%3Crect x='50' y='4' width='1' height='1'/%3E%3Crect x='50' y='5' width='1' height='1'/%3E%3Crect x='50' y='6' width='1' height='1'/%3E%3Crect x='50' y='7' width='1' height='1'/%3E%3Crect x='51' y='3' width='1' height='1'/%3E%3Crect x='51' y='4' width='1' height='1'/%3E%3Crect x='51' y='5' width='1' height='1'/%3E%3Crect x='52' y='3' width='1' height='1'/%3E%3Crect x='52' y='4' width='1' height='1'/%3E%3Crect x='52' y='5' width='1' height='1'/%3E%3C/svg%3E");
 }
 .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"],
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"],
 .app-shell[data-theme][data-color-scheme] .slider-style-preview.poet {
   --cc-clay: var(--brand-claude);
   --cc-glint: #f2b393;
@@ -43,7 +42,6 @@
   --cc-pip: rgba(255, 255, 255, .22);
 }
 .app-shell[data-theme][data-color-scheme="light"][data-effort-slider="poet"],
-.app-shell[data-theme][data-color-scheme="light"] .ob-effort-shell[data-effort-slider="poet"],
 .app-shell[data-theme][data-color-scheme="light"] .slider-style-preview.poet {
   --cc-clay: #c4613f;
   --cc-glint: #e89a76;
@@ -51,25 +49,32 @@
   --cc-pip: rgba(0, 0, 0, .22);
 }
 
-/* ---- Heading: the gauge takes the clay colour; the level shows below ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading > svg:first-child,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-heading > svg:first-child,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-heading > svg:first-child,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-heading > svg:first-child {
+/* ---- Heading: the gauge takes the clay colour; the level is in mono ---- */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading > svg:first-child {
   color: var(--cc-clay);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-heading strong,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-heading strong {
-  display: none;
+/* .reasoning-control outranks the compact row's weight. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-control .reasoning-heading strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-shadow: none;
+}
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-control.fixed .reasoning-heading strong { color: var(--muted); }
+/* The block cursor rides on the visible name; the hidden size copies carry
+   one too, so the slot keeps room for it after the longest name. */
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading strong > span::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 11px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  background: var(--cc-clay);
 }
 
 /* ---- Rail: the blocks are drawn on the ticks box, the input is invisible ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-rail,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-rail,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-rail {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail {
   /* Morgan (2026-11-01): one steady pace at every effort level, the pace
      the Light level used to have, instead of speeding up with effort. */
   --cc-step: 1.15s;
@@ -78,12 +83,10 @@
   height: 20px;
   cursor: pointer;
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail.disabled,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-rail.disabled { cursor: default; opacity: .5; }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail input[type="range"],
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-rail input[type="range"],
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-rail input[type="range"],
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-rail input[type="range"] {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail.disabled { cursor: default; opacity: .5; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-hit { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-hit.disabled { cursor: default; }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail input[type="range"] {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -95,10 +98,7 @@
   box-shadow: none;
 }
 /* Dim slots across the whole track. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks {
   position: absolute;
   inset: 0 8px;
   z-index: 1;
@@ -110,10 +110,7 @@
 }
 /* Lit blocks up to the chosen level, snapped to whole blocks, with one
    bright block marching through them. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks::before {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks::before {
   content: "";
   position: absolute;
   left: 0;
@@ -128,13 +125,7 @@
 
 /* Each tick is a zero-size anchor at its stop. */
 .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.reached,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i.reached,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i.reached,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i.reached {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.reached {
   position: relative;
   flex: 0 0 0;
   width: 0;
@@ -148,10 +139,7 @@
   animation: none;
 }
 /* A 2px pixel pip under the track at every level. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i::after,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i::after {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i::after {
   content: "";
   position: absolute;
   left: -1px;
@@ -160,16 +148,10 @@
   height: 2px;
   background: var(--cc-pip);
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.reached::after,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i.reached::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i.reached::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i.reached::after { background: var(--cc-clay); }
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.reached::after { background: var(--cc-clay); }
 /* The chosen level: the pixel spark, with a one-pixel outline in the panel
    colour (a second, grown copy of each frame) so it reads over the blocks. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i.current::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i.current::before {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::before {
   content: "";
   position: absolute;
   z-index: 2;
@@ -181,10 +163,7 @@
   -webkit-mask: var(--cc-spark-sheet) -54px 0 / 108px 18px no-repeat;
   mask: var(--cc-spark-sheet) -54px 0 / 108px 18px no-repeat;
 }
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::after,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i.current::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i.current::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i.current::after {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::after {
   z-index: 1;
   left: -9px;
   top: -9px;
@@ -196,65 +175,13 @@
 }
 /* The input is invisible: put its focus frame around the spark, including
    in onboarding. :focus also supports the older WebKit covered by Lumen. */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail input[type="range"]:focus + .reasoning-ticks i.current,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-rail input[type="range"]:focus + .openrouter-reasoning-ticks i.current,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-rail input[type="range"]:focus + .reasoning-ticks i.current,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-rail input[type="range"]:focus + .openrouter-reasoning-ticks i.current {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail input[type="range"]:focus + .reasoning-ticks i.current {
   outline: 2px solid var(--cc-clay);
   outline-offset: 11px;
 }
 
-/* ---- Only the chosen level's name, in mono, with a blinking cursor ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-labels,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-labels,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-labels,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-labels {
-  display: flex;
-  justify-content: space-between;
-  margin: 2px 8px 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.2;
-}
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-labels span,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-labels span,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-labels span,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-labels span {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 0;
-  overflow: visible;
-  white-space: nowrap;
-  color: var(--text);
-  font-weight: 500;
-  letter-spacing: 0;
-  text-shadow: none;
-  visibility: hidden;
-}
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-labels span.active,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-labels span.active,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-labels span.active,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-labels span.active {
-  color: var(--text);
-  text-shadow: none;
-  visibility: visible;
-}
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-labels span.active::after,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-labels span.active::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-labels span.active::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-labels span.active::after {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 11px;
-  margin-left: 2px;
-  background: var(--cc-clay);
-}
-
 /* ---- Change sparks: square pixels that jump instead of glide ---- */
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .effort-sparks i,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .effort-sparks i {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .effort-sparks i {
   left: -1.5px;
   top: -1.5px;
   width: 3px;
@@ -265,39 +192,21 @@
   animation-timing-function: steps(4, end);
 }
 .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-rail::before,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail::after,
-.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-rail::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-rail::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-rail::before,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-rail::after,
-.app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-rail::after {
+.app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail::after {
   content: none;
   display: none;
 }
 
 /* ---- Motion: frame by frame, never eased ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks::before,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks::before,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks::before,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks::before {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks::before {
     animation: cc-march var(--cc-step, 1s) steps(6, end) infinite;
   }
   .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::before,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i.current::before,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i.current::before,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i.current::before,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::after,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks i.current::after,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks i.current::after,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks i.current::after {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks i.current::after {
     animation: cc-spin calc(var(--cc-step, 1s) * .8) steps(6, end) infinite;
   }
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-labels span.active::after,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-labels span.active::after,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-labels span.active::after,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-labels span.active::after {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-heading strong > .reasoning-level-text::after {
     animation: cc-blink 1.06s steps(1, end) infinite;
   }
 }
@@ -339,10 +248,7 @@
 /* The native range provides system-colour geometry when high contrast
    removes the custom blocks, masks and shadows. */
 @media (forced-colors: active) {
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail input[type="range"],
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-rail input[type="range"],
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-rail input[type="range"],
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-rail input[type="range"] {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-rail input[type="range"] {
     all: revert;
     -webkit-appearance: auto;
     appearance: auto;
@@ -354,23 +260,17 @@
     opacity: 1;
     pointer-events: none;
   }
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer input[type="range"]::-webkit-slider-thumb,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] input[type="range"]::-webkit-slider-thumb {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer input[type="range"]::-webkit-slider-thumb {
     all: revert;
     -webkit-appearance: auto;
     appearance: auto;
   }
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer input[type="range"]:focus,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] input[type="range"]:focus {
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer input[type="range"]:focus {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
   .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .reasoning-ticks,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .openrouter-reasoning-ticks,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .reasoning-ticks,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .openrouter-reasoning-ticks,
-  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .effort-sparks,
-  .app-shell[data-theme][data-color-scheme] .ob-effort-shell[data-effort-slider="poet"] .effort-sparks { display: none; }
+  .app-shell[data-theme][data-color-scheme][data-effort-slider="poet"] .composer .effort-sparks { display: none; }
   .app-shell[data-theme][data-color-scheme] .slider-style-preview.poet .slider-style-rail {
     height: 0;
     border-top: 2px solid CanvasText;

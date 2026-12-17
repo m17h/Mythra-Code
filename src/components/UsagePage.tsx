@@ -16,6 +16,7 @@ import {
 } from "../lib/usageReport";
 import { usageResetText, usageWindowPace, type UsagePageLimit } from "../lib/providerUsage";
 import { isTauri } from "@tauri-apps/api/core";
+import { AppActionMenu } from "./AppActionMenu";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { PricingStatus } from "./UsageDashboard";
@@ -244,7 +245,7 @@ function Card({ title, note, actions, children, className = "", id }: { title: s
 
 function TableToggle({ children }: { children: ReactNode }) {
   return <details className="usage-page-table-toggle">
-    <summary><ChevronRight size={13} aria-hidden="true" className="usage-page-disclosure" />Show as table</summary>
+    <summary><ChevronRight size={14} aria-hidden="true" className="usage-page-disclosure" />Show as table</summary>
     <div className="usage-page-table-scroll">{children}</div>
   </details>;
 }
@@ -294,7 +295,7 @@ function ScanStatus({ status, error, now, onRescan, onRebuild, preview }: {
       <summary className={failed ? "warn" : scanning ? "busy" : "ok"}>
         {scanning ? <PixelWorkingMark /> : <span className="usage-page-dot" aria-hidden="true" />}
         <span role="status">{text}</span>
-        <ChevronRight size={13} aria-hidden="true" className="usage-page-disclosure" />
+        <ChevronRight size={14} aria-hidden="true" className="usage-page-disclosure" />
       </summary>
       <div className="usage-page-popover-panel">
         <p>Mythra reads Claude Code transcripts and Codex session logs on this device, counts each API response once, and keeps the totals even after those apps delete old transcripts.</p>
@@ -310,12 +311,10 @@ function ScanStatus({ status, error, now, onRescan, onRebuild, preview }: {
         <p>{whole(status.records)} API responses indexed{status.skippedFiles ? ` · ${whole(status.skippedFiles)} files couldn’t be read and were skipped` : ""}.</p>
       </div>
     </details>
-    <button type="button" className="secondary-button usage-page-small-button" disabled={scanning} onClick={onRescan} title="Read new transcript lines now">
-      <RefreshCw size={13} aria-hidden="true" />Rescan
-    </button>
-    <button type="button" className="secondary-button usage-page-small-button" disabled={scanning} onClick={onRebuild} title="Forget the index and read every transcript again">
-      <RotateCcw size={13} aria-hidden="true" />Rebuild
-    </button>
+    <AppActionMenu compact label="Usage index" ariaLabel="Usage index actions" triggerTitle="Usage index actions" disabled={scanning} items={[
+      { id: "rescan", label: "Rescan now", description: "Read new transcript lines now", icon: <RefreshCw size={14} aria-hidden="true" />, onSelect: onRescan },
+      { id: "rebuild", label: "Rebuild index", description: "Forget the index and read every transcript again", icon: <RotateCcw size={14} aria-hidden="true" />, onSelect: onRebuild },
+    ]} />
   </div>;
 }
 
@@ -332,7 +331,7 @@ function LimitsSection({ limits, now, reported, onRetryCredits }: {
       {provider === "openrouter" ? <div className="usage-page-balance">
         <strong>{view.summary}</strong>
         {view.retryable && onRetryCredits && <button type="button" className="secondary-button usage-page-small-button" onClick={onRetryCredits}>
-          <RefreshCw size={13} aria-hidden="true" />Try again
+          <RefreshCw size={14} aria-hidden="true" />Try again
         </button>}
         <small>{reported.requests
           ? `OpenRouter has reported ${usd(reported.cost)} in charges for ${whole(reported.requests)} ${reported.requests === 1 ? "request" : "requests"} Mythra sent, all time.`
@@ -551,8 +550,14 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** Settings → Usage → Spending: everything this device has used. */
+export type UsagePageTab = "spending" | "limits" | "prices";
+
+/** Settings → Usage: Spending (everything this device has used), Limits and Prices. */
 export interface UsagePageProps {
+  /** Which tab Settings shows; the page stays mounted across tabs so its range and filters persist. */
+  tab: UsagePageTab;
+  /** Moves Settings to another tab ("Set price" on unpriced usage opens Prices). */
+  onTab?: (tab: UsagePageTab) => void;
   limits: UsagePageLimit[];
   onRefreshLimits?: () => void;
   /** Reads the OpenRouter balance again now, after a failed read. */
@@ -561,7 +566,7 @@ export interface UsagePageProps {
   openRouterPricingError?: string;
 }
 
-export function UsagePage({ limits: liveLimits, onRefreshLimits, onRetryOpenRouterCredits, onRefreshPricing, openRouterPricingError }: UsagePageProps) {
+export function UsagePage({ tab, onTab, limits: liveLimits, onRefreshLimits, onRetryOpenRouterCredits, onRefreshPricing, openRouterPricingError }: UsagePageProps) {
   const [source] = useState<UsagePageSource>(() => (PREVIEW_ENABLED ? previewUsagePageSource() : LIVE_SOURCE));
   const preview = Boolean(source.preview);
   const now = useMinuteClock();
@@ -665,29 +670,45 @@ export function UsagePage({ limits: liveLimits, onRefreshLimits, onRetryOpenRout
 
   const editPrice = (key: string | null) => {
     setEditingPrice(key);
-    // Scroll only the pane's own scroller; scrollIntoView would also move the
-    // sheet's clipped ancestors.
-    if (key) requestAnimationFrame(() => {
+    if (key && tab !== "prices") onTab?.("prices");
+    // Scroll only the page's own scroller; scrollIntoView would also move its
+    // clipped ancestors. Two frames: switching tabs renders the table first.
+    if (key) requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = [...document.querySelectorAll<HTMLElement>(".usage-page-prices tr[data-price-key]")].find((item) => item.dataset.priceKey === key);
       const scroller = row && scrollParent(row);
       if (!row || !scroller) return;
       const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      scroller.scrollTo({ top: scroller.scrollTop + offset - scroller.clientHeight / 2, behavior: "smooth" });
-    });
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      scroller.scrollTo({ top: scroller.scrollTop + offset - scroller.clientHeight / 2, behavior: reduce ? "auto" : "smooth" });
+    }));
   };
+
+  const previewNote = preview && <p className="usage-page-preview" role="note">Preview data — not your usage.</p>;
+
+  if (tab === "limits") return <div className="usage-page">
+    {previewNote}
+    <LimitsSection limits={limits} now={now} reported={reported} onRetryCredits={onRetryOpenRouterCredits} />
+    {!preview && <SpendingLimits />}
+  </div>;
+
+  if (tab === "prices") return <div className="usage-page">
+    {previewNote}
+    <Card title="Model prices" note={<>USD per 1M tokens, for the models used in the range chosen on Spending ({scopeLabel}). Automatic prices use each model’s latest known rate, so past usage is an estimate. A custom price applies to every date.</>}
+      className="usage-page-prices-card" actions={<PricingStatus onRefreshPricing={onRefreshPricing} openRouterPricingError={openRouterPricingError} explanation={PRICING_EXPLANATION} />}>
+      {loading ? <div className="usage-page-empty"><PixelWorkingMark /><strong>Reading usage…</strong></div>
+        : <PricesEditor models={report.models} editing={editingPrice} onEdit={editPrice} />}
+    </Card>
+  </div>;
 
   return <div className="usage-page">
     <div className="usage-page-head">
       <div className="usage-page-intro">
         <p>Every Claude Code and Codex session on this device — Mythra, T3 Code, the terminal and other apps — plus Mythra’s background helpers, like thread titles, and Cursor usage recorded by Mythra. Costs are API-equivalent <strong>estimates</strong>, not your bill, except for the OpenRouter charges Mythra captured.</p>
-        {preview && <p className="usage-page-preview" role="note">Development preview — synthetic usage, not your data.</p>}
+        {previewNote}
       </div>
       <ScanStatus status={status} error={error} now={now} preview={preview}
         onRescan={() => void rescan()} onRebuild={() => void rebuild()} />
     </div>
-
-    <LimitsSection limits={limits} now={now} reported={reported} onRetryCredits={onRetryOpenRouterCredits} />
-    {!preview && <SpendingLimits />}
 
     <div className="usage-page-toolbar">
       <Segmented label="Date range" options={PRESETS} value={preset} onChange={setPreset} />
@@ -706,7 +727,7 @@ export function UsagePage({ limits: liveLimits, onRefreshLimits, onRetryOpenRout
       : queryFailed ? <div className="usage-page-empty" role="alert">
         <strong>Couldn’t read usage for this range</strong>
         <p>{error}</p>
-        <button type="button" className="secondary-button usage-page-small-button" onClick={retry}><RefreshCw size={13} aria-hidden="true" />Try again</button>
+        <button type="button" className="secondary-button usage-page-small-button" onClick={retry}><RefreshCw size={14} aria-hidden="true" />Try again</button>
       </div>
       : empty ? <div className="usage-page-empty">
         <strong>{status.state === "scanning" && !status.records ? "Reading transcripts for the first time" : "No usage in this range"}</strong>
@@ -811,10 +832,6 @@ export function UsagePage({ limits: liveLimits, onRefreshLimits, onRetryOpenRout
         </Card>}
       </>}
 
-    <Card title="Model prices" note="USD per 1M tokens. Automatic prices use each model’s latest known rate, so past usage is an estimate. A custom price applies to every date."
-      className="usage-page-prices-card" actions={<PricingStatus onRefreshPricing={onRefreshPricing} openRouterPricingError={openRouterPricingError} explanation={PRICING_EXPLANATION} />}>
-      <PricesEditor models={report.models} editing={editingPrice} onEdit={editPrice} />
-    </Card>
   </div>;
 }
 

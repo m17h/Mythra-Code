@@ -22,14 +22,14 @@ import { useGitWorkspace } from "./hooks/useGitWorkspace";
 import { useGitAutoPublish } from "./hooks/useGitAutoPublish";
 import { commitGitWorkspace, stageGitWorkspace, pushGitWorkspace, pullGitWorkspace, getGitWorkspace, previewGitWorkspaceRevert, revertGitWorkspace, previewGitWorkspaceRevertAll, revertGitWorkspaceAll, type GitWorkflowControls, type GitWorkspaceRevertPreview, type GitWorkspaceSnapshot } from "./lib/gitWorkspace";
 import { useGitHubLogin } from "./hooks/useGitHubLogin";
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentType, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentType, type CSSProperties, type Dispatch, type ReactNode, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { Archive, ArchiveRestore, BookOpen, Inbox, Smartphone, Check, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, ListFilter, LoaderCircle, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Circle, CircleAlert, CircleStop, Cpu, Download, Ellipsis, FolderOpen, Gauge, GitBranch, GitFork, GitPullRequest, Inbox, Keyboard, NotebookPen, Palette, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Pin, PinOff, Play, Plus, RotateCcw, Search, Settings, ShieldAlert, Shrink, Smartphone, TextCursorInput, Trash2, X } from "lucide-react";
 import { getCodexRuntimeStatus, refreshCodexRuntimeStatus, reserveRuntimeRestart, RuntimeRestartBusyError, releaseRuntimeRestart, restartRuntimeReserved, auditEvent, exportTextFile, getOpenRouterCredits, hasLmStudioKey, hasOpenRouterKey, respond, restartRuntime, rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus, type JsonObject, type OpenRouterCreditBalance } from "./lib/codex";
 import { deleteClaudeTranscript, getClaudeRateLimits, getClaudeRuntimeStatus, isClaudeDefaultModel, isClaudeTurnActive, listClaudeModels, loadClaudeTranscript, loadClaudeTranscriptPage, respondClaudeControlError, startClaudeLogin, visibleClaudeModels, CLAUDE_LOGIN_CANCELLED, type ClaudeModel, type ClaudeRuntimeStatus } from "./lib/claude";
 import { beginProviderAuthChange, claudeUsesApiKey, codexAccountReady, providerAuthChanging } from "./lib/providerAuth";
@@ -43,10 +43,12 @@ import { loadStored, readStoredRaw, storeValue } from "./lib/storage";
 import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_PROMPT_PROFILES, DEFAULT_SETTINGS, sanitizeParentFollowUpLimit, customThemeIdOf } from "./lib/appConfig";
 import { armBootGuard, checkBootGuard, getCustomTheme, pendingThemeDesigner, resolveThemeSetting, setPendingThemeDesigner, settleBootGuard, themeDesignerPurpose, useCustomThemes } from "./lib/customThemes/store";
 import { useCustomThemeHost, type ThemeToastAction } from "./hooks/useCustomThemeHost";
-import "./components/AppToastActions.css";
 import { CustomThemeStyle } from "./components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "./components/ThemeEffectsLayer";
-import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusAnnouncement, RuntimeStatusIndicator, RuntimeStatusWords, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "./components/AppChrome";
+import { NewThreadButton, shellThemeAttributes, SidebarBrand, SidebarFooter, themeEffectNames } from "./components/AppChrome";
+import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, type StageStatusKind, StageTitle, ToolsToggle, useRunClock, WorktreeChip } from "./components/StageHeader";
+import { useWindowChrome } from "./hooks/useWindowChrome";
+import { useSidebarHoverPeek } from "./hooks/useSidebarHoverPeek";
 import { useThemeMotionGate } from "./lib/customThemes/motion";
 import type { ThemeDesignerChoice } from "./components/CustomThemesSettings";
 import { modelCatalogRecentlyRefreshed, shareModelRefresh, type ModelRefreshState } from "./lib/modelCatalogRefresh";
@@ -55,38 +57,34 @@ import { searchLocalTranscripts, threadSearchParams, threadsForWorkspace, type T
 import { countActiveThreadsByWorkspace, filterThreadsByKind, filterThreadsForWorkspace, isSubAgentThread, partitionBulkArchiveThreads, reconcileWorkspaceThreads, repairRootThreadMetadata, sidebarThread, threadBelongsToWorkspace, upsertThread } from "./lib/threadList";
 import { timelineFromTurns } from "./lib/threadTimeline";
 import { INITIAL_THREAD_TURN_LIMIT, OLDER_THREAD_TURN_LIMIT, isExcludeTurnsUnsupported, isPaginatedHistoryUnsupported, normalizeThreadTurnsPage, turnsFromDescendingPage, type ThreadHistoryState } from "./lib/threadHistory";
-import { RowMenu } from "./components/RowMenu";
 import { confirmDialog, useConfirmStore } from "./lib/confirmDialog";
 import { ConfirmDialogModal } from "./components/ConfirmDialogModal";
 import { MachineSwitcher } from "./components/remote/MachineSwitcher";
 import { useAccessNotifications } from "./components/remote/AccessRequests";
 import { startProjectPointerDrag } from "./lib/projectPointerDrag";
 import { ConversationSearchBar } from "./components/ConversationSearchBar";
-import { ChatsRow, ThreadRenameInput, ThreadSearch, ThreadsSection, WorkspaceRow, WorkspacesSection } from "./components/SidebarLists";
+import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, scrollTreeRowIntoView, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
+import { LiveInboxNavRow, SearchButton } from "./components/sidebar/SidebarNav";
+import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, sidebarTreeRemembered, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
+import { GROUP_PAGE_SIZE, pageRoots, rememberedThreadsByWorkspace, shapeThreadTree, type ThreadTreeShape } from "./lib/sidebarTree";
 import { localMachineLabel, useRemoteDevices } from "./lib/remote/devices";
 import { PermissionPicker, permissionDescriptions, permissionLabel } from "./components/PermissionPicker";
 import { isRemoteMachineActive, LOCAL_MACHINE, machineActions, machineSwitchGeneration, useActiveMachine } from "./lib/remote/activeMachine";
 import { SpellingMenu } from "./components/SpellingMenu";
 import { useSpellingMenu } from "./lib/spelling";
 import { MaxReasoningWarningContext } from "./hooks/useMaxReasoningWarning";
-import { ModelPowerControl, openAiModelOptions, type ReasoningEffort, type RuntimeModel } from "./components/ModelPowerControl";
-import { OpenRouterModelControl, type OpenRouterModel } from "./components/OpenRouterModelControl";
-import { ClaudeModelControl } from "./components/ClaudeModelControl";
-import { CursorModelControl } from "./components/CursorModelControl";
-import { OpenAiCustomModelControl } from "./components/OpenAiCustomModelControl";
-import { LMStudioModelControl } from "./components/LMStudioModelControl";
-import { ThreadProviderControl } from "./components/ThreadProviderControl";
+import { openAiModelOptions, type ReasoningEffort, type RuntimeModel } from "./components/composer/models";
+import type { OpenRouterModel } from "./lib/openRouterCatalog";
+import { ComposerModelControls } from "./components/composer/ComposerModelControls";
+import { AttachButton, ContextRing } from "./components/composer/ComposerBits";
 import { ThreadTitle } from "./components/ThreadTitle";
 import { ThreadInboxCard } from "./components/ThreadInboxCard";
-import "./components/ActivityInboxTrigger.css";
-import { SubAgentParentGroup } from "./components/SubAgentParentGroup";
-import { createSubAgentParentResolver, groupSubAgentThreads, subAgentCardParent, subAgentGroupTitle, UNAVAILABLE_PARENT_TITLE, type SubAgentParentSources } from "./lib/subAgentParents";
+import { createSubAgentParentResolver, subAgentCardParent, UNAVAILABLE_PARENT_TITLE, type SubAgentParentSources } from "./lib/subAgentParents";
 import { ScheduledCountBadge } from "./components/ScheduledCountBadge";
 import { projectKnowledgeStatus } from "./lib/projectKnowledge";
 import { ProjectPromptControl } from "./components/ProjectPromptControl";
-import { AppActionMenu } from "./components/AppActionMenu";
 import { ProjectRunControl } from "./components/ProjectRunControl";
-import { ApprovalCenter } from "./components/ApprovalCenter";
+import { ApprovalCenter, ApprovalDocked, ApprovalElsewhereLine, DockedApprovalCard, useApprovalElsewhereToast } from "./components/ApprovalCenter";
 import { TimelineProjectRoot } from "./components/TimelineProjectRoot";
 import { TimelineRunReview } from "./components/TimelineRunReview";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "./components/Composer";
@@ -116,7 +114,7 @@ import { migrateStudioTab, resolveStudioDestination, studioTabForGitRoute, type 
 import { rememberCheckpointsView, requestStudioSection } from "./lib/studioSections";
 import type { GitRoute, ProjectGitInspection, ProjectPullRequestAccess } from "./lib/projectGit";
 import type { GitPanelAction, GitRepositoryState } from "./components/GitPanel";
-import { ThreadPullRequestChip } from "./components/ThreadPullRequestChip";
+import { pullRequestTabBadge, ThreadPullRequestChip } from "./components/ThreadPullRequestChip";
 import { useAutomaticThreadTitles } from "./hooks/useAutomaticThreadTitles";
 import { usePreferenceLearning } from "./hooks/usePreferenceLearning";
 import { useThreadPullRequest } from "./hooks/useThreadPullRequest";
@@ -134,6 +132,7 @@ import {
 import { threadPullRequestCardSummary } from "./lib/threadPullRequests";
 import type { Account, Activity, AppSettings, ChildAgentTarget, SubagentCrewEdit, SubagentCrewMode, ArchivedThread, ChatFont, ChatMessage, CustomAgentProfile, PendingApproval, PermissionMode, Project, ProjectAction, ProjectSubagentSettings, EffortSliderStyle, PromptProfile, Provider, ScheduleRunSettings, SettingsSection, SubagentEngine, Thread, ThreadHandoff, ThreadReasoning, ThreadSubagentSettings, ThemeId } from "./types";
 import { settingsWithDefaultProvider, type OnboardingSettingsDraft } from "./lib/onboardingSettings";
+import type { SettingsOpenTarget } from "./components/settings/settingsIndex";
 import type { FollowUpMode, ProjectRunCommand } from "./types";
 import { PendingTurnStarts } from "./lib/pendingTurnStarts";
 import { captureHistoryReadBoundary, selectInlineApproval, selectPendingApproval, selectPendingApprovalCount, storedPendingTimedTurns, threadsHeldForUser, useTaskStore, type QueuedTurn, type TaskStatus } from "./lib/taskStore";
@@ -186,21 +185,20 @@ import { forgetQueuedDeliveries, useTurnRunner, type TurnRunnerContext } from ".
 import { clearCommitMessageSuggestion } from "./lib/commitMessages";
 import { useCheckpoints } from "./hooks/useCheckpoints";
 import { useCheckpointGitNotice } from "./hooks/useCheckpointGitNotice";
-import { useAppShortcuts, workspaceShortcutLabel } from "./hooks/useAppShortcuts";
-import { useMediaQueryMatch } from "./hooks/useMediaQueryMatch";
-import { EmptyState } from "./components/EmptyState";
-import { FOCUS_APPROVAL_EVENT, OPEN_MODEL_PICKER_EVENT, formatShortcut, withShortcut } from "./lib/shortcuts";
+import { useAppShortcuts } from "./hooks/useAppShortcuts";
+import { FOCUS_APPROVAL_EVENT, formatShortcut, OPEN_MODEL_PICKER_EVENT, SCROLL_TO_LATEST_EVENT } from "./lib/shortcuts";
+import { useShownTurnError } from "./lib/shownTurnError";
 import { visibleModelTrigger } from "./hooks/useMenuKeyboard";
 import { missingProviderRuntime } from "./lib/statusLabels";
-import { STUDIO_SHORTCUT_DESTINATIONS } from "./lib/studioTabs";
+import { toolShortcutTarget } from "./lib/toolShortcuts";
+import { cycleFocusRegion } from "./lib/focusRegions";
 import { ThreadLanding, WelcomeLanding } from "./components/ThreadLanding";
-import type { PaletteCommand } from "./components/CommandPalette";
+import type { PaletteCommand, PaletteThreadInfo } from "./components/CommandPalette";
 import { useThreadHealth } from "./hooks/useThreadHealth";
 import { useCodexEvents } from "./hooks/useCodexEvents";
 import { useClaudeEvents } from "./hooks/useClaudeEvents";
 import { CLAUDE_USAGE_POLL_MS, nextUsageReset, useUsageRefresh, type UsageRefreshOutcome } from "./hooks/useUsageRefresh";
 import { useSkillsRefreshWatcher } from "./hooks/useSkillsRefreshWatcher";
-import { PinnedWorkspaceGroup } from "./components/PinnedWorkspaceGroup";
 import { useCursorEvents } from "./hooks/useCursorEvents";
 import { restoreCursorTurnOwner } from "./lib/cursorTurnOwnership";
 import { recoverCursorAssistantSegments } from "./lib/cursorEvents";
@@ -213,8 +211,7 @@ import { useReviewFeedback } from "./hooks/useReviewFeedback";
 import { addRemoteFeedback, useRemoteFeedback } from "./lib/remote/remoteFeedback";
 import { feedbackSkillInvocationText, formatFeedbackPrompt, isFeedbackAnchorStale, feedbackScopeKey } from "./lib/reviewFeedback";
 import { useTerminal } from "./hooks/useTerminal";
-import { NARROW_WINDOW_QUERY, PANE_BOUNDS, sidebarTuckedFor, usePaneResize } from "./hooks/usePaneResize";
-import { useSidebarSplitResize } from "./hooks/useSidebarSplitResize";
+import { PANE_BOUNDS, sidebarTuckedFor, usePaneResize } from "./hooks/usePaneResize";
 import { useWorkflowEngine } from "./hooks/useWorkflowEngine";
 import { isEstablishedMythraCodeInstall, ONBOARDING_EXIT_MS, ONBOARDING_VERSION } from "./lib/onboarding";
 import { scheduleIdlePreload, scheduleSettingsPreload } from "./lib/settingsPreload";
@@ -239,12 +236,12 @@ import { setAutoLoadWebImages } from "./components/MarkdownImage";
 import { SkillDependencyError } from "./lib/skillDependencies";
 import { skillMentionRanges } from "./lib/skillMentions";
 import { currentAccountUsageSnapshot, mergeAccountUsageSnapshot, parseCodexRateLimits, providerAccountUsage, providerHeaderUsage, sanitizeHeaderUsageWindows, USAGE_SNAPSHOT_MAX_AGE_MS, type AccountUsageSnapshot, type HeaderUsageWindows, type UsagePageLimit } from "./lib/providerUsage";
-import { UsagePopover } from "./components/UsagePopover";
+import { UsageMeterButton, UsagePopover } from "./components/UsagePopover";
 import { contextUsagePercent } from "./lib/contextUsage";
 import { mythraCodeDeveloperInstructions } from "./lib/completionPrompt";
 import { projectRunExecCommand, projectRunShellCommand, sanitizeProjectRunCommand } from "./lib/projectRun";
 import { isLmStudioProviderId, isRoutedProvider, runtimeModelProviderId } from "./lib/providerIds";
-import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, archivedThreadsForInbox, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
+import { archiveAfterTitleCancellation, activeThreadRemovalBlockedReason, finishThreadBlockedReason, providerForArchivedThread } from "./lib/threadArchive";
 import { DEFAULT_THREAD_SUBAGENT_SETTINGS, nativeSubagentUnavailableReason, sanitizeNativeSubagentMax, sanitizeNativeSubagentOptions, sanitizeSubagentEngine, settingsForThreadSubagents, threadOwnSubagentMax, threadSubagentSettingsFromApp } from "./lib/threadSubagentSettings";
 import { handoffSource, handoffsByDraft } from "./lib/providerHandoff";
 import { deleteThreadTurnDurations } from "./lib/turnDurations";
@@ -279,10 +276,10 @@ import { collectSubAgentWorkers, createClaudeCommandWorkerReconciler, isActiveAg
 import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCursorSessionId, sameSubagentProposalScope, useChildAgents, type ProjectRunOutcome, type SubagentProposalScope } from "./hooks/useChildAgents";
 import { reorderProjects, toggleProjectPinned, type ProjectDropPosition } from "./lib/projectOrdering";
 import { containTab, hasModalLayer, reachableFocusables } from "./hooks/useModalFocus";
-import { useTopbarFit } from "./hooks/useTopbarFit";
-import { attentionIdsFromKey, attentionThreadKey, countAttentionByWorkspace, projectIndicator } from "./lib/sidebarAttention";
+import { attentionIdsFromKey, attentionThreadKey, countAttentionByWorkspace } from "./lib/sidebarAttention";
 import { PixelWorkingMark } from "./components/PixelWorkingMark";
-import { TOPBAR_SHED_PULL_REQUESTS, TOPBAR_SHED_SHORT_STATUS, TOPBAR_SHED_USAGE } from "./lib/topbarFit";
+import { toast, ToastViewport } from "./components/ui/Toast";
+import { IconButton, Menu, MenuItem, MenuSeparator } from "./components/ui";
 import {
   deleteCheckpointSnapshot,
   type CheckpointRecord,
@@ -329,11 +326,12 @@ const ThreadPullRequestPanel = lazy(() => import("./components/ThreadPullRequest
 const ChecksControl = lazy(() => import("./components/ChecksControl").then((module) => ({ default: module.ChecksControl })));
 const loadStudioDock = () => import("./components/StudioDock").then((module) => ({ default: module.StudioDock }));
 const StudioDock = lazy(loadStudioDock);
-const OnboardingModal = lazy(() => import("./components/OnboardingModal").then((module) => ({ default: module.OnboardingModal })));
+const Welcome = lazy(() => import("./components/Welcome").then((module) => ({ default: module.Welcome })));
 const PerformanceOverlay = lazy(() => import("./components/PerformanceOverlay"));
+const CloneRepositoryDialog = lazy(() => import("./components/settings/GitHubPage").then((module) => ({ default: module.CloneRepositoryDialog })));
 const ProjectPreview = lazy(() => import("./components/ProjectPreview"));
 let settingsModalPromise: ReturnType<typeof importSettingsModal> | null = null;
-type SettingsModalComponent = typeof import("./components/SettingsModal").SettingsModal;
+type SettingsModalComponent = typeof import("./components/settings/SettingsSurface").SettingsSurface;
 let loadedSettingsModal: SettingsModalComponent | null = null;
 /**
  * Name exactly which paths are restored and which stay as new files. Native
@@ -351,9 +349,9 @@ function gitRevertConfirmation(preview: GitWorkspaceRevertPreview): string {
 }
 
 function importSettingsModal() {
-  return import("./components/SettingsModal").then((module) => {
-    loadedSettingsModal = module.SettingsModal;
-    return { default: module.SettingsModal };
+  return import("./components/settings/SettingsSurface").then((module) => {
+    loadedSettingsModal = module.SettingsSurface;
+    return { default: module.SettingsSurface };
   });
 }
 function loadSettingsModal() {
@@ -708,7 +706,7 @@ function RendererLaunchCommitMarker() {
 // Memoized: the app shell re-renders for many unrelated reasons (usage,
 // Git status, sidebar input); the transcript re-renders only for its own
 // props and store slices.
-const ConversationTimeline = memo(function ConversationTimeline({ Timeline, threadId, pendingMessage, running, thinkingLabel, approval, provider, searchQuery, searchActiveMatch, onSearchMatches, onEditMessage, onApprovalRespond, onLoadEarlier, skills, onOpenSkill }: { Timeline: ChatTimelineView; threadId: string; pendingMessage?: ChatMessage; running: boolean; thinkingLabel: string; approval: PendingApproval | null; provider: AppSettings["provider"]; searchQuery?: string; searchActiveMatch?: number; onSearchMatches?: (count: number) => void; onEditMessage: (text: string) => void; onApprovalRespond: (approval: PendingApproval, result: JsonObject) => void | Promise<void>; onLoadEarlier: () => void; skills: LocalSkill[]; onOpenSkill: (path: string) => void }) {
+const ConversationTimeline = memo(function ConversationTimeline({ Timeline, threadId, pendingMessage, running, thinkingLabel, approval, provider, searchQuery, searchActiveMatch, onSearchMatches, onEditMessage, onRetryMessage, onApprovalRespond, onLoadEarlier, skills, onOpenSkill }: { Timeline: ChatTimelineView; threadId: string; pendingMessage?: ChatMessage; running: boolean; thinkingLabel: string; approval: PendingApproval | null; provider: AppSettings["provider"]; searchQuery?: string; searchActiveMatch?: number; onSearchMatches?: (count: number) => void; onEditMessage: (text: string) => void; onRetryMessage: (promptId: string) => void; onApprovalRespond: (approval: PendingApproval, result: JsonObject) => void | Promise<void>; onLoadEarlier: () => void; skills: LocalSkill[]; onOpenSkill: (path: string) => void }) {
   const { messages: storedMessages, activities, activeTurnId: turnId, history } = useTimeline(threadId);
   const activeTurnId = turnId ?? undefined;
   const preview = pendingMessage && !storedMessages.some((message) => message.id === pendingMessage.id || message.clientMessageId === pendingMessage.id)
@@ -717,12 +715,16 @@ const ConversationTimeline = memo(function ConversationTimeline({ Timeline, thre
   useLayoutEffect(() => { chatTimelineCommitted = true; }, []);
   // A thread change must create a fresh virtual scroller so its initial
   // position is applied to the newly selected conversation.
-  return <Timeline key={threadId} messages={messages} activities={activities} submittedPromptId={pendingMessage?.id} running={running} activeTurnId={preview && !preview.turnId ? undefined : activeTurnId} thinkingLabel={thinkingLabel} approval={approval} provider={provider} history={history} onLoadEarlier={onLoadEarlier} searchQuery={searchQuery} searchActiveMatch={searchActiveMatch} onSearchMatches={onSearchMatches} onEditMessage={onEditMessage} onApprovalRespond={onApprovalRespond} skills={skills} onOpenSkill={onOpenSkill} />;
+  return <Timeline key={threadId} messages={messages} activities={activities} submittedPromptId={pendingMessage?.id} running={running} activeTurnId={preview && !preview.turnId ? undefined : activeTurnId} thinkingLabel={thinkingLabel} approval={approval} provider={provider} history={history} onLoadEarlier={onLoadEarlier} searchQuery={searchQuery} searchActiveMatch={searchActiveMatch} onSearchMatches={onSearchMatches} onEditMessage={onEditMessage} onRetryMessage={onRetryMessage} onApprovalRespond={onApprovalRespond} skills={skills} onOpenSkill={onOpenSkill} />;
 });
 
 /** Every local navigation and gesture checks this. Voice owns input, or another
  * machine is on screen and hidden local UI must not act or move. */
 const EMPTY_PROJECTS: Project[] = [];
+/** The Chats group's key in the sidebar tree (projects use `local:<path>`). */
+const CHATS_GROUP_KEY = "local:chats";
+const EMPTY_TREE_SHAPE: ThreadTreeShape<Thread> = { roots: [], children: {} };
+const EMPTY_KNOWN_THREADS: Readonly<Record<string, Thread>> = {};
 const EMPTY_THREADS: Thread[] = [];
 const EMPTY_WORKFLOWS: WorkflowDefinition[] = [];
 const localInputBlocked = () => isVoiceInputLocked() || isRemoteMachineActive();
@@ -963,15 +965,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [gitInitializing, setGitInitializing] = useState(false);
   /** The project path the composer's Initialize Git action is working on. */
   const gitInitializingPathRef = useRef<string | null>(null);
-  const [successToast, setSuccessToast] = useState<string | null>(null);
-  const [toastKind, setToastKind] = useState<"success" | "info">("success");
-  const [toastActions, setToastActions] = useState<ThemeToastAction[] | null>(null);
-  const successToastTimerRef = useRef<number | null>(null);
-  const toastRef = useRef<HTMLDivElement | null>(null);
-  const mountToast = useCallback((node: HTMLDivElement | null) => {
-    toastRef.current = node;
-    node?.showPopover?.();
-  }, []);
   const [worktreeStatus, setWorktreeStatus] = useState<WorktreeStatus | null>(null);
   const [worktreeBusy, setWorktreeBusy] = useState(false);
   const [previewTheme, setPreviewTheme] = useState<ThemeId | null>(null);
@@ -1057,8 +1050,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [knowledgeProjectId, setKnowledgeProjectId] = useState<string | null>(null);
   const [mobileSession, setMobileSession] = useState<{ threadId: string; open: boolean } | null>(null);
   const threadMenuRef = useRef<HTMLDivElement>(null);
-  const topbarRef = useRef<HTMLElement>(null);
-  const topbarShed = useTopbarFit(topbarRef);
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [settingsLoadAttempt, setSettingsLoadAttempt] = useState(0);
   // Replace React.lazy only after an explicit recovery attempt. Resetting a
@@ -1075,7 +1066,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   }), []);
   const [studioView, setStudioView] = useState(() => ({ View: StudioDock, attempt: 0 }));
   const StudioDockView = studioView.View;
-  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection>("general");
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsOpenTarget>("general");
+  const [settingsSectionRequest, setSettingsSectionRequest] = useState(0);
   const [settingsInitialDraft, setSettingsInitialDraft] = useState<OnboardingSettingsDraft | undefined>();
   const [onboardingOpen, setOnboardingOpen] = useState(initialOnboardingOpen);
   const [onboardingMounted, setOnboardingMounted] = useState(initialOnboardingOpen);
@@ -1085,12 +1077,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityTarget, setActivityTarget] = useState<{ workspaceId: string; threadId: string; generation: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Activity is a popover in the top layer: anything full-window that opens
+  // closes it, or it would float above the palette, Settings or the Welcome.
+  useEffect(() => {
+    if (commandPaletteOpen || shortcutsOpen || settingsOpen || onboardingOpen) setActivityOpen(false);
+  }, [commandPaletteOpen, shortcutsOpen, settingsOpen, onboardingOpen]);
   const [workflowLaunch, setWorkflowLaunch] = useState<{
     workflow: WorkflowDefinition; projectId?: string; prompt?: string; sourceThreadId?: string;
     resolve?: (accepted: boolean) => void;
   } | null>(null);
-  const [threadSearch, setThreadSearch] = useState("");
-  const [threadKindView, setThreadKindView] = useState<"main" | "subagents">("main");
+  // Conversation-content search for the palette's "In conversations" group.
+  const [paletteSearch, setPaletteSearch] = useState("");
   const [convSearchOpen, setConvSearchOpen] = useState(false);
   const [convSearchQuery, setConvSearchQuery] = useState("");
   const [convSearchIndex, setConvSearchIndex] = useState(0);
@@ -1122,7 +1119,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [handoffDrafts, setHandoffDrafts] = usePersistedState<Record<string, ThreadHandoff>>("kiwi.pendingHandoff", {}, {
     init: (load) => handoffsByDraft(load(), workspaceDraftKeys),
   });
-  const [archivedOpen, setArchivedOpen] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
@@ -1133,6 +1129,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [permissionOpen, setPermissionOpen] = useState(false);
   const [status, setStatus] = useState("Checking runtime");
   const [error, setError] = useState<string | null>(null);
+  const shownTurnError = useShownTurnError();
   const [runtimeStatus, setRuntimeStatus] = useState<CodexRuntimeStatus | null>(null);
   const [claudeStatus, setClaudeStatus] = useState<ClaudeRuntimeStatus | null>(null);
   const [claudeLoginStarting, setClaudeLoginStarting] = useState(false);
@@ -1360,26 +1357,29 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   useEffect(() => {
     if (knowledgeProjectId && !knowledgeOpen) setKnowledgeProjectId(null);
   }, [knowledgeProjectId, knowledgeOpen]);
-  // D11: between 901 and 1250px the Tools panel can't share the window with the
-  // sidebar and still leave a usable chat column, so opening it tucks the
-  // sidebar away. The preference is kept: the sidebar returns when the
-  // Tools closes, and showing the sidebar closes the Tools panel.
-  const narrowWindow = useMediaQueryMatch(NARROW_WINDOW_QUERY);
-  // Sol R5 B02: pane widths are fitted to the window and UI scale (a saved
-  // Tools width never squeezes the chat below its minimum), and the
-  // sidebar also tucks away when even the narrowest Tools wouldn't fit.
+  const overlayTitleBar = useWindowChrome();
+  // 01 P20: one fit rule (usePaneResize paneFit). When the sidebar, a 560px
+  // chat and the Tools panel don't fit side by side, opening Tools tucks the
+  // sidebar away; the dock then narrows toward 340px, and floats over the
+  // chat only when even that won't fit. The preference is kept: the sidebar
+  // returns when Tools closes, and asking for it while tucked peeks it.
   const dockBesideChat = shownRemote ? remoteStudioOpen : studioOpen && Boolean(activeProject);
-  const { paneSizes, dockAuto, dockWidth, dockMax, dockOverlay, sidebarCrowded, paneRefs, startPaneResize, resizePaneWithKeyboard } = usePaneResize(((previewUiScale ?? settings.uiScale) || 100) / 100, { sidebarOpen, sidebarTucked: narrowWindow && dockBesideChat, dockOpen: dockBesideChat });
-  const sidebarTucked = sidebarTuckedFor(narrowWindow, sidebarCrowded, dockBesideChat);
+  const { paneSizes, dockAuto, dockWidth, dockMax, dockOverlay, sidebarCrowded, paneRefs, startPaneResize, resizePaneWithKeyboard } = usePaneResize(((previewUiScale ?? settings.uiScale) || 100) / 100, { sidebarOpen, dockOpen: dockBesideChat });
+  const sidebarTucked = sidebarTuckedFor(sidebarCrowded, dockBesideChat);
   // B05: asking for the sidebar while it is tucked no longer closes the
   // Tools. It floats over the chat until Escape, a click outside, or
   // opening a thread or project; the Tools panel keeps its tab and state.
-  const [sidebarPeek, setSidebarPeek] = useState(false);
-  const sidebarPeeking = sidebarTucked && sidebarPeek;
-  const sidebarShown = sidebarPeeking || (sidebarOpen && !sidebarTucked);
+  // 01 P19: resting the pointer on the window's left edge while the sidebar
+  // is hidden or tucked floats it in too ("hover": no scrim, nothing made
+  // inert); it goes away 300ms after the pointer leaves.
+  const [sidebarPeek, setSidebarPeek] = useState<false | "modal" | "hover">(false);
+  const sidebarDocked = sidebarOpen && !sidebarTucked;
+  const sidebarPeeking = !sidebarDocked && Boolean(sidebarPeek);
+  const sidebarModalPeek = sidebarPeeking && sidebarPeek === "modal";
+  const sidebarShown = sidebarPeeking || sidebarDocked;
   const showSidebar = () => {
     if (sidebarTucked) {
-      setSidebarPeek(true);
+      setSidebarPeek("modal");
       requestAnimationFrame(() => {
         const sidebar = document.querySelector<HTMLElement>(".sidebar.peek");
         // In priority order (a selector list would pick whichever comes first
@@ -1402,13 +1402,27 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     });
   };
   const toggleSidebar = () => {
-    if (sidebarPeeking) closeSidebarPeek(true);
-    else if (sidebarShown) setSidebarOpen(false);
+    if (sidebarModalPeek) closeSidebarPeek(true);
+    else if (sidebarDocked) setSidebarOpen(false);
     else showSidebar();
   };
+  const hideSidebar = () => {
+    if (!sidebarPeeking) { setSidebarOpen(false); return; }
+    // Hiding a tucked sidebar's peek also saves "hidden", as it always did;
+    // a hover peek just goes away.
+    if (sidebarModalPeek) setSidebarOpen(false);
+    closeSidebarPeek(sidebarModalPeek);
+  };
   useEffect(() => {
-    if (!sidebarTucked) setSidebarPeek(false);
-  }, [sidebarTucked]);
+    if (sidebarDocked) setSidebarPeek(false);
+  }, [sidebarDocked]);
+  const sidebarHoverPeek = useSidebarHoverPeek({
+    enabled: !sidebarDocked && !voiceSession && !settingsOpen && !onboardingOpen,
+    peeking: sidebarPeeking,
+    hovering: sidebarPeeking && sidebarPeek === "hover",
+    open: () => setSidebarPeek("hover"),
+    close: () => setSidebarPeek(false),
+  });
   // B04: the peek is a real modal drawer. Everything it covers (top bar,
   // stage, Tools) is inert while it's open, so Tab wraps inside it and
   // Escape closes it wherever focus has ended up (the body after a click on
@@ -1418,7 +1432,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // listener only catches keys whose target is the page itself, before the
   // app-level Escape would close the Tools panel instead.
   useEffect(() => {
-    if (!sidebarPeeking) return;
+    if (!sidebarModalPeek) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const sidebar = document.querySelector<HTMLElement>(".sidebar.peek");
       if (!sidebar || event.defaultPrevented || hasModalLayer()) return;
@@ -1434,11 +1448,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     return () => document.removeEventListener("keydown", onKeyDown, true);
     // closeSidebarPeek only sets state and focuses the toggle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sidebarPeeking]);
-  useEffect(() => {
-    setThreadKindView("main");
-    setAttentionOnly(false);
-  }, [activeWorkspace?.id]);
+  }, [sidebarModalPeek]);
   const activeThreadId = activeThread?.id ?? null;
   const selectedFirstPrompt = !activeThread && activeFirstPrompt?.workspacePath === activeWorkspacePathRef.current ? activeFirstPrompt : null;
   // The whole durable ownership graph, both generations. Inbox classification
@@ -1783,13 +1793,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const agentRunId = useTaskStore((state) => activeThreadId ? state.tasks[activeThreadId]?.agentRunId : undefined);
   const activeParentRunId = useTaskStore((state) => (activeThreadId ? state.parentRuns[activeThreadId]?.id : undefined));
   const tokenUsage = useTaskStore((state) => (activeThreadId ? (state.tasks[activeThreadId]?.usage ?? null) : null));
-  const visibleThreadHistory = useTaskStore((state) => studioOpen && studioTab === "usage" && activeThreadId
+  const visibleThreadHistory = useTaskStore((state) => studioOpen && studioTab === "agents" && activeThreadId
     ? state.tasks[activeThreadId]?.history : undefined);
-  const visibleThreadMessageCount = useTaskStore((state) => studioOpen && studioTab === "usage" && activeThreadId
+  const visibleThreadMessageCount = useTaskStore((state) => studioOpen && studioTab === "agents" && activeThreadId
     ? state.tasks[activeThreadId]?.messages.length ?? 0 : 0);
   const visibleThreadAttachments = useMemo(() => {
     const counts = { images: 0, documents: 0, files: 0 };
-    if (!activeThreadId || !studioOpen || studioTab !== "usage") return counts;
+    if (!activeThreadId || !studioOpen || studioTab !== "agents") return counts;
     const seen = new Set<string>();
     for (const message of useTaskStore.getState().tasks[activeThreadId]?.messages ?? []) {
       if (message.role !== "user") continue;
@@ -1980,12 +1990,24 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   );
   const childrenWorking = subAgentWorkers.some((worker) => worker.status === "starting" || worker.status === "working");
   const childrenStatusUnknown = subAgentWorkers.some((worker) => worker.status === "unknown");
-  // Standard approvals for the thread being viewed render inline in its
-  // timeline; the modal is reserved for background threads and for complex
-  // input/elicitation forms.
+  // Standard approvals for the thread being viewed dock above its composer
+  // (03 P15). Questions and forms for that thread open the dialog. Requests
+  // from other threads raise a lasting toast and a tray line; their dialog
+  // opens from Review, or at once when the thread can't be opened here.
   const inlineApproval = useTaskStore(selectInlineApproval);
   const pendingApproval = useTaskStore(selectPendingApproval);
   const pendingApprovalCount = useTaskStore(selectPendingApprovalCount);
+  const activeThreadFirstApproval = useTaskStore((state) => state.activeThreadId
+    ? state.tasks[state.activeThreadId]?.approvals.find((approval) => !(approval.method === "item/tool/requestUserInput" && approval.params.isBlocking === false)) ?? null
+    : null);
+  const activeThreadQuestion = activeThreadFirstApproval && activeThreadFirstApproval !== inlineApproval ? activeThreadFirstApproval : null;
+  const [approvalReviewOpen, setApprovalReviewOpen] = useState(false);
+  /** The draft key whose composer view crashed: its docked approval card isn't on screen. */
+  const [composerFailedKey, setComposerFailedKey] = useState<string | null>(null);
+  /** Whether the open thread's composer, and so its docked approval card, is on screen (set below). */
+  const composerOnScreenRef = useRef(true);
+  /** The sidebar footer's meter slot while another computer is shown: its quota renders there. */
+  const [remoteMeterSlot, setRemoteMeterSlot] = useState<HTMLDivElement | null>(null);
   const projectThreadCounts = countActiveThreadsByWorkspace(
     sidebarKnownThreads,
     sidebarThreadBindings,
@@ -1999,7 +2021,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     () => countAttentionByWorkspace(attentionIds, sidebarKnownThreads, sidebarThreadBindings, normalizedProjectPath),
     [attentionIds, sidebarKnownThreads, sidebarThreadBindings],
   );
-  const [attentionOnly, setAttentionOnly] = useState(false);
   // Queue mutations change the counts; streaming transcript updates do not.
   // Read the durable cache, so a closed thread need not be hydrated to count.
   const queueRevision = useTaskStore((state) => state.queueRevision);
@@ -2012,15 +2033,19 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     archivedThreads,
   }), [pendingTimedPrompts, scheduledNewPrompts, sidebarKnownThreads, sidebarThreadBindings, threadWorktrees, archivedThreads]);
   const chatScheduledCounts = chatWorkspacePath ? scheduledPromptCounts.workspaces[normalizedProjectPath(chatWorkspacePath)] : undefined;
-  const workspaceKindThreads = useMemo(() => {
-    if (!activeWorkspace) return [];
-    return filterThreadsByKind(
-      filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings),
-      childThreadLinks,
-      threadKindView,
-      childThreadRootIds,
-    );
-  }, [activeWorkspace, childThreadLinks, childThreadRootIds, threadKindView, threads, sidebarThreadBindings]);
+  // Every thread of the open workspace, main and sub-agent alike.
+  const workspaceThreads = useMemo(() => activeWorkspace
+    ? filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings)
+    : [], [activeWorkspace, threads, sidebarThreadBindings]);
+  /** The new-thread landing's "Continue where you left off" candidates
+   *  (main threads only; sub-agents surface through their parent). */
+  const landingThreads = useMemo(
+    () => workspaceThreads
+      .filter((thread) => !isSubAgentThread(thread, childThreadLinks, childThreadRootIds))
+      .slice(0, 40)
+      .map((thread) => ({ id: thread.id, title: thread.name || thread.preview || "Untitled thread" })),
+    [childThreadLinks, childThreadRootIds, workspaceThreads],
+  );
   // Display-only parent names for the Sub-agents inbox, read from the
   // existing ownership graph and thread caches. Never fed to a model.
   const subAgentParentContext = useMemo((): Omit<SubAgentParentSources, "threads" | "remembered" | "archived" | "bindings"> => ({
@@ -2037,51 +2062,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     archived: archivedThreads,
     bindings: sidebarThreadBindings ?? {},
   }), [archivedThreads, sidebarKnownThreads, sidebarThreadBindings, subAgentParentContext, threads]);
-  // Never show a previous query/workspace's content matches or completeness.
-  const activeThreadSearch = threadSearch.trim() && searchResults?.query === threadSearch.trim()
+  // The palette's content matches, for the query it is showing now.
+  const paletteContentSearch = paletteSearch.trim() && searchResults?.query === paletteSearch.trim()
     && searchResults.workspacePath === activeWorkspace?.path ? searchResults : null;
-  const threadSearchStatus = threadSearch.trim() && activeWorkspace
-    ? activeThreadSearch?.status ?? "searching" : null;
-  const displayedThreads = useMemo(() => {
-    if (!activeWorkspace) return [];
-    const query = threadSearch.trim().toLowerCase();
-    // In Sub-agents, a parent's title also finds its children.
-    const matchesParent = (thread: Thread) => {
-      if (threadKindView !== "subagents") return false;
-      const { direct, top } = subAgentParents.info(thread.id, thread);
-      return Boolean(direct?.title?.toLowerCase().includes(query) || top?.title?.toLowerCase().includes(query));
-    };
-    const merged = workspaceKindThreads
-      .filter((thread) => !attentionOnly || attentionIds.has(thread.id))
-      .filter((thread) => `${thread.name ?? ""} ${thread.preview}`.toLowerCase().includes(query) || matchesParent(thread));
-    const mergedIds = new Set(merged.map((thread) => thread.id));
-    for (const found of filterThreadsForWorkspace(activeThreadSearch?.threads ?? [], activeWorkspace.path, sidebarThreadBindings)) {
-      if (!filterThreadsByKind([found], childThreadLinks, threadKindView, childThreadRootIds).length) continue;
-      if (attentionOnly && !attentionIds.has(found.id)) continue;
-      if (!mergedIds.has(found.id)) {
-        mergedIds.add(found.id);
-        merged.push(found);
-      }
-    }
-    const pinned = new Set(pinnedThreadIds);
-    return merged.sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || b.updatedAt - a.updatedAt);
-  }, [activeThreadSearch, activeWorkspace, attentionIds, attentionOnly, childThreadLinks, childThreadRootIds, pinnedThreadIds, sidebarThreadBindings, subAgentParents, threadKindView, threadSearch, workspaceKindThreads]);
-  const subAgentGroups = useMemo(() => (threadKindView === "subagents"
-    ? groupSubAgentThreads(displayedThreads, (thread) => subAgentParents.info(thread.id, thread), new Set(pinnedThreadIds))
-    : []), [displayedThreads, pinnedThreadIds, subAgentParents, threadKindView]);
-  const subAgentsByParent = useMemo(() => {
-    const result: Record<string, string[]> = {};
-    const known = new Map(threads.map((thread) => [thread.id, thread]));
-    const ids = new Set(Object.keys(childThreadLinks));
-    for (const thread of threads) {
-      if (isSubAgentThread(thread, childThreadLinks, childThreadRootIds)) ids.add(thread.id);
-    }
-    for (const id of ids) {
-      const root = subAgentParents.info(id, known.get(id)).top?.id;
-      if (root && root !== id) (result[root] ??= []).push(id);
-    }
-    return result;
-  }, [childThreadLinks, childThreadRootIds, subAgentParents, threads]);
   // The direct parent of the open sub-agent, named in the header chip.
   const activeParentChip = useMemo(() => {
     if (!activeThread || !isSubAgentThread(activeThread, childThreadLinks, childThreadRootIds)) return null;
@@ -2100,19 +2083,26 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     };
   }, [activeThread, childThreadLinks, childThreadRootIds, subAgentParents]);
 
-  // Jump-to surfaces are for the user's own conversations. Delegated children
-  // are browsable through the sidebar's Sub-agents view, not mixed into search.
-  const paletteThreads = useMemo(
-    () => filterThreadsByKind(threads, childThreadLinks, "main", childThreadRootIds),
-    [childThreadLinks, childThreadRootIds, threads],
-  );
+  // Jump-to surfaces are for the user's own conversations, in every project
+  // (01 P17): the open workspace's first, then the remembered rest by
+  // recency. Delegated children stay under their parents in the sidebar.
+  const paletteThreads = useMemo(() => {
+    if (!commandPaletteOpen) return EMPTY_THREADS;
+    const archivedIds = new Set(archivedThreads.map((record) => record.id));
+    const workspacePaths = new Set([...projects.map((project) => normalizedProjectPath(project.path)), ...(chatWorkspacePath ? [normalizedProjectPath(chatWorkspacePath)] : [])]);
+    const seen = new Set<string>();
+    const recent = (left: Thread, right: Thread) => right.updatedAt - left.updatedAt;
+    const result: Thread[] = [];
+    for (const thread of filterThreadsByKind(threads, childThreadLinks, "main", childThreadRootIds).sort(recent)) {
+      seen.add(thread.id);
+      result.push(thread);
+    }
+    const others = Object.values(sidebarKnownThreads ?? {}).filter((thread) => !seen.has(thread.id) && !archivedIds.has(thread.id)
+      && workspacePaths.has(normalizedProjectPath(sidebarThreadBindings?.[thread.id] || thread.cwd))
+      && !isSubAgentThread(thread, childThreadLinks, childThreadRootIds));
+    return [...result, ...others.sort(recent)];
+  }, [archivedThreads, chatWorkspacePath, childThreadLinks, childThreadRootIds, commandPaletteOpen, projects, sidebarKnownThreads, sidebarThreadBindings, threads]);
 
-  const threadKindCounts = useMemo(() => {
-    if (!activeWorkspace) return { main: 0, subagents: 0 };
-    const scoped = filterThreadsForWorkspace(threads, activeWorkspace.path, sidebarThreadBindings);
-    const subagents = scoped.filter((thread) => isSubAgentThread(thread, childThreadLinks, childThreadRootIds)).length;
-    return { main: scoped.length - subagents, subagents };
-  }, [activeWorkspace, childThreadLinks, childThreadRootIds, sidebarThreadBindings, threads]);
   // @-mention autocomplete searches project files with the same fuzzy RPC the
   // file browser uses. Only available inside a project workspace.
   const activeProjectPath = activeProject ? activeExecutionPath : undefined;
@@ -2266,10 +2256,18 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const errorSuggestsSettings = errorSettingsSection !== null;
   /** Says where the button goes (G19), using the Settings rail's own names. */
   const errorSettingsLabel = errorSettingsSection === "models" ? "Open Models & accounts" : errorSettingsSection === "updates" ? "Open Updates" : "Open Advanced settings";
-  const workspaceArchived = useMemo(() => (activeWorkspace
-    ? archivedThreadsForInbox(archivedThreads, activeWorkspace.path, childThreadLinks, threadKindView)
-    : []), [activeWorkspace, archivedThreads, childThreadLinks, threadKindView]);
-  const archivedScheduledCount = workspaceArchived.reduce((count, record) => count + (scheduledPromptCounts.threads[record.id] ?? 0), 0);
+  // Archived threads by workspace, newest first: each group lists its own.
+  const archivedByWorkspace = useMemo(() => {
+    const result = new Map<string, ArchivedThread[]>();
+    for (const record of archivedThreads) {
+      const path = normalizedProjectPath(record.path);
+      let list = result.get(path);
+      if (!list) result.set(path, list = []);
+      list.push(record);
+    }
+    for (const list of result.values()) list.sort((left, right) => right.archivedAt - left.archivedAt);
+    return result;
+  }, [archivedThreads]);
 
   const persistThreadModel = useCallback((threadId: string, model: string) => {
     setThreadModels((current) => (current[threadId] === model ? current : { ...current, [threadId]: model }));
@@ -2406,27 +2404,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // Refresh that capability alongside the Git panel's confirmed completion.
   }, [activeProject, gitCommitSuccessRevision, publishWorkspaceGitInfo, workspaceGitReadRequest]);
 
-  useEffect(() => () => {
-    if (successToastTimerRef.current !== null) {
-      window.clearTimeout(successToastTimerRef.current);
-    }
-  }, []);
-
-  const showToast = useCallback((message: string, kind: "success" | "info", options?: { actions?: ThemeToastAction[]; durationMs?: number }) => {
-    if (successToastTimerRef.current !== null) {
-      window.clearTimeout(successToastTimerRef.current);
-    }
-    // Bring an existing notification above any newer top-layer select menu.
-    toastRef.current?.hidePopover?.();
-    toastRef.current?.showPopover?.();
-    setSuccessToast(message);
-    setToastKind(kind);
-    setToastActions(options?.actions?.length ? options.actions : null);
-    successToastTimerRef.current = window.setTimeout(() => {
-      setSuccessToast(null);
-      setToastActions(null);
-      successToastTimerRef.current = null;
-    }, options?.durationMs ?? 4_500);
+  /** The app's one toast queue (components/ui/Toast.tsx); kept as a callback
+   *  so every existing caller and the custom-theme host keep their signature. */
+  const showToast = useCallback((message: string, kind: "success" | "info" | "warning" | "error", options?: { actions?: ThemeToastAction[]; durationMs?: number }) => {
+    toast.show({ kind, title: message, actions: options?.actions?.length ? options.actions : undefined, durationMs: options?.durationMs });
   }, []);
   const showSuccessToast = useCallback((message: string) => showToast(message, "success"), [showToast]);
   useEffect(() => {
@@ -2438,7 +2419,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       const message = payload.message.slice(0, 300);
       // The banner stays until dismissed; the toast shows over any machine.
       setError(message);
-      showToast(message, "info");
+      showToast(message, "warning");
     }).then((unlisten) => { if (disposed) unlisten(); else stop = unlisten; }, () => undefined);
     return () => { disposed = true; stop?.(); };
   }, [showToast]);
@@ -2451,14 +2432,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     onError: setGithubSignInError,
   });
 
-  const dismissSuccessToast = useCallback(() => {
-    if (successToastTimerRef.current !== null) {
-      window.clearTimeout(successToastTimerRef.current);
-      successToastTimerRef.current = null;
-    }
-    setSuccessToast(null);
-    setToastActions(null);
-  }, []);
 
   const {
     checkpointGitNotice,
@@ -2816,12 +2789,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const reviewWideShown = reviewWide && studioOpen && studioTab === "changes" && !shownRemote && Boolean(activeProject);
   const reviewWideShownRef = useRef(reviewWideShown);
   reviewWideShownRef.current = reviewWideShown;
-  const {
-    splitRatio: sidebarSplitRatio,
-    sidebarSectionsRef,
-    startSidebarSplitResize,
-    resizeSidebarSplitWithKeyboard,
-  } = useSidebarSplitResize((settings.uiScale || 100) / 100);
   useEffect(() => { setAutoLoadWebImages(settings.autoLoadWebImages !== false); }, [settings.autoLoadWebImages]);
 
   // Confirmation statuses like "Stopped" used to persist in the topbar forever.
@@ -2938,20 +2905,23 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setTransientStatus,
   ]);
 
-  const openSettings = useCallback((section: SettingsSection = "general", draft?: OnboardingSettingsDraft) => {
+  const openSettings = useCallback((section: SettingsOpenTarget = "general", draft?: OnboardingSettingsDraft) => {
     if (isVoiceInputLocked()) return;
     void preloadSettingsModal();
     setSettingsMounted(true);
     setSettingsInitialSection(section);
+    setSettingsSectionRequest((request) => request + 1);
     setSettingsInitialDraft(draft);
     setSettingsOpen(true);
   }, []);
 
   // Usage lives in Settings; every "usage details" entry point opens it there.
   const openUsage = useCallback(() => openSettings("usage"), [openSettings]);
+  // Plan limits and spending caps are on Usage › Limits.
+  const openUsageLimits = useCallback(() => openSettings("limits"), [openSettings]);
   useEffect(() => subscribeSpendingNotices((message) => showToast(message, "info", {
-    actions: [{ label: "View limits", run: openUsage }], durationMs: 10_000,
-  })), [openUsage, showToast]);
+    actions: [{ label: "View limits", run: openUsageLimits }], durationMs: 10_000,
+  })), [openUsageLimits, showToast]);
 
   const openSkillInSettings = useCallback((path: string) => {
     if (localInputBlocked()) return;
@@ -4342,8 +4312,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // do not scan the skill library, and overlapping surfaces share its cadence.
   const [settingsSkillsPollMs, setSettingsSkillsPollMs] = useState<number | null>(null);
   const skillsPollMs = settingsOpen && settingsSkillsPollMs !== null
-    ? Math.min(settingsSkillsPollMs, studioOpen && studioTab === "skills" ? 5_000 : Infinity)
-    : studioOpen && studioTab === "skills" ? 5_000 : null;
+    ? Math.min(settingsSkillsPollMs, studioOpen && studioTab === "agents" ? 5_000 : Infinity)
+    : studioOpen && studioTab === "agents" ? 5_000 : null;
   useEffect(() => {
     if (!skillsFolder) return;
     const promise = refreshLocalSkills(skillsFolder, skillAliases, disabledSkillPaths, removedSkillPaths, true);
@@ -4740,8 +4710,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
 
   const alertedRequests = useRef(new WeakSet<PendingApproval>());
+  /** A request in the thread on screen is seen, unless Settings, the Welcome or
+   * a crashed composer hides its card while the window is in the background. */
+  const approvalSeen = (threadId: string) => watchedThreadId() === threadId && (composerOnScreenRef.current || document.hasFocus());
   const notifyApproval = (threadId: string, requestId: string | number) => {
-    if (!settingsRef.current.notificationsEnabled || watchedThreadId() === threadId) return;
+    if (!settingsRef.current.notificationsEnabled || approvalSeen(threadId)) return;
     const approval = useTaskStore.getState().tasks[threadId]?.approvals.find((entry) => entry.id === requestId);
     if (!approval || alertedRequests.current.has(approval)) return;
     alertedRequests.current.add(approval);
@@ -4752,7 +4725,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     void (async () => {
       let granted = await isPermissionGranted();
       if (!granted) granted = (await requestPermission()) === "granted";
-      if (!granted || !settingsRef.current.notificationsEnabled || watchedThreadId() === threadId
+      if (!granted || !settingsRef.current.notificationsEnabled || approvalSeen(threadId)
         || !useTaskStore.getState().tasks[threadId]?.approvals.includes(approval)) return;
       sendNotification({
         title: question ? "Mythra Code has a question" : "Mythra Code needs your approval",
@@ -5049,8 +5022,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // Attachments are keyed by draft identity, so a workspace switch simply
     // selects a different draft. Clearing here would throw away files chosen
     // for a thread the user is about to come back to.
-    setThreadSearch("");
-    setSearchResults(null);
     if (!activeProject) setStudioOpen(false);
   }, [activeProject, activeWorkspace, claudeStatus?.available, clearFirstPromptSelection, cursorStatus?.available, loadThreads, pendingHandoffForWorkspace, projectDefaultProvider, runtimeStatus?.available, runtimeStatus?.dataHome]);
 
@@ -5296,7 +5267,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   ).some((thread) => !isLocalSubscriptionThread(thread)), [activeWorkspace?.path, sidebarThreadBindings, threads]);
   useEffect(() => {
     const requestId = ++threadSearchRequestRef.current;
-    const query = threadSearch.trim();
+    const query = paletteSearch.trim();
     if (!query || !activeWorkspace) {
       setSearchResults(null);
       return;
@@ -5386,20 +5357,24 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [activeWorkspace, localSearchScope, runtimeStatus?.available, threadSearch, workspaceHasRuntimeThreads, sidebarThreadBindings]);
+  }, [activeWorkspace, localSearchScope, runtimeStatus?.available, paletteSearch, workspaceHasRuntimeThreads, sidebarThreadBindings]);
 
   const beginProjectPointerDrag = (event: ReactPointerEvent<HTMLDivElement>, projectId: string) => {
     if (localInputBlocked()) return;
     startProjectPointerDrag(event, projectId, {
       isPinned: (id) => Boolean(projectsRef.current.find((project) => project.id === id)?.pinned),
-      setDragged: (id) => { draggedProjectIdRef.current = id; setDraggedProjectId(id); },
+      setDragged: (id) => {
+        // The click that ends a drag (dropped or not) must not toggle the group.
+        if (id === null && draggedProjectIdRef.current) {
+          suppressProjectClickRef.current = true;
+          window.setTimeout(() => { suppressProjectClickRef.current = false; }, 0);
+        }
+        draggedProjectIdRef.current = id;
+        setDraggedProjectId(id);
+      },
       setTarget: (target) => { projectDropTargetRef.current = target; setProjectDropTarget(target); },
       onDrop: (target) => {
         setProjects((current) => reorderProjects(current, projectId, target.id, target.position));
-        suppressProjectClickRef.current = true;
-        window.setTimeout(() => {
-          suppressProjectClickRef.current = false;
-        }, 0);
       },
     });
   };
@@ -5421,74 +5396,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     return true;
   };
 
-  // `projects` is kept pinned-first by projectOrdering, so the split is just
-  // where the two groups meet rather than a second sort.
-  const pinnedProjects = useMemo(() => projects.filter((project) => project.pinned), [projects]);
-  const unpinnedProjects = useMemo(() => projects.filter((project) => !project.pinned), [projects]);
-
   const toggleProjectPin = (project: Project) => {
     setProjects((current) => toggleProjectPinned(current, project.id));
-  };
-
-  /**
-   * One workspace row. Pinned and unpinned projects render identically and
-   * differ only in which group they are listed under, so the row itself is
-   * written once and the group decides where it appears.
-   */
-  const renderProjectRow = (project: Project) => {
-    const workingCount = projectThreadCounts[normalizedProjectPath(project.path)] ?? 0;
-    const workingLabel = `${workingCount} thread${workingCount === 1 ? "" : "s"} working`;
-    const attentionCount = projectAttentionCounts[normalizedProjectPath(project.path)] ?? 0;
-    const attentionLabel = `${attentionCount} thread${attentionCount === 1 ? " needs" : "s need"} approval`;
-    const scheduledCounts = scheduledPromptCounts.workspaces[normalizedProjectPath(project.path)];
-    const rowLabel = [project.name, attentionCount > 0 ? attentionLabel : "", workingCount > 0 ? workingLabel : "", scheduledCounts ? scheduledCountsLabel(scheduledCounts) : ""].filter(Boolean).join(", ");
-    const indicator = projectIndicator(attentionCount, workingCount);
-    return <WorkspaceRow
-      key={project.id}
-      name={project.name}
-      title={project.path}
-      label={rowLabel}
-      pinned={project.pinned}
-      scale={(settings.uiScale || 100) / 100}
-      className={[
-        workspaceMode === "project" && project.id === activeProjectId ? "active" : "",
-        draggedProjectId === project.id ? "dragging" : "",
-        projectDropTarget?.id === project.id ? `drop-${projectDropTarget.position}` : "",
-      ].filter(Boolean).join(" ")}
-      wrapProps={{
-        "data-project-id": project.id,
-        "data-project-pinned": project.pinned ? "true" : "false",
-        onPointerDown: (event) => beginProjectPointerDrag(event, project.id),
-      }}
-      onOpen={(event) => {
-        if (suppressProjectClickRef.current) {
-          event.preventDefault();
-          return;
-        }
-        selectProject(project.id);
-      }}
-      counts={<>
-        <ScheduledCountBadge {...scheduledCounts} />
-        {/* M05: counts in words-and-numbers, not a bare dot. Waiting on
-            you outranks working; both are in the row's accessible name. */}
-        {/* I8 (round 6): one indicator per row, by priority — waiting on
-            you (hand + count) outranks working (the shared working mark +
-            count). The tooltip names both counts; the row's accessible name
-            already does. */}
-        {indicator?.kind === "attention" && (
-          <span className="workspace-attention-count" title={indicator.title} aria-hidden="true"><Hand size={11} />{indicator.count}</span>
-        )}
-        {indicator?.kind === "working" && (
-          <span className="workspace-working-count" title={indicator.title} aria-hidden="true"><PixelWorkingMark />{indicator.count > 1 && <b>{indicator.count}</b>}</span>
-        )}
-      </>}
-      menu={[
-          { label: project.pinned ? "Unpin project" : "Pin project", icon: project.pinned ? <PinOff size={13} /> : <Pin size={13} />, onSelect: () => toggleProjectPin(project) },
-          { label: "Project settings", icon: <Settings size={13} />, onSelect: () => openSettings("projects") },
-          { label: "Open folder", icon: <FolderOpen size={13} />, onSelect: () => void openWorkspaceFolder(project.path) },
-          { label: "Remove from Mythra Code", icon: <Trash2 size={13} />, danger: true, onSelect: () => removeProject(project) },
-      ]}
-    />;
   };
 
   const removeProject = async (project: Project) => {
@@ -5502,7 +5411,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       setError(`Remove the ${isolatedCount} isolated worktree${isolatedCount === 1 ? "" : "s"} in this project in Tools → Git → Worktree before removing the project from Mythra Code.`);
       return;
     }
-    const confirmed = await confirmDialog(`Remove “${project.name}” from Mythra Code?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on your computer.`);
+    const confirmed = await confirmDialog(`Remove “${project.name}” from Mythra Code?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on your computer.`, { tone: "danger" });
     if (!confirmed || localInputBlocked() || voiceGeneration !== localInputGeneration()) return;
     const issue = workspaceRegistry.removeProject(project, (id) => autoPublish.disable(id));
     if (issue) setError(issue.message);
@@ -6075,17 +5984,12 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       : projectName ? `the project “${projectName}”` : "a different chat or project";
     if (parent.state === "available") {
       const thread = threads.find((entry) => entry.id === parentId) ?? knownThreadsRef.current?.[parentId];
-      if (thread) {
-        setThreadSearch("");
-        setThreadKindView(isSubAgentThread(thread, childThreadLinksRef.current, childThreadRootIdsRef.current) ? "subagents" : "main");
-        void selectThread(thread);
-      }
+      if (thread) void selectThread(thread);
     } else if (parent.state === "archived") {
       if (activeWorkspace && parentPath === normalizedProjectPath(activeWorkspace.path)) {
         // A native child's direct parent may itself be an archived sub-agent.
         // Match the archive list's durable-link classification exactly.
-        setThreadKindView(childThreadLinksRef.current[parentId] ? "subagents" : "main");
-        setArchivedOpen(true);
+        setGroupArchivedShown(localGroupKey(parentPath), true);
         setError(`${named} is archived. Restore it from Archived to open it.`);
       } else {
         setError(`${named} is archived in ${where}. Restore it there to open it.`);
@@ -6172,6 +6076,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (composer?.editMessage) composer.editMessage(text);
     else composer?.setDraft(text);
   }, []);
+  // Transcript Retry (P11/P14): the turn's prompt again, as a new message. Its
+  // original images are not re-attached; Edit keeps the full composer path.
+  const retryMessageRef = useRef<(promptId: string) => void>(() => {});
+  const retryMessage = useCallback((promptId: string) => retryMessageRef.current(promptId), []);
 
   const openNewThread = (nextDraftKey?: string) => {
     if (localInputBlocked()) return;
@@ -6198,7 +6106,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
   const newThread = () => openNewThread();
 
-  const startNewThreadWithProvider = async (provider: Provider) => {
+  /** Switch the draft (or hand a started thread off) to `provider`; `model`
+   * is the model chosen in the switcher, otherwise the provider's default. */
+  const startNewThreadWithProvider = async (provider: Provider, model?: string) => {
+    const draftModel = model ?? (provider === projectDefaultProvider ? null : draftModelFor(provider));
     if (localInputBlocked()) return;
     const voiceGeneration = localInputGeneration();
     if (running) {
@@ -6259,7 +6170,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       openNewThread(key);
       setHandoffDrafts((current) => ({ ...current, [key]: handoff }));
       setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-      setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
+      setDraftThreadModel(draftModel);
       setDraftThreadIsolated(Boolean(tree));
       return;
     }
@@ -6271,13 +6182,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setActiveThread(null);
     useTaskStore.getState().setActiveThread(null);
     setDraftThreadProvider(provider === projectDefaultProvider ? null : provider);
-    setDraftThreadModel(provider === projectDefaultProvider ? null : draftModelFor(provider));
+    setDraftThreadModel(draftModel);
     setDraftThreadIsolated(Boolean(pendingHandoffForWorkspace?.worktree));
     setError(null);
-    // Chosen from the provider menu: focus returns to the (new) provider chip,
+    // Chosen from the model switcher: focus returns to its (new) trigger,
     // like every composer menu (B04); the message box is one Tab away.
     requestAnimationFrame(() => {
-      const pill = document.querySelector<HTMLElement>(".composer-zone .provider-pill");
+      const pill = document.querySelector<HTMLElement>(".composer-zone [data-model-trigger]");
       if (pill) pill.focus();
       else composerRef.current?.focus();
     });
@@ -6446,9 +6357,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       activeFirstPromptIdRef.current = prompt.id;
       setActiveFirstPrompt(prompt);
       selectThreadRequestRef.current += 1;
-      setThreadKindView("main");
-      setThreadSearch("");
-      setSearchResults(null);
     },
     onFirstPromptFinished: (id) => {
       const draftKey = firstPromptDraftKeysRef.current.get(id);
@@ -6564,14 +6472,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   } : undefined);
   const workspacePendingFirstPrompts = pendingFirstPrompts.filter((prompt) => !prompt.threadId
     && prompt.workspacePath === activeWorkspacePathRef.current);
-  // An empty search matches everything; skip lowercasing every draft and note.
-  const inboxQuery = threadSearch.trim().toLowerCase();
-  const displayedPendingFirstPrompts = threadKindView === "main" ? workspacePendingFirstPrompts.filter((prompt) => !inboxQuery || prompt.text.toLowerCase().includes(inboxQuery)) : [];
+  const displayedPendingFirstPrompts = workspacePendingFirstPrompts;
   const storedWorkspaceDraftKeys = activeWorkspace ? savedWorkspaceDraftKeys[normalizedProjectPath(activeWorkspace.path)] : undefined;
-  const displayedSavedDraftKeys = threadKindView === "main" && activeWorkspace && Array.isArray(storedWorkspaceDraftKeys)
-    ? storedWorkspaceDraftKeys.filter((key) => isWorkspaceDraftKey(key, activeWorkspace.path) && key !== attachmentKey
-      && hasSavedDraftContent(key) && (!inboxQuery || [draftFor(key), savedDraftTitle(key), ...notesForDraftKey(key).map((note) => note.comment), ...attachmentsFor(attachmentDrafts, key).map((entry) => entry.name)]
-        .join("\n").toLowerCase().includes(inboxQuery)))
+  const displayedSavedDraftKeys = activeWorkspace && Array.isArray(storedWorkspaceDraftKeys)
+    ? storedWorkspaceDraftKeys.filter((key) => isWorkspaceDraftKey(key, activeWorkspace.path) && key !== attachmentKey && hasSavedDraftContent(key))
     : [];
   const openSavedDraft = (key: string) => {
     if (localInputBlocked()) return;
@@ -7232,7 +7136,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const steerQueuedMessage = useCallback((id: string) => desktop.queueAction(activeThreadId, "queue.steer", queuedTurns.find((row) => row.id === id), activeTurnId), [desktop, activeThreadId, queuedTurns, activeTurnId]);
 
   const threadRenameWritesRef = useRef(new Map<string, { token: symbol; name: string; promise: Promise<void> }>());
+  /** The sidebar row's rename. One title editor at a time: the stage
+   *  header's in-place rename (renameOpenThread) closes when this opens. */
   const startThreadRename = (thread: Thread) => {
+    setStageRenaming(false);
     setRenamingThreadId(thread.id);
   };
 
@@ -7442,24 +7349,32 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const archiveThread = async (thread: Thread) => archiveThreadRecord(thread, true);
 
   const archiveAllThreadsInInbox = async () => {
-    if (!activeWorkspace || workspaceKindThreads.length === 0) return;
-    const kindLabel = threadKindView === "subagents" ? "sub-agent" : "main";
+    if (!activeWorkspace) return;
+    // Run from another project's menu, this starts in the same commit as the
+    // switch, before that project's list has loaded: use the remembered
+    // threads its sidebar group shows.
+    const archivedIds = new Set(archivedThreadsRef.current.map((record) => record.id));
+    const candidates = workspaceThreads.length ? workspaceThreads
+      : filterThreadsForWorkspace(Object.values(knownThreadsRef.current ?? {}), activeWorkspace.path, threadProjectBindingsRef.current ?? {})
+        .filter((thread) => !archivedIds.has(thread.id) && !deletedThreadIdsRef.current.has(thread.id));
+    if (candidates.length === 0) return;
     const { ready, active } = partitionBulkArchiveThreads(
-      workspaceKindThreads,
+      candidates,
       useTaskStore.getState().statuses,
       useTaskStore.getState().workflowOwners,
       (thread) => Boolean(threadRemovalBlockedReason(thread.id, "archive")),
     );
     if (ready.length === 0) {
-      setError(`Stop the ${kindLabel} ${active.length === 1 ? "thread that is" : "threads that are"} still working, running sub-agents or waiting to continue before archiving this inbox.`);
+      setError(`Stop the ${active.length === 1 ? "thread that is" : "threads that are"} still working, running sub-agents or waiting to continue before archiving them.`);
       return;
     }
     const activeNote = active.length
-      ? `\n\n${active.length} active ${active.length === 1 ? "thread" : "threads"} will remain in the inbox.`
+      ? `\n\n${active.length} active ${active.length === 1 ? "thread stays" : "threads stay"} in the sidebar.`
       : "";
     if (!await confirmDialog(
-      `Archive all ${ready.length} idle ${kindLabel} ${ready.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
+      `Archive all ${ready.length} idle ${ready.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
       + `\n\nThey move to the Archived list, where they can be restored or permanently deleted.${activeNote}`,
+      { tone: "danger" },
     )) return;
 
     setError(null);
@@ -7468,11 +7383,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       if (await archiveThreadRecord(thread, false)) archived += 1;
     }
     const failed = ready.length - archived;
-    if (archived > 0) showSuccessToast(`Archived ${archived} ${kindLabel} ${archived === 1 ? "thread" : "threads"}${active.length ? ` · ${active.length} active skipped` : ""}`);
+    if (archived > 0) showSuccessToast(`Archived ${archived} ${archived === 1 ? "thread" : "threads"}${active.length ? ` · ${active.length} active skipped` : ""}`);
     if (failed > 0) {
-      setError(`${failed} ${kindLabel} ${failed === 1 ? "thread could" : "threads could"} not be archived. Try ${failed === 1 ? "it" : "them"} individually for details.`);
+      setError(`${failed} ${failed === 1 ? "thread could" : "threads could"} not be archived. Try ${failed === 1 ? "it" : "them"} individually for details.`);
     }
-    if (archived > 0) setArchivedOpen(true);
   };
 
   // Completion callbacks run before React has necessarily rendered the latest
@@ -7510,6 +7424,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         rememberThread(cursorTranscript.thread);
       } else {
         await rpc("thread/unarchive", { threadId: record.id });
+        // Only the open workspace's list is reloaded below. A thread restored
+        // in another project's group needs its record remembered to show there.
+        const read = await rpc<{ thread: Thread }>("thread/read", { threadId: record.id }).catch(() => null);
+        if (read?.thread) rememberThread(sidebarThread(read.thread));
       }
       persistArchivedThreads((current) => current.filter((entry) => entry.id !== record.id));
       void loadThreads(activeWorkspace);
@@ -7549,7 +7467,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         ? providerForArchivedThread(archived, legacyClaudeTranscript)
         : "openai";
     const localSubscription = provider === "claude" || provider === "cursor";
-    if (confirmDelete && !await confirmDialog(`Delete “${label}”?\n\nThis permanently deletes the conversation. It can't be undone.`, { confirmLabel: "Delete thread" })) return false;
+    if (confirmDelete && !await confirmDialog(`Delete “${label}”?\n\nThis permanently deletes the conversation. It can't be undone.`, { confirmLabel: "Delete thread", tone: "danger" })) return false;
     const afterConfirmationBlock = threadRemovalBlockedReason(threadId, "delete");
     if (afterConfirmationBlock) return refuse(afterConfirmationBlock);
     if (archivingThreadIdsRef.current.has(threadId) || hostRowReservationsRef.current.has(threadId)) return strict ? refuse("This conversation is already being removed.") : false;
@@ -7631,11 +7549,12 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const deleteThreadForever = async (threadId: string, label: string) => deleteThreadRecord(threadId, label, true);
 
   const deleteAllArchivedThreads = async () => {
+    const workspaceArchived = activeWorkspace ? archivedByWorkspace.get(normalizedProjectPath(activeWorkspace.path)) ?? [] : [];
     if (!activeWorkspace || workspaceArchived.length === 0) return;
-    const kindLabel = threadKindView === "subagents" ? "sub-agent" : "main";
     if (!await confirmDialog(
-      `Permanently delete all ${workspaceArchived.length} archived ${kindLabel} ${workspaceArchived.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
-      + "\n\nEvery conversation in this Archived section will be removed. This cannot be undone.",
+      `Permanently delete all ${workspaceArchived.length} archived ${workspaceArchived.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
+      + "\n\nEvery conversation in its Archived section will be removed. This cannot be undone.",
+      { tone: "danger" },
     )) return;
 
     setError(null);
@@ -7644,9 +7563,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       if (await deleteThreadRecord(record.id, record.label, false)) deleted += 1;
     }
     const failed = workspaceArchived.length - deleted;
-    if (deleted > 0) showSuccessToast(`Deleted ${deleted} archived ${kindLabel} ${deleted === 1 ? "thread" : "threads"}`);
+    if (deleted > 0) showSuccessToast(`Deleted ${deleted} archived ${deleted === 1 ? "thread" : "threads"}`);
     if (failed > 0) {
-      setError(`${failed} archived ${kindLabel} ${failed === 1 ? "thread could" : "threads could"} not be deleted. Try ${failed === 1 ? "it" : "them"} individually for details.`);
+      setError(`${failed} archived ${failed === 1 ? "thread could" : "threads could"} not be deleted. Try ${failed === 1 ? "it" : "them"} individually for details.`);
     }
   };
 
@@ -7666,15 +7585,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     const tab = studioDestinationTab(target);
     setStudioTab(tab);
     setStudioOpen(true);
-    if (tab === "git") void refreshGitHubAccount();
+    // Git and Pull request read the GitHub sign-in.
+    if (tab === "git" || tab === "pulls") void refreshGitHubAccount();
   };
 
   const openGitRoute = (route: Omit<GitRoute, "nonce">) => {
     if (isRemoteMachineActive()) {
       gitRouteNonceRef.current += 1;
       setGitRoute({ ...route, nonce: gitRouteNonceRef.current });
-      // Another device's Git tab still holds its own commit box and file list.
-      setStudioTab("git");
+      // Another device's Git and Pull request tools hold their own state.
+      setStudioTab(studioTabForGitRoute(route));
       setRemoteStudioOpen(true);
       return;
     }
@@ -7683,17 +7603,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setGitRoute({ ...route, nonce: gitRouteNonceRef.current });
     openStudio(studioTabForGitRoute(route));
   };
-  // A changed file listed in the transcript asks for the Changes tab
-  // ("mythra:open-changes", detail.path); the dock may also select that file.
-  const openGitRouteRef = useRef(openGitRoute);
-  openGitRouteRef.current = openGitRoute;
+  // "Review changes" in the transcript asks for Tools › Changes
+  // ("mythra:open-changes", detail.path); the dock selects that file itself.
+  const openStudioRef = useRef(openStudio);
+  openStudioRef.current = openStudio;
   useEffect(() => {
     const openChanges = () => {
       if (localInputBlocked()) return;
       // The transcript promises today's files even if the last comparison
       // showed pushed commits. Keep the user's saved preference intact.
       setChangesScopeState("working");
-      openGitRouteRef.current({ view: "changes" });
+      openStudioRef.current("changes");
     };
     window.addEventListener("mythra:open-changes", openChanges);
     return () => window.removeEventListener("mythra:open-changes", openChanges);
@@ -7885,7 +7805,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (localInputBlocked()) return;
     const voiceGeneration = localInputGeneration();
     if (!activeThread) return;
-    if (!await confirmDialog("Undo the last turn?\n\nThis permanently removes the latest exchange from the conversation. Files changed by the turn are not reverted.")) return;
+    if (!await confirmDialog("Undo the last turn?\n\nThis permanently removes the latest exchange from the conversation. Files changed by the turn are not reverted.", { tone: "danger" })) return;
     try {
       await waitForThreadPreparation(activeThread.id);
       const result = await rpc<{ thread: Thread }>("thread/rollback", { threadId: activeThread.id, numTurns: 1 });
@@ -8091,6 +8011,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         destructive
           ? `${returnToShared ? "Return to the shared project by removing this isolated worktree and its branch?" : "Remove this isolated worktree and delete its branch?"}\n\nIt contains ${details}. Those worktree-only files and commits will be permanently deleted. The shared project and GitHub are not changed.`
           : `${returnToShared ? "Remove the finished worktree and return to the shared project?" : "Remove this isolated worktree and delete its branch?"}\n\nThe shared project, GitHub repository, and conversation remain available.${returnToShared ? " Future work in this thread will use the shared project folder." : " This thread must be explicitly switched to shared mode before it can run again."}`,
+        { tone: "danger" },
       )) return;
       if ([activeThreadWorktree.path, activeThreadWorktree.projectPath].some(isPullRequestMutationRunning)
         || projectHasActiveTask(activeThreadWorktree.path) || projectHasActiveTask(activeThreadWorktree.projectPath)) {
@@ -8187,6 +8108,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (!activeThread || !activeThreadWorktree || activeThreadWorktree.status !== "missing") return;
     if (!await confirmDialog(
       "Recreate this worktree from its committed branch?\n\nUncommitted files from the missing folder cannot be recovered. Changes already applied to the shared project remain there, but a later Apply may reconcile them with the recreated branch and will save a safety checkpoint first.",
+      { tone: "danger" },
     )) return;
     if ([activeThreadWorktree.path, activeThreadWorktree.projectPath].some(isPullRequestMutationRunning)) {
       setError("Wait for the pull request operation to finish before changing this project.");
@@ -8334,6 +8256,26 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     return accepted;
   }, [activeThreadId, activeTurnId, activeWorkspace?.id, agentRunId, agentRunStartedAt, attachmentKey, attachmentPreparations, desktop, feedback, feedbackScope, running]);
 
+  retryMessageRef.current = (promptId: string) => {
+    if (localInputBlocked() || !activeThreadId || running) return;
+    // Retry is offered on the latest turn only. It sends that prompt row's
+    // text and images again (the durable copies the transcript kept), never
+    // the attachments waiting in the composer's draft, and only when a new
+    // turn would start now, as Send's own checks require.
+    const state = useTaskStore.getState();
+    const task = state.tasks[activeThreadId];
+    const source = task?.messages.find((message) => message.id === promptId && message.role === "user");
+    if (!source || (!source.text.trim() && !source.attachments?.length)) return;
+    if (task?.status === "starting" || task?.status === "running" || state.workflowOwners[activeThreadId]
+      || hasEligibleQueuedTurns(task?.queuedTurns ?? [])) {
+      showToast("Retry is available once this thread's queued and running work is done.", "info");
+      return;
+    }
+    const attachments = (source.attachments ?? []).map((attachment) => ({ path: attachment.path, name: attachment.name, kind: attachment.kind }));
+    void desktop.send(activeThreadId, activeWorkspace?.id, source.text, { typedFollowUp: true, attachments })
+      .catch((reason) => setError(friendlyError(reason)));
+  };
+
   // Scheduling persists the prompt and its attachments now, so it waits for
   // durable attachment copies exactly like Send does.
   const scheduleAfterAttachments = useCallback(async (text: string, deliverAt: number) => {
@@ -8405,7 +8347,15 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const gitWorkspace = useGitWorkspace({
     cwd: activeProject && !activeWorkspace?.isChat ? activeExecutionPath || activeProject.path : null,
     projectPath: activeProject?.path ?? null,
-    enabled: Boolean(activeProject && !activeWorkspace?.isChat && studioOpen && ["git", "changes"].includes(studioTab)),
+    // Also read while Tools is closed or on another tool: the header's Tools
+    // toggle and the tab badges show the changed-file count then (01 P9).
+    // Then it rereads on window focus, when Tools opens and when a turn in
+    // this project ends (below), not on a timer, and quietly: a read that
+    // changes nothing doesn't re-render the app. The 10s poll runs only while
+    // a Git tool is on screen. A remote machine on screen reads nothing here.
+    enabled: Boolean(activeProject && !activeWorkspace?.isChat && !remoteActive),
+    poll: studioOpen && ["git", "changes", "pulls"].includes(studioTab),
+    quiet: !(studioOpen && ["git", "changes", "pulls"].includes(studioTab)),
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     blocked: (paths) => {
       if (effectiveSettings.permission === "read-only") return "Switch this thread to Ask to act or Full access before changing Git.";
@@ -8431,6 +8381,27 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const publishConfig = activeProject ? autoPublish.configs[activeProject.id] : undefined;
   const { onBranch: changeWorkspaceBranch, refresh: refreshWorkspace, refreshIfIdle: refreshWorkspaceIfIdle, updateBase: updateWorkspaceBase } = gitWorkspace;
   const { enable: enablePublishing, disable: disablePublishing, retry: retryPublishing } = autoPublish;
+  // A finished turn may have changed files: reread once so the Tools toggle's
+  // count and the Changes badge (both gitWorkspace.snapshot.changedFiles)
+  // are current without a background poll.
+  const refreshGitIfIdle = gitWorkspace.refreshIfIdle;
+  // Any turn in this project counts, not only the open thread's.
+  const gitProjectScope = activeProject ? normalizedProjectPath(activeProject.path) : "";
+  const projectTurnsRunning = useTaskStore((state) => {
+    if (!gitProjectScope) return 0;
+    const bindings = threadProjectBindingsRef.current ?? {};
+    let count = 0;
+    for (const [threadId, status] of Object.entries(state.statuses)) {
+      if ((status === "starting" || status === "running") && bindings[threadId] && normalizedProjectPath(bindings[threadId]) === gitProjectScope) count++;
+    }
+    return count;
+  });
+  const gitTurnRunningRef = useRef({ running, projectTurnsRunning });
+  useEffect(() => {
+    const previous = gitTurnRunningRef.current;
+    if ((previous.running && !running) || projectTurnsRunning < previous.projectTurnsRunning) refreshGitIfIdle();
+    gitTurnRunningRef.current = { running, projectTurnsRunning };
+  }, [running, projectTurnsRunning, refreshGitIfIdle]);
   const gitWorkflow = useMemo<GitWorkflowControls>(() => ({
     snapshot: gitWorkspace.snapshot,
     readRevision: gitWorkspace.readRevision,
@@ -8487,7 +8458,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     projectPath: activeProject?.path ?? null,
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     enabled: Boolean(activeThreadId && activeProject && !activeWorkspace?.isChat && githubStatus?.authenticated),
-    visible: studioOpen && studioTab === "git",
+    visible: studioOpen && studioTab === "pulls",
     mutationBlockedReason: prMutationBlockedReason,
     checkArchiveAllowed: checkThreadFinishAllowed,
     archiveThread: async (id) => {
@@ -8626,7 +8597,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           push = await pushGitWorkspace(commandPath, commit.headOid, commit.branch, githubRepoStatus!.remoteUrl!, githubRepoStatus!.repository!);
         } catch (reason) {
           setGitOutput(`${commitOutput}\n\nGitHub push needs attention:\n${formatGitError(reason)}`);
-          if (isCurrentProject()) { showToast("Changes committed locally; GitHub push needs attention", "info"); void refreshGitHubRepo(commandPath); }
+          if (isCurrentProject()) { showToast("Changes committed locally; GitHub push needs attention", "warning"); void refreshGitHubRepo(commandPath); }
           return;
         }
         const output = `${commitOutput}\n\nPushed saved commit ${commit.headOid.slice(0, 7)} from ${commit.branch}:\n${push.stdout}${push.stderr}\n[exit 0]`;
@@ -8682,7 +8653,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         const preview = await previewGitWorkspaceRevertAll(commandPath);
         if (!stillAllowed()) return;
         const confirmation = `Restore ${preview.restorePaths.length} committed file path${preview.restorePaths.length === 1 ? "" : "s"} and unstage all changes? ${preview.preservedPaths.length} added, untracked, or renamed destination path${preview.preservedPaths.length === 1 ? " will" : "s will"} be kept as new files. If anything changes while this confirmation is open, nothing will be reverted.`;
-        if (!await confirmDialog(confirmation) || !stillAllowed()) return;
+        if (!await confirmDialog(confirmation, { tone: "danger" }) || !stillAllowed()) return;
         const result = await revertGitWorkspaceAll(commandPath, preview.token);
         if (isCurrentProject()) setGitOutput(`Restored committed files and unstaged changes. New file contents were kept.\n${result.stdout}${result.stderr}`);
       } catch (reason) {
@@ -8890,6 +8861,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     }
   };
 
+  // The sidebar's add-project menu opens the same clone dialog as Settings › GitHub.
+  const [cloneRepositoryOpen, setCloneRepositoryOpen] = useState(false);
+  const openCloneRepository = () => {
+    if (localInputBlocked()) return;
+    setCloneRepositoryOpen(true);
+    void refreshGitHubAccount();
+  };
   const cloneGitHubProject = async (url: string, parent: string): Promise<boolean> => {
     if (localInputBlocked()) return false;
     const voiceGeneration = localInputGeneration();
@@ -9003,7 +8981,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setGitOperationBusy(true);
     try {
       const revertPreview = action === "revert" ? await previewGitWorkspaceRevert(commandPath, path) : null;
-      if (revertPreview && (!stillAllowed() || !await confirmDialog(gitRevertConfirmation(revertPreview)))) return;
+      if (revertPreview && (!stillAllowed() || !await confirmDialog(gitRevertConfirmation(revertPreview), { tone: "danger" }))) return;
       if (!stillAllowed()) return;
       const result = action === "revert"
         ? await revertGitWorkspace(commandPath, path, revertPreview!.token)
@@ -9252,7 +9230,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   /** ⌘⇧[ / ⌘⇧]: the next row in the sidebar's current list, wrapping. */
   const stepThread = (direction: -1 | 1) => {
     if (isRemoteMachineActive()) return;
-    const list = threadKindView === "subagents" ? subAgentGroups.flatMap((group) => group.threads) : displayedThreads;
+    const list = activeGroupOrder;
     if (!list.length) return;
     const index = activeThread ? list.findIndex((thread) => thread.id === activeThread.id) : -1;
     const target = index < 0 ? list[direction > 0 ? 0 : list.length - 1] : list[(index + direction + list.length) % list.length];
@@ -9279,8 +9257,68 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setThreadLoadFailure((current) => current?.id === threadId ? null : current);
     showToast("Removed from the sidebar. No conversation data was deleted.", "info");
   };
+  // ---- Approvals from other threads (03 P15, 05 P13) ----
+  // Rule: a request always has a visible surface. The open thread's standard
+  // requests dock above its composer; when that composer isn't on screen
+  // (Settings or the Welcome covers the shell, another computer is shown, or
+  // the composer view crashed) the request opens the dialog instead, as every
+  // request did before the dock existed.
+  const composerOnScreen = !settingsOpen && !onboardingOpen && !remoteActive && Boolean(activeWorkspace) && composerFailedKey !== attachmentKey;
+  composerOnScreenRef.current = composerOnScreen;
+  const dockedApproval = composerOnScreen ? inlineApproval : null;
+  const coveredApproval = composerOnScreen ? null : inlineApproval;
+  const elsewhereApproval = pendingApproval && pendingApproval !== activeThreadQuestion && pendingApproval.threadId !== activeThreadId ? pendingApproval : null;
+  const approvalThreadLabel = (approval: PendingApproval): string | undefined => {
+    if (approval.threadId === "runtime") return remoteActive ? localMachine : undefined;
+    const known = knownThreadsRef.current?.[approval.threadId];
+    const thread = threads.find((entry) => entry.id === approval.threadId) ?? known;
+    const label = thread?.name || thread?.preview || `thread ${approval.threadId.slice(0, 8)}`;
+    return remoteActive ? `${label} on ${localMachine}` : label;
+  };
+  /** The local workspace that holds a thread, when it is open in this window. */
+  const approvalWorkspaceId = (threadId: string): string | null => {
+    if (remoteActive || threadId === "runtime") return null;
+    const thread = knownThreadsRef.current?.[threadId] ?? threads.find((entry) => entry.id === threadId);
+    const path = sidebarThreadBindings?.[threadId] || thread?.cwd;
+    if (!path) return null;
+    const key = normalizedProjectPath(path);
+    const workspace = (chatWorkspace ? [...projects, chatWorkspace] : projects).find((item) => normalizedProjectPath(item.path) === key);
+    return workspace?.id ?? null;
+  };
+  const elsewhereWorkspaceId = elsewhereApproval ? approvalWorkspaceId(elsewhereApproval.threadId) : null;
+  const approvalDialog = activeThreadQuestion ?? coveredApproval
+    ?? (elsewhereApproval && (approvalReviewOpen || !elsewhereWorkspaceId) ? elsewhereApproval : null);
+  const approvalDialogShown = Boolean(approvalDialog) && !voiceSession;
+  useEffect(() => { if (!elsewhereApproval) setApprovalReviewOpen(false); }, [elsewhereApproval]);
+  const elsewhereLabel = elsewhereApproval ? approvalThreadLabel(elsewhereApproval) ?? "Another thread" : "";
+  const elsewhereOthers = Math.max(0, pendingApprovalCount - 1 - (inlineApproval ? 1 : 0) - (activeThreadQuestion ? 1 : 0));
+  /** Settings and the Welcome cover the thread a request is opened in. */
+  const uncoverStage = () => {
+    // Settings opened from the Welcome would bring the Welcome back on close.
+    resumeOnboardingAfterSettings.current = false;
+    if (settingsOpen) closeSettings();
+    if (onboardingOpen) setOnboardingOpen(false);
+  };
+  const openElsewhereApproval = () => {
+    if (!elsewhereApproval || !elsewhereWorkspaceId) return;
+    setApprovalReviewOpen(false);
+    uncoverStage();
+    openLocalActivity(elsewhereWorkspaceId, elsewhereApproval.threadId);
+  };
+  /** "Later" on the open thread's request while Settings or the Welcome
+   * covers it: go back to the thread, where the request stays docked. */
+  const coveredApprovalLater = coveredApproval && (settingsOpen || onboardingOpen) && !remoteActive && composerFailedKey !== attachmentKey && activeWorkspace
+    ? uncoverStage : undefined;
+  useApprovalElsewhereToast({
+    approval: elsewhereApproval,
+    label: elsewhereLabel,
+    others: elsewhereOthers,
+    suppressed: approvalDialog === elsewhereApproval,
+    onReview: () => setApprovalReviewOpen(true),
+    onOpen: elsewhereWorkspaceId ? openElsewhereApproval : undefined,
+  });
   /** An approval card for the thread on screen (inline, not the modal one). */
-  const activeApprovalWaiting = Boolean(inlineApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
+  const activeApprovalWaiting = Boolean(dockedApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
   /** Focus only. The card owns its buttons; nothing here can answer it. */
   const focusApprovalRequest = () => {
     // The request card sits in the conversation wide review covers.
@@ -9297,8 +9335,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (topBarMissingRuntime === "Codex CLI") setRuntimeSetupOpen(true);
     else openSettings("models", { account: activeProvider });
   };
+  // ⌥⌘1–6 open the named tools (lib/toolShortcuts.ts); 7–0 keep their old tabs.
   const openWorkspaceTab = (position: number) => {
-    const tab = STUDIO_SHORTCUT_DESTINATIONS[position - 1];
+    const tab = toolShortcutTarget(position);
     if (!tab) return;
     if (remoteActive) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab);
   };
@@ -9306,8 +9345,12 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     escapeStopsRun: settings.escapeStopsRun,
     // Hidden local work must not answer keys meant for the machine on screen.
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
-    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || activityOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || Boolean(pendingApproval) || permissionOpen,
+    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen || cloneRepositoryOpen,
     commandPaletteOpen,
+    // Settings is a page, not a dialog: ⌘K searches everything over it, and
+    // what is picked there closes Settings first (paletteLeaveSettings).
+    paletteOverModal: settingsOpen && !(surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen
+      || confirmationOpen || onboardingOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen || cloneRepositoryOpen),
     threadOpen: remoteActive ? remoteThreadOpen : Boolean(activeThreadId),
     workspaceOpen: remoteActive ? remoteStudioOpen : studioOpen && Boolean(activeProject),
     workspaceAvailable: remoteActive || Boolean(activeProject),
@@ -9315,6 +9358,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // Escape leaves wide review before it closes the Tools panel.
     closeWorkspace: () => { if (remoteActive) setRemoteStudioOpen(false); else if (reviewWideShownRef.current) setReviewWide(false); else setStudioOpen(false); },
     toggleCommandPalette: () => setCommandPaletteOpen((open) => !open),
+    toggleInbox: () => { if (activityOpen) setActivityOpen(false); else openActivity(); },
     openConversationSearch: () => {
       if (isRemoteMachineActive()) { machineActions()?.findInConversation(); return; }
       setReviewWide(false);
@@ -9332,9 +9376,14 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     openShortcuts: () => setShortcutsOpen(true),
     focusApproval: remoteActive ? undefined : () => {
       if (activeApprovalWaiting) focusApprovalRequest();
-      else showToast("Nothing in this thread is waiting for approval.", "info");
+      else if (approvalDialog) window.dispatchEvent(new CustomEvent(FOCUS_APPROVAL_EVENT));
+      else if (elsewhereApproval) reviewElsewhereApproval();
+      else showToast("Nothing is waiting for approval.", "info");
     },
     resetTheme: () => resetThemeRef.current("shortcut"),
+    renameThread: !remoteActive && activeThread ? () => renameOpenThread() : undefined,
+    scrollToLatest: () => window.dispatchEvent(new CustomEvent(SCROLL_TO_LATEST_EVENT)),
+    focusRegion: (direction) => { cycleFocusRegion(direction); },
   });
   /** Things Settings can start only happen on this device, which isn't on
    * screen. Saying so beats a button that does nothing. */
@@ -9717,38 +9766,79 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeDesignerRequest, workspaceMode, settingsOpen, activeWorkspace]);
   const activeEffortSlider = previewEffortSlider ?? projectDefaults?.effortSlider ?? settings.effortSlider;
-  const composerProviderControl = (
-    <ThreadProviderControl
-      provider={effectiveSettings.provider}
-      defaultProvider={projectDefaultProvider}
-      threadStarted={Boolean(activeThread)}
-      disabled={!activeWorkspace || running}
-      unavailable={{ openai: providerSignInIssue("openai", childAgentReadiness) ?? undefined, claude: providerSignInIssue("claude", childAgentReadiness) ?? undefined }}
-      onUnavailable={(message) => showToast(message, "info")}
-      onProvider={startNewThreadWithProvider}
-      onDefaultSettings={() => openSettings(activeProject ? "projects" : "models")}
-    />
-  );
+  /** Sign-in problems the model switcher shows on its provider rows. */
+  const composerProviderIssues: Partial<Record<Provider, string>> = {
+    openai: providerSignInIssue("openai", childAgentReadiness) ?? undefined,
+    claude: providerSignInIssue("claude", childAgentReadiness) ?? undefined,
+  };
 
-  const paletteTrigger = <PaletteTrigger onClick={() => setCommandPaletteOpen(true)} />;
-  const sidebarSplitter = (
-    <div
-      className="sidebar-section-resize"
-      onPointerDown={startSidebarSplitResize}
-      onKeyDown={resizeSidebarSplitWithKeyboard}
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="Resize projects and threads"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(sidebarSplitRatio * 100)}
-      tabIndex={0}
-    />
-  );
-
+  // ---- Stage header (01 P9, 06 A.5) ------------------------------------------
+  // What the row says: the status (only when not idle), the title and the
+  // crumb. The markup is StageHeader's (components/StageHeader.tsx).
+  const headerSetupNeeded = !activeApprovalWaiting && !(running || childrenWorking || parentRunStatus) && !remoteActive ? topBarMissingRuntime : null;
+  // M03: a thread that failed to open keeps saying so until Retry works or
+  // the person starts or opens something else.
+  const headerOpenFailed = !activeApprovalWaiting && !headerSetupNeeded && !(running || childrenWorking || parentRunStatus) && !activeThread && !visiblePendingFirstPrompt && Boolean(threadLoadFailure);
+  const headerWorking = running || childrenWorking;
+  // A request in another thread also shows here, so it stays on screen after
+  // its toast's action, with the sidebar hidden, and on the landing page.
+  const headerApprovalElsewhere = !activeApprovalWaiting && Boolean(elsewhereApproval);
+  const reviewElsewhereApproval = () => {
+    setApprovalReviewOpen(true);
+    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(FOCUS_APPROVAL_EVENT)));
+  };
+  const headerStatusKind: StageStatusKind = activeApprovalWaiting || headerApprovalElsewhere ? "approval" : headerSetupNeeded ? "setup" : headerOpenFailed ? "unavailable"
+    : parentRunStatus ? (parentRunStatus.kind === "paused" ? "paused" : headerWorking ? "working" : "other")
+      : headerWorking ? "working" : childrenStatusUnknown ? "unknown" : "idle";
+  const headerStatusWord = activeApprovalWaiting || headerApprovalElsewhere ? "Needs approval" : headerSetupNeeded ? "Setup needed" : headerOpenFailed ? "Unavailable"
+    : parentRunStatus?.status ?? (headerWorking ? "Working" : childrenStatusUnknown ? "Status unknown" : "Ready");
+  const headerStatusDetail = activeApprovalWaiting ? "This thread is waiting for you to allow or deny a request."
+    : headerApprovalElsewhere ? `${elsewhereLabel} is waiting for you to answer a request.`
+    : headerOpenFailed ? `“${threadLoadFailure?.title}” couldn’t be opened. Retry from the message in the conversation.`
+      : headerSetupNeeded ? `${providerLabel(activeProvider)} needs ${headerSetupNeeded}, which isn’t installed on this computer. Open setup.`
+        : parentRunStatus ? parentRunStatus.title
+          : childrenStatusUnknown && !headerWorking ? "A sub-agent's current status has not been confirmed." : status;
+  const headerRunSince = useRunClock(headerWorking && parentRunStatus?.kind !== "paused", running ? agentRunStartedAt : null, activeThreadId);
+  const [stageRenaming, setStageRenaming] = useState(false);
+  useEffect(() => { setStageRenaming(false); }, [activeThreadId]);
+  /** F2, the menu and the palette: rename the open thread where its title is. */
+  const renameOpenThread = () => {
+    // An automatic title still being written can't be edited yet.
+    if (!activeThread || localInputBlocked() || automaticTitles.pendingIds.has(activeThread.id)) return;
+    setReviewWide(false);
+    setRenamingThreadId(null);
+    setStageRenaming(true);
+  };
+  const headerTitle = activeThread
+    ? { text: activeThread.name || activeThread.preview || "New thread", pending: automaticTitles.pendingIds.has(activeThread.id), key: activeThread.id, muted: false }
+    : visiblePendingFirstPrompt ? { text: visiblePendingFirstPrompt.text || "New thread", pending: false, key: visiblePendingFirstPrompt.id, muted: false }
+      : threadLoadFailure ? { text: threadLoadFailure.title, pending: false, key: threadLoadFailure.id, muted: false }
+        : { text: activeWorkspace?.isChat ? "New chat" : activeProject ? "New thread" : "Choose a project or use Chats", pending: false, key: "landing", muted: true };
+  /** The crumb shows the project's group in the sidebar tree (and the sidebar,
+   *  if hidden): it expands the group, scrolls to it and focuses its row. */
+  const revealActiveProject = () => {
+    if (!activeWorkspace) return;
+    if (!sidebarShown) showSidebar();
+    const key = activeWorkspace.isChat ? CHATS_GROUP_KEY : localGroupKey(normalizedProjectPath(activeWorkspace.path));
+    revealGroup(key, true);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`.sidebar [data-group-key="${CSS.escape(key)}"] .sb-group-row`)?.focus({ preventScroll: true });
+    }));
+  };
+  // Activity is a popover on the sidebar's Activity row; a hidden sidebar
+  // shows (or peeks) first so it has somewhere to open from.
+  // A hidden sidebar floats in for Activity (a peek, like hovering the
+  // window edge) instead of being shown for good; closing it closes both.
   const openActivity = () => {
-    if (sidebarPeeking) closeSidebarPeek();
+    if (!sidebarShown) setSidebarPeek("modal");
     setActivityOpen(true);
+  };
+  useEffect(() => { if (activityOpen && !sidebarShown) setActivityOpen(false); }, [activityOpen, sidebarShown]);
+  const [paletteInitialQuery, setPaletteInitialQuery] = useState("");
+  /** Opens the palette, optionally with text already typed (the sidebar's Search). */
+  const openPaletteWith = (initial = "") => {
+    setPaletteInitialQuery(initial);
+    setCommandPaletteOpen(true);
   };
   const openLocalActivity = (workspaceId: string, threadId: string) => {
     if (localInputBlocked()) return;
@@ -9775,89 +9865,401 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       setError("This conversation is no longer in the selected workspace.");
       return;
     }
-    setThreadSearch("");
-    setAttentionOnly(false);
-    setArchivedOpen(false);
     setReviewWide(false);
     setConvSearchOpen(false);
-    setThreadKindView(isSubAgentThread(thread, childThreadLinksRef.current, childThreadRootIdsRef.current) ? "subagents" : "main");
     void selectThreadRef.current(thread);
   }, [activityTarget, activeWorkspace?.id]);
-  // Main renders rows flat; Sub-agents renders the same rows under parents.
-  // Inbox cards are memoized; give each thread object one stable open handler
-  // so an App render does not re-render hundreds of unchanged cards.
+  // ── The sidebar tree (01 P5, P16) ──────────────────────────────────────
+  // Chats, then every project, each a group of thread cards. The open
+  // workspace lists its loaded threads; every other group lists the
+  // remembered snapshot, the same one a project paints the moment it opens.
+  useState(() => { hydrateSidebarTree(); return true; });
+  const treeExpanded = useSidebarTree((state) => state.expanded);
+  const treeShowAll = useSidebarTree((state) => state.showAll);
+  const treeArchived = useSidebarTree((state) => state.archived);
+  const revealedGroup = useSidebarTree((state) => state.revealed);
+  const chatGroupPath = chatWorkspacePath ? normalizedProjectPath(chatWorkspacePath) : "";
+  const groupKeyFor = (path: string) => {
+    const normalized = normalizedProjectPath(path);
+    return chatGroupPath && normalized === chatGroupPath ? CHATS_GROUP_KEY : localGroupKey(normalized);
+  };
+  const activeWorkspaceKey = activeWorkspace ? normalizedProjectPath(activeWorkspace.path) : "";
+  const archivedIdSet = useMemo(() => new Set(archivedThreads.map((record) => record.id)), [archivedThreads]);
+  const rememberedByWorkspace = useMemo(
+    () => rememberedThreadsByWorkspace(sidebarKnownThreads ?? {}, sidebarThreadBindings ?? {}, archivedIdSet),
+    [archivedIdSet, sidebarKnownThreads, sidebarThreadBindings],
+  );
+  const pinnedThreadSet = useMemo(() => new Set(pinnedThreadIds), [pinnedThreadIds]);
+  const subAgentRootOf = useCallback((thread: Thread): string | undefined => (
+    isSubAgentThread(thread, childThreadLinks, childThreadRootIds) ? subAgentParents.info(thread.id, thread).top?.id ?? "" : undefined
+  ), [childThreadLinks, childThreadRootIds, subAgentParents]);
+  const activeTreeShape = useMemo(
+    () => shapeThreadTree(workspaceThreads, subAgentRootOf, pinnedThreadSet),
+    [pinnedThreadSet, subAgentRootOf, workspaceThreads],
+  );
+  // Shaped only while open: 20 collapsed projects cost one bucketing pass.
+  const otherTreeShapes = useMemo(() => {
+    const shapes = new Map<string, ThreadTreeShape<Thread>>();
+    for (const workspace of chatWorkspace ? [chatWorkspace, ...projects] : projects) {
+      const path = normalizedProjectPath(workspace.path);
+      if (path === activeWorkspaceKey) continue;
+      const key = chatGroupPath && path === chatGroupPath ? CHATS_GROUP_KEY : localGroupKey(path);
+      if (!treeExpanded[key]) continue;
+      shapes.set(path, shapeThreadTree(rememberedByWorkspace.get(path) ?? [], subAgentRootOf, pinnedThreadSet));
+    }
+    return shapes;
+  }, [activeWorkspaceKey, chatGroupPath, chatWorkspace, pinnedThreadSet, projects, rememberedByWorkspace, subAgentRootOf, treeExpanded]);
+  const treeShapeFor = (path: string) => (path === activeWorkspaceKey ? activeTreeShape : otherTreeShapes.get(path)) ?? EMPTY_TREE_SHAPE;
+  // ⌘⇧[ and ⌘⇧] walk the open group in the order it is drawn.
+  const activeGroupOrder = useMemo(() => activeTreeShape.roots.flatMap((root) => (
+    treeExpanded[`sub:${root.id}`] ? [root, ...(activeTreeShape.children[root.id] ?? [])] : [root]
+  )), [activeTreeShape, treeExpanded]);
+
+  // The palette's thread rows: provider mark, project and live state.
+  const paletteWorkspaceByPath = useMemo(() => new Map<string, { id: string; name: string }>([
+    ...(chatWorkspace ? [[normalizedProjectPath(chatWorkspace.path), { id: chatWorkspace.id, name: "Chats" }] as const] : []),
+    ...projects.map((project) => [normalizedProjectPath(project.path), { id: project.id, name: project.name }] as const),
+  ]), [chatWorkspace, projects]);
+  const paletteThreadInfo = useCallback((thread: Thread): PaletteThreadInfo => {
+    const status = threadTaskStatuses[thread.id];
+    const needsYou = attentionIds.has(thread.id);
+    return {
+      provider: providerFromThread(thread, projectDefaultProvider),
+      project: paletteWorkspaceByPath.get(normalizedProjectPath(sidebarThreadBindings?.[thread.id] || thread.cwd)),
+      state: needsYou ? "needs-you" : status === "running" ? "working" : status === "starting" ? "starting" : undefined,
+      needsYou,
+    };
+  }, [attentionIds, paletteWorkspaceByPath, projectDefaultProvider, sidebarThreadBindings, threadTaskStatuses]);
+
+  /** Expands the group (and parent) a thread is listed under. */
+  const revealThreadInSidebar = (thread: Thread, scroll = true) => {
+    revealGroup(groupKeyFor(threadProjectBindingsRef.current?.[thread.id] || thread.cwd), scroll);
+    const root = subAgentRootOf(thread);
+    if (root) setGroupExpanded(`sub:${root}`, true);
+  };
+  const revealThreadRef = useRef(revealThreadInSidebar);
+  revealThreadRef.current = revealThreadInSidebar;
+  // Switching to another workspace opens its group. Keyed on the group, not
+  // the project object: pinning, run commands or a sync replace the object,
+  // and must not reopen a group the user collapsed. The workspace the app
+  // starts in keeps its saved choice (opened only on a first run).
+  const activeGroupKey = activeWorkspace ? (activeWorkspace.isChat ? CHATS_GROUP_KEY : localGroupKey(normalizedProjectPath(activeWorkspace.path))) : "";
+  const shownGroupKeyRef = useRef("");
+  useEffect(() => {
+    if (!activeGroupKey) return;
+    const previous = shownGroupKeyRef.current;
+    shownGroupKeyRef.current = activeGroupKey;
+    if (previous === activeGroupKey || (!previous && sidebarTreeRemembered())) return;
+    revealGroup(activeGroupKey, false);
+  }, [activeGroupKey]);
+  useEffect(() => {
+    if (activeThread) revealThreadRef.current(activeThread);
+    // Only a newly opened thread reveals; renames and updates don't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeThread?.id]);
+  useEffect(() => {
+    if (!revealedGroup) return;
+    const frame = requestAnimationFrame(() => {
+      const group = document.querySelector(`.sidebar [data-group-key="${CSS.escape(revealedGroup.key)}"]`);
+      scrollTreeRowIntoView(group?.querySelector<HTMLElement>(".thread-row-wrap.active") ?? group?.querySelector<HTMLElement>(".sb-group-head"));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealedGroup]);
+
+  // Actions on a group that isn't open run once it is: switching workspace
+  // remounts the project controls, and a request made before that is lost.
+  type WorkspaceAction = "new" | "isolated" | "instructions" | "knowledge" | "run" | "pulls" | "archive-all" | "delete-archived";
+  const [pendingWorkspaceAction, setPendingWorkspaceAction] = useState<{ workspaceId: string; action: WorkspaceAction } | null>(null);
+  const runWorkspaceAction = (action: WorkspaceAction) => {
+    switch (action) {
+      case "new": newThread(); break;
+      case "isolated": {
+        const start = (info: WorkspaceGitInfo | null) => {
+          if (info?.isRepo && info.isRoot && info.hasCommit) { newThread(); setDraftThreadIsolated(true); }
+          else showToast("Isolated threads need a Git repository with at least one commit at the project folder.", "info");
+        };
+        // From another project's menu the reading still describes the old
+        // project (or is cleared): read the new one first.
+        const path = activeProject?.path;
+        if (path && workspaceGitPathRef.current === path && workspaceGitInfo) start(workspaceGitInfo);
+        else if (path) {
+          const workspaceId = activeWorkspace?.id;
+          void readWorkspaceGitInfo(path).catch(() => null).then((info) => {
+            if (activeProjectIdRef.current === workspaceId) start(info);
+          });
+        } else start(null);
+        break;
+      }
+      case "instructions": if (activeProject) setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 })); break;
+      case "knowledge": if (activeProject) setKnowledgeProjectId(activeProject.id); break;
+      case "run": openStudio("actions"); break;
+      case "pulls": openGitRoute({ view: "pulls", focus: "pullRequestSearch" }); break;
+      case "archive-all": void archiveAllThreadsInInbox(); break;
+      case "delete-archived": void deleteAllArchivedThreads(); break;
+    }
+  };
+  const runWorkspaceActionRef = useRef(runWorkspaceAction);
+  runWorkspaceActionRef.current = runWorkspaceAction;
+  const workspaceAction = (workspace: Project, action: WorkspaceAction) => {
+    if (localInputBlocked()) return;
+    if (sidebarPeeking) closeSidebarPeek(true);
+    if (workspace.id === activeWorkspace?.id) { runWorkspaceAction(action); return; }
+    if (workspace.isChat) setWorkspaceMode("chat");
+    else selectProject(workspace.id);
+    setPendingWorkspaceAction({ workspaceId: workspace.id, action });
+  };
+  useEffect(() => {
+    if (!pendingWorkspaceAction) return;
+    if (pendingWorkspaceAction.workspaceId !== activeWorkspace?.id) return;
+    setPendingWorkspaceAction(null);
+    runWorkspaceActionRef.current(pendingWorkspaceAction.action);
+  }, [pendingWorkspaceAction, activeWorkspace?.id]);
+
+  // Cards are memoized; give each thread object one stable open handler so
+  // an App render does not re-render hundreds of unchanged cards. A thread in
+  // another group opens its workspace first (as Activity does).
+  const openTreeThreadRef = useRef<(thread: Thread) => void>(() => undefined);
+  openTreeThreadRef.current = (thread: Thread) => {
+    if (sidebarPeeking) closeSidebarPeek(true);
+    const path = normalizedProjectPath(threadProjectBindingsRef.current?.[thread.id] || thread.cwd);
+    if (activeWorkspace && path === normalizedProjectPath(activeWorkspace.path)) { void selectThreadRef.current(thread); return; }
+    const workspace = chatWorkspace && path === chatGroupPath ? chatWorkspace : projectsRef.current.find((project) => normalizedProjectPath(project.path) === path);
+    if (workspace) openLocalActivity(workspace.id, thread.id);
+    // Its project was closed: the usual open explains why it can't open here.
+    else void selectThreadRef.current(thread);
+  };
   const threadOpenHandlers = useRef(new WeakMap<Thread, () => void>());
   const openHandlerFor = (thread: Thread) => {
     let handler = threadOpenHandlers.current.get(thread);
     if (!handler) {
-      handler = () => void selectThreadRef.current(thread);
+      handler = () => openTreeThreadRef.current(thread);
       threadOpenHandlers.current.set(thread, handler);
     }
     return handler;
   };
-  const pinnedThreadSet = useMemo(() => new Set(pinnedThreadIds), [pinnedThreadIds]);
   // The row on screen: the open thread, or (D3) the thread whose open just
   // failed, which the stage and top bar still name while it is Unavailable.
   const currentSidebarThreadId = activeThread?.id ?? (!visiblePendingFirstPrompt ? threadLoadFailure?.id : undefined);
   // An isolated thread (or a sub-agent of one) names its worktree's branch; a
   // removed worktree has none. A shared thread names the branch its last turn
   // ended on, or the project checkout's current branch before it has one.
-  // When the checkout has moved on since, the card says so.
+  // When the checkout has moved on since, the card says so. Only the open
+  // workspace's checkout is known, so other groups show worktrees only.
   const sharedCheckoutBranch = workspaceGitInfo?.isRepo ? workspaceGitInfo.branch ?? null : null;
-  const threadCardBranch = (threadId: string): { branch: string | null; worktree?: boolean; folderBranch?: string } => {
+  const threadCardBranch = (threadId: string, inOpenWorkspace = true): { branch: string | null; worktree?: boolean; folderBranch?: string } => {
     const worktree = threadWorktrees[ownershipTopId(childThreadLinks, threadId)];
     if (worktree) return worktree.status === "removed" ? { branch: null } : { branch: worktree.branch, worktree: true };
+    if (!inOpenWorkspace) return { branch: null };
     const remembered = threadBranches[threadId];
     if (!remembered || branchReadsPending.has(threadId)) return { branch: sharedCheckoutBranch ?? remembered ?? null };
     return sharedCheckoutBranch && sharedCheckoutBranch !== remembered ? { branch: remembered, folderBranch: sharedCheckoutBranch } : { branch: remembered };
   };
-  const renderThreadRow = (thread: Thread, cardParent?: { label: string; via?: string }) => (
-    <div key={thread.id} className={`thread-row-wrap ${currentSidebarThreadId === thread.id ? "active" : ""}`}>
-      {renamingThreadId === thread.id ? (
-        <div className="thread-rename-row">
-          <MessageSquare size={14} />
-          <ThreadRenameInput
-            initial={thread.name || thread.preview || "Untitled thread"}
-            onCommit={(name) => void renameThread(thread, name)}
-            onCancel={() => setRenamingThreadId(null)}
-          />
-        </div>
-      ) : (
-        <ThreadInboxCard
-          active={sidebarShown && !settingsOpen && !onboardingOpen}
-          threadId={thread.id}
-          title={thread.name || thread.preview || "Untitled thread"}
-          titlePending={automaticTitles.pendingIds.has(thread.id)}
-          provider={providerFromThread(thread, projectDefaultProvider)}
-          providerName={providerLabel(providerFromThread(thread, projectDefaultProvider))}
-          pinned={pinnedThreadSet.has(thread.id)}
-          {...threadCardBranch(thread.id)}
-          pullRequest={threadPullRequestCardSummary(threadPullRequest.links[thread.id])}
-          scheduledPromptCount={scheduledPromptCounts.threads[thread.id] ?? 0}
-          parentLabel={cardParent?.label}
-          parentVia={cardParent?.via}
-          subAgentIds={threadKindView === "main" ? subAgentsByParent[thread.id] : undefined}
-          nativeAgents={nativeAgentLinks}
-          current={currentSidebarThreadId === thread.id}
-          highlight={threadSearch}
-          unavailable={Boolean(unavailableThreads[thread.id])}
-          onOpen={openHandlerFor(thread)}
-        />
-      )}
-      <RowMenu
-        label={`Options for ${automaticTitles.pendingIds.has(thread.id) ? "Generating title" : thread.name || thread.preview || "thread"}`}
-        scale={(settings.uiScale || 100) / 100}
-        items={() => [
-          ...(unavailableThreads[thread.id] ? [{ label: "Remove from sidebar", icon: <X size={13} />, onSelect: () => removeUnavailableThread(thread.id) }] : []),
-          { label: pinnedThreadSet.has(thread.id) ? "Unpin" : "Pin", icon: pinnedThreadSet.has(thread.id) ? <PinOff size={13} /> : <Pin size={13} />, onSelect: () => toggleThreadPin(thread.id) },
-          { label: "Rename", icon: <Pencil size={13} />, onSelect: () => startThreadRename(thread) },
-          ...(activeProject ? [{ label: "Open folder", icon: <FolderOpen size={13} />, onSelect: () => void openThreadFolder(thread) }] : []),
-          { label: "Archive", icon: <Archive size={13} />, disabledReason: threadRemovalBlockedReason(thread.id, "archive") ?? undefined, onSelect: () => void archiveThread(thread) },
-          { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: threadRemovalBlockedReason(thread.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(thread.id, thread.name || thread.preview || "Untitled thread") },
-        ]}
-      />
-    </div>
-  );
+  const threadMenuItems = (thread: Thread, isChat: boolean) => (): TreeMenuItem[] => {
+    const pinned = pinnedThreadSet.has(thread.id);
+    const title = thread.name || thread.preview || "Untitled thread";
+    return [
+      ...(unavailableThreads[thread.id] ? [{ label: "Remove from sidebar", icon: X, onSelect: () => removeUnavailableThread(thread.id) }] : []),
+      { label: pinned ? "Unpin" : "Pin", icon: pinned ? PinOff : Pin, onSelect: () => toggleThreadPin(thread.id) },
+      { label: "Rename", icon: Pencil, onSelect: () => startThreadRename(thread) },
+      { label: "Fork", icon: GitFork, description: "Continue in a new copy of this conversation",
+        disabledReason: activeThread?.id === thread.id ? undefined : "Open this thread to fork it", onSelect: () => void forkThread() },
+      ...(!isChat ? [{ label: "Open folder", icon: FolderOpen, onSelect: () => void openThreadFolder(thread) }] : []),
+      { label: "Archive", icon: Archive, separatorBefore: true, disabledReason: threadRemovalBlockedReason(thread.id, "archive") ?? undefined, onSelect: () => void archiveThread(thread) },
+      { label: "Delete forever…", icon: Trash2, danger: true, disabledReason: threadRemovalBlockedReason(thread.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(thread.id, title) },
+    ];
+  };
+  const projectMenuItems = (workspace: Project, key: string, counts: { threads: number; archived: number }) => (): TreeMenuItem[] => {
+    const open = workspace.id === activeWorkspace?.id;
+    const isChat = Boolean(workspace.isChat);
+    return [
+      { label: isChat ? "New chat" : "New thread", icon: Plus, shortcut: open ? formatShortcut("newThread") : undefined, onSelect: () => workspaceAction(workspace, "new") },
+      ...(!isChat ? [
+        { label: "New thread in isolated worktree", icon: GitBranch, onSelect: () => workspaceAction(workspace, "isolated") },
+        { label: "Open folder", icon: FolderOpen, onSelect: () => void openWorkspaceFolder(workspace.path) },
+        { label: "Run command…", icon: Play, onSelect: () => workspaceAction(workspace, "run") },
+        { label: "Pull requests", icon: GitPullRequest, onSelect: () => workspaceAction(workspace, "pulls") },
+        { label: "Project instructions…", icon: NotebookPen, value: open ? projectPromptState || undefined : undefined, separatorBefore: true, onSelect: () => workspaceAction(workspace, "instructions") },
+        { label: "Project knowledge…", icon: BookOpen, value: open ? knowledgeStatus || undefined : undefined, onSelect: () => workspaceAction(workspace, "knowledge") },
+        { label: "Project settings…", icon: Settings, onSelect: () => openSettings("projects") },
+        { label: workspace.pinned ? "Unpin project" : "Pin project", icon: workspace.pinned ? PinOff : Pin, separatorBefore: true, onSelect: () => toggleProjectPin(workspace) },
+      ] : []),
+      { label: "Show archived threads", icon: Archive, checked: Boolean(treeArchived[key]), separatorBefore: isChat,
+        disabledReason: counts.archived || treeArchived[key] ? undefined : "No archived threads here", onSelect: () => setGroupArchivedShown(key, !treeArchived[key]) },
+      { label: "Archive all threads…", icon: Archive, disabledReason: counts.threads ? undefined : "No threads to archive", onSelect: () => workspaceAction(workspace, "archive-all") },
+      ...(counts.archived ? [{ label: "Delete all archived…", icon: Trash2, danger: true, onSelect: () => workspaceAction(workspace, "delete-archived") }] : []),
+      ...(!isChat ? [{ label: "Remove from sidebar", icon: X, danger: true, description: "The folder stays where it is", separatorBefore: true, onSelect: () => void removeProject(workspace) }] : []),
+    ];
+  };
+
+  /** One thread card, its `···` and (for a parent) its sub-agents. */
+  const renderTreeThread = (thread: Thread, options: { level: number; posinset: number; setsize: number; open: boolean; isChat: boolean; children?: Thread[] }): ReactNode => {
+    const { level, open, isChat, children = [] } = options;
+    const title = thread.name || thread.preview || "Untitled thread";
+    const titlePending = automaticTitles.pendingIds.has(thread.id);
+    const provider = providerFromThread(thread, projectDefaultProvider);
+    const childKey = `sub:${thread.id}`;
+    const childrenOpen = children.length > 0 && Boolean(treeExpanded[childKey]);
+    // A sub-agent listed on its own (its parent isn't here) says whose it is.
+    const orphanParent = level === 2 && subAgentRootOf(thread) !== undefined ? subAgentCardParent(subAgentParents.info(thread.id, thread)) : null;
+    const workingChildren = children.filter((child) => {
+      const status = threadTaskStatuses[child.id];
+      return status === "starting" || status === "running";
+    }).length;
+    const attentionChildren = children.filter((child) => attentionIds.has(child.id)).length;
+    return <ThreadTreeRow
+      key={thread.id}
+      current={currentSidebarThreadId === thread.id}
+      className={level > 2 ? "is-child" : undefined}
+      menuLabel={`Options for ${titlePending ? "Generating title" : title}`}
+      menu={threadMenuItems(thread, isChat)}
+      card={renamingThreadId === thread.id ? <ThreadRenameInput
+        initial={title}
+        onCommit={(name) => void renameThread(thread, name)}
+        onCancel={() => setRenamingThreadId(null)}
+      /> : <ThreadInboxCard
+        active={sidebarShown && !settingsOpen && !onboardingOpen}
+        threadId={thread.id}
+        title={title}
+        titlePending={titlePending}
+        provider={provider}
+        providerName={providerLabel(provider)}
+        pinned={pinnedThreadSet.has(thread.id)}
+        updatedAt={thread.updatedAt}
+        {...threadCardBranch(thread.id, open)}
+        pullRequest={threadPullRequestCardSummary(threadPullRequest.links[thread.id])}
+        scheduledPromptCount={scheduledPromptCounts.threads[thread.id] ?? 0}
+        parentLabel={orphanParent?.label}
+        context={orphanParent ? "Sub-agent" : undefined}
+        subAgentIds={children.length ? children.map((child) => child.id) : undefined}
+        nativeAgents={nativeAgentLinks}
+        current={currentSidebarThreadId === thread.id}
+        unavailable={Boolean(unavailableThreads[thread.id])}
+        compact={level > 2}
+        tree={{ level, posinset: options.posinset, setsize: options.setsize }}
+        onOpen={openHandlerFor(thread)}
+      />}
+    >
+      {children.length > 0 && <SubAgentDisclosure count={children.length} working={workingChildren} attention={attentionChildren}
+        expanded={childrenOpen} level={level + 1} onToggle={() => toggleGroupExpanded(childKey)} />}
+      {childrenOpen && children.map((child, index) => renderTreeThread(child, { level: level + 2, posinset: index + 1, setsize: children.length, open, isChat }))}
+    </ThreadTreeRow>;
+  };
+
+  /** Chats or a project, with its threads when open. */
+  const renderTreeGroup = (workspace: Project, posinset: number, setsize: number): ReactNode => {
+    const isChat = Boolean(workspace.isChat);
+    const path = normalizedProjectPath(workspace.path);
+    const key = isChat ? CHATS_GROUP_KEY : localGroupKey(path);
+    const open = path === activeWorkspaceKey;
+    const expanded = Boolean(treeExpanded[key]);
+    const name = isChat ? "Chats" : workspace.name;
+    const working = projectThreadCounts[path] ?? 0;
+    const attention = projectAttentionCounts[path] ?? 0;
+    const scheduled = isChat ? chatScheduledCounts : scheduledPromptCounts.workspaces[path];
+    const archived = archivedByWorkspace.get(path) ?? [];
+    const threadCount = open ? workspaceThreads.length : rememberedByWorkspace.get(path)?.length ?? 0;
+    const label = [
+      name,
+      attention ? `${attention} need${attention === 1 ? "s" : ""} approval` : "",
+      working ? `${working} working` : "",
+      scheduled ? scheduledCountsLabel(scheduled) : "",
+    ].filter(Boolean).join(", ");
+    let body: ReactNode = null;
+    if (expanded) {
+      const shape = treeShapeFor(path);
+      const keep = new Set<string>();
+      if (open && currentSidebarThreadId) {
+        keep.add(currentSidebarThreadId);
+        const current = workspaceThreads.find((thread) => thread.id === currentSidebarThreadId);
+        const root = current ? subAgentRootOf(current) : undefined;
+        if (root) keep.add(root);
+      }
+      const showAll = Boolean(treeShowAll[key]);
+      const { shown, hidden } = pageRoots(shape.roots, { showAll, pinned: pinnedThreadSet, keep });
+      const pending = open ? displayedPendingFirstPrompts : [];
+      const drafts = open ? displayedSavedDraftKeys : [];
+      const archivedShown = Boolean(treeArchived[key]) && archived.length > 0;
+      body = <>
+        {pending.map((prompt) => (
+          <div key={prompt.id} role="none" className={`thread-row-wrap ${selectedFirstPrompt?.id === prompt.id ? "active" : ""}`}>
+            <ThreadInboxCard
+              active={sidebarShown && !settingsOpen && !onboardingOpen}
+              threadId={prompt.id}
+              title={prompt.text || "New thread"}
+              pendingStatus={prompt.status}
+              provider={prompt.provider}
+              providerName={providerLabel(prompt.provider)}
+              pinned={false}
+              // An isolated first send's worktree branch isn't made yet.
+              branch={prompt.isolated ? null : sharedCheckoutBranch}
+              current={selectedFirstPrompt?.id === prompt.id}
+              tree={{ level: 2 }}
+              onOpen={() => openPendingFirstPrompt(prompt)}
+            />
+          </div>
+        ))}
+        {drafts.map((key) => (
+          <div key={key} role="none" className={`thread-row-wrap draft${attachmentKey === key ? " active" : ""}`}>
+            <button type="button" role="treeitem" aria-level={2} className="thread-card draft settled" onClick={() => openSavedDraft(key)} aria-label={`Open saved draft: ${savedDraftTitle(key)}`}>
+              <span className="thread-card-status-slot" aria-hidden="true"><Pencil size={12} /></span>
+              <ThreadTitle className="thread-card-title" title={savedDraftTitle(key)} pending={false} />
+              <span className="thread-card-context"><span className="thread-card-part"><span className="thread-card-state">Draft</span></span></span>
+            </button>
+          </div>
+        ))}
+        {shown.map((thread, index) => renderTreeThread(thread, { level: 2, posinset: index + 1, setsize: shape.roots.length, open, isChat, children: shape.children[thread.id] }))}
+        {(hidden > 0 || (showAll && shape.roots.length > GROUP_PAGE_SIZE + 1)) && <TreeShowMore hidden={hidden} expanded={showAll} onClick={() => setGroupShowAll(key, !showAll)} />}
+        {!shape.roots.length && !pending.length && !drafts.length && <TreeEmptyRow>{isChat ? "No chats yet" : open ? "No threads yet" : "No recent threads"}</TreeEmptyRow>}
+        {archivedShown && <>
+          <ArchivedDisclosure count={archived.length} expanded onToggle={() => setGroupArchivedShown(key, false)} />
+          {archived.map((record) => {
+            const scheduledCount = scheduledPromptCounts.threads[record.id] ?? 0;
+            return <ArchivedTreeRow key={record.id} title={record.label}
+              detail={`Archived ${new Date(record.archivedAt).toLocaleString()}`}
+              label={`${record.label}, archived${scheduledCount ? `, ${scheduledCount} scheduled prompt${scheduledCount === 1 ? "" : "s"}` : ""}`}
+              extra={<ScheduledCountBadge threadPrompts={scheduledCount} label={`${scheduledCount} scheduled prompts in this thread`} />}
+              menuLabel={`Options for archived ${record.label}`}
+              menu={() => [
+                { label: "Restore", icon: ArchiveRestore, onSelect: () => void unarchiveThread(record) },
+                { label: "Delete forever…", icon: Trash2, danger: true, disabledReason: threadRemovalBlockedReason(record.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(record.id, record.label) },
+              ]} />;
+          })}
+        </>}
+      </>;
+    }
+    return <TreeGroup
+      key={workspace.id}
+      kind={isChat ? "chats" : "project"}
+      name={name}
+      title={isChat ? undefined : workspace.path}
+      label={label}
+      expanded={expanded}
+      holdsCurrent={open}
+      pinned={Boolean(workspace.pinned)}
+      posinset={posinset}
+      setsize={setsize}
+      summary={<GroupSummary working={working} attention={attention} scheduled={scheduled} />}
+      onToggle={() => {
+        if (suppressProjectClickRef.current) return;
+        toggleGroupExpanded(key);
+      }}
+      newThread={{ label: isChat ? "New chat" : `New thread in ${name}`, onClick: () => workspaceAction(workspace, "new") }}
+      menuLabel={`Options for ${name}`}
+      menu={projectMenuItems(workspace, key, { threads: threadCount, archived: archived.length })}
+      className={[
+        draggedProjectId === workspace.id ? "dragging" : "",
+        projectDropTarget?.id === workspace.id ? `drop-${projectDropTarget.position}` : "",
+      ].filter(Boolean).join(" ")}
+      wrapProps={{
+        "data-group-key": key,
+        ...(!isChat ? {
+          "data-project-id": workspace.id,
+          "data-project-pinned": workspace.pinned ? "true" : "false",
+          onPointerDown: (event) => beginProjectPointerDrag(event, workspace.id),
+        } : {}),
+      }}
+    >{body}</TreeGroup>;
+  };
 
   // Everyday actions for the command palette. Each mirrors a control that is
   // already on screen (Stop, the sidebar and Tools toggles, the thread
@@ -9889,10 +10291,18 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       setError(friendlyError(reason));
     }
   };
+  /** A palette pick made over Settings acts on the app: leave Settings first.
+   * (Settings pages picked there reopen it on that page.) */
+  const paletteLeaveSettings = () => { if (settingsOpen) closeSettings(); };
   const paletteCommands: PaletteCommand[] = [
     ...(!remoteActive ? [{ id: "reload-interface", group: "Window", label: "Reload interface", detail: "Keep running tasks and queues active", icon: RotateCcw, keywords: "refresh reconnect desktop window", run: () => void replaceInterface() }] : []),
     ...(!remoteActive && trayReady && trayStatus && keepRunningOnClose ? [{ id: "run-in-background", group: "Window", label: "Run in background", detail: "Close the interface and reopen it from the status icon", icon: Shrink, keywords: "hide desktop window tray", run: () => void replaceInterface(true) }] : []),
-    { id: "activity-inbox", label: "Activity inbox", icon: Inbox, detail: "Across projects and connected computers", keywords: "tasks waiting paused approval working failed completed remote", run: openActivity },
+    { id: "activity-inbox", label: "Activity", icon: Inbox, detail: "Threads that need you, across projects and computers", shortcut: formatShortcut("inbox"), keywords: "inbox tasks waiting paused approval working failed completed remote", run: openActivity },
+    ...(!remoteActive && activeThread ? [{ id: "reveal-thread", label: "Reveal thread in sidebar", group: "Thread", icon: PanelLeftOpen, keywords: "find locate show sidebar tree",
+      run: () => { showSidebar(); revealThreadInSidebar(activeThread); } }] : []),
+    ...(!remoteActive && activeWorkspace ? [{ id: "show-archived", label: `Show archived threads in ${activeWorkspace.isChat ? "Chats" : activeWorkspace.name}`, group: "Project", icon: Archive, keywords: "archive restore",
+      disabledReason: (archivedByWorkspace.get(normalizedProjectPath(activeWorkspace.path))?.length ?? 0) ? undefined : "No archived threads here",
+      run: () => { showSidebar(); setGroupArchivedShown(activeWorkspace.isChat ? CHATS_GROUP_KEY : localGroupKey(normalizedProjectPath(activeWorkspace.path)), true); } }] : []),
     ...(paletteRunning ? [{ id: "stop", label: "Stop running task", detail: "Stops the task and its sub-agents", icon: CircleStop, shortcut: formatShortcut("stop"),
       run: () => { if (isRemoteMachineActive()) machineActions()?.stopTurn(); else void stopTurnAndChildren(); } }] : []),
     ...(!remoteActive && activeApprovalWaiting ? [{ id: "focus-approval", label: "Go to the approval request", detail: "Moves focus to the request; you still choose Allow or Deny", icon: ShieldAlert, shortcut: formatShortcut("focusApproval"), run: () => requestAnimationFrame(focusApprovalRequest) }] : []),
@@ -9912,15 +10322,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     { id: "reset-theme", label: "Reset to default theme", detail: "Switches back to Mythra", group: "Appearance", icon: RotateCcw, shortcut: formatShortcut("resetTheme"), keywords: "use default theme reset safe mythra unreadable", run: () => resetThemeRef.current("palette") },
     ...(customThemeLibrary.themes.length ? [{ id: "theme-motion", label: settings.themeMotion === "paused" ? "Resume theme animations" : "Pause theme animations", group: "Appearance", icon: settings.themeMotion === "paused" ? Circle : CircleStop, keywords: "motion animation custom theme",
       run: () => persistSettings((current) => ({ ...current, themeMotion: current.themeMotion === "paused" ? "on" : "paused" })) }] : []),
-    { id: "custom-themes", label: "Custom themes", detail: "Settings > Appearance", group: "Appearance", icon: Settings, keywords: "design theme ai colours look", run: () => openSettings("appearance", { row: "appearance.custom-themes" }) },
+    { id: "custom-themes", label: "Custom themes", detail: "Settings > Appearance", group: "Appearance", icon: Settings, keywords: "design theme ai colors colours look", run: () => openSettings("appearance", { row: "appearance.custom-themes" }) },
     ...(customThemeLibrary.themes.length ? [{ id: "theme-library", label: "Open theme library", detail: "Settings > Appearance", group: "Appearance", icon: Palette, keywords: "custom themes browse search manage rename history",
       run: () => openSettings("appearance", { themeLibrary: ++themeLibraryRequestRef.current }) }] : []),
     ...(!remoteActive && activeThread ? [
-      { id: "thread-rename", label: "Rename thread", group: "Thread", icon: Pencil, run: () => {
-        showSidebar();
-        setThreadKindView(activeThreadIsChild ? "subagents" : "main");
-        startThreadRename(activeThread);
-      } },
+      { id: "thread-rename", label: "Rename thread", group: "Thread", icon: Pencil, shortcut: formatShortcut("renameThread"), run: renameOpenThread },
       { id: "thread-pin", label: pinnedThreadSet.has(activeThread.id) ? "Unpin thread" : "Pin thread", group: "Thread", icon: pinnedThreadSet.has(activeThread.id) ? PinOff : Pin, run: () => toggleThreadPin(activeThread.id) },
       { id: "thread-fork", label: "Fork thread", detail: "Continue in a new copy of this conversation", group: "Thread", icon: GitFork, run: () => void forkThread() },
       { id: "thread-undo", label: "Undo last turn", detail: "Removes the latest exchange; files stay as they are", group: "Thread", icon: RotateCcw, run: () => void rollbackTurn() },
@@ -9959,7 +10365,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     markThreadNameSaved, forgetQueuedDeliveries,
   };
   const surface = () => (
-    <div className="app-shell" data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={activeEffortSlider} {...shellThemeAttributes({
+    <div className="app-shell" data-settings-open={settingsOpen || undefined} data-tools-overlay={dockOverlay || undefined} data-machine-phase={machinePhase === "idle" ? undefined : machinePhase} onClickCapture={guardVoiceInteraction} onPointerDownCapture={guardVoiceInteraction} onContextMenuCapture={guardVoiceInteraction} onPasteCapture={guardVoiceInteraction} onCutCapture={guardVoiceInteraction} onDropCapture={guardVoiceInteraction} data-effort-slider={activeEffortSlider} {...shellThemeAttributes({
       base: activeBaseTheme, customThemeId: activeCustomTheme?.id, motion: themeMotion, effects: activeThemeEffects, provider: effectiveSettings.provider,
       chatFont: activeChatFont, chatFontFamily: activeChatFont.startsWith("custom:") ? chatFontCss(activeChatFont, customFonts) : undefined,
       logos: { openai: settings.openAiLogo, claude: settings.claudeLogo, cursor: settings.cursorLogo }, uiScale: ((previewUiScale ?? settings.uiScale) || 100) / 100,
@@ -9976,18 +10382,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       <MaxReasoningWarningContext.Provider value={maxReasoningWarning}>
       <FeedbackProvider enabled={(remoteActive ? Boolean(remoteFeedbackScope) : Boolean(activeThread)) && !settingsOpen && !onboardingOpen} scopeKey={remoteActive ? remoteFeedbackScope ?? "" : feedbackScope} onAdd={(anchor, comment) => remoteActive ? addRemoteFeedback(anchor, comment) : Boolean(feedback.addNote(anchor, comment))}>
       {remoteUi && <remoteUi.RemoteNotices />}
-      {successToast && (
-        <div ref={mountToast} popover={typeof HTMLElement.prototype.showPopover === "function" ? "manual" : undefined} className={`app-toast ${toastKind}`} role="status" aria-live="polite" data-overlay-exempt="">
-          <span className="app-toast-icon">{toastKind === "success" ? <Check size={14} strokeWidth={2.5} /> : <MessageSquare size={14} />}</span>
-          <span>{successToast}</span>
-          {toastActions && <span className="app-toast-actions">
-            {toastActions.map((action) => <button type="button" key={action.label} onClick={() => { dismissSuccessToast(); action.run(); }}>{action.label}</button>)}
-          </span>}
-          <button onClick={dismissSuccessToast} aria-label="Dismiss notification">
-            <X size={13} />
-          </button>
-        </div>
-      )}
+      {/* Toasts stay clear of the open Tools panel (chrome.css .toast-inset). */}
+      <div className="toast-inset" style={{ "--toast-inset-right": `${dockBesideChat ? Math.round(dockWidth) : 0}px` } as CSSProperties}>
+        <ToastViewport />
+      </div>
       {/* While Settings or Onboarding is open, the content behind the dialog
           is inert so keyboard and assistive-tech focus cannot reach it. The
           studio dock and remaining modals are covered by the full-screen
@@ -9997,10 +10395,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           directly so the edge tracks the pointer without rendering the app,
           and an unrelated render mid-drag cannot snap the sidebar back to the
           last committed width. */}
-      {sidebarPeeking && <div className="sidebar-peek-scrim" aria-hidden="true" onMouseDown={() => closeSidebarPeek()} />}
-      <aside ref={paneRefs.sidebar} inert={voiceSession || settingsOpen || onboardingOpen || !sidebarShown ? true : undefined} className={`sidebar ${sidebarShown ? "open" : "closed"}${sidebarPeeking ? " peek" : ""}`}
-        {...(sidebarPeeking ? { role: "dialog", "aria-modal": true, "aria-label": "Sidebar" } : {})}
-        onKeyDown={sidebarPeeking ? (event) => {
+      {sidebarModalPeek && <div className="sidebar-peek-scrim" aria-hidden="true" onMouseDown={() => closeSidebarPeek()} />}
+      {sidebarHoverPeek.edge}
+      <aside ref={paneRefs.sidebar} inert={voiceSession || settingsOpen || onboardingOpen || !sidebarShown ? true : undefined} className={`sidebar ${sidebarShown ? "open" : "closed"}${sidebarPeeking ? ` peek peek-${sidebarPeek}` : ""}`}
+        {...(sidebarModalPeek ? { role: "dialog", "aria-modal": true, "aria-label": "Sidebar" } : {})}
+        data-narrow={paneSizes.sidebar < 256 ? "" : undefined}
+        {...sidebarHoverPeek.sidebarProps}
+        onKeyDown={sidebarModalPeek ? (event) => {
           if (event.defaultPrevented) return;
           if (event.key === "Escape") { event.preventDefault(); closeSidebarPeek(true); }
           else if (event.key === "Tab") containTab(event.currentTarget, event.nativeEvent);
@@ -10019,221 +10420,86 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             tabIndex={0}
           />
         )}
-        <SidebarBrand machineSwitcher={<MachineSwitcher onManageDevices={() => openSettings("devices")} />} onHide={() => setSidebarOpen(false)} />
+        <SidebarBrand machineSwitcher={<MachineSwitcher onManageDevices={() => openSettings("devices")} />} onHide={hideSidebar} showMark={!overlayTitleBar} />
 
-        <div className={paneSizes.sidebar < 256 ? "activity-sidebar-actions compact" : "activity-sidebar-actions"}>
+        <div className="sb-primary">
           <NewThreadButton onClick={remoteActive ? () => {
             machineActions()?.newThread();
             if (sidebarPeeking) closeSidebarPeek(true);
           } : newThread} disabled={!remoteActive && !activeWorkspace} title={activeWorkspace?.isChat ? "Start a chat without a project folder" : activeProject ? `Start a thread in ${activeProject.name}` : "Select a workspace first"} />
-
-          <button type="button" className="activity-inbox-trigger" onClick={openActivity} title="Activity across projects and connected computers" aria-label="Activity inbox" aria-haspopup="dialog">
-            <Inbox size={15} aria-hidden="true" /> Activity
-          </button>
+          <SearchButton onOpen={openPaletteWith} compact={paneSizes.sidebar < 256} />
+          <LiveInboxNavRow known={sidebarKnownThreads ?? EMPTY_KNOWN_THREADS} archived={archivedIdSet} open={activityOpen && !voiceSession && !approvalDialogShown} onOpenChange={(open) => { if (open) openActivity(); else setActivityOpen(false); }}>
+            <ErrorBoundary label="activity" retryable={false} onDismiss={() => setActivityOpen(false)}>
+              <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
+                known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
+                onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>
+            </ErrorBoundary>
+          </LiveInboxNavRow>
         </div>
 
-        {/* Same arrangement as the sidebar edge: the split lives in
-            --sidebar-split on this container, written directly while dragging
-            and committed to React once on release. */}
-        <div className="sidebar-sections" ref={sidebarSectionsRef}>
+        <div className="sidebar-sections">
         <div className="sidebar-machine-lists" hidden={shownRemote || undefined} inert={remoteActive || undefined}>
-        <WorkspacesSection onAdd={addProject}>
-            <ChatsRow
-              active={workspaceMode === "chat"}
-              onOpen={() => setWorkspaceMode("chat")}
-              label={chatScheduledCounts ? `Chats, ${scheduledCountsLabel(chatScheduledCounts)}` : "Chats"}
-              scheduled={chatScheduledCounts}
-            />
-            {pinnedProjects.length > 0 && (
-              <PinnedWorkspaceGroup count={pinnedProjects.length} containsActiveWorkspace={workspaceMode === "project" && pinnedProjects.some((project) => project.id === activeProjectId)}>
-                {pinnedProjects.map(renderProjectRow)}
-              </PinnedWorkspaceGroup>
-            )}
-            {unpinnedProjects.map(renderProjectRow)}
-            {!projects.length && (
-              <button className="empty-project-button" onClick={addProject}>
-                <FolderOpen size={17} />
-                Open a folder
-              </button>
-            )}
-        </WorkspacesSection>
-
-        {sidebarSplitter}
-
-        <ThreadsSection
-          kindSwitch={activeWorkspace && (threadKindCounts.subagents > 0 || threadKindView === "subagents") && <div className="thread-kind-switch" role="group" aria-label="Thread type">
-              <button className={threadKindView === "main" ? "active" : ""} onClick={() => setThreadKindView("main")} aria-pressed={threadKindView === "main"}>Main <span>{threadKindCounts.main + workspacePendingFirstPrompts.length}</span></button>
-              <button className={threadKindView === "subagents" ? "active" : ""} onClick={() => setThreadKindView("subagents")} aria-pressed={threadKindView === "subagents"}>Sub-agents <span>{threadKindCounts.subagents}</span></button>
-            </div>}
-          menu={activeWorkspace && <RowMenu
-            label="Filter threads and list actions"
-            title="Filter threads: main, sub-agent or archived"
-            icon={<ListFilter size={14} />}
-            scale={(settings.uiScale || 100) / 100}
-            items={() => [
-              // Filters first: this is the list's "Filter threads" control.
-              ...(threadKindView === "subagents"
-                ? [{ label: "Show main threads", icon: <MessageSquare size={13} />, onSelect: () => setThreadKindView("main") }]
-                : [{ label: "Show sub-agent threads", icon: <UsersRound size={13} />, disabledReason: threadKindCounts.subagents === 0 ? "No sub-agent threads in this list yet" : undefined, onSelect: () => setThreadKindView("subagents") }]),
-              { label: attentionOnly ? "Show all threads" : "Show only threads that need you", icon: <Hand size={13} />,
-                disabledReason: !attentionOnly && !workspaceKindThreads.some((thread) => attentionIds.has(thread.id)) ? "Nothing here is waiting for you" : undefined,
-                onSelect: () => setAttentionOnly((current) => !current) },
-              { label: archivedOpen ? "Hide archived" : "Show archived", icon: <ArchiveRestore size={13} />,
-                disabledReason: workspaceArchived.length === 0 ? "No archived threads here" : undefined,
-                onSelect: () => setArchivedOpen((open) => !open) },
-              { label: "New thread", icon: <Plus size={13} />, shortcut: formatShortcut("newThread"), separatorBefore: true, onSelect: newThread },
-              { label: `Archive all ${threadKindView === "subagents" ? "sub-agent" : "main"} threads`, icon: <Archive size={13} />,
-                disabledReason: workspaceKindThreads.length === 0 ? "There are no threads to archive here" : undefined,
-                onSelect: () => void archiveAllThreadsInInbox() },
-              ...(workspaceArchived.length > 0 ? [
-                { label: "Delete all archived…", icon: <Trash2 size={13} />, danger: true, onSelect: () => void deleteAllArchivedThreads() },
-              ] : []),
-            ]}
-          />}
-          search={activeWorkspace && (
-            <ThreadSearch
-              value={threadSearch}
-              onChange={setThreadSearch}
-              placeholder={`Search ${workspaceMode === "chat" ? "chats" : (activeProject?.name ?? "threads")}…`}
-            />
-          )}
-          list={<>
-            {attentionOnly && <div className="thread-filter-note" role="status">
-              <Hand size={12} aria-hidden="true" />
-              <span>{displayedThreads.length ? `Showing ${displayedThreads.length} that need${displayedThreads.length === 1 ? "s" : ""} you` : "Nothing here needs you now"}</span>
-              <button type="button" onClick={() => setAttentionOnly(false)}>Show all</button>
-            </div>}
-            {displayedPendingFirstPrompts.map((prompt) => (
-              <div key={prompt.id} className={`thread-row-wrap ${selectedFirstPrompt?.id === prompt.id ? "active" : ""}`}>
-                <ThreadInboxCard
-                  active={sidebarShown && !settingsOpen && !onboardingOpen}
-                  threadId={prompt.id}
-                  title={prompt.text || "New thread"}
-                  pendingStatus={prompt.status}
-                  provider={prompt.provider}
-                  providerName={providerLabel(prompt.provider)}
-                  pinned={false}
-                  // An isolated first send's worktree branch isn't made yet.
-                  branch={prompt.isolated ? null : sharedCheckoutBranch}
-                  onOpen={() => openPendingFirstPrompt(prompt)}
-                />
-              </div>
-            ))}
-            {threadKindView === "subagents" ? subAgentGroups.map((group) => (
-              <SubAgentParentGroup
-                key={group.key || "parent-unknown"}
-                title={subAgentGroupTitle(group.parent)}
-                provider={group.parent?.provider}
-                providerName={group.parent?.provider ? providerLabel(group.parent.provider) : undefined}
-                state={group.parent?.state ?? null}
-                reported={group.reported}
-                shortId={group.shortId}
-                count={group.threads.length}
-                threadIds={group.threads.map((thread) => thread.id)}
-                nativeAgents={nativeAgentLinks}
-                onOpenParent={group.parent && group.parent.state !== "unavailable" ? () => openParentConversation(group.key) : undefined}
-              >
-                {group.threads.map((thread) => renderThreadRow(thread, subAgentCardParent(subAgentParents.info(thread.id, thread))))}
-              </SubAgentParentGroup>
-            )) : displayedThreads.map((thread) => renderThreadRow(thread))}
-            {displayedSavedDraftKeys.length > 0 && <>
-              <span className="section-label">Saved drafts</span>
-              {displayedSavedDraftKeys.map((key) => (
-                <div key={key} className="thread-row-wrap">
-                  <button className="thread-card" onClick={() => openSavedDraft(key)} aria-label={`Open saved draft: ${savedDraftTitle(key)}`}>
-                    <span className="thread-card-context"><span className="thread-card-workspace"><MessageSquare size={14} /><span>Draft</span></span></span>
-                    <ThreadTitle className="thread-card-title" title={savedDraftTitle(key)} pending={false} />
-                  </button>
-                </div>
-              ))}
-            </>}
-            {threadSearchStatus && threadSearchStatus !== "complete" && <div className="empty-threads" role="status">
-              {threadSearchStatus === "searching" ? "Searching conversation content… Matches found so far are shown above."
-                : threadSearchStatus === "partial" ? "Search is partial. More conversations may match. Narrow your search or try again."
-                : "Conversation content search is unavailable. Only name and preview matches are shown."}
-            </div>}
-            {activeWorkspace && !displayedThreads.length && !displayedPendingFirstPrompts.length && !displayedSavedDraftKeys.length
-              && (!threadSearchStatus || threadSearchStatus === "complete") && <EmptyState
-                variant="compact"
-                className="sidebar-empty"
-                role={threadSearchStatus ? "status" : undefined}
-                title={threadSearchStatus ? "No matching conversations"
-                  : threadKindView === "subagents" ? "No sub-agent threads yet" : workspaceMode === "chat" ? "No chats yet" : "No threads in this project yet"}
-                text={threadSearchStatus ? "Try fewer or different words." : undefined}
-              />}
-          </>}
-          footer={workspaceArchived.length > 0 && (
-            <div className="archived-threads">
-              <div className="archived-header">
-                <button className="archived-toggle" onClick={() => setArchivedOpen((open) => !open)} aria-expanded={archivedOpen}
-                  aria-label={archivedScheduledCount > 0 ? `Archived, ${workspaceArchived.length} thread${workspaceArchived.length === 1 ? "" : "s"}, ${archivedScheduledCount} scheduled prompt${archivedScheduledCount === 1 ? "" : "s"} in archived threads` : undefined}>
-                  <Archive size={12} />
-                  <span>Archived</span>
-                  <span className="thread-count">{workspaceArchived.length}</span>
-                  <ScheduledCountBadge threadPrompts={archivedScheduledCount} label={`${archivedScheduledCount} scheduled prompts in archived threads`} />
-                  <ChevronDown className={archivedOpen ? "open" : ""} size={12} />
-                </button>
-              </div>
-              {archivedOpen &&
-                workspaceArchived.map((record) => {
-                  // Archived sub-agents keep their durable link, so the parent
-                  // can still be named; nothing here changes how they are classified.
-                  const archivedParent = threadKindView === "subagents" ? subAgentParents.info(record.id).direct : null;
-                  const archivedParentTitle = archivedParent ? archivedParent.title ?? UNAVAILABLE_PARENT_TITLE : "";
-                  return (
-                    <div key={record.id} className="thread-row-wrap archived">
-                      <span className="thread-row archived-label" role="group" title={`Archived ${new Date(record.archivedAt).toLocaleString()}${archivedParent ? ` · Sub-agent of ${archivedParentTitle}` : ""}`}
-                        aria-label={`${record.label}${archivedParent ? `, sub-agent of ${archivedParent.title ?? "an unavailable parent"}` : ""}${scheduledPromptCounts.threads[record.id] ? `, ${scheduledPromptCounts.threads[record.id]} scheduled prompt${scheduledPromptCounts.threads[record.id] === 1 ? "" : "s"} in this thread` : ""}`}>
-                        <Archive size={13} />
-                        <span className="archived-thread-title">{record.label}</span>
-                        {archivedParent && <span className="archived-thread-parent" aria-hidden="true">{archivedParentTitle}</span>}
-                        <ScheduledCountBadge threadPrompts={scheduledPromptCounts.threads[record.id] ?? 0} label={`${scheduledPromptCounts.threads[record.id] ?? 0} scheduled prompts in this thread`} />
-                      </span>
-                      <RowMenu
-                        label={`Options for archived ${record.label}`}
-                        scale={(settings.uiScale || 100) / 100}
-                        items={() => [
-                          { label: "Restore", icon: <ArchiveRestore size={13} />, onSelect: () => void unarchiveThread(record) },
-                          { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: threadRemovalBlockedReason(record.id, "delete") ?? undefined, onSelect: () => void deleteThreadForever(record.id, record.label) },
-                        ]}
-                      />
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        />
+          <SidebarTreeScope label="Chats and projects">
+            {chatWorkspace && <SidebarTree label="Chats">{renderTreeGroup(chatWorkspace, 1, 1)}</SidebarTree>}
+            <TreeSectionHeader label="Projects" action={<Menu label="Add a project" align="end" minWidth={220}
+              trigger={(props) => <IconButton {...props} label="Add a project" icon={Plus} size="sm" />}>
+              <MenuItem icon={FolderOpen} onSelect={() => void addProject()}>Open a folder…</MenuItem>
+              <MenuItem icon={GitBranch} description="From GitHub" onSelect={openCloneRepository}>Clone a repository…</MenuItem>
+            </Menu>} />
+            {projects.length
+              ? <SidebarTree label="Projects" dropList>{projects.map((project, index) => renderTreeGroup(project, index + 1, projects.length))}</SidebarTree>
+              : <NoProjectsCard onOpen={addProject} />}
+          </SidebarTreeScope>
         </div>
         {shownRemote && remoteUi && <ErrorBoundary label="remote device" key={shownMachine}>
-          <remoteUi.RemoteSidebar device={shownMachine} splitter={sidebarSplitter} scale={(settings.uiScale || 100) / 100}
+          <remoteUi.RemoteSidebar device={shownMachine} scale={(settings.uiScale || 100) / 100}
             active={sidebarShown && !settingsOpen && !onboardingOpen} onNavigate={() => { if (sidebarPeeking) closeSidebarPeek(true); }} />
         </ErrorBoundary>}
         </div>
 
-        <SidebarFooter label={remoteActive ? `Settings for ${localMachine}` : "Settings"} onOpen={() => openSettings()} onPreload={preloadSettingsModal} />
+        <SidebarFooter label={remoteActive ? `Settings for ${localMachine}` : "Settings"} onOpen={() => openSettings()} onPreload={preloadSettingsModal}
+          meter={remoteActive ? <div className="sidebar-remote-meter" ref={setRemoteMeterSlot} /> : headerUsageView && (effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? (
+            <UsagePopover
+              key={effectiveSettings.provider}
+              variant="meter"
+              provider={effectiveSettings.provider}
+              usage={accountUsageView}
+              header={headerUsageView}
+              selectedLabel={headerUsageWindows[effectiveSettings.provider]}
+              onSelect={(label) => setHeaderUsageWindows((current) => ({ ...current, [effectiveSettings.provider]: label }))}
+              onConnect={() => openSettings("models")}
+              onDetails={openUsageLimits}
+              onOpen={requestUsageRefresh}
+              readStatus={usageRefreshEnabled ? usageReadStatus : ""}
+            />
+          ) : (
+            <UsageMeterButton text={headerUsageView.text} title={headerUsageView.title} needsConnection={headerUsageView.needsConnection}
+              onClick={() => { if (headerUsageView.needsConnection) openSettings("models"); else openUsageLimits(); }} />
+          ))} />
       </aside>
 
-      <main inert={settingsOpen || onboardingOpen || sidebarPeeking ? true : undefined} className="main-panel" data-review-wide={reviewWideShown || undefined} style={reviewWideShown ? { "--review-slot": `${dockWidth}px` } as CSSProperties : undefined}>
+      <main inert={settingsOpen || onboardingOpen || sidebarModalPeek ? true : undefined} className="main-panel" data-review-wide={reviewWideShown || undefined} style={reviewWideShown ? { "--review-slot": `${dockWidth}px` } as CSSProperties : undefined}>
         {/* Hidden, never unmounted: local turns, drafts and listeners carry on. */}
         <div className="local-machine-surface" inert={remoteActive || undefined} data-covered={shownRemote || undefined}>
-        <header className="topbar" ref={topbarRef}>
-          <div className="topbar-left">
-            {!sidebarShown && <ShowSidebarButton tucked={sidebarTucked} onShow={showSidebar} />}
-            <ProjectHeading
-              name={activeWorkspace?.isChat ? "Chats" : (activeProject?.name ?? "No project selected")}
-              detailTitle={activeThreadWorktree && activeThreadWorktree.status !== "removed" ? activeThreadWorktree.path : !activeThread && !visiblePendingFirstPrompt && !activeWorkspace?.isChat ? activeProject?.path : undefined}
-              detail={activeThreadWorktree && activeThreadWorktree.status !== "removed"
-                ? `${activeThreadWorktree.branch} · ${homeRelativePath(activeThreadWorktree.path)}`
-                : activeThread ? <ThreadTitle key={activeThread.id} title={activeThread.name || activeThread.preview || "New thread"} pending={automaticTitles.pendingIds.has(activeThread.id)} /> : visiblePendingFirstPrompt ? <ThreadTitle key={visiblePendingFirstPrompt.id} title={visiblePendingFirstPrompt.text || "New thread"} pending={false} /> : threadLoadFailure ? threadLoadFailure.title : activeWorkspace?.isChat ? "New chat" : (activeProject ? <>New thread <span className="project-heading-path">· {homeRelativePath(activeProject.path)}</span></> : "Choose a project or use Chats")}
-            />
+        <StageHeader
+          busy={headerWorking && parentRunStatus?.kind !== "paused"}
+          edge={!sidebarDocked}
+          leading={!sidebarDocked && <CollapsedSidebarControls tucked={sidebarTucked} onShow={showSidebar}
+            onNewThread={activeWorkspace ? newThread : undefined} newThreadDisabled={!activeWorkspace} />}
+          crumb={activeWorkspace?.isChat ? <StageCrumb label="Chats" onReveal={revealActiveProject} />
+            : activeProject ? <StageCrumb label={activeProject.name} title={homeRelativePath(activeProject.path)} onReveal={revealActiveProject} /> : null}
+          title={<StageTitle threadKey={headerTitle.key} title={headerTitle.text} pending={headerTitle.pending} muted={headerTitle.muted}
+            editing={stageRenaming && Boolean(activeThread)} onEditingChange={activeThread && !remoteActive ? setStageRenaming : undefined}
+            onRename={activeThread ? (name) => void renameThread(activeThread, name) : undefined} />}
+          chips={<>
             {activeThreadWorktree && activeThreadWorktree.status !== "removed" && (
-              <button className="isolation-chip" onClick={() => void revealItemInDir(activeThreadWorktree.path)} title={activeThreadWorktree.path}>
-                <GitBranch size={12} /> <span>Isolated</span>
-              </button>
+              <WorktreeChip branch={activeThreadWorktree.branch} path={homeRelativePath(activeThreadWorktree.path)} onClick={() => void revealItemInDir(activeThreadWorktree.path)} />
             )}
-            {activeProject && !activeWorkspace?.isChat && (
+            {/* A pull request chip only when one is linked or found; the list of
+                pull requests lives in Tools (⌥⌘2) and the palette. */}
+            {activeProject && !activeWorkspace?.isChat && threadPullRequest.pullRequest && (
               <ThreadPullRequestChip
-                repository={threadPullRequest.pullRequest?.repository ?? githubRepoStatus?.repository}
+                repository={threadPullRequest.pullRequest.repository ?? githubRepoStatus?.repository}
                 pullRequest={threadPullRequest.pullRequest}
                 linked={threadPullRequest.linked}
                 pullRequests={threadPullRequest.pullRequests}
@@ -10241,199 +10507,94 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
               />
             )}
             {activeThreadHandoff && (
-              <button className="handoff-chip" onClick={() => {
+              <HandoffChip label={`From ${providerLabel(activeThreadHandoff.sourceProvider)}`} tooltip={`Open source task: ${activeThreadHandoff.sourceTitle}`} onClick={() => {
                 // The source can be deleted or pruned out of the sidebar index
                 // long after the handoff; say so instead of doing nothing.
                 const source = knownThreadsRef.current?.[activeThreadHandoff.sourceThreadId];
                 if (source) void selectThread(source);
                 else setError(`The source task “${activeThreadHandoff.sourceTitle}” is no longer available. This thread keeps the context that was handed off.`);
-              }} title={`Open source task: ${activeThreadHandoff.sourceTitle}`}>
-                <GitFork size={12} /> <span>From {providerLabel(activeThreadHandoff.sourceProvider)}</span>
-              </button>
+              }} />
             )}
             {activeParentChip && (
-              <button type="button" className="handoff-chip parent-chip" onClick={() => openParentConversation(activeParentChip.id)}
-                title={activeParentChip.tooltip} aria-label={activeParentChip.label}>
-                <GitFork size={12} aria-hidden="true" /> <span>Parent: {activeParentChip.title}</span>
-              </button>
+              <HandoffChip parent label={`Parent: ${activeParentChip.title}`} tooltip={activeParentChip.tooltip} onClick={() => openParentConversation(activeParentChip.id)} />
             )}
-          </div>
-          <div className="topbar-right">
-            {(() => {
-              // Blocked on the user beats "Working": the run can't move until
-              // they answer, and the sidebar already says so for this thread.
-              const awaitingApproval = Boolean(inlineApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
-              const busy = running || childrenWorking || Boolean(parentRunStatus);
-              // "Ready" is a readiness claim, not just "nothing is running": a
-              // provider whose runtime is known to be missing can't take a turn.
-              const setupNeeded = !awaitingApproval && !busy && !remoteActive ? topBarMissingRuntime : null;
-              // M03: a thread that failed to open keeps saying so in the bar
-              // until Retry works or the person starts or opens something else.
-              const openFailed = !awaitingApproval && !setupNeeded && !busy && !activeThread && !visiblePendingFirstPrompt && Boolean(threadLoadFailure);
-              const fullWord = awaitingApproval ? "Needs approval" : setupNeeded ? "Setup needed" : openFailed ? "Unavailable" : parentRunStatus?.status ?? (running || childrenWorking ? "Working" : childrenStatusUnknown ? "Status unknown" : "Ready");
-              const statusKind = awaitingApproval ? "approval" : setupNeeded ? "setup" : parentRunStatus || openFailed ? "other" : running || childrenWorking ? "working" : childrenStatusUnknown ? "unknown" : "ready";
-              // B06: the word is never shed. Only at the bar's last shedding
-              // step does a long word take its short form ("Set up").
-              const words = <RuntimeStatusWords kind={statusKind} word={fullWord} />;
-              const detail = awaitingApproval ? "This thread is waiting for you to allow or deny a request." : openFailed ? `“${threadLoadFailure?.title}” couldn’t be opened. Retry from the message in the conversation.` : setupNeeded ? `${providerLabel(activeProvider)} needs ${setupNeeded}, which isn’t installed on this computer.` : parentRunStatus ? parentRunStatus.title : childrenStatusUnknown && !running && !childrenWorking ? "A sub-agent's current status has not been confirmed." : status;
-              // Approval and setup are both amber actions, so each has its own
-              // shape as well as its own word: a raised hand vs. a wrench.
-              const icon = awaitingApproval ? <Hand size={13} aria-hidden="true" /> : setupNeeded ? <Wrench size={13} aria-hidden="true" /> : openFailed ? <CircleAlert size={13} aria-hidden="true" /> : (running || childrenWorking) && parentRunStatus?.kind !== "paused" ? <PixelWorkingMark /> : <Circle size={8} fill="currentColor" aria-hidden="true" />;
-              // Both states ask something of the person, so both are buttons:
-              // one moves focus to the request (never answers it), the other
-              // opens the install guide for the missing runtime.
-              // One persistent status region carries the full state for
-              // assistive tech at every width; the visible word may be short.
-              const announced = <RuntimeStatusAnnouncement word={fullWord} detail={detail} />;
-              if (awaitingApproval || setupNeeded) return <span className="runtime-status-slot" data-status={statusKind}>
-                {announced}
-                <button
-                  type="button"
-                  className={`runtime-status runtime-status-action ${awaitingApproval ? "attention" : "setup"}`}
-                  title={awaitingApproval ? withShortcut("Go to the approval request", "focusApproval") : `${detail} Open setup.`}
-                  aria-label={awaitingApproval ? "Needs approval: go to the request" : "Setup needed: open setup"}
-                  aria-keyshortcuts={awaitingApproval ? "Meta+Shift+A Control+Shift+A" : undefined}
-                  onClick={awaitingApproval ? focusApprovalRequest : openRuntimeSetup}
-                >
-                  {icon}
-                  {words}
-                </button>
-              </span>;
-              return <RuntimeStatusIndicator kind={statusKind} word={fullWord} detail={detail} icon={icon} tone={running || childrenWorking ? "working" : openFailed ? "unavailable" : undefined} />;
-            })()}
-            {activeProject && !activeWorkspace?.isChat && (
-              <ProjectRunControl
-                key={`run-${activeProject.id}`}
-                projectName={activeProject.name}
-                projectPath={activeProject.path}
-                discoveryCatalogs={runDiscoveryCatalogs}
-                lmStudioBaseUrl={settings.lmStudioBaseUrl}
-                onDiscoveryAccounts={() => openSettings("models")}
-                run={projectRun}
-                running={projectRunRunning}
-                terminalBusy={Boolean(terminal.running && !projectRunRunning)}
-                onPreview={isTauri() && !remoteActive ? () => setPreviewScope(feedbackScope) : undefined}
-                onRun={runProjectCommand}
-                onStop={() => void terminal.stop()}
-                onSave={persistActiveProjectRun}
-                onDiscovered={persistDiscoveredProjectRun}
-              />
-            )}
-            {paletteTrigger}
-            {headerUsageView && <span className={`topbar-usage-slot${headerUsageView.needsConnection ? " needs-action" : ""}`}>{(effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? (
-              <UsagePopover
-                key={effectiveSettings.provider}
-                provider={effectiveSettings.provider}
-                usage={accountUsageView}
-                header={headerUsageView}
-                selectedLabel={headerUsageWindows[effectiveSettings.provider]}
-                onSelect={(label) => setHeaderUsageWindows((current) => ({ ...current, [effectiveSettings.provider]: label }))}
-                onConnect={() => openSettings("models")}
-                onDetails={openUsage}
-                onOpen={requestUsageRefresh}
-                readStatus={usageRefreshEnabled ? usageReadStatus : ""}
-              />
-            ) : (
-              <button
-                className={`topbar-usage-chip ${effectiveSettings.provider}`}
-                type="button"
-                title={headerUsageView.title}
-                aria-label={`${headerUsageView.title}. ${headerUsageView.needsConnection ? "Open Models & accounts" : "Open usage details"}`}
-                onClick={() => {
-                  if (headerUsageView.needsConnection) {
-                    openSettings("models");
-                  } else {
-                    openUsage();
-                  }
-                }}
-              >
-                <Gauge size={13} aria-hidden="true" />
-                <span>{headerUsageView.text}</span>
-              </button>
-            ))}</span>}
-            {(activeProject || activeThread) && (
-              <div className="thread-menu" ref={threadMenuRef}>
-                <AppActionMenu
-                  compact
-                  descriptions="tooltip"
-                  label="Thread actions"
-                  ariaLabel="Thread and project actions"
-                  triggerTitle="Thread and project actions"
-                  items={[
-                    ...(activeThread ? [
-                      { id: "rename", label: "Rename thread", icon: <Pencil size={14} />, onSelect: () => {
-                        showSidebar();
-                        setThreadKindView(activeThreadIsChild ? "subagents" : "main");
-                        startThreadRename(activeThread);
-                      } },
-                      { id: "fork", label: "Fork thread", description: "Continue in a new copy of this conversation", icon: <GitFork size={14} />, onSelect: () => void forkThread() },
-                      { id: "undo", label: "Undo last turn", description: "Remove the latest exchange; files stay as they are", icon: <RotateCcw size={14} />, onSelect: () => void rollbackTurn() },
-                      { id: "compact", label: "Compact context", icon: <Shrink size={14} />,
-                        disabled: !compactSupported,
-                        title: compactSupported ? "Summarize older turns to free context" : "This provider manages its own context compaction",
-                        onSelect: () => void compactThread() },
-                      ...(!activeThreadIsChild && isTauri() ? [{ id: "companion", label: "Phone companion…",
-                        description: "Follow this thread on a phone over an SSH tunnel", icon: <Smartphone size={14} />,
-                        onSelect: () => setMobileSession({ threadId: activeThread.id, open: true }) }] : []),
-                      { id: "export", label: "Export conversation", description: "Save as a Markdown file", icon: <Download size={14} />, onSelect: () => void exportTranscript() },
-                    ] : []),
-                    ...(activeProject ? [{ id: "instructions", label: "Project instructions…", value: projectPromptState, separatorBefore: Boolean(activeThread), icon: <NotebookPen size={14} />, onSelect: () => setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 })) }] : []),
-                    ...(activeProject && !activeWorkspace?.isChat ? [
-                      { id: "project-knowledge", label: "Project knowledge…", value: knowledgeStatus, icon: <BookOpen size={14} />, onSelect: () => setKnowledgeProjectId(activeProject.id) },
-                      { id: "folder", label: "Open folder", icon: <FolderOpen size={14} />, onSelect: () => void (activeThread ? openThreadFolder(activeThread) : openWorkspaceFolder(activeProject.path)) },
-                      { id: "project-settings", label: "Project settings…", icon: <Settings size={14} />, onSelect: () => openSettings("projects") },
-                      // D12: the empty "Pull requests" chip folds into this menu
-                      // only when the bar is too tight to show it; a linked
-                      // PR chip never folds, so it never appears twice.
-                      ...(!threadPullRequest.pullRequest && topbarShed >= TOPBAR_SHED_PULL_REQUESTS ? [{ id: "pull-requests", label: "Pull requests", icon: <GitPullRequest size={14} />, onSelect: () => openGitRoute({ view: "pulls", focus: activeThreadId ? "conversationPullRequest" : "pullRequestSearch" }) }] : []),
-                    ] : []),
-                    // Help: keys for things this menu can't hold, with their hints (D12, M14).
-                    ...(activeThread ? [{ id: "find", label: "Search in conversation", separatorBefore: true, icon: <Search size={14} />, shortcut: formatShortcut("searchConversation"), onSelect: () => { setConvSearchOpen(true); requestAnimationFrame(() => convSearchInputRef.current?.focus()); } }] : []),
-                    { id: "shortcuts", label: "Keyboard shortcuts", separatorBefore: !activeThread, icon: <Keyboard size={14} />, shortcut: formatShortcut("shortcuts"), onSelect: () => setShortcutsOpen(true) },
-                    // B06: idle usage leaves the bar before any label does.
-                    ...(headerUsageView && !headerUsageView.needsConnection && topbarShed >= TOPBAR_SHED_USAGE ? [{ id: "usage", label: `Quota · ${headerUsageView.text}`, separatorBefore: true, icon: <Gauge size={14} />, onSelect: openUsage }] : []),
-                    // M09: at the last step the sign-in chip folds here too, so
-                    // the status word ("Set up") keeps the room.
-                    ...(headerUsageView?.needsConnection && topbarShed >= TOPBAR_SHED_SHORT_STATUS ? [{ id: "usage-connect", label: headerUsageView.text, separatorBefore: true, icon: <Gauge size={14} />, onSelect: () => openSettings("models") }] : []),
-                  ]}
+          </>}
+          status={<StageStatus kind={headerStatusKind} word={headerStatusWord} detail={headerStatusDetail} since={headerRunSince ?? undefined}
+            onAction={activeApprovalWaiting ? focusApprovalRequest : headerApprovalElsewhere ? reviewElsewhereApproval : headerSetupNeeded ? openRuntimeSetup : undefined}
+            actionLabel={activeApprovalWaiting ? "Needs approval: go to the request" : headerApprovalElsewhere ? `${elsewhereLabel} needs approval: review the request` : headerSetupNeeded ? "Setup needed: open setup" : undefined}
+            actionShortcut={activeApprovalWaiting ? formatShortcut("focusApproval") : undefined} />}
+          run={activeProject && !activeWorkspace?.isChat && (
+            <ProjectRunControl
+              key={`run-${activeProject.id}`}
+              projectName={activeProject.name}
+              projectPath={activeProject.path}
+              discoveryCatalogs={runDiscoveryCatalogs}
+              lmStudioBaseUrl={settings.lmStudioBaseUrl}
+              onDiscoveryAccounts={() => openSettings("models")}
+              run={projectRun}
+              running={projectRunRunning}
+              terminalBusy={Boolean(terminal.running && !projectRunRunning)}
+              onPreview={isTauri() && !remoteActive ? () => setPreviewScope(feedbackScope) : undefined}
+              onRun={runProjectCommand}
+              onStop={() => void terminal.stop()}
+              onSave={persistActiveProjectRun}
+              onDiscovered={persistDiscoveredProjectRun}
+            />
+          )}
+          menu={(activeThread || (activeProject && activeProjectInstructionIO)) && (
+            <div className="thread-menu" ref={threadMenuRef}>
+              {/* 01 P10: thread actions only. Project actions live on the
+                  project's row in the sidebar and in the palette. */}
+              {activeThread && <Menu label="Thread actions" align="end" minWidth={260}
+                trigger={(props) => <IconButton {...props} className="stage-thread-menu-trigger" icon={Ellipsis} label="Thread actions" />}>
+                <MenuItem icon={Pencil} shortcut="F2" onSelect={renameOpenThread}>Rename</MenuItem>
+                <MenuItem icon={pinnedThreadSet.has(activeThread.id) ? PinOff : Pin} onSelect={() => toggleThreadPin(activeThread.id)}>{pinnedThreadSet.has(activeThread.id) ? "Unpin thread" : "Pin thread"}</MenuItem>
+                <MenuItem icon={GitFork} description="Continue in a new copy" onSelect={() => void forkThread()}>Fork thread</MenuItem>
+                <MenuItem icon={RotateCcw} description="Files stay as they are" onSelect={() => void rollbackTurn()}>Undo last turn</MenuItem>
+                <MenuItem icon={Shrink} disabled={!compactSupported} reason="This provider manages its own context compaction" onSelect={() => void compactThread()}>Compact context</MenuItem>
+                {!activeThreadIsChild && isTauri() && <MenuItem icon={Smartphone} onSelect={() => setMobileSession({ threadId: activeThread.id, open: true })}>Phone companion…</MenuItem>}
+                <MenuItem icon={Download} onSelect={() => void exportTranscript()}>Export conversation…</MenuItem>
+                <MenuSeparator />
+                <MenuItem icon={Search} shortcut={formatShortcut("searchConversation")} onSelect={() => { setReviewWide(false); setConvSearchOpen(true); requestAnimationFrame(() => convSearchInputRef.current?.focus()); }}>Find in conversation</MenuItem>
+                <MenuSeparator />
+                <MenuItem icon={Archive} disabled={Boolean(threadRemovalBlockedReason(activeThread.id, "archive"))} reason={threadRemovalBlockedReason(activeThread.id, "archive") ?? undefined} onSelect={() => void archiveThread(activeThread)}>Archive thread</MenuItem>
+              </Menu>}
+              {/* Project instructions open from the palette (and the project
+                  menu); their popover hangs off this corner of the row. */}
+              {activeProject && activeProjectInstructionIO && (
+                <ProjectPromptControl
+                  hideTrigger
+                  align="end"
+                  returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".stage-thread-menu-trigger") ?? document.querySelector<HTMLElement>(".composer textarea")}
+                  onStateLabel={setProjectPromptState}
+                  openRequest={projectPromptOpenRequest}
+                  key={activeProject.id}
+                  projectName={activeProject.name}
+                  io={activeProjectInstructionIO}
+                  inWorktree={Boolean(instructionWorktree)}
+                  legacy={activeProject.overrides}
+                  onDeleteLegacy={clearActiveProjectLegacyPrompt}
+                  onOpenGlobalInstructions={() => openSettings("prompts")}
                 />
-                {activeProject && activeProjectInstructionIO && (
-                  <ProjectPromptControl
-                    hideTrigger
-                    align="end"
-                    returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")}
-                    onStateLabel={setProjectPromptState}
-                    openRequest={projectPromptOpenRequest}
-                    key={activeProject.id}
-                    projectName={activeProject.name}
-                    io={activeProjectInstructionIO}
-                    inWorktree={Boolean(instructionWorktree)}
-                    legacy={activeProject.overrides}
-                    onDeleteLegacy={clearActiveProjectLegacyPrompt}
-                    onOpenGlobalInstructions={() => openSettings("prompts")}
-                  />
-                )}
-              </div>
-            )}
-            {/* Tools is a project tool; Chats and the empty state don't show it. */}
-            {activeProject && !activeWorkspace?.isChat && <ToolsToggleButton open={studioOpen} onClick={() => (studioOpen ? setStudioOpen(false) : openStudio(studioTab))} />}
-          </div>
-        </header>
+              )}
+            </div>
+          )}
+          // The toggle's count and the Changes tab badge both read
+          // gitWorkspace.snapshot.changedFiles (the dock via gitWorkflow).
+          tools={activeProject && !activeWorkspace?.isChat && <ToolsToggle open={studioOpen} changedFiles={gitWorkspace.snapshot?.changedFiles}
+            onClick={() => (studioOpen ? setStudioOpen(false) : openStudio(studioTab))} />}
+        />
 
-        <div className="app-checkpoint-notice-stack">
-          <UpdateNotice update={updateNoticePreview ?? appUpdater} onOpen={() => openSettings("updates")} />
-          {/* Always mounted so the notice is announced politely when it arrives. */}
-          <div className="checkpoint-git-toast-region" aria-live="polite">
-            {checkpointGitNotice && (
-              <CheckpointGitToast
-                key={checkpointGitNotice.key}
-                notice={checkpointGitNotice}
-                onInitialize={(key) => void initializeCheckpointGit(key)}
-                onDismiss={dismissCheckpointGitNotice}
-              />
-            )}
-          </div>
-        </div>
+        <UpdateNotice update={updateNoticePreview ?? appUpdater} onOpen={() => openSettings("updates")} />
+        {/* Shown on the shared toast queue; renders nothing here. */}
+        {checkpointGitNotice && (
+          <CheckpointGitToast
+            key={checkpointGitNotice.key}
+            notice={checkpointGitNotice}
+            onInitialize={(key) => void initializeCheckpointGit(key)}
+            onDismiss={dismissCheckpointGitNotice}
+          />
+        )}
 
         {!activeWorkspace ? (
           <WelcomeLanding
@@ -10481,7 +10642,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         <button type="button" className="icon-button thread-unavailable-close" onClick={() => setThreadLoadFailure(null)} aria-label="Close this message; the thread stays in the sidebar" title="Close this message; the thread stays in the sidebar"><X size={14} /></button>
                       </div>
                       <div className="thread-unavailable-actions">
-                        <button type="button" className="primary-button" onClick={retryUnavailableThread}><RotateCcw size={13} aria-hidden="true" /> Retry</button>
+                        <button type="button" className="primary-button" onClick={retryUnavailableThread}><RotateCcw size={14} aria-hidden="true" /> Retry</button>
                         <button type="button" className="secondary-button" onClick={() => openSettings("models", { account: threadLoadFailure.provider })}>Open Models &amp; accounts</button>
                         <button type="button" className="thread-unavailable-remove" onClick={() => removeUnavailableThread(threadLoadFailure.id)}>Remove from sidebar</button>
                       </div>
@@ -10489,7 +10650,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                   )}
                   banner={pendingHandoffForWorkspace && (
                     <div className="handoff-draft-banner">
-                      <GitFork size={15} />
+                      <GitFork size={16} />
                       <span>
                         <strong>{providerLabel(pendingHandoffForWorkspace.sourceProvider)} → {providerLabel(pendingHandoffForWorkspace.targetProvider)}</strong>
                         <small>{pendingHandoffForWorkspace.worktree
@@ -10518,7 +10679,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                     initializing: gitInitializing,
                     onInitializeGit: () => void initializeActiveProjectGit(),
                   }}
-                  onOpenTool={activeWorkspace.isChat || pendingHandoffForWorkspace?.worktree ? undefined : openStudio}
+                  branch={activeWorkspace.isChat ? null : workspaceGitInfo?.branch ?? null}
+                  onOpenGit={activeWorkspace.isChat ? undefined : () => openStudio("git")}
+                  shortcuts={[
+                    { id: "palette", label: "Commands", run: () => setCommandPaletteOpen(true) },
+                    ...(activeWorkspace.isChat ? [] : [{ id: "toggleWorkspace" as const, label: "Tools", run: () => openStudio(studioTab) }]),
+                    { id: "modelPicker", label: "Model", run: openModelPicker },
+                    { id: "shortcuts", label: "Shortcuts", run: () => setShortcutsOpen(true) },
+                  ]}
+                  recent={landingThreads}
+                  onOpenThread={(threadId) => { const thread = threads.find((entry) => entry.id === threadId); if (thread) void selectThread(thread); }}
                 />
               ) : (
                 <ErrorBoundary label="conversation" key={timelineView.attempt} resetKey={activeThreadId} onError={() => reportThemeRenderErrorRef.current()} onRetry={() => setTimelineView((current) => ({ View: lazy(loadChatTimeline), attempt: current.attempt + 1 }))}>
@@ -10527,7 +10697,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                       firstPromptLoadingFallback
                         ? <PendingFirstPrompt prompt={firstPromptLoadingFallback} accepted={!visibleStartingPrompt} activityStatus={visiblePendingFirstPrompt?.status ?? (taskStatus === "starting" ? "starting" : taskStatus === "running" ? "working" : null)} /> :
                       <div className="timeline-loading">
-                        <LoaderCircle className="spin" size={15} /> Loading conversation…
+                        <PixelWorkingMark size="md" /> Loading conversation…
                       </div>
                     }
                   >
@@ -10542,6 +10712,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         openStudio("checkpoints");
                         void previewCheckpoint(checkpoint, true);
                       },
+                      fork: (checkpoint) => void forkThread(checkpoint),
                       open: (target) => {
                         if (localInputBlocked() || selectedLocalThreadId() !== activeThreadId) return;
                         if (target === "usage") openStudio("usage");
@@ -10553,7 +10724,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                       },
                     } : null}>
                     <SubAgentControlsProvider workers={subAgentWorkers} historyWorkers={historicalSubAgentWorkers} onOpen={openSubAgentWorker} onStop={stopSubAgentWorker} onAccept={acceptSubAgentWorker}>
-                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
+                    <AgentQuestionDelivery value={agentQuestionDelivery}><ParentRunTurnLabel.Provider value={parentRunTurn}><TimelineProjectRoot.Provider value={activeWorkspace.isChat ? "" : activeExecutionPath}><ApprovalDocked.Provider value={true}><ConversationTimeline Timeline={timelineView.View} threadId={activeThreadId} pendingMessage={visiblePendingThreadPrompt} running={running} thinkingLabel={activeWorkspace.isChat ? "Thinking in Chats" : `Working in ${activeProject?.name}`} approval={inlineApproval} provider={effectiveSettings.provider} onLoadEarlier={loadEarlierActive} searchQuery={convSearchOpen ? convSearchQuery : ""} searchActiveMatch={convSearchIndex} onSearchMatches={setConvSearchCount} onEditMessage={editMessageIntoComposer} onRetryMessage={retryMessage} onApprovalRespond={respondToApproval} skills={skills} onOpenSkill={openSkillInSettings} /></ApprovalDocked.Provider></TimelineProjectRoot.Provider></ParentRunTurnLabel.Provider></AgentQuestionDelivery>
                     </SubAgentControlsProvider>
                     </TimelineRunReview.Provider>
                   </Suspense>
@@ -10563,22 +10734,24 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             </section>
 
             {/* Ambient glow tints to the active provider and breathes while a turn runs. */}
-            <section className={`composer-zone ambiance-${effectiveSettings.provider} ${running ? "ambiance-live" : ""}`} inert={reviewWideShown || undefined}>
-              {error && (
+            <section className={`composer-zone${running ? " is-running" : ""}`} inert={reviewWideShown || undefined}>
+              {/* A failed turn already shows its error in the transcript; then
+                  the banner stays only for its fix (Open Models & accounts…). */}
+              {error && (error.trim() !== shownTurnError || errorSuggestsSettings) && (
                 <div className="error-banner" role="alert">
-                  <span>{error}</span>
+                  <span>{error.trim() === shownTurnError ? "The error above can be fixed in Settings." : error}</span>
                   <div className="error-banner-actions">
                     {errorSuggestsSettings && <button className="error-settings" onClick={() => openSettings(errorSettingsSection ?? "system")}>{errorSettingsLabel}</button>}
                     <button onClick={() => setError(null)} aria-label="Dismiss error"><X size={14} /></button>
                   </div>
                 </div>
               )}
-              <ErrorBoundary label="composer" resetKey={attachmentKey} onError={() => reportThemeRenderErrorRef.current()}>
+              <ErrorBoundary label="composer" resetKey={attachmentKey} onError={() => { setComposerFailedKey(attachmentKey); reportThemeRenderErrorRef.current(); }} onRecovered={() => setComposerFailedKey(null)}>
               <Composer
                 ref={composerRef}
                 threadKey={attachmentKey}
                 offerProjectStarter={Boolean(activeProject && !activeWorkspace.isChat && !activeThread && !threadLoadFailure
-                  && !pendingHandoffForWorkspace && threadKindView === "main" && !workspaceKindThreads.length && !workspacePendingFirstPrompts.length)}
+                  && !pendingHandoffForWorkspace && !workspaceThreads.length && !workspacePendingFirstPrompts.length)}
                 chatFont={activeChatFont}
                 performanceProvider={effectiveSettings.provider}
                 running={running}
@@ -10622,72 +10795,53 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                 newThreadActions={newThreadActions}
                 newThreadPromptDetail={describeNewThreadPrompt}
                 continuationNotice={claudeContinuation && (
-                  <ClaudeContinuationNotice variant={claudeContinuation.kind} rateLimitType={claudeContinuation.rateLimitType} onOpenUsage={openUsage} />
+                  <ClaudeContinuationNotice variant={claudeContinuation.kind} rateLimitType={claudeContinuation.rateLimitType} onOpenUsage={openUsageLimits} />
                 )}
                 voiceInput={voiceInputConfig}
                 onStop={() => void stopTurnAndChildren()}
                 modelControls={
-                  <>
-                    {effectiveSettings.provider === "openai" && <ModelPowerControl signedIn={childAgentReadiness.openAiSignedIn} onSignInRequired={() => showToast(providerSignInIssue("openai", childAgentReadiness)!, "info")} providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_OPENAI_MODEL} effort={effectiveSettings.reasoningEffort} fast={effectiveSettings.serviceTier === "priority"} runtimeModels={runtimeModels} loading={runtimeModelsLoading} error={runtimeModelsError} onRefresh={() => void refreshOpenAiModelsFromPicker()} favorites={favoriteModels(modelFavorites, "openai")} onToggleFavorite={(model) => toggleModelFavorite("openai", model)} onModel={persistComposerModel} onEffort={persistComposerReasoning} onFast={persistComposerFast} />}
-                    {effectiveSettings.provider === "openrouter" && (
-                      <OpenRouterModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        effort={effectiveSettings.reasoningEffort}
-                        models={openRouterModels}
-                        loading={openRouterModelsLoading}
-                        error={openRouterModelsError}
-                        searching={openRouterSearching}
-                        favorites={favoriteModels(modelFavorites, "openrouter")}
-                        onToggleFavorite={(model) => toggleModelFavorite("openrouter", model)}
-                        onModel={(model) => {
-                          persistComposerModel(model);
-                        }}
-                        onEffort={persistComposerReasoning}
-                        onRefresh={() => void refreshOpenRouterModels()}
-                        onDiscover={(query) => void discoverOpenRouterModels(query)}
-                      />
-                    )}
-                    {effectiveSettings.provider === "openai_custom" && (
-                      <OpenAiCustomModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        models={openAiCustomModels}
-                        effort={effectiveSettings.reasoningEffort}
-                        loading={openAiCustom.loading}
-                        error={openAiCustom.error}
-                        ready={openAiCustomReady}
-                        favorites={favoriteModels(modelFavorites, "openai_custom")}
-                        onToggleFavorite={(model) => toggleModelFavorite("openai_custom", model)}
-                        onRefresh={() => void openAiCustom.refresh()}
-                        onModel={persistComposerModel}
-                        onEffort={persistComposerReasoning}
-                      />
-                    )}
-                    {effectiveSettings.provider === "lmstudio" && (
-                      <LMStudioModelControl
-                        model={effectiveSettings.model}
-                        providerControl={composerProviderControl}
-                        models={lmStudioModels}
-                        effort={effectiveSettings.reasoningEffort}
-                        loading={lmStudioModelsLoading}
-                        error={lmStudioModelsError}
-                        favorites={favoriteModels(modelFavorites, "lmstudio")}
-                        onToggleFavorite={(model) => toggleModelFavorite("lmstudio", model)}
-                        onRefresh={() => void refreshLMStudioModels(settings.lmStudioBaseUrl)}
-                        onModel={persistComposerModel}
-                        onEffort={persistComposerReasoning}
-                      />
-                    )}
-                    {effectiveSettings.provider === "claude" && <ClaudeModelControl providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_CLAUDE_MODEL} effort={effectiveSettings.reasoningEffort} models={claudeModels} loading={claudeModelsLoading} error={claudeModelsError} signedIn={childAgentReadiness.claudeReady} favorites={favoriteModels(modelFavorites, "claude")} onToggleFavorite={(model) => toggleModelFavorite("claude", model)} onRefresh={() => void refreshClaudeCatalog()} onSignInRequired={() => showToast(providerSignInIssue("claude", childAgentReadiness)!, "info")} onUnavailableModel={(model) => { void confirmDialog(`${model.displayName} needs a Claude Code update\n\n${model.requiredVersion ? `Claude Code ${model.requiredVersion} or newer is required. ` : ""}Open Updates to install the latest version without leaving Mythra Code.`, { confirmLabel: "Go to Updates", cancelLabel: "Not now" }).then((confirmed) => { if (confirmed) openSettings("updates"); }); }} onModel={(model) => persistComposerModel(model)} onEffort={persistComposerReasoning} />}
-                    {effectiveSettings.provider === "cursor" && <CursorModelControl providerControl={composerProviderControl} model={effectiveSettings.model || DEFAULT_CURSOR_MODEL} models={cursorModels} effort={effectiveSettings.reasoningEffort} loading={cursorModelsLoading} error={cursorModelsError} favorites={favoriteModels(modelFavorites, "cursor")} onToggleFavorite={(model) => toggleModelFavorite("cursor", model)} onRefresh={() => void refreshCursorStatus()} onModel={(model) => persistComposerModel(model)} onEffort={persistComposerReasoning} />}
-                    {running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) && (
-                      <p className="composer-reasoning-notice" role="status" aria-live="polite">
-                        Reasoning change will apply to the next prompt.
-                      </p>
-                    )}
-                  </>
+                  <ComposerModelControls
+                    provider={effectiveSettings.provider}
+                    model={effectiveSettings.model || (effectiveSettings.provider === "openai" ? DEFAULT_OPENAI_MODEL : effectiveSettings.provider === "claude" ? DEFAULT_CLAUDE_MODEL : effectiveSettings.provider === "cursor" ? DEFAULT_CURSOR_MODEL : "")}
+                    effort={effectiveSettings.reasoningEffort}
+                    fast={effectiveSettings.serviceTier === "priority"}
+                    threadStarted={Boolean(activeThread)}
+                    providerLock={!activeWorkspace ? "Open a project or Chats first." : running ? "Stop the running task before switching providers." : undefined}
+                    issues={composerProviderIssues}
+                    defaults={{ provider: projectDefaultProvider, model: projectSettings.model }}
+                    openai={{ models: runtimeModels, loading: runtimeModelsLoading, error: runtimeModelsError, onRefresh: () => void refreshOpenAiModelsFromPicker() }}
+                    claude={{ models: claudeModels, loading: claudeModelsLoading, error: claudeModelsError, onRefresh: () => void refreshClaudeCatalog(), signedIn: childAgentReadiness.claudeReady,
+                      onUnavailableModel: (model) => { void confirmDialog(`${model.displayName} needs a Claude Code update\n\n${model.requiredVersion ? `Claude Code ${model.requiredVersion} or newer is required. ` : ""}Open Updates to install the latest version without leaving Mythra Code.`, { confirmLabel: "Go to Updates", cancelLabel: "Not now" }).then((confirmed) => { if (confirmed) openSettings("updates"); }); } }}
+                    cursor={{ models: cursorModels, loading: cursorModelsLoading, error: cursorModelsError, onRefresh: () => void refreshCursorStatus() }}
+                    openrouter={{ models: openRouterModels, loading: openRouterModelsLoading, error: openRouterModelsError, searching: openRouterSearching, onRefresh: () => void refreshOpenRouterModels(), onDiscover: (query) => void discoverOpenRouterModels(query) }}
+                    openaiCustom={{ models: openAiCustomModels, loading: openAiCustom.loading, error: openAiCustom.error, ready: openAiCustomReady, onRefresh: () => void openAiCustom.refresh() }}
+                    lmstudio={{ models: lmStudioModels, loading: lmStudioModelsLoading, error: lmStudioModelsError, onRefresh: () => void refreshLMStudioModels(settings.lmStudioBaseUrl) }}
+                    favorites={(provider) => favoriteModels(modelFavorites, provider)}
+                    onToggleFavorite={toggleModelFavorite}
+                    onPick={(provider, model) => {
+                      if (provider === effectiveSettings.provider) persistComposerModel(model);
+                      else void startNewThreadWithProvider(provider, model);
+                    }}
+                    onProvider={(provider) => void startNewThreadWithProvider(provider)}
+                    onEffort={persistComposerReasoning}
+                    onFast={persistComposerFast}
+                    onIssue={(message) => showToast(message, "info")}
+                    onOpenDefaults={() => openSettings(activeProject ? "projects" : "models")}
+                  />
                 }
+                dock={dockedApproval ? <DockedApprovalCard key={`${dockedApproval.threadId}:${dockedApproval.id}:${dockedApproval.receivedAt}`} approval={dockedApproval} onRespond={(result) => respondToApproval(dockedApproval, result)} /> : null}
+                banners={<>
+                  {elsewhereApproval && approvalDialog !== elsewhereApproval && (
+                    <ApprovalElsewhereLine approval={elsewhereApproval} label={elsewhereLabel} others={elsewhereOthers} onReview={() => setApprovalReviewOpen(true)} />
+                  )}
+                  {running && activeThreadId && deferredReasoningNoticeThreads.has(activeThreadId) && (
+                    <p className="composer-reasoning-notice" role="status" aria-live="polite">
+                      Reasoning change will apply to the next prompt.
+                    </p>
+                  )}
+                </>}
+                attach={<AttachButton count={attachments.length} onClick={() => void addAttachment()} />}
+                context={<ContextRing percent={contextPercent} cost={costEstimate} />}
                 controls={
                   <>
                     <PermissionPicker value={effectiveSettings.permission} open={permissionOpen} rootRef={permissionControlRef} description={permissionDescriptions(effectiveSettings.provider)} onOpenChange={setPermissionOpen} onChange={persistComposerPermission} />
@@ -10750,39 +10904,34 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                         onManageCrews: () => openSettings("agents", { row: "agents.crews" }),
                       }}
                     />
-                    <AttachButton count={attachments.length} onClick={() => void addAttachment()} />
                   </>
                 }
               />
               </ErrorBoundary>
-              <ComposerCaption contextPercent={contextPercent} costEstimate={costEstimate} />
             </section>
           </>
         )}
         </div>
         {shownRemote && remoteUi && <ErrorBoundary label="remote device" key={shownMachine}>
-          <remoteUi.RemoteConversation device={shownMachine} notifications={settings.notificationsEnabled} leaving={activeMachine !== shownMachine} sidebarOpen={sidebarShown} chatFont={activeChatFont} voiceInput={voiceInputConfig}
+          <remoteUi.RemoteConversation device={shownMachine} notifications={settings.notificationsEnabled} leaving={activeMachine !== shownMachine} sidebarOpen={sidebarDocked} chatFont={activeChatFont} voiceInput={voiceInputConfig}
             followUpDefault={settings.followUpDefault} onFollowUpDefaultChange={persistFollowUpDefault}
-            actions={paletteTrigger} modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
-            headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(tab); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
-            studioToggle={<button className={`workspace-tools-trigger studio-toggle ${remoteStudioOpen ? "active" : ""}`} onClick={() => setRemoteStudioOpen((open) => !open)} title={`Tools on ${remoteMachineName}`} aria-label={`${remoteStudioOpen ? "Hide" : "Show"} Tools on ${remoteMachineName}`}>
-              <PanelRight size={17} />
-              <span>Tools</span>
-              <kbd>{workspaceShortcutLabel()}</kbd>
-            </button>}
+            modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
+            headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
+            studioToggle={<ToolsToggle open={remoteStudioOpen} where={remoteMachineName} onClick={() => setRemoteStudioOpen((open) => !open)} />}
+            meterSlot={remoteActive ? remoteMeterSlot : null}
             onShowSidebar={showSidebar} onManageDevices={() => openSettings("devices")} />
         </ErrorBoundary>}
       </main>
 
       {shownRemote && remoteUi && <ErrorBoundary label="remote Tools" key={`remote-tools:${shownMachine}`}>
-        <remoteUi.RemoteStudio device={shownMachine} open={remoteStudioOpen} covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarPeeking)} rootRef={paneRefs.dock} onResizeStart={startPaneResize("dock")} onResizeKeyDown={resizePaneWithKeyboard("dock")}
+        <remoteUi.RemoteStudio device={shownMachine} open={remoteStudioOpen} covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarModalPeek)} rootRef={paneRefs.dock} onResizeStart={startPaneResize("dock")} onResizeKeyDown={resizePaneWithKeyboard("dock")}
           resizeValue={dockWidth} resizeMax={dockMax} tab={studioTab} gitRoute={gitRoute} onTab={setStudioTab} onClose={() => setRemoteStudioOpen(false)} onFork={() => machineActions()?.forkThread()} />
       </ErrorBoundary>}
       <ErrorBoundary label="Tools" key={`workspace-tools:${studioView.attempt}`} resetKey={JSON.stringify([activeProject?.id, activeThreadId, studioTab])} showError={studioOpen} onDismiss={() => setStudioOpen(false)} onRetry={() => setStudioView((current) => ({ View: lazy(loadStudioDock), attempt: current.attempt + 1 }))}>
         <Suspense fallback={null}>
           <StudioDockView
             open={!shownRemote && studioOpen && Boolean(activeProject)}
-            covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarPeeking)}
+            covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarModalPeek)}
             rootRef={shownRemote ? undefined : paneRefs.dock}
             onResizeStart={startPaneResize("dock")}
             onResizeKeyDown={resizePaneWithKeyboard("dock")}
@@ -10875,6 +11024,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             githubAuthenticated={Boolean(githubStatus?.authenticated)}
             githubBusy={githubRepositoryBusy}
             githubOperationError={githubRepositoryError}
+            pullRequestBadge={threadPullRequest.linked ? pullRequestTabBadge(threadPullRequest.pullRequest) : null}
             pullRequestPanel={activeProject && activeThreadId && !activeWorkspace?.isChat && (threadPullRequest.linked || (githubStatus?.authenticated && githubRepoStatus?.repository)) ? (
               <Suspense fallback={<div className="tool-empty-line">Loading pull requests…</div>}>
                 <ThreadPullRequestPanel
@@ -10903,7 +11053,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             workflowRuns={workflowRuns}
             onTab={(tab) => {
               setStudioTab(tab);
-              if (tab === "git") void refreshGitHubAccount();
+              if (tab === "git" || tab === "pulls") void refreshGitHubAccount();
             }}
             onClose={() => setStudioOpen(false)}
             onRefreshDiff={() => void refreshDiff()}
@@ -10923,7 +11073,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             onCheckpointAccept={toggleCheckpointAccepted}
             onCheckpointPreview={(checkpoint) => void previewCheckpoint(checkpoint)}
             onCheckpointDelete={(checkpoint) => void removeCheckpoint(checkpoint)}
-            onRollback={() => void rollbackTurn()}
             onWorktreeReview={() => {
               setStudioTab("changes");
               void refreshDiff();
@@ -11012,6 +11161,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         onSkillsWatchChange={setSettingsSkillsPollMs}
         open={settingsOpen}
         initialSection={settingsInitialSection}
+        sectionRequest={settingsSectionRequest}
         initialDraft={settingsInitialDraft}
         appUpdater={appUpdater}
         settings={settings}
@@ -11226,10 +11376,14 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           closeSettings();
           setShortcutsOpen(true);
         }}
+        onSearchEverywhere={(query) => {
+          closeSettings();
+          openPaletteWith(query);
+        }}
         projectInstructionsTarget={activeProject ? { name: activeProject.name, open: () => {
           closeSettings();
           setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 }));
-        } } : undefined}
+        }, openKnowledge: () => { closeSettings(); setKnowledgeProjectId(activeProject.id); } } : undefined}
           />
         </Suspense>
         </ErrorBoundary>
@@ -11252,29 +11406,58 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         </ErrorBoundary>
       )}
 
+      {cloneRepositoryOpen && <ErrorBoundary label="clone repository" retryable={false} overlay onDismiss={() => setCloneRepositoryOpen(false)}><Suspense fallback={null}>
+        <CloneRepositoryDialog open onClose={() => setCloneRepositoryOpen(false)} signedIn={Boolean(githubStatus?.authenticated)} busy={githubBusy}
+          onClone={cloneGitHubProject} onOpenGitHubSettings={() => { setCloneRepositoryOpen(false); openSettings("github"); }} />
+      </Suspense></ErrorBoundary>}
       {onboardingMounted && (
         <ErrorBoundary label="onboarding" resetKey={onboardingSession} retryable={false} overlay onDismiss={dismissOnboardingError}>
         <Suspense fallback={null}>
-          <OnboardingModal
+          <Welcome
             key={onboardingSession}
             open={onboardingOpen}
-            preferredProvider={settings.provider}
-            onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
+            settings={settings}
             runtimeStatus={runtimeStatus}
             claudeStatus={claudeStatus}
             cursorStatus={cursorStatus}
             account={account}
+            accountChecks={accountChecks}
             openRouterReady={openRouterReady}
             lmStudioReady={lmStudioReady}
-            openAiCustomReady={openAiCustomReady}
+            openAiCustom={openAiCustom}
+            signingIn={{ openai: loginStarting, claude: claudeLoginStarting, cursor: cursorLoginStarting }}
+            runtimeModels={runtimeModels}
+            claudeModels={claudeModels}
+            cursorModels={cursorModels}
+            openRouterModels={openRouterModels}
+            lmStudioModels={lmStudioModels}
+            lmStudioError={lmStudioModelsError}
+            githubStatus={githubStatus}
+            githubBusy={githubBusy}
+            projectName={activeProject?.name}
+            onSignIn={(provider) => provider === "openai" ? beginChatGptLogin() : provider === "claude" ? beginClaudeLogin() : beginCursorLogin()}
+            onRecheck={(provider) => provider === "claude" ? refreshClaudeStatus() : provider === "cursor" ? refreshCursorStatus() : checkRuntime(false)}
+            onOpenAiBillingChanged={handleOpenAiBillingChanged}
+            onClaudeBillingChanged={handleClaudeBillingChanged}
+            onOpenRouterKeySaved={(ready) => {
+              if (ready && openRouterReady) void refreshOpenRouterCredits();
+              setOpenRouterReady(ready);
+            }}
+            onTestLmStudio={refreshLMStudioModels}
+            onSettingsChange={persistSettings}
+            onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
             onComplete={completeOnboarding}
+            onMarkDone={() => storeValue("kiwi.onboardingVersion", ONBOARDING_VERSION)}
             onOpenSettings={(section: SettingsSection, draft?: OnboardingSettingsDraft) => {
               resumeOnboardingAfterSettings.current = true;
               setOnboardingOpen(false);
               openSettings(section, draft);
             }}
             onAddProject={addProject}
+            onCloneProject={cloneGitHubProject}
+            onRefreshGitHub={refreshGitHubAccount}
             onStartChat={startNormalChat}
+            onFinish={() => requestAnimationFrame(() => requestAnimationFrame(focusComposer))}
           />
         </Suspense>
         </ErrorBoundary>
@@ -11294,24 +11477,15 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       <AuthRequiredModal open={authRequiredOpen && !voiceSession} busy={loginStarting} apiKeyBilling={openAiBilling === "apiKey"} onClose={() => setAuthRequiredOpen(false)} onSignIn={() => void beginChatGptLogin()}
         onUseApiKey={() => { setAuthRequiredOpen(false); openSettings("models"); }} />
 
-      {activityOpen && !pendingApproval && !voiceSession && <ErrorBoundary label="activity inbox" retryable={false} overlay onDismiss={() => setActivityOpen(false)}>
-        <Suspense fallback={null}><ActivityInbox localName={localMachine} projects={projects} chat={chatWorkspace}
-          known={sidebarKnownThreads ?? {}} bindings={sidebarThreadBindings ?? {}} archived={archivedThreads} links={childThreadLinks}
-          onLocal={openLocalActivity} onClose={() => setActivityOpen(false)} /></Suspense>
-      </ErrorBoundary>}
-      {pendingApproval && !voiceSession && (
+      {approvalDialog && !voiceSession && (
         <ApprovalCenter
-          key={`${pendingApproval.threadId}:${pendingApproval.id}:${pendingApproval.receivedAt}`}
-          approval={pendingApproval}
-          threadLabel={(() => {
-            if (pendingApproval.threadId === "runtime") return remoteActive ? localMachine : undefined;
-            const known = knownThreadsRef.current?.[pendingApproval.threadId];
-            const thread = threads.find((entry) => entry.id === pendingApproval.threadId) ?? known;
-            const label = thread?.name || thread?.preview || `thread ${pendingApproval.threadId.slice(0, 8)}`;
-            return remoteActive ? `${label} on ${localMachine}` : label;
-          })()}
+          key={`${approvalDialog.threadId}:${approvalDialog.id}:${approvalDialog.receivedAt}`}
+          approval={approvalDialog}
+          threadLabel={approvalThreadLabel(approvalDialog)}
           pendingCount={pendingApprovalCount - 1}
-          onRespond={(result) => respondToApproval(pendingApproval, result)}
+          onLater={approvalDialog === elsewhereApproval && elsewhereWorkspaceId ? () => setApprovalReviewOpen(false)
+            : approvalDialog === coveredApproval ? coveredApprovalLater : undefined}
+          onRespond={(result) => respondToApproval(approvalDialog, result)}
         />
       )}
       {commandPaletteOpen && <ErrorBoundary label="command palette" retryable={false} overlay onDismiss={() => setCommandPaletteOpen(false)}><Suspense fallback={null}>
@@ -11319,21 +11493,33 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         open={commandPaletteOpen}
         projects={remoteActive ? machineActions()?.palette().projects ?? EMPTY_PROJECTS : projects}
         threads={remoteActive ? machineActions()?.palette().threads ?? EMPTY_THREADS : paletteThreads}
+        threadInfo={remoteActive ? undefined : paletteThreadInfo}
+        initialQuery={paletteInitialQuery}
+        onQueryChange={remoteActive ? undefined : setPaletteSearch}
+        contentMatches={remoteActive ? null : paletteContentSearch}
+        onNewThreadWithText={(text) => {
+          paletteLeaveSettings();
+          if (isRemoteMachineActive()) { machineActions()?.newThread(); return; }
+          newThread();
+          // The new thread's composer mounts on the next frame; nothing is sent.
+          requestAnimationFrame(() => { composerRef.current?.setDraft(text); composerRef.current?.focus(); });
+        }}
         workflows={remoteActive ? machineActions()?.palette().workflows ?? EMPTY_WORKFLOWS : workflows}
         projectActive={remoteActive || Boolean(activeProject)}
-        onClose={() => setCommandPaletteOpen(false)}
+        onClose={() => { setCommandPaletteOpen(false); setPaletteSearch(""); setPaletteInitialQuery(""); }}
         onProject={(project) => {
+          paletteLeaveSettings();
           if (isRemoteMachineActive()) { machineActions()?.openProject(project.id); return; }
           if (localInputBlocked()) return;
           selectProject(project.id);
         }}
-        onThread={(thread) => { if (isRemoteMachineActive()) machineActions()?.openThread(thread.id); else void selectThread(thread); }}
-        onWorkflow={(workflow) => { if (isRemoteMachineActive()) machineActions()?.runWorkflow(workflow.id); else void runWorkflowFromShortcut(workflow); }}
-        onNewThread={() => { if (isRemoteMachineActive()) machineActions()?.newThread(); else newThread(); }}
+        onThread={(thread) => { paletteLeaveSettings(); if (isRemoteMachineActive()) machineActions()?.openThread(thread.id); else openTreeThreadRef.current(thread); }}
+        onWorkflow={(workflow) => { paletteLeaveSettings(); if (isRemoteMachineActive()) machineActions()?.runWorkflow(workflow.id); else void runWorkflowFromShortcut(workflow); }}
+        onNewThread={() => { paletteLeaveSettings(); if (isRemoteMachineActive()) machineActions()?.newThread(); else newThread(); }}
         onSettings={(section) => openSettings(section)}
-        commands={paletteCommands}
-        onTool={(tab) => { if (isRemoteMachineActive()) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab); }}
-        onGitRoute={openGitRoute}
+        commands={settingsOpen ? paletteCommands.map((command) => ({ ...command, run: () => { paletteLeaveSettings(); command.run(); } })) : paletteCommands}
+        onTool={(tab) => { paletteLeaveSettings(); if (isRemoteMachineActive()) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab); }}
+        onGitRoute={(route) => { paletteLeaveSettings(); openGitRoute(route); }}
       />
       </Suspense></ErrorBoundary>}
       {shortcutsOpen && <ErrorBoundary label="keyboard shortcuts" retryable={false} overlay onDismiss={() => setShortcutsOpen(false)}><Suspense fallback={null}>

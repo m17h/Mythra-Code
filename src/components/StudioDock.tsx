@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { projectChangesStore } from "../hooks/useProjectGitChanges";
+import { useScopedStore } from "../lib/scopedStore";
+import { normalizedProjectPath } from "../lib/paths";
 import type { Provider, ProjectRunCommand, SettingsSection, UsageEvidence } from "../types";
 import type { NativeAgentLink, NativeAgentReadout, OwnershipLinks } from "../lib/nativeAgentLinks";
 import {
   Bot,
-  Boxes,
   Check,
   CheckCircle2,
   ChevronRight,
-  CircleStop,
   Clock3,
-  CodeXml,
   Eye,
   FileDiff,
   FileX2,
@@ -24,30 +24,25 @@ import {
   Maximize2,
   MessageSquareText,
   Minimize2,
-  Play,
   Plus,
   RefreshCw,
   RotateCcw,
   RotateCw,
-  Settings as SettingsIcon,
+  Sparkles,
   ShieldCheck,
   Shrink,
-  Square,
-  SquareChevronRight,
   Trash2,
   TriangleAlert,
-  UsersRound,
-  Workflow as WorkflowIcon,
   WrapText,
-  Wrench,
   X,
 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { InfoPopover } from "./InfoPopover";
 import { ThreadCompactionControl, type ThreadCompactionSetting } from "./ThreadCompactionControl";
 import { CHANGES_SCOPE_LABELS, STAGED_DIFF_FILE_LIMIT, STAGED_VIEW_LABEL, diffEmptyCopy, diffReadState, partialCommitNote, projectRelativePath, stagedDiffSections, type ChangesScope, type StagedDiffResult } from "../lib/changesScope";
 import { useTaskStore } from "../lib/taskStore";
 import { FileBrowser, type FileBrowserSource } from "./FileBrowser";
-import { DiffFileSections, DiffText, setDiffWrap, useDiffWrap } from "./DiffView";
+import { DiffFileSections, DiffText, DiffWrapToolbar, setDiffWrap, useDiffWrap } from "./DiffView";
 import { splitChangePath } from "../lib/gitChanges";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { GitPanel, type ChangesMode, type GitPanelAction, type GitPanelDraft, type GitRepositoryState } from "./GitPanel";
@@ -57,24 +52,26 @@ import { FriendlyGitError } from "./GitChangesView";
 const EDIT_CHECKS_EVENT = "mythra:edit-checks";
 import { commitMessageScope, useCommitMessageStore } from "../lib/commitMessages";
 import type { GitWorkflowControls } from "../lib/gitWorkspace";
-import type { GitRoute, GitView, ProjectGitInspection, ProjectPullRequestAccess } from "../lib/projectGit";
+import type { GitRoute, ProjectGitInspection, ProjectPullRequestAccess } from "../lib/projectGit";
 import type { TerminalPanelProps } from "./TerminalPanel";
 import { scheduleIdlePreload } from "../lib/settingsPreload";
 import { useTurnContextReceipt, useTurnContextRecordingEnabled } from "../lib/turnContextReceipts";
 import "./LastTurnInstructions.css";
 import type { ProjectAction } from "../types";
-import { PANE_BOUNDS, reviewWideFit } from "../hooks/usePaneResize";
 import type { RunningTerminalCommand, TerminalOutputStore } from "../hooks/useTerminal";
 import type { WorkflowDefinition, WorkflowRunRecord } from "../lib/workflows";
 import { ThreadUsagePanel, threadUsageCanCompact } from "./ThreadUsagePanel";
 import { parseDiffSections, type ReviewDiff } from "../lib/gitDiff";
 import { relativeAge } from "../lib/gitChanges";
-import { resolveStudioDestination, STUDIO_TAB_GROUPS, type StudioDestination, type StudioTab } from "../lib/studioTabs";
+import { resolveStudioDestination, type StudioDestination, type StudioSection, type StudioTab } from "../lib/studioTabs";
+import { DockNote, Empty, SectionHeading, STUDIO_DOCK_EXIT_MS, StudioDockFrame, ToolMenu, ToolToolbar, type ToolBadge, type ToolBadges } from "./tools/ToolFrame";
+import { AgentsPanel, AgentsTool, CapabilitiesSummary, friendlyModelName } from "./tools/AgentsTool";
+import { TaskBar } from "./tools/TaskBar";
+import { Button, IconButton } from "./ui";
 import { CHANGES_MODE_KEY, requestStudioSection, useStudioSectionRequests, type StudioSectionRequest } from "../lib/studioSections";
 import { STUDIO_TAB_META } from "./studioTabMeta";
-import { Switch } from "./Switch";
-import { mcpServerConnected, mcpStatusLabel, worktreeStatusLabel } from "../lib/statusLabels";
-import { isActiveAgentRecord, subAgentStatusLabel, workerStatusFromAgentRecord } from "../lib/subAgentActivity";
+import { worktreeStatusLabel } from "../lib/statusLabels";
+import { isActiveAgentRecord } from "../lib/subAgentActivity";
 import {
   checkpointIsRestorable,
   checkpointStatusLabel,
@@ -138,14 +135,11 @@ export interface TokenUsageView extends UsageEvidence {
 export interface SkillView { name: string; description?: string; path: string; enabled?: boolean }
 export interface McpView { name: string; status: string; tools: number }
 
-export const STUDIO_DOCK_EXIT_MS = 320;
+export { STUDIO_DOCK_EXIT_MS, StudioDockFrame, ToolToolbar, ToolMenu, SectionHeading, DockNote, Empty, type ToolBadge, type ToolBadges } from "./tools/ToolFrame";
+export { AgentsPanel, CapabilitiesSummary, friendlyModelName, type AgentsPanelProps } from "./tools/AgentsTool";
 
-/** One name and icon per tab (shared with the command palette). */
+/** One name and icon per tool (shared with the command palette). */
 export { STUDIO_TAB_META };
-
-/** The rail in order, each tab knowing its group (for the hairlines between groups). */
-const TABS: Array<{ id: StudioTab; label: string; icon: typeof CodeXml; group: number }> = STUDIO_TAB_GROUPS.flatMap((group, index) =>
-  group.tabs.map((id) => ({ id, ...STUDIO_TAB_META[id], group: index })));
 
 const EMPTY_PATHS: ReadonlySet<string> = new Set();
 const EMPTY_PATH_LIST: string[] = [];
@@ -163,7 +157,6 @@ function readChangesMode(): ChangesMode {
   } catch { return "list"; }
 }
 
-const COMMAND_READ_ONLY_REASON ="Read only: commands run without permission to write in this project. Switch the thread to Ask to act or Full access first.";
 
 // xterm is most of this chunk's weight. Load the terminal only once the dock
 // opens, so a closed dock costs nothing at launch.
@@ -203,37 +196,11 @@ export function TerminalPanelHost(props: TerminalPanelProps) {
 }
 
 type StudioDockProps = Parameters<typeof StudioDock>[0];
-export type AgentsPanelProps = Pick<StudioDockProps, "agents" | "onClose" | "onOpenAgent" | "onStopAgent" | "onOpenSettings"> & {
-  /** Context the rail cannot show, such as the machine a remote panel reads. */
-  subtitle?: string;
-  /** Sign off a finished worker. Only offered where the agent's record allows it. */
-  onAcceptAgent?: (id: string) => void;
-  /** Extra detail for one worker, shown with its task and progress. */
-  agentDetail?: (id: string) => import("react").ReactNode;
-};
-/** "3 sub-agents · 1 running", only once there is something to count. */
-function agentSummary(agents: AgentRecord[]): string {
-  const active = agents.filter((agent) => isActiveAgentRecord(agent.status)).length;
-  return `${agents.length} sub-agent${agents.length === 1 ? "" : "s"}${active ? ` · ${active} running` : ""}`;
-}
-
-/** The real panels are written once. Another machine supplies their data and actions. */
-export function AgentsPanel(props: AgentsPanelProps) {
-  return <>
-          <PanelHeader tab="agents" subtitle={props.subtitle} onClose={props.onClose} />
-          {props.agents.length > 0 && <p className="studio-panel-meta" role="status">{agentSummary(props.agents)}</p>}
-          <div className="studio-list">{props.agents.length ? props.agents.map((agent) => <div className="studio-list-row" key={agent.id}>
-            <span className={`status-orb ${agent.status}`} /><div><strong>{agent.prompt || "Delegated task"}</strong>
-              <small>{subAgentStatusLabel(workerStatusFromAgentRecord(agent.status))}{agent.runtime ? ` · ${agent.model ? friendlyModelName(agent.model) : agent.provider === "claude" ? "Claude" : "OpenAI"}` : ""}</small>
-              {agent.runtime && <small className="studio-row-detail" title={agent.model ? `${agent.modelSource === "configured" ? "Configured model" : "Reported model"}: ${agent.model}${agent.requestedModel ? ` · Requested: ${agent.requestedModel}` : ""}` : "The provider chooses the model"}>{agent.provider === "claude" ? "Claude" : "OpenAI"}{agent.model ? ` · ${agent.modelSource === "configured" ? "configured" : "reported"}` : " · model chosen by the provider"}{agent.requestedModel ? ` · requested ${friendlyModelName(agent.requestedModel)}` : ""} · {agent.id.slice(0, 8)}</small>}
-              {(agent.task || agent.progress || agent.result) && <details><summary className="lm-summary"><ChevronRight size={12} aria-hidden="true" className="lm-chevron" />Task and reported progress</summary>
-                {agent.task && <div><small>Assigned task</small><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{agent.task}</p></div>}
-                {agent.progress && <div><small>Latest reported progress</small><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{agent.progress}</p></div>}
-                {agent.result && <div><small>Reported result</small><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{agent.result}</p></div>}
-              </details>}
-              {props.agentDetail?.(agent.id)}
-            </div>{agent.canAccept && props.onAcceptAgent && <button onClick={() => props.onAcceptAgent!(agent.id)} title="Sign off this work" aria-label={`Sign off sub-agent ${agent.id.slice(0, 8)}`}><Check size={14} /></button>}{agent.canOpen !== false && agent.runtime !== "claude" && <button onClick={() => props.onOpenAgent(agent.id)} title="Open child thread" aria-label={`Open sub-agent ${agent.id.slice(0, 8)}`}><ChevronRight size={14} /></button>}{agent.canStop !== false && agent.runtime !== "claude" && isActiveAgentRecord(agent.status) && <button onClick={() => props.onStopAgent(agent.id)} title="Stop child agent" aria-label={`Stop sub-agent ${agent.id.slice(0, 8)}`}><CircleStop size={14} /></button>}</div>) : <Empty icon={UsersRound} title="No sub-agents in this thread" text="They appear here when the model hands off part of the work. The Sub-agents control under the composer turns this on or off." action={props.onOpenSettings ? { label: "Sub-agent defaults", onClick: () => props.onOpenSettings!("agents") } : undefined} />}</div>
-        </>;
+/** A user prompt's first line, short enough for a timeline row. */
+function promptExcerpt(text: string): string {
+  const line = text.replace(/[`*_#>]+/g, "").replace(/\s+/g, " ").trim();
+  // Two lines are shown (CSS clamps them); the rest reads on hover or focus.
+  return line.length > 400 ? `${line.slice(0, 398).trimEnd()}…` : line;
 }
 
 export type CheckpointsViewProps = Pick<StudioDockProps, "activeThread" | "checkpoints" | "checkpointHead" | "checkpointBusyId" | "checkpointPreview"
@@ -278,20 +245,16 @@ export function CheckpointsView(props: CheckpointsViewProps) {
   }).join("\u0001"));
   const excerpts = useMemo(() => new Map(excerptKey.split("\u0001").map((excerpt, index) => [props.checkpoints[index]?.id, excerpt])), [excerptKey, props.checkpoints]);
   const visible = showUnchanged ? props.checkpoints : props.checkpoints.filter((checkpoint) => !unchanged(checkpoint));
-  return <>
-          <DockToolbar>
-            <button onClick={props.onCheckpoint} disabled={!props.activeThread || Boolean(props.checkpointBusyId)} title={props.activeThread ? "Save the project's files as they are now" : "Open a thread to save a checkpoint"}>
-              <Plus size={13} aria-hidden="true" /> {props.checkpointBusyId === "manual" ? "Saving…" : "Save checkpoint"}
-            </button>
-            <InfoPopover label="About checkpoints" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={13} aria-hidden="true" />}>
+  return <div className="checkpoint-timeline-view">
+          <SectionHeading action={<span className="tool-section-actions">
+            <InfoPopover label="About checkpoints" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
               Every model run is saved automatically. Restoring moves the project&rsquo;s files to that point and saves the current state first. Git commits and ignored files are not changed. Accept only marks a run as reviewed; it does not commit, merge or push.
             </InfoPopover>
-          </DockToolbar>
-          {props.checkpoints.length > 0 && <div className="checkpoint-section-head">
-            <SectionHeading>Project checkpoints</SectionHeading>
-            <span className="studio-panel-meta">Every thread in {props.projectName || "this project"}</span>
-          </div>}
-          <div className="checkpoint-list">
+            <Button variant="ghost" size="sm" icon={Plus} onClick={props.onCheckpoint} disabled={!props.activeThread || Boolean(props.checkpointBusyId)} title={props.activeThread ? "Save the project's files as they are now" : "Open a thread to save a checkpoint"}>
+              {props.checkpointBusyId === "manual" ? "Saving…" : "Save checkpoint"}
+            </Button>
+          </span>}>Checkpoints <span className="tool-section-count">· every thread in {props.projectName || "this project"}</span></SectionHeading>
+          <div className="checkpoint-list checkpoint-timeline">
             {visible.length ? visible.map((checkpoint) => {
               const currentPosition = props.checkpointHead?.checkpointId === checkpoint.id
                 ? props.checkpointHead.position
@@ -316,7 +279,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 {
                   id: "after",
                   label: checkpoint.status === "restored-before" ? "After this run: reapply its result" : "After this run: put its result back",
-                  icon: <RotateCw size={13} aria-hidden="true" />,
+                  icon: <RotateCw size={14} aria-hidden="true" />,
                   disabled: !canRestoreAfter || busy,
                   title: "Put the files back the way this run left them. The current state is saved first.",
                   onSelect: () => props.onCheckpointRestore(checkpoint, "after"),
@@ -324,7 +287,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 {
                   id: "before",
                   label: "Before this run: undo its changes",
-                  icon: <RotateCcw size={13} aria-hidden="true" />,
+                  icon: <RotateCcw size={14} aria-hidden="true" />,
                   disabled: !canRestoreBefore || busy,
                   title: "Undo this run's file changes. The current state is saved first.",
                   onSelect: () => props.onCheckpointRestore(checkpoint, "before"),
@@ -334,7 +297,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 ...(!legacy && checkpoint.status !== "safety" ? [{
                   id: "accept",
                   label: checkpoint.accepted ? "Undo accept" : "Accept",
-                  icon: <Check size={13} aria-hidden="true" />,
+                  icon: <Check size={14} aria-hidden="true" />,
                   disabled: checkpoint.status === "running" || busy,
                   title: "Mark this run as reviewed. Nothing is committed, merged or pushed.",
                   onSelect: () => props.onCheckpointAccept(checkpoint),
@@ -342,7 +305,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 ...(!legacy && props.forkSavedCheckpoints && checkpoint.status !== "safety" ? [{
                   id: "fork",
                   label: "Fork conversation",
-                  icon: <GitFork size={13} aria-hidden="true" />,
+                  icon: <GitFork size={14} aria-hidden="true" />,
                   disabled: checkpoint.status === "running" || busy,
                   title: "Start a new conversation from this point",
                   onSelect: () => props.onFork(checkpoint),
@@ -350,7 +313,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 {
                   id: "delete",
                   label: "Delete checkpoint…",
-                  icon: <Trash2 size={13} aria-hidden="true" />,
+                  icon: <Trash2 size={14} aria-hidden="true" />,
                   danger: true,
                   disabled: checkpoint.status === "running" || busy,
                   title: `Delete ${checkpoint.label}`,
@@ -361,7 +324,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 <article ref={props.checkpointPreview?.id === checkpoint.id ? previewCard : undefined} className={`checkpoint-card ${currentPosition ? "current" : ""} ${checkpoint.accepted ? "accepted" : ""}`} key={checkpoint.id} aria-label={excerpt ? `${checkpoint.label}: ${excerpt}` : checkpoint.label}>
                   <div className="checkpoint-card-head">
                     <span className={`checkpoint-state-icon ${checkpoint.status ?? "legacy"}`} aria-hidden="true">
-                      {checkpoint.status === "running" || workingHere ? <RefreshCw className="spin" size={13} /> : checkpoint.accepted ? <Check size={13} /> : <Clock3 size={13} />}
+                      {checkpoint.status === "running" || workingHere ? <PixelWorkingMark size="md" /> : checkpoint.accepted ? <Check size={14} /> : <Clock3 size={14} />}
                     </span>
                     <div>
                       {/* The point it restores to leads, with its thread; the
@@ -407,7 +370,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                   )}
                 </article>
               );
-            }) : props.checkpoints.length ? null : <Empty icon={History} title="No checkpoints yet" text="Each model run saves one, so you can roll the project's files back." />}
+            }) : props.checkpoints.length ? null : <Empty icon={History} title="No checkpoints yet" text="A model run that changes files saves one here, so you can roll the project's files back." />}
             {hiddenCount > 0 && (
               <button type="button" className="checkpoint-unchanged-toggle" onClick={() => setShowUnchanged(true)}>
                 {hiddenCount} run{hiddenCount === 1 ? "" : "s"} with no file changes · Show
@@ -417,12 +380,16 @@ export function CheckpointsView(props: CheckpointsViewProps) {
               <button type="button" className="checkpoint-unchanged-toggle" onClick={() => setShowUnchanged(false)}>Hide runs with no file changes</button>
             )}
           </div>
-          <SectionHeading>This thread</SectionHeading>
-          <div className="studio-actions wrap">
-            <button onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation"><GitFork size={13} aria-hidden="true" /> Fork thread</button>
-            <button onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are."><RotateCcw size={13} aria-hidden="true" /> Undo last turn</button>
-          </div>
-        </>;
+          {/* The desktop keeps Fork and Undo in the thread's ··· menu (06 B.7 #104);
+              a remote device's Tools still offers them here. */}
+          {props.onRollback && <>
+            <SectionHeading>This thread</SectionHeading>
+            <div className="tool-button-row">
+              <Button size="sm" icon={GitFork} onClick={() => props.onFork()} disabled={!props.activeThread} title="Continue in a new copy of this conversation">Fork thread</Button>
+              <Button size="sm" icon={RotateCcw} onClick={props.onRollback} disabled={!props.activeThread} title="Remove the latest exchange from the chat. Project files stay as they are.">Undo last turn</Button>
+            </div>
+          </>}
+        </div>;
 }
 
 export type WorktreeSectionProps = {
@@ -455,11 +422,14 @@ export function WorktreeSection(props: WorktreeSectionProps) {
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, onFocusHandled]);
   if (!props.worktree) {
+    // One hairline row of the checkout card (06 B.7 #102), not a card of its own.
     return <section className="worktree-section shared" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
-      <DockNote icon={GitFork} info="An isolated worktree gives a thread its own branch and folder, so the shared project stays untouched until you copy or merge its changes. It is chosen when a new thread starts.">
-        <strong id={headingId}>No worktree.</strong> This thread edits the shared project folder.
-        {props.onNewIsolatedThread && <>{" "}<button type="button" className="dock-note-link" onClick={props.onNewIsolatedThread}>New isolated thread</button></>}
-      </DockNote>
+      <GitFork size={14} aria-hidden="true" className="worktree-shared-icon" />
+      <p className="worktree-shared-copy"><strong id={headingId}>No worktree</strong><span>This thread edits the shared folder.</span></p>
+      {props.onNewIsolatedThread && <button type="button" className="worktree-shared-action" onClick={props.onNewIsolatedThread}>New isolated thread</button>}
+      <InfoPopover label="About worktrees" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
+        An isolated worktree gives a thread its own branch and folder, so the shared project stays untouched until you copy or merge its changes. It is chosen when a new thread starts.
+      </InfoPopover>
     </section>;
   }
   return <section className="worktree-section" aria-labelledby={headingId} tabIndex={-1} ref={ref} data-worktree-section="">
@@ -469,7 +439,7 @@ export function WorktreeSection(props: WorktreeSectionProps) {
                 <span><GitBranch size={14} /></span>
                 <div><strong>{props.worktree.branch}</strong><small>{props.worktree.path}</small></div>
                 <em>{worktreeStatusLabel(props.worktree.status)}</em>
-                <InfoPopover label="About worktrees" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={13} aria-hidden="true" />}>
+                <InfoPopover label="About worktrees" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={14} aria-hidden="true" />}>
                   This thread works on its own branch, so the shared project stays untouched. Copying brings the resulting files across; merging brings the committed history across. Both stay on this computer and never touch GitHub unless you push or turn on automatic publishing.
                 </InfoPopover>
               </div>
@@ -482,8 +452,8 @@ export function WorktreeSection(props: WorktreeSectionProps) {
               )}
               {props.worktree.status === "missing" || props.worktree.status === "removed" ? (
                 <div className="studio-actions wrap">
-                  {props.worktree.status === "missing" && <button onClick={props.onWorktreeRecreate} disabled={props.worktreeBusy}><RotateCw size={13} /> Recreate from branch</button>}
-                  {props.worktree.status === "removed" && <button onClick={props.onWorktreeContinueShared} disabled={props.worktreeBusy}><FolderOpen size={13} /> Continue shared</button>}
+                  {props.worktree.status === "missing" && <button onClick={props.onWorktreeRecreate} disabled={props.worktreeBusy}><RotateCw size={14} /> Recreate from branch</button>}
+                  {props.worktree.status === "removed" && <button onClick={props.onWorktreeContinueShared} disabled={props.worktreeBusy}><FolderOpen size={14} /> Continue shared</button>}
                 </div>
               ) : worktreeMergeComplete(props.worktree, props.worktreeStatus) ? (
                 /* A finished merge, and still finished: the branch head is
@@ -493,9 +463,9 @@ export function WorktreeSection(props: WorktreeSectionProps) {
                     <strong>Merged into local project.</strong> GitHub updates are separate.
                   </DockNote>
                   <div className="studio-actions wrap">
-                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={13} /> Review merged changes</button>
+                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={14} /> Review merged changes</button>
                     {props.onWorktreeReturnShared && (
-                      <button onClick={props.onWorktreeReturnShared} disabled={props.worktreeBusy}><FolderOpen size={13} /> Continue in shared project</button>
+                      <button onClick={props.onWorktreeReturnShared} disabled={props.worktreeBusy}><FolderOpen size={14} /> Continue in shared project</button>
                     )}
                     <AppActionMenu label="More" ariaLabel="More worktree actions" items={worktreeMenuItems(props)} />
                   </div>
@@ -510,13 +480,13 @@ export function WorktreeSection(props: WorktreeSectionProps) {
                     <DockNote tone="warning" icon={TriangleAlert}>{worktreeMergeFollowUp(props.worktree, props.worktreeStatus)}</DockNote>
                   )}
                   <div className="studio-actions wrap">
-                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={13} /> Review changes</button>
-                    <button onClick={props.onWorktreeApply} disabled={props.worktreeBusy || props.gitActionsReadOnly} title="Copy the resulting files into the shared project folder, without their commit history"><RotateCw size={13} /> Copy changes to project</button>
+                    <button onClick={props.onWorktreeReview} disabled={props.worktreeBusy}><FileDiff size={14} /> Review changes</button>
+                    <button onClick={props.onWorktreeApply} disabled={props.worktreeBusy || props.gitActionsReadOnly} title="Copy the resulting files into the shared project folder, without their commit history"><RotateCw size={14} /> Copy changes to project</button>
                     <button
                       onClick={props.onWorktreeMerge}
                       disabled={props.worktreeBusy || props.gitActionsReadOnly}
                       title={`Merge this branch's committed history into your local project${props.worktreeStatus?.sourceBranch ? ` (${props.worktreeStatus.sourceBranch})` : ""}. This is a local merge — it does not touch GitHub.`}
-                    ><GitCommitHorizontal size={13} /> Merge into local project…</button>
+                    ><GitCommitHorizontal size={14} /> Merge into local project…</button>
                     <AppActionMenu label="More" ariaLabel="More worktree actions" items={worktreeMenuItems(props)} />
                   </div>
                   {props.gitActionsReadOnly && <DockNote tone="warning" icon={ShieldCheck}>Switch this thread to Ask to act or Full access before copying or merging changes into the local project.</DockNote>}
@@ -524,313 +494,6 @@ export function WorktreeSection(props: WorktreeSectionProps) {
               )}
             </div>
         </section>;
-}
-
-/**
- * Every Tools panel starts with this header: the tab's name (the same name
- * as its selected rail button) and small icon actions such as Refresh. The
- * Tools button in the top bar (and ⌘B) closes the dock, so the header
- * carries no second close button. `subtitle` is for context the rail cannot
- * show, such as which machine a remote panel is reading.
- */
-export function PanelHeader({ tab, title, subtitle, actions }: {
-  /** Supplies the title, so a panel's name always matches its tab. */
-  tab?: StudioTab;
-  /** @deprecated The header no longer repeats the rail's icon. */
-  icon?: typeof CodeXml;
-  title?: string;
-  subtitle?: string;
-  /** HeaderAction buttons. */
-  actions?: ReactNode;
-  /** @deprecated Kept for callers; the top bar's Tools button closes the dock. */
-  onClose?: () => void;
-}) {
-  const name = title ?? (tab ? STUDIO_TAB_META[tab].label : "Tools");
-  return <div className={`studio-header${actions ? " has-actions" : ""}`}>
-    <div className="studio-header-title"><h2>{name}</h2>{subtitle && <span className="studio-header-context" title={subtitle}>{subtitle}</span>}</div>
-    {actions && <div className="studio-header-actions">{actions}</div>}
-  </div>;
-}
-
-/** A 28px icon button for the panel header; its label is its tooltip. */
-export function HeaderAction({ icon: Icon, label, onClick, disabled, busy, title }: {
-  icon: typeof CodeXml;
-  label: string;
-  onClick?: () => void;
-  disabled?: boolean;
-  busy?: boolean;
-  title?: string;
-}) {
-  // The name shows as a visible tooltip on hover and keyboard focus; a longer
-  // explanation, when there is one, stays in the native title.
-  return <button type="button" className="icon-button studio-header-action" onClick={onClick} disabled={disabled} aria-busy={busy || undefined} aria-label={label} data-tip={label} title={title && title !== label ? title : undefined}>
-    <Icon size={14} className={busy ? "spin" : undefined} aria-hidden="true" />
-  </button>;
-}
-
-/** The row of labelled commands for a tab, directly under its header. */
-export function DockToolbar({ children }: { children: ReactNode }) {
-  return <div className="studio-actions wrap studio-toolbar">{children}</div>;
-}
-
-/** The one section heading style used in every Tools panel. */
-export function SectionHeading({ children, id }: { children: ReactNode; id?: string }) {
-  return <h3 className="panel-label" id={id}>{children}</h3>;
-}
-
-/**
- * The one note style: an icon, one short line, and the longer explanation
- * behind an ⓘ. Tones tint the note using the theme's status colours.
- */
-export function DockNote({ tone = "info", icon: Icon = Info, info, role, children }: {
-  tone?: "info" | "warning" | "error" | "success";
-  icon?: typeof CodeXml;
-  info?: ReactNode;
-  role?: "status" | "alert";
-  children: ReactNode;
-}) {
-  return <div className={`dock-note ${tone}`} role={role}>
-    <Icon size={13} aria-hidden="true" />
-    <span className="dock-note-text">{children}</span>
-    {info && <InfoPopover label="More about this" className="dock-note-info" triggerClassName="dock-note-info-trigger" trigger={<Info size={13} aria-hidden="true" />}>{info}</InfoPopover>}
-  </div>;
-}
-
-/** A user prompt's first line, short enough for a card title. */
-function promptExcerpt(text: string): string {
-  const line = text.replace(/[`*_#>]+/g, "").replace(/\s+/g, " ").trim();
-  // Two lines are shown (CSS clamps them); the rest reads on hover or focus.
-  return line.length > 400 ? `${line.slice(0, 398).trimEnd()}…` : line;
-}
-
-/** Display names for the model ids runs report, e.g. gpt-5.6-sol → GPT-5.6 Sol. */
-export function friendlyModelName(model: string): string {
-  const claude = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(model);
-  if (claude) return `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
-  const gpt = /^gpt-([\d.]+)(?:-([a-z]+))?$/.exec(model);
-  if (gpt) return `GPT-${gpt[1]}${gpt[2] ? ` ${gpt[2][0].toUpperCase()}${gpt[2].slice(1)}` : ""}`;
-  return model;
-}
-
-/** The dock itself: its edge, tabs and panel. Each machine fills the panel. */
-export function StudioDockFrame({ children, ...props }: {
-  open: boolean;
-  /** A modal (Settings, onboarding, voice input) covers the app: keep the dock out of reach. */
-  covered?: boolean;
-  rootRef?: Ref<HTMLElement>;
-  onResizeStart?: (event: React.PointerEvent) => void;
-  onResizeKeyDown?: (event: React.KeyboardEvent) => void;
-  resizeValue?: number;
-  /** The widest the dock may be dragged to in this window (defaults to the pane bound). */
-  resizeMax?: number;
-  tab: StudioTab;
-  onTab: (tab: StudioTab) => void;
-  /** The Changes panel lays out as header, scrolling body and a fixed commit footer. */
-  fillChanges?: boolean;
-  /** Changes is in wide review: the dock takes most of the window until turned off. */
-  wide?: boolean;
-  /** Leaves wide review (a click on the dimmed strip of conversation beside it). */
-  onExitWide?: () => void;
-  /** How much wider (shell px) wide review would draw the dock in this window. */
-  onWideRoom?: (gain: number) => void;
-  children: ReactNode;
-}) {
-  const tabsRef = useRef<HTMLDivElement>(null);
-  const ownRootRef = useRef<HTMLElement | null>(null);
-  const forwardedRef = props.rootRef;
-  const setRoot = useMemo(() => (node: HTMLElement | null) => {
-    ownRootRef.current = node;
-    if (typeof forwardedRef === "function") forwardedRef(node);
-    else if (forwardedRef) (forwardedRef as { current: HTMLElement | null }).current = node;
-  }, [forwardedRef]);
-  // Closing the dock while focus is inside it (⌘B from the terminal, say)
-  // would drop focus to the page. Hand it to the button that reopens it.
-  useEffect(() => {
-    if (props.open) return;
-    const root = ownRootRef.current;
-    if (!root || !root.contains(document.activeElement)) return;
-    const trigger = document.querySelector<HTMLElement>(".workspace-tools-trigger:not(:disabled)")
-      ?? document.querySelector<HTMLElement>(".composer textarea");
-    trigger?.focus();
-  }, [props.open]);
-  // Wide review is a drawer that starts below the top bar, so the app's
-  // status, Run, Search and the Tools panel toggle stay visible and usable. Its
-  // top edge follows the bar's real height (it can wrap onto two rows) and the
-  // dimmed strip beside it starts where the chat column does.
-  const wideShown = Boolean(props.wide && props.open);
-  const [reviewEdge, setReviewEdge] = useState<{ top: number; left: number; strip: number } | null>(null);
-  const onWideRoom = props.onWideRoom;
-  const measuresWide = props.open && (wideShown || Boolean(onWideRoom));
-  useLayoutEffect(() => {
-    if (!measuresWide) { setReviewEdge(null); return; }
-    const topbar = document.querySelector<HTMLElement>(".local-machine-surface > .topbar");
-    const main = document.querySelector<HTMLElement>(".main-panel");
-    const dock = ownRootRef.current;
-    const measure = () => {
-      // Layout pixels (offset*), so the values stay right under UI zoom.
-      const top = topbar ? topbar.offsetTop + topbar.offsetHeight : 0;
-      const left = main ? main.offsetLeft : 0;
-      // In wide review the dock floats and the main panel runs to the edge.
-      const docked = dock && !dock.classList.contains("review-wide") ? dock.offsetWidth : 0;
-      const shellWidth = main ? main.offsetLeft + main.offsetWidth + docked : 0;
-      const fit = reviewWideFit({ shellWidth, mainLeft: left, mainWidth: shellWidth - left });
-      if (!wideShown && docked) onWideRoom?.(fit.width - docked);
-      if (!wideShown) return;
-      setReviewEdge((current) => current && current.top === top && current.left === left && current.strip === fit.strip ? current : { top, left, strip: fit.strip });
-    };
-    measure();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    if (topbar) observer?.observe(topbar);
-    if (main) observer?.observe(main);
-    if (dock) observer?.observe(dock);
-    window.addEventListener("resize", measure);
-    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
-  }, [measuresWide, wideShown, onWideRoom]);
-  const reviewEdgeStyle = wideShown && reviewEdge
-    ? { "--review-top": `${reviewEdge.top}px`, "--review-left": `${reviewEdge.left}px`, "--review-strip": `${reviewEdge.strip}px` } as CSSProperties
-    : undefined;
-  // Leaving wide review (Narrow, Escape, the dimmed strip, ⌘L) must not drop
-  // focus onto the page: if it isn't somewhere useful, the toggle takes it.
-  const wasWide = useRef(false);
-  useEffect(() => {
-    const leaving = wasWide.current && !wideShown;
-    wasWide.current = wideShown;
-    if (!leaving || !props.open) return;
-    const frame = requestAnimationFrame(() => {
-      const active = document.activeElement as HTMLElement | null;
-      if (active && active !== document.body && !active.closest("[inert]")) return;
-      ownRootRef.current?.querySelector<HTMLElement>(".diff-wide-toggle")?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [wideShown, props.open]);
-  // Opening and closing slide the dock's width. While it slides, the panel
-  // keeps the width it settles at (dock.css, [data-sliding] and .closed), so the content
-  // is laid out once instead of every frame: the terminal sends one PTY
-  // resize rather than one per intermediate grid, and the Changes summary
-  // doesn't flip between its narrow and wide layouts. The tab rail and panel
-  // body slide in as one sheet; the body's own fade is kept for tab switches
-  // made while the dock is open (a reopen mounts the body fresh, and fading
-  // it in separately from the rail looked like a second animation).
-  const [motion, setMotion] = useState({ open: props.open, tab: props.tab, sliding: false, tabSwitched: false });
-  if (motion.open !== props.open || motion.tab !== props.tab) {
-    setMotion({
-      open: props.open,
-      tab: props.tab,
-      sliding: motion.open !== props.open || motion.sliding,
-      tabSwitched: props.open && (motion.tabSwitched || (motion.open && motion.tab !== props.tab)),
-    });
-  }
-  const sliding = motion.sliding;
-  useEffect(() => {
-    if (!sliding) return;
-    const root = ownRootRef.current;
-    const settle = () => setMotion((current) => (current.sliding ? { ...current, sliding: false } : current));
-    const onEnd = (event: TransitionEvent) => { if (event.target === root && event.propertyName === "width") settle(); };
-    root?.addEventListener("transitionend", onEnd);
-    // Reduced motion, the overlay sheet (which slides by transform) and
-    // themes without the width transition never send a width transitionend.
-    const timer = window.setTimeout(settle, STUDIO_DOCK_EXIT_MS);
-    return () => { root?.removeEventListener("transitionend", onEnd); window.clearTimeout(timer); };
-  }, [sliding, props.open]);
-  // `inert` already keeps a closed or covered dock out of reach; the explicit
-  // tab stops below also hold where inert isn't supported (older WebKit).
-  const reachable = props.open && !props.covered;
-  const idPrefix = useId();
-  const tabId = (tab: StudioTab) => `${idPrefix}-tab-${tab}`;
-  const panelId = `${idPrefix}-panel`;
-
-  // Vertical tablist: arrows move between tabs and select as they go, Home and
-  // End jump to the ends. Focus follows selection so the panel below always
-  // matches what the roving tab stop is on.
-  const moveTab = (offset: number, absolute?: "first" | "last") => {
-    const index = TABS.findIndex((entry) => entry.id === props.tab);
-    const next = absolute === "first"
-      ? 0
-      : absolute === "last"
-        ? TABS.length - 1
-        : (index + offset + TABS.length) % TABS.length;
-    const target = TABS[next];
-    props.onTab(target.id);
-    tabsRef.current?.querySelector<HTMLButtonElement>(`[data-studio-tab="${target.id}"]`)?.focus();
-  };
-
-  return (<>
-    <aside ref={setRoot} className={`studio-dock ${props.open ? "open" : "closed"}${wideShown ? " review-wide" : ""}`} style={reviewEdgeStyle} data-sliding={sliding || undefined} aria-label="Tools" aria-hidden={!reachable || undefined} inert={!reachable ? true : undefined}>
-      {props.onResizeStart && (
-        <div
-          className="pane-resize dock-resize"
-          onPointerDown={props.onResizeStart}
-          onKeyDown={reachable ? props.onResizeKeyDown : undefined}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize Tools"
-          title="Drag to resize Tools (or use the arrow keys)"
-          aria-valuemin={PANE_BOUNDS.dock.min}
-          aria-valuemax={props.resizeMax ?? PANE_BOUNDS.dock.max}
-          aria-valuenow={props.resizeValue === undefined ? undefined : Math.round(props.resizeValue)}
-          tabIndex={reachable ? 0 : -1}
-        />
-      )}
-      <div
-        className="studio-tabs"
-        role="tablist"
-        aria-orientation="vertical"
-        aria-label="Tools"
-        ref={tabsRef}
-        // Drives the sliding selection indicator below; presentation only.
-        // Each group the selected tab sits below adds one separator's step.
-        style={{
-          "--studio-tab-index": Math.max(0, TABS.findIndex((entry) => entry.id === props.tab)),
-          "--studio-tab-group": TABS.find((entry) => entry.id === props.tab)?.group ?? 0,
-        } as CSSProperties}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "ArrowRight") { event.preventDefault(); moveTab(1); }
-          else if (event.key === "ArrowUp" || event.key === "ArrowLeft") { event.preventDefault(); moveTab(-1); }
-          else if (event.key === "Home") { event.preventDefault(); moveTab(0, "first"); }
-          else if (event.key === "End") { event.preventDefault(); moveTab(0, "last"); }
-        }}
-      >
-        {TABS.map(({ id, label, icon: Icon, group }, index) => [
-          index > 0 && TABS[index - 1].group !== group && <span key={`group-${group}`} className="studio-tab-separator" aria-hidden="true" />,
-          <button
-            key={id}
-            id={tabId(id)}
-            data-studio-tab={id}
-            data-studio-group={group}
-            data-ct-control="tools-tab"
-            role="tab"
-            className={props.tab === id ? "active" : ""}
-            onClick={() => props.onTab(id)}
-            title={label}
-            aria-label={label}
-            aria-selected={props.tab === id}
-            aria-controls={panelId}
-            tabIndex={reachable && props.tab === id ? 0 : -1}
-          >
-            <Icon size={16} /><span>{label}</span>
-          </button>,
-        ])}
-        <span className="studio-tab-indicator" aria-hidden="true" />
-      </div>
-      {/* The terminal sizes to the dock instead of the window, so its panel
-          lays out as a column the terminal can flex into. */}
-      <div className={`studio-panel${props.tab === "terminal" ? " fill" : props.tab === "changes" && props.fillChanges ? " fill changes-fill" : ""}${motion.tabSwitched ? " tab-motion" : ""}`} role="tabpanel" id={panelId} aria-labelledby={tabId(props.tab)} tabIndex={reachable ? 0 : -1}>
-        {children}
-      </div>
-    </aside>
-    {/* The conversation beside wide review is dimmed and inert (App), and a
-        click on it returns the Tools panel to its usual width. Pointer only:
-        keyboard users have Narrow and Escape. */}
-    {wideShown && !props.covered && (
-      <div
-        className="review-wide-scrim"
-        style={reviewEdgeStyle}
-        aria-hidden="true"
-        title="Return Tools to its usual width"
-        onPointerDown={(event) => { if (event.button === 0) { event.preventDefault(); props.onExitWide?.(); } }}
-      />
-    )}
-  </>);
 }
 
 export function StudioDock(props: {
@@ -948,7 +611,8 @@ export function StudioDock(props: {
   onCheckpointAccept: (checkpoint: CheckpointRecord) => void;
   onCheckpointPreview: (checkpoint: CheckpointRecord) => void;
   onCheckpointDelete: (checkpoint: CheckpointRecord) => void;
-  onRollback: () => void;
+  /** Only where the thread has no ··· menu of its own (remote devices). */
+  onRollback?: () => void;
   onWorktreeReview: () => void;
   onWorktreeApply: () => void;
   onWorktreeMerge: () => void;
@@ -999,7 +663,9 @@ export function StudioDock(props: {
   /** Opens one Settings pane, for empty states that need setting up there. */
   /** `row` lands on one setting (a Settings row id), as search does. */
   onOpenSettings?: (section: SettingsSection, row?: string) => void;
-  /** The project's Run command, also offered in the Actions tab. */
+  /** The pull request tab's dot (checks running, failing, ready to merge), from the app's PR state. */
+  pullRequestBadge?: ToolBadge | null;
+  /** The project's Run command, also offered in the Terminal's task bar. */
   projectRun?: ProjectRunCommand;
   projectRunRunning?: boolean;
   onProjectRun?: () => void;
@@ -1026,7 +692,6 @@ export function StudioDock(props: {
   // hands its focus target to the panel once.
   // The Git tab's own view (history or pull requests) survives tab switches,
   // as does the Changes tab's list or full diff.
-  const [gitView, setGitView] = useState<GitView>("history");
   const [changesMode, setChangesModeState] = useState<ChangesMode>(() => props.initialChangesMode ?? readChangesMode());
   const setChangesMode = (mode: ChangesMode) => {
     setChangesModeState(mode);
@@ -1036,7 +701,6 @@ export function StudioDock(props: {
   // The Files list's last settled read: Refresh's tooltip says how fresh it is,
   // and each new read re-reads the uncommitted diff so Diff never lags Files.
   // The Changes "…" menu sits in the panel header with AI review and Refresh.
-  const [changesMenuHost, setChangesMenuHost] = useState<HTMLElement | null>(null);
   const [changesRead, setChangesRead] = useState<{ loadedAt: number | null; loading: boolean }>({ loadedAt: null, loading: false });
   const onRefreshWorkingDiff = props.onRefreshWorkingDiff;
   const lastWorkingDiffRead = useRef<number | null>(null);
@@ -1088,9 +752,11 @@ export function StudioDock(props: {
   // pull request panel) arrive as section requests once the tab is chosen.
   const [worktreeFocus, setWorktreeFocus] = useState(0);
   const clearWorktreeFocus = useCallback(() => setWorktreeFocus(0), []);
+  const [agentsSection, setAgentsSection] = useState<{ section: StudioSection; nonce: number } | null>(null);
   useStudioSectionRequests((section, nonce) => {
     if (section === "checkpoints") setChangesModeState("checkpoints");
-    else setWorktreeFocus(nonce);
+    else if (section === "worktree") setWorktreeFocus(nonce);
+    else if (section === "subagents" || section === "context" || section === "capabilities") setAgentsSection({ section, nonce });
   }, props.sectionRequest);
   const handledGitRoute = useRef(0);
   useEffect(() => {
@@ -1098,7 +764,6 @@ export function StudioDock(props: {
     if (!route || route.nonce <= handledGitRoute.current) return;
     handledGitRoute.current = route.nonce;
     // "changes" is the Changes tab itself; the Git tab keeps its last view.
-    if (route.view !== "changes") setGitView(route.view);
     // The push comparison replaces the commit editor. Open the uncommitted
     // file list for a Commit shortcut without changing the saved Diff preference.
     if (route.focus === "commit" && (props.changesScope === "pushed" || changesMode === "checkpoints")) setChangesModeState("list");
@@ -1111,7 +776,7 @@ export function StudioDock(props: {
     setPendingGitFocus((current) => current && current.scope !== (props.projectPath ?? "") ? null : current);
   }, [props.projectPath]);
   useEffect(() => {
-    if (!props.open || (props.tab !== "git" && props.tab !== "changes")) setPendingGitFocus(null);
+    if (!props.open || (props.tab !== "git" && props.tab !== "changes" && props.tab !== "pulls")) setPendingGitFocus(null);
   }, [props.open, props.tab]);
   // Keep small form drafts here, not mounted Git/PR panels, when tabs close.
   // Checkout identity also separates isolated worktrees of the same project.
@@ -1206,6 +871,19 @@ export function StudioDock(props: {
 
   // New files in Diff read their contents through the same bounded native read as Files.
   const inspection = props.projectGitInspection;
+  // Files colours what Changes last read (in memory; no extra Git read).
+  // Paths are relative to the repository; the tree keys files the same way
+  // when the project is the repository root.
+  const changesScope = inspection ? normalizedProjectPath(inspection.cwd) : "";
+  const filesAtRoot = Boolean(changesScope && props.projectPath && changesScope === normalizedProjectPath(props.projectPath));
+  const changeRows = useScopedStore(projectChangesStore, changesScope).changes?.rows;
+  const fileGitStatus = useMemo(() => {
+    if (!filesAtRoot || !changeRows?.length) return undefined;
+    const map = new Map<string, string>();
+    // Staged rows come first in Git's list; a file in both areas shows its working state.
+    for (const row of changeRows) map.set(row.path.replace(/\\/g, "/"), row.status === "?" ? "U" : row.status);
+    return map;
+  }, [filesAtRoot, changeRows]);
   const loadNewFile = useMemo(() => inspection
     ? (path: string) => inspection.getFileDiff(inspection.cwd, path, "untracked")
     : undefined, [inspection]);
@@ -1249,7 +927,6 @@ export function StudioDock(props: {
   const outsideRepositoryRoot = props.gitWorkflow?.snapshot?.isRoot === false;
   const repositoryRootReason = `Open the repository root (${props.gitWorkflow?.snapshot?.rootPath}) as your project before changing Git. This selected folder is inside that repository.`;
   const openSettings = props.onOpenSettings;
-  const settingsAction = (section: SettingsSection, label: string) => openSettings ? { label, onClick: () => openSettings(section) } : undefined;
   const canCompact = threadUsageCanCompact(props.usageProvider);
 
   // The Changes tab's "Diff": by default the same uncommitted set as Files
@@ -1283,10 +960,14 @@ export function StudioDock(props: {
     id: choice.id,
     label: choice.label,
     description: choice.detail,
-    icon: choice.active ? <Check size={13} aria-hidden="true" /> : <span className="diff-scope-icon-slot" aria-hidden="true" />,
+    icon: choice.active ? <Check size={14} aria-hidden="true" /> : <span className="diff-scope-icon-slot" aria-hidden="true" />,
     onSelect: choice.select,
   }));
   const scopeLabel = stagedView ? STAGED_VIEW_LABEL.label : CHANGES_SCOPE_LABELS[scope].label;
+  // Since last push: how many of the pushed files also have edits now (the Files list).
+  const pushedLiveCount = scope === "pushed" && changeRows
+    ? (() => { const live = new Set(changeRows.map((row) => row.path)); return new Set(diffSections.map((section) => section.path).filter((path): path is string => Boolean(path && live.has(path)))).size; })()
+    : null;
   const diffSummary = (liveCount: number | null) => viewError
     ? "Diff unavailable"
     : viewCount
@@ -1316,48 +997,65 @@ export function StudioDock(props: {
       ? "The window has no room to widen the review. Make the window wider, or hide the sidebar."
       : "";
   const wideToggle = (
-    <button
-      type="button"
+    <IconButton
+      size="sm"
       className="diff-wide-toggle"
-      aria-pressed={reviewWide}
-      // The accessible name starts with the visible word (voice control: "click Widen").
-      aria-label={reviewWide ? "Narrow" : "Widen"}
+      icon={reviewWide ? Minimize2 : Maximize2}
+      pressed={reviewWide}
+      // The accessible name starts with the word (voice control: "click Widen").
+      label={wideBlockedReason || (reviewWide ? "Narrow: return Tools to its usual width" : "Widen Tools for review")}
       aria-disabled={wideBlockedReason ? true : undefined}
       onClick={() => { if (!wideBlockedReason) setReviewWide(!reviewWide); }}
-      title={wideBlockedReason || (reviewWide ? "Return Tools to its usual width" : "Widen Tools for reading the diff. Turn off here, or close Tools.")}
-    >
-      {reviewWide ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}
-      <span>{reviewWide ? "Narrow" : "Widen"}</span>
-    </button>
+    />
   );
   const scopeBlockedReason = viewError ? "The diff couldn't be read. Try again, or open the Files list." : "";
+  // The scope menu is the Changes toolbar's selector: what the list and diff
+  // compare, and, below a hairline, the project's checkpoints.
+  const showingCheckpoints = changesMode === "checkpoints";
+  const scopeMenuItems: AppActionMenuItem[] = [
+    // An unreadable diff with nothing else to compare disables the scope
+    // items only: Checkpoints below stays reachable (m-L3).
+    ...scopeItems.map((item) => ({ ...item, ...(scopeBlockedReason && scopeChoices.length < 2 ? { disabled: true, title: scopeBlockedReason } : {}), onSelect: () => { item.onSelect(); if (item.id !== "working" && changesMode !== "diff") setChangesMode("diff"); else if (showingCheckpoints) setChangesMode("list"); } })),
+    {
+      id: "checkpoints",
+      label: "Checkpoints",
+      description: "Every run's saved state: preview, restore or fork",
+      icon: showingCheckpoints ? <Check size={14} aria-hidden="true" /> : <History size={14} aria-hidden="true" />,
+      separatorBefore: true,
+      onSelect: () => setChangesMode("checkpoints"),
+    },
+  ];
+  const changesToolbarStart = <>
+    <AppActionMenu
+      className="diff-scope-menu"
+      label={showingCheckpoints ? "Checkpoints" : scopeLabel}
+      ariaLabel={`Showing ${showingCheckpoints ? "checkpoints" : scopeLabel}. Change what Changes shows`}
+      items={scopeMenuItems}
+      align="start"
+      triggerTitle={scopeBlockedReason || undefined}
+    />
+    {!showingCheckpoints && props.gitRepositoryState !== "absent" && <span className="diff-summary-meta" title={stagedView ? "The staged version of each file, compared with the last commit" : `Compared with ${props.reviewDiff.baseline}`}>{diffSummary(pushedLiveCount)}</span>}
+  </>;
+  const changesToolbarActions = showingCheckpoints ? null : <>
+    {props.activeThread && <IconButton
+      size="sm"
+      icon={Sparkles}
+      label={props.reviewDisabledReason || "Ask AI to review these changes"}
+      disabled={Boolean(props.reviewDisabledReason)}
+      onClick={props.onReview}
+    />}
+    {changesMode === "diff" && <IconButton
+      size="sm"
+      className="diff-wrap-toggle"
+      icon={WrapText}
+      pressed={diffWrap}
+      label={diffWrap ? "Wrap long lines: on" : "Wrap long lines"}
+      disabled={viewError}
+      onClick={() => setDiffWrap(!diffWrap)}
+    />}
+    {changesMode === "diff" && wideToggle}
+  </>;
   const renderChangesDiff = ({ selectedPath, onSelectPath, livePaths }: { selectedPath: string | null; onSelectPath: (path: string | null) => void; livePaths: ReadonlySet<string> | null }) => <>
-    <div className="diff-scope-line">
-      <span className="diff-summary-meta" title={stagedView ? "The staged version of each file, compared with the last commit" : `Compared with ${props.reviewDiff.baseline}`}>{diffSummary(scope === "pushed" && livePaths
-        ? new Set(diffSections.map((section) => section.path).filter((path): path is string => Boolean(path && livePaths.has(path)))).size
-        : null)}</span>
-      <button
-        type="button"
-        className="diff-wrap-toggle icon-button"
-        aria-pressed={diffWrap}
-        aria-label="Wrap long lines"
-        disabled={viewError}
-        title={viewError ? scopeBlockedReason : diffWrap ? "Long lines wrap. Turn off to keep code's shape and scroll sideways." : "Long lines scroll sideways. Turn on to wrap them. Remembered for every diff."}
-        onClick={() => setDiffWrap(!diffWrap)}
-      ><WrapText size={13} aria-hidden="true" /></button>
-      {wideToggle}
-      {scopeChoices.length > 1 ? (
-        <AppActionMenu
-          className="diff-scope-menu"
-          label={scopeLabel}
-          ariaLabel={`Compare: ${scopeLabel}. Change what the diff compares against`}
-          items={scopeItems}
-          align="end"
-          disabled={Boolean(scopeBlockedReason)}
-          triggerTitle={scopeBlockedReason || undefined}
-        />
-      ) : <span className="diff-scope-static" title={CHANGES_SCOPE_LABELS.working.detail}>{CHANGES_SCOPE_LABELS.working.label}</span>}
-    </div>
     {/* Since last push says it is read only once: in its footer, beside the
         action that leads to where work can be changed (Opus I4). */}
     {/* The staged view names itself in the picker ("Staged") and in the
@@ -1379,19 +1077,19 @@ export function StudioDock(props: {
       return (
         <div className="diff-link-missing" role="status" tabIndex={-1} ref={(node) => { if (node && linkFocusHandled.current !== linkTarget.nonce) { linkFocusHandled.current = linkTarget.nonce; node.focus({ preventScroll: true }); node.scrollIntoView?.({ block: "nearest" }); } }}>
           <div className="diff-link-missing-head">
-            <FileX2 size={15} aria-hidden="true" />
+            <FileX2 size={16} aria-hidden="true" />
             <div>
               <strong>{scope === "pushed" ? `${name} isn't in this comparison` : `No uncommitted changes for ${name}`}</strong>
               {directory && <small>{directory}</small>}
             </div>
-            <button type="button" className="icon-button diff-link-dismiss" aria-label="Dismiss" data-tip="Dismiss" onClick={() => setDismissedLink(linkTarget.nonce)}><X size={13} aria-hidden="true" /></button>
+            <button type="button" className="icon-button diff-link-dismiss" aria-label="Dismiss" data-tip="Dismiss" onClick={() => setDismissedLink(linkTarget.nonce)}><X size={14} aria-hidden="true" /></button>
           </div>
           <p>The conversation linked this file, but it has no {scope === "pushed" ? "difference from the remote branch" : "uncommitted diff"} now. It may have been committed, undone or renamed since that turn.</p>
           <div className="diff-link-missing-actions">
             {scope === "working" && props.pushedScopeAvailable && props.onChangesScope && (
               <button type="button" onClick={() => props.onChangesScope?.("pushed")}><GitBranch size={12} aria-hidden="true" /> Compare since last push</button>
             )}
-            <button type="button" onClick={() => { setGitView("history"); props.onTab("git"); }}><History size={12} aria-hidden="true" /> Git history</button>
+            <button type="button" onClick={() => props.onTab("git")}><History size={12} aria-hidden="true" /> Git history</button>
             <button type="button" onClick={() => setChangesMode("checkpoints")}><Clock3 size={12} aria-hidden="true" /> Checkpoints</button>
             <button type="button" onClick={() => props.onTab("files")}><FolderTree size={12} aria-hidden="true" /> Files</button>
           </div>
@@ -1410,7 +1108,7 @@ export function StudioDock(props: {
         <FriendlyGitError raw={diffRead.error ?? ""} onRetry={readDiff} fallback="Couldn't read the changes." />
         <p className="diff-read-error-note">This doesn&rsquo;t mean nothing changed: the diff couldn&rsquo;t be read. Files may still list what changed.</p>
         <div className="diff-read-error-actions">
-          <button type="button" className="github-secondary-button" onClick={() => setChangesMode("list")}><FolderTree size={13} aria-hidden="true" /> Show changed files</button>
+          <button type="button" className="github-secondary-button" onClick={() => setChangesMode("list")}><FolderTree size={14} aria-hidden="true" /> Show changed files</button>
         </div>
       </div>
     ) : viewSections.length || newFilePaths.length ? (
@@ -1442,7 +1140,7 @@ export function StudioDock(props: {
     ) : !stagedView && diffRead.text.trim() ? (
       <pre className="diff-view">{diffRead.text}</pre>
     ) : viewLoading ? (
-      <p className="git-changes-loading" role="status"><RefreshCw className="spin" size={12} aria-hidden="true" /> {stagedView ? "Reading the staged files…" : "Reading the diff…"}</p>
+      <p className="git-changes-loading" role="status"><PixelWorkingMark size="sm" /> {stagedView ? "Reading the staged files…" : "Reading the diff…"}</p>
     ) : diffStalled && !stagedView ? (
       <Empty compact icon={FileDiff} title="The diff hasn't loaded" text="Mythra Code asked Git for the diff but got no answer yet. This doesn't mean nothing changed." action={{ label: "Try again", icon: RefreshCw, onClick: readDiff }} />
     ) : linkMissing || viewPartial ? null : (
@@ -1463,25 +1161,25 @@ export function StudioDock(props: {
     : undefined;
   const changesMenuItems: AppActionMenuItem[] = [
     {
+      id: "refresh",
+      label: "Refresh",
+      value: changesRead.loading ? "Reading…" : changesRead.loadedAt ? relativeAge(changesRead.loadedAt) ?? "just now" : undefined,
+      icon: <RefreshCw size={14} aria-hidden="true" />,
+      title: "Read the changes again",
+      onSelect: () => { props.onRefreshDiff(); props.gitWorkflow?.onRefresh?.(); },
+    },
+    {
       id: "ai-review",
       label: "Ask AI to review",
-      icon: <Bot size={13} aria-hidden="true" />,
+      icon: <Bot size={14} aria-hidden="true" />,
       disabled: !props.activeThread || Boolean(props.reviewDisabledReason),
       title: props.reviewDisabledReason || (props.activeThread ? "The model reviews the changes and reports back. Nothing is edited." : "Open a thread to request an AI review"),
       onSelect: props.onReview,
     },
-    {
-      id: "wide",
-      label: reviewWide ? "Exit wide review" : "Wide review",
-      icon: reviewWide ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />,
-      disabled: Boolean(wideBlockedReason),
-      title: wideBlockedReason || "Widen Tools for reading diffs",
-      onSelect: () => setReviewWide(!reviewWide),
-    },
     ...(props.checksControl && !(comparison && changesMode === "diff") ? [{
       id: "checks",
       label: "Check command…",
-      icon: <ListChecks size={13} aria-hidden="true" />,
+      icon: <ListChecks size={14} aria-hidden="true" />,
       title: "Set up or edit the command Run checks uses for this project",
       onSelect: () => window.dispatchEvent(new CustomEvent(EDIT_CHECKS_EVENT)),
     }] : []),
@@ -1489,7 +1187,7 @@ export function StudioDock(props: {
       id: "wrap",
       label: "Wrap long lines",
       value: diffWrap ? "On" : "Off",
-      icon: <WrapText size={13} aria-hidden="true" />,
+      icon: <WrapText size={14} aria-hidden="true" />,
       title: "Wrap long diff lines instead of scrolling sideways. Remembered for every diff.",
       onSelect: () => setDiffWrap(!diffWrap),
     },
@@ -1512,16 +1210,17 @@ export function StudioDock(props: {
     if (destination.section) requestStudioSection(destination.section);
     props.onTab(destination.tab);
   };
-  const gitPanel = (surface: "changes" | "repository") => (
+  const gitPanel = (surface: "changes" | "repository" | "pulls") => (
     <GitPanel
       key={props.projectPath ?? ""}
       surface={surface}
-      renderDiff={surface === "changes" ? renderChangesDiff : undefined}
+      renderDiff={surface === "changes" ? (context) => <DiffWrapToolbar.Provider value>{renderChangesDiff(context)}</DiffWrapToolbar.Provider> : undefined}
       diffCount={surface === "changes" ? viewCount : undefined}
       toolbarExtra={surface === "changes" ? props.checksControl : undefined}
       onChangesLoaded={surface === "changes" ? onChangesLoaded : undefined}
       selectRequest={surface === "changes" ? selectedFileRequest : undefined}
-      moreMenuHost={surface === "changes" ? changesMenuHost : undefined}
+      toolbarStart={surface === "changes" ? changesToolbarStart : undefined}
+      toolbarActions={surface === "changes" ? changesToolbarActions : undefined}
       extraMenuItems={surface === "changes" ? changesMenuItems : undefined}
       comparison={surface === "changes" ? comparison : undefined}
       stagedReview={surface === "changes" && scope === "working" && stagedCount > 0 && inspection
@@ -1531,6 +1230,7 @@ export function StudioDock(props: {
       renderCheckpoints={surface === "changes" ? () => <CheckpointsView {...props} /> : undefined}
       // Without Git the panel's Initialize state already explains worktrees;
       // a worktree the thread still has stays reachable for clean-up.
+      worktreeInCard={!props.worktree}
       worktreeSection={surface === "repository" && (props.worktree || (props.activeThread && props.gitRepositoryState !== "absent")) ? (
         <WorktreeSection
           {...props}
@@ -1583,46 +1283,54 @@ export function StudioDock(props: {
         if (action === "unstage") props.onGitPathUnstage?.(path);
         else props.onGitPathAction(action, path);
       }}
-      view={gitView}
-      onViewChange={(next) => { setGitView(next); setPendingGitFocus(null); }}
       focusRequest={props.open && pendingGitFocus?.scope === gitDraftScope ? pendingGitFocus.route : null}
       onFocusHandled={(nonce) => setPendingGitFocus((current) => current?.route.nonce === nonce ? null : current)}
       onOpenTool={openDestination}
     />
   );
 
+  const snapshotNow = props.gitWorkflow?.snapshot;
+  const activeAgents = props.agents.filter((agent) => isActiveAgentRecord(agent.status)).length;
+  const badges: ToolBadges = {
+    changes: changedCount > 0 ? { text: String(changedCount), label: `${changedCount} changed file${changedCount === 1 ? "" : "s"}` } : null,
+    pulls: props.pullRequestBadge,
+    git: snapshotNow && ((snapshotNow.ahead ?? 0) > 0 || (snapshotNow.behind ?? 0) > 0)
+      ? { text: [(snapshotNow.ahead ?? 0) > 0 && `↑${snapshotNow.ahead}`, (snapshotNow.behind ?? 0) > 0 && `↓${snapshotNow.behind}`].filter(Boolean).join(" "), label: [(snapshotNow.ahead ?? 0) > 0 && `${snapshotNow.ahead} to push`, (snapshotNow.behind ?? 0) > 0 && `${snapshotNow.behind} to pull`].filter(Boolean).join(", ") }
+      : null,
+    terminal: props.terminalRunning ? { dot: "success", label: "a command is running" } : null,
+    agents: activeAgents > 0 ? { working: true, label: `${activeAgents} sub-agent${activeAgents === 1 ? "" : "s"} working` } : null,
+  };
+  const taskBar = <TaskBar
+    projectLabel={projectLabel}
+    commandsReadOnly={props.commandsReadOnly}
+    projectRun={props.projectRun}
+    projectRunRunning={props.projectRunRunning}
+    onProjectRun={props.onProjectRun}
+    onProjectRunStop={props.onProjectRunStop}
+    checksControl={props.checksControl}
+    projectActions={props.projectActions}
+    onProjectAction={props.onProjectAction}
+    workflows={props.workflows}
+    workflowRuns={props.workflowRuns}
+    onRunWorkflow={props.onRunWorkflow}
+    onStopWorkflow={props.onStopWorkflow}
+    onOpenWorkflowRun={props.onOpenWorkflowRun}
+    onOpenSettings={openSettings}
+  />;
+
   return (
-    <StudioDockFrame open={props.open} covered={props.covered} rootRef={props.rootRef} onResizeStart={props.onResizeStart} onResizeKeyDown={props.onResizeKeyDown} resizeValue={props.resizeValue} resizeMax={props.resizeMax} tab={props.tab} onTab={props.onTab} fillChanges wide={reviewWide && props.tab === "changes"} onExitWide={() => setReviewWide(false)} onWideRoom={props.tab === "changes" ? setWideGain : undefined}>
-        {props.tab === "changes" && <>
-          <PanelHeader
-            tab="changes"
-            actions={props.gitRepositoryState === "absent" ? undefined : <>
-              <HeaderAction
-                icon={RefreshCw}
-                label="Refresh changes"
-                busy={changesRead.loading}
-                title={`Read the changes again${changesRead.loadedAt ? ` · updated ${relativeAge(changesRead.loadedAt) ?? "just now"}` : ""}`}
-                onClick={() => { props.onRefreshDiff(); props.gitWorkflow?.onRefresh?.(); }}
-              />
-              <span className="studio-header-slot" ref={setChangesMenuHost} />
-            </>}
-            onClose={props.onClose}
-          />
-          {gitPanel("changes")}
-        </>}
+    <StudioDockFrame open={props.open} covered={props.covered} rootRef={props.rootRef} onResizeStart={props.onResizeStart} onResizeKeyDown={props.onResizeKeyDown} resizeValue={props.resizeValue} resizeMax={props.resizeMax} tab={props.tab} onTab={props.onTab} onClose={props.onClose} badges={badges} wide={reviewWide && props.tab === "changes"} onExitWide={() => setReviewWide(false)} onWideRoom={props.tab === "changes" ? setWideGain : undefined}>
+        {props.tab === "changes" && gitPanel("changes")}
 
-        {props.tab === "git" && <>
-          <PanelHeader tab="git" onClose={props.onClose} />
-          {gitPanel("repository")}
-        </>}
+        {props.tab === "pulls" && gitPanel("pulls")}
 
-        {props.tab === "files" && <>
-          <PanelHeader tab="files" onClose={props.onClose} />
-          {props.projectPath ? <FileBrowser root={props.projectPath} onAttach={props.onAttachPath} source={props.fileSource} /> : <Empty icon={FolderTree} title="No project folder" text="Open a project to browse its files." />}
-        </>}
+        {props.tab === "git" && gitPanel("repository")}
 
-        {props.tab === "terminal" && <>
-          <PanelHeader tab="terminal" onClose={props.onClose} />
+        {props.tab === "files" && (props.projectPath
+          ? <FileBrowser root={props.projectPath} onAttach={props.onAttachPath} source={props.fileSource} gitStatus={fileGitStatus} />
+          : <><ToolToolbar label="Files" /><div className="tool-body"><Empty icon={FolderTree} title="No project folder" text="Open a project to browse its files." /></div></>)}
+
+        {props.tab === "terminal" && (
           <TerminalPanelHost
             key={props.projectPath ?? ""}
             outputStore={props.terminalOutput}
@@ -1632,125 +1340,60 @@ export function StudioDock(props: {
             runningCommand={props.terminalRunningCommand}
             runningElsewhere={props.terminalRunningElsewhere}
             readOnly={props.commandsReadOnly}
+            taskBar={taskBar}
             onRun={props.onRunTerminal}
             onStop={props.onStopTerminal}
             onClear={props.onClearTerminal}
             onInput={props.onTerminalInput}
             onResize={props.onTerminalResize}
           />
-        </>}
+        )}
 
-        {props.tab === "actions" && (() => {
-          const hasRun = Boolean(props.projectRun);
-          const hasActions = props.projectActions.length > 0;
-          const hasWorkflows = props.workflows.length > 0;
-          const missing = [!hasActions && "quick actions", !hasWorkflows && "agent workflows"].filter(Boolean) as string[];
-          return <>
-          <PanelHeader tab="actions" onClose={props.onClose} />
-          {!hasRun && !hasActions && !hasWorkflows ? (
-            <Empty
-              icon={Play}
-              title="No actions yet"
-              text="Set up a run command from Run in the top bar, or add one-click actions and agent workflows in Settings."
-              action={openSettings ? { label: "Add quick actions in Settings", onClick: () => openSettings("workflows", "workflows.quick-actions") } : undefined}
-            />
-          ) : null}
-          {hasRun && props.projectRun && <>
-            <SectionHeading>Run command</SectionHeading>
-            <div className="studio-list compact">
-              <div className="studio-list-row">
-                <SquareChevronRight size={14} aria-hidden="true" />
-                <div><strong>{props.projectRun.label || "Run"}</strong><small title={props.projectRun.command}>{props.projectRun.command}</small></div>
-                {props.projectRunRunning
-                  ? <button className="danger-action" onClick={props.onProjectRunStop} disabled={!props.onProjectRunStop} title="Stop the run command" aria-label="Stop the run command"><Square size={12} /></button>
-                  : <button onClick={props.onProjectRun} disabled={!props.onProjectRun || props.commandsReadOnly} title={props.commandsReadOnly ? COMMAND_READ_ONLY_REASON : `Run ${props.projectRun.label || "the run command"} in ${projectLabel}`} aria-label={`Run ${props.projectRun.label || "the run command"}`}><Play size={13} /></button>}
-              </div>
-            </div>
-          </>}
-          {props.checksControl && <>
-            <SectionHeading>Checks</SectionHeading>
-            <div className="studio-actions wrap">{props.checksControl}</div>
-          </>}
-          {hasActions && <>
-            <div className="checkpoint-section-head"><SectionHeading>Quick actions</SectionHeading>{openSettings && <button type="button" className="thread-pr-inline-button" onClick={() => openSettings("workflows", "workflows.quick-actions")} title="Manage quick actions in Settings → Automations">Manage in Settings</button>}</div>
-            <div className="studio-list compact">{props.projectActions.map((action) => <div className="studio-list-row" key={action.id}><SquareChevronRight size={14} aria-hidden="true" /><div><strong>{action.name}</strong><small title={action.command}>{action.command}</small></div><button onClick={() => props.onProjectAction(action)} title={props.commandsReadOnly ? COMMAND_READ_ONLY_REASON : `Run ${action.name} in ${projectLabel}`} aria-label={`Run ${action.name}`}><Play size={13} /></button></div>)}</div>
-            {props.commandsReadOnly && <DockNote tone="warning" icon={ShieldCheck}>{COMMAND_READ_ONLY_REASON}</DockNote>}
-          </>}
-          {hasWorkflows && <>
-            <SectionHeading>Agent workflows</SectionHeading>
-            <div className="studio-list compact">{props.workflows.map((workflow) => {
-              const latest = props.workflowRuns.find((run) => run.workflowId === workflow.id);
-              const running = latest?.status === "running";
-              return <div className="studio-list-row" key={workflow.id}><WorkflowIcon size={14} aria-hidden="true" /><div><strong>{workflow.name}</strong><small>{workflow.steps.length} step{workflow.steps.length === 1 ? "" : "s"} · {running ? `step ${latest.currentStep} of ${latest.stepCount}` : latest?.status ?? "ready"}</small></div>{running ? <button className="danger-action" onClick={() => props.onStopWorkflow(workflow.id)} title="Stop workflow" aria-label={`Stop ${workflow.name}`}><CircleStop size={13} /></button> : <button onClick={() => props.onRunWorkflow(workflow)} title="Run workflow" aria-label={`Run ${workflow.name}`}><Play size={13} /></button>}{latest?.threadId && <button onClick={() => props.onOpenWorkflowRun(latest.threadId!)} title="Open workflow thread" aria-label={`Open ${workflow.name} thread`}><ChevronRight size={13} /></button>}</div>;
-            })}</div>
-          </>}
-          {(hasRun || hasActions || hasWorkflows) && missing.length > 0 && openSettings && (
-            <p className="studio-panel-meta studio-add-more">
-              <button type="button" className="thread-pr-inline-button" onClick={() => openSettings("workflows", hasActions ? "workflows.agent-workflows" : "workflows.quick-actions")}><Plus size={12} aria-hidden="true" /> Add {missing.join(" or ")}</button>
-            </p>
-          )}
-          </>;
-        })()}
-
-        {props.tab === "agents" && <AgentsPanel {...props} subtitle={undefined} />}
-
-        {props.tab === "usage" && <>
-          <PanelHeader
-            tab="usage"
-            subtitle={props.activeThread ? "This thread" : undefined}
-            actions={props.activeThread ? <HeaderAction icon={RefreshCw} label="Refresh prices" onClick={props.onRefreshUsage} /> : undefined}
-            onClose={props.onClose}
-          />
-          {(props.activeThread || props.threadCompaction) && (() => {
-            // A new draft has nothing to compact yet, but its automatic window
-            // is chosen here before the first turn.
-            const compactNow = props.activeThread ? <button type="button" className="usage-compact-now" onClick={props.onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns now to free context" : "This provider manages its own context compaction"}><Shrink size={13} aria-hidden="true" /> Compact context</button> : undefined;
-            return <div className="usage-context-controls">
-              {props.threadCompaction ? <ThreadCompactionControl {...props.threadCompaction} action={compactNow} /> : compactNow}
-            </div>;
-          })()}
-          <ThreadUsagePanel
-            key={JSON.stringify([props.activeThreadId, props.contextTurnId, props.usageProvider])}
-            activeThread={props.activeThread}
-            threadId={props.activeThreadId ?? undefined}
-            turnId={props.contextTurnId}
-            provider={props.usageProvider}
-            threadTitle={props.threadTitle}
-            nativeLinks={props.nativeAgentLinks}
-            managedLinks={props.managedAgentLinks}
-            context={props.usage}
-            visibleAttachments={props.visibleAttachments}
-            hideToolbar
-            onRefresh={props.onRefreshUsage}
-            onCompact={props.onCompact}
-          />
-          {props.activeThread && <details className="thread-usage-details thread-usage-totals thread-usage-request-details">
-            <summary><ChevronRight size={13} aria-hidden="true" />Request details</summary>
-            <div className="audit-table">{props.promptAudit.map((row) => <div key={row.label}><span>{row.label}</span><code>{row.value}</code></div>)}</div>
-            <LastTurnInstructions threadId={props.activeThreadId ?? null} />
-          </details>}
-        </>}
-
-        {props.tab === "skills" && <>
-          <PanelHeader
-            tab="skills"
-            subtitle="App-wide"
-            actions={<HeaderAction icon={RefreshCw} label="Rescan skills and MCP servers" onClick={props.onRefreshTools} />}
-            onClose={props.onClose}
-          />
-          <DockNote icon={ShieldCheck} info="Terminal, Git, MCP, and agent actions follow the permission mode selected beneath the composer. Annotated destructive MCP actions still require approval.">
-            MCP servers and skills follow this thread's access setting.
-          </DockNote>
-          <div className="checkpoint-section-head">
-            <SectionHeading>Skills</SectionHeading>
-            {openSettings && <button type="button" className="thread-pr-inline-button" onClick={() => openSettings("skills")} title="Add, import or remove skill files in Settings">Manage in Settings</button>}
-          </div>
-          <div className="studio-list compact">{props.skills.length ? props.skills.map((skill) => <div className={`studio-list-row ${skill.enabled === false ? "disabled-tool" : ""}`} key={`${skill.name}-${skill.path}`}><Boxes size={14} /><div><strong>@{skill.name}</strong><small>{skill.description || skill.path || "Reusable workflow"}</small></div><span className="studio-list-switch"><Switch size="sm" checked={skill.enabled !== false} onChange={() => props.onToggleSkill(skill.path)} title={skill.enabled === false ? "Off in every project. Turn on to let the agent use it." : "On in every project. Turn off to hide it from the agent."} label={`@${skill.name}, on in every project`} /></span></div>)
-            : <Empty compact icon={Boxes} title="No skills found" text="Choose a local skills folder to give the model reusable instructions." action={settingsAction("skills", "Open Skills settings")} />}</div>
-          <SectionHeading>MCP servers</SectionHeading>
-          <div className="studio-list compact">{props.mcpServers.length ? props.mcpServers.map((server) => <div className="studio-list-row" key={server.name}><span className={`status-orb ${server.status}`} /><div><strong>{server.name}</strong><small>{mcpStatusLabel(server.status)} · {server.tools} tool{server.tools === 1 ? "" : "s"}</small></div>{!mcpServerConnected(server.status) && <button className="studio-list-text-action" onClick={() => props.onConnectMcp(server)} title={`Connect ${server.name}`} aria-label={`Connect ${server.name}`}>Connect</button>}</div>)
-            : <Empty compact icon={Wrench} title="No MCP servers" text="Configured servers and their tool counts appear here." action={settingsAction("tools", "Set up MCP servers in Settings")} />}</div>
-        </>}
+        {props.tab === "agents" && (
+          <AgentsTool
+            summary={props.activeThread ? props.threadTitle || "This thread" : "No thread open"}
+            section={agentsSection?.section}
+            sectionNonce={agentsSection?.nonce}
+          >
+            <ToolMenu label="More agent actions" items={[
+              ...(props.activeThread ? [{ id: "prices", label: "Refresh prices", icon: <RefreshCw size={14} aria-hidden="true" />, onSelect: props.onRefreshUsage }] : []),
+              { id: "rescan", label: "Rescan skills and MCP servers", icon: <RefreshCw size={14} aria-hidden="true" />, onSelect: props.onRefreshTools },
+            ]} />
+            <AgentsPanel agents={props.agents} onOpenAgent={props.onOpenAgent} onStopAgent={props.onStopAgent} onOpenSettings={props.onOpenSettings} />
+            <section className="agents-section" data-agents-section="context" aria-labelledby="agents-context-heading">
+              <SectionHeading id="agents-context-heading">Context &amp; cost</SectionHeading>
+              {(props.activeThread || props.threadCompaction) && (() => {
+                // A new draft has nothing to compact yet, but its automatic
+                // window is chosen here before the first turn.
+                const compactNow = props.activeThread ? <Button size="sm" variant="ghost" icon={Shrink} className="usage-compact-now" onClick={props.onCompact} disabled={!canCompact} title={canCompact ? "Summarize older turns now to free context" : "This provider manages its own context compaction"}>Compact now</Button> : undefined;
+                return <div className="usage-context-controls">
+                  {props.threadCompaction ? <ThreadCompactionControl {...props.threadCompaction} action={compactNow} /> : compactNow}
+                </div>;
+              })()}
+              <ThreadUsagePanel
+                key={JSON.stringify([props.activeThreadId, props.contextTurnId, props.usageProvider])}
+                activeThread={props.activeThread}
+                threadId={props.activeThreadId ?? undefined}
+                turnId={props.contextTurnId}
+                provider={props.usageProvider}
+                threadTitle={props.threadTitle}
+                nativeLinks={props.nativeAgentLinks}
+                managedLinks={props.managedAgentLinks}
+                context={props.usage}
+                visibleAttachments={props.visibleAttachments}
+                hideToolbar
+                onRefresh={props.onRefreshUsage}
+                onCompact={props.onCompact}
+              />
+              {props.activeThread && <details className="thread-usage-details thread-usage-totals thread-usage-request-details">
+                <summary><ChevronRight size={14} aria-hidden="true" />Request details</summary>
+                <div className="audit-table">{props.promptAudit.map((row) => <div key={row.label}><span>{row.label}</span><code>{row.value}</code></div>)}</div>
+                <LastTurnInstructions threadId={props.activeThreadId ?? null} />
+              </details>}
+            </section>
+            <CapabilitiesSummary skills={props.skills} mcpServers={props.mcpServers} onToggleSkill={props.onToggleSkill} onConnectMcp={props.onConnectMcp} onOpenSettings={props.onOpenSettings} />
+          </AgentsTool>
+        )}
     </StudioDockFrame>
   );
 }
@@ -1780,26 +1423,6 @@ function LastTurnInstructions({ threadId }: { threadId: string | null }) {
       <small>System text is shown as assembled. Skills supplied with your message are shown separately with their delivery guidance; your message and attachments are omitted. Layer sizes include this formatting. Rejected starts, preparation cancelled before delivery and unconfirmed starts keep the previous receipt. A confirmed start is recorded even if the turn is then stopped. Mythra Code also sends operating guidance for tools and delegation, and each provider adds built-in instructions.</small>
     </details>
   </section>;
-}
-
-/**
- * The one empty state: icon, title, one sentence, and a button when there is
- * something to do about it. `compact` is for an empty section inside a panel.
- */
-export function Empty({ icon: Icon, title, text, action, compact }: {
-  icon: typeof CodeXml;
-  title: string;
-  text: string;
-  action?: { label: string; onClick: () => void; icon?: typeof CodeXml };
-  compact?: boolean;
-}) {
-  const ActionIcon = action?.icon ?? SettingsIcon;
-  return <div className={`studio-empty${compact ? " compact" : ""}`}>
-    <Icon size={compact ? 16 : 20} aria-hidden="true" />
-    <strong>{title}</strong>
-    <span>{text}</span>
-    {action && <button type="button" className="studio-empty-action" onClick={action.onClick}><ActionIcon size={13} aria-hidden="true" /> {action.label}</button>}
-  </div>;
 }
 
 /**
@@ -1852,14 +1475,14 @@ function worktreeMenuItems(props: {
     {
       id: "reveal",
       label: props.revealLabel ?? "Show folder",
-      icon: <Eye size={13} aria-hidden="true" />,
+      icon: <Eye size={14} aria-hidden="true" />,
       disabled: props.worktreeBusy,
       onSelect: props.onWorktreeReveal,
     },
     {
       id: "refresh",
       label: "Refresh status",
-      icon: <RefreshCw size={13} aria-hidden="true" />,
+      icon: <RefreshCw size={14} aria-hidden="true" />,
       disabled: props.worktreeBusy,
       onSelect: props.onWorktreeRefresh,
     },
@@ -1867,7 +1490,7 @@ function worktreeMenuItems(props: {
       id: "remove",
       label: "Remove worktree…",
       description: "Deletes this checkout and its branch. Asks first.",
-      icon: <Trash2 size={13} aria-hidden="true" />,
+      icon: <Trash2 size={14} aria-hidden="true" />,
       danger: true,
       disabled: props.worktreeBusy,
       onSelect: props.onWorktreeRemove,

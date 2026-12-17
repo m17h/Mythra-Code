@@ -6,6 +6,10 @@ import { isVoiceInputLocked } from "../lib/voiceInputLock";
 export interface AppShortcutContext {
   modalOpen: boolean;
   commandPaletteOpen: boolean;
+  /** ⌘K may open the palette over this (Settings): nothing else modal is open. */
+  paletteOverModal?: boolean;
+  /** Opens or closes the Activity popover (⇧⌘I). */
+  toggleInbox?: () => void;
   threadOpen: boolean;
   running: boolean;
   /** Off unless explicitly enabled, including callers without a saved value. */
@@ -32,6 +36,12 @@ export interface AppShortcutContext {
   focusApproval?: () => void;
   /** The escape hatch from an unreadable custom theme. Works inside dialogs too. */
   resetTheme?: () => void;
+  /** F2: rename the open thread in place. Absent when it can't be renamed. */
+  renameThread?: () => void;
+  /** F6 / Shift+F6: move focus to the next or previous region of the window. */
+  focusRegion?: (direction: 1 | -1) => void;
+  /** ⌘↓ / Ctrl+↓: scroll the open conversation to its latest message. */
+  scrollToLatest?: () => void;
 }
 
 /** ⌘⌥⇧T / Ctrl+Alt+Shift+T. Option changes `event.key` on macOS, so the physical key is read. */
@@ -56,6 +66,15 @@ export function isEditableShortcutTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** A field with text keeps ⌘↓ for itself (caret to the end); an empty one has no use for it. */
+function fieldHasText(target: EventTarget | null): boolean {
+  if (!isEditableShortcutTarget(target)) return false;
+  const element = target as HTMLElement;
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) return element.value !== "";
+  if (element instanceof HTMLSelectElement) return true;
+  return (element.textContent ?? "") !== "";
+}
+
 /** Option changes `event.key` on macOS ("1" becomes "¡"), so digits are read from the physical key. */
 function digitFromCode(code: string): number | null {
   const match = /^(?:Digit|Numpad)([0-9])$/.exec(code);
@@ -78,6 +97,15 @@ export function useAppShortcuts(context: AppShortcutContext): void {
     // The theme reset listens in the capture phase, before any menu, dialog or
     // field can take the key, so an unreadable theme can always be escaped.
     const onResetTheme = (event: KeyboardEvent) => {
+      // The terminal (xterm) cancels every key it sees, F6 included, so F6
+      // leaves it here, before it does; everywhere else F6 is handled below.
+      if (event.key === "F6" && !event.metaKey && !event.altKey && !event.ctrlKey && event.target instanceof Element
+        && event.target.closest(".xterm") && !contextRef.current.modalOpen && !isVoiceInputLocked() && contextRef.current.focusRegion) {
+        event.preventDefault();
+        event.stopPropagation();
+        contextRef.current.focusRegion(event.shiftKey ? -1 : 1);
+        return;
+      }
       if (!isResetThemeChord(event) || !contextRef.current.resetTheme) return;
       event.preventDefault();
       event.stopPropagation();
@@ -104,9 +132,14 @@ export function useAppShortcuts(context: AppShortcutContext): void {
         current.stopTurn();
         return;
       }
-      if (shortcutModifier && !event.altKey && key === "k" && (!current.modalOpen || current.commandPaletteOpen)) {
+      if (shortcutModifier && !event.altKey && key === "k" && (!current.modalOpen || current.commandPaletteOpen || current.paletteOverModal)) {
         event.preventDefault();
         current.toggleCommandPalette();
+        return;
+      }
+      if (shortcutModifier && event.shiftKey && !event.altKey && event.code === "KeyI" && current.toggleInbox && !current.modalOpen) {
+        event.preventDefault();
+        current.toggleInbox();
         return;
       }
       if (current.modalOpen) return;
@@ -115,9 +148,26 @@ export function useAppShortcuts(context: AppShortcutContext): void {
         current.focusApproval();
         return;
       }
+      // Function keys type nothing, so these work from fields too.
+      if (event.key === "F6" && !shortcutModifier && !event.altKey && !event.ctrlKey && current.focusRegion) {
+        event.preventDefault();
+        current.focusRegion(event.shiftKey ? -1 : 1);
+        return;
+      }
+      if (event.key === "F2" && !shortcutModifier && !event.altKey && !event.shiftKey && !event.ctrlKey && current.renameThread) {
+        event.preventDefault();
+        current.renameThread();
+        return;
+      }
       if (shortcutModifier && !event.shiftKey && !event.altKey && (event.key === "/" || event.code === "Slash") && current.openShortcuts) {
         event.preventDefault();
         current.openShortcuts();
+        return;
+      }
+      if (shortcutModifier && !event.shiftKey && !event.altKey && event.key === "ArrowDown" && current.threadOpen
+        && current.scrollToLatest && !fieldHasText(event.target)) {
+        event.preventDefault();
+        current.scrollToLatest();
         return;
       }
       if (shortcutModifier && key === "f" && !event.shiftKey && current.threadOpen) {

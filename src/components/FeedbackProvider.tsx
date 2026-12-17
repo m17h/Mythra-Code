@@ -373,7 +373,7 @@ export function FeedbackProvider({ enabled, scopeKey = "", onAdd, children }: {
             onClick={() => { if (candidate) openEditor(candidate, returnFocusRef.current); }}
             aria-label="Add feedback on the selection"
           >
-            <MessageSquarePlus size={13} aria-hidden="true" />
+            <MessageSquarePlus size={14} aria-hidden="true" />
             Feedback
           </button>
         </FeedbackFloat>

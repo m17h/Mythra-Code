@@ -11,7 +11,7 @@
    3. Assistant prose is never delayed. Only user bubbles, tool nodes, cards,
       menus and sheets get entrances.
    4. No new infinite decorative loops. Indefinite motion stays limited to
-      status indicators that already existed (spinners, live/working states),
+      status indicators (the dot-matrix working mark, live states),
       plus the loading shimmer, which only exists while something is loading.
    5. Legacy keyframes that JS or tests reference by name keep their names.
       Lumen loads after styles.css, and the last @keyframes of a name wins, so
@@ -40,37 +40,20 @@
   @keyframes lm-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
 
   /* ---- Legacy keyframes from styles.css, re-choreographed ---- */
-  @keyframes settings-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes settings-backdrop-exit { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
-  @keyframes settings-modal-enter {
-    from { opacity: 0; transform: translateY(6px) scale(.985); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-  }
-  @keyframes settings-modal-exit {
-    from { opacity: 1; transform: translateY(0) scale(1); }
-    to { opacity: 0; transform: translateY(4px) scale(.99); }
-  }
   @keyframes palette-in { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
   @keyframes sa-pop { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
   @keyframes sa-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(3px) scale(.99); } }
-  /* Transform only, like legacy: an opened select menu must be visible (and
-     hit-testable) from its first frame. */
-  @keyframes sa-select-pop { from { transform: translateY(-2px) scale(.985); } to { transform: none; } }
-  /* Travel no further than legacy's 6px, so the card never rises over the
-     header it floats beneath. */
-  @keyframes update-notice-arrive { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-  @keyframes toast-arrive { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
-  /* ---- Universal button physics ----
-     Deliberately lighter than the shell scope, (0,3,1), so the transitions on
-     specific Lumen components, (0,4,0) and up, still win. */
+  /* ---- Legacy buttons: colour only ----
+     Buttons not yet on a primitive (src/components/ui) ease their colours;
+     nothing moves, scales or filters. Deliberately lighter than the shell
+     scope, (0,3,1), so component and primitive transitions still win. */
   .app-shell[data-theme] button:not(.mythra-logo__button) {
-    transition-property: color, background-color, border-color, box-shadow, opacity, transform, scale, translate, filter;
-    transition-duration: var(--lm-d-2);
-    transition-timing-function: var(--lm-ease-out);
+    transition-property: color, background-color, border-color, box-shadow;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-out);
   }
-  /* Pro: presses darken (each control's :active fill) instead of shrinking. */
   .app-shell[data-theme][data-color-scheme] button:not(.mythra-logo__button):not(:disabled):active {
-    transition-duration: 60ms;
+    transition-duration: var(--dur-press);
   }
 }

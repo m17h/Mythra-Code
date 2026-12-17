@@ -1,6 +1,7 @@
 import { SettingInfo, Switch } from "./SettingsBits";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronRight, Download, ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, ChevronRight, Download, ExternalLink, RefreshCw } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { safeErrorText } from "../lib/errors";
 import {
@@ -218,7 +219,7 @@ export function LanguageToolsSettings() {
       </div>
       <details className="set-option-fold" data-settings-row="tools.language-tools">
         <summary className="set-disclosure">
-          <ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />
+          <ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />
           Manage language servers
           {snapshot && <small>{snapshot.tools.some((tool) => tool.state === "installing")
             ? "Installing…"
@@ -253,7 +254,7 @@ export function LanguageToolsSettings() {
               <strong>{tool.name}</strong>
               {showLanguages && <small>{languages}</small>}
               {showState && <span className="language-tools-state" data-state={tool.state} role={tool.state === "error" ? "alert" : undefined}>
-                {installing || checkingTool ? <LoaderCircle size={13} className="language-tools-spinner" aria-hidden="true" /> : null}
+                {installing || checkingTool ? <PixelWorkingMark size="md" /> : null}
                 {stateLabel}
               </span>}
               {showDetail && <small className="language-tools-detail">{tool.detail}</small>}
@@ -261,11 +262,11 @@ export function LanguageToolsSettings() {
             </div>
             <div className="set-control language-tools-controls">
               {installCommand && !installing ? <button type="button" className="secondary-button" aria-label={`Refresh ${tool.name} verification`} disabled={refreshing || pending !== null} onClick={() => void refresh(true)}>
-                <RefreshCw size={13} aria-hidden="true" />{checkingTool ? "Refreshing…" : "Refresh"}
+                <RefreshCw size={14} aria-hidden="true" />{checkingTool ? "Refreshing…" : "Refresh"}
               </button> : hasInstallation && !installing ? <span className="language-tools-installed" role="img" aria-label={`${tool.name} installed`}>
-                <Check size={15} aria-hidden="true" /> Installed
+                <Check size={16} aria-hidden="true" /> Installed
               </span> : prerequisiteGuide && !installing ? <button type="button" className="secondary-button" onClick={() => void openUrl(prerequisiteGuide)} title="Opens rustup.rs, the official Rust installer, in your browser">
-                <ExternalLink size={13} aria-hidden="true" />Get rustup
+                <ExternalLink size={14} aria-hidden="true" />Get rustup
               </button> : tool.state === "unavailable" && !installing ? null : <button type="button" className="secondary-button" aria-label={`${tool.state === "error" ? "Retry installing" : "Install"} ${tool.name}`} disabled={pending !== null || installing} onClick={() => void run(`install:${tool.id}`, () => installLanguageTool(tool.id), (next) => {
                 const updated = next.tools.find((entry) => entry.id === tool.id);
                 if (rustPrerequisiteCommand(updated)) return null;
@@ -273,7 +274,7 @@ export function LanguageToolsSettings() {
                   message: updated?.state === "installed" ? `${tool.name} is installed.` : `${tool.name}: ${updated?.detail || "setup hasn’t finished yet."}`,
                   failed: updated?.state !== "installed",
                 };
-              })}><Download size={13} aria-hidden="true" />{installing ? "Installing…" : tool.state === "error" ? "Retry install" : "Install"}</button>}
+              })}><Download size={14} aria-hidden="true" />{installing ? "Installing…" : tool.state === "error" ? "Retry install" : "Install"}</button>}
               {/* The switch sits last so every row's switch lines up with the
                   "Automatic setup" switch above, whatever the action beside it. */}
               <Switch checked={tool.enabled} label={`Enable ${tool.name}`} disabled={pending !== null || installing} title={tool.enabled ? "Used when installed" : "Not used"} onChange={() => {
@@ -296,7 +297,7 @@ export function LanguageToolsSettings() {
           {error && <p role="alert">{error}</p>}
           {snapshot?.tools.length === 0 && <p>No language tools are available on this computer.</p>}
         </div>
-        <button type="button" className="secondary-button" disabled={refreshing || pending !== null} onClick={() => void refresh(true)}><RefreshCw size={13} aria-hidden="true" />{refreshing ? "Refreshing…" : "Refresh language tools"}</button>
+        <button type="button" className="secondary-button" disabled={refreshing || pending !== null} onClick={() => void refresh(true)}><RefreshCw size={14} aria-hidden="true" />{refreshing ? "Refreshing…" : "Refresh language tools"}</button>
       </div>
     </div>
   </section>;

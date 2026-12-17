@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Check, CircleAlert, Info, LoaderCircle, Mic, Settings, Square, X } from "lucide-react";
+import { Check, CircleAlert, Info, Mic, Settings, Square, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import type { VoiceInputMessage, VoiceInputView } from "../hooks/useVoiceInput";
 import { TRANSCRIPTION_PROVIDER_LABELS } from "../lib/transcription";
 import { MAX_RECORDING_SECONDS, type VoiceRecorder } from "../lib/voiceRecorder";
@@ -29,14 +30,14 @@ export function VoiceInputButton({ view, disabled = false, onStart, onStop, onCa
     const label = view.mode === "live" ? "Finish dictation and keep the text" : `Stop recording and transcribe it with ${provider}`;
     return (
       <button type="button" className="voice-input-button recording" data-voice-input-lock="control" tabIndex={-1} onClick={onStop} aria-label={label} title={label}>
-        <Square size={10} fill="currentColor" />
+        <Square size={12} fill="currentColor" />
       </button>
     );
   }
   if (phase === "preparing") {
     return (
       <button type="button" className="voice-input-button busy" data-voice-input-lock="control" tabIndex={-1} onClick={onCancel} aria-label="Cancel voice input" title="Cancel voice input">
-        <LoaderCircle className="spin" size={14} />
+        <PixelWorkingMark size="md" />
       </button>
     );
   }
@@ -44,13 +45,13 @@ export function VoiceInputButton({ view, disabled = false, onStart, onStop, onCa
     const label = view?.mode === "live" ? "Finishing your dictation" : "Transcribing your recording";
     return (
       <button type="button" className="voice-input-button busy" disabled aria-label={label} title={label}>
-        <LoaderCircle className="spin" size={14} />
+        <PixelWorkingMark size="md" />
       </button>
     );
   }
   return (
     <button type="button" className="voice-input-button" disabled={disabled} onClick={onStart} aria-label="Start voice input" title="Voice input: speak, then edit the text in your draft before you send it">
-      <Mic size={15} />
+      <Mic size={16} />
     </button>
   );
 }
@@ -247,7 +248,7 @@ export function VoiceInputStatus({ view, message, onStop, onCancel, onDismiss, o
     // The app removes its lock (and `inert`) in its own render; retry for a
     // few frames rather than racing it, and never take focus the user moved.
     // The panel may unmount before the lock is gone; find the draft now.
-    const composer = panel?.closest(".composer");
+    const composer = panel?.closest(".composer-stack");
     let frame = 0;
     let attempts = 0;
     const restore = () => {
@@ -357,7 +358,7 @@ function RecorderBody({ view, frozen, clockStart, titleId, hintId, onStop, onCan
       <span className="voice-rec-orb" aria-hidden="true">
         <span className="voice-rec-halo" />
         {view.phase === "preparing" || view.phase === "transcribing"
-          ? <LoaderCircle className={frozen ? undefined : "spin"} size={14} />
+          ? <PixelWorkingMark live={!frozen} size="md" />
           : <Mic size={14} />}
       </span>
       <span className="voice-rec-copy">
@@ -377,7 +378,7 @@ function RecorderBody({ view, frozen, clockStart, titleId, hintId, onStop, onCan
         </button>
         {recording && (
           <button type="button" className="voice-rec-button primary" onClick={onStop} aria-label={doneLabel} title={doneLabel}>
-            <Check size={13} aria-hidden="true" /> Done
+            <Check size={14} aria-hidden="true" /> Done
           </button>
         )}
       </span>
@@ -401,7 +402,7 @@ function MessageBody({ message, onDismiss, onOpenSettings }: {
       </span>
       <span className="voice-rec-actions">
         {message.settings && <button type="button" className="voice-rec-button" onClick={onOpenSettings}><Settings size={12} aria-hidden="true" /> Voice input settings</button>}
-        <button type="button" className="voice-rec-dismiss" onClick={onDismiss} aria-label="Dismiss" title="Dismiss"><X size={13} /></button>
+        <button type="button" className="voice-rec-dismiss" onClick={onDismiss} aria-label="Dismiss" title="Dismiss"><X size={14} /></button>
       </span>
     </>
   );

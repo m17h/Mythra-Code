@@ -201,7 +201,7 @@ export const SkillPromptEditor = forwardRef<HTMLTextAreaElement, SkillPromptEdit
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => insertSkill(skill)}
     >
-      <Boxes size={13} aria-hidden="true" />
+      <Boxes size={14} aria-hidden="true" />
       <span><strong>{skill.name}</strong>{skill.description && <small>{skill.description}</small>}</span>
       <em>Skill</em>
     </button>)}

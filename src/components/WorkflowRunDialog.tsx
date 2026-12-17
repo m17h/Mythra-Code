@@ -42,7 +42,7 @@ export function WorkflowRunDialog({ workflow, projects, initialProjectId, userPr
     <div className="workflow-dialog-backdrop" onMouseDown={onClose}>
       <div className="workflow-run-dialog" ref={ref} role="dialog" aria-modal="true" aria-label={`Run ${workflow.name}`} onMouseDown={(event) => event.stopPropagation()}>
         <div className="workflow-editor-header">
-          <span><Play size={15} /><strong>Run {workflow.name}</strong></span>
+          <span><Play size={16} /><strong>Run {workflow.name}</strong></span>
           <button className="icon-button" onClick={onClose} aria-label="Close run workflow dialog"><X size={14} /></button>
         </div>
         <p>{workflow.description || `Run ${workflow.steps.length} ordered step${workflow.steps.length === 1 ? "" : "s"} in a new project thread.`}</p>

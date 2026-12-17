@@ -1,24 +1,201 @@
-/* ---- Run popover: optional setup before each launch ---- */
-.run-setup-toggle { align-self: flex-start; max-width: 100%; display: flex; align-items: center; gap: 5px; margin-top: 2px; padding: 3px 6px 3px 3px; border: 0; border-radius: var(--r-xs); color: var(--muted); background: transparent; font-size: var(--fs-meta); cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.run-setup-toggle:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
-.run-setup-toggle:disabled { opacity: .5; cursor: default; }
-.run-setup-toggle > svg { flex: 0 0 auto; transition: transform 200ms var(--ease); }
-.run-setup-toggle.open > svg { transform: rotate(90deg); }
-.run-setup-toggle em { color: var(--muted-2); font-style: normal; }
-.run-setup-toggle code { min-width: 0; overflow: hidden; margin-left: 4px; color: var(--muted-2); font: var(--fs-micro)/1.4 var(--font-mono); white-space: nowrap; text-overflow: ellipsis; }
-/* A closed step also gives back the editor's flex gap via the negative margin. */
-.run-setup-reveal { display: grid; grid-template-rows: 0fr; margin-top: -6px; opacity: 0; transition: grid-template-rows 240ms var(--ease), margin-top 240ms var(--ease), opacity 170ms ease; }
-.run-setup-reveal[data-open] { grid-template-rows: 1fr; margin-top: 0; opacity: 1; transition: grid-template-rows 260ms cubic-bezier(.22, 1, .36, 1), margin-top 260ms cubic-bezier(.22, 1, .36, 1), opacity 220ms ease 30ms; }
+/* ============================================================================
+   Run control (04 P12): one split button in the stage header, and its compact
+   setup popover. Selectors go through `.project-run-control >` so they outrank
+   the older shell-scoped rules for the same classes; the header's own
+   shedding rules (labels hidden in a tight header) still apply.
+   ========================================================================== */
+
+.app-shell[data-theme][data-color-scheme] .project-run-control {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: var(--ctl-md, 28px);
+  border-radius: var(--r-control);
+}
+
+/* ---- The split button ---- */
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger,
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-edit {
+  height: var(--ctl-md, 28px);
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  border: 0;
+  color: var(--ink-2);
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  transition: color var(--dur-fast, 120ms) ease, background-color var(--dur-fast, 120ms) ease;
+}
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger {
+  max-width: 180px;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] .project-run-control.ready > .project-run-trigger,
+.app-shell[data-theme][data-color-scheme] .project-run-control.running > .project-run-trigger { padding-right: 6px; border-radius: var(--r-control) 0 0 var(--r-control); }
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-edit {
+  width: 20px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0 var(--r-control) var(--r-control) 0;
+  color: var(--muted);
+}
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger > svg { flex: 0 0 auto; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger > .project-run-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger:hover,
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-edit:hover,
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-edit[aria-expanded="true"] { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger:active,
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-edit:active { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger:focus-visible,
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-edit:focus-visible { position: relative; z-index: 1; outline: none; box-shadow: var(--ring); }
+
+/* Configured: the play glyph takes the accent. */
+.app-shell[data-theme][data-color-scheme] .project-run-control.ready > .project-run-trigger { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .project-run-control.ready > .project-run-trigger > svg { color: var(--accent); }
+/* Not configured: muted, a plain invitation. */
+.app-shell[data-theme][data-color-scheme] .project-run-control.unset > .project-run-trigger { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .project-run-control.unset > .project-run-trigger:hover { color: var(--text); }
+/* Running: Stop, with a steady success dot (no pulse, no spinner). Red ink on hover. */
+.app-shell[data-theme][data-color-scheme] .project-run-control.running > .project-run-trigger { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .project-run-control.running > .project-run-trigger > svg { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .project-run-control.running > .project-run-trigger:hover,
+.app-shell[data-theme][data-color-scheme] .project-run-control.running > .project-run-trigger:hover > svg { color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .project-run-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+
+/* ---- Setup popover: 360px, single-line command, compact ---- */
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-popover {
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .run-popover-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-head > strong { min-width: 0; flex: 1 1 auto; overflow: hidden; color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .run-popover-close,
+.app-shell[data-theme][data-color-scheme] .run-detect-settings {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .run-detect-settings { width: 28px; height: 32px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-close:hover,
+.app-shell[data-theme][data-color-scheme] .run-detect-settings:hover,
+.app-shell[data-theme][data-color-scheme] .run-detect-settings[aria-expanded="true"] { color: var(--text); background: var(--lm-hover); }
+
+.app-shell[data-theme][data-color-scheme] .run-popover-command { display: flex; align-items: flex-start; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-command > input,
+.app-shell[data-theme][data-color-scheme] .run-popover-command > textarea,
+.app-shell[data-theme][data-color-scheme] .run-popover-field > input,
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-setup-clip > textarea {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  outline: none;
+  color: var(--text);
+  background: var(--field, transparent);
+  font-size: 12px;
+}
+.app-shell[data-theme][data-color-scheme] .run-popover-command > input,
+.app-shell[data-theme][data-color-scheme] .run-popover-command > textarea { flex: 1 1 auto; font-family: var(--font-mono); }
+.app-shell[data-theme][data-color-scheme] .run-popover-command > input { height: 32px; padding: 0 10px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-command > textarea { min-height: 32px; padding: 7px 10px; resize: vertical; line-height: 1.45; }
+.app-shell[data-theme][data-color-scheme] .run-popover-command > input:focus,
+.app-shell[data-theme][data-color-scheme] .run-popover-command > textarea:focus,
+.app-shell[data-theme][data-color-scheme] .run-popover-field > input:focus,
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-setup-clip > textarea:focus { border-color: var(--accent-line); box-shadow: var(--ring); }
+
+.app-shell[data-theme][data-color-scheme] .run-detect {
+  height: 32px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .run-detect:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .run-detect > svg { color: var(--accent); }
+
+/* Field labels sit above their fields; the command's label is a sibling so
+   the Detect buttons stay on the field's row. The negative margin pulls it
+   4px from its field instead of the popover's 8px gap. */
+.app-shell[data-theme][data-color-scheme] .run-popover-field-label,
+.app-shell[data-theme][data-color-scheme] .run-popover-field > span { color: var(--ink-2, var(--text)); font-size: 12px; font-weight: 500; line-height: 16px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field-label { margin-bottom: -4px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field > span em { color: var(--muted-2); font-style: normal; font-weight: 400; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field { display: grid; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-field > input { height: 32px; padding: 0 10px; font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-meta { color: var(--muted-2); font-size: 11px; line-height: 1.45; }
+
+/* Before each run: a disclosure. */
+.app-shell[data-theme][data-color-scheme] .run-setup-toggle { align-self: flex-start; max-width: 100%; min-height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 2px; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; font-size: 12px; cursor: pointer; transition: color var(--dur-fast, 120ms) ease, background-color var(--dur-fast, 120ms) ease; }
+.app-shell[data-theme][data-color-scheme] .run-setup-toggle:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .run-setup-toggle:disabled { opacity: .5; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .run-setup-toggle > svg { flex: 0 0 auto; transition: transform 200ms var(--ease); }
+.app-shell[data-theme][data-color-scheme] .run-setup-toggle.open > svg { transform: rotate(90deg); }
+.app-shell[data-theme][data-color-scheme] .run-setup-toggle em { color: var(--muted-2); font-style: normal; }
+.app-shell[data-theme][data-color-scheme] .run-setup-toggle code { min-width: 0; overflow: hidden; margin-left: 4px; color: var(--muted-2); font: 11px/1.4 var(--font-mono); white-space: nowrap; text-overflow: ellipsis; }
+/* A closed step also gives back the popover's flex gap via the negative margin. */
+.app-shell[data-theme][data-color-scheme] .run-setup-reveal { display: grid; grid-template-rows: 0fr; margin-top: -8px; opacity: 0; transition: grid-template-rows 240ms var(--ease), margin-top 240ms var(--ease), opacity 170ms ease; }
+.app-shell[data-theme][data-color-scheme] .run-setup-reveal[data-open] { grid-template-rows: 1fr; margin-top: 0; opacity: 1; transition: grid-template-rows 260ms cubic-bezier(.22, 1, .36, 1), margin-top 260ms cubic-bezier(.22, 1, .36, 1), opacity 220ms ease 30ms; }
 /* Margins (not padding) inside the clip, so a closed step takes no room and
    the focus ring still has space when it is open. */
-.run-setup-clip { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 5px; }
-.run-setup-clip > * { margin-inline: 3px; }
-.run-setup-clip > textarea { margin-top: 3px; }
-.run-setup-clip > small { margin-bottom: 3px; }
-.project-run-popover .project-prompt-editor .run-setup-clip textarea { width: calc(100% - 6px); min-height: 52px; }
-.run-discovery-result pre { margin: 6px 0; }
-.run-discovery-result pre + small { display: block; color: var(--muted-2); font-size: var(--fs-micro); }
+.app-shell[data-theme][data-color-scheme] .run-setup-clip { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .run-setup-clip > * { margin-inline: 3px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-setup-clip > textarea { width: calc(100% - 6px); min-height: 52px; margin-top: 3px; padding: 7px 10px; resize: vertical; font-family: var(--font-mono); }
+.app-shell[data-theme][data-color-scheme] .run-setup-clip > small { margin-bottom: 3px; color: var(--muted-2); font-size: 11px; }
+
+/* Detect's settings, warning and result (RunCommandDiscovery, inline). */
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline { margin: 0; padding: 0; border: 0; font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-settings { margin: 0 0 6px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline [role="status"],
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline [role="alert"] { margin: 0; padding: 6px 8px; border-radius: var(--r-control); color: var(--text); background: var(--orange-soft, rgba(255, 159, 67, .12)); }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 4px 4px 8px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning > svg { flex: 0 0 auto; color: var(--orange, var(--warning, currentColor)); }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning > span { flex: 1 1 auto; min-width: 0; line-height: 16px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-warning > button { flex: 0 0 auto; min-height: 28px; }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-result { margin: 0; padding: 8px; border: 0; background: var(--lm-hover); color: var(--ink-2); }
+.app-shell[data-theme][data-color-scheme] .project-run-popover .run-discovery.inline .run-discovery-result p { margin: 4px 0 0; }
+.app-shell[data-theme][data-color-scheme] .run-discovery-result pre { margin: 6px 0; }
+.app-shell[data-theme][data-color-scheme] .run-discovery-result pre + small { display: block; color: var(--muted-2); font-size: 11px; }
+
+/* Footer: Preview and Clear on the left; Save and Save and run on the right. */
+.app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-popover .run-popover-actions { position: sticky; bottom: -12px; z-index: 1; display: flex; align-items: center; gap: 6px; margin: 0 -12px -12px; padding: 8px 12px 12px; border-top: 1px solid var(--line-quiet, var(--line)); background: var(--menu-surface, var(--panel-2)); }
+.app-shell[data-theme][data-color-scheme] .run-popover-actions > button { min-height: 28px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-actions .run-popover-preview { display: inline-flex; align-items: center; gap: 6px; }
+.app-shell[data-theme][data-color-scheme] .run-popover-spacer { flex: 1 1 auto; }
+.app-shell[data-theme][data-color-scheme] .run-popover-reason { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
-  .run-setup-reveal, .run-setup-reveal[data-open], .run-setup-toggle > svg { transition: none; }
+  .app-shell[data-theme][data-color-scheme] .run-setup-reveal,
+  .app-shell[data-theme][data-color-scheme] .run-setup-reveal[data-open],
+  .app-shell[data-theme][data-color-scheme] .run-setup-toggle > svg,
+  .app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-trigger,
+  .app-shell[data-theme][data-color-scheme] .project-run-control > .project-run-edit { transition: none; }
 }

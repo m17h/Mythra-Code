@@ -7,7 +7,7 @@
 import "./ThemeLibraryDialog.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronLeft, ChevronRight, RotateCcw, Search, Sparkles, Trash2, Undo2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, CopyPlus, RotateCcw, Search, Sparkles, Trash2, Undo2, X } from "lucide-react";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { CustomThemePreview } from "./CustomThemePreview";
 import { EmptyState, Switch } from "./SettingsBits";
@@ -15,9 +15,12 @@ import { SmoothDisclosure } from "./SmoothDisclosure";
 import { USER, ago, authorPhrase, hasMotion, tileMeta } from "./customThemeBits";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { THEMES } from "../lib/appConfig";
+import { themeVariables } from "../lib/customThemes/compile";
+import { resolveTheme } from "../lib/customThemes/validate";
 import {
   canUndo,
   commitCustomThemeRevision,
+  createCustomTheme,
   getCustomTheme,
   headSpec,
   renameCustomTheme,
@@ -202,7 +205,7 @@ export function ThemeLibraryDialog({
           </div>
           <div className="ct-lib-tools">
             <label className="ct-lib-search">
-              <Search size={13} aria-hidden="true" />
+              <Search size={14} aria-hidden="true" />
               <input
                 ref={searchRef}
                 type="text"
@@ -232,7 +235,7 @@ export function ThemeLibraryDialog({
               <Sparkles size={12} aria-hidden="true" /> Design a theme with AI
             </button>
           </div>
-          <button type="button" className="ct-lib-close" aria-label="Close theme library" onClick={onClose}><X size={15} aria-hidden="true" /></button>
+          <button type="button" className="ct-lib-close" aria-label="Close theme library" onClick={onClose}><X size={16} aria-hidden="true" /></button>
         </header>
 
         <div className="ct-lib-body">
@@ -272,7 +275,7 @@ export function ThemeLibraryDialog({
                       </span>
                       <span className="ct-lib-card-copy">
                         <strong>{spec.name}</strong>
-                        <small>{inUse ? <><Check size={11} aria-hidden="true" className="ct-lib-in-use-mark" /> In use · </> : null}{tileMeta(record)}</small>
+                        <small>{inUse ? <><Check size={12} aria-hidden="true" className="ct-lib-in-use-mark" /> In use · </> : null}{tileMeta(record)}</small>
                       </span>
                     </div>
                   );
@@ -289,7 +292,7 @@ export function ThemeLibraryDialog({
             {narrow && current && (
               <div className="ct-lib-peek">
                 <span><strong>{headSpec(current).name}</strong><small>{selectedId === current.id ? "In use" : tileMeta(current)}</small></span>
-                <button type="button" className="secondary-button" onClick={() => setShowDetails(true)}>Details <ChevronRight size={13} aria-hidden="true" /></button>
+                <button type="button" className="secondary-button" onClick={() => setShowDetails(true)}>Details <ChevronRight size={14} aria-hidden="true" /></button>
               </div>
             )}
           </div>}
@@ -305,6 +308,7 @@ export function ThemeLibraryDialog({
               onUse={() => onUse(current.id)}
               onAdjust={() => onDesign(current.id)}
               onDelete={() => void remove(current)}
+              onDuplicated={(id) => { setQuery(""); choose(id, { open: true }); focusCard(id); }}
             />
           )}
         </div>
@@ -331,7 +335,47 @@ function useNarrow(ref: RefObject<HTMLElement | null>): boolean {
 }
 
 /** The details pane: everything about one theme. */
-function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onAdjust, onDelete }: {
+/** The colours a theme sets, in the order people read a window. */
+const SWATCHES: ReadonlyArray<[cssVar: string, label: string]> = [
+  ["--bg", "Window"], ["--sidebar", "Sidebar"], ["--panel", "Panel"], ["--text", "Text"], ["--muted", "Muted"],
+  ["--accent", "Accent"], ["--lm-fill", "Fill"], ["--success", "Success"], ["--orange", "Warning"], ["--red", "Danger"], ["--info", "Info"],
+];
+
+function ThemeColors({ record }: { record: CustomThemeRecord }) {
+  const spec = headSpec(record);
+  const vars = useMemo(() => {
+    try { return themeVariables(spec, resolveTheme(spec)); } catch { return null; }
+  }, [spec]);
+  const [copied, setCopied] = useState<"" | "done" | "failed">("");
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(""), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  if (!vars) return null;
+  const copy = () => {
+    const css = `/* ${spec.name} · Mythra Code theme colors */\n:root {\n${Object.entries(vars).filter(([name]) => name.startsWith("--")).map(([name, value]) => `  ${name}: ${value};`).join("\n")}\n}\n`;
+    void navigator.clipboard?.writeText(css).then(() => setCopied("done"), () => setCopied("failed"));
+  };
+  return <section className="ct-lib-colors" aria-label={`${spec.name} colors`}>
+    <div className="ct-lib-colors-head">
+      <strong>Colors</strong>
+      <button type="button" className="secondary-button ct-lib-copy-css" onClick={copy} aria-live="polite">
+        {copied === "done" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+        {copied === "done" ? "Copied" : copied === "failed" ? "Couldn’t copy" : "Copy CSS"}
+      </button>
+    </div>
+    <ul className="ct-lib-swatches">
+      {SWATCHES.filter(([name]) => vars[name]).map(([name, label]) => <li key={name} title={`${name}: ${vars[name]}`}>
+        <span className="ct-lib-swatch" style={{ background: vars[name] }} aria-hidden="true" />
+        <span className="ct-lib-swatch-label">{label}</span>
+        <code>{vars[name]}</code>
+      </li>)}
+    </ul>
+  </section>;
+}
+
+function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onAdjust, onDelete, onDuplicated }: {
   record: CustomThemeRecord;
   nameInputRef: RefObject<HTMLInputElement | null>;
   inUse: boolean;
@@ -341,8 +385,17 @@ function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onA
   onUse: () => void;
   onAdjust: () => void;
   onDelete: () => void;
+  /** A copy was made: the library moves to it. */
+  onDuplicated: (id: CustomThemeId) => void;
 }) {
   const spec = headSpec(record);
+  const [duplicateError, setDuplicateError] = useState("");
+  // A copy is a new theme from this one's current version (the store's own create).
+  const duplicate = () => {
+    const outcome = createCustomTheme({ ...spec, name: `${spec.name} copy`.slice(0, 40) }, { by: USER, summary: `Copied from “${spec.name}”` });
+    if (outcome.ok) { setDuplicateError(""); onDuplicated(outcome.record.id); }
+    else setDuplicateError(outcome.error);
+  };
   const [name, setName] = useState(spec.name);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -408,10 +461,12 @@ function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onA
 
       <div className="ct-lib-actions">
         {inUse
-          ? <button type="button" className="secondary-button ct-lib-in-use" disabled><Check size={13} aria-hidden="true" /> In use</button>
+          ? <button type="button" className="secondary-button ct-lib-in-use" disabled><Check size={14} aria-hidden="true" /> In use</button>
           : <button type="button" className="primary-button" onClick={onUse}>Use this theme</button>}
-        <button type="button" className="secondary-button" onClick={onAdjust}><Sparkles size={13} aria-hidden="true" /> Adjust with AI</button>
+        <button type="button" className="secondary-button" onClick={onAdjust}><Sparkles size={14} aria-hidden="true" /> Refine with AI</button>
       </div>
+
+      <ThemeColors record={record} />
 
       <div className="set-card ct-lib-rows">
         {animated && <div className="set-row">
@@ -431,12 +486,12 @@ function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onA
           <button type="button" className="ct-history-toggle" aria-expanded={historyOpen} aria-controls={historyId} onClick={() => setHistoryOpen((open) => !open)}>
             <span className="ct-chevron" aria-hidden="true" />
             <strong>History</strong>
-            <small>{record.revisions.length} version{record.revisions.length === 1 ? "" : "s"}{adjusted ? ` · ${adjusted} colour${adjusted === 1 ? "" : "s"} adjusted for readability` : ""}</small>
+            <small>{record.revisions.length} version{record.revisions.length === 1 ? "" : "s"}{adjusted ? ` · ${adjusted} color${adjusted === 1 ? "" : "s"} adjusted for readability` : ""}</small>
           </button>
           <div className="set-control">
             <button type="button" className="secondary-button" disabled={!undo.ok} title={undo.ok ? undefined : undo.reason}
               onClick={() => undoCustomTheme(record.id, { by: USER })}>
-              <Undo2 size={13} aria-hidden="true" /> Undo last change
+              <Undo2 size={14} aria-hidden="true" /> Undo last change
             </button>
           </div>
         </div>
@@ -449,7 +504,9 @@ function ThemeDetails({ record, nameInputRef, inUse, animate, onBack, onUse, onA
       </div>
 
       <div className="ct-lib-danger">
-        <button type="button" className="secondary-button ct-lib-delete" onClick={onDelete}><Trash2 size={13} aria-hidden="true" /> Delete…</button>
+        <button type="button" className="secondary-button" onClick={duplicate}><CopyPlus size={14} aria-hidden="true" /> Duplicate</button>
+        <button type="button" className="secondary-button ct-lib-delete" onClick={onDelete}><Trash2 size={14} aria-hidden="true" /> Delete…</button>
+        {duplicateError && <p className="ct-lib-error" role="alert">{duplicateError}</p>}
       </div>
     </section>
   );
@@ -463,7 +520,7 @@ function HistoryRow({ record, revision, now }: { record: CustomThemeRecord; revi
       <span className="ct-rev">r{revision.n}</span>
       <span className="ct-rev-copy">
         <span className="ct-rev-summary">{revision.summary}</span>
-        <small>{author === "you" ? "You" : author} · {ago(revision.at, now)}{revision.adjustments?.length ? ` · ${revision.adjustments.length} colour${revision.adjustments.length === 1 ? "" : "s"} adjusted for readability` : ""}</small>
+        <small>{author === "you" ? "You" : author} · {ago(revision.at, now)}{revision.adjustments?.length ? ` · ${revision.adjustments.length} color${revision.adjustments.length === 1 ? "" : "s"} adjusted for readability` : ""}</small>
       </span>
       {current
         ? <span className="ct-rev-current">Current</span>

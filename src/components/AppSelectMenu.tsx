@@ -2,11 +2,14 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { ModelFavoriteStar } from "./ModelFavoriteStar";
+import { cx } from "./ui/cx";
 import { favoriteCount, sortByFavorites } from "../lib/modelFavorites";
 import { useMaxReasoningWarning } from "../hooks/useMaxReasoningWarning";
 
 /** Options rendered before the menu offers to reveal the rest of a long list. */
 const BROWSE_LIMIT = 80;
+/** Longer lists get a search field even when the caller did not ask (05 P15). */
+const AUTO_SEARCH_OVER = 10;
 const POPOVER_VIEWPORT_MARGIN = 8;
 const POPOVER_GAP = 4;
 const POPOVER_WIDTH = 320;
@@ -39,7 +42,12 @@ export interface AppSelectOption {
  * Native HTML selects hand their popup to macOS, which makes the sub-agent
  * editor look and behave differently from the model menus in the composer.
  * This component keeps the popup inside the app, supports keyboard navigation,
- * and adds search when a provider exposes a large live model catalog.
+ * and adds search when a provider exposes a large live model catalog, or
+ * whenever there are more than ten options.
+ *
+ * Drawn with the Menu primitive's classes (05 P15): a 28px select trigger
+ * (32px in dialogs) with an optional 12px second line, a sticky 28px search
+ * field, and a trailing check on the chosen option instead of a filled row.
  */
 export function AppSelectMenu({
   value,
@@ -87,6 +95,7 @@ export function AppSelectMenu({
   /** Invalidate an open warning if the configured model/crew entry changes. */
   reasoningScope?: string;
 }) {
+  const withSearch = searchable || options.length > AUTO_SEARCH_OVER;
   const requestChange = useMaxReasoningWarning({
     value,
     maxValue: reasoningWarning ? "max" : undefined,
@@ -237,7 +246,7 @@ export function AppSelectMenu({
         positionFrameRef.current = null;
       }
     };
-  }, [open, portal, menuPlacement, normalizedQuery, searchable, value, visible.length, positionPopover, schedulePopoverPosition]);
+  }, [open, portal, menuPlacement, normalizedQuery, withSearch, value, visible.length, positionPopover, schedulePopoverPosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -299,7 +308,7 @@ export function AppSelectMenu({
       // before this frame, or outlive a menu that closed in the meantime.
       if (menuRef.current?.contains(document.activeElement)
         || (document.activeElement !== openingFocus && document.activeElement !== document.body)) return;
-      if (searchable) {
+      if (withSearch) {
         searchRef.current?.focus();
         return;
       }
@@ -309,7 +318,7 @@ export function AppSelectMenu({
       (selectedButton?.isConnected && !selectedButton.disabled ? selectedButton : firstEnabled)?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, searchable, value, visible]);
+  }, [open, withSearch, value, visible]);
 
   useEffect(() => {
     if (!open || !onSearch || !normalizedQuery) return;
@@ -327,13 +336,11 @@ export function AppSelectMenu({
   const menu = open ? (
     <div
       ref={setMenuRef}
-      className="app-select-menu"
+      className="app-select-menu ui-menu ui-select-menu"
       popover={topLayer ? "manual" : undefined}
       data-app-select-portal={portal || undefined}
       style={portal ? {
         position: dialogPortal ? "absolute" : "fixed",
-        display: "flex",
-        flexDirection: "column",
         inset: "auto",
         width: `min(${POPOVER_WIDTH}px, calc(100vw - ${POPOVER_VIEWPORT_MARGIN * 2}px))`,
         right: "auto",
@@ -343,14 +350,14 @@ export function AppSelectMenu({
         ...popoverStyle,
       } : undefined}
     >
-      {searchable && (
-        <label className="app-select-search">
-          <Search size={12} aria-hidden="true" />
+      {withSearch && (
+        <label className="ui-menu-search ui-select-search">
+          <Search size={14} aria-hidden="true" />
           <input
             ref={searchRef}
             aria-label={`Search ${ariaLabel}`}
             value={query}
-            placeholder="Search models…"
+            placeholder={searchable ? "Search models…" : "Search…"}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
@@ -361,18 +368,18 @@ export function AppSelectMenu({
           />
         </label>
       )}
-      <div className="app-select-options" role="menu" aria-label={`${ariaLabel} choices`}>
+      <div className="ui-select-options" role="menu" aria-label={`${ariaLabel} choices`}>
         {visible.map((option, index) => (
           <Fragment key={option.value}>
-            {starredVisible > 0 && index === 0 && <p className="model-group-label">Favorites</p>}
-            {starredVisible > 0 && index === starredVisible && <p className="model-group-label">All models</p>}
+            {starredVisible > 0 && index === 0 && <div className="ui-menu-section-label" role="presentation">Favorites</div>}
+            {starredVisible > 0 && index === starredVisible && <div className="ui-menu-section-label" role="presentation">All models</div>}
             <div className="model-row" role="none">
               <button
                 ref={(node) => { optionRefs.current[index] = node; }}
                 type="button"
                 role="menuitemradio"
                 aria-checked={option.value === value}
-                className={option.value === value ? "selected" : ""}
+                className={cx("ui-menu-item", option.detail && "is-two-line", option.value === value && "selected")}
                 disabled={option.disabled && !onDisabledSelect}
                 aria-disabled={option.disabled || undefined}
                 onKeyDown={(event) => {
@@ -387,32 +394,33 @@ export function AppSelectMenu({
                   triggerRef.current?.focus();
                 }}
               >
-                <span className="app-select-option-copy">
-                  {option.icon}
-                  <span><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
+                {option.icon && <span className="ui-menu-icon" aria-hidden="true">{option.icon}</span>}
+                <span className="ui-menu-copy">
+                  <span className="ui-menu-label">{option.label}</span>
+                  {option.detail && <span className="ui-menu-description">{option.detail}</span>}
                 </span>
-                {option.value === value && <Check size={12} aria-hidden="true" />}
+                <span className="ui-menu-check" aria-hidden="true">{option.value === value && <Check size={14} />}</span>
               </button>
               {onToggleFavorite && <ModelFavoriteStar model={option.value} label={option.label} favorite={favorites.includes(option.value)} onToggle={onToggleFavorite} />}
             </div>
           </Fragment>
         ))}
         {hidden > 0 && (
-          <button type="button" className="model-show-all" onClick={() => setShowAll(true)}>
-            Show all {filtered.length} options ({hidden} more)
+          <button type="button" className="ui-menu-item ui-select-show-all" onClick={() => setShowAll(true)}>
+            <span className="ui-menu-label">Show all {filtered.length} options ({hidden} more)</span>
           </button>
         )}
-        {visible.length === 0 && <p className="app-select-empty">{emptyMessage}</p>}
+        {visible.length === 0 && <p className="ui-menu-empty">{emptyMessage}</p>}
       </div>
     </div>
   ) : null;
 
   return (
-    <div className={`app-select ${open ? "open" : ""} ${menuPlacement === "top" ? "opens-up" : ""}`} ref={rootRef} data-app-select-open={open || undefined}>
+    <div className={cx("app-select", open && "open", menuPlacement === "top" && "opens-up")} ref={rootRef} data-app-select-open={open || undefined}>
       <button
         ref={triggerRef}
         type="button"
-        className="app-select-trigger"
+        className={cx("app-select-trigger", "ui-select", selected?.detail && "is-detailed", open && "is-open")}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
@@ -424,14 +432,12 @@ export function AppSelectMenu({
           }
         }}
       >
-        <span className="app-select-value">
-          {selected?.icon}
-          <span>
-            <strong>{selected?.label ?? placeholder}</strong>
-            {selected?.detail && <small>{selected.detail}</small>}
-          </span>
+        {selected?.icon && <span className="ui-select-icon" aria-hidden="true">{selected.icon}</span>}
+        <span className="ui-select-value">
+          <span className={cx("ui-select-label", !selected && "is-placeholder")}>{selected?.label ?? placeholder}</span>
+          {selected?.detail && <small>{selected.detail}</small>}
         </span>
-        <ChevronDown size={12} aria-hidden="true" />
+        <ChevronDown size={14} className="ui-select-chevron" aria-hidden="true" />
       </button>
 
       {menu && portalHost ? createPortal(menu, portalHost) : menu}

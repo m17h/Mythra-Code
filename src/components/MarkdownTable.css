@@ -153,7 +153,7 @@
   margin: auto;
   padding: 14px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   color: var(--text);
   background: var(--menu-surface, var(--panel));
   box-shadow: var(--lm-pop-shadow, none);

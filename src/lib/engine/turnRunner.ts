@@ -1,7 +1,7 @@
 import { pairedAnswerPending, savedQuestionAnswers } from "../agentQuestionRecords";
 import { remotePromptPreparation, settleRemotePromptPreparation, type RemotePromptPreparation } from "../remote/host/promptPreparation";
 import { beginTurnTiming } from "../firstTokenTiming";
-import type { ReasoningEffort } from "../../components/ModelPowerControl";
+import type { ReasoningEffort } from "../../components/composer/models";
 import { rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus } from "../codex";
 import {
   isClaudeThreadBusyError,
@@ -86,7 +86,7 @@ import { queueProviderReady, queueReviewRequired, recoverQueuedContext, recoverQ
 import { assertTurnDispatchAvailable, startClaudeTurn, startCodexTurn, startCursorTurn, TurnDispatchConflict } from "./turnDispatch";
 import type { PendingTurnStarts, PendingTurnStart } from "../pendingTurnStarts";
 import type { PendingFirstPrompt } from "../pendingFirstPrompt";
-import type { OpenRouterModel } from "../../components/OpenRouterModelControl";
+import type { OpenRouterModel } from "../openRouterCatalog";
 import type { LMStudioModel } from "../lmStudio";
 import { OPENAI_CUSTOM_NO_MODEL, OPENAI_CUSTOM_NOT_READY, type OpenAiCustomModel } from "../openaiCustom";
 import { isRoutedProvider } from "../providerIds";
@@ -262,6 +262,12 @@ function trackNativeStartOwner(ctx: TurnRunnerContext, threadId: string, prepari
     threadId, runId: ctx.remoteDelivery?.ownerRunId ?? ctx.localOwnerRunId!, ownerHandle, kind: "start" });
   const task = store.tasks[threadId];
   if (task?.status !== "starting" && task?.status !== "running") finishRemoteThreadOwner(threadId, false, store.workflowOwners[threadId]?.runId);
+}
+
+/** What the transcript's turn header names: the model and effort this turn was sent with. */
+function turnModelMetadata(settings: { model?: string; reasoningEffort?: string; ultra?: boolean }): { model?: string; effort?: string } {
+  const effort = settings.ultra ? "ultra" : settings.reasoningEffort;
+  return { ...(settings.model ? { model: settings.model } : {}), ...(effort ? { effort } : {}) };
 }
 
 export interface ParentResumeRequest {
@@ -1649,6 +1655,7 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
         ...noticeProvenance,
         ...userSkillMetadata,
         attachments: messageImageAttachments(sentAttachments),
+        ...turnModelMetadata(effectiveSettings),
       });
       const taskBeforeDispatch = useTaskStore.getState().tasks[thread.id];
       activeTurnBeforeDispatch = taskBeforeDispatch?.activeTurnId;
@@ -2211,6 +2218,7 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
         ...noticeProvenance,
         ...userSkillMetadata,
         attachments: messageImageAttachments(sentAttachments),
+        ...turnModelMetadata(effectiveSettings),
       });
       ctx.onCodexRuntimeOwned?.(threadId, runtimeInstance);
       const params = { ...turnStartParams(runtimeSettings, threadId, executionPath, input, additionalWorkspaceRoots, true, {

@@ -1,29 +1,30 @@
-import { EmptyState } from "../EmptyState";
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
-import { AlertTriangle, Archive, ArchiveRestore, Check, ChevronDown, Circle, Clock, CornerUpRight, Copy, Download, Folder, Gauge, GitBranch, GitFork, LoaderCircle, MessageSquare, NotebookPen, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Settings, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, Check, Clock, Copy, CornerUpRight, Download, Ellipsis, Folder, Gauge, GitBranch, GitFork, NotebookPen, Paperclip, Pencil, Pin, PinOff, Plus, Settings, Trash2, X } from "lucide-react";
+import { PixelWorkingMark } from "../PixelWorkingMark";
 import type { Activity, ChatFont, ChatMessage, FollowUpMode, Provider } from "../../types";
 import { TimelinePresentation } from "../ChatTimeline";
 import { AnimatedMythraLogo } from "../AnimatedMythraLogo";
 import { ConversationSearchBar } from "../ConversationSearchBar";
 import { ProjectPromptControl } from "../ProjectPromptControl";
 import { ProjectRunControl } from "../ProjectRunControl";
-import { AppActionMenu } from "../AppActionMenu";
-import { ComposerCaption } from "../AppChrome";
-import { SubAgentParentGroup } from "../SubAgentParentGroup";
+import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, StageTitle, useRunClock, WorktreeChip } from "../StageHeader";
+import { IconButton, Menu, MenuItem, MenuSeparator } from "../ui";
+import { ContextRing } from "../composer/ComposerBits";
 import { Composer, draftFor, seedComposerDraft, type ComposerHandle } from "../Composer";
 import { ThreadTitle } from "../ThreadTitle";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { PinnedWorkspaceGroup } from "../PinnedWorkspaceGroup";
-import { RowMenu } from "../RowMenu";
-import { ChatsRow, ThreadRenameInput, ThreadSearch, ThreadsSection, WorkspaceRow, WorkspacesSection } from "../SidebarLists";
-import type { AttachmentRecord, StudioTab } from "../StudioDock";
+import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "../SidebarLists";
+import { hydrateSidebarTree, remoteGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, toggleGroupExpanded, useSidebarTree } from "../sidebar/sidebarTreeStore";
+import { GROUP_PAGE_SIZE, pageRoots, shapeThreadTree } from "../../lib/sidebarTree";
+import type { AttachmentRecord } from "../StudioDock";
+import type { StudioDestination } from "../../lib/studioTabs";
 import { ThreadInboxCard, type ThreadCardPresence } from "../ThreadInboxCard";
 import type { TimelineEnvironment } from "../TimelineEnvironment";
 import type { VoiceInputConfig } from "../../hooks/useVoiceInput";
-import { useTopbarFit } from "../../hooks/useTopbarFit";
 import { providerDisplayName } from "../../lib/childAgents";
 import { confirmDialog } from "../../lib/confirmDialog";
 import { exportTextFile } from "../../lib/codex";
@@ -43,12 +44,11 @@ import { remoteFindNearby } from "../../lib/remote/client";
 import { acceptRemoteSnapshot, deviceHelp, deviceHelpOffersRetry, namingDevice, useRemoteDevices, startRemoteDevices } from "../../lib/remote/devices";
 import {
   useRemoteStore, mountRemoteDevice, openRemoteThread, selectRemoteWorkspace, selectRemoteThread,
-  loadRemoteThreads, loadRemoteEarlier, readRemoteTranscript, refreshRemoteDevice, watchRemoteThreads, type RemoteTimeline, type ViewState,
+  loadRemoteThreads, loadRemoteEarlier, forgetRemoteList, readRemoteTranscript, refreshRemoteDevice, watchRemoteThreads, type RemoteTimeline, type ViewState,
 } from "../../lib/remote/remoteStore";
 import type { WireResourceResult } from "../../lib/remote/wire-resources";
 import type { WireQueuedSteer } from "../../lib/remote/wire";
 import type { HostContextResult, RemoteRowOperation, WireApproval, WireExecutionSettings, WireMessage, WireActivity, WireParityReadResult, WireThread, WireWorkspace } from "../../lib/remote/wire";
-import type { SubAgentParentState } from "../../lib/subAgentParents";
 import type { QueuedTurn } from "../../lib/taskStore";
 import type { WorkflowDefinition } from "../../lib/workflows";
 import type { ThreadHistoryState } from "../../lib/threadHistory";
@@ -85,6 +85,7 @@ import { RemoteMessageQuestions, RemoteRequests, RemoteThreadContext, type Remot
 export { RemoteStudio } from "./RemoteStudio";
 export { RemoteNotices } from "./RemoteNotices";
 import "./RemoteShell.css";
+import { requestStudioSection } from "../../lib/studioSections";
 
 // Weak identity caches preserve memoized local row behavior without ever putting
 // host content into the task store or retaining a second durable transcript.
@@ -131,8 +132,6 @@ const NO_MESSAGES: ChatMessage[] = [];
 const NO_ACTIVITIES: Activity[] = [];
 const NO_APPROVALS: WireApproval[] = [];
 const NO_THREADS: WireThread[] = [];
-const NO_MATCHES: readonly { id: string }[] = [];
-const NO_AGENTS: Readonly<Record<string, { status?: string }>> = {};
 const NO_ATTACHMENTS: AttachmentRecord[] = [];
 const NO_WIRE_MESSAGES: WireMessage[] = [];
 const NO_QUEUE: QueuedTurn[] = [];
@@ -233,7 +232,7 @@ function RemoteAttachments({ source }: { source: WireMessage }) {
     {others.length > 0 && <p className="remote-note">Attachments on the host: {others.map(({ name: file, index }, position) => {
       const path = hostPath(index);
       return <span key={index}>{position ? ", " : ""}<span title={path}>{file}</span>{path && <button type="button" className="remote-copy-path" aria-label={`Copy the path of ${file} on the host`} title={path}
-        onClick={() => { void navigator.clipboard.writeText(path).then(() => setCopied(index)).catch(() => undefined); }}>{copied === index ? <Check size={11} /> : <Copy size={11} />}</button>}</span>;
+        onClick={() => { void navigator.clipboard.writeText(path).then(() => setCopied(index)).catch(() => undefined); }}>{copied === index ? <Check size={12} /> : <Copy size={12} />}</button>}</span>;
     })}.</p>}
   </>;
 }
@@ -271,7 +270,7 @@ function RemotePullRequestChip({ device, name, target, connected, onOpen }: { de
 
 function RemoteGuideCard({ guide, onAddProject, onOpenChats, onCheckAgain }: { guide: RemoteGuide; onAddProject: () => void; onOpenChats: () => void; onCheckAgain: () => void }) {
   return <div className="remote-guide" role="status">
-    {guide.kind === "opening" ? <LoaderCircle className="spin" size={18} aria-hidden="true" /> : null}
+    {guide.kind === "opening" ? <PixelWorkingMark size="md" /> : null}
     <h2>{guide.title}</h2>
     <p>{guide.body}</p>
     {guide.actions.length > 0 && <div className="remote-guide-actions">
@@ -316,16 +315,16 @@ function RemoteQueuedSteer({ message }: { message: ChatMessage }) {
   const [delivering, setDelivering] = useState(false);
   const [failure, setFailure] = useState("");
   if (!remote?.available) return <div className="message-steer-status unconfirmed" role="status" title={`Mythra Code couldn't read this message's status from ${name}.`}>
-    <AlertTriangle size={11} aria-hidden="true" />Status unavailable from {name}</div>;
-  if (steer?.status === "read") return <div className="message-steer-status read" role="status" title="Claude confirmed reading this message."><Check size={11} aria-hidden="true" />Read by Claude</div>;
-  if (steer?.status === "accepted") return <div className="message-steer-status accepted" role="status" title="Message delivered to the running task."><Check size={11} aria-hidden="true" />Steer delivered to runtime input</div>;
+    <AlertTriangle size={12} aria-hidden="true" />Status unavailable from {name}</div>;
+  if (steer?.status === "read") return <div className="message-steer-status read" role="status" title="Claude confirmed reading this message."><Check size={12} aria-hidden="true" />Read by Claude</div>;
+  if (steer?.status === "accepted") return <div className="message-steer-status accepted" role="status" title="Message delivered to the running task."><Check size={12} aria-hidden="true" />Steer delivered to runtime input</div>;
   if (steer?.status === "unconfirmed") return <div className="message-steer-status unconfirmed" role="status" title="Claude has not confirmed reading this message in its original turn. Inspect the conversation before sending it again.">
-    <AlertTriangle size={11} aria-hidden="true" />Steer reading unconfirmed</div>;
-  if (steer?.status === "sending") return <div className="message-steer-status sending" role="status"><CornerUpRight size={11} aria-hidden="true" />Sending steer…</div>;
+    <AlertTriangle size={12} aria-hidden="true" />Steer reading unconfirmed</div>;
+  if (steer?.status === "sending") return <div className="message-steer-status sending" role="status"><CornerUpRight size={12} aria-hidden="true" />Sending steer…</div>;
   const requested = Boolean(steer && (steer.deliveryRequested || remote.requested.has(steerKey(steer))));
   const label = delivering ? "Requesting delivery…" : requested ? "Delivery requested; waiting for Claude to read" : `Waiting for Claude's next step on ${name}`;
   return <div className="message-steer-status queued" role="status" title="Claude reads new messages between steps. This message is queued for a later step.">
-    <Clock size={11} aria-hidden="true" />{label}
+    <Clock size={12} aria-hidden="true" />{label}
     {steer?.canDeliver && !requested && <button type="button" className="message-steer-now" disabled={delivering} aria-busy={delivering}
       title={`Interrupt Claude's current step on ${name} so it can read this message. Sub-agents may continue in the background.`}
       onClick={() => {
@@ -343,7 +342,6 @@ const REMOTE_ENVIRONMENT: TimelineEnvironment = Object.freeze({
 });
 
 const NO_NOTES: readonly FeedbackNote[] = [];
-const parentState = (thread: WireThread): SubAgentParentState => thread.archived ? "archived" : "available";
 function threadPresence(thread: WireThread, timeline: RemoteTimeline | undefined): ThreadCardPresence {
   const status = timeline?.status ?? thread.status;
   return { status: status === "completed" || status === "interrupted" ? "idle" : status,
@@ -351,16 +349,19 @@ function threadPresence(thread: WireThread, timeline: RemoteTimeline | undefined
     unread: Boolean(thread.unread) };
 }
 
-function RemoteThreadRow({ device, name, thread, timeline, selected, active, scale, canWork, onOpen, onError, onCopyPath }: {
+function RemoteThreadRow({ device, name, thread, timeline, selected, active, canWork, level, posinset, setsize, childIds, onOpen, onError, onCopyPath, children }: {
   device: string; name: string; thread: WireThread; timeline: RemoteTimeline | undefined;
-  selected: boolean; active: boolean; scale: number; canWork: boolean;
+  selected: boolean; active: boolean; canWork: boolean;
+  level: number; posinset: number; setsize: number; childIds?: string[];
   onOpen: () => void; onError: (message: string) => void; onCopyPath: () => void;
+  children?: ReactNode;
 }) {
   const [renaming, setRenaming] = useState(false);
   const title = thread.title || thread.preview || "Untitled thread";
   const run = (op: RemoteRowOperation, args: object = {}) => {
     void runRemoteRowAction(device, name, op, { threadId: thread.id, ...args }).then((failure) => {
-      if (failure) onError(failure); else refreshRemoteDevice(device);
+      if (failure) onError(failure);
+      else { forgetRemoteList(device, thread.workspaceId); refreshRemoteDevice(device); }
     });
   };
   const blocked = canWork ? undefined : remoteWorkAccessHint(name);
@@ -368,28 +369,52 @@ function RemoteThreadRow({ device, name, thread, timeline, selected, active, sca
   // timeline stops updating once it is left, so the polled list is fresher.
   const liveStatus = selected && timeline?.state === "live" ? timeline.status : thread.status;
   const working = liveStatus === "starting" || liveStatus === "running";
-  return <div className={`thread-row-wrap ${selected ? "active" : ""}`}>
-    {renaming ? <div className="thread-rename-row">
-      <MessageSquare size={14} />
-      <ThreadRenameInput initial={title} onCancel={() => setRenaming(false)} onCommit={(next) => { setRenaming(false); run("thread.rename", { name: next }); }} />
-    </div> : <ThreadInboxCard active={active} threadId={thread.id} title={title}
-      provider={thread.provider} providerName={providerDisplayName(thread.provider)} pinned={Boolean(thread.pinned)}
-      scheduledPromptCount={thread.scheduled} presence={threadPresence(thread, timeline)} onOpen={onOpen} />}
-    <RowMenu label={`Options for ${title}`} scale={scale} items={() => [
-      { label: thread.pinned ? "Unpin" : "Pin", icon: thread.pinned ? <PinOff size={13} /> : <Pin size={13} />, disabledReason: blocked, onSelect: () => run("thread.pin", { pinned: !thread.pinned }) },
-      { label: "Rename", icon: <Pencil size={13} />, disabledReason: blocked, onSelect: () => setRenaming(true) },
-      { label: "Copy path", icon: <Copy size={13} />, onSelect: () => onCopyPath() },
-      { label: "Fork", icon: <GitFork size={13} />, disabledReason: blocked, onSelect: () => run("thread.fork") },
-      { label: "Archive", icon: <Archive size={13} />, disabledReason: blocked ?? (working ? "Stop this thread before archiving it." : undefined), onSelect: () => run("thread.archive") },
-      { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: blocked ?? (working ? "Stop this thread before deleting it." : undefined), onSelect: () => {
-        void confirmDialog(`Delete “${title}” from ${name}?\n\nThis can't be undone.`).then((confirmed) => { if (confirmed) run("thread.delete", { confirmed: true }); });
+  return <ThreadTreeRow current={selected} className={level > 2 ? "is-child" : undefined} menuLabel={`Options for ${title}`}
+    card={renaming
+      ? <ThreadRenameInput initial={title} onCancel={() => setRenaming(false)} onCommit={(next) => { setRenaming(false); run("thread.rename", { name: next }); }} />
+      : <ThreadInboxCard active={active} threadId={thread.id} title={title}
+        provider={thread.provider} providerName={providerDisplayName(thread.provider)} pinned={Boolean(thread.pinned)} updatedAt={thread.updatedAt}
+        scheduledPromptCount={thread.scheduled} presence={threadPresence(thread, timeline)} current={selected}
+        subAgentIds={childIds} context={level === 2 && thread.child ? "Sub-agent" : undefined}
+        compact={level > 2} tree={{ level, posinset, setsize }} onOpen={onOpen} />}
+    menu={() => [
+      { label: thread.pinned ? "Unpin" : "Pin", icon: thread.pinned ? PinOff : Pin, disabledReason: blocked, onSelect: () => run("thread.pin", { pinned: !thread.pinned }) },
+      { label: "Rename", icon: Pencil, disabledReason: blocked, onSelect: () => setRenaming(true) },
+      { label: "Fork", icon: GitFork, disabledReason: blocked, onSelect: () => run("thread.fork") },
+      { label: "Copy path", icon: Copy, onSelect: () => onCopyPath() },
+      { label: "Archive", icon: Archive, separatorBefore: true, disabledReason: blocked ?? (working ? "Stop this thread before archiving it." : undefined), onSelect: () => run("thread.archive") },
+      { label: "Delete forever…", icon: Trash2, danger: true, disabledReason: blocked ?? (working ? "Stop this thread before deleting it." : undefined), onSelect: () => {
+        void confirmDialog(`Delete “${title}” from ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => { if (confirmed) run("thread.delete", { confirmed: true }); });
       } },
-    ]} />
-  </div>;
+    ]}>
+    {children}
+  </ThreadTreeRow>;
 }
 
-/** The sidebar's lists, filled with this machine's projects and threads. */
-export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: { device: string; splitter: ReactNode; scale: number; active: boolean; onNavigate?: () => void }) {
+/** A sub-agent's top listed parent (a sub-agent of a sub-agent nests under
+ * the main thread, as on this computer), or undefined for a main thread. */
+const remoteRootIn = (threads: readonly WireThread[]) => {
+  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+  return (thread: WireThread): string | undefined => {
+    if (!thread.child) return undefined;
+    let root = thread.parentThreadId ?? "";
+    for (let hops = 0; root && hops < 16; hops += 1) {
+      const parent = byId.get(root);
+      const up = parent?.child ? parent.parentThreadId : undefined;
+      if (!up || !byId.has(up) || up === thread.id) break;
+      root = up;
+    }
+    return root;
+  };
+};
+
+/**
+ * The sidebar's tree, filled with this machine's projects and threads (01
+ * P5): the same groups, cards and menus as this computer's. A remote device
+ * lists one workspace's threads at a time, so a group opens once its list
+ * has been read; "Load threads" reads it.
+ */
+export function RemoteSidebar({ device, active, onNavigate }: { device: string; scale?: number; active: boolean; onNavigate?: () => void }) {
   const remote = useRemoteStore((state) => state.devices[device]);
   const name = useMachineName(device);
   const composing = useRemoteOutbox((state) => Boolean(state.compose[device]));
@@ -401,56 +426,34 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
     return inspection?.status === "denied" && inspection.threadId === remote?.threadId;
   });
   const canWork = !connected || composing || leaving || !workDenied;
-  const [query, setQuery] = useState("");
   const [browsing, setBrowsing] = useState(false);
   const addProjectRequest = useActiveMachine((state) => state.remoteAddProject);
   const addProjectSeen = useRef(addProjectRequest);
   useEffect(() => { if (addProjectRequest !== addProjectSeen.current) { addProjectSeen.current = addProjectRequest; setBrowsing(true); } }, [addProjectRequest]);
   const [error, setError] = useState("");
-  const workspace = remote?.workspaces.find((entry) => entry.id === remote.workspaceId);
-  const list = remote?.lists.get(remote.workspaceId ?? "");
-  const threads = list?.threads ?? NO_THREADS;
-  const [kind, setKind] = useState<"main" | "subagents">("main");
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  const expanded = useSidebarTree((state) => state.expanded);
+  const showAll = useSidebarTree((state) => state.showAll);
+  const archivedShown = useSidebarTree((state) => state.archived);
+  useEffect(() => { hydrateSidebarTree(); }, []);
+  // The open workspace's group opens with it; an Inbox jump opens its parent.
+  useEffect(() => { if (remote?.workspaceId) revealGroup(remoteGroupKey(device, remote.workspaceId), false); }, [device, remote?.workspaceId]);
   const activityJump = remote?.activityJump;
   useEffect(() => {
     if (!activityJump || activityJump.threadId !== useRemoteStore.getState().devices[device]?.threadId) return;
-    setQuery("");
-    setKind(activityJump.child ? "subagents" : "main");
-    setArchivedOpen(false);
+    const state = useRemoteStore.getState().devices[device];
+    const threads = state?.lists.get(state.workspaceId ?? "")?.threads ?? [];
+    const thread = threads.find((entry) => entry.id === activityJump.threadId);
+    const root = thread ? remoteRootIn(threads)(thread) : undefined;
+    if (root) setGroupExpanded(`sub:${device}:${root}`, true);
   }, [activityJump, device]);
   const [editing, setEditing] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<ProjectDropTarget | null>(null);
   const suppressClick = useRef(false);
-  const [contentMatches, setContentMatches] = useState<readonly { id: string; name?: string; description?: string }[]>(NO_MATCHES);
-  const live = useMemo(() => threads.filter((thread) => !thread.archived), [threads]);
-  const archived = useMemo(() => threads.filter((thread) => thread.archived && Boolean(thread.child) === (kind === "subagents")), [kind, threads]);
-  const subAgentCount = useMemo(() => live.filter((thread) => thread.child).length, [live]);
-  const shown = useMemo(() => {
-    const words = query.trim().toLowerCase();
-    const ofKind = live.filter((thread) => Boolean(thread.child) === (kind === "subagents"));
-    const matches = words ? ofKind.filter((thread) => `${thread.title} ${thread.preview}`.toLowerCase().includes(words)) : ofKind;
-    return [...matches.filter((thread) => thread.pinned), ...matches.filter((thread) => !thread.pinned)];
-  }, [kind, live, query]);
   const chats = remote?.workspaces.find((entry) => entry.isChat);
   const projects = remote?.workspaces.filter((entry) => !entry.isChat) ?? [];
   const context = useHostContext(device, remote?.workspaceId, undefined);
   const addAllowed = Boolean(context?.capabilities.manageProjects);
-  // Names and previews filter at once; the host searches conversation content.
-  useEffect(() => {
-    const words = query.trim();
-    setContentMatches(NO_MATCHES);
-    const workspaceId = remote?.workspaceId;
-    if (words.length < 2 || !workspaceId) return;
-    let current = true;
-    const timer = setTimeout(() => {
-      hostRead<WireParityReadResult>(device, "threads.search", { workspaceId, query: words }).then((result) => {
-        if (current) setContentMatches(hostRows(result));
-      }, () => undefined);
-    }, 300);
-    return () => { current = false; clearTimeout(timer); };
-  }, [device, query, remote?.workspaceId]);
   const copyProjectPath = (workspaceId: string) => {
     hostRead<WireParityReadResult>(device, "projects.settings.read", { workspaceId }).then((result) => {
       const path = hostRows(result)[0]?.description;
@@ -458,35 +461,25 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
       else setError(`${name} didn't share this path.`);
     }, () => setError(`Mythra Code couldn't read this path on ${name}.`));
   };
-  const parents = useMemo(() => {
-    const groups = new Map<string, WireThread[]>();
-    for (const thread of shown) if (kind === "subagents") groups.set(thread.parentThreadId ?? "", [...(groups.get(thread.parentThreadId ?? "") ?? []), thread]);
-    return groups;
-  }, [kind, shown]);
   /** Native takes up to 100 at a time and records each thread on its own. */
-  const eachThread = async (ids: readonly string[], op: "thread.archiveMany" | "thread.deleteMany", extra: Record<string, unknown> = {}) => {
-    const workspaceId = remote?.workspaceId;
-    if (!workspaceId) return;
+  const eachThread = async (workspaceId: string, ids: readonly string[], op: "thread.archiveMany" | "thread.deleteMany", extra: Record<string, unknown> = {}) => {
     for (let start = 0; start < ids.length; start += THREAD_BATCH) {
       const outcome = await hostProjectWrite(device, name, workspaceId, op, { threadIds: ids.slice(start, start + THREAD_BATCH), ...extra });
       if (!outcome.ok) { setError(outcome.message); break; }
     }
+    forgetRemoteList(device, workspaceId);
     refreshRemoteDevice(device);
   };
-  const archiveAll = () => {
-    const ids = shown.map((thread) => thread.id);
-    if (!ids.length || !remote?.workspaceId) return;
-    void confirmDialog(`Archive ${ids.length} ${kind === "subagents" ? "sub-agent" : "main"} thread${ids.length === 1 ? "" : "s"} on ${name}?\n\nYou can restore them from Archived.`).then((confirmed) => {
-      if (!confirmed) return;
-      void eachThread(ids, "thread.archiveMany");
+  const archiveAll = (workspaceId: string, ids: string[]) => {
+    if (!ids.length) return;
+    void confirmDialog(`Archive ${ids.length} thread${ids.length === 1 ? "" : "s"} on ${name}?\n\nYou can restore them from Archived.`, { tone: "danger" }).then((confirmed) => {
+      if (confirmed) void eachThread(workspaceId, ids, "thread.archiveMany");
     });
   };
-  const deleteAllArchived = () => {
-    const ids = archived.map((thread) => thread.id);
-    if (!ids.length || !remote?.workspaceId) return;
-    void confirmDialog(`Permanently delete all ${ids.length} archived threads on ${name}?\n\nThis can't be undone.`).then((confirmed) => {
-      if (!confirmed) return;
-      void eachThread(ids, "thread.deleteMany", { confirmed: true });
+  const deleteAllArchived = (workspaceId: string, ids: string[]) => {
+    if (!ids.length) return;
+    void confirmDialog(`Permanently delete all ${ids.length} archived threads on ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => {
+      if (confirmed) void eachThread(workspaceId, ids, "thread.deleteMany", { confirmed: true });
     });
   };
   const manageReason = addAllowed ? undefined : `On ${name}, turn on Work with all projects and Manage projects for this device in Settings → Connections → Devices.`;
@@ -495,9 +488,10 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
       if (failure) setError(failure); else refreshRemoteDevice(device);
     });
   };
-  const runArchived = (op: RemoteRowOperation, threadId: string) => {
+  const runArchived = (op: RemoteRowOperation, threadId: string, workspaceId: string) => {
     void runRemoteRowAction(device, name, op, { threadId }).then((failure) => {
-      if (failure) setError(failure); else refreshRemoteDevice(device);
+      if (failure) setError(failure);
+      else { forgetRemoteList(device, workspaceId); refreshRemoteDevice(device); }
     });
   };
   const openWorkspace = (id: string) => {
@@ -505,145 +499,159 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
     selectRemoteWorkspace(device, id);
     onNavigate?.();
   };
-  const openThread = (id: string) => {
+  // A group other than the current one keeps its last list: its rows open
+  // by switching to that workspace with the thread selected.
+  const openThread = (thread: WireThread) => {
     setNewThreadTarget(device, undefined);
-    selectRemoteThread(device, id);
+    selectRemoteThread(device, thread.id, thread.workspaceId);
     onNavigate?.();
   };
-  const projectRow = (project: WireWorkspace) => <WorkspaceRow key={project.id} counts={<ScheduledCountBadge {...project.scheduled} />} name={project.name} title={`${project.name} on ${name}`} label={project.name} pinned={project.pinned} scale={scale}
-    className={[remote?.workspaceId === project.id ? "active" : "", dragged === project.id ? "dragging" : "", dropTarget?.id === project.id ? `drop-${dropTarget.position}` : ""].filter(Boolean).join(" ")}
-    wrapProps={{
-      "data-project-id": project.id, "data-project-pinned": project.pinned ? "true" : "false",
-      onPointerDown: (event) => {
-        if (!canWork) return;
-        startProjectPointerDrag(event, project.id, {
-          isPinned: (id) => Boolean(remote?.workspaces.find((entry) => entry.id === id)?.pinned),
-          setDragged, setTarget: setDropTarget,
-          onDrop: (target) => {
-            suppressClick.current = true;
-            setTimeout(() => { suppressClick.current = false; }, 0);
-            void runRemoteRowAction(device, name, "projects.reorder", { workspaceId: project.id, relativeTo: target.id, position: target.position }).then((failure) => {
-              if (failure) setError(failure); else refreshRemoteDevice(device);
-            });
-          },
-        });
-      },
-    }}
-    onOpen={(event) => {
-      if (suppressClick.current) { event.preventDefault(); return; }
-      openWorkspace(project.id);
-    }}
-    menu={[
-      { label: project.pinned ? "Unpin project" : "Pin project", icon: project.pinned ? <PinOff size={13} /> : <Pin size={13} />, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => pinProject(project.id, !project.pinned) },
-      { label: "Project settings", icon: <Settings size={13} />, onSelect: () => { selectRemoteWorkspace(device, project.id); setEditing(project.id); } },
-      { label: "Copy path", icon: <Copy size={13} />, onSelect: () => copyProjectPath(project.id) },
-      { label: "Remove from Mythra Code", icon: <Trash2 size={13} />, danger: true, disabledReason: manageReason, onSelect: () => removeProject(project.id, project.name) },
-    ]} />;
-  const pinnedProjects = projects.filter((entry) => entry.pinned);
+  const newThreadIn = (workspaceId: string) => {
+    if (remote?.workspaceId !== workspaceId) selectRemoteWorkspace(device, workspaceId);
+    setNewThreadTarget(device, newThreadTargetFor(workspaceId));
+    onNavigate?.();
+  };
   const removeProject = (id: string, projectName: string) => {
-    void confirmDialog(`Remove “${projectName}” from Mythra Code on ${name}?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on that device.`).then((confirmed) => {
+    void confirmDialog(`Remove “${projectName}” from Mythra Code on ${name}?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on that device.`, { tone: "danger" }).then((confirmed) => {
       if (!confirmed) return;
       void runRemoteRowAction(device, name, "projects.remove", { workspaceId: id, confirmed: true }).then((failure) => {
         if (failure) setError(failure); else refreshRemoteDevice(device);
       });
     });
   };
-  // A new thread you started typing and left, kept until it's sent or cleared.
-  const savedDraft = workspace && !composing && kind !== "subagents" ? draftFor(newThreadDraftKey(device, newThreadTargetFor(workspace.id))).trim().slice(0, 140) : "";
-  const savedHandoffs = workspace && !composing && kind === "main" ? (handoffTargets ?? []).filter((target) =>
-    target.workspaceId === workspace.id && draftFor(newThreadDraftKey(device, target)).trim()) : [];
-  const threadRow = (thread: WireThread) => <RemoteThreadRow key={thread.id} device={device} name={name} thread={thread}
-    timeline={remote?.timelines.get(thread.id)} selected={!composing && remote?.threadId === thread.id} active={active} scale={scale} canWork={canWork}
-    onError={setError} onCopyPath={() => { if (remote?.workspaceId) copyProjectPath(remote.workspaceId); }}
-    onOpen={() => openThread(thread.id)} />;
-  return <div className="sidebar-machine-lists" inert={leaving || undefined} aria-label={`Workspaces and threads on ${name}`} role="group">
-    <WorkspacesSection onAdd={() => setBrowsing(true)} addDisabled={!addAllowed}
-      addTitle={addAllowed ? `Add a project on ${name}` : `On ${name}, turn on Work with all projects and Manage projects for this device in Settings → Connections → Devices.`}>
-      {chats && <ChatsRow scheduled={chats.scheduled} active={remote?.workspaceId === chats.id} onOpen={() => openWorkspace(chats.id)} label="Chats" />}
-      {pinnedProjects.length > 0 && <PinnedWorkspaceGroup count={pinnedProjects.length} containsActiveWorkspace={pinnedProjects.some((project) => project.id === remote?.workspaceId)}>
-        {pinnedProjects.map(projectRow)}
-      </PinnedWorkspaceGroup>}
-      {projects.filter((entry) => !entry.pinned).map(projectRow)}
-      {!remote?.workspaces.length && <p className="empty-threads" role="status">{remote?.loading ? "" : `On ${name}, share a project with this device in Settings → Connections → Devices.`}</p>}
-    </WorkspacesSection>
-    {splitter}
-    <ThreadsSection
-      kindSwitch={workspace && <div className="thread-kind-switch" role="group" aria-label="Thread type">
-        <button className={kind === "main" ? "active" : ""} onClick={() => setKind("main")} aria-pressed={kind === "main"}>Main <span>{live.length - subAgentCount}</span></button>
-        <button className={kind === "subagents" ? "active" : ""} onClick={() => setKind("subagents")} aria-pressed={kind === "subagents"}>Sub-agents <span>{subAgentCount}</span></button>
-      </div>}
-      menu={workspace && <RowMenu label="Thread list actions" scale={scale} items={() => [
-        { label: `Archive all ${kind === "subagents" ? "sub-agent" : "main"} threads`, icon: <Archive size={13} />,
-          disabledReason: !canWork ? remoteWorkAccessHint(name) : shown.length === 0 ? "There are no threads to archive here" : undefined, onSelect: archiveAll },
-        ...(archived.length > 0 ? [
-          { label: archivedOpen ? "Hide archived" : "Show archived", icon: <ArchiveRestore size={13} />, onSelect: () => setArchivedOpen((open) => !open) },
-          { label: "Delete all archived…", icon: <Trash2 size={13} />, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: deleteAllArchived },
-        ] : []),
-      ]} />}
-      search={workspace && <ThreadSearch value={query} onChange={setQuery} placeholder={`Search ${workspace.isChat ? "chats" : workspace.name}…`} />}
-      list={<>
-        {kind === "main" ? shown.map(threadRow) : [...parents].map(([parentId, children]) => {
-          const parent = threads.find((thread) => thread.id === parentId);
-          return <SubAgentParentGroup key={parentId || "parent-unknown"} title={parent?.title || "Unavailable parent"} provider={parent?.provider}
-            providerName={parent ? providerDisplayName(parent.provider) : undefined} state={parent ? parentState(parent) : "unavailable"} reported={Boolean(parentId)} shortId={parentId.slice(0, 8)}
-            count={children.length} threadIds={children.map((thread) => thread.id)} nativeAgents={NO_AGENTS}
-            onOpenParent={parent ? () => openThread(parent.id) : undefined}>{children.map(threadRow)}</SubAgentParentGroup>;
-        })}
-        {contentMatches.filter((match) => !shown.some((thread) => thread.id === match.id)).map((match) => <div key={match.id} className="thread-row-wrap">
-          <button className="thread-card" onClick={() => openThread(match.id)} aria-label={`Open ${match.name ?? "conversation"}`}>
-            <span className="thread-card-context"><span className="thread-card-workspace"><MessageSquare size={14} /><span>Match in conversation</span></span></span>
-            <span className="thread-card-title">{match.name ?? "Untitled thread"}</span>
-          </button>
-        </div>)}
-        {workspace && savedHandoffs.map((target) => <div key={target.draftId} className="thread-row-wrap">
-          <button className="thread-card" onClick={() => { setNewThreadTarget(device, target); onNavigate?.(); }}>
-            <span className="thread-card-context"><span className="thread-card-workspace"><GitFork size={14} /><span>Handoff draft</span></span></span>
+
+  const renderThread = (thread: WireThread, level: number, posinset: number, setsize: number, children: WireThread[] = []): ReactNode => {
+    const childKey = `sub:${device}:${thread.id}`;
+    const childrenOpen = children.length > 0 && Boolean(expanded[childKey]);
+    const working = children.filter((child) => child.status === "starting" || child.status === "running").length;
+    const waiting = children.filter((child) => child.waiting).length;
+    return <RemoteThreadRow key={thread.id} device={device} name={name} thread={thread}
+      timeline={remote?.timelines.get(thread.id)} selected={!composing && remote?.threadId === thread.id} active={active} canWork={canWork}
+      level={level} posinset={posinset} setsize={setsize} childIds={children.length ? children.map((child) => child.id) : undefined}
+      onError={setError} onCopyPath={() => copyProjectPath(thread.workspaceId)} onOpen={() => openThread(thread)}>
+      {children.length > 0 && <SubAgentDisclosure count={children.length} working={working} attention={waiting} expanded={childrenOpen} level={level + 1} onToggle={() => toggleGroupExpanded(childKey)} />}
+      {childrenOpen && children.map((child, index) => renderThread(child, level + 2, index + 1, children.length))}
+    </RemoteThreadRow>;
+  };
+
+  const renderGroup = (workspace: WireWorkspace, posinset: number, setsize: number): ReactNode => {
+    const key = remoteGroupKey(device, workspace.id);
+    const open = remote?.workspaceId === workspace.id;
+    const isOpen = Boolean(expanded[key]);
+    const list = remote?.lists.get(workspace.id);
+    const threads = list?.threads ?? NO_THREADS;
+    const liveThreads = threads.filter((thread) => !thread.archived);
+    const archived = threads.filter((thread) => thread.archived);
+    const workingCount = liveThreads.filter((thread) => thread.status === "starting" || thread.status === "running").length;
+    const waitingCount = liveThreads.filter((thread) => thread.waiting).length;
+    const displayName = workspace.isChat ? "Chats" : workspace.name;
+    let body: ReactNode = null;
+    if (isOpen) {
+      const rootOf = remoteRootIn(liveThreads);
+      const shape = shapeThreadTree(liveThreads, rootOf, new Set(liveThreads.filter((thread) => thread.pinned).map((thread) => thread.id)));
+      const keep = new Set<string>();
+      const current = liveThreads.find((thread) => thread.id === remote?.threadId);
+      if (current) { keep.add(current.id); const root = rootOf(current); if (root) keep.add(root); }
+      const all = Boolean(showAll[key]);
+      const pinned = new Set(liveThreads.filter((thread) => thread.pinned).map((thread) => thread.id));
+      const { shown, hidden } = pageRoots(shape.roots, { showAll: all, pinned, keep });
+      const savedDraft = open && !composing ? draftFor(newThreadDraftKey(device, newThreadTargetFor(workspace.id))).trim().slice(0, 140) : "";
+      const savedHandoffs = open && !composing ? (handoffTargets ?? []).filter((target) =>
+        target.workspaceId === workspace.id && draftFor(newThreadDraftKey(device, target)).trim()) : [];
+      body = !list ? <button type="button" role="treeitem" aria-level={2} className="sb-more-row" onClick={() => openWorkspace(workspace.id)}>Load threads</button> : <>
+        {savedHandoffs.map((target) => <div key={target.draftId} role="none" className="thread-row-wrap draft">
+          <button type="button" role="treeitem" aria-level={2} className="thread-card draft settled" onClick={() => { setNewThreadTarget(device, target); onNavigate?.(); }}>
+            <span className="thread-card-status-slot" aria-hidden="true"><GitFork size={12} /></span>
             <ThreadTitle className="thread-card-title" title={draftFor(newThreadDraftKey(device, target)).trim().slice(0, 140)} pending={false} />
+            <span className="thread-card-context"><span className="thread-card-part"><span className="thread-card-state">Handoff draft</span></span></span>
           </button>
         </div>)}
-        {workspace && savedDraft && <>
-          <span className="section-label">Saved drafts</span>
-          <div className="thread-row-wrap">
-            <button className="thread-card" onClick={() => { setNewThreadTarget(device, newThreadTargetFor(workspace.id)); onNavigate?.(); }} aria-label={`Open saved draft: ${savedDraft}`}>
-              <span className="thread-card-context"><span className="thread-card-workspace"><MessageSquare size={14} /><span>Draft</span></span></span>
-              <ThreadTitle className="thread-card-title" title={savedDraft} pending={false} />
-            </button>
-          </div>
+        {savedDraft && <div role="none" className="thread-row-wrap draft">
+          <button type="button" role="treeitem" aria-level={2} className="thread-card draft settled" onClick={() => { setNewThreadTarget(device, newThreadTargetFor(workspace.id)); onNavigate?.(); }} aria-label={`Open saved draft: ${savedDraft}`}>
+            <span className="thread-card-status-slot" aria-hidden="true"><Pencil size={12} /></span>
+            <ThreadTitle className="thread-card-title" title={savedDraft} pending={false} />
+            <span className="thread-card-context"><span className="thread-card-part"><span className="thread-card-state">Draft</span></span></span>
+          </button>
+        </div>}
+        {shown.map((thread, index) => renderThread(thread, 2, index + 1, shape.roots.length, shape.children[thread.id]))}
+        {(hidden > 0 || (all && shape.roots.length > GROUP_PAGE_SIZE + 1)) && <TreeShowMore hidden={hidden} expanded={all} onClick={() => setGroupShowAll(key, !all)} />}
+        {list.cursor && (all || hidden === 0) && (open
+          ? <button type="button" role="treeitem" aria-level={2} className="sb-more-row" disabled={list.loading} onClick={() => loadRemoteThreads(device, workspace.id)}>More threads</button>
+          // Only the current workspace's list pages; another group opens first.
+          : <button type="button" role="treeitem" aria-level={2} className="sb-more-row" onClick={() => openWorkspace(workspace.id)}>Open to load more</button>)}
+        {!liveThreads.length && !list.loading && !savedDraft && !savedHandoffs.length && <TreeEmptyRow>{workspace.isChat ? "No chats yet" : "No threads yet"}</TreeEmptyRow>}
+        {archivedShown[key] && archived.length > 0 && <>
+          <ArchivedDisclosure count={archived.length} expanded onToggle={() => setGroupArchivedShown(key, false)} />
+          {archived.map((thread) => <ArchivedTreeRow key={thread.id} title={thread.title || thread.preview || "Untitled thread"}
+            label={`${thread.title || "Untitled thread"}, archived`} menuLabel={`Options for archived ${thread.title}`}
+            extra={<ScheduledCountBadge threadPrompts={thread.scheduled ?? 0} label={`${thread.scheduled ?? 0} scheduled prompts in this archived thread`} />}
+            menu={() => [
+              { label: "Restore", icon: ArchiveRestore, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => runArchived("thread.restore", thread.id, workspace.id) },
+              { label: "Delete forever…", icon: Trash2, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => {
+                void confirmDialog(`Delete “${thread.title || "this thread"}” from ${name}?\n\nThis can't be undone.`, { tone: "danger" }).then((confirmed) => { if (confirmed) runArchived("thread.delete", thread.id, workspace.id); });
+              } },
+            ]} />)}
         </>}
-        {error && <div className="empty-threads" role="alert">{error}</div>}
-        {!shown.length && !list?.loading && workspace && <EmptyState
-          variant="compact"
-          className="sidebar-empty"
-          role={query ? "status" : undefined}
-          title={query ? "No matching conversations" : kind === "subagents" ? "No sub-agent threads yet" : workspace.isChat ? "No chats yet" : "No threads in this project yet"}
-          text={query ? "Try fewer or different words." : undefined}
-        />}
-        {list?.cursor && <button type="button" className="thread-bulk-button" disabled={list.loading} onClick={() => loadRemoteThreads(device)}>More threads</button>}
-      </>}
-      footer={archived.length > 0 && <div className="archived-threads">
-        <div className="archived-header">
-          <button className="archived-toggle" onClick={() => setArchivedOpen((open) => !open)} aria-expanded={archivedOpen}>
-            <Archive size={12} />
-            <span>Archived</span>
-            <span className="thread-count">{archived.length}</span>
-            <ChevronDown className={archivedOpen ? "open" : ""} size={12} />
-          </button>
-        </div>
-        {archivedOpen && archived.map((thread) => <div key={thread.id} className="thread-row-wrap archived">
-          <span className="thread-row archived-label" role="group">
-            <Archive size={13} />
-            <span className="archived-thread-title">{thread.title || thread.preview || "Untitled thread"}</span>
-            <ScheduledCountBadge threadPrompts={thread.scheduled ?? 0} label={`${thread.scheduled ?? 0} scheduled prompts in this archived thread`} />
-          </span>
-          <RowMenu label={`Options for archived ${thread.title}`} scale={scale} items={[
-            { label: "Restore", icon: <ArchiveRestore size={13} />, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => runArchived("thread.restore", thread.id) },
-            { label: "Delete forever", icon: <Trash2 size={13} />, danger: true, disabledReason: canWork ? undefined : remoteWorkAccessHint(name), onSelect: () => {
-              void confirmDialog(`Delete “${thread.title || "this thread"}” from ${name}?\n\nThis can't be undone.`).then((confirmed) => { if (confirmed) runArchived("thread.delete", thread.id); });
-            } },
-          ]} />
-        </div>)}
-      </div>}
-    />
+      </>;
+    }
+    const blocked = canWork ? undefined : remoteWorkAccessHint(name);
+    const menu = (): TreeMenuItem[] => [
+      { label: workspace.isChat ? "New chat" : "New thread", icon: Plus, onSelect: () => newThreadIn(workspace.id) },
+      ...(!workspace.isChat ? [
+        { label: "Copy path", icon: Copy, onSelect: () => copyProjectPath(workspace.id) },
+        { label: "Project settings…", icon: Settings, separatorBefore: true, onSelect: () => { selectRemoteWorkspace(device, workspace.id); setEditing(workspace.id); } },
+        { label: workspace.pinned ? "Unpin project" : "Pin project", icon: workspace.pinned ? PinOff : Pin, separatorBefore: true, disabledReason: blocked, onSelect: () => pinProject(workspace.id, !workspace.pinned) },
+      ] : []),
+      { label: "Show archived threads", icon: Archive, checked: Boolean(archivedShown[key]), separatorBefore: workspace.isChat,
+        disabledReason: archived.length || archivedShown[key] ? undefined : list ? "No archived threads here" : "Open this group to read its threads", onSelect: () => setGroupArchivedShown(key, !archivedShown[key]) },
+      { label: "Archive all threads…", icon: Archive, disabledReason: blocked ?? (liveThreads.length ? undefined : "No threads to archive"), onSelect: () => archiveAll(workspace.id, liveThreads.map((thread) => thread.id)) },
+      ...(archived.length ? [{ label: "Delete all archived…", icon: Trash2, danger: true, disabledReason: blocked, onSelect: () => deleteAllArchived(workspace.id, archived.map((thread) => thread.id)) }] : []),
+      ...(!workspace.isChat ? [{ label: "Remove from sidebar", icon: X, danger: true, description: "The folder stays on that computer", separatorBefore: true, disabledReason: manageReason, onSelect: () => removeProject(workspace.id, workspace.name) }] : []),
+    ];
+    return <TreeGroup key={workspace.id} kind={workspace.isChat ? "chats" : "project"} name={displayName} title={`${displayName} on ${name}`}
+      label={[displayName, waitingCount ? `${waitingCount} waiting for you` : "", workingCount ? `${workingCount} working` : ""].filter(Boolean).join(", ")}
+      expanded={isOpen} holdsCurrent={open} pinned={Boolean(workspace.pinned)} posinset={posinset} setsize={setsize}
+      summary={<GroupSummary working={workingCount} attention={waitingCount} scheduled={workspace.scheduled} />}
+      onToggle={() => {
+        if (suppressClick.current) return;
+        toggleGroupExpanded(key);
+        // A remote list is read for one workspace at a time.
+        if (!isOpen && !list) openWorkspace(workspace.id);
+      }}
+      newThread={{ label: workspace.isChat ? "New chat" : `New thread in ${displayName}`, onClick: () => newThreadIn(workspace.id) }}
+      menuLabel={`Options for ${displayName}`} menu={menu}
+      className={[dragged === workspace.id ? "dragging" : "", dropTarget?.id === workspace.id ? `drop-${dropTarget.position}` : ""].filter(Boolean).join(" ")}
+      wrapProps={{
+        "data-group-key": key,
+        ...(!workspace.isChat ? {
+          "data-project-id": workspace.id, "data-project-pinned": workspace.pinned ? "true" : "false",
+          onPointerDown: (event) => {
+            if (!canWork) return;
+            startProjectPointerDrag(event, workspace.id, {
+              isPinned: (id) => Boolean(remote?.workspaces.find((entry) => entry.id === id)?.pinned),
+              setDragged, setTarget: setDropTarget,
+              onDrop: (target) => {
+                suppressClick.current = true;
+                setTimeout(() => { suppressClick.current = false; }, 0);
+                void runRemoteRowAction(device, name, "projects.reorder", { workspaceId: workspace.id, relativeTo: target.id, position: target.position }).then((failure) => {
+                  if (failure) setError(failure); else refreshRemoteDevice(device);
+                });
+              },
+            });
+          },
+        } : {}),
+      }}>{body}</TreeGroup>;
+  };
+
+  return <div className="sidebar-machine-lists" inert={leaving || undefined} aria-label={`Chats and projects on ${name}`} role="group">
+    <SidebarTreeScope label={`Chats and projects on ${name}`}>
+      {chats && <SidebarTree label="Chats">{renderGroup(chats, 1, 1)}</SidebarTree>}
+      <TreeSectionHeader label="Projects" action={<IconButton label={addAllowed ? `Add a project on ${name}` : manageReason ?? "Add a project"} icon={Plus} size="sm"
+        disabled={!addAllowed} onClick={() => setBrowsing(true)} />} />
+      {projects.length > 0 && <SidebarTree label="Projects" dropList>{projects.map((project, index) => renderGroup(project, index + 1, projects.length))}</SidebarTree>}
+      {!remote?.workspaces.length && <p className="sb-empty-row" role="status">{remote?.loading ? "" : `On ${name}, share a project with this device in Settings → Connections → Devices.`}</p>}
+      {error && <p className="sb-empty-row is-error" role="alert">{error}</p>}
+    </SidebarTreeScope>
     {editing && <RemoteProjectEditor device={device} name={name} workspaceId={editing} projectName={projects.find((entry) => entry.id === editing)?.name ?? name} context={context}
       onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refreshRemoteDevice(device); void refreshRemoteContext(device, editing); }} />}
     {browsing && <RemoteFolderBrowser device={device} name={name} canClone={Boolean(context?.capabilities.terminal)} onClose={() => setBrowsing(false)} onAdded={() => { setBrowsing(false); refreshRemoteDevice(device); }} />}
@@ -651,7 +659,9 @@ export function RemoteSidebar({ device, splitter, scale, active, onNavigate }: {
 }
 
 /** Sits over the local main pane, which stays mounted and laid out underneath. */
-export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, actions, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, onShowSidebar, onManageDevices, onOpenTool }: {
+export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, meterSlot, onShowSidebar, onManageDevices, onOpenTool }: {
+  /** The sidebar footer's meter slot; the other computer's quota renders there (01 P8). */
+  meterSlot?: HTMLElement | null;
   device: string;
   /** This person's chosen quota window per provider, the same choice the local header keeps. */
   headerUsageWindows?: HeaderUsageWindows;
@@ -670,11 +680,11 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   /** This device's saved follow-up default, so the composer acts as it does locally. */
   followUpDefault?: FollowUpMode;
   onFollowUpDefaultChange?: (mode: FollowUpMode) => void;
-  actions: ReactNode;
   studioToggle: ReactNode;
   onShowSidebar: () => void;
   onManageDevices: () => void;
-  onOpenTool: (tab: StudioTab, gitView?: GitView) => void;
+  /** A tool, or a section inside one ("usage" is Agents › Context & cost). */
+  onOpenTool: (tab: StudioDestination, gitView?: GitView) => void;
 }) {
   const remote = useRemoteStore((state) => state.devices[device]);
   const snapshot = useRemoteDevices((state) => state.snapshot);
@@ -805,8 +815,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   const [promptOpenRequest, setPromptOpenRequest] = useState<{ name: string; nonce: number } | null>(null);
   const remoteInstructionIO = useMemo(() => workspaceId && device ? remoteInstructionFileIo(device, workspaceId, name) : null, [device, workspaceId, name]);
   const threadMenuRef = useRef<HTMLDivElement>(null);
-  const topbarRef = useRef<HTMLElement>(null);
-  useTopbarFit(topbarRef);
+  const runSince = useRunClock(running, null, threadId);
   const canRun = Boolean(context?.capabilities.terminal);
   const blockedIsolation = context?.execution?.isolationBlocked;
   const isolationReason = blockedIsolation === "repository" ? `Needs a Git repository on ${name}` : blockedIsolation === "root" ? "Open the repository root folder" : blockedIsolation === "commit" ? "Requires at least one Git commit"
@@ -1298,32 +1307,21 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
   const guideCard = guide && <RemoteGuideCard guide={guide} onAddProject={() => useActiveMachine.setState((current) => ({ remoteAddProject: current.remoteAddProject + 1 }))}
     onOpenChats={() => { const chats = remote?.workspaces.find((entry) => entry.isChat); if (chats) { selectRemoteWorkspace(device, chats.id); setNewThreadTarget(device, newThreadTargetFor(chats.id)); } }} onCheckAgain={checkAgain} />;
   return <section className="remote-stage" data-remote-device={device} inert={leaving || undefined} aria-label={`Conversation on ${name}`}>
-    <header className="topbar" ref={topbarRef}>
-      <div className="topbar-left">
-        {!sidebarOpen && <button className="icon-button sidebar-show-button" onClick={onShowSidebar} title="Show sidebar" aria-label="Show sidebar"><PanelLeftOpen size={18} /></button>}
-        <div className="project-heading">
-          <span>{workspace?.isChat ? "Chats" : workspace?.name ?? name}</span>
-          {/* As here: an isolated thread names its branch and folder, a project with no thread its folder. Always on that machine. */}
-          <small title={header ? header.executionPath : undefined}>{name}{compose ? " · New thread"
-            : header?.checkout === "worktree" && header.worktreeStatus !== "removed" && thread ? ` · ${header.branch ? `${header.branch} · ` : ""}${header.executionPath}`
-            : thread ? ` · ${thread.title || thread.preview || "New thread"}` : header && !workspace?.isChat ? ` · ${header.projectPath}` : ""}</small>
-        </div>
-        {thread && context?.execution?.isolated && <button className="isolation-chip" title={header?.checkout === "worktree" ? `${header.executionPath} · Copy path` : "Copy path"} onClick={copyWorktreePath}>
-          <GitBranch size={12} /> <span>Isolated</span>
-        </button>}
-        {workspace && !workspace.isChat && workspaceId && <RemotePullRequestChip key={`${workspaceId}:${threadId ?? ""}`} device={device} name={name} target={parityTarget} connected={connected} onOpen={() => onOpenTool("git", "pulls")} />}
-        {thread && lineage?.threadId === thread.id && lineage.sourceThreadId && lineage.sourceProvider && <button className="handoff-chip" title={`Open source task: ${lineage.sourceTitle || "Source thread"}`} onClick={() => selectRemoteThread(device, lineage.sourceThreadId!)}>
-          <GitFork size={12} /> <span>From {providerDisplayName(lineage.sourceProvider)}</span>
-        </button>}
-        {thread?.parentThreadId && <button type="button" className="handoff-chip parent-chip" title={`Open parent conversation: ${parentTitle}`} aria-label={`Open parent conversation: ${parentTitle}`} onClick={() => selectRemoteThread(device, thread.parentThreadId!)}>
-          <GitFork size={12} aria-hidden="true" /> <span>Parent: {parentTitle}</span>
-        </button>}
-      </div>
-      <div className="topbar-right">
-        <div className="runtime-status" title={`Status on ${name}`}>
-          {running ? <LoaderCircle className="spin" size={13} /> : <Circle size={8} fill="currentColor" />}
-          <span>{running ? "Working" : connected ? "Ready" : "Not connected"}</span>
-        </div>
+    <StageHeader
+      busy={running}
+      edge={!sidebarOpen}
+      leading={!sidebarOpen && <CollapsedSidebarControls onShow={onShowSidebar} onNewThread={canWork ? () => machineActions()?.newThread() : undefined} />}
+      crumb={<StageCrumb label={workspace?.isChat ? "Chats" : workspace?.name ?? name} title={header && !workspace?.isChat ? `${header.projectPath} on ${name}` : `On ${name}`} />}
+      title={<StageTitle threadKey={thread?.id ?? "landing"} title={compose || !thread ? (workspace?.isChat ? "New chat" : "New thread") : thread.title || thread.preview || "New thread"} muted={Boolean(compose) || !thread} />}
+      chips={<>
+        {thread && context?.execution?.isolated && <WorktreeChip branch={header?.checkout === "worktree" ? header.branch ?? null : null} path={header?.checkout === "worktree" ? header.executionPath : name} onClick={copyWorktreePath} actionLabel="Copy path" />}
+        {workspace && !workspace.isChat && workspaceId && <RemotePullRequestChip key={`${workspaceId}:${threadId ?? ""}`} device={device} name={name} target={parityTarget} connected={connected} onOpen={() => onOpenTool("pulls", "pulls")} />}
+        {thread && lineage?.threadId === thread.id && lineage.sourceThreadId && lineage.sourceProvider && <HandoffChip label={`From ${providerDisplayName(lineage.sourceProvider)}`}
+          tooltip={`Open source task: ${lineage.sourceTitle || "Source thread"}`} onClick={() => selectRemoteThread(device, lineage.sourceThreadId!)} />}
+        {thread?.parentThreadId && <HandoffChip parent label={`Parent: ${parentTitle}`} tooltip={`Open parent conversation: ${parentTitle}`} onClick={() => selectRemoteThread(device, thread.parentThreadId!)} />}
+      </>}
+      status={<StageStatus kind={running ? "working" : connected ? "idle" : "offline"} word={running ? "Working" : connected ? "Ready" : "Not connected"} detail={`Status on ${name}`} since={runSince ?? undefined} />}
+      run={<>
         {workspace && !workspace.isChat && workspaceId && canWork && <RemotePreviews device={device} workspaceId={workspaceId} threadId={threadId} name={name} onNotice={setNotice} />}
         {workspace && !workspace.isChat && <ProjectRunControl key={`run-${workspaceId}`} projectName={workspace.name}
           run={context?.run ? { ...context.run, updatedAt: 0 } : undefined} running={Boolean(runHandle)}
@@ -1340,28 +1338,32 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             if (!canRun) { setNotice(accessReason(name, "save this command", "Terminal")); return; }
             void hostProjectWrite(device, name, workspaceId!, "projects.run.set", { command: next?.command ?? "", ...(next?.label ? { label: next.label } : {}), ...(next?.setupCommand ? { setupCommand: next.setupCommand } : {}) }).then((outcome) => { if (report(outcome) && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); });
           }} remoteDiscovery={canRun ? runDiscovery : undefined} discoveryModelNote={`The model saved on ${name}${context?.discovery?.model ? ` · ${context.discovery.model}` : ""}`} />}
-        {actions}
-        {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? <UsagePopover key={provider} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
-          selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
-          onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("usage")}
-          onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />
-        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("usage")}>
-          <Gauge size={13} aria-hidden="true" /><span>{contextPercent}%</span>
+        {/* The other computer's quota lives in the sidebar footer's meter
+            slot, where this computer's own sits (01 P8). Without a slot (the
+            sidebar is not mounted) it stays in the header. */}
+        {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? (() => {
+          const popover = <UsagePopover key={provider} variant={meterSlot ? "meter" : "chip"} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
+            selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
+            onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => { requestStudioSection("context"); onOpenTool("agents"); }}
+            onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />;
+          return meterSlot ? createPortal(popover, meterSlot) : popover;
+        })()
+        : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => { requestStudioSection("context"); onOpenTool("agents"); }}>
+          <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}
-        {(thread || (workspace && !workspace.isChat)) && <div className="thread-menu" ref={threadMenuRef}>
-          <AppActionMenu compact label="Thread actions" ariaLabel="Thread and project actions" triggerTitle="Thread and project actions" items={[
-            ...(workspace && !workspace.isChat ? [{ id: "instructions", label: "Project instructions…", icon: <NotebookPen size={14} />, onSelect: () => setPromptOpenRequest((current) => ({ name: workspace.name, nonce: (current?.nonce ?? 0) + 1 })) }] : []),
-            ...(thread ? [
-              { id: "fork", label: "Fork thread", description: "Continue in a new copy of this conversation", icon: <GitFork size={14} />, onSelect: () => machineActions()?.forkThread() },
-              { id: "export", label: "Export conversation", description: "Save as a Markdown file", icon: <Download size={14} />, onSelect: () => machineActions()?.exportTranscript() },
-            ] : []),
-          ]} />
-          {workspace && !workspace.isChat && remoteInstructionIO && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")} projectName={workspace.name} io={remoteInstructionIO}
-            viewOnlyReason={context?.capabilities.manageProjects ? undefined : `To edit these files here, open Settings → Connections → Devices on ${name} and turn on Work with all projects and Manage projects for this device.`} />}
-        </div>}
-        {studioToggle}
-      </div>
-    </header>
+      </>}
+      menu={(thread || (workspace && !workspace.isChat)) && <div className="thread-menu" ref={threadMenuRef}>
+        <Menu label="Thread actions" align="end" minWidth={260} trigger={(props) => <IconButton {...props} className="stage-thread-menu-trigger" icon={Ellipsis} label={thread ? "Thread actions" : "Project actions"} />}>
+          {thread && <MenuItem icon={GitFork} description="Continue in a new copy" onSelect={() => machineActions()?.forkThread()}>Fork thread</MenuItem>}
+          {thread && <MenuItem icon={Download} onSelect={() => machineActions()?.exportTranscript()}>Export conversation…</MenuItem>}
+          {thread && workspace && !workspace.isChat && <MenuSeparator />}
+          {workspace && !workspace.isChat && <MenuItem icon={NotebookPen} onSelect={() => setPromptOpenRequest((current) => ({ name: workspace.name, nonce: (current?.nonce ?? 0) + 1 }))}>Project instructions…</MenuItem>}
+        </Menu>
+        {workspace && !workspace.isChat && remoteInstructionIO && <ProjectPromptControl key={workspaceId} hideTrigger align="end" openRequest={promptOpenRequest} returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".stage-thread-menu-trigger")} projectName={workspace.name} io={remoteInstructionIO}
+          viewOnlyReason={context?.capabilities.manageProjects ? undefined : `To edit these files here, open Settings → Connections → Devices on ${name} and turn on Work with all projects and Manage projects for this device.`} />}
+      </div>}
+      tools={studioToggle}
+    />
     <section className="conversation">
       {banner && <div className="remote-banner" role="status"><span>{banner}</span>
         {(help || !machine) && <button type="button" className="secondary-button" onClick={onManageDevices}>Open Devices settings</button>}
@@ -1385,33 +1387,40 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
         {!compose && !thread && guideCard ? guideCard : compose && !pending.length && !echoes.length ? <div className="thread-empty-state">
           {guideCard}
           {compose.handoff && <div className="handoff-draft-banner">
-            <GitFork size={15} />
+            <GitFork size={16} />
             <span><strong>{providerDisplayName(compose.handoff.from)} → {providerDisplayName(provider)}</strong>
               <small>{compose.handoff.isolated ? "Sending creates an isolated copy on the other computer." : "Review the context before sending."} Reattach any images you want to share.</small></span>
           </div>}
-          {!guideCard && <>
+          {!guideCard && <div className="landing-hero">
             <AnimatedMythraLogo />
             <h1>{workspace?.isChat ? "What should we talk about?" : "What should we build?"}</h1>
-            <p>This conversation runs on {name}, with its files and accounts.</p>
-          </>}
-          <div className="trust-strip">
-            <span><Check size={13} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
-            <span><Check size={13} /> Approval controls</span>
-          </div>
-          {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="isolation-choice" aria-label="Thread workspace mode">
-            <button className={!chosen?.isolated ? "active" : ""} aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })}>
-              <Folder size={15} /><span><strong>Shared project</strong><small>Work directly in {workspace.name}</small></span>
-            </button>
-            {initChoice ? <button className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
-              title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
-              {gitInitializing ? <LoaderCircle className="spin" size={15} /> : <GitBranch size={15} />}
-              <span><strong>{initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong>
-                <small>{gitInitializing ? "Preparing this project…" : "Local only; respects .gitignore"}</small></span>
-            </button> : <button className={chosen?.isolated ? "active" : ""} aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}
-              title={!canRun ? accessReason(name, "create worktrees", "Terminal") : isolationReason} onClick={() => changeSettings({ isolated: true })}>
-              <GitBranch size={15} /><span><strong>Isolated worktree</strong><small>{isolationReason ?? (chosen?.isolated && draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}`)}</small></span>
-            </button>}
+            <p className="landing-context-note">This conversation runs on {name}, with its files and accounts.</p>
+            <div className="trust-strip">
+              <span><Check size={14} /> {workspace?.isChat ? "No project folder" : `${workspace?.name ?? "Project"} on ${name}`}</span>
+              <span><Check size={14} /> Approval controls</span>
+            </div>
           </div>}
+          {/* 03 P6: where the thread works sits right above the composer. */}
+          {workspace && !workspace.isChat && !compose.handoff?.isolated && <div className="landing-foot"><div className="landing-work-in">
+            <span className="landing-work-in-label" id="remote-work-in-label">Work in</span>
+            <div className="isolation-choice" role="group" aria-labelledby="remote-work-in-label">
+              <button type="button" className={!chosen?.isolated ? "active" : ""} data-ct-control="isolation-choice" aria-pressed={!chosen?.isolated} onClick={() => changeSettings({ isolated: false })} title={`Work directly in ${workspace.name}`}>
+                <Folder size={14} /><span><strong>This checkout</strong></span>
+              </button>
+              {initChoice ? <button type="button" className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
+                title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Local only; respects .gitignore. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
+                {gitInitializing ? <PixelWorkingMark size="sm" /> : <GitBranch size={14} />}
+                <span><strong>{gitInitializing ? "Preparing Git…" : initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong></span>
+              </button> : <button type="button" className={chosen?.isolated ? "active" : ""} data-ct-control="isolation-choice" aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}
+                title={!canRun ? accessReason(name, "create worktrees", "Terminal") : isolationReason ?? `A separate branch and folder on ${name}`} onClick={() => changeSettings({ isolated: true })}>
+                <GitBranch size={14} /><span><strong>New worktree</strong></span>
+              </button>}
+            </div>
+            <small className="isolation-caption" aria-live="polite">{isolationReason
+              ?? (chosen?.isolated
+                ? draftUnconfirmed[draftKey] ? `Not confirmed by ${name} yet · checked again when you send` : `A separate branch and folder on ${name}.`
+                : `Edits go straight into ${workspace.name} on ${name}.`)}</small>
+          </div></div>}
         </div> : known ? <RemoteMachineName.Provider value={name}><RemoteThreadContext.Provider value={scope}><RemoteSteers.Provider value={steerControls}><TimelinePresentation key={`${device}:${compose ? "new" : thread?.id}`} environment={timelineEnvironment}
           messages={projectedMessages} activities={projectedActivities} provider={thread?.provider ?? provider}
           running={running} activeTurnId={timeline?.activeTurnId ?? undefined} awaitingState={awaiting}
@@ -1422,7 +1431,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
       </div>
       {timeline?.historyLimited && <p className="remote-banner" role="note">The earlier-history window is unavailable or full. Refresh to load a new recent window.</p>}
     </section>
-    <section className={`composer-zone ambiance-${provider} ${running ? "ambiance-live" : ""}`}>
+    <section className={`composer-zone${running ? " is-running" : ""}`}>
       {notice && <div className="error-banner" role="alert"><span>{notice}</span>
         <div className="error-banner-actions"><button onClick={() => setNotice("")} aria-label="Dismiss error"><X size={14} /></button></div>
       </div>}
@@ -1490,14 +1499,18 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
           controls={<>
             <RemoteComposerControls device={device} workspaceId={workspaceId} revision={revision} onOpenThread={(id) => { setNewThreadTarget(device, undefined); selectRemoteThread(device, id); }} context={context} chosen={chosen} name={name} provider={provider} running={running} threadId={threadId} scopeKey={draftKey}
               onSettings={changeSettings} onNotice={setNotice} onOpenSettings={() => setEditingProject(true)} />
-            <button className={`toolbar-button ${attachments.length ? "has-attachments" : ""}`} disabled={!canWork} title={canWork ? `Attach a file from this device. It's sent to ${name}.` : remoteWorkAccessHint(name)} onClick={() => fileInput.current?.click()}>
-              <Paperclip size={14} />{attachments.length ? attachments.length : "Attach"}
+          </>}
+          attach={<>
+            <button type="button" className={`toolbar-button attach-button${attachments.length ? " has-attachments" : ""}`} data-ct-control="attach" disabled={!canWork}
+              title={canWork ? `Attach a file from this device. It's sent to ${name}.` : remoteWorkAccessHint(name)}
+              aria-label={attachments.length ? `Attach files, ${attachments.length} attached` : "Attach files"} onClick={() => fileInput.current?.click()}>
+              <Paperclip size={16} aria-hidden="true" />{attachments.length > 0 && <span className="ui-num">{attachments.length}</span>}
             </button>
             <input ref={fileInput} type="file" multiple hidden onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void upload(files); }} />
           </>}
+          context={<ContextRing percent={contextPercent} />}
         />
       </ErrorBoundary>
-      <ComposerCaption contextPercent={contextPercent} />
     </section>
     {workflowDialog}
     {viewingSkill && <RemoteSkillViewer device={device} name={name} skillName={viewingSkill} target={parityTarget} skills={context?.skills} onClose={() => setViewingSkill(null)} />}

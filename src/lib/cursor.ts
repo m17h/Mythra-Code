@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { annotateThreadUsage } from "./usageLedger";
 import type { Activity, ChatMessage, PermissionMode, Thread } from "../types";
-import type { ReasoningEffort } from "../components/ModelPowerControl";
+import type { ReasoningEffort } from "../components/composer/models";
 import type { JsonObject } from "./codex";
 import { forgetLocalTranscriptPersistence, loadLocalTranscript, loadLocalTranscriptPage, saveLocalTranscript, type LocalTranscriptPage } from "./localTranscriptPersistence";
 import { acceptCursorTurnStart, beginCursorTurnStart, cursorTurnOwner, cursorTurnStartAttempt, isCurrentCursorTurnStart, rejectCursorTurnStart, retireCursorTurnOwner } from "./cursorTurnOwnership";

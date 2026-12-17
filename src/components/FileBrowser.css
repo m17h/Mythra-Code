@@ -1,0 +1,238 @@
+/* ============================================================================
+   Files tool (04 P10): tree, finder, preview split.
+   Rows 28px, 12px indent per level, 14px icons, Git letters at the right.
+   Safari 13 rules: no @layer, container queries, :has(), or :is()/:where()/
+   :focus-visible inside selector lists; color-mix() only after a fallback.
+   ========================================================================== */
+
+.app-shell[data-theme][data-color-scheme] .files-tool {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Own toolbar, used when the panel doesn't host one (toolbarHost). */
+.app-shell[data-theme][data-color-scheme] .files-toolbar {
+  flex: 0 0 auto;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line-quiet);
+}
+.app-shell[data-theme][data-color-scheme] .files-search { flex: 1 1 auto; min-width: 0; }
+
+.app-shell[data-theme][data-color-scheme] .files-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* ---- Tree and search results ---- */
+.app-shell[data-theme][data-color-scheme] .files-tree {
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 8px 16px;
+  outline: none;
+}
+
+.app-shell[data-theme][data-color-scheme] .files-row {
+  position: relative;
+  height: var(--row-sm, 28px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-shell[data-theme][data-color-scheme] .files-row:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .files-row.is-selected { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .files-row:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .files-row:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: -2px; }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .files-row:focus { outline: var(--focus-width) solid var(--focus-color); outline-offset: -2px; }
+
+.app-shell[data-theme][data-color-scheme] .files-row-chevron {
+  flex: 0 0 12px;
+  width: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--muted-2);
+}
+.app-shell[data-theme][data-color-scheme] .files-row-icon { flex: 0 0 auto; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .files-row.is-selected .files-row-icon { color: var(--accent); }
+
+.app-shell[data-theme][data-color-scheme] .files-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 2px;
+}
+/* Search: matched characters in full ink, the rest muted. */
+.app-shell[data-theme][data-color-scheme] .files-tree[role="listbox"] .files-row-name { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .files-row-name b { color: var(--text); font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .files-row-dir {
+  margin-left: 6px;
+  color: var(--muted-2);
+  font-size: var(--fs-small);
+}
+
+.app-shell[data-theme][data-color-scheme] .files-row .ui-git-status { flex: 0 0 auto; width: 16px; text-align: center; font: 600 11px/16px var(--font-mono); }
+.app-shell[data-theme][data-color-scheme] .files-row-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  margin: 0 5px 0 6px;
+  border-radius: 50%;
+  background: var(--git-modified, var(--orange));
+}
+
+/* Row actions: visible on hover, focus or while the menu is open. */
+.app-shell[data-theme][data-color-scheme] .files-row-menu { flex: 0 0 auto; display: none; }
+.app-shell[data-theme][data-color-scheme] .files-row:hover .files-row-menu,
+.app-shell[data-theme][data-color-scheme] .files-row:focus .files-row-menu,
+.app-shell[data-theme][data-color-scheme] .files-row.is-menu-open .files-row-menu { display: block; }
+
+/* A folder still loading or that failed to open, inside the tree. */
+.app-shell[data-theme][data-color-scheme] .files-row-note { color: var(--muted-2); font-size: var(--fs-small); }
+.app-shell[data-theme][data-color-scheme] .files-row-note:hover { background: transparent; }
+.app-shell[data-theme][data-color-scheme] .files-row-note.is-error { gap: 6px; color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .files-row-note.is-error > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .files-row-bar {
+  width: 40%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--lm-hover);
+}
+
+.app-shell[data-theme][data-color-scheme] .files-skeleton { padding: 6px 8px; }
+.app-shell[data-theme][data-color-scheme] .files-skeleton .ui-skeleton-line { height: 10px; margin: 9px 0; }
+
+.app-shell[data-theme][data-color-scheme] .files-tree > .lm-empty {
+  align-items: flex-start;
+  justify-items: start;
+  max-width: 280px;
+  margin: 12px 8px;
+  text-align: left;
+}
+
+/* Inline error strip at the top of a pane. */
+.app-shell[data-theme][data-color-scheme] .files-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  background: var(--red-soft);
+  font-size: var(--fs-small);
+}
+.app-shell[data-theme][data-color-scheme] .files-error > svg { flex: 0 0 auto; color: var(--red); }
+.app-shell[data-theme][data-color-scheme] .files-error > span { flex: 1 1 auto; min-width: 0; }
+
+/* ---- Split handle ---- */
+.app-shell[data-theme][data-color-scheme] .files-split {
+  position: relative;
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
+}
+.app-shell[data-theme][data-color-scheme] .files-split::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 1px;
+  background: var(--line-quiet);
+}
+.app-shell[data-theme][data-color-scheme] .files-split:hover::after { height: 2px; top: 2px; background: var(--line-strong); }
+.app-shell[data-theme][data-color-scheme] .files-split:focus-visible::after { height: 2px; background: var(--focus-color); }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .files-split:focus::after { height: 2px; background: var(--focus-color); }
+
+/* ---- Preview ---- */
+.app-shell[data-theme][data-color-scheme] .files-preview {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-shell[data-theme][data-color-scheme] .files-preview-bar {
+  flex: 0 0 auto;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 12px;
+}
+.app-shell[data-theme][data-color-scheme] .files-preview-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app-shell[data-theme][data-color-scheme] .files-preview-name { font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .files-preview-state { padding: 8px 12px; overflow: auto; }
+.app-shell[data-theme][data-color-scheme] .files-preview-state .lm-empty { align-items: flex-start; justify-items: start; text-align: left; }
+
+.app-shell[data-theme][data-color-scheme] .files-code {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  background: var(--lm-code-bg);
+  color: var(--lm-code-ink);
+  outline: none;
+}
+.app-shell[data-theme][data-color-scheme] .files-code:focus-visible { box-shadow: inset 0 0 0 var(--focus-width) var(--focus-color); }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .files-code:focus { box-shadow: inset 0 0 0 var(--focus-width) var(--focus-color); }
+.app-shell[data-theme][data-color-scheme] .files-code pre {
+  margin: 0;
+  padding: 8px 0;
+  font: 12px/18px var(--font-mono);
+  white-space: pre;
+  background: transparent;
+  border: 0;
+}
+.app-shell[data-theme][data-color-scheme] .files-code-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 36px;
+  padding-right: 10px;
+  padding-left: 8px;
+  color: var(--muted-2);
+  text-align: right;
+  background: var(--lm-code-bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-shell[data-theme][data-color-scheme] .files-code-text { padding-right: 12px; }
+.app-shell[data-theme][data-color-scheme] .files-code-text code { font: inherit; background: none; padding: 0; color: inherit; }
+.app-shell[data-theme][data-color-scheme] .files-code-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 12px 10px;
+  color: var(--muted-2);
+  font-size: var(--fs-meta);
+}
+
+
+/* A changed file's name takes its Git colour (the letter beside it carries the meaning). */
+.app-shell[data-theme][data-color-scheme] .files-row[data-git] .files-row-name { color: var(--files-git, inherit); }
+.app-shell[data-theme][data-color-scheme] .files-row[data-git] .files-row-icon { color: var(--files-git, inherit); opacity: .8; }

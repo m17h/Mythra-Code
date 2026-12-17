@@ -1,7 +1,8 @@
 import { SettingInfo } from "./SettingsBits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, ExternalLink, KeyRound, LoaderCircle, Trash2 } from "lucide-react";
+import { Check, ExternalLink, KeyRound, Trash2 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { confirmDialog } from "../lib/confirmDialog";
 import { safeErrorText } from "../lib/errors";
 import {
@@ -51,7 +52,7 @@ function openExternal(url: string): void {
 /** `quiet` is reference help (limits, credits): muted ink, so the one
  * action link ("Create a key") is the only accent in the line (M10). */
 function ExternalButton({ url, children, quiet = false }: { url: string; children: string; quiet?: boolean }) {
-  return <button type="button" className={`provider-api-link${quiet ? " quiet" : ""}`} onClick={() => openExternal(url)}>{children} <ExternalLink size={11} aria-hidden="true" /></button>;
+  return <button type="button" className={`provider-api-link${quiet ? " quiet" : ""}`} onClick={() => openExternal(url)}>{children} <ExternalLink size={12} aria-hidden="true" /></button>;
 }
 
 /** Key and billing state, read only while the pane is on screen. */
@@ -130,11 +131,11 @@ function KeyInputRow({ provider, visible, billing, state, busy, disabled, saveLa
         }}
       />
       <button type="button" className="secondary-button" onClick={save} disabled={!input.trim() || disabled}>
-        {busy === "saving" && <LoaderCircle className="spin" size={13} />} {saveLabel}
+        {busy === "saving" && <PixelWorkingMark size="md" />} {saveLabel}
       </button>
       {state === "saved" && (
         <button type="button" className="secondary-button" onClick={onRemove} disabled={disabled}>
-          {busy === "removing" ? <LoaderCircle className="spin" size={13} /> : <Trash2 size={13} />} Remove
+          {busy === "removing" ? <PixelWorkingMark size="md" /> : <Trash2 size={14} />} Remove
         </button>
       )}
     </div>
@@ -156,11 +157,11 @@ function BillingOptions({ label, subscription, billing, disabled, onChoose }: {
   return <div className="provider-billing-options" role="group" aria-label={`${label} billing`}>
     <button type="button" aria-pressed={billing === "subscription"} className={billing === "subscription" ? "selected" : ""} onClick={() => onChoose("subscription")} disabled={disabled}>
       <span><strong>Subscription</strong><small>{subscription} · plan limits</small></span>
-      {billing === "subscription" && <Check size={13} />}
+      {billing === "subscription" && <Check size={14} />}
     </button>
     <button type="button" aria-pressed={billing === "apiKey"} className={billing === "apiKey" ? "selected" : ""} onClick={() => onChoose("apiKey")} disabled={disabled}>
       <span><strong>API key</strong><small>API billing · credits or pay per token</small></span>
-      {billing === "apiKey" && <Check size={13} />}
+      {billing === "apiKey" && <Check size={14} />}
     </button>
   </div>;
 }
@@ -262,7 +263,7 @@ export function OpenAiApiKeyPanel({ visible, account, runtimeAvailable, operatio
     try {
       if (inUse && !(await confirmDialog(
         "Remove the OpenAI API key?\n\nOpenAI threads use this key, so Mythra Code also signs the Codex CLI out. Add a key again or select Subscription and sign in with ChatGPT to keep using OpenAI.",
-        { confirmLabel: "Remove key" },
+        { confirmLabel: "Remove key", tone: "danger" },
       ))) return;
       setError("");
       setNotice("");
@@ -279,7 +280,7 @@ export function OpenAiApiKeyPanel({ visible, account, runtimeAvailable, operatio
 
   return (
     <div className="credential-panel stacked provider-api-key" data-settings-row="openai-api-key">
-      <div className="credential-status"><div><strong>Bill OpenAI work to</strong><small>{status && billing === null ? "Choose again: the saved choice couldn't be read" : "Applies immediately to chats, sub-agents, titles and helpers"}</small></div>{busy === "billing" && <LoaderCircle className="spin" size={14} />}</div>
+      <div className="credential-status"><div><strong>Bill OpenAI work to</strong><small>{status && billing === null ? "Choose again: the saved choice couldn't be read" : "Applies immediately to chats, sub-agents, titles and helpers"}</small></div>{busy === "billing" && <PixelWorkingMark size="md" />}</div>
       <BillingOptions label="OpenAI" subscription="ChatGPT" billing={billing} disabled={blocked} onChoose={(next) => void choose(next)} />
       <small className="provider-api-help">Mythra Code never switches billing on its own, even if limits or credits run out.</small>
       <div className="credential-status">
@@ -291,7 +292,7 @@ export function OpenAiApiKeyPanel({ visible, account, runtimeAvailable, operatio
           ? <span className="provider-status on">In use</span>
           : billing === "apiKey" && state === "saved" && runtimeAvailable && (
             <button type="button" className="secondary-button" onClick={() => void activate()} disabled={blocked}>
-              {busy === "using" ? <LoaderCircle className="spin" size={13} /> : <KeyRound size={13} />} Connect saved key
+              {busy === "using" ? <PixelWorkingMark size="md" /> : <KeyRound size={14} />} Connect saved key
             </button>
           )}
       </div>
@@ -367,7 +368,7 @@ export function ClaudeBillingPanel({ visible, claudeStatus, operation, disabled 
     void run("removing", async () => {
       if (billing !== "subscription" && !(await confirmDialog(
         "Remove the Anthropic API key?\n\nClaude is set to bill this key, so new Claude turns stop until you add a key again or switch to your Claude subscription.",
-        { confirmLabel: "Remove key" },
+        { confirmLabel: "Remove key", tone: "danger" },
       ))) return false;
       await removeProviderApiKey("anthropic");
       return "Key removed.";
@@ -381,7 +382,7 @@ export function ClaudeBillingPanel({ visible, claudeStatus, operation, disabled 
           <strong>Bill Claude turns to</strong>
           <small>{billing === null && status ? "Choose again: the saved choice couldn't be read" : "Applies now to new Claude turns, sub-agents, titles and helpers"}</small>
         </div>
-        {busy === "billing" && <LoaderCircle className="spin" size={14} aria-label="Changing billing" />}
+        {busy === "billing" && <PixelWorkingMark size="md" label="Changing billing" />}
       </div>
       <BillingOptions label="Claude" subscription="Claude Code login" billing={billing} disabled={blocked} onChoose={choose} />
       <small className="provider-api-help">Mythra Code never switches billing on its own, even if limits or credits run out.</small>

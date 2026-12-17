@@ -1,12 +1,14 @@
 import { AgentQuestionForm, type FormQuestion } from "./AgentQuestionForm";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronDown, ExternalLink, MessageSquare, ShieldAlert, TriangleAlert, ChevronRight } from "lucide-react";
+import { ArrowDown, ChevronDown, ExternalLink, MessageSquare, Pause, ShieldAlert, TriangleAlert, ChevronRight } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { JsonObject } from "../lib/codex";
 import { approvalChoices, approvalFacts, riskSummary, type ApprovalChoice, type ApprovalPlan } from "../lib/approvalChoices";
 import { isTopModalLayer, useModalFocus } from "../hooks/useModalFocus";
 import { friendlyError } from "../lib/errors";
+import { isMacPlatform } from "../lib/platform";
+import { toast } from "./ui";
 import type { PendingApproval } from "../types";
 import { APP_TOOL_APPROVAL_METHOD } from "../lib/appTools/tools";
 import { approvalPreviewImage } from "../lib/appTools/approval";
@@ -66,7 +68,7 @@ function ApprovalFacts({ approval, id }: { approval: PendingApproval; id?: strin
 /** A compound or destructive command says so above the answers. */
 function ApprovalRisk({ plan, id }: { plan: ApprovalPlan; id?: string }) {
   const text = riskSummary(plan.risk);
-  return text ? <p className="approval-risk" id={id}><TriangleAlert size={13} aria-hidden="true" /><span>{text}</span></p> : null;
+  return text ? <p className="approval-risk" id={id}><TriangleAlert size={14} aria-hidden="true" /><span>{text}</span></p> : null;
 }
 
 /** Exact scope of one wider grant: what it covers, how long, where it's saved. */
@@ -118,7 +120,9 @@ function ApprovalButtons({ plan, onChoose, disabled = false, riskId, approval }:
     if (id) window.requestAnimationFrame(() => grantRefs.current.get(id)?.focus());
   };
   // ←/→ move between the answers (a toolbar), so a keyboard user who tabbed
-  // in on Deny can reach Allow without passing other controls.
+  // in on Deny can reach Allow without passing other controls. "More
+  // choices" leads on the left; Deny then Allow once sit on the right
+  // (06 B.6 #90), so the answers keep one place in the card and the dialog.
   return <div className="approval-answer" onKeyDown={(event) => {
     if (event.key !== "Escape") return;
     // Escape steps back (confirmation, then More choices); it never answers.
@@ -144,12 +148,12 @@ function ApprovalButtons({ plan, onChoose, disabled = false, riskId, approval }:
         : Math.min(buttons.length - 1, Math.max(0, index + (event.key === "ArrowRight" ? 1 : -1)));
       buttons[next].focus();
     }}>
-      {deny && <button type="button" className={`secondary-button approval-deny${deny.id === "decline" && deny.label !== "Deny" ? " neutral" : ""}`} disabled={disabled} onClick={() => onChoose(deny)}>{deny.label}</button>}
-      {once && <button type="button" className={`${equal ? "secondary-button" : "primary-button"} approval-allow${equal ? " equal" : ""}`} disabled={disabled || (sharingPreview && (!preview || loaded !== approval))} onClick={() => onChoose(once)}>{once.label}</button>}
       {more.length > 0 && <button ref={toggleRef} type="button" className="approval-more-toggle" disabled={disabled} aria-expanded={moreOpen} aria-controls={moreId}
         onClick={() => { setMoreOpen((value) => !value); setConfirming(null); }}>
         <span>{moreOpen ? "Fewer choices" : "More choices"}</span><ChevronDown size={12} aria-hidden="true" />
       </button>}
+      {deny && <button type="button" className={`secondary-button approval-deny${deny.id === "decline" && deny.label !== "Deny" ? " neutral" : ""}`} disabled={disabled} onClick={() => onChoose(deny)}>{deny.label}</button>}
+      {once && <button type="button" className={`${equal ? "secondary-button" : "primary-button"} approval-allow${equal ? " equal" : ""}`} disabled={disabled || (sharingPreview && (!preview || loaded !== approval))} onClick={() => onChoose(once)}>{once.label}</button>}
     </div>
     {more.length > 0 && <ul className="approval-more" id={moreId} aria-label="Wider choices" hidden={!moreOpen}>
       {more.map((choice) => {
@@ -158,7 +162,7 @@ function ApprovalButtons({ plan, onChoose, disabled = false, riskId, approval }:
         return <li key={choice.id} className={`approval-grant${choice.kind === "denyBroader" ? " deny" : ""}${isConfirming ? " confirming" : ""}`}>
           <GrantScope choice={choice} id={bodyId} />
           {isConfirming ? <div className="approval-confirm" role="group" aria-label={`Confirm: ${choice.label}`} aria-describedby={`${bodyId}-confirm`}>
-            <p id={`${bodyId}-confirm`}><TriangleAlert size={13} aria-hidden="true" /><span>{choice.confirm}</span></p>
+            <p id={`${bodyId}-confirm`}><TriangleAlert size={14} aria-hidden="true" /><span>{choice.confirm}</span></p>
             <div className="approval-confirm-actions">
               <button ref={cancelRef} type="button" className="secondary-button" onClick={cancelConfirm}>Cancel</button>
               <button type="button" className="secondary-button approval-grant-button confirm" disabled={disabled} onClick={() => onChoose(choice)}>{choice.confirmLabel ?? choice.label}</button>
@@ -217,15 +221,69 @@ export function approvalSummary(approval: PendingApproval): { title: string; rea
 }
 
 /**
- * Approval rendered inline in the conversation for the thread the user is
- * looking at — no app-global modal takeover. Buttons do not steal focus;
- * the card only takes focus when asked to (FOCUS_APPROVAL_EVENT), and then
- * the card itself, never an answer, so a stray Enter grants nothing.
+ * Set by the app around the conversation when the open thread's approval is
+ * docked above the composer (03 P15). The conversation then keeps a one-line
+ * marker where the request happened instead of a second card.
+ */
+export const ApprovalDocked = createContext(false);
+
+/**
+ * The open thread's approval, as the transcript shows it. Docked, it is a
+ * marker that jumps to the card; otherwise (remote viewers, previews) it is
+ * the card itself.
  */
 export function InlineApprovalCard({ approval, onRespond }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> }) {
+  const docked = useContext(ApprovalDocked);
+  if (docked) return <ApprovalMarker />;
+  return <ApprovalCard approval={approval} onRespond={onRespond} />;
+}
+
+/** "Requested 12s ago": how long a request has waited, refreshed every few seconds. */
+function requestedAgo(receivedAt: number, now: number): string {
+  const seconds = Math.max(0, Math.round((now - receivedAt) / 1000));
+  if (seconds < 5) return "Requested just now";
+  if (seconds < 60) return `Requested ${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Requested ${minutes}m ago`;
+  return `Requested ${Math.floor(minutes / 60)}h ago`;
+}
+
+function RequestedAgo({ receivedAt }: { receivedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!Number.isFinite(receivedAt) || receivedAt <= 0) return null;
+  return <span className="inline-approval-age ui-num" title={new Date(receivedAt).toLocaleTimeString()}>{requestedAgo(receivedAt, now)}</span>;
+}
+
+function ApprovalMarker() {
+  return <div className="approval-marker">
+    <Pause size={12} aria-hidden="true" />
+    <span>Waiting for approval</span>
+    <button type="button" className="approval-marker-jump" onClick={() => window.dispatchEvent(new CustomEvent(FOCUS_APPROVAL_EVENT))}>
+      Jump to request<ArrowDown size={12} aria-hidden="true" />
+    </button>
+  </div>;
+}
+
+/**
+ * The approval card docked at the top of the composer tray (03 P15), so it
+ * sits next to the input and can't scroll away. No app-global modal: the
+ * buttons never steal focus, and the card only takes focus when asked to
+ * (FOCUS_APPROVAL_EVENT, ⇧⌘A), and then the card itself, never an answer,
+ * so a stray Enter grants nothing. ⌘↩ allows once, but only while focus is
+ * inside the card and only when the request is not flagged as risky.
+ */
+export function DockedApprovalCard({ approval, onRespond }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> }) {
+  return <ApprovalCard approval={approval} onRespond={onRespond} docked />;
+}
+
+function ApprovalCard({ approval, onRespond, docked = false }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void>; docked?: boolean }) {
   const { title, reason, command } = approvalSummary(approval);
   const plan = useMemo(() => approvalChoices(approval), [approval]);
-  // Latch only — the inline card never steals focus, so no activation grace.
+  // Latch only — the card never steals focus, so no activation grace.
   const { locked, error, decide } = useDecisionLock(false);
   const describedId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -233,18 +291,43 @@ export function InlineApprovalCard({ approval, onRespond }: { approval: PendingA
     const focusCard = () => {
       const card = cardRef.current;
       if (!card || document.querySelector("[data-approval-modal]")) return;
-      card.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      card.scrollIntoView({ block: docked ? "nearest" : "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       card.focus({ preventScroll: true });
     };
     window.addEventListener(FOCUS_APPROVAL_EVENT, focusCard);
     return () => window.removeEventListener(FOCUS_APPROVAL_EVENT, focusCard);
-  }, []);
+  }, [docked]);
   const hasFacts = approvalFacts(approval).length > 0;
   const described = [`${describedId}-reason`, command && `${describedId}-command`, hasFacts && `${describedId}-facts`, plan.risk && `${describedId}-risk`].filter(Boolean).join(" ");
+  const once = plan.choices.find((choice) => choice.kind === "once");
+  const sharingPreview = approval.method === APP_TOOL_APPROVAL_METHOD && approval.params.sharingPreview === true;
+  // Mythra's own cards (API-billed sub-agents, project changes) are answered
+  // by a click only: ⌘↩ is the composer's send key.
+  const quickAllow = docked && once && !plan.risk && !sharingPreview && !approval.method.startsWith("openkiwi/") ? once : undefined;
   return (
-    <div ref={cardRef} className="inline-approval" role="group" aria-label={title} aria-describedby={described} tabIndex={-1} data-inline-approval="">
+    <div
+      ref={cardRef}
+      className={`inline-approval${docked ? " docked" : ""}`}
+      role="group"
+      aria-label={title}
+      aria-describedby={described}
+      aria-keyshortcuts={quickAllow ? (isMacPlatform() ? "Meta+Enter" : "Control+Enter") : undefined}
+      tabIndex={-1}
+      data-inline-approval=""
+      onKeyDown={(event) => {
+        if (!quickAllow || event.key !== "Enter" || event.shiftKey || event.altKey || !(isMacPlatform() ? event.metaKey : event.ctrlKey)) return;
+        if (!event.currentTarget.contains(document.activeElement)) return;
+        event.preventDefault();
+        decide(() => onRespond(quickAllow.response));
+      }}
+    >
       <span className="sr-only" role="status">Waiting for your approval</span>
-      <div className="inline-approval-head"><span className="approval-shield" aria-hidden="true"><ShieldAlert size={14} /></span><strong>{title}</strong></div>
+      <div className="inline-approval-head">
+        <span className="approval-shield" aria-hidden="true"><ShieldAlert size={docked ? 16 : 14} /></span>
+        <strong>{title}</strong>
+        {docked && <RequestedAgo receivedAt={approval.receivedAt} />}
+        {quickAllow && <kbd className="inline-approval-key" aria-hidden="true">{isMacPlatform() ? "⌘↩" : "Ctrl+↩"} allows once</kbd>}
+      </div>
       <p id={`${describedId}-reason`}>{reason}</p>
       {command && <pre className="approval-command" id={`${describedId}-command`}>{command}</pre>}
       <ApprovalFacts approval={approval} id={`${describedId}-facts`} />
@@ -254,26 +337,107 @@ export function InlineApprovalCard({ approval, onRespond }: { approval: PendingA
   );
 }
 
-interface ApprovalContext { threadLabel?: string; pendingCount?: number }
+/**
+ * A request from a thread that isn't open (03 P15, 05 P13). It no longer
+ * takes over the screen; it stays impossible to miss instead:
+ * - a pinned warning toast (no close button, never folded under "+N more")
+ *   that stays until the request is answered, with Review (opens the
+ *   dialog) and Open thread. If code or an action closes it while the
+ *   request still waits, it comes back;
+ * - "Needs approval" in the stage header's status;
+ * - a line in the composer tray of whatever thread is open (below);
+ * - the sidebar's and inbox's "needs you" marks, as before.
+ * A request whose thread can't be opened here still opens the dialog at once.
+ */
+export function useApprovalElsewhereToast({ approval, label, others, suppressed, onReview, onOpen }: {
+  approval: PendingApproval | null;
+  label: string;
+  others: number;
+  suppressed: boolean;
+  onReview: () => void;
+  onOpen?: () => void;
+}) {
+  const toastId = useRef<string | null>(null);
+  /** Bumped to show the toast again after something closed it early. */
+  const [raise, setRaise] = useState(0);
+  const actions = useRef({ onReview, onOpen });
+  actions.current = { onReview, onOpen };
+  const key = approval ? `${approval.threadId}:${approval.id}:${approval.receivedAt}` : "";
+  const title = approval ? approvalSummary(approval).title : "";
+  const openable = Boolean(onOpen);
+  useEffect(() => {
+    if (!key || suppressed) {
+      const leaving = toastId.current;
+      toastId.current = null;
+      if (leaving) toast.dismiss(leaving);
+      return;
+    }
+    let timer = 0;
+    const id = toast.show({
+      kind: "warning",
+      title: `${label} needs approval`,
+      detail: others > 0 ? `${title} · ${others} more waiting` : title,
+      durationMs: 0,
+      pinned: true,
+      // Closed by one of its actions or by code while still current: raise it
+      // again shortly. "Open thread" docks the request first when it works.
+      onClose: () => {
+        if (toastId.current !== id) return;
+        toastId.current = null;
+        timer = window.setTimeout(() => setRaise((value) => value + 1), 1_200);
+      },
+      actions: [
+        { label: "Review", run: () => actions.current.onReview() },
+        ...(openable ? [{ label: "Open thread", run: () => actions.current.onOpen?.() }] : []),
+      ],
+    });
+    const previous = toastId.current;
+    toastId.current = id;
+    if (previous && previous !== id) toast.dismiss(previous);
+    return () => window.clearTimeout(timer);
+  }, [key, suppressed, label, title, others, openable, raise]);
+  useEffect(() => () => {
+    const leaving = toastId.current;
+    toastId.current = null;
+    if (leaving) toast.dismiss(leaving);
+  }, []);
+}
 
-function StandardApproval({ approval, onRespond, threadLabel, pendingCount }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {
+/** The composer tray's line for requests waiting in other threads. */
+export function ApprovalElsewhereLine({ approval, label, others, onReview }: { approval: PendingApproval; label: string; others: number; onReview: () => void }) {
+  const { title } = approvalSummary(approval);
+  return <div className="composer-tray-row attention approval-elsewhere" role="status">
+    <ShieldAlert size={14} aria-hidden="true" />
+    <span><strong>{label}</strong> needs approval · {title}{others > 0 ? ` · ${others} more waiting` : ""}</span>
+    <button type="button" onClick={onReview}>Review</button>
+  </div>;
+}
+
+interface ApprovalContext {
+  threadLabel?: string;
+  pendingCount?: number;
+  /** Close without answering (a request reviewed from another thread). */
+  onLater?: () => void;
+}
+
+function StandardApproval({ approval, onRespond, threadLabel, pendingCount, onLater }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {
   const { title, reason, command } = approvalSummary(approval);
   const plan = useMemo(() => approvalChoices(approval), [approval]);
   const { locked, error, decide } = useDecisionLock();
   const id = useId();
   const hasFacts = approvalFacts(approval).length > 0;
   const describedBy = [command && `${id}-command`, hasFacts && `${id}-facts`, plan.risk && `${id}-risk`].filter(Boolean).join(" ");
-  return <Modal title={title} description={reason} threadLabel={threadLabel} pendingCount={pendingCount} describedBy={describedBy}>{command && <pre className="approval-command" id={`${id}-command`}>{command}</pre>}<ApprovalFacts approval={approval} id={`${id}-facts`} /><ApprovalResponseError error={error} /><ApprovalButtons approval={approval} disabled={locked} plan={plan} riskId={`${id}-risk`} onChoose={(choice) => decide(() => onRespond(choice.response))} /></Modal>;
+  return <Modal title={title} description={reason} threadLabel={threadLabel} pendingCount={pendingCount} onLater={onLater} describedBy={describedBy}>{command && <pre className="approval-command" id={`${id}-command`}>{command}</pre>}<ApprovalFacts approval={approval} id={`${id}-facts`} /><ApprovalResponseError error={error} /><ApprovalButtons approval={approval} disabled={locked} plan={plan} riskId={`${id}-risk`} onChoose={(choice) => decide(() => onRespond(choice.response))} /></Modal>;
 }
 
-function UserInputRequest({ approval, onRespond, threadLabel, pendingCount }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {
+function UserInputRequest({ approval, onRespond, threadLabel, pendingCount, onLater }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {
   const claude = approval.method === "claude/can_use_tool";
   const input = (claude ? approval.params.input : approval.params) as JsonObject;
   const raw = (Array.isArray(input?.questions) ? input.questions : []) as Array<{ id?: string; question: string; isSecret?: boolean; multiSelect?: boolean; options?: FormQuestion["options"] }>;
   const questions = raw.map((question, index) => ({ id: question.id ?? String(index), title: question.question,
     options: question.options, multiSelect: question.multiSelect, secret: question.isSecret }));
   const { locked } = useDecisionLock();
-  return <Modal title="The agent needs your input" description="Answer these questions to continue the task." threadLabel={threadLabel} pendingCount={pendingCount} questionDialog>
+  return <Modal title="The agent needs your input" description="Answer these questions to continue the task." threadLabel={threadLabel} pendingCount={pendingCount} onLater={onLater} questionDialog>
     <AgentQuestionForm focusOnMount draftKey={`approval:${JSON.stringify([approval.threadId, approval.id, approval.params.turnId, approval.params.itemId, approval.receivedAt])}`} questions={questions} disabled={locked} submitLabel="Continue"
       onCancel={() => onRespond(claude ? { behavior: "deny", message: "The user cancelled the questions." } : { answers: {} })}
       onSubmit={(answers) => onRespond(claude ? { behavior: "allow", updatedInput: { ...input,
@@ -297,7 +461,7 @@ function submittedFieldValue(value: unknown, field: JsonSchemaProperty): unknown
   return value;
 }
 
-function McpRequest({ approval, onRespond, threadLabel, pendingCount }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {
+function McpRequest({ approval, onRespond, threadLabel, pendingCount, onLater }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {
   const mode = String(approval.params.mode ?? "form");
   const message = String(approval.params.message ?? "An MCP server is requesting information.");
   const url = typeof approval.params.url === "string" ? approval.params.url : null;
@@ -306,10 +470,17 @@ function McpRequest({ approval, onRespond, threadLabel, pendingCount }: { approv
   const [content, setContent] = useState<Record<string, unknown>>(() => Object.fromEntries(fields.map(([key, value]) => [key, value.default ?? ""])));
   const { locked, error, decide } = useDecisionLock();
   const submittedContent = () => Object.fromEntries(fields.map(([key, field]) => [key, submittedFieldValue(content[key], field)]));
-  return <Modal title={`${String(approval.params.serverName ?? "MCP")} needs your input`} description={message} threadLabel={threadLabel} pendingCount={pendingCount}>{url && <button className="elicitation-url" onClick={() => void openUrl(url)}><ExternalLink size={13} /> Open secure request</button>}{mode !== "url" && <div className="request-fields">{fields.map(([key, field]) => <label key={key}><span>{field.title || key}{schema.required?.includes(key) ? " *" : ""}</span>{field.description && <small>{field.description}</small>}{field.type === "boolean" ? <select value={String(content[key] ?? false)} onChange={(event) => setContent((current) => ({ ...current, [key]: event.target.value === "true" }))}><option value="false">No</option><option value="true">Yes</option></select> : field.enum ? <select value={String(content[key] ?? "")} onChange={(event) => setContent((current) => ({ ...current, [key]: event.target.value }))}>{field.enum.map((option) => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select> : <input type={field.type === "number" || field.type === "integer" ? "number" : "text"} value={String(content[key] ?? "")} onChange={(event) => setContent((current) => ({ ...current, [key]: event.target.value }))} />}</label>)}</div>}<ApprovalResponseError error={error} /><div className="approval-actions"><button className="secondary-button danger" disabled={locked} onClick={() => decide(() => onRespond({ action: "decline", content: null, _meta: null }))}>Decline</button><button className="primary-button" disabled={locked} onClick={() => decide(() => onRespond({ action: "accept", content: mode === "url" ? null : submittedContent(), _meta: null }))}>{mode === "url" ? "I’m done" : "Submit"}</button></div></Modal>;
+  return <Modal title={`${String(approval.params.serverName ?? "MCP")} needs your input`} description={message} threadLabel={threadLabel} pendingCount={pendingCount} onLater={onLater}>{url && <button className="elicitation-url" onClick={() => void openUrl(url)}><ExternalLink size={14} /> Open secure request</button>}{mode !== "url" && <div className="request-fields">{fields.map(([key, field]) => <label key={key}><span>{field.title || key}{schema.required?.includes(key) ? " *" : ""}</span>{field.description && <small>{field.description}</small>}{field.type === "boolean" ? <select value={String(content[key] ?? false)} onChange={(event) => setContent((current) => ({ ...current, [key]: event.target.value === "true" }))}><option value="false">No</option><option value="true">Yes</option></select> : field.enum ? <select value={String(content[key] ?? "")} onChange={(event) => setContent((current) => ({ ...current, [key]: event.target.value }))}>{field.enum.map((option) => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select> : <input type={field.type === "number" || field.type === "integer" ? "number" : "text"} value={String(content[key] ?? "")} onChange={(event) => setContent((current) => ({ ...current, [key]: event.target.value }))} />}</label>)}</div>}<ApprovalResponseError error={error} /><div className="approval-actions"><button className="secondary-button danger" disabled={locked} onClick={() => decide(() => onRespond({ action: "decline", content: null, _meta: null }))}>Decline</button><button className="primary-button" disabled={locked} onClick={() => decide(() => onRespond({ action: "accept", content: mode === "url" ? null : submittedContent(), _meta: null }))}>{mode === "url" ? "I’m done" : "Submit"}</button></div></Modal>;
 }
 
-function Modal({ title, description, threadLabel, pendingCount, questionDialog = false, describedBy = "", children }: { title: string; description: string; threadLabel?: string; pendingCount?: number; questionDialog?: boolean; describedBy?: string; children: ReactNode }) {
+/**
+ * The approval dialog (05 P13): requests from threads that aren't open, or
+ * questions that need a form. Top-anchored, no blur, 560px. Escape never
+ * answers; when the request was opened for review from another thread it
+ * closes the dialog ("Later") and the request keeps waiting in its toast and
+ * the composer's tray line.
+ */
+function Modal({ title, description, threadLabel, pendingCount, onLater, questionDialog = false, describedBy = "", children }: { title: string; description: string; questionDialog?: boolean; describedBy?: string; children: ReactNode } & ApprovalContext) {
   const modalRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const id = useId();
@@ -322,16 +493,30 @@ function Modal({ title, description, threadLabel, pendingCount, questionDialog =
     window.addEventListener(FOCUS_APPROVAL_EVENT, focusModal);
     return () => window.removeEventListener(FOCUS_APPROVAL_EVENT, focusModal);
   }, []);
+  const total = pendingCount != null && pendingCount > 0 ? pendingCount + 1 : 0;
   return <div className="modal-backdrop approval-backdrop"><div ref={modalRef} className={`approval-modal${questionDialog ? " approval-question-modal" : ""}`} data-approval-modal="" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={[`${id}-description`, describedBy].filter(Boolean).join(" ")} tabIndex={-1} onKeyDown={(event) => {
     // The inner card can use Escape to step back. Unhandled Escape never answers.
     if (event.key !== "Escape" || !isTopModalLayer(event.currentTarget)) return;
     event.preventDefault();
     event.stopPropagation();
-  }}><div className="approval-heading"><div className="approval-shield"><ShieldAlert size={22} aria-hidden="true" /></div><h2 ref={headingRef} id={`${id}-title`} tabIndex={-1}>{title}</h2></div><p id={`${id}-description`}>{description}</p>{threadLabel && <div className="approval-thread-line"><MessageSquare size={12} aria-hidden="true" /> Requested by <strong>{threadLabel}</strong></div>}{children}{pendingCount != null && pendingCount > 0 && <div className="approval-queue-note">{pendingCount} more approval{pendingCount === 1 ? "" : "s"} waiting</div>}</div></div>;
+    onLater?.();
+  }}>
+    <div className="approval-heading">
+      <div className="approval-shield"><ShieldAlert size={20} aria-hidden="true" /></div>
+      <h2 ref={headingRef} id={`${id}-title`} tabIndex={-1}>{title}</h2>
+      {(total > 0 || onLater) && <div className="approval-heading-end">
+        {total > 0 && <span className="approval-position ui-num" title={`${total - 1} more request${total === 2 ? "" : "s"} waiting after this one`}>1 of {total}</span>}
+        {onLater && <button type="button" className="approval-later" onClick={onLater} title="Close without answering. The request keeps waiting.">Later</button>}
+      </div>}
+    </div>
+    <p id={`${id}-description`}>{description}</p>
+    {threadLabel && <div className="approval-thread-line"><MessageSquare size={12} aria-hidden="true" /> Requested by <strong>{threadLabel}</strong></div>}
+    {children}
+  </div></div>;
 }
 
-export function ApprovalCenter({ approval, threadLabel, pendingCount, onRespond }: { approval: PendingApproval; threadLabel?: string; pendingCount?: number; onRespond: (value: JsonObject) => void | Promise<void> }) {
-  const context = { threadLabel, pendingCount };
+export function ApprovalCenter({ approval, threadLabel, pendingCount, onLater, onRespond }: { approval: PendingApproval; onRespond: (value: JsonObject) => void | Promise<void> } & ApprovalContext) {
+  const context = { threadLabel, pendingCount, onLater };
   if ((approval.method === "claude/can_use_tool" && approval.params.tool_name === "AskUserQuestion") || approval.method === "item/tool/requestUserInput" || approval.method === "cursor/ask_question") return <UserInputRequest approval={approval} onRespond={onRespond} {...context} />;
   if (approval.method === "mcpServer/elicitation/request") return <McpRequest approval={approval} onRespond={onRespond} {...context} />;
   return <StandardApproval approval={approval} onRespond={onRespond} {...context} />;

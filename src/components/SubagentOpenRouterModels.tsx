@@ -4,7 +4,7 @@ import { AppSelectMenu } from "./AppSelectMenu";
 import { ProviderLogo } from "./BrandLogos";
 import { EmptyState } from "./SettingsBits";
 import { MAX_SUBAGENT_MODEL_HINTS, sanitizeSubagentOpenRouterModels } from "../lib/childAgents";
-import type { OpenRouterModel } from "./OpenRouterModelControl";
+import type { OpenRouterModel } from "../lib/openRouterCatalog";
 import "./SubagentModelGuidance.css";
 import "./SubagentOpenRouterModels.css";
 
@@ -75,7 +75,7 @@ export function SubagentOpenRouterModels({ value, catalog, ready, favorites, onT
                     aria-label={`Remove ${name}`}
                     title="Remove"
                     onClick={() => onChange(value.filter((current) => current !== model))}
-                  ><Trash2 size={13} aria-hidden="true" /></button>
+                  ><Trash2 size={14} aria-hidden="true" /></button>
                 </div>
               </li>
             );

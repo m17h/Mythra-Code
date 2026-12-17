@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { LoaderCircle, Settings2, Sparkles } from "lucide-react";
+import { AlertTriangle, Settings2, Sparkles } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { loadStored, storeValue } from "../lib/storage";
 import { DEFAULT_RUN_DISCOVERY, DISCOVERY_PROVIDERS, DISCOVERY_EFFORTS, RUN_DISCOVERY_PREFERENCES_KEY, sanitizeRunDiscoveryPreferences, switchRunDiscoveryProvider, type RunDiscoveryPreferences, type RunDiscoveryProvider, type RunDiscoveryCatalogs } from "../lib/runDiscovery";
@@ -79,7 +80,27 @@ export function useDiscoveryPreferences(catalogs: RunDiscoveryCatalogs = {}) {
   return { preferences, setPreferences: writePreferences, catalog, model, efforts, effort, unavailable, summary, blockedReason };
 }
 
-export default function RunCommandDiscovery({ discovery, purpose = "run", catalogs = {}, onAccounts, onFound, savedModelNote }: {
+/**
+ * Starts a discovery worker with the saved model choice, for a caller that
+ * renders its own Detect button (the Run popover). The component below,
+ * rendered `inline`, then shows only the settings, warnings and result.
+ */
+export function useDiscoveryStart(discovery: CommandDiscoveryState, catalogs: RunDiscoveryCatalogs | undefined, onFound: (command: { command: string; label: string; setupCommand?: string }) => void, savedModelNote?: string) {
+  const choice = useDiscoveryPreferences(catalogs);
+  const missingModel = !savedModelNote && !choice.preferences.model.trim();
+  const blocked = !savedModelNote && choice.unavailable;
+  const start = () => {
+    const selected = { ...choice.preferences, effort: choice.effort };
+    if (selected.effort !== choice.preferences.effort) choice.setPreferences(selected);
+    void discovery.discover(selected, ({ command, label, setupCommand }) => {
+      if (!command.trim()) return;
+      onFound({ command, label: label ?? "", ...(setupCommand?.trim() ? { setupCommand: setupCommand.trim() } : {}) });
+    });
+  };
+  return { summary: savedModelNote ?? choice.summary, missingModel, blocked, start };
+}
+
+export default function RunCommandDiscovery({ discovery, purpose = "run", catalogs = {}, onAccounts, onFound, savedModelNote, inline = false, settingsOpen: controlledSettings, onChooseModel }: {
   discovery: CommandDiscoveryState;
   /** Chooses the copy; both purposes share one model setting. */
   purpose?: DiscoveryPurpose;
@@ -89,18 +110,27 @@ export default function RunCommandDiscovery({ discovery, purpose = "run", catalo
   onFound: (command: { command: string; label: string; setupCommand?: string }) => void;
   /** The search uses a model saved elsewhere, so this replaces the local model choice. */
   savedModelNote?: string;
+  /** The caller renders the Find button (see useDiscoveryStart) and the model
+   *  settings toggle; this shows only the settings, warnings and result. */
+  inline?: boolean;
+  /** With `inline`: whether the model settings are shown. */
+  settingsOpen?: boolean;
+  /** With `inline`: opens the caller's model settings from the unavailable-model warning. */
+  onChooseModel?: () => void;
 }) {
   const copy = COPY[purpose];
   const { preferences, setPreferences, catalog, efforts, effort, unavailable, summary } = useDiscoveryPreferences(catalogs);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [ownSettingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpen = inline ? Boolean(controlledSettings) : ownSettingsOpen;
   const [modelDraft, setModelDraft] = useState(preferences.model);
   useEffect(() => setModelDraft(preferences.model), [preferences.model, preferences.provider]);
   const missingModel = !savedModelNote && !modelDraft.trim();
   const blocked = !savedModelNote && unavailable;
   const found = discovery.suggestion?.command.trim() ? discovery.suggestion : null;
   const setup = found?.setupCommand?.trim();
-  return <section className="run-discovery" aria-label={copy.region}>
-    <div className="run-discovery-actions">
+  if (inline && !settingsOpen && !blocked && !discovery.error && !discovery.suggestion) return null;
+  return <section className={`run-discovery${inline ? " inline" : ""}`} aria-label={copy.region}>
+    {!inline && <><div className="run-discovery-actions">
       <button type="button" className="secondary-button" disabled={discovery.pending || blocked || missingModel} onClick={() => {
         setSettingsOpen(false);
         const selected = { ...preferences, model: modelDraft.trim(), effort };
@@ -110,16 +140,16 @@ export default function RunCommandDiscovery({ discovery, purpose = "run", catalo
           onFound({ command, label: label ?? "", ...(setupCommand?.trim() ? { setupCommand: setupCommand.trim() } : {}) });
         });
       }}>
-        {discovery.pending ? <LoaderCircle size={14} className="spin" /> : <Sparkles size={14} />}
+        {discovery.pending ? <PixelWorkingMark size="md" /> : <Sparkles size={14} />}
         {discovery.pending ? copy.finding : copy.find}
       </button>
       {discovery.pending && <button type="button" className="secondary-button" onClick={() => void discovery.cancel()}>Stop discovery</button>}
-      {!savedModelNote && <button type="button" className="icon-button" aria-label="Discovery model settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}><Settings2 size={15} /></button>}
+      {!savedModelNote && <button type="button" className="icon-button" aria-label="Discovery model settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}><Settings2 size={16} /></button>}
     </div>
     <small>{savedModelNote ?? summary}</small>
-    <p title="Keeps working if you switch projects. No chat is saved. Uses the same model as the other finder.">{copy.intro}</p>
+    <p title="Keeps working if you switch projects. No chat is saved. Uses the same model as the other finder.">{copy.intro}</p></>}
     {settingsOpen && !savedModelNote && <fieldset className="run-discovery-settings" disabled={discovery.pending}>
-      <legend>Discovery model · saved for all projects</legend>
+      <legend>{inline ? `Detect with ${summary}` : "Discovery model · saved for all projects"}</legend>
       <div className="run-discovery-field"><span>Provider</span><AppSelectMenu portal menuPlacement="top" value={preferences.provider} ariaLabel="Discovery provider" options={DISCOVERY_PROVIDERS} onChange={(provider) => {
         const next = provider as RunDiscoveryProvider;
         setPreferences(switchRunDiscoveryProvider(preferences, next, catalogs));
@@ -131,8 +161,14 @@ export default function RunCommandDiscovery({ discovery, purpose = "run", catalo
       {preferences.provider === "cursor" && <small>Cursor uses the selected model’s own reasoning settings.</small>}
       {onAccounts && <button type="button" className="secondary-button" onClick={onAccounts}>Models and accounts</button>}
     </fieldset>}
-    {missingModel && <p role="status">Choose a model in Discovery model settings to get started.</p>}
-    {blocked && <p role="status">Your saved model is unavailable. Choose another in Discovery model settings.</p>}
+    {missingModel && !inline && <p role="status">Choose a model in Discovery model settings to get started.</p>}
+    {blocked && (inline
+      ? <div className="run-discovery-warning" role="status">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>{settingsOpen ? "Saved model unavailable. Choose another above." : "Saved model unavailable."}</span>
+          {!settingsOpen && onChooseModel && <button type="button" className="secondary-button" onClick={onChooseModel}>Choose model</button>}
+        </div>
+      : <p role="status">Your saved model is unavailable. Choose another in Discovery model settings.</p>)}
     {discovery.error && <p role="alert">{discovery.error}</p>}
     {found && <div className="run-discovery-result" role="status">
       <strong>{copy.saved}</strong>

@@ -23,7 +23,7 @@
 }
 .project-knowledge-head { padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .project-knowledge-head > div { min-width: 0; flex: 1; }
-.project-knowledge-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.project-knowledge-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .project-knowledge-dialog small { color: var(--muted); font-size: var(--fs-meta); }
 .project-knowledge-head small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-knowledge-content { padding: 16px 20px; overflow: auto; overscroll-behavior: contain; }

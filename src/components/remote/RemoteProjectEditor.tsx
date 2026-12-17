@@ -43,7 +43,7 @@ export function RemoteProjectEditor({ device, name, workspaceId, projectName, co
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
       <header>
         <strong>{projectName} on {name}</strong>
-        <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={15} /></button>
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={16} /></button>
       </header>
       {!canManage && <p className="remote-folder-path" role="note">{accessReason(name, "change this project", "Manage projects")}</p>}
       <fieldset disabled={!canManage || saving}>

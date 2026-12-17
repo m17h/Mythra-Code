@@ -9,10 +9,13 @@
         "title": "Mythra Code Local Dev",
         "width": 1380,
         "height": 900,
-        "minWidth": 980,
+        "minWidth": 900,
         "minHeight": 680,
         "backgroundThrottling": "disabled",
         "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 16, "y": 24 },
         "transparent": false,
         "center": true
       }

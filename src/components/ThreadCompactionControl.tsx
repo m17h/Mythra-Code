@@ -73,7 +73,7 @@ export interface ThreadCompactionSetting {
 }
 
 export function ThreadCompactionControl({ value, provider, model, resolvedModel, locked, onChange, action }: ThreadCompactionSetting & {
-  /** The manual Compact context button, shown beside the heading. */
+  /** The manual Compact context button, shown beside the window choice. */
   action?: ReactNode;
 }) {
   const [pricing, setPricing] = useState<readonly FrontierCompactionPricingEntry[]>([]);
@@ -99,8 +99,9 @@ export function ThreadCompactionControl({ value, provider, model, resolvedModel,
             ? "Locked while this thread or its sub-agents are running."
             : unsupportedBy ? `${unsupportedBy} manages its own.` : "This thread · applies from the next turn"}</small>
         </span>
-        {action}
       </div>
+      {/* 06 B.7 #112: the description reads in full, then the controls. */}
+      <div className="thread-compaction-controls">
       <fieldset className="thread-compaction-field" disabled={locked} title={unsupportedBy ? undefined : `Automatic compaction, not a spending cap. ${describeCompactionPriceBoundary(entry)}`}>
         <legend className="sr-only">This conversation's automatic compaction</legend>
         <AppSelectMenu
@@ -111,9 +112,11 @@ export function ThreadCompactionControl({ value, provider, model, resolvedModel,
           onChange={(next) => { if (!locked) onChange(next ? Number(next) : undefined); }}
         />
       </fieldset>
+      {action}
+      </div>
       {issue && (
         <p className="thread-compaction-issue">
-          <AlertTriangle size={11} aria-hidden="true" />
+          <AlertTriangle size={12} aria-hidden="true" />
           <span>{issue}</span>
         </p>
       )}

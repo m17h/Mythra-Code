@@ -21,7 +21,7 @@
 .performance-overlay dt { color: var(--muted, #9aa3ab); }
 .performance-overlay dd { margin: 0; }
 .performance-overlay .warn dd { color: var(--amber, #e9b65c); }
-.performance-overlay .bad dd { color: var(--danger, #f08a7e); }
+.performance-overlay .bad dd { color: var(--danger); }
 .performance-overlay-close {
   position: absolute;
   top: -8px;

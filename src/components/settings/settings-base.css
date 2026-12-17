@@ -1,0 +1,209 @@
+/* Settings page base (05): the structural rules for the choice cards and
+   panels Settings draws itself (theme and slider-style tiles, provider marks,
+   project swatches). SettingsSurface.tsx imports this sheet first, so every
+   component sheet in the Settings chunk can refine these rules at equal
+   specificity. The surface, navigation, page and row anatomy live in
+   styles/lumen/settings.css; the credential panels shared with Welcome do too,
+   because Welcome can open before Settings has ever loaded. */
+.theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
+.theme-card { min-width: 0; display: grid; align-items: center; text-align: left; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
+.theme-card > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.theme-card small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.theme-card > svg { color: var(--accent); }
+.theme-preview { position: relative; width: 48px; height: 36px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.theme-preview > i { position: absolute; }
+.provider-cards { display: grid; grid-template-columns: minmax(0,1fr); }
+.provider-status { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; white-space: nowrap; }
+.provider-card { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 18px; align-items: center; gap: var(--s-3); min-height: 54px; padding: var(--s-2) var(--s-3); text-align: left; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
+.provider-card > span:nth-child(2) { display: flex; flex-direction: column; gap: 3px; }
+.provider-logo-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.provider-logo-options > button { min-width: 0; min-height: 58px; display: grid; grid-template-columns: 36px minmax(0, 1fr) 16px; align-items: center; gap: 10px; padding: 9px 10px; text-align: left; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
+.provider-logo-options > button > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.provider-logo-options small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.provider-logo-preview { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--field); }
+.provider-logo-preview.openai { color: var(--brand-on-openai); background: var(--brand-openai); }
+.provider-logo-preview.claude { color: var(--brand-on-claude); background: var(--brand-claude); }
+.provider-logo-preview.anthropic { color: var(--brand-on-anthropic); background: var(--brand-anthropic); }
+.provider-logo-preview.cursor { color: var(--brand-on-cursor); background: var(--brand-cursor); }
+.provider-logo-preview.cursor-app-dark { overflow: hidden; background: var(--brand-cursor-dark); }
+.project-theme-swatch { flex: 0 0 auto; position: relative; width: 17px; height: 17px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 4px; }
+.project-theme-swatch i { position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; }
+.project-effort-swatch { flex: 0 0 auto; position: relative; width: 22px; height: 12px; }
+.project-effort-swatch i { position: absolute; top: 5px; left: 0; width: 100%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.project-effort-swatch b { position: absolute; top: 3px; left: 12px; width: 6px; height: 6px; border: 1px solid var(--panel); border-radius: 50%; background: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .theme-card, .provider-card { transition: none; }
+}
+
+/* Astra stays in the lazy Settings stylesheet: its real composer treatment is
+   global, while this decorative card preview need not inflate startup CSS. */
+/* `isolation` keeps the rail's z-index: -1 ribbons above the card's own
+   background instead of letting them escape behind it. */
+.slider-style-preview.astra { isolation: isolate; }
+.slider-style-preview.astra::before {
+  content: ""; position: absolute; inset: 3px 4px; z-index: calc(var(--z-raised) + 1); pointer-events: none;
+  background: radial-gradient(circle at 12% 28%, #fff 0 1px, transparent 1.4px), radial-gradient(circle at 53% 78%, #75e7ff 0 1px, transparent 1.4px), radial-gradient(circle at 89% 22%, #ff8ee1 0 1px, transparent 1.4px);
+  opacity: .58; animation: astra-twinkle 4.8s ease-in-out infinite alternate;
+}
+/* Same rule as the composer rail: the band's first and last stop match and the
+   drift covers exactly one tile (200% wide, so 0% -> 200% of the positioning
+   area is one whole tile), which is what keeps the loop from snapping. */
+.slider-style-preview.astra .slider-style-rail {
+  height: 6px; background: linear-gradient(105deg, #17418f 0%, #4edfff 30%, #7c64ff 55%, #c855ee 76%, #ff78cf 88%, #315bc3 95%, #17418f 100%);
+  background-size: 200% 100%; box-shadow: 0 0 8px rgba(120,102,255,.62); animation: astra-preview-drift 7s linear infinite;
+}
+@keyframes astra-preview-drift { to { background-position: 200% 50%; } }
+/* One sine period across the 46px rail, mirrored half a tile away and drifting
+   the other way, so the card shows the same woven ribbons as the real slider. */
+.slider-style-preview.astra .slider-style-rail::before {
+  content: ""; position: absolute; inset: -6px 0; z-index: -1; pointer-events: none;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 18' preserveAspectRatio='none'%3E%3ClinearGradient id='c'%3E%3Cstop offset='0' stop-color='%237ed6ff' stop-opacity='.18'/%3E%3Cstop offset='.5' stop-color='%237ed6ff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%237ed6ff' stop-opacity='.18'/%3E%3C/linearGradient%3E%3Cpath d='M0 9c7.67-7.33 15.33-7.33 23 0s15.33 7.33 23 0' fill='none' stroke='url(%23c)' stroke-width='1.4'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 18' preserveAspectRatio='none'%3E%3ClinearGradient id='v'%3E%3Cstop offset='0' stop-color='%23c68cff' stop-opacity='.16'/%3E%3Cstop offset='.5' stop-color='%23c68cff' stop-opacity='.82'/%3E%3Cstop offset='1' stop-color='%23c68cff' stop-opacity='.16'/%3E%3C/linearGradient%3E%3Cpath d='M0 9c7.67-7.33 15.33-7.33 23 0s15.33 7.33 23 0' fill='none' stroke='url(%23v)' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-size: 46px 100%;
+  background-position: 0 50%, 23px 50%;
+  background-repeat: repeat-x;
+  /* Stops at the card's thumb, which sits at 70% of the 58px card and so 75%
+     of the 46px rail — the same "only as far as the setting" rule as the real
+     slider, with the card's fixed geometry resolved up front. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 58%, transparent 75%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 58%, transparent 75%);
+  animation: astra-preview-wave 7s linear infinite;
+}
+@keyframes astra-preview-wave { to { background-position: 46px 50%, -23px 50%; } }
+.slider-style-preview.astra .slider-style-thumb {
+  left: 70%; z-index: calc(var(--z-raised) + 2); width: 12px; height: 12px; border: 0; border-radius: 0;
+  clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 64%, 50% 100%, 39% 64%, 0 50%, 39% 36%);
+  background: radial-gradient(circle, #fff 0 24%, #bcefff 36%, #916cff 72%); filter: drop-shadow(0 0 4px #8d7bff);
+}
+@media (prefers-reduced-motion: reduce) {
+  .slider-style-preview.astra::before, .slider-style-preview.astra .slider-style-rail,
+  .slider-style-preview.astra .slider-style-rail::before { animation: none; }
+}
+
+/* -- Settings: effort-slider style picker -- */
+/* Provider marks: one compact radiogroup per subscription, side by side. */
+.provider-mark-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
+.provider-mark-group { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.provider-mark-group > span { color: var(--muted-2); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; }
+.provider-mark-group .provider-logo-options { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* The preview well is sized to its own column so the label never sits on it. */
+.provider-mark-group .provider-logo-options > button { min-height: 46px; grid-template-columns: 32px minmax(0, 1fr) 14px; gap: 10px; padding: 6px 8px 6px 7px; }
+.provider-mark-group .provider-logo-preview { width: 32px; height: 32px; }
+.provider-mark-group .provider-logo-options > button > span:nth-child(2) { padding-left: 2px; }
+.provider-mark-group .provider-logo-options strong { font-size: var(--fs-meta); }
+.settings-surface[data-size="sm"] .provider-mark-grid, .settings-surface[data-size="sm"] .provider-logo-options { grid-template-columns: minmax(0, 1fr); }
+.slider-style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+
+/* Chat typeface cards reuse the slider-style card shape; only the specimen
+   well and the two-up grid differ. Each specimen renders in the family it
+   selects, so the card is its own preview — no sample image, nothing to load. */
+.slider-style-card { min-width: 0; min-height: 62px; display: grid; grid-template-columns: 60px minmax(0, 1fr) 16px; align-items: center; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); background: var(--surface-quiet); text-align: left; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
+.slider-style-card:hover { color: var(--ink-2); border-color: var(--line-strong); background: var(--lm-hover); }
+.slider-style-card.selected { color: var(--text); border-color: color-mix(in srgb, var(--accent) 32%, var(--line)); background: var(--surface-selected); }
+.slider-style-card > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.slider-style-card strong { font-size: var(--fs-meta); font-weight: 600; }
+.slider-style-card small { overflow: hidden; display: -webkit-box; color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.slider-style-card > svg { color: var(--accent); }
+.slider-style-preview { position: relative; width: 58px; height: 24px; display: block; border-radius: 6px; background: rgba(0,0,0,.24); }
+.app-shell[data-color-scheme="light"] .slider-style-preview { background: rgba(0,0,0,.06); }
+.slider-style-rail { position: absolute; left: 6px; right: 6px; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 99px; }
+.slider-style-thumb { position: absolute; top: 50%; width: 10px; height: 10px; border: 2px solid var(--panel); border-radius: 50%; transform: translate(-50%, -50%); }
+
+.slider-style-preview.pixel .slider-style-rail { height: 8px; border-radius: 2px; background: repeating-linear-gradient(90deg, transparent 0 5px, var(--panel) 5px 7px), linear-gradient(90deg, #33d17a 0 42%, #f6d32d 42% 72%, #f66151 72% 100%); }
+.slider-style-preview.pixel .slider-style-thumb { left: 66%; width: 6px; height: 12px; border-radius: 2px; background: var(--text); border-color: var(--bg); }
+.slider-style-preview.aurora .slider-style-rail { background: linear-gradient(110deg, #6ee7d8, #7aa5ff 30%, #b98cff 60%, #ff8cd1 90%); box-shadow: 0 0 8px rgba(185, 140, 255, .6); }
+.slider-style-preview.aurora .slider-style-thumb { left: 72%; background: #fff; box-shadow: 0 0 9px rgba(185, 140, 255, .9); }
+.slider-style-preview.ink .slider-style-rail { height: 2px; border-radius: 0; background: linear-gradient(90deg, var(--text) 0 64%, var(--panel-3) 64%); }
+.slider-style-preview.ink .slider-style-thumb { left: 64%; background: var(--panel); border-color: var(--text); }
+/* Reactor preview uses the same charging cells and concentric core. */
+.slider-style-preview.reactor .slider-style-rail { height: 8px; border-radius: 2px; background: #34213a; }
+.slider-style-preview.reactor .slider-style-rail::after {
+  content: ""; position: absolute; inset: 0 25% 0 0; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, transparent 0 4px, #241c32 4px 6px), linear-gradient(100deg, transparent 20%, #fff9 48%, transparent 70%) 0 0 / 70px 100%, linear-gradient(90deg, #d16bff, #ff8555);
+  animation: reactor-flow 1.2s linear infinite;
+}
+.slider-style-preview.reactor .slider-style-thumb { left: 72%; width: 15px; height: 15px; border: 1px solid #ff8555; background: radial-gradient(circle, white 0 14%, #ff8555 20% 34%, #241c32 40% 59%, #ff8555 64%); box-shadow: 0 0 9px #f65db5; }
+@media (prefers-reduced-motion: reduce) { .slider-style-preview.reactor .slider-style-rail::after { animation: none; } }
+/* Comet: the same wedge-clipped tail, streaks and head as the real slider.
+   The head is centred at 64% of the card, which is 68% of the 46px rail, so
+   the tail's wedge ends there and the groove runs from there to the rail end.
+   The groove is painted on the card itself because the rail is the wedge. */
+.slider-style-preview.comet {
+  --pv-comet: #3aa8ff; --pv-ice: #dcf6ff; --pv-tail: rgba(58,116,255,.55);
+  --pv-streak: rgba(226,248,255,.92); --pv-spray: rgba(120,206,255,.72);
+  --pv-groove: color-mix(in srgb, var(--text) 13%, var(--panel));
+  --pv-edge: rgba(255,255,255,.72); --pv-drop: rgba(0,0,0,.45);
+  background: linear-gradient(var(--pv-groove), var(--pv-groove)) no-repeat 37px 50% / 15px 4px, rgba(0,0,0,.24);
+}
+.app-shell[data-color-scheme="light"] .slider-style-preview.comet {
+  --pv-comet: #2a86d6; --pv-ice: #1aa3ee; --pv-tail: rgba(22,98,214,.45);
+  --pv-streak: rgba(255,255,255,.86); --pv-spray: rgba(24,132,222,.55);
+  --pv-groove: color-mix(in srgb, var(--text) 12%, var(--panel));
+  --pv-edge: rgba(16,34,56,.26); --pv-drop: rgba(16,34,56,.2);
+  background: linear-gradient(var(--pv-groove), var(--pv-groove)) no-repeat 37px 50% / 15px 4px, rgba(0,0,0,.06);
+}
+.slider-style-preview.comet .slider-style-rail {
+  height: 12px; border-radius: 0;
+  background:
+    linear-gradient(90deg, var(--pv-tail), var(--pv-comet) 72%, var(--pv-ice)) no-repeat 0 50% / 68% 3px,
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--pv-comet) 30%, transparent)) no-repeat 0 50% / 68% 100%;
+  clip-path: polygon(0 calc(50% - 1.5px), 68% calc(50% - 4.5px), 68% calc(50% + 4.5px), 0 calc(50% + 1.5px));
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.45), #000 68%);
+  mask-image: linear-gradient(90deg, rgba(0,0,0,.45), #000 68%);
+}
+/* One sheet of streaks sliding by its 32px tile on the shared comet-flow. */
+.slider-style-preview.comet .slider-style-rail::after {
+  --comet-tile: 32px;
+  content: ""; position: absolute; top: 0; bottom: 0; left: -32px; right: 0; pointer-events: none;
+  background-image:
+    linear-gradient(90deg, transparent 20%, var(--pv-streak) 90%, transparent),
+    linear-gradient(90deg, transparent 50%, var(--pv-spray) 94%, transparent),
+    linear-gradient(90deg, transparent 50%, var(--pv-spray) 94%, transparent);
+  background-size: 32px 1px, 32px 1px, 32px 1px;
+  background-position: 0 5.5px, 12px 2.5px, 24px 8.5px;
+  background-repeat: repeat-x;
+  animation: comet-flow 1.4s linear infinite;
+}
+.slider-style-preview.comet .slider-style-thumb {
+  left: 64%; width: 10px; height: 10px; box-sizing: border-box; border: 1px solid var(--pv-edge); border-radius: 3px;
+  background: linear-gradient(180deg, #fff, #e3e9f0);
+  box-shadow: 0 1px 2px var(--pv-drop), -1px 0 4px color-mix(in srgb, var(--pv-comet) 45%, transparent);
+}
+/* This lazy sheet loads after styles.css, so it must stop its own streaks. */
+@media (prefers-reduced-motion: reduce) { .slider-style-preview.comet .slider-style-rail::after { animation: none; } }
+/* Coil: the cord itself, wound tight, with its hex collar. It twists on the
+   same coil-twist loop as the real slider (styles.css), at the gauge and
+   speed the real cord has at this setting: 11px turns, about 1.4s per turn. */
+.slider-style-preview.coil .slider-style-rail {
+  --coil-gauge: 11px;
+  height: 16px; border-radius: 0;
+  background: linear-gradient(90deg, #6a4fe0, #ab48e0 60%, #f43fae) no-repeat left center / 64% 100%;
+  -webkit-mask-image: var(--coil-turn); mask-image: var(--coil-turn);
+  -webkit-mask-size: var(--coil-gauge) 100%; mask-size: var(--coil-gauge) 100%;
+  -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x;
+  -webkit-mask-position: 0 center; mask-position: 0 center;
+  animation: coil-twist 1.4s linear infinite;
+}
+/* This lazy sheet loads after styles.css, so it must stop its own cord. */
+@media (prefers-reduced-motion: reduce) { .slider-style-preview.coil .slider-style-rail { animation: none; } }
+.slider-style-preview.coil .slider-style-thumb {
+  left: 64%; width: 12px; height: 17px; border: 0; border-radius: 0;
+  clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%);
+  background: linear-gradient(180deg, #e07ae8, #ab48e0 58%, #7c2f9e);
+}
+/* Optional preferences stay searchable without expanding long grids on entry. */
+.app-shell[data-theme][data-color-scheme] .set-option-fold > .set-disclosure {
+  width: 100%;
+  padding: 11px 14px;
+}
+.app-shell[data-theme][data-color-scheme] .set-option-fold > .set-disclosure:focus-visible {
+  outline-offset: -2px;
+}
+.set-option-fold > .set-disclosure small {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  text-align: end;
+}
+.set-option-fold > .set-row + .set-row { border-top: 1px solid var(--line); }

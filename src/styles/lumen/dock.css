@@ -17,106 +17,15 @@
 /* ---- Frame ---- */
 .app-shell[data-theme][data-color-scheme] .studio-dock {
   margin-left: 0;
-  grid-template-columns: minmax(0, 1fr) 80px;
   border-left: 1px solid var(--line);
   background: var(--sidebar);
   background-image: none;
 }
 .app-shell[data-theme][data-color-scheme] .studio-dock.closed { margin-left: 0; border-width: 0; box-shadow: none; }
 
-/* ---- Tool rail: an inspector selector ---- */
-.app-shell[data-theme][data-color-scheme] .studio-tabs {
-  --studio-tab-step: 48px;
-  /* Separator height (1px) + its margins + the rail's 2px gap. */
-  --studio-tab-separator-margin: 5px;
-  --studio-tab-group-step: calc(1px + 2 * var(--studio-tab-separator-margin) + 2px);
-  position: relative;
-  order: 2;
-  min-width: 80px;
-  gap: 2px;
-  padding: 8px 4px;
-  overflow-y: auto;
-  border-right: 0;
-  border-left: 1px solid var(--line);
-  background: var(--sidebar);
-  scrollbar-width: none;
-}
-.app-shell[data-theme][data-color-scheme] .studio-tabs::-webkit-scrollbar { display: none; }
-.app-shell[data-theme][data-color-scheme] .studio-tabs button {
-  position: relative;
-  z-index: 1;
-  flex: 0 0 auto;
-  width: 72px;
-  height: 46px;
-  gap: 4px;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: transparent;
-  box-shadow: none;
-  font-family: var(--font-sans);
-  font-size: var(--fs-meta);
-  font-weight: 500;
-  letter-spacing: 0;
-}
-.app-shell[data-theme][data-color-scheme] .studio-tabs button span { max-width: 70px; font-size: var(--fs-meta); letter-spacing: -.01em; }
-.app-shell[data-theme][data-color-scheme] .studio-tabs button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .studio-tabs button.active { color: var(--text); background: transparent; box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .studio-tabs button.active::before { display: none; }
-.app-shell[data-theme][data-color-scheme] .studio-tabs button.active > svg { color: var(--accent); }
-/* Hairlines between the rail's groups (Changes · Project · Run). */
-.app-shell[data-theme][data-color-scheme] .studio-tab-separator {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 1px;
-  margin: var(--studio-tab-separator-margin) 0;
-  background: var(--line);
-}
-/* The selected fill is one element that travels to the selected tab: one
-   tab step per tab above it, plus one separator step per group above it.
-   Without the custom properties it rests on the first tab. */
-.app-shell[data-theme][data-color-scheme] .studio-tab-indicator {
-  position: absolute;
-  z-index: 0;
-  top: 8px;
-  left: 4px;
-  width: 72px;
-  height: 46px;
-  border: 0;
-  border-radius: var(--r-control);
-  background: var(--lm-press);
-  box-shadow: none;
-  transform: translateY(calc(var(--studio-tab-index, 0) * var(--studio-tab-step) + var(--studio-tab-group, 0) * var(--studio-tab-group-step)));
-  pointer-events: none;
-}
 
 /* ---- Panel and its header ---- */
 .app-shell[data-theme][data-color-scheme] .studio-panel { padding: 0 14px 20px; color: var(--text); font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .studio-header {
-  grid-template-columns: 18px minmax(0, 1fr) 28px;
-  gap: 10px;
-  min-height: var(--topbar-h);
-  margin: 0 -14px 12px;
-  padding: 0 10px 0 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--sidebar);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.app-shell[data-theme][data-color-scheme] .studio-header::after { content: none; }
-.app-shell[data-theme][data-color-scheme] .studio-header h2 {
-  margin: 0 0 1px;
-  overflow: hidden;
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 13.5px;
-  font-weight: 650;
-  letter-spacing: -.005em;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.app-shell[data-theme][data-color-scheme] .studio-header p { color: var(--muted-2); font-size: 12px; letter-spacing: 0; }
-.app-shell[data-theme][data-color-scheme] .studio-header .icon-button { width: 28px; height: 28px; border: 0; border-radius: var(--r-control); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .studio-header .icon-button:hover { color: var(--text); background: var(--lm-hover); }
 
 /* ---- Section headings: sentence case, no rule ---- */
 .app-shell[data-theme][data-color-scheme] .panel-label {
@@ -229,7 +138,6 @@
 .app-shell[data-theme][data-color-scheme] .git-local-note,
 .app-shell[data-theme][data-color-scheme] .git-blocked-reason,
 .app-shell[data-theme][data-color-scheme] .thread-pr-note,
-.app-shell[data-theme][data-color-scheme] .git-history-tools,
 .app-shell[data-theme][data-color-scheme] .worktree-note {
   padding: 9px 11px;
   border: 0;
@@ -242,8 +150,7 @@
 }
 .app-shell[data-theme][data-color-scheme] .history-warning > svg,
 .app-shell[data-theme][data-color-scheme] .git-local-note > svg,
-.app-shell[data-theme][data-color-scheme] .thread-pr-note svg,
-.app-shell[data-theme][data-color-scheme] .git-history-tools > svg { color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .thread-pr-note svg { color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .git-blocked-reason { margin: 0 0 10px; }
 /* Status tints for notes: ink and a faint wash, never a coloured edge. */
 .app-shell[data-theme][data-color-scheme] .git-local-note.bad,
@@ -286,10 +193,6 @@
 .app-shell[data-theme][data-color-scheme] .studio-list-row small { color: var(--muted-2); font-size: 11px; }
 .app-shell[data-theme][data-color-scheme] .studio-list-row > button { width: 26px; height: 26px; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .studio-list-row > button:hover { color: var(--text); background: var(--lm-hover); }
-/* Opus R6 D13: a skill's state is a labelled switch (not a bare ✓) and an
-   unconnected MCP server says "Connect" in words (not a lone chevron). */
-.app-shell[data-theme][data-color-scheme] .studio-list-row > .studio-list-switch { display: inline-flex; flex: 0 0 auto; align-items: center; padding-right: 4px; }
-.app-shell[data-theme][data-color-scheme] .studio-list-row > button.studio-list-text-action { width: auto; padding: 0 8px; border: 1px solid var(--line); color: var(--ink-2); font-size: var(--fs-meta); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .studio-list-row > button.danger-action:hover { color: var(--red); background: var(--dock-red-soft); }
 .app-shell[data-theme][data-color-scheme] .studio-list-row details > summary { color: var(--muted); font-size: 12px; cursor: pointer; }
 .app-shell[data-theme][data-color-scheme] .studio-list-row .status-orb { width: 7px; height: 7px; box-shadow: none; }
@@ -361,7 +264,7 @@
 .app-shell[data-theme][data-color-scheme] .worktree-card-head em { padding: 1px 6px; border-radius: var(--r-chip); color: var(--info); background: var(--dock-info-soft); font-size: 11px; font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .worktree-metrics { border-color: var(--line); border-radius: var(--r-md); background: var(--line); }
 .app-shell[data-theme][data-color-scheme] .worktree-metrics span { padding: 8px 9px; color: var(--muted-2); background: var(--panel); font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .worktree-metrics strong { color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .worktree-metrics strong { color: var(--text); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .worktree-card .studio-actions { margin-bottom: 0; }
 .app-shell[data-theme][data-color-scheme] .audit-table { overflow: hidden; }
 .app-shell[data-theme][data-color-scheme] .audit-table > div { gap: 12px; padding: 7px 12px; border-bottom-color: var(--line-quiet); font-size: 12px; }
@@ -421,39 +324,24 @@
 }
 
 /* ---- Code surfaces: diffs, previews and the git console ---- */
-.app-shell[data-theme][data-color-scheme] .diff-view,
-.app-shell[data-theme][data-color-scheme] .git-screen,
-.app-shell[data-theme][data-color-scheme] .file-preview {
+.app-shell[data-theme][data-color-scheme] .git-screen{
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   color: var(--lm-code-ink);
   background: var(--lm-code-bg);
 }
-.app-shell[data-theme][data-color-scheme] .diff-view,
 .app-shell[data-theme][data-color-scheme] .git-screen { font: 11px/1.55 var(--font-mono); }
-.app-shell[data-theme][data-color-scheme] .file-preview pre { color: var(--lm-code-ink); font: 11px/1.55 var(--font-mono); }
-/* Diff lines: semantic green and red (not the theme accent), as faint tints. */
-.app-shell[data-theme][data-color-scheme] .diff-line-add { color: var(--diff-add-ink); background: var(--diff-add-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-line-del { color: var(--diff-del-ink); background: var(--diff-del-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-line-hunk { color: var(--info); }
-.app-shell[data-theme][data-color-scheme="light"] .diff-line-add { color: var(--diff-add-ink); background: var(--diff-add-bg); }
-.app-shell[data-theme][data-color-scheme="light"] .diff-line-del { color: var(--diff-del-ink); background: var(--diff-del-bg); }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em.added { color: var(--diff-add-mark); }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em.removed { color: var(--red); }
 .app-shell[data-theme][data-color-scheme="light"] .diff-file-stats em.added { color: var(--diff-add-mark); }
 
 /* Review: the summary line, then one card per file. */
-.app-shell[data-theme][data-color-scheme] .diff-summary { gap: 10px; margin: 2px 2px 8px; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .diff-summary span { flex: 0 0 auto; color: var(--ink-2); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .diff-summary span > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .diff-summary small { min-width: 0; overflow: hidden; color: var(--muted-2); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; text-align: right; }
 .app-shell[data-theme][data-color-scheme] .diff-file-sections { gap: 6px; }
 .app-shell[data-theme][data-color-scheme] .diff-file summary { min-height: 34px; padding: 4px 6px 4px 10px; color: var(--ink-2); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .diff-file summary:hover { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .diff-file summary code { color: var(--text); font: 12px var(--font-mono); }
 .app-shell[data-theme][data-color-scheme] .diff-file .diff-view { border: 0; border-top: 1px solid var(--line-quiet); border-radius: 0; }
-.app-shell[data-theme][data-color-scheme] .diff-file-actions button,
-.app-shell[data-theme][data-color-scheme] .diff-more button {
+.app-shell[data-theme][data-color-scheme] .diff-file-actions button{
   height: 24px;
   gap: 4px;
   padding: 0 7px;
@@ -464,83 +352,13 @@
   font-size: 12px;
   font-weight: 500;
 }
-.app-shell[data-theme][data-color-scheme] .diff-file-actions button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .diff-more button:hover { color: var(--text); background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .diff-file-actions button:hover:not(:disabled){ color: var(--text); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions button.staged { color: var(--info); background: var(--dock-info-soft); }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions button.danger-action { width: 24px; padding: 0; justify-content: center; color: var(--red); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions button.danger-action:hover:not(:disabled) { background: var(--dock-red-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-more { border-top-color: var(--line-quiet); background: transparent; font-size: 12px; }
 
-/* ---- Files ---- */
-.app-shell[data-theme][data-color-scheme] .file-browser-toolbar { grid-template-columns: 28px minmax(0, 1fr) 28px; gap: 4px; min-height: 28px; margin-bottom: 8px; }
-.app-shell[data-theme][data-color-scheme] .file-nav-button { width: 28px; height: 28px; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .file-nav-button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .file-nav-button.active { color: var(--accent); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .file-breadcrumbs button { height: 28px; border-radius: var(--r-control); color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .file-breadcrumbs button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .file-breadcrumbs > span:last-child button { color: var(--text); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .file-search {
-  height: 30px;
-  padding: 0 6px 0 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  color: var(--muted-2);
-  background: var(--field);
-}
-.app-shell[data-theme][data-color-scheme] .file-search input { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .file-search button { border-radius: var(--r-chip); }
-.app-shell[data-theme][data-color-scheme] .file-search:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .file-browser-body { gap: 8px; margin-top: 8px; }
-.app-shell[data-theme][data-color-scheme] .file-results {
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
-.app-shell[data-theme][data-color-scheme] .file-results button { min-height: 28px; gap: 6px; padding: 0 6px 0 8px; border-radius: var(--r-sm); color: var(--ink-2); }
-.app-shell[data-theme][data-color-scheme] .file-results button span { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .file-results button svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .file-results button:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .file-results button.selected { color: var(--text); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .file-results button.selected svg:first-child { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .file-empty { color: var(--muted-2); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar { height: 34px; padding: 0 5px 0 11px; border-bottom-color: var(--line-quiet); color: var(--muted); font: 12px var(--font-mono); }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar button {
-  height: 24px;
-  gap: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: var(--lm-hover);
-  font: 500 12px var(--font-sans);
-}
-.app-shell[data-theme][data-color-scheme] .file-preview-bar button > svg { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar button:hover { color: var(--text); background: var(--lm-press); }
 
-/* ---- Terminal: theme chrome around a screen that stays dark ---- */
-.app-shell[data-theme][data-color-scheme] .studio-panel.fill { padding-bottom: 14px; }
-.app-shell[data-theme][data-color-scheme] .terminal-panel { gap: 10px; }
-.app-shell[data-theme][data-color-scheme] .terminal-window {
-  border-color: var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .terminal-bar,
-.app-shell[data-theme][data-color-scheme] .terminal-elsewhere { border-bottom-color: var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .terminal-status { font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .terminal-input { border-top-color: var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .terminal-input:focus-within { color: var(--accent); background: var(--panel); box-shadow: none; }
 .app-shell[data-theme][data-color-scheme] .terminal-shell { border-radius: var(--r-chip); background: var(--lm-press); font: 11px var(--font-mono); }
-.app-shell[data-theme][data-color-scheme] .terminal-tool,
-.app-shell[data-theme][data-color-scheme] .terminal-run { border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .terminal-tool:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .terminal-run:hover:not(:disabled) { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .terminal-run.stop:hover { background: var(--dock-red-soft); }
-/* Lumen's global focus ring is accent coloured; this control keeps the
-   neutral one. In a rule of its own (see tokens.css on :focus-visible). */
-.app-shell[data-theme][data-color-scheme] .terminal-run:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
 
 /* ---- Buttons shared by the Git and pull-request panels ---- */
 /* Primary: flat accent. */
@@ -647,19 +465,6 @@
 .app-shell[data-theme][data-color-scheme] .app-action-trigger.compact { width: 28px; padding: 0; }
 .app-shell[data-theme][data-color-scheme] .app-action-trigger:hover:not(:disabled),
 .app-shell[data-theme][data-color-scheme] .app-action-menu.open .app-action-trigger { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .app-action-list {
-  padding: 5px;
-  border: 0;
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-.app-shell[data-theme][data-color-scheme] .app-action-list > button { min-height: 30px; border-radius: var(--r-sm); color: var(--ink-2); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button small { font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action { color: var(--red); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action:hover:not(:disabled) { color: var(--red); background: var(--dock-red-soft); }
 
 /* ---- Git: checkout card ---- */
 .app-shell[data-theme][data-color-scheme] .git-checkout { gap: 9px; margin-bottom: 12px; padding: 10px 12px 12px; }
@@ -719,34 +524,6 @@
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-status { border: 0; border-radius: var(--r-md); color: var(--ink-2); background: var(--lm-hover); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-detail { color: var(--muted); font-size: 12px; }
 
-/* ---- Git: view switcher, a segmented control ---- */
-.app-shell[data-theme][data-color-scheme] .git-view-tabs {
-  gap: 0;
-  margin-bottom: 12px;
-  padding: 2px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--lm-press);
-}
-.app-shell[data-theme][data-color-scheme] .git-view-tabs > button {
-  min-height: 24px;
-  gap: 5px;
-  border-radius: 5px;
-  color: var(--muted);
-  background: transparent;
-  box-shadow: none;
-  font-size: 12px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .git-view-tabs > button:hover { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .git-view-tabs > button.active {
-  color: var(--text);
-  background: var(--panel-3);
-  box-shadow: var(--lm-seg-shadow);
-}
-.app-shell[data-theme][data-color-scheme="light"] .git-view-tabs > button.active { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
-.app-shell[data-theme][data-color-scheme] .git-view-tabs > button b { min-width: 0; padding: 0; border-radius: 0; color: var(--muted-2); background: transparent; font-size: 11px; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .git-view-tabs > button.active b { color: var(--muted); }
 
 .app-shell[data-theme][data-color-scheme] .git-view-toolbar { gap: 4px; margin-bottom: 8px; }
 .app-shell[data-theme][data-color-scheme] .git-view-summary { color: var(--muted); font-size: 12px; }
@@ -760,8 +537,8 @@
 .app-shell[data-theme][data-color-scheme] .git-commit-success strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .git-commit-success small { color: var(--muted-2); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .git-commit-success { border: 0; border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .git-commit-scope { gap: 0; padding: 2px; border: 0; border-radius: 7px; background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .git-commit-scope > button { min-height: 24px; padding: 0 6px; border-radius: 5px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .git-commit-scope { gap: 0; padding: 2px; border: 0; border-radius: 6px; background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .git-commit-scope > button { min-height: 24px; padding: 0 6px; border-radius: 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .git-commit-scope > button:hover:not(:disabled) { color: var(--text); }
 .app-shell[data-theme][data-color-scheme] .git-commit-scope > button[aria-pressed="true"] { color: var(--text); background: var(--panel-3); box-shadow: var(--lm-seg-shadow); }
 .app-shell[data-theme][data-color-scheme="light"] .git-commit-scope > button[aria-pressed="true"] { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
@@ -780,23 +557,19 @@
 .app-shell[data-theme][data-color-scheme] .git-change-group.staged h3 { color: var(--ink-2); }
 .app-shell[data-theme][data-color-scheme] .git-change-group h3 b { margin-left: 3px; color: var(--muted-2); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .git-change-group > header small { color: var(--muted-2); font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .git-change-group > ul {
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
-.app-shell[data-theme][data-color-scheme] .git-change-row { border: 0; border-radius: 0; }
-.app-shell[data-theme][data-color-scheme] .git-change-row + .git-change-row { border-top: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .git-change-row:hover { border-color: var(--line-quiet); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .git-change-row.selected { border-color: var(--line-quiet); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .git-change-line { gap: 2px; padding: 2px 6px 2px 2px; }
-.app-shell[data-theme][data-color-scheme] .git-change-select { min-height: 30px; gap: 1px 8px; padding: 4px 6px; border-radius: var(--r-sm); color: var(--ink-2); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .git-change-name { color: var(--text); font-size: 12px; }
+/* Rows on the panel background (04 P2/P3): 28px, name then folder on one
+   line, a Git status letter, counts and actions on the right. */
+.app-shell[data-theme][data-color-scheme] .git-change-group > ul { gap: 0; }
+.app-shell[data-theme][data-color-scheme] .git-change-row { border: 0; border-radius: var(--r-sm); }
+.app-shell[data-theme][data-color-scheme] .git-change-row:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .git-change-row.selected { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .git-change-line { gap: 2px; min-height: 28px; padding: 0 4px 0 0; }
+.app-shell[data-theme][data-color-scheme] .git-change-select { display: flex; align-items: center; min-height: 28px; gap: 8px; padding: 0 6px; border-radius: var(--r-sm); color: var(--ink-2); font-size: 13px; }
+.app-shell[data-theme][data-color-scheme] .git-change-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text); font: 13px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .git-change-sub { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; overflow: hidden; white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .git-change-dir,
-.app-shell[data-theme][data-color-scheme] .git-change-from { font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .git-change-status { width: 16px; height: 16px; border-radius: var(--r-chip); font: 600 9.5px/1 var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .git-change-from { overflow: hidden; color: var(--muted-2); font: 12px var(--font-sans); text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .git-change-select .ui-git-status { flex: 0 0 auto; width: 14px; text-align: center; font: 600 11px/1 var(--font-mono); }
 .app-shell[data-theme][data-color-scheme] .git-change-chip { padding: 0 5px; border: 0; border-radius: var(--r-chip); color: var(--muted); background: var(--lm-press); font-size: var(--fs-meta); }
 .app-shell[data-theme][data-color-scheme] .git-change-preview { padding: 2px 8px 10px; }
 .app-shell[data-theme][data-color-scheme] .git-change-meta { font-size: 11px; }
@@ -807,7 +580,6 @@
 .app-shell[data-theme][data-color-scheme] .git-history-list strong { color: var(--text); font-size: var(--fs-ui); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .git-history-list small { color: var(--muted-2); font-size: 11px; }
 .app-shell[data-theme][data-color-scheme] .git-history-oid { color: var(--muted); font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools b { color: var(--ink-2); font-weight: 600; }
 
 /* ---- Git: console ---- */
 .app-shell[data-theme][data-color-scheme] .git-console { border-color: var(--line); border-radius: var(--r-lg); }
@@ -879,7 +651,7 @@
 .app-shell[data-theme][data-color-scheme] .thread-pr-card.merged { border-color: var(--line); background: var(--panel); }
 .app-shell[data-theme][data-color-scheme] .thread-pr-card.candidate { border-style: dashed; border-color: var(--line-strong); }
 .app-shell[data-theme][data-color-scheme] .thread-pr-number { color: var(--muted-2); font: 500 12px var(--font-sans); font-variant-numeric: tabular-nums; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-title { color: var(--text); font-size: 13.5px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .thread-pr-title { color: var(--text); font-size: 14px; font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .thread-pr-refs { font-size: 11px; }
 .app-shell[data-theme][data-color-scheme] .thread-pr-refs.strong { color: var(--ink-2); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .thread-pr-signal { font-size: 12px; }
@@ -927,7 +699,7 @@
 .app-shell[data-theme][data-color-scheme] .thread-pr-fineprint.local-effect b { font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .thread-pr-fineprint { font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .thread-pr-empty,
-.app-shell[data-theme][data-color-scheme] .git-pr-empty { gap: 6px; border: 1px solid var(--line-quiet); border-radius: var(--r-lg); }
+.app-shell[data-theme][data-color-scheme] .git-pr-empty { gap: 6px; }
 .app-shell[data-theme][data-color-scheme] .thread-pr-empty strong,
 .app-shell[data-theme][data-color-scheme] .git-pr-empty strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .thread-pr-empty span,
@@ -941,14 +713,14 @@
   justify-self: start;
   gap: 0;
   padding: 2px;
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--lm-press);
 }
 .app-shell[data-theme][data-color-scheme] .git-pr-filters > button {
   min-height: 22px;
   padding: 0 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   color: var(--muted);
   background: transparent;
   font-size: 12px;
@@ -976,13 +748,6 @@
 .app-shell[data-theme][data-color-scheme] .checks-editor input { height: 30px; border-radius: var(--r-control); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .checks-editor input:focus { border-color: var(--accent-line); box-shadow: var(--ring); }
 
-/* ---- Small docks keep the rail compact ---- */
-@media (max-height: 640px) {
-  .app-shell[data-theme][data-color-scheme] .studio-tabs { --studio-tab-step: 40px; --studio-tab-separator-margin: 3px; }
-  .app-shell[data-theme][data-color-scheme] .studio-tabs button,
-  .app-shell[data-theme][data-color-scheme] .studio-tab-indicator { height: 38px; }
-  .app-shell[data-theme][data-color-scheme] .studio-tabs button span { display: none; }
-}
 
 /* ---- Motion ---- */
 @media (prefers-reduced-motion: no-preference) {
@@ -992,36 +757,27 @@
   /* Same contract as the navigator (shell.css): a drag paints --dock-width
      directly; open and close keep the motion above. */
   body[data-pane-resizing] .app-shell[data-theme][data-color-scheme] .studio-dock { transition: none; }
-  .app-shell[data-theme][data-color-scheme] .studio-tab-indicator { transition: transform var(--lm-d-3) var(--lm-ease-out); }
-  .app-shell[data-theme][data-color-scheme] .studio-tabs button { transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease; }
-
-  /* A tab switch mounts fresh panel content; it fades in together (no
-     stagger). The sticky header stays put. Only switches made while the dock
-     is open (StudioDockFrame): on a reopen the body slides in with the rail
-     instead of running a second animation of its own. */
-  .app-shell[data-theme][data-color-scheme] .studio-panel.tab-motion > :not(.studio-header) { animation: lm-rise-sm var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .studio-list-row,
+    
+    .app-shell[data-theme][data-color-scheme] .studio-list-row,
   .app-shell[data-theme][data-color-scheme] .checkpoint-card,
   .app-shell[data-theme][data-color-scheme] .git-change-row,
-  .app-shell[data-theme][data-color-scheme] .file-results button,
   .app-shell[data-theme][data-color-scheme] .git-pr-row { transition: background-color var(--lm-d-1) ease, color var(--lm-d-1) ease; }
   .app-shell[data-theme][data-color-scheme] .git-commit-button,
   .app-shell[data-theme][data-color-scheme] .github-create-button { transition: filter var(--lm-d-1) ease, opacity var(--lm-d-2) ease; }
 }
 /* While the docked panel slides open (StudioDockFrame sets data-sliding)
-   and while it is closed or closing, the panel column keeps the width it has
-   when fully open and the dock clips it. The tools slide in and out as one
-   sheet instead of re-laying out every frame, and a terminal left mounted
-   isn't squeezed to a couple of columns (one PTY resize each) on the way to
-   0px. 81px is the 80px rail plus the dock's hairline; at full width the 1fr
-   share is at least this, so nothing moves when the slide ends. A drag writes
-   the same --dock-width the dock is drawn at, so it stays live. Not for the
-   overlay sheet (it slides by transform at a fixed width) or wide review (its
-   width isn't --dock-width). No motion of its own, so reduced motion keeps it. */
-@media (min-width: 901px) {
-  .app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .studio-dock:is([data-sliding], .closed):not(.review-wide) {
-    grid-template-columns: minmax(calc(var(--dock-width, 430px) - 81px), 1fr) 80px;
-  }
+   and while it is closed or closing, the header and the tool keep the width
+   they have when fully open and the dock clips them. The tools slide in and
+   out as one sheet instead of re-laying out every frame, and a terminal left
+   mounted isn't squeezed to a couple of columns (one PTY resize each) on the
+   way to 0px. 1px is the dock's hairline. A drag writes the same --dock-width
+   the dock is drawn at, so it stays live. Not for the overlay sheet (it
+   slides by transform at a fixed width) or wide review (its width isn't
+   --dock-width). No motion of its own, so reduced motion keeps it. */
+.app-shell[data-theme][data-color-scheme]:not([data-tools-overlay]) .studio-dock:is([data-sliding], .closed):not(.review-wide) > :is(.tools-header, .studio-panel) {
+  flex-shrink: 0;
+  width: calc(var(--dock-width, 430px) - 1px);
+  min-width: calc(var(--dock-width, 430px) - 1px);
 }
 
 /* ---- Thread usage panel (ThreadUsagePanel.css, added in 1.30.12) ----
@@ -1063,52 +819,8 @@
   }
 }
 
-/* ---- Header: icon actions sit between the title and Close ---- */
-.app-shell[data-theme][data-color-scheme] .studio-header.has-actions { grid-template-columns: 18px minmax(0, 1fr) auto 28px; }
-.app-shell[data-theme][data-color-scheme] .studio-header-actions { display: flex; align-items: center; gap: 2px; }
-.app-shell[data-theme][data-color-scheme] .studio-header .studio-header-action {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .studio-header .studio-header-action:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .studio-header .studio-header-action:disabled { opacity: .45; cursor: default; }
-.app-shell[data-theme][data-color-scheme] .studio-header .icon-button { color: var(--muted); }
 
-/* ---- Toolbar: the tab's labelled commands, right under the header ---- */
-.app-shell[data-theme][data-color-scheme] .studio-toolbar { margin-bottom: 12px; }
 
-/* ---- One note: icon, one line, details behind ⓘ ---- */
-.app-shell[data-theme][data-color-scheme] .dock-note {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 8px 8px 8px 10px;
-  border: 0;
-  border-radius: var(--r-md);
-  color: var(--muted);
-  background: var(--lm-hover);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.app-shell[data-theme][data-color-scheme] .dock-note > svg { margin-top: 2.5px; color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .dock-note-text { min-width: 0; overflow-wrap: anywhere; }
-.app-shell[data-theme][data-color-scheme] .dock-note-text strong { color: var(--ink-2); font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .dock-note-text .secondary-button { min-height: 24px; margin-left: 4px; padding: 0 8px; font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .dock-note.warning { color: var(--ink-2); background: var(--dock-orange-soft); }
-.app-shell[data-theme][data-color-scheme] .dock-note.warning > svg { color: var(--orange); }
-.app-shell[data-theme][data-color-scheme] .dock-note.error { color: var(--text); background: var(--dock-red-soft); }
-.app-shell[data-theme][data-color-scheme] .dock-note.error > svg { color: var(--red); }
-.app-shell[data-theme][data-color-scheme] .dock-note.success { color: var(--ink-2); }
-.app-shell[data-theme][data-color-scheme] .dock-note.success > svg { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .dock-note-info { align-self: start; margin: -2px -2px -2px 0; }
 .app-shell[data-theme][data-color-scheme] .dock-note-info-trigger {
   width: 22px;
@@ -1124,7 +836,6 @@
 }
 .app-shell[data-theme][data-color-scheme] .dock-note-info-trigger:hover,
 .app-shell[data-theme][data-color-scheme] .dock-note-info-trigger[aria-expanded="true"] { color: var(--text); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .worktree-card .dock-note { margin: 0; }
 
 /* ---- One empty state, with an action when there is one ---- */
 .app-shell[data-theme][data-color-scheme] .studio-empty { padding: 18px 16px; }
@@ -1154,10 +865,6 @@
 .app-shell[data-theme][data-color-scheme] .studio-empty .studio-empty-action:hover { color: var(--text); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .studio-list .studio-empty + .studio-empty { margin-top: 6px; }
 
-/* ---- Segmented controls size to their own buttons (Git has two views,
-   Changes has List | Diff) ---- */
-.app-shell[data-theme][data-color-scheme] .git-view-tabs { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.app-shell[data-theme][data-color-scheme] .git-changes-mode { margin-top: 2px; }
 
 /* ==========================================================================
    Round 2 (Tools dock): one compact header, review-first Changes, quiet
@@ -1165,31 +872,6 @@
    so these later rules win without raising specificity.
    ========================================================================== */
 
-/* ---- Panel header: the tab's name and its icon actions, nothing else ---- */
-.app-shell[data-theme][data-color-scheme] .studio-header,
-.app-shell[data-theme][data-color-scheme] .studio-header.has-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px 0 14px;
-}
-.app-shell[data-theme][data-color-scheme] .studio-header-title { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
-.app-shell[data-theme][data-color-scheme] .studio-header-title h2 { flex: 0 0 auto; margin: 0; }
-.app-shell[data-theme][data-color-scheme] .studio-header-context {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted-2);
-  font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.app-shell[data-theme][data-color-scheme] .studio-header-actions:empty { display: none; }
-.app-shell[data-theme][data-color-scheme] .studio-panel-meta { margin: -2px 2px 10px; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .studio-add-more { margin-top: 10px; }
-.app-shell[data-theme][data-color-scheme] .studio-add-more .thread-pr-inline-button { display: inline-flex; align-items: center; gap: 4px; }
-.app-shell[data-theme][data-color-scheme] .studio-toolbar { align-items: center; }
-.app-shell[data-theme][data-color-scheme] .studio-toolbar .dock-note-info { margin: 0 0 0 -2px; }
 
 /* One secondary-button look across the dock (light mode had two). */
 .app-shell[data-theme][data-color-scheme] .studio-dock .github-secondary-button {
@@ -1199,21 +881,12 @@
 }
 .app-shell[data-theme][data-color-scheme] .studio-dock .github-secondary-button:hover:not(:disabled) { color: var(--text); background: var(--lm-press); filter: none; }
 
-/* ---- Changes: toolbar, file rows, clean state ---- */
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar {
-  display: flex;
-  align-items: center;
-  margin: 0 0 10px;
-}
-/* Files | Diff | Checkpoints: each button as wide as its label, so the
-   longest name is not cut to fit three equal columns. */
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .git-changes-mode { flex: 0 1 auto; width: auto; margin: 0; grid-auto-columns: auto; }
 .app-shell[data-theme][data-color-scheme] .git-updated-at {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--muted-2);
-  font-size: 11.5px;
+  font-size: 12px;
   text-align: right;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1261,7 +934,7 @@
 .app-shell[data-theme][data-color-scheme] .git-friendly-error { align-items: start; }
 .app-shell[data-theme][data-color-scheme] .git-friendly-error > div { min-width: 0; flex: 1 1 auto; }
 .app-shell[data-theme][data-color-scheme] .git-friendly-error details { margin-top: 3px; }
-.app-shell[data-theme][data-color-scheme] .git-friendly-error summary { color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .git-friendly-error summary { color: var(--muted); font-size: 12px; cursor: pointer; }
 .app-shell[data-theme][data-color-scheme] .git-friendly-error code { display: block; margin-top: 4px; color: var(--muted); font: 11px/1.45 var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; }
 
 /* ---- Changes: the commit box comes last and stays in reach ---- */
@@ -1331,16 +1004,15 @@
 }
 .app-shell[data-theme][data-color-scheme] .git-commit-more .app-action-trigger:hover:not(:disabled) { color: var(--on-accent); background: var(--lm-fill); filter: brightness(1.06); }
 .app-shell[data-theme][data-color-scheme] .git-commit-more .app-action-trigger:disabled { filter: saturate(.4); opacity: .5; }
-.app-shell[data-theme][data-color-scheme] .git-commit-more .app-action-list { top: auto; bottom: calc(100% + 6px); }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-scope { justify-self: start; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes { margin: 0; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes > summary { font-size: 11.5px; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes > summary { font-size: 12px; color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .git-commit-success { display: flex; align-items: start; gap: 8px; margin: 0 0 10px; padding: 8px 10px; }
 .app-shell[data-theme][data-color-scheme] .git-commit-success > svg { margin-top: 1px; flex: 0 0 auto; }
 .app-shell[data-theme][data-color-scheme] .git-commit-success > div { display: grid; gap: 1px; min-width: 0; }
 
 /* ---- Changes: Diff ---- */
-.app-shell[data-theme][data-color-scheme] .diff-summary-meta { margin: 0 2px 8px; color: var(--muted-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .diff-summary-meta { margin: 0 2px 8px; color: var(--muted-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 /* ---- Git tab ---- */
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-row { display: flex; align-items: center; gap: 6px; }
@@ -1360,24 +1032,13 @@
 }
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-info:hover,
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-info[aria-expanded="true"] { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .git-history-tools {
-  display: flex;
-  gap: 6px;
-  margin: 4px 2px 0;
-  padding: 0;
-  border: 0;
-  color: var(--muted-2);
-  background: transparent;
-  font-size: 12px;
-}
-.app-shell[data-theme][data-color-scheme] .git-history-tools .thread-pr-inline-button { padding: 0; font-size: 12px; }
 
 /* ---- Checkpoints ---- */
 .app-shell[data-theme][data-color-scheme] .checkpoint-card-head { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-card-head time { color: var(--muted-2); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; padding-top: 2px; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-counts { font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-meta { display: flex; flex-wrap: wrap; }
-.app-shell[data-theme][data-color-scheme] .checkpoint-branch { font-family: var(--font-mono); font-size: 10.5px; }
+.app-shell[data-theme][data-color-scheme] .checkpoint-branch { font-family: var(--font-mono); font-size: 11px; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-actions { display: flex; flex-wrap: wrap; align-items: center; padding-left: 26px; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-actions .app-action-trigger {
   min-height: 26px;
@@ -1408,20 +1069,8 @@
 .app-shell[data-theme][data-color-scheme] .checkpoint-unchanged-toggle:hover { color: var(--text); }
 
 /* ---- Menus in the dock: destructive items sit apart, at the end ---- */
-.app-shell[data-theme][data-color-scheme] .studio-dock .app-action-list > button:not(.danger-action) + .danger-action { margin-top: 5px; }
-.app-shell[data-theme][data-color-scheme] .studio-dock .app-action-list > button:not(.danger-action) + .danger-action::before {
-  content: "";
-  position: absolute;
-  top: -3px;
-  left: 8px;
-  right: 8px;
-  height: 1px;
-  background: var(--line);
-}
-.app-shell[data-theme][data-color-scheme] .studio-dock .app-action-list > .danger-action { position: relative; }
 
 /* ---- Agents ---- */
-.app-shell[data-theme][data-color-scheme] .studio-list-row .studio-row-detail { color: var(--muted-2); font-size: 11px; }
 
 /* ---- Usage ---- */
 .app-shell[data-theme][data-color-scheme] .thread-usage-meta { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -1430,33 +1079,12 @@
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals { margin: 2px 0 6px; }
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals > summary { display: flex; align-items: center; }
 .app-shell[data-theme][data-color-scheme] .thread-usage-summary-value { margin-left: auto; color: var(--ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
-.app-shell[data-theme][data-color-scheme] .thread-usage-subhead { margin: 10px 0 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .thread-usage-subhead { margin: 10px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 
-/* ---- Files: the preview takes room only once a file is open ---- */
-.app-shell[data-theme][data-color-scheme] .file-browser-body { grid-template-rows: minmax(0, 1fr); }
-.app-shell[data-theme][data-color-scheme] .file-browser-body.has-preview { grid-template-rows: minmax(120px, 40%) minmax(0, 1fr); }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar { gap: 4px; }
-.app-shell[data-theme][data-color-scheme] .file-preview-bar > span { flex: 1 1 auto; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .file-preview-close {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .file-preview-close:hover { color: var(--text); background: var(--lm-hover); }
 
 /* Round 2 fixes after the first look. */
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-row { flex-wrap: nowrap; }
 .app-shell[data-theme][data-color-scheme] .git-auto-publish-row .git-auto-publish-toggle { flex: 1 1 0; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools { align-items: flex-start; line-height: 1.5; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools > svg { margin-top: 3px; flex: 0 0 auto; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools .thread-pr-inline-button { min-height: 0; border: 0; color: var(--ink-2); background: transparent; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
-.app-shell[data-theme][data-color-scheme] .git-history-tools .thread-pr-inline-button:hover { color: var(--text); text-decoration-color: currentColor; }
 /* Full-diff file headers: the same quiet discard as the Files list. */
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action { transition: opacity var(--t-fast) ease; }
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file > summary:hover .danger-action { opacity: 1; }
@@ -1470,9 +1098,7 @@
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals { padding: 8px 2px 0; }
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals dl > div { grid-template-columns: minmax(0, 1fr) auto; }
 .app-shell[data-theme][data-color-scheme] .thread-usage-totals dd { text-align: right; font-variant-numeric: tabular-nums; }
-.app-shell[data-theme][data-color-scheme] .file-browser-body:not(.has-preview) .file-results { align-self: start; max-height: 100%; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-card:last-of-type { border-bottom-width: 1px; border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
-.app-shell[data-theme][data-color-scheme] .studio-panel-meta + .checkpoint-list { margin-top: 0; }
 /* Stage and discard keep fixed columns, so rows without a discard (new files) line up. */
 .app-shell[data-theme][data-color-scheme] .git-change-line { grid-template-columns: minmax(0, 1fr) 24px 24px; }
 .app-shell[data-theme][data-color-scheme] .git-change-line > .git-row-action:not(.danger) { grid-column: 2; }
@@ -1483,8 +1109,6 @@
 /* Diff rows: the name takes the free width, so +/− and Stage sit together on the right. */
 .app-shell[data-theme][data-color-scheme] .diff-file summary code { flex: 1 1 auto; min-width: 0; }
 
-/* A narrow dock drops the "Updated …" stamp instead of cutting it to "Updated just …". */
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar { container-type: inline-size; }
 @container (max-width: 270px) {
   .app-shell[data-theme][data-color-scheme] .git-changes-toolbar .git-updated-at { visibility: hidden; }
 }
@@ -1494,33 +1118,9 @@
    file name, a quiet commit bar, checkpoint and usage tidy-ups.
    ========================================================================== */
 
-/* ---- Changes toolbar: Files | Diff, checks, then the "…" menu ---- */
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar { flex-wrap: wrap; }
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .git-changes-mode > button { min-width: 0; gap: 6px; padding: 0 9px; }
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar { gap: 6px; }
 /* The checks control joins this row; its result and discovery cards wrap to a
    full-width line of their own at the end. */
-.app-shell[data-theme][data-color-scheme] .git-changes-extra { display: contents; }
-.app-shell[data-theme][data-color-scheme] .git-changes-extra .checks-split > button { min-height: 28px; }
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .checks-reveal { flex: 1 0 100%; order: 5; }
-.app-shell[data-theme][data-color-scheme] .git-changes-spacer { flex: 1 1 0; min-width: 0; order: 1; }
-/* Checks is secondary to the Files / Diff switch: it sits at the end of the
-   row, and before a command is saved it is a quiet text action (O7). */
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .checks-split { order: 2; }
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .checks-split.quiet > .checks-edit { display: none; }
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .checks-split.quiet > .checks-run {
-  border-color: transparent;
-  color: var(--muted);
-  background: transparent;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .checks-split.quiet > .checks-run > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .checks-split.quiet > .checks-run:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
 
-/* ---- Diff: summary and scope on one line ---- */
-.app-shell[data-theme][data-color-scheme] .diff-scope-line { display: flex; align-items: center; gap: 8px; min-height: 26px; margin: 0 0 8px 2px; }
-.app-shell[data-theme][data-color-scheme] .diff-scope-line .diff-summary-meta { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .diff-scope-static { flex: 0 0 auto; color: var(--muted-2); font-size: 11.5px; }
 .app-shell[data-theme][data-color-scheme] .diff-scope-menu .app-action-trigger { min-height: 26px; padding: 0 8px; border: 0; border-radius: var(--r-control); color: var(--ink-2); background: var(--lm-hover); font-size: 12px; font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .diff-scope-menu .app-action-trigger:hover:not(:disabled) { color: var(--text); background: var(--lm-press); }
 
@@ -1554,9 +1154,9 @@
 .app-shell[data-theme][data-color-scheme] .diff-file-toggle:hover { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .diff-file-chevron { grid-row: 1 / span 2; color: var(--muted-2); transition: transform 160ms var(--ease); }
 .app-shell[data-theme][data-color-scheme] .diff-file.open .diff-file-chevron { transform: rotate(90deg); color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .diff-file-name { grid-column: 2; min-width: 0; overflow: hidden; color: var(--text); font: 500 12px/1.35 var(--font-mono); white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .diff-file-dir { grid-column: 2; min-width: 0; overflow: hidden; color: var(--muted-2); font: 11px/1.35 var(--font-mono); white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
-.app-shell[data-theme][data-color-scheme] .diff-file-stats { display: flex; justify-content: flex-end; gap: 5px; min-width: 40px; padding-left: 4px; font: 500 11.5px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .diff-file-name { grid-column: 2; min-width: 0; overflow: hidden; color: var(--text); font: 500 13px/18px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .diff-file-dir { grid-column: 2; min-width: 0; overflow: hidden; color: var(--muted-2); font: 12px/16px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.app-shell[data-theme][data-color-scheme] .diff-file-stats { display: flex; justify-content: flex-end; gap: 5px; min-width: 40px; padding-left: 4px; font: 500 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em { font-style: normal; }
 .app-shell[data-theme][data-color-scheme] .diff-file-stats em.new { padding: 2px 6px; border-radius: var(--r-chip); color: var(--muted); background: var(--lm-press); font-size: 11px; }
 /* Stage/Unstage and Revert: the same two 24px icon columns as the Files list. */
@@ -1565,7 +1165,6 @@
 .app-shell[data-theme][data-color-scheme] .diff-file-actions > button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions > button.staged { color: var(--info); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .diff-file-actions > em { grid-column: 1 / -1; }
-.app-shell[data-theme][data-color-scheme] .diff-line-file-header { display: none; }
 .app-shell[data-theme][data-color-scheme] .diff-file-action-slot { width: 24px; }
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action { opacity: 1; color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action:hover:not(:disabled) { color: var(--red); }
@@ -1578,11 +1177,6 @@
 }
 
 /* ---- Commit bar: a quiet, right-aligned primary; "what it includes" beside it ---- */
-.app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar { grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: row dense; align-items: center; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > * { grid-column: 1 / -1; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-actions { grid-column: 2; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-includes { grid-column: 1; align-self: center; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-includes[open] { grid-column: 1 / -1; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-actions { gap: 0; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-actions .git-commit-button {
   flex: 0 0 auto;
@@ -1610,10 +1204,6 @@
 .app-shell[data-theme][data-color-scheme="light"] .git-commit-bar .git-commit-actions .git-commit-button,
 .app-shell[data-theme][data-color-scheme="light"] .git-commit-bar .git-commit-more .app-action-trigger { color: color-mix(in srgb, var(--accent) 62%, var(--text)); }
 
-/* ---- Checkpoints, Skills: a section heading with its scope or link beside it ---- */
-.app-shell[data-theme][data-color-scheme] .checkpoint-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; margin: 0 0 6px; }
-.app-shell[data-theme][data-color-scheme] .checkpoint-section-head > .panel-label { margin: 0; }
-.app-shell[data-theme][data-color-scheme] .checkpoint-section-head > .studio-panel-meta { min-width: 0; margin: 0; overflow: hidden; color: var(--muted-2); white-space: nowrap; text-overflow: ellipsis; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-card-head strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* ---- Usage: Compact context with the thread's automatic compaction ---- */
@@ -1628,9 +1218,9 @@
 .app-shell[data-theme][data-color-scheme] .thread-compaction-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .app-shell[data-theme][data-color-scheme] .thread-compaction-field:disabled { opacity: .6; }
 .app-shell[data-theme][data-color-scheme] .thread-compaction-copy { display: grid; gap: 2px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-compaction-copy strong { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .thread-compaction-copy small { color: var(--muted); font-size: 11.5px; }
-.app-shell[data-theme][data-color-scheme] .thread-compaction-issue { display: flex; align-items: start; gap: 6px; margin: 6px 0 0; color: var(--amber); font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .thread-compaction-copy strong { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .thread-compaction-copy small { color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .thread-compaction-issue { display: flex; align-items: start; gap: 6px; margin: 6px 0 0; color: var(--amber); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .thread-compaction-issue > svg { margin-top: 2px; flex: 0 0 auto; }
 
 /* ---- Git: repository, branch and status each on their own line ---- */
@@ -1638,152 +1228,23 @@
 .app-shell[data-theme][data-color-scheme] .git-folder-label { color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .git-folder-label.isolated { color: var(--info); }
 .app-shell[data-theme][data-color-scheme] .git-remote-actions button > b { margin-left: 2px; padding: 0 5px; border-radius: var(--r-chip); color: var(--accent); background: var(--accent-soft); font-size: 11px; font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .git-history-list > li { grid-template-columns: minmax(0, 1fr); }
-.app-shell[data-theme][data-color-scheme] .git-history-list small .git-history-oid { color: var(--muted-2); font: 10.5px var(--font-mono); }
-.app-shell[data-theme][data-color-scheme] .studio-header-slot { display: contents; }
+.app-shell[data-theme][data-color-scheme] .git-history-list > li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.app-shell[data-theme][data-color-scheme] .git-history-list small .git-history-oid { color: var(--muted-2); font: 11px var(--font-mono); }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes > summary { white-space: nowrap; }
-.app-shell[data-theme][data-color-scheme] .diff-scope-menu .app-action-list { width: min(300px, calc(100vw - 24px)); }
 .app-shell[data-theme][data-color-scheme] .diff-scope-icon-slot { display: inline-block; width: 13px; height: 13px; flex: 0 0 auto; }
-/* A narrow dock stacks "What's included" under the commit button instead of beside it. */
-.app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar { container: commit-bar / inline-size; }
-@container commit-bar (max-width: 300px) {
-  .app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-actions { grid-column: 1 / -1; justify-content: flex-end; }
-  .app-shell[data-theme][data-color-scheme] .git-commit-bar > .git-commit-includes { grid-column: 1 / -1; }
-}
-.app-shell[data-theme][data-color-scheme] .git-commit-publish { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--muted); font-size: 11.5px; }
+.app-shell[data-theme][data-color-scheme] .git-commit-publish { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .git-commit-publish > svg { flex: 0 0 auto; color: var(--accent); }
 
 /* ==========================================================================
    Round 4: the diff viewer, the Changes footer and wide review.
    ========================================================================== */
 
-/* ---- Diff rows: gutter | sign | code ----
-   Each line is a grid row of the <pre>. Numbers come from data attributes
-   (::before old, ::after new), so they are never selected or copied. Without
-   wrapping every row is as wide as the longest line and the pre scrolls
-   sideways while the gutter stays put. */
-.app-shell[data-theme][data-color-scheme] .diff-body { position: relative; }
-.app-shell[data-theme][data-color-scheme] .diff-view.numbered {
-  --diff-gutter-col: calc(var(--diff-digits, 3) * 1ch + 9px);
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr);
-  align-content: start;
-  padding: 4px 0;
-  overflow-x: auto;
-  font: 11.5px/1.6 var(--font-mono);
-  white-space: pre;
-  tab-size: 4;
-}
-.app-shell[data-theme][data-color-scheme] .diff-view.numbered.wrap { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
-.app-shell[data-theme][data-color-scheme] .diff-row { display: flex; min-width: 0; color: var(--lm-code-ink); }
-.app-shell[data-theme][data-color-scheme] .diff-gutter {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  display: flex;
-  flex: 0 0 auto;
-  width: calc(var(--diff-gutter-col) * 2);
-  border-right: 1px solid var(--line-quiet);
-  color: var(--diff-gutter-ink);
-  background: var(--lm-code-bg);
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.app-shell[data-theme][data-color-scheme] .diff-gutter::before,
-.app-shell[data-theme][data-color-scheme] .diff-gutter::after {
-  flex: 0 0 var(--diff-gutter-col);
-  box-sizing: border-box;
-  padding-right: 5px;
-  text-align: right;
-}
-.app-shell[data-theme][data-color-scheme] .diff-gutter::before { content: attr(data-old); }
-.app-shell[data-theme][data-color-scheme] .diff-gutter::after { content: attr(data-new); }
-.app-shell[data-theme][data-color-scheme] .diff-code { flex: 1 0 auto; padding: 0 14px 0 6px; }
-.app-shell[data-theme][data-color-scheme] .diff-sign { display: inline-block; width: 1ch; color: var(--muted-2); user-select: none; -webkit-user-select: none; }
-/* Wrapped lines hang under their own code, never under the sign. */
-.app-shell[data-theme][data-color-scheme] .diff-view.numbered.wrap .diff-code {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-left: calc(6px + 1ch);
-  text-indent: -1ch;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-/* Added and removed lines: the tint across the row, a 2px mark on the gutter's edge. */
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add { color: var(--lm-code-ink); background: var(--diff-add-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del { color: var(--lm-code-ink); background: var(--diff-del-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add > .diff-gutter {
-  background: linear-gradient(color-mix(in srgb, var(--diff-add-bg) 55%, transparent), color-mix(in srgb, var(--diff-add-bg) 55%, transparent)), var(--lm-code-bg);
-  box-shadow: inset 2px 0 0 var(--diff-add-mark);
-}
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del > .diff-gutter {
-  background: linear-gradient(color-mix(in srgb, var(--diff-del-bg) 55%, transparent), color-mix(in srgb, var(--diff-del-bg) 55%, transparent)), var(--lm-code-bg);
-  box-shadow: inset 2px 0 0 var(--diff-del-mark);
-}
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-add .diff-sign { color: var(--diff-add-mark); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-del .diff-sign { color: var(--diff-del-mark); }
-/* Hunk headers read as quiet separators; meta lines (several files) stay muted. */
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk { color: var(--muted); background: var(--diff-hunk-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk > .diff-gutter { background: linear-gradient(var(--diff-hunk-bg), var(--diff-hunk-bg)), var(--lm-code-bg); }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-hunk > .diff-code { padding-top: 2px; padding-bottom: 2px; font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-meta,
-.app-shell[data-theme][data-color-scheme] .diff-row.diff-line-note { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .diff-line-end { display: none; }
-/* The rows the keyboard cursor covers (only while the diff has focus). */
-.app-shell[data-theme][data-color-scheme] .diff-row.cursor > .diff-code { background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-row.cursor > .diff-gutter { box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
 
 /* Inside a file card the diff flows with the panel (one vertical scroller). */
 .app-shell[data-theme][data-color-scheme] .diff-file-body .diff-view.numbered { min-height: 0; max-height: none; border: 0; border-radius: 0; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-preview .diff-view.numbered,
 .app-shell[data-theme][data-color-scheme] .git-change-preview .diff-view.numbered { min-height: 0; max-height: 420px; overflow: auto; }
 
-/* ---- Line feedback: one gutter button follows the pointer or the keyboard cursor ---- */
-.app-shell[data-theme][data-color-scheme] .diff-line-comment {
-  position: absolute;
-  left: 3px;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  /* An outlined chip in the text accent (AA on every theme's panel), not
-     the solid fill: a dark glyph on the light theme's sky fill read weakly
-     at this size. */
-  color: var(--accent);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--accent-line), var(--lm-chip-shadow);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .diff-line-comment:hover { background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  padding: 5px 10px;
-  border-top: 1px solid var(--line-quiet);
-  color: var(--muted);
-  font-size: 11.5px;
-}
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint[hidden] { display: none; }
-/* Each key stays on the same line as what it does. */
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.app-shell[data-theme][data-color-scheme] .diff-keyboard-hint kbd {
-  min-width: 16px;
-  padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--ink-2);
-  background: var(--lm-hover);
-  font: 500 10.5px/16px var(--font-sans);
-  text-align: center;
-}
 
 /* ---- Syntax colours (shared with code blocks in the conversation) ---- */
 .app-shell[data-theme][data-color-scheme] .syn-keyword { color: var(--syntax-keyword); }
@@ -1820,7 +1281,7 @@
   border-radius: var(--r-chip);
   color: var(--info);
   background: var(--dock-info-soft);
-  font: 500 10.5px/16px var(--font-sans);
+  font: 500 11px/16px var(--font-sans);
   font-style: normal;
   white-space: nowrap;
 }
@@ -1832,42 +1293,6 @@
   .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action { opacity: 1; }
 }
 
-/* ---- Diff header line: summary, wide review, scope ---- */
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
-  min-height: 26px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-  font: 500 12px var(--font-sans);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle[aria-pressed="true"] > svg { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .diff-wrap-toggle {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: transparent;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .diff-wrap-toggle:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .diff-wrap-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .diff-scope-line { container: diff-scope / inline-size; }
 @container diff-scope (max-width: 340px) {
   .app-shell[data-theme][data-color-scheme] .diff-summary-new { display: none; }
 }
@@ -1926,32 +1351,22 @@
 .app-shell[data-theme][data-color-scheme] .diff-link-dismiss { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-control); color: var(--muted); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .diff-link-dismiss:hover { color: var(--text); background: var(--lm-hover); }
 
-/* ---- Changes: header, scrolling body, footer ----
-   The panel is a column: the header and toolbar stay, the list or diff
-   scrolls, and the commit bar is a real footer — the same place whether there
-   is one file or a hundred. */
-.app-shell[data-theme][data-color-scheme] .studio-panel.changes-fill { padding-bottom: 0; overflow: hidden; }
-.app-shell[data-theme][data-color-scheme] .studio-panel.changes-fill > .git-workspace { flex: 1 1 auto; min-height: 0; }
 .app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface { display: flex; flex-direction: column; gap: 0; }
 .app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > * { flex: none; }
 .app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-changes-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  margin: 0 -14px;
-  padding: 0 14px 14px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .app-shell[data-theme][data-color-scheme] .git-workspace.changes-surface > .git-commit-card.git-commit-bar {
   position: static;
-  margin: 0 -14px;
-  padding: 10px 14px 12px;
+  margin: 0;
+  padding: 12px;
 }
 /* At rest the bar is one line: message field and the commit button. */
 .app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar.collapsed { gap: 6px 8px; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed > .git-commit-field { grid-column: 1; }
-.app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed > .git-commit-actions { grid-column: 2; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed .git-commit-field .git-commit-message,
 .app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed .git-commit-field .git-commit-message:focus {
   min-height: 30px;
@@ -1965,15 +1380,11 @@
   text-overflow: ellipsis;
   field-sizing: fixed;
 }
-@container commit-bar (max-width: 300px) {
-  .app-shell[data-theme][data-color-scheme] .git-commit-bar.collapsed > .git-commit-actions { grid-column: 2; }
-}
-.app-shell[data-theme][data-color-scheme] .git-commit-context { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.app-shell[data-theme][data-color-scheme] .git-commit-context { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .app-shell[data-theme][data-color-scheme] .git-commit-context strong { color: var(--ink-2); font-weight: 600; }
 
 /* ---- Checkpoints: the restore point and thread lead; the run's prompt is
    a two-line excerpt under them, shown in full while the card has focus ---- */
-.app-shell[data-theme][data-color-scheme] .checkpoint-card-head .checkpoint-thread { color: var(--muted); font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .checkpoint-card-head .checkpoint-excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1988,9 +1399,7 @@
 .app-shell[data-theme][data-color-scheme] .checkpoint-card:focus-within .checkpoint-card-head .checkpoint-excerpt { -webkit-line-clamp: unset; line-clamp: none; }
 
 /* ---- Header icon buttons: their name as a visible tooltip ---- */
-.app-shell[data-theme][data-color-scheme] .studio-header-action[data-tip],
 .app-shell[data-theme][data-color-scheme] .diff-link-dismiss[data-tip] { position: relative; }
-.app-shell[data-theme][data-color-scheme] .studio-header-action[data-tip]::after,
 .app-shell[data-theme][data-color-scheme] .diff-link-dismiss[data-tip]::after {
   content: attr(data-tip);
   position: absolute;
@@ -2002,15 +1411,13 @@
   color: var(--text);
   background: var(--menu-surface);
   box-shadow: var(--lm-pop-shadow);
-  font: 500 11.5px/1.3 var(--font-sans);
+  font: 500 12px/1.3 var(--font-sans);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--t-fast) ease 0s;
 }
-.app-shell[data-theme][data-color-scheme] .studio-header-action[data-tip]:hover::after,
 .app-shell[data-theme][data-color-scheme] .diff-link-dismiss[data-tip]:hover::after { opacity: 1; transition-delay: .35s; }
-.app-shell[data-theme][data-color-scheme] .studio-header-action[data-tip]:focus-visible::after { opacity: 1; }
 .app-shell[data-theme][data-color-scheme] .diff-link-dismiss[data-tip]:focus-visible::after { opacity: 1; }
 
 /* ---- Resize edge: a grip shows where to drag ---- */
@@ -2079,7 +1486,6 @@
 @keyframes review-scrim-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .app-shell[data-theme][data-color-scheme] .studio-dock .diff-file-actions .danger-action,
-  .app-shell[data-theme][data-color-scheme] .studio-header-action[data-tip]::after,
   .app-shell[data-theme][data-color-scheme] .studio-dock > .dock-resize::before { transition: none; }
 }
 /* The "opened from the conversation" note stays in view above the file it names. */
@@ -2099,24 +1505,6 @@
 .app-shell[data-theme][data-color-scheme] .diff-read-error { display: grid; gap: 8px; margin: 0 0 10px; }
 .app-shell[data-theme][data-color-scheme] .diff-read-error .git-friendly-error { margin: 0; }
 .app-shell[data-theme][data-color-scheme] .diff-read-error-note { margin: 0 2px; color: var(--muted); font-size: 12px; line-height: 1.45; }
-.app-shell[data-theme][data-color-scheme] .dock-note .dock-note-link {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  color: var(--accent);
-  background: none;
-  font: inherit;
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .dock-note .dock-note-link:hover { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .dock-note .dock-note-link:focus-visible { outline: none; border-radius: 3px; box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .dock-note strong { color: var(--text); font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .diff-scope-line + .dock-note,
-.app-shell[data-theme][data-color-scheme] .dock-note + .dock-note { margin-bottom: 8px; }
 .app-shell[data-theme][data-color-scheme] .diff-file-note.bad { align-items: flex-start; justify-content: space-between; gap: 10px; color: color-mix(in srgb, var(--red) 70%, var(--text)); }
 .app-shell[data-theme][data-color-scheme] .diff-file-note.bad strong { color: var(--text); font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .diff-file-note.bad > button { flex: 0 0 auto; }
@@ -2142,74 +1530,7 @@
    Round 6 (R6-1): Tools dock and review
    ========================================================================== */
 
-/* ---- Long diff lines: an edge cue, a visible scrollbar and Wrap beside them (Sol B05, Opus I6) ----
-   Only a file whose lines are actually wider than the panel shows any of it.
-   The fade sits over the code's right edge while more code is to the right
-   and goes once the reader has scrolled to the end. */
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar { height: 8px; }
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: var(--line-strong) padding-box; }
-.app-shell[data-theme][data-color-scheme] .diff-body.overflows > .diff-view.numbered.nowrap::-webkit-scrollbar-track { background: transparent; }
-.app-shell[data-theme][data-color-scheme] .diff-edge-fade {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  right: 0;
-  width: 28px;
-  background: linear-gradient(to right, transparent, var(--lm-code-bg));
-  pointer-events: none;
-}
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 10px;
-  margin: 0;
-  padding: 4px 6px 4px 10px;
-  border-top: 1px solid var(--line-quiet);
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-/* Opus R6 D6: files after the first overflowing one keep only the scroll cue. */
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint.quiet { min-height: 0; padding-block: 3px; }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-hint kbd {
-  min-width: 16px;
-  padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--ink-2);
-  background: var(--lm-hover);
-  font: 500 10.5px/16px var(--font-sans);
-  text-align: center;
-}
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
-  min-height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-  font: 500 11.5px var(--font-sans);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .diff-overflow-wrap:focus-visible { outline: none; box-shadow: var(--ring); }
 
-/* ---- One shape at every width (Opus I7) ----
-   The Files / Diff switch keeps its icons and the summary keeps "· N new"
-   in a narrow dock; only Widen gives way, to an icon (it keeps its name). */
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .git-changes-mode > button > svg { display: inline-block; flex: 0 0 auto; }
 @container diff-scope (max-width: 340px) {
   .app-shell[data-theme][data-color-scheme] .diff-summary-new { display: inline; }
   .app-shell[data-theme][data-color-scheme] .diff-wide-toggle > span { display: none; }
@@ -2217,17 +1538,7 @@
 @container diff-scope (max-width: 250px) {
   .app-shell[data-theme][data-color-scheme] .diff-summary-new { display: none; }
 }
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle[aria-disabled="true"] { color: var(--muted-2); cursor: default; }
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle[aria-disabled="true"] > svg { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .diff-wide-toggle[aria-disabled="true"]:hover { color: var(--muted-2); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .diff-wrap-toggle:disabled { color: var(--muted-2); opacity: .6; cursor: default; }
-.app-shell[data-theme][data-color-scheme] .diff-wrap-toggle:disabled:hover { background: transparent; }
 
-/* ---- Checks: setup lives in Actions and the Changes "…" menu (Sol M07, Opus O7) ----
-   Changes shows checks once a command is saved or something is running or
-   reporting; the unset control stays mounted (its editor opens from the
-   "…" menu) but takes no room. */
-.app-shell[data-theme][data-color-scheme] .git-changes-toolbar .checks-split.quiet { display: none; }
 
 /* ---- A diff that couldn't be read: recovery first (Sol M01) ---- */
 .app-shell[data-theme][data-color-scheme] .diff-read-error-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 2px; }
@@ -2247,7 +1558,7 @@
   gap: 2px 8px;
   margin: 0;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 .app-shell[data-theme][data-color-scheme] .git-commit-target > span { flex: 1 1 160px; min-width: 0; }
@@ -2258,7 +1569,7 @@
   border: 0;
   color: var(--accent);
   background: none;
-  font: 500 11.5px var(--font-sans);
+  font: 500 12px var(--font-sans);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -2298,17 +1609,4 @@
   line-height: 1.4;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-/* A narrow dock lets the summary take two short lines rather than cutting
-   "· N new" off: the same parts at every width (Opus I7). */
-@container diff-scope (max-width: 340px) {
-  .app-shell[data-theme][data-color-scheme] .diff-scope-line .diff-summary-meta {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
-    line-height: 1.35;
-  }
-  .app-shell[data-theme][data-color-scheme] .diff-scope-line .diff-summary-new { white-space: nowrap; }
 }

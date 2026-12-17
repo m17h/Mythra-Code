@@ -3,6 +3,7 @@ import { FileDiff } from "lucide-react";
 import { hostRead } from "../../lib/remote/remoteActions";
 import type { CheckpointDiffResult, CheckpointListResult } from "../../lib/remote/wire-studio";
 import { DiffText } from "../DiffView";
+import { Button } from "../ui";
 import { RemoteThreadContext } from "./RemoteRequests";
 
 /** Read only on demand. Disconnecting or changing target removes the
@@ -41,15 +42,15 @@ function SavedDiff({ device, name, workspaceId, threadId, turnId }: {
     });
     return () => { current = false; };
   }, [device, name, open, threadId, turnId, workspaceId]);
-  return <section className="work-digest-section">
-    <button type="button" className="work-digest-full" aria-expanded={open} onClick={() => { setResult(null); setOpen(!open); }}>
-      <FileDiff size={13} aria-hidden="true" />{open ? "Hide saved diff" : "Find saved diff"}
-    </button>
+  return <section className="worklog-remote-diff">
+    <Button variant="ghost" size="sm" icon={FileDiff} aria-expanded={open} onClick={() => { setResult(null); setOpen(!open); }}>
+      {open ? "Hide saved diff" : "Find saved diff"}
+    </Button>
     {open && (result && typeof result !== "string" ? <>
-      <small>{result.overlap ? "Another task shared this folder. Its changes may be included." : "Folder changes between the two snapshots."}</small>
-      {result.diff.truncated && <small>Only part of this diff was shared.</small>}
+      <small className="worklog-quiet">{result.overlap ? "Another task shared this folder. Its changes may be included." : "Folder changes between the two snapshots."}</small>
+      {result.diff.truncated && <small className="worklog-quiet">Only part of this diff was shared.</small>}
       {result.diff.text ? <div className="checkpoint-preview"><DiffText text={result.diff.text} scrollLabel={`Saved diff on ${name}`} /></div>
-        : !result.diff.truncated && <small>No source changes recorded.</small>}
-    </> : <small role="status">{result ?? `Looking for the saved diff on ${name}…`}</small>)}
+        : !result.diff.truncated && <small className="worklog-quiet">No source changes recorded.</small>}
+    </> : <small className="worklog-quiet" role="status">{result ?? `Looking for the saved diff on ${name}…`}</small>)}
   </section>;
 }

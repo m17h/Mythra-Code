@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CalendarClock, ChevronDown, Clock, ListPlus, LoaderCircle, MessageSquarePlus, Pencil, RotateCw, Send, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronDown, Clock, ListPlus, MessageSquarePlus, Pencil, RotateCw, Send, Trash2 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import type { QueuedTurn } from "../lib/taskStore";
 import { formatDeliveryTime, formatDeliveryTimeLong, nextTimedStateChangeDelay, timedPromptState } from "../lib/timedPrompts";
 import { TimedPromptPicker } from "./TimedPromptPicker";
@@ -110,7 +111,7 @@ export function ScheduledPrompts({
             const label = `${copy.item} ${index + 1}`;
             if (entry.editing && actions.onFinishEdit && renderEditor) return (
               <div className="queued-turn scheduled-prompt editing" key={entry.id} role="listitem">
-                <span className="scheduled-prompt-badge" aria-hidden="true"><Clock size={11} /></span>
+                <span className="scheduled-prompt-badge" aria-hidden="true"><Clock size={12} /></span>
                 {renderEditor(entry, index, actions.onFinishEdit, copy.item)}
               </div>
             );
@@ -128,13 +129,13 @@ export function ScheduledPrompts({
                     : `${when}${attachmentNote(entry)}${identity ? ` · ${identity}` : ""}`;
             return (
               <div className={`queued-turn scheduled-prompt ${entry.status} is-${state}`} key={entry.id} role="listitem">
-                <span className="scheduled-prompt-badge" aria-hidden="true"><Clock size={11} /></span>
+                <span className="scheduled-prompt-badge" aria-hidden="true"><Clock size={12} /></span>
                 <span className="queued-turn-copy" title={`${entry.text}\n\n${formatDeliveryTimeLong(entry.deliverAt!)}`}>
                   <strong>{entry.text}</strong>
                   <small>{detail}</small>
                 </span>
                 {entry.status === "sending" ? (
-                  <LoaderCircle className="spin" size={13} aria-label={`Starting ${label}`} />
+                  <PixelWorkingMark size="md" label={`Starting ${label}`} />
                 ) : (
                   <span className="queued-turn-actions">
                     {actions.onBeginEdit && actions.onFinishEdit && (

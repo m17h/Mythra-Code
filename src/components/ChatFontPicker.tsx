@@ -182,10 +182,10 @@ export function ChatFontSettings({ value, onChange, active = true }: { value: Ch
         </div>
         <div className="set-control chat-font-actions">
           <button ref={fileButtonRef} type="button" className="secondary-button" disabled={!!busy} onClick={() => void addFile()}>
-            <FileUp size={13} /> {busy === "file" ? "Adding…" : "Add font file"}
+            <FileUp size={14} /> {busy === "file" ? "Adding…" : "Add font file"}
           </button>
           <button ref={installedButtonRef} type="button" className="secondary-button" disabled={!!busy || installedDraft !== null} onClick={() => { setError(""); setInstalledDraft(""); }}>
-            <Type size={13} /> Use installed font
+            <Type size={14} /> Use installed font
           </button>
         </div>
         {installedDraft !== null && (
@@ -198,7 +198,7 @@ export function ChatFontSettings({ value, onChange, active = true }: { value: Ch
               spellCheck={false}
               onChange={(event) => setInstalledDraft(event.target.value)}
             />
-            <button type="submit" className="secondary-button" disabled={!!busy || !installedDraft.trim()}><Plus size={13} /> Add</button>
+            <button type="submit" className="secondary-button" disabled={!!busy || !installedDraft.trim()}><Plus size={14} /> Add</button>
             <button type="button" className="secondary-button" onClick={cancelInstalled}>Cancel</button>
           </form>
         )}
@@ -213,7 +213,7 @@ export function ChatFontSettings({ value, onChange, active = true }: { value: Ch
                   <small>{font.source === "file" ? "From a font file" : "Installed on this computer"}</small>
                 </span>
                 <button type="button" className="icon-button" disabled={!!busy} aria-label={`Remove ${font.name}`} title="Remove this font" onClick={(event) => void remove(font, event.currentTarget)}>
-                  <Trash2 size={13} />
+                  <Trash2 size={14} />
                 </button>
               </li>
             ))}

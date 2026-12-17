@@ -432,6 +432,18 @@ class ViewerSession {
     changeDevice(this.device, (current) => ({ ...current, workspaceId, threadId: null }));
     void this.loadThreads(workspaceId, false);
   }
+  /** Open a thread listed under another workspace's cached group: switch to
+   * that workspace with the thread selected, then refresh its list. */
+  openThreadIn(workspaceId: string, threadId: string) {
+    const view = this.view;
+    if (!view?.workspaces.some((workspace) => workspace.id === workspaceId)) return;
+    if (!view.lists.get(workspaceId)?.threads.some((thread) => thread.id === threadId)) return;
+    if (view.workspaceId === workspaceId) { this.selectThread(threadId); return; }
+    this.listToken++;
+    changeDevice(this.device, (current) => ({ ...current, workspaceId, threadId }));
+    this.selectThread(threadId);
+    void this.loadThreads(workspaceId, false, true);
+  }
   /** Use a freshly authorized row as the selection, even for a thread on a
    * later page. Never auto-open the first thread while its list loads. */
   jumpToActivity({ workspace, thread }: WireInboxEntry) {
@@ -634,8 +646,12 @@ export function selectRemoteActivity(device: string, entry: WireInboxEntry): boo
   session.jumpToActivity(entry);
   return true;
 }
-export function selectRemoteThread(device: string, threadId: string) {
+/** Opens a listed thread. Given its workspace, a thread in a group other than
+ * the current one switches workspace first; without it, only the current
+ * workspace's threads open. */
+export function selectRemoteThread(device: string, threadId: string, workspaceId?: string) {
   const controller = controllers.get(device);
+  if (workspaceId && workspaceId !== controller?.view?.workspaceId) { controller?.openThreadIn(workspaceId, threadId); return; }
   if (controller?.view?.lists.get(controller.view.workspaceId ?? "")?.threads.some((thread) => thread.id === threadId)) controller.selectThread(threadId);
 }
 /** Opens a thread the host has only just created, which no list shows yet. */
@@ -646,7 +662,13 @@ export async function openRemoteThread(device: string, workspaceId: string, thre
   if (controller.view?.workspaceId === workspaceId) await controller.loadThreads(workspaceId, false);
   if (wanted() && controller.view?.lists.get(workspaceId)?.threads.some((thread) => thread.id === threadId)) controller.selectThread(threadId);
 }
-export const loadRemoteThreads = (device: string) => { const controller = controllers.get(device); if (controller?.view?.workspaceId) void controller.loadThreads(controller.view.workspaceId, true); };
+/** "More threads": pages the current workspace's list. Only the current
+ * workspace's list can load (see loadThreads), so the sidebar offers it there. */
+export const loadRemoteThreads = (device: string, workspaceId?: string) => {
+  const controller = controllers.get(device);
+  const target = workspaceId ?? controller?.view?.workspaceId;
+  if (controller && target && controller.view?.workspaceId === target) void controller.loadThreads(target, true);
+};
 export const watchRemoteThreads = (device: string): Promise<RemoteThreadChange[]> => controllers.get(device)?.watchThreads() ?? Promise.resolve([]);
 const MOST_EXPORT_PAGES = 500;
 /** Everything the host keeps for a thread, for saving to a file. It reads past the
@@ -667,5 +689,17 @@ export async function readRemoteTranscript(device: string, threadId: string): Pr
   return { messages, activities, complete: !before };
 }
 
+/** After a change to a thread in a group other than the current one, its
+ * cached list is out of date and can't be reread in place: drop it, so the
+ * group offers "Load threads" instead of showing the old rows. */
+export function forgetRemoteList(device: string, workspaceId: string) {
+  const view = useRemoteStore.getState().devices[device];
+  if (!view || view.workspaceId === workspaceId || !view.lists.has(workspaceId)) return;
+  changeDevice(device, (current) => {
+    const lists = new Map(current.lists);
+    lists.delete(workspaceId);
+    return { ...current, lists };
+  });
+}
 export const loadRemoteEarlier = (device: string) => { void controllers.get(device)?.loadEarlier(); };
 export const refreshRemoteDevice = (device: string) => { const controller = controllers.get(device); if (controller) { controller.retry = 0; void controller.refresh(); } };

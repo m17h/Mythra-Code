@@ -9,49 +9,8 @@
   background-image: none;
 }
 
-/* ---- Toolbar: title left, borderless toolbar buttons right ---- */
-.app-shell[data-theme][data-color-scheme] .topbar {
-  gap: 12px;
-  padding: 0 10px 0 18px;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--bg);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.app-shell[data-theme][data-color-scheme] .topbar::after { content: none; }
-.app-shell[data-theme][data-color-scheme] .topbar-left { gap: 4px; }
-.app-shell[data-theme][data-color-scheme] .project-heading { gap: 1px; padding-left: 0; margin-right: 6px; }
-.app-shell[data-theme][data-color-scheme] .project-heading > span {
-  font-family: var(--font-sans);
-  font-size: 13.5px;
-  font-weight: 650;
-  letter-spacing: -.005em;
-}
-.app-shell[data-theme][data-color-scheme] .project-heading small { color: var(--muted-2); font-family: var(--font-sans); font-size: 11px; letter-spacing: 0; }
-
-.app-shell[data-theme][data-color-scheme] .topbar-right {
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .topbar-right > .icon-button { width: 28px; height: 28px; border-radius: var(--r-control); }
-/* Search: a toolbar search field. */
-.app-shell[data-theme][data-color-scheme] .command-palette-trigger {
-  height: 28px;
-  padding: 0 6px 0 9px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  background: var(--lm-hover);
-  font-size: 12.5px;
-}
-.app-shell[data-theme][data-color-scheme] .command-palette-trigger:hover { color: var(--text); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .command-palette-trigger kbd,
-.app-shell[data-theme][data-color-scheme] .workspace-tools-trigger kbd,
+/* The stage header itself (title row, crumb, chips, status, Tools toggle)
+   is drawn by chrome.css. */
 .app-shell[data-theme][data-color-scheme] .palette-footer kbd,
 .app-shell[data-theme][data-color-scheme] .palette-results kbd {
   padding: 0 4px;
@@ -62,58 +21,9 @@
   font: 400 11px var(--font-sans);
   letter-spacing: .02em;
 }
-.app-shell[data-theme][data-color-scheme] .runtime-status {
-  height: 28px;
-  gap: 6px;
-  padding: 0 8px;
-  border-radius: var(--r-control);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 450;
-}
-.app-shell[data-theme][data-color-scheme] .runtime-status > svg { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .topbar-usage-chip { height: 28px; border: 0; border-radius: var(--r-control); background: transparent; font-size: 12px; font-weight: 450; }
+.app-shell[data-theme][data-color-scheme] .topbar-usage-chip { height: 28px; border: 0; border-radius: var(--r-control); background: transparent; font-size: 12px; font-weight: 500; }
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .workspace-tools-trigger {
-  height: 28px;
-  padding: 0 6px 0 9px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .workspace-tools-trigger:hover:not(:disabled) { border-color: transparent; background: var(--lm-hover); }
-/* An on/off toolbar toggle: a pressed (recessed) state, accent icon. */
-.app-shell[data-theme][data-color-scheme] .workspace-tools-trigger.active {
-  color: var(--text);
-  border-color: transparent;
-  background: var(--lm-press);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .workspace-tools-trigger.active > svg { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .workspace-tools-trigger.active kbd { color: var(--muted-2); border-color: transparent; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .workspace-tools-trigger.active:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--lm-press);
-  filter: none;
-  box-shadow: none;
-}
 
-/* Left-side toolbar items: borderless until hovered. */
-.app-shell[data-theme][data-color-scheme] .isolation-chip,
-.app-shell[data-theme][data-color-scheme] .handoff-chip { height: 28px; padding: 0 9px; border-radius: var(--r-control); font-size: 12px; }
-/* Pull-request chip and its lazily loaded panel (thread-pull-request*.css):
-   a toolbar item whose state shows in its ink, not a coloured outline. */
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip { padding: 0 8px; border: 0; border-radius: var(--r-control); background: transparent; font-size: 12.5px; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip:hover { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.empty { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.open,
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.merged,
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.closed { background: transparent; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip.candidate { border: 1px dashed var(--line-strong); }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip > em { padding: 0 4px; color: var(--muted-2); background: var(--lm-press); font-size: 10px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip > em,
 .app-shell[data-theme][data-color-scheme] .thread-pr-fact,
 .app-shell[data-theme][data-color-scheme] .thread-pr-state,
 .app-shell[data-theme][data-color-scheme] .thread-pr-help-button { border-radius: var(--r-chip); }
@@ -124,8 +34,8 @@
   border-radius: var(--r-control);
   color: var(--muted);
   background: transparent;
-  font-size: 12.5px;
-  font-weight: 450;
+  font-size: 13px;
+  font-weight: 500;
 }
 .app-shell[data-theme][data-color-scheme] .project-prompt-trigger:hover { color: var(--text); border-color: transparent; background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-trigger.custom { color: var(--text); border-color: transparent; background: transparent; }
@@ -133,56 +43,17 @@
 .app-shell[data-theme][data-color-scheme] .project-prompt-trigger.custom:hover { background: var(--lm-hover); }
 /* Inline tags inside toolbar items ("Inherited", "Dev server"): plain
    secondary text, not boxed monospace chips. */
-.app-shell[data-theme][data-color-scheme] .project-prompt-trigger small,
-.app-shell[data-theme][data-color-scheme] .project-run-trigger small {
+.app-shell[data-theme][data-color-scheme] .project-prompt-trigger small{
   padding: 0;
   border: 0;
   border-radius: 0;
   color: var(--muted-2);
   background: transparent;
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: 0;
 }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger {
-  height: 28px;
-  padding: 0 8px 0 9px;
-  border: 0;
-  border-radius: var(--r-control) 0 0 var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .project-run-edit {
-  width: 22px;
-  height: 28px;
-  border: 0;
-  border-radius: 0 var(--r-control) var(--r-control) 0;
-  color: var(--muted);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .project-run-trigger:hover,
-.app-shell[data-theme][data-color-scheme] .project-run-edit:hover { color: var(--text); border-color: transparent; background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.ready { color: var(--text); border-color: transparent; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.ready > svg:first-child { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.ready:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.running { color: var(--text); border-color: transparent; background: var(--orange-soft); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.running > svg:first-child { color: var(--amber); }
-
-/* ---- Conversation search: a find bar under the toolbar ---- */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar {
-  width: min(520px, calc(100% - 32px));
-  margin: 8px auto 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-/* Pro-ui field text is 13px; the match count stays small and tabular. */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar input { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .conv-search-bar small { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---- Buttons ----
    Primary: a flat accent push button. Secondary: a neutral push button
@@ -235,7 +106,7 @@
   color: var(--text);
   font-family: var(--font-display);
   font-size: var(--fs-display);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.12;
   letter-spacing: var(--track-display);
 }
@@ -265,31 +136,6 @@
   color: var(--accent);
 }
 
-/* Tools choice: two selectable cards. */
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button {
-  position: relative;
-  grid-template-columns: 28px minmax(0, 1fr);
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .isolation-choice strong { font-family: var(--font-sans); letter-spacing: 0; }
-
-/* Shortcut buttons into the workbench. */
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button {
-  gap: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: transparent;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button > svg {
-  width: 22px;
-  height: 22px;
-  padding: 4px;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-  background: transparent;
-}
 .app-shell[data-theme][data-color-scheme] .handoff-draft-banner { padding: 10px 12px; border-color: var(--accent-line); border-radius: var(--r-lg); background: var(--accent-soft); }
 
 /* ---- Banners ---- */
@@ -378,380 +224,205 @@
 }
 .app-shell[data-theme][data-color-scheme] .thread-unavailable-remove:hover { color: var(--red); background: var(--red-soft); }
 /* The landing under the panel is the new thread: no logo, a quieter title. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > .mythra-logo { display: none; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable .landing-hero > .mythra-logo { display: none; }
 /* M03: the landing under a failed thread is the quieter, secondary path. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > h1 { color: var(--ink-2); font-size: var(--fs-lede); font-weight: 600; letter-spacing: 0; }
-.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable > p { font-size: 12.5px; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable .landing-hero > h1 { color: var(--ink-2); font-size: var(--fs-lede); font-weight: 600; letter-spacing: 0; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state.after-unavailable .landing-hero > p { font-size: 13px; }
 
-/* ---- Update notice: a floating bar under the toolbar ---- */
-.app-shell[data-theme][data-color-scheme] .app-update-notice-region { top: calc(var(--topbar-h) + 8px); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice {
-  min-height: 40px;
-  padding: 4px 4px 4px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-.app-shell[data-theme][data-color-scheme] .app-update-notice-icon { width: 28px; height: 28px; border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-action { height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-control); color: var(--on-accent); background: var(--lm-fill); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-action:hover { border-color: transparent; background: var(--lm-fill); filter: brightness(1.06); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-dismiss { width: 28px; height: 28px; border-radius: var(--r-control); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-progress { left: 20px; right: 20px; height: 2px; background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice-progress > span { background: var(--lm-fill); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .app-update-notice.failed { border-color: var(--red-line); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice.failed .app-update-notice-icon { color: var(--red); background: var(--red-soft); }
-.app-shell[data-theme][data-color-scheme] .app-update-notice.failed .app-update-notice-action { color: var(--text); background: var(--panel-3); }
 
-/* ---- Toast: a compact HUD that drops from the top edge ---- */
-.app-shell[data-theme][data-color-scheme] .app-toast {
-  top: 14px;
-  min-height: 40px;
-  padding: 5px 5px 5px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .app-toast.success { border-color: var(--line); }
-.app-shell[data-theme][data-color-scheme] .app-toast-icon { width: 26px; height: 26px; border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); }
-.app-shell[data-theme][data-color-scheme] .app-toast.info .app-toast-icon { color: var(--ink-2); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .app-toast > button { width: 26px; height: 26px; border-radius: var(--r-control); }
 
-/* ---- Header collapse ladder ------------------------------------------------
-   Diagnosis (Morgan's 1500x1000 renderer screenshot, navigator and dock open):
-   Lumen's chips and instrument tray are wider than legacy's, and Lumen's
-   higher-specificity selectors left nothing on the left able to give way. The
-   project name collapsed to zero width and the GitHub / instructions / Run
-   chips ran under the tray. The fix is driven by the ACTUAL chat column
-   (`chat-main` container), which the navigator, dock and UI scale all narrow:
-
-   - Structure: the left group may shrink and the project name gives way
-     first, down to a readable minimum. Chips and the tray keep their size and
-     shed labels step by step instead.
-   - Every icon-only state keeps its control and a 30px hit area; accessible
-     names already live on aria-label/title, so nothing loses its name.
-   - Search and export stay reachable as icon buttons. (Legacy hid them below
-     720px; App.header.browser.test.tsx asserts they remain usable.)
-   - At the narrowest columns the tray wraps to its own row rather than
-     overlapping. */
-.app-shell[data-theme][data-color-scheme] .topbar-left { flex: 1 1 0; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .topbar-left > * { flex-shrink: 0; }
-.app-shell[data-theme][data-color-scheme] .topbar-left > .project-heading { flex: 0 1 auto; min-width: 64px; }
-.app-shell[data-theme][data-color-scheme] .project-heading > span,
-.app-shell[data-theme][data-color-scheme] .project-heading small { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .topbar-right { flex: 0 0 auto; }
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip { max-width: 190px; }
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.app-shell[data-theme][data-color-scheme] .thread-pr-chip { height: 28px; flex-shrink: 0; }
-
-/* Spacing tightens with the column; what is shown is decided by the measured
-   shedding ladder below (data-shed), not by these breakpoints. */
-@container chat-main (max-width: 840px) {
-  .app-shell[data-theme][data-color-scheme] .topbar { gap: 8px; padding-left: 12px; padding-right: 8px; }
-  .app-shell[data-theme][data-color-scheme] .topbar-left { gap: 6px; }
-}
-@container chat-main (max-width: 600px) {
-  .app-shell[data-theme][data-color-scheme] .topbar { gap: 6px; padding-left: 8px; padding-right: 6px; }
-  .app-shell[data-theme][data-color-scheme] .topbar-left { gap: 4px; }
-  .app-shell[data-theme][data-color-scheme] .topbar-right { gap: 0; padding: 2px; }
-  .app-shell[data-theme][data-color-scheme] .topbar-left > .project-heading { min-width: 52px; }
-}
-/* Narrowest columns (e.g. 150% UI scale with both panes open): the tray takes
-   its own row under the project row instead of overlapping it. */
-@container chat-main (max-width: 400px) {
-  .app-shell[data-theme][data-color-scheme] .topbar { flex: 0 0 auto; height: auto; min-height: var(--topbar-h); flex-wrap: wrap; row-gap: 6px; padding-top: 8px; padding-bottom: 8px; }
-  .app-shell[data-theme][data-color-scheme] .topbar-left { flex: 1 1 100%; }
-  .app-shell[data-theme][data-color-scheme] .topbar-right { margin-left: auto; }
-}
-
-/* Safari 13 cannot run the container ladder. Keep every action as a named
-   icon button and let the groups wrap using their intrinsic width, so sidebar,
-   dock and UI zoom still affect layout without viewport breakpoint guesses. */
-@supports not (container-type: inline-size) {
-  .app-shell[data-theme][data-color-scheme] .topbar {
-    flex: 0 0 auto; height: auto; min-height: var(--topbar-h);
-    flex-wrap: wrap; gap: 6px; padding: 8px;
-  }
-  .app-shell[data-theme][data-color-scheme] .topbar-left { flex: 1 1 280px; gap: 4px; }
-  .app-shell[data-theme][data-color-scheme] .topbar-left > .project-heading { min-width: 52px; }
-  .app-shell[data-theme][data-color-scheme] .topbar-right { margin-left: auto; gap: 0; padding: 2px; }
-  .app-shell[data-theme][data-color-scheme] .project-heading small,
-  .app-shell[data-theme][data-color-scheme] .runtime-status,
-  .app-shell[data-theme][data-color-scheme] .command-palette-trigger > span,
-  .app-shell[data-theme][data-color-scheme] .command-palette-trigger kbd,
-  .app-shell[data-theme][data-color-scheme] .workspace-tools-trigger > span,
-  .app-shell[data-theme][data-color-scheme] .workspace-tools-trigger kbd,
-  .app-shell[data-theme][data-color-scheme] .project-prompt-trigger > span,
-  .app-shell[data-theme][data-color-scheme] .project-prompt-trigger small,
-  .app-shell[data-theme][data-color-scheme] .project-prompt-trigger > svg:last-child,
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger > span,
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger small,
-  .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > span,
-  .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > svg:not(:first-child),
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip.empty > span,
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip > em,
-  .app-shell[data-theme][data-color-scheme] .isolation-chip > span,
-  .app-shell[data-theme][data-color-scheme] .handoff-chip > span { display: none; }
-  .app-shell[data-theme][data-color-scheme] .command-palette-trigger,
-  .app-shell[data-theme][data-color-scheme] .workspace-tools-trigger,
-  .app-shell[data-theme][data-color-scheme] .project-prompt-trigger,
-  .app-shell[data-theme][data-color-scheme] .topbar-usage-chip,
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip.empty,
-  .app-shell[data-theme][data-color-scheme] .isolation-chip,
-  .app-shell[data-theme][data-color-scheme] .handoff-chip { width: 28px; padding: 0; justify-content: center; }
-  .app-shell[data-theme][data-color-scheme] .command-palette-trigger { display: flex; }
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger { width: 32px; padding: 0; justify-content: center; }
-  .app-shell[data-theme][data-color-scheme] .thread-pr-chip:not(.empty) { max-width: 92px; padding: 0 8px; }
-}
 
 /* ---- Motion ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme] .topbar-right > *,
-  .app-shell[data-theme][data-color-scheme] .project-prompt-trigger,
-  .app-shell[data-theme][data-color-scheme] .project-run-trigger,
-  .app-shell[data-theme][data-color-scheme] .project-run-edit,
-  .app-shell[data-theme][data-color-scheme] .isolation-chip,
-  .app-shell[data-theme][data-color-scheme] .handoff-chip {
+  .app-shell[data-theme][data-color-scheme] .project-prompt-trigger {
     transition: color var(--lm-d-1) ease, background var(--lm-d-1) ease, border-color var(--lm-d-1) ease;
   }
   .app-shell[data-theme][data-color-scheme] .primary-button { transition: filter var(--lm-d-1) ease, background-color var(--lm-d-1) ease, opacity var(--lm-d-2) ease; }
 
   /* Landing: the copy and choices fade up together after the logo, which
      plays its own assembly and is not animated by Lumen. */
-  .app-shell[data-theme][data-color-scheme] .thread-empty-state > *:not(.mythra-logo),
+  .app-shell[data-theme][data-color-scheme] .landing-hero > *:not(.mythra-logo),
+  .app-shell[data-theme][data-color-scheme] .landing-foot,
   .app-shell[data-theme][data-color-scheme] .welcome-screen > * { animation: lm-rise var(--lm-d-4) var(--lm-ease-out) backwards; }
   /* Pro-ui: no stagger cascades. Everything after the logo arrives as one
      block, a beat (--lm-d-1) after it. */
-  .app-shell[data-theme][data-color-scheme] .thread-empty-state > :nth-child(n+2),
+  .app-shell[data-theme][data-color-scheme] .landing-hero > :nth-child(n+2),
+  .app-shell[data-theme][data-color-scheme] .landing-foot,
   .app-shell[data-theme][data-color-scheme] .welcome-screen > :nth-child(n+2) { animation-delay: var(--lm-d-1); }
   .app-shell[data-theme][data-color-scheme] .isolation-choice > button,
+  .app-shell[data-theme][data-color-scheme] .landing-chip,
+  .app-shell[data-theme][data-color-scheme] .landing-continue-row,
   .app-shell[data-theme][data-color-scheme] .empty-state-actions button {
     transition: color var(--lm-d-1) ease, border-color var(--lm-d-1) ease, background-color var(--lm-d-1) ease, box-shadow var(--lm-d-2) ease;
   }
   .app-shell[data-theme][data-color-scheme] .error-banner { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .conv-search-bar { animation: lm-pop-down var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .app-update-notice-progress > span { transition: width var(--lm-d-3) var(--lm-ease-out); }
 }
 
-/* ---- Top bar organisation (2026-11-17) ----
-   Left: identity (project, thread title) and status chips. Right: status,
-   Run, search, usage, the "…" thread menu and the Tools panel toggle. Project
-   instructions, Export, Fork, Undo, Compact, Rename and Open folder live in
-   the thread menu, so the bar keeps its labels at normal widths. */
-.app-shell[data-theme][data-color-scheme] .topbar-left > .project-heading { max-width: 440px; }
-.app-shell[data-theme][data-color-scheme] .topbar-right .project-run-control { margin-right: 2px; }
-/* Run now sits on the right: its editor opens towards the window, not past it. */
+/* Run sits on the right of the stage header: its editor opens towards the
+   window, not past it. Project instructions open from the palette and hang
+   off the header's right corner. */
 .app-shell[data-theme][data-color-scheme] .topbar-right .project-run-popover { left: auto; right: 0; transform-origin: top right; }
-
-.app-shell[data-theme][data-color-scheme] .thread-menu { position: relative; display: flex; align-items: center; }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-trigger.compact {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-trigger.compact > svg { width: 16px; height: 16px; }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-trigger.compact:hover:not(:disabled) { color: var(--text); border-color: transparent; background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-menu.open .app-action-trigger.compact { color: var(--text); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-menu.open .app-action-trigger.compact > svg:last-child { transform: none; }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list {
-  top: calc(100% + 6px);
-  width: 296px;
-  max-height: min(480px, calc(100vh - 80px));
-  padding: 5px;
-  border: 0;
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-  animation: none;
-}
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button {
-  min-height: 30px;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: var(--r-sm);
-  color: var(--text);
-}
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button:hover:not(:disabled) { background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button:focus-visible { outline: none; background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button > svg { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button small { font-size: 11px; line-height: 1.35; }
-/* D26: one row height for every item; descriptions live in tooltips. */
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list.single-line { width: 256px; }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list.single-line > button { min-height: 28px; padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list.single-line > button strong { font-weight: 400; }
-.app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list > button:disabled strong { color: var(--muted-2); }
-/* Project instructions open from the menu, anchored to its right edge. */
 .app-shell[data-theme][data-color-scheme] .project-prompt-control.menu-anchored { position: absolute; top: 0; right: 0; width: 0; height: 100%; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-control.align-end > .project-prompt-popover { left: auto; right: 0; transform-origin: top right; }
-/* The thread title stays visible at every width (truncated), so opening the
-   Tools dock never leaves the bar with no idea which thread is open. */
-@container chat-main (max-width: 640px) {
-  .app-shell[data-theme][data-color-scheme] .project-heading small { display: block; }
-}
-@supports not (container-type: inline-size) {
-  .app-shell[data-theme][data-color-scheme] .project-heading small { display: block; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme] .thread-menu .app-action-list { animation: lm-pop-down var(--lm-d-2) var(--lm-ease-out) backwards; transform-origin: top right; }
-}
 
-/* ---- New-thread landing, round 2 (D34) ----
-   One quiet stack: the mark, the question, one line of context, a
-   segmented Shared / Isolated choice and three ghost shortcuts. The claims
-   checklist is gone; descriptions live in tooltips and one caption. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { margin: 10px 0 6px; font-size: 26px; }
-.app-shell[data-theme][data-color-scheme] .thread-empty-state p { margin-bottom: 18px; color: var(--muted); font-size: 13.5px; }
-.app-shell[data-theme][data-color-scheme] .thread-empty-project { color: var(--ink-2); font-weight: 550; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice {
-  width: auto;
+/* ---- New-thread landing (03 P6, 06 wireframe 1) ----
+   A column: a spacer of 22% of the stage, so the hero's top (and the
+   unchanged logo) sits at the same height in a project, in Chats and in a
+   worktree; the hero (logo, question, context chips, shortcut row); then,
+   pinned to the bottom and aligned with the composer, "Continue where you
+   left off" and the "Work in" row. */
+.app-shell[data-theme][data-color-scheme] .thread-empty-state { justify-content: flex-start; padding: 0 22px 10px; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state::before { content: ""; flex: 0 1 22%; min-height: 24px; }
+.app-shell[data-theme][data-color-scheme] .landing-hero { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { margin: 20px 0 6px; font-size: var(--fs-display); font-weight: 650; letter-spacing: -.02em; }
+.app-shell[data-theme][data-color-scheme] .welcome-screen h1 { font-size: 26px; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-state .landing-context-note { margin: 0; color: var(--muted); font-size: 13px; }
+.app-shell[data-theme][data-color-scheme] .thread-empty-project { color: var(--ink-2); font-weight: 500; }
+
+/* Context: project · branch · path, three quiet 24px chips. */
+.app-shell[data-theme][data-color-scheme] .landing-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
+.app-shell[data-theme][data-color-scheme] .landing-chip {
+  height: 24px;
+  min-width: 0;
+  max-width: 100%;
   display: inline-flex;
-  gap: 0;
-  margin: 0;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--lm-press);
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
 }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button {
-  min-height: 0;
+.app-shell[data-theme][data-color-scheme] .landing-chip > svg { flex: none; color: var(--muted-2); }
+.app-shell[data-theme][data-color-scheme] .landing-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .landing-chip-project { color: var(--ink-2); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] button.landing-chip { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] button.landing-chip:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] button.landing-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .landing-chip-path { font-family: var(--font-mono); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .landing-chip-path.copied { color: var(--success); font-family: var(--font-sans); }
+.app-shell[data-theme][data-color-scheme] .landing-chip-path.copied > svg { color: var(--success); }
+
+/* Shortcut row: a key and a word each. Theme hook: landing-action. */
+.app-shell[data-theme][data-color-scheme] .empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 4px; margin-top: 20px; }
+.app-shell[data-theme][data-color-scheme] .empty-state-actions button {
   height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
+  padding: 0 8px 0 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .empty-state-actions button:hover { color: var(--text); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .empty-state-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .empty-state-actions kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  color: var(--ink-2);
+  background: var(--panel-2);
+  box-shadow: none;
+  font: 500 11px/16px var(--font-mono);
+}
+
+/* Bottom of the landing: as wide as the composer card, 10px above it. */
+.app-shell[data-theme][data-color-scheme] .landing-foot {
+  width: min(calc(var(--measure) + 64px), 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 24px;
+  text-align: left;
+}
+.app-shell[data-theme][data-color-scheme] .landing-continue h2 { margin: 0 0 4px; padding: 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.app-shell[data-theme][data-color-scheme] .landing-continue ul { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row {
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .landing-continue-row:hover { background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row:focus-visible { outline: none; background: var(--lm-menu-focus); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-mark { flex: none; width: 16px; display: grid; place-items: center; color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row.approval .landing-continue-mark { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-title { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .landing-continue-state { flex: none; color: var(--muted); font-size: 12px; }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row.approval .landing-continue-state { color: var(--orange); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row.working .landing-continue-state { color: var(--ink-2); }
+
+/* "Work in": a 28px segmented choice and its caption (theme hook:
+   isolation-choice, button.active is the chosen one). */
+.app-shell[data-theme][data-color-scheme] .landing-work-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 2px; }
+.app-shell[data-theme][data-color-scheme] .landing-work-in-label { color: var(--muted); font-size: 12px; font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice {
+  display: inline-flex;
+  gap: 0;
+  margin: 0;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--lm-press);
+}
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
   color: var(--muted);
   background: transparent;
   box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button:hover:not(:disabled) { color: var(--text); border-color: transparent; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active {
-  color: var(--text);
-  border-color: transparent;
-  background: var(--panel-3);
-  box-shadow: var(--lm-seg-shadow);
-}
-.app-shell[data-theme][data-color-scheme="light"] .isolation-choice > button.active { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button > svg { width: 14px; height: 14px; padding: 0; border-radius: 0; color: inherit; background: transparent; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active > svg { color: var(--accent); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button > span { display: inline-flex; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice strong { color: inherit; font-size: 12.5px; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button:disabled { opacity: .55; cursor: default; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button.git-initialize-choice { border: 0; color: var(--accent); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .isolation-choice > button.git-initialize-choice:hover:not(:disabled) { color: var(--accent); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .isolation-caption { margin-top: 8px; color: var(--muted); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .empty-state-actions { gap: 2px; margin-top: 18px; }
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button { min-height: 28px; padding: 0 10px 0 4px; border-color: transparent; color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .empty-state-actions button:hover { color: var(--text); border-color: transparent; background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .welcome-screen h1 { font-size: 26px; }
-@media (max-width: 700px) {
-  .app-shell[data-theme][data-color-scheme] .isolation-choice { grid-template-columns: none; }
-}
-
-/* ---- Top bar, round 2 ----
-   Waiting on the user is amber, not the working spinner (D18). */
-.app-shell[data-theme][data-color-scheme] .runtime-status.attention { color: var(--orange); }
-.app-shell[data-theme][data-color-scheme] .runtime-status.attention > svg { color: var(--orange); }
-.app-shell[data-theme][data-color-scheme] .runtime-status.working { color: var(--ink-2); }
-
-/* Conversation search (⌘F) shows focus like every other field (K13). */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
-/* Whatever ends the landing stack takes the bottom auto margin, so the stack
-   stays vertically centred when the Chats landing ends on its subtitle. */
-.app-shell[data-theme][data-color-scheme] .thread-empty-state > :last-child { margin-bottom: auto; }
-
-/* ---- Top bar, round 3 (G4, G7, C1, approvals jump) ----
-   Status words that ask something of the person ("Needs approval",
-   "Setup needed") are buttons; plain status ("Ready", "Working") is text. */
-.app-shell[data-theme][data-color-scheme] .runtime-status-slot { display: inline-flex; align-items: center; flex: 0 0 auto; }
-.app-shell[data-theme][data-color-scheme] .runtime-status-action {
-  display: inline-flex;
-  align-items: center;
-  border: 0;
+  font: inherit;
   cursor: pointer;
-  font-family: var(--font-sans);
-  white-space: nowrap;
 }
-.app-shell[data-theme][data-color-scheme] .runtime-status-action.attention,
-.app-shell[data-theme][data-color-scheme] .runtime-status-action.setup { color: var(--orange); background: var(--orange-soft); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .runtime-status-action > svg { color: var(--orange); }
-.app-shell[data-theme][data-color-scheme] .runtime-status-action:hover { box-shadow: inset 0 0 0 1px var(--orange-line); }
-/* "Setup needed" must never read as "Needs approval": besides its own word
-   and wrench, it is an outlined chip, while approval is a filled one. */
-.app-shell[data-theme][data-color-scheme] .runtime-status-action.setup { background: transparent; box-shadow: inset 0 0 0 1px var(--orange-line); }
-.app-shell[data-theme][data-color-scheme] .runtime-status-action.setup:hover { background: var(--orange-soft); }
-.app-shell[data-theme][data-color-scheme] .runtime-status-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* Run before it is set up: the same word, quieter, opening its setup. */
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.unset { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.unset > svg:first-child { color: var(--muted-2); }
-.app-shell[data-theme][data-color-scheme] .project-run-trigger.unset:hover { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button:hover:not(:disabled) { color: var(--text); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active { color: var(--text); background: var(--panel-3); box-shadow: var(--lm-seg-shadow); }
+.app-shell[data-theme][data-color-scheme="light"] .isolation-choice > button.active { background: var(--lm-seg-surface); box-shadow: var(--lm-seg-shadow); }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button > svg { flex: none; width: 14px; height: 14px; color: inherit; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button.active > svg { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button > span { display: inline-flex; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice strong { color: inherit; font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button:disabled { opacity: .55; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button.git-initialize-choice { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .isolation-choice > button.git-initialize-choice:hover:not(:disabled) { color: var(--accent); background: var(--lm-hover); }
+.app-shell[data-theme][data-color-scheme] .isolation-caption { color: var(--muted); font-size: 12px; }
+
+/* Short windows: the shortcut row goes first; the logo shrinks on its own. */
+@media (max-height: 759px) {
+  .app-shell[data-theme][data-color-scheme] .landing-shortcuts { display: none; }
+  .app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { margin-top: 14px; }
+}
+
+
 /* Usage: the figure is the point; the window name and "left" are extras. */
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > .usage-chip-text { display: inline-flex; min-width: 0; white-space: nowrap; }
 .app-shell[data-theme][data-color-scheme] .usage-chip-value { font-variant-numeric: tabular-nums; }
 .app-shell[data-theme][data-color-scheme] .usage-chip-window,
 .app-shell[data-theme][data-color-scheme] .usage-chip-suffix { color: var(--muted); white-space: pre; }
-
-/* ---- Top bar shedding, round 4 (B06) ----
-   useTopbarFit measures the bar and writes every level it had to reach into
-   `data-shed` ("1 2 3"), so `[data-shed~="N"]` means "at least level N".
-   Order (src/lib/topbarFit.ts): 1 key hints → 2 usage window name →
-   3 empty "Pull requests" chip (joins the … menu) → 4 Search label →
-   5 idle usage chip, whole (joins the … menu; "62% left" never becomes a
-   bare "62%") → 6 unset Run's word → 7 Tools label → 8 Run's label →
-   9 PR prefix + short status words + sign-in chip.
-   Status words never disappear and the thread title keeps ~200px first.
-   Base rules restate "shown" so the legacy viewport/container rules in
-   styles.css can't hide anything on their own. */
-.app-shell[data-theme][data-color-scheme] .topbar .runtime-status { display: inline-flex; max-width: none; flex: 0 0 auto; }
-.app-shell[data-theme][data-color-scheme] .topbar .runtime-status > span:not(.sr-only) { display: inline; overflow: visible; }
-.app-shell[data-theme][data-color-scheme] .topbar .runtime-status > span.runtime-status-word-short { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar .command-palette-trigger { display: flex; width: auto; padding: 0 6px 0 9px; justify-content: flex-start; }
-.app-shell[data-theme][data-color-scheme] .topbar .command-palette-trigger > span,
-.app-shell[data-theme][data-color-scheme] .topbar .command-palette-trigger kbd,
-.app-shell[data-theme][data-color-scheme] .topbar .workspace-tools-trigger > span,
-.app-shell[data-theme][data-color-scheme] .topbar .workspace-tools-trigger kbd { display: inline; }
-.app-shell[data-theme][data-color-scheme] .topbar .topbar-usage-slot { display: contents; }
-.app-shell[data-theme][data-color-scheme] .topbar .thread-pr-chip.empty > span { display: inline; }
-.app-shell[data-theme][data-color-scheme] .topbar .isolation-chip > span,
-.app-shell[data-theme][data-color-scheme] .topbar .handoff-chip > span { display: inline; }
-.app-shell[data-theme][data-color-scheme] .topbar-left > .project-heading { flex: 0 1 auto; }
-
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="1"] .command-palette-trigger kbd,
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="1"] .workspace-tools-trigger kbd { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="1"] .workspace-tools-trigger { padding-right: 11px; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="2"] .usage-chip-window { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="3"] .thread-pr-chip.empty { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="4"] .command-palette-trigger { width: 28px; padding: 0; justify-content: center; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="4"] .command-palette-trigger > span { display: none; }
-/* M03 (round 6): the quota chip leaves whole; its "left" word is never shed. */
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="5"] .topbar-usage-slot:not(.needs-action) { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="6"] .project-run-trigger.unset { width: 30px; padding: 0; justify-content: center; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="6"] .project-run-trigger.unset > span { display: none; }
-/* M09: at the last step even the sign-in chip moves to the … menu. */
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="9"] .topbar-usage-slot.needs-action { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="7"] .workspace-tools-trigger { width: 28px; padding: 0; justify-content: center; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="7"] .workspace-tools-trigger > span { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="8"] .project-run-trigger { padding: 0 8px; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="8"] .project-run-trigger > span,
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="8"] .project-run-trigger small,
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="8"] .isolation-chip > span,
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="8"] .handoff-chip > span { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="8"] .isolation-chip,
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="8"] .handoff-chip { width: 28px; padding: 0; justify-content: center; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="9"] .thread-pr-prefix,
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="9"] .thread-pr-chip > em,
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="9"] .runtime-status > .runtime-status-word-full { display: none; }
-.app-shell[data-theme][data-color-scheme] .topbar[data-shed~="9"] .runtime-status > .runtime-status-word-short { display: inline; }
-.app-shell[data-theme][data-color-scheme] .project-heading-path { color: var(--muted-2); }
-/* "Ready" is a state, so its dot is the status green, not the interaction accent (M07). */
-.app-shell[data-theme][data-color-scheme] div.runtime-status:not(.working) > svg { color: var(--success); }
-.app-shell[data-theme][data-color-scheme] div.runtime-status.unavailable { color: var(--orange); }
-.app-shell[data-theme][data-color-scheme] div.runtime-status.unavailable > svg { color: var(--orange); }

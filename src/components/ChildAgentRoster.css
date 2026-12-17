@@ -6,7 +6,7 @@
 .worker-roster.muted { opacity: .5; }
 .worker-roster-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: 7px; }
 .worker-roster-head > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.worker-roster-head strong { color: var(--ink-2); font-size: var(--fs-ui); font-weight: 620; }
+.worker-roster-head strong { color: var(--ink-2); font-size: var(--fs-ui); font-weight: 600; }
 .worker-roster-head small { color: var(--muted-2); font-size: var(--fs-meta); }
 .worker-roster-count { flex: 0 0 auto; color: var(--muted-2); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
 .worker-card { overflow: hidden; transition: border-color var(--t-fast) ease, background var(--t-fast) ease; }

@@ -11,7 +11,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { ArrowRightLeft, ArrowUp, Boxes, CalendarClock, CircleStop, CornerUpRight, FileCode2, ListPlus, LoaderCircle, Paperclip, Pencil, RotateCw, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, Boxes, CalendarClock, CornerUpRight, FileCode2, ListPlus, Paperclip, Pencil, RotateCw, Square, Trash2, X } from "lucide-react";
+import { useWidthBucket } from "./ui";
+import { useBarFit } from "./composer/useBarFit";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { loadStored, storeValue } from "../lib/storage";
 import { isMacPlatform } from "../lib/platform";
 import { recordComposerInputToFrame } from "../lib/runtimePerformanceBridge";
@@ -55,6 +58,7 @@ interface EditingCopy {
 const DRAFTS_KEY = "kiwi.drafts";
 const MAX_DRAFTS = 100;
 const QUEUED_EDIT_PREFIX = "queued-edit:";
+const QUEUE_FOLD_AT = 3;
 let draftsCache: Record<string, string> | null = null;
 let draftSaveTimer: number | null = null;
 
@@ -131,8 +135,13 @@ type MentionResult =
   | { kind: "skill"; value: string; label: string; detail?: string }
   | { kind: "file"; value: string; label: string; detail?: undefined };
 
-export const COMPOSER_INPUT_MIN_HEIGHT = 68;
-export const COMPOSER_INPUT_MAX_HEIGHT = COMPOSER_INPUT_MIN_HEIGHT * 2;
+/** Two lines of text at rest (44px at 14px × 1.55) plus the field's 12px top
+ *  and 2px bottom padding (03 P1); it grows up to min(40vh, 320px). */
+export const COMPOSER_INPUT_MIN_HEIGHT = 58;
+export const COMPOSER_INPUT_MAX_HEIGHT = 320;
+function composerInputMaxHeight(): number {
+  return Math.max(COMPOSER_INPUT_MIN_HEIGHT, Math.min(COMPOSER_INPUT_MAX_HEIGHT, Math.round(window.innerHeight * 0.4)));
+}
 
 export function syncComposerHighlight(
   textarea: HTMLTextAreaElement,
@@ -154,12 +163,10 @@ export function resizeComposerTextarea(
 ): void {
   textarea.style.height = "auto";
   const contentHeight = textarea.scrollHeight;
-  const height = Math.min(
-    COMPOSER_INPUT_MAX_HEIGHT,
-    Math.max(COMPOSER_INPUT_MIN_HEIGHT, contentHeight),
-  );
+  const max = composerInputMaxHeight();
+  const height = Math.min(max, Math.max(COMPOSER_INPUT_MIN_HEIGHT, contentHeight));
   textarea.style.height = `${height}px`;
-  textarea.style.overflowY = contentHeight > COMPOSER_INPUT_MAX_HEIGHT ? "auto" : "hidden";
+  textarea.style.overflowY = contentHeight > max ? "auto" : "hidden";
   syncComposerHighlight(textarea, highlight);
 }
 
@@ -184,7 +191,7 @@ function QueuedTurnEditor({ entry, index, onFinish, label = "queued message", dr
   const finish = (save: boolean) => {
     if (save && !text.trim()) return;
     const row = inputRef.current?.closest(".queued-turn");
-    const composer = inputRef.current?.closest(".composer");
+    const composer = inputRef.current?.closest(".composer-stack");
     if (onFinish(entry.id, save ? text : undefined)) {
       discardDraft(draftKey);
       flushDrafts();
@@ -293,8 +300,18 @@ export const Composer = forwardRef<ComposerHandle, {
   /** Feedback uses the normal send/queue path, with an optional typed prompt. */
   feedbackTray?: ReactNode;
   hasFeedback?: boolean;
+  /** Start of the control bar after Attach: the model switcher and reasoning rail. */
   modelControls?: ReactNode;
+  /** End of the control bar: Access and Sub-agents. */
   controls: ReactNode;
+  /** First item of the control bar (Attach). */
+  attach?: ReactNode;
+  /** The context ring, just before voice and send. */
+  context?: ReactNode;
+  /** Docked above everything in the tray: the open thread's approval or question. */
+  dock?: ReactNode;
+  /** One-line notices at the top of the tray (other threads waiting, a deferred setting). */
+  banners?: ReactNode;
   searchFiles?: (query: string) => Promise<string[]>;
   skills?: ComposerSkill[];
   /** The caller includes effective system instructions, even for an empty draft. */
@@ -339,6 +356,14 @@ export const Composer = forwardRef<ComposerHandle, {
   const scheduledTurns = useMemo(() => pendingTimedTurns(props.queuedTurns ?? []), [props.queuedTurns]);
   const scheduledNewThreads = useMemo(() => pendingTimedTurns(props.newThreadPrompts ?? []), [props.newThreadPrompts]);
   const willQueue = props.queueing || eligibleTurns.length > 0;
+  // A long queue folds to its first three rows plus "+N more" (03 P5), so the
+  // tray never pushes the conversation out of view. A row being edited, or a
+  // failed one, always stays visible.
+  const [queueExpanded, setQueueExpanded] = useState(false);
+  const queueFolds = eligibleTurns.length > QUEUE_FOLD_AT + 1;
+  const queueShown = queueFolds && !queueExpanded
+    ? eligibleTurns.filter((entry, index) => index < QUEUE_FOLD_AT || entry.editing || entry.status === "failed")
+    : eligibleTurns;
   // Ctrl held (on every platform) previews the other follow-up action.
   const [followUpSwapHeld, setFollowUpSwapHeldState] = useState(false);
   const followUpSwapHeldRef = useRef(false);
@@ -396,6 +421,12 @@ export const Composer = forwardRef<ComposerHandle, {
   const [workflowSubmittingKeys, setWorkflowSubmittingKeys] = useState<ReadonlySet<string>>(new Set());
   const workflowSubmitting = workflowSubmittingKeys.has(props.threadKey);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Width buckets for the bar (03 P1): md drops labels to icons; only a card
+  // narrower than 520px wraps the bar to two lines.
+  const cardRef = useRef<HTMLDivElement>(null);
+  useWidthBucket(cardRef, [520, 800]);
+  const barRef = useRef<HTMLDivElement>(null);
+  useBarFit(cardRef, barRef);
   const highlightRef = useRef<HTMLDivElement>(null);
   const threadKeyRef = useRef(props.threadKey);
   const mentionRequestRef = useRef(0);
@@ -455,7 +486,7 @@ export const Composer = forwardRef<ComposerHandle, {
       if (!textarea || threadKeyRef.current !== key || document.activeElement === textarea) return;
       // Land after the new text unless focus has moved somewhere else.
       const active = document.activeElement;
-      if (active && active !== document.body && !textarea.closest(".composer")?.contains(active)) return;
+      if (active && active !== document.body && !textarea.closest(".composer-stack")?.contains(active)) return;
       textarea.focus();
       textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     });
@@ -490,7 +521,7 @@ export const Composer = forwardRef<ComposerHandle, {
         const textarea = textareaRef.current;
         if (!textarea || threadKeyRef.current !== key || isVoiceInputLocked()) return;
         const focused = document.activeElement;
-        if (focused && focused !== document.body && !textarea.closest(".composer")?.contains(focused)) return;
+        if (focused && focused !== document.body && !textarea.closest(".composer-stack")?.contains(focused)) return;
         textarea.focus({ preventScroll: true });
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
         textarea.scrollTop = textarea.scrollHeight;
@@ -895,8 +926,13 @@ export const Composer = forwardRef<ComposerHandle, {
       ? `Queue as the next turn · ${followUpPreview ? "Release" : "Hold"} ${ctrlKeyLabel} to steer instead`
       : "Queue as the next turn. Steer isn't available while the model finishes its response.";
 
+  const stopLabel = props.running ? "Stop the run and its sub-agents" : props.stopLabel ?? "Stop the sub-agents still running";
   return (
-    <div className={`composer ${props.queueing ? "queueing" : ""} ${props.dropActive ? "drop-target" : ""} ${voice.view ? "voice-active" : ""}`}>
+    <div className="composer-stack">
+      {/* The tray grows upward from the card's top edge; the card never moves (03 P5). */}
+      <div className="composer-tray">
+      {props.dock}
+      {props.banners}
       {props.statusLine}
       {eligibleTurns.length > 0 && (
         <div className="queued-turns">
@@ -905,7 +941,8 @@ export const Composer = forwardRef<ComposerHandle, {
             <small>{eligibleTurns.length} queued</small>
           </div>
           <div className="queued-turns-list" role="list" aria-label="Queued follow-up messages">
-            {eligibleTurns.map((queuedTurn, index) => {
+            {queueShown.map((queuedTurn) => {
+              const index = eligibleTurns.indexOf(queuedTurn);
               if (queuedTurn.editing && props.onFinishEditQueued) return (
                 <div className="queued-turn editing" key={queuedTurn.id} role="listitem">
                   <span className="queued-turn-index">{index + 1}</span>
@@ -930,7 +967,7 @@ export const Composer = forwardRef<ComposerHandle, {
                     </small>
                   </span>
                   {queuedTurn.status === "sending" ? (
-                    <LoaderCircle className="spin" size={13} aria-label="Starting queued turn" />
+                    <PixelWorkingMark size="md" label="Starting queued turn" />
                   ) : (
                     <span className="queued-turn-actions">
                       {props.onBeginEditQueued && props.onFinishEditQueued && (
@@ -955,6 +992,16 @@ export const Composer = forwardRef<ComposerHandle, {
               );
             })}
           </div>
+          {queueFolds && (
+            <button
+              type="button"
+              className="queued-turns-more"
+              aria-expanded={queueExpanded}
+              onClick={() => setQueueExpanded((value) => !value)}
+            >
+              {queueExpanded ? "Show fewer" : `+${eligibleTurns.length - queueShown.length} more`}
+            </button>
+          )}
         </div>
       )}
       {props.timedActions && (
@@ -995,9 +1042,9 @@ export const Composer = forwardRef<ComposerHandle, {
         <div className="composer-attachments" aria-label="Attached context">
           {props.attachments.map((item) => (
             <span key={item.path} className={item.kind}>
-              <Paperclip size={10} />
+              <Paperclip size={12} />
               <em title={item.displayPath ?? item.path}>{item.name}</em>
-              <button onClick={() => props.onRemoveAttachment(item.path)} title={`Remove ${item.name}`} aria-label={`Remove attachment ${item.name}`}><X size={11} /></button>
+              <button onClick={() => props.onRemoveAttachment(item.path)} title={`Remove ${item.name}`} aria-label={`Remove attachment ${item.name}`}><X size={12} /></button>
             </span>
           ))}
         </div>
@@ -1005,7 +1052,7 @@ export const Composer = forwardRef<ComposerHandle, {
       {selectedWorkflow && (
         <div className="composer-workflow-selection">
           <span className="composer-workflow-chip"><Boxes size={12} /> {selectedWorkflow.name}
-            <button type="button" onClick={removeWorkflow} disabled={workflowSubmitting} aria-label={`Remove workflow ${selectedWorkflow.name}`} title={`Remove workflow ${selectedWorkflow.name}`}><X size={11} /></button>
+            <button type="button" onClick={removeWorkflow} disabled={workflowSubmitting} aria-label={`Remove workflow ${selectedWorkflow.name}`} title={`Remove workflow ${selectedWorkflow.name}`}><X size={12} /></button>
           </span>
           {workflowBlockers && <small className="composer-workflow-hint">Workflow paused by {workflowBlockers}. Remove the workflow chip to use Send, or clear those items to run it.</small>}
         </div>
@@ -1018,6 +1065,7 @@ export const Composer = forwardRef<ComposerHandle, {
         <button
           type="button"
           className="composer-starter"
+          data-ct-control="landing-action"
           title="Fill in a first question for you to edit before sending"
           onClick={() => {
             if (isVoiceInputLocked() || threadKeyRef.current !== props.threadKey || draftFor(props.threadKey)) return;
@@ -1025,9 +1073,13 @@ export const Composer = forwardRef<ComposerHandle, {
             textareaRef.current?.focus();
           }}
         >
-          <Pencil size={12} aria-hidden="true" /> Draft a question about this project
+          <Pencil size={12} aria-hidden="true" /> Explain this project
         </button>
       )}
+      <SkillDependencyNotice report={dependencyPreview.report} error={dependencyPreview.error} />
+      {dependencyPreview.report && hasBlockedSkillDependencies(dependencyPreview.report) && <SkillDependencyDetails report={dependencyPreview.report} />}
+      </div>
+      <div ref={cardRef} className={`composer ${props.queueing ? "queueing" : ""} ${props.dropActive ? "drop-target" : ""} ${voice.view ? "voice-active" : ""}`}>
       <div className="composer-input-wrap">
         {workflowMenu.open && (
           <div className="mention-menu" id={`${mentionMenuId}-workflow`} role="listbox" aria-label="Workflow suggestions">
@@ -1195,24 +1247,16 @@ export const Composer = forwardRef<ComposerHandle, {
         />
         {inspector.inspector}
       </div>
-      <SkillDependencyNotice report={dependencyPreview.report} error={dependencyPreview.error} />
-      {dependencyPreview.report && hasBlockedSkillDependencies(dependencyPreview.report) && <SkillDependencyDetails report={dependencyPreview.report} />}
-      {props.modelControls}
-      <div className="composer-toolbar">
-        <div className="composer-controls">{props.controls}</div>
-        <div className="composer-actions">
-          {(props.running || props.childrenRunning) && (
-            <button
-              type="button"
-              className="stop-button"
-              onClick={props.onStop}
-              title={`${props.running ? "Stop the task and its sub-agents" : props.stopLabel ?? "Stop the sub-agents still running for this thread"} (${formatShortcut("stop")})`}
-              aria-label={props.running ? "Stop the task and its sub-agents" : props.stopLabel ?? "Stop the sub-agents still running for this thread"}
-              aria-keyshortcuts={isMacPlatform() ? "Meta+." : "Control+."}
-            >
-              <CircleStop size={17} aria-hidden="true" />
-            </button>
-          )}
+      {/* One 28px control bar (03 P1). Start: attach, model, reasoning.
+          End: access, sub-agents, context, voice, schedule, stop, send. */}
+      <div ref={barRef} className="composer-bar">
+        <div className="composer-bar-start">
+          {props.attach}
+          {props.modelControls}
+        </div>
+        <div className="composer-bar-end">
+          <div className="composer-controls">{props.controls}</div>
+          {props.context}
           {props.voiceInput && (
             <VoiceInputButton
               view={voice.view}
@@ -1239,7 +1283,7 @@ export const Composer = forwardRef<ComposerHandle, {
               aria-label="Schedule this prompt"
               title="Schedule this prompt for a later time"
             >
-              <CalendarClock size={15} aria-hidden="true" />
+              <CalendarClock size={16} aria-hidden="true" />
             </button>
           )}
           {scheduleOpen && props.onSchedule && (
@@ -1254,6 +1298,19 @@ export const Composer = forwardRef<ComposerHandle, {
               onSubmit={schedule}
               onClose={() => setScheduleOpen(false)}
             />
+          )}
+          {/* Stop is always the left item of the pair, so send never moves under the pointer. */}
+          {(props.running || props.childrenRunning) && (
+            <button
+              type="button"
+              className="stop-button"
+              onClick={props.onStop}
+              title={`${stopLabel} (${formatShortcut("stop")})`}
+              aria-label={stopLabel}
+              aria-keyshortcuts={isMacPlatform() ? "Meta+." : "Control+."}
+            >
+              <Square size={12} fill="currentColor" aria-hidden="true" />
+            </button>
           )}
           {/* One wrapper and one primary button for both states, so a run
               ending keeps the button (and its focus) instead of replacing it.
@@ -1308,7 +1365,7 @@ export const Composer = forwardRef<ComposerHandle, {
                   <span className="follow-up-label" data-label="steer"><CornerUpRight size={14} /><span>Steer</span></span>
                 </span>
                 {followUpMotion.burst > 0 && <span key={followUpMotion.burst} className="follow-up-burst" aria-hidden="true" />}
-              </> : willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={18} aria-hidden="true" />}
+              </> : willQueue ? <><ListPlus size={14} aria-hidden="true" /><span>Queue</span></> : <ArrowUp size={16} aria-hidden="true" />}
             </button>
             {props.queueing && props.onFollowUpDefaultChange && (
               <button
@@ -1321,11 +1378,12 @@ export const Composer = forwardRef<ComposerHandle, {
                 aria-label={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default`}
                 title={`Make ${followUpOther === "steer" ? "Steer" : "Queue"} the default while a run is working · Hold ${ctrlKeyLabel} to use the other one for a single message`}
               >
-                <ArrowRightLeft size={13} aria-hidden="true" />
+                <ArrowRightLeft size={14} aria-hidden="true" />
               </button>
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

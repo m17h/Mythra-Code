@@ -11,17 +11,16 @@
 // and dictation, the machine switcher, usage and pull request chips, project
 // working/attention counts, and approval or question cards.
 
-import { useCallback, useMemo, useRef, type ComponentType, type CSSProperties, type ReactNode } from "react";
-import { Circle, Cpu, GitBranch, GitFork, Keyboard, ListFilter, Palette, PanelLeftClose, PanelRight, Pause, Pencil, Pin, RotateCcw, Search, TextCursorInput } from "lucide-react";
-import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusIndicator, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "../components/AppChrome";
+import { useCallback, useMemo, useRef, type ComponentType, type CSSProperties } from "react";
+import { Cpu, Ellipsis, GitFork, Keyboard, Palette, PanelLeftClose, PanelRight, Pause, Pencil, Pin, Plus, RotateCcw, Search, TextCursorInput } from "lucide-react";
+import { NewThreadButton, shellThemeAttributes, SidebarBrand, SidebarFooter, themeEffectNames } from "../components/AppChrome";
+import { CollapsedSidebarControls, StageCrumb, StageHeader, StageStatus, StageTitle, ToolsToggle, WorktreeChip } from "../components/StageHeader";
 import { CustomThemeStyle } from "../components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "../components/ThemeEffectsLayer";
-import { ChatsRow, ThreadSearch, ThreadsSection, WorkspaceRow, WorkspacesSection } from "../components/SidebarLists";
-import { PinnedWorkspaceGroup } from "../components/PinnedWorkspaceGroup";
+import { NoProjectsCard, SidebarTree, SidebarTreeScope, ThreadTreeRow, TreeGroup, TreeSectionHeader } from "../components/SidebarLists";
+import { InboxNavRow, SearchButton } from "../components/sidebar/SidebarNav";
 import { ThreadInboxCard } from "../components/ThreadInboxCard";
-import { ThreadTitle } from "../components/ThreadTitle";
-import { RowMenu } from "../components/RowMenu";
-import { AppActionMenu } from "../components/AppActionMenu";
+import { IconButton, Menu, MenuItem } from "../components/ui";
 import { ProjectRunControl } from "../components/ProjectRunControl";
 import { ChecksControl } from "../components/ChecksControl";
 import { TimelinePresentation } from "../components/ChatTimeline";
@@ -29,20 +28,13 @@ import { TimelineProjectRoot } from "../components/TimelineProjectRoot";
 import type { TimelineEnvironment } from "../components/TimelineEnvironment";
 import { Composer } from "../components/Composer";
 import { PermissionPicker, permissionDescriptions } from "../components/PermissionPicker";
-import { ThreadProviderControl } from "../components/ThreadProviderControl";
-import { ModelPowerControl } from "../components/ModelPowerControl";
-import { ClaudeModelControl } from "../components/ClaudeModelControl";
-import { CursorModelControl } from "../components/CursorModelControl";
-import { OpenRouterModelControl } from "../components/OpenRouterModelControl";
-import { OpenAiCustomModelControl } from "../components/OpenAiCustomModelControl";
-import { LMStudioModelControl } from "../components/LMStudioModelControl";
+import { ComposerModelControls } from "../components/composer/ComposerModelControls";
+import { AttachButton, ContextRing } from "../components/composer/ComposerBits";
 import { StudioDock } from "../components/StudioDock";
 import { ThreadLanding, WelcomeLanding } from "../components/ThreadLanding";
 import { CommandPalette, type PaletteCommand } from "../components/CommandPalette";
 import { formatShortcut } from "../lib/shortcuts";
-import { useMediaQueryMatch } from "../hooks/useMediaQueryMatch";
-import { useTopbarFit } from "../hooks/useTopbarFit";
-import { clampPaneSize, NARROW_WINDOW_QUERY, paneFit, paneWidthValue, sidebarTuckedFor, toolsNeedOverlay, useWindowWidth } from "../hooks/usePaneResize";
+import { clampPaneSize, paneFit, paneWidthValue, sidebarTuckedFor, toolsNeedOverlay, useWindowWidth } from "../hooks/usePaneResize";
 import { providerDisplayName } from "../lib/childAgents";
 import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_SETTINGS, sanitizeChatFont, sanitizeEffortSlider } from "../lib/appConfig";
 import type { PreviewJob } from "../lib/customThemes/previewJob";
@@ -56,6 +48,8 @@ import {
   SAMPLE_THREADS, SAMPLE_WORKSPACE_GIT, SAMPLE_WORKTREE, SAMPLE_WORKTREE_STATUS,
 } from "./fixtures";
 
+/** Card times read "1h", "2h"… from when the preview renders. */
+const PREVIEW_NOW = Math.floor(Date.now() / 1000);
 const noop = () => {};
 const declined = () => Promise.resolve(false as const);
 const PROVIDERS: readonly Provider[] = ["openai", "claude", "cursor", "openai_custom", "openrouter", "lmstudio"];
@@ -68,14 +62,36 @@ const SAMPLE_TIMELINE: TimelineEnvironment = Object.freeze({
   openExternalUrl: async () => undefined,
 });
 
-function ModelControls({ provider, providerControl }: { provider: Provider; providerControl: ReactNode }) {
-  const common = { providerControl, effort: "high" as const, onModel: noop, onEffort: noop };
-  if (provider === "claude") return <ClaudeModelControl {...common} model={DEFAULT_CLAUDE_MODEL} signedIn />;
-  if (provider === "cursor") return <CursorModelControl {...common} model={DEFAULT_CURSOR_MODEL} models={[]} onRefresh={noop} />;
-  if (provider === "openrouter") return <OpenRouterModelControl {...common} model="openrouter/auto" models={[]} loading={false} error="" onRefresh={noop} />;
-  if (provider === "openai_custom") return <OpenAiCustomModelControl {...common} model="preview-model" models={[]} loading={false} error="" ready onRefresh={noop} />;
-  if (provider === "lmstudio") return <LMStudioModelControl {...common} model="local-model" models={[]} loading={false} error="" onRefresh={noop} />;
-  return <ModelPowerControl {...common} model={DEFAULT_OPENAI_MODEL} fast={false} runtimeModels={[]} signedIn onFast={noop} />;
+const NO_CATALOG = { models: [] as never[], loading: false, error: "" };
+const noFavorites = () => [] as string[];
+
+/** The composer's real model switcher and reasoning rail, on sample settings. */
+function ModelControls({ provider, threadStarted }: { provider: Provider; threadStarted: boolean }) {
+  const model = provider === "claude" ? DEFAULT_CLAUDE_MODEL : provider === "cursor" ? DEFAULT_CURSOR_MODEL : provider === "openrouter" ? "openrouter/auto"
+    : provider === "openai_custom" ? "preview-model" : provider === "lmstudio" ? "local-model" : DEFAULT_OPENAI_MODEL;
+  return <ComposerModelControls
+    provider={provider}
+    model={model}
+    effort="high"
+    fast={false}
+    threadStarted={threadStarted}
+    issues={{}}
+    defaults={{ provider, model }}
+    openai={NO_CATALOG}
+    claude={{ ...NO_CATALOG, signedIn: true }}
+    cursor={NO_CATALOG}
+    openrouter={NO_CATALOG}
+    openaiCustom={{ ...NO_CATALOG, ready: true }}
+    lmstudio={NO_CATALOG}
+    favorites={noFavorites}
+    onToggleFavorite={noop}
+    onPick={noop}
+    onProvider={noop}
+    onEffort={noop}
+    onFast={noop}
+    onIssue={noop}
+    onOpenDefaults={noop}
+  />;
 }
 
 /** The real Tools panel on the scene's tab, fed sample data and passive handlers. */
@@ -88,7 +104,11 @@ function SampleTools({ open, covered, tab, dockRef, provider }: {
 }) {
   const worktree = tab === "worktrees" ? SAMPLE_WORKTREE : undefined;
   // Checkpoints is a view of Changes and the worktree a section of Git.
-  const shown = resolveStudioDestination(tab)?.tab ?? "changes";
+  const destination = resolveStudioDestination(tab);
+  const shown = destination?.tab ?? "changes";
+  // Usage and Skills & MCP are sections of Agents: scroll to them as the app does.
+  const agentsSection = destination?.section === "context" || destination?.section === "capabilities" ? destination.section : null;
+  const sectionRequest = useMemo(() => agentsSection ? { section: agentsSection, nonce: 1, at: 0 } : null, [agentsSection]);
   return <StudioDock
     open={open}
     covered={covered}
@@ -96,7 +116,7 @@ function SampleTools({ open, covered, tab, dockRef, provider }: {
     onResizeStart={noop}
     tab={shown}
     // The scene decides the view; the app's own section requests don't reach it.
-    sectionRequest={null}
+    sectionRequest={sectionRequest}
     projectName={SAMPLE_PROJECT.name}
     projectPath={worktree?.path ?? SAMPLE_PROJECT.path}
     fileSource={SAMPLE_FILE_SOURCE}
@@ -146,7 +166,7 @@ function SampleTools({ open, covered, tab, dockRef, provider }: {
     onTab={noop} onClose={noop} onRefreshDiff={noop} onReview={noop} onOpenAgent={noop} onStopAgent={noop}
     onRunTerminal={noop} onStopTerminal={noop} onClearTerminal={noop} onTerminalInput={noop} onTerminalResize={noop}
     onCheckpoint={noop} onFork={noop} onCheckpointRestore={noop} onCheckpointAccept={noop} onCheckpointPreview={noop} onCheckpointDelete={noop}
-    onRollback={noop} onWorktreeReview={noop} onWorktreeApply={noop} onWorktreeMerge={noop} onWorktreeReveal={noop} onWorktreeRefresh={noop}
+    onWorktreeReview={noop} onWorktreeApply={noop} onWorktreeMerge={noop} onWorktreeReveal={noop} onWorktreeRefresh={noop}
     onWorktreeRemove={noop} onWorktreeRecreate={noop} onWorktreeContinueShared={noop} onRefreshUsage={noop} onCompact={noop} onRefreshTools={noop}
     onGitAction={noop} onInitializeGit={noop} onGitHubAttach={noop} onGitHubCreate={noop} onOpenGitHubSettings={noop} onGitPathAction={noop}
     onAttachPath={noop} onProjectAction={noop} onRunWorkflow={noop} onStopWorkflow={noop} onOpenWorkflowRun={noop} onToggleSkill={noop} onConnectMcp={noop}
@@ -203,35 +223,25 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
   const modalOpen = scene.overlay === "settings-appearance";
   const motion = job.motion.animate && spec?.motion?.enabled !== false ? "on" : "paused";
   const current = scene.stage === "conversation" ? SAMPLE_THREADS.find((thread) => thread.current) ?? SAMPLE_THREADS[0]! : null;
-  const pinned = SAMPLE_PROJECTS.filter((project) => project.pinned);
-  const unpinned = SAMPLE_PROJECTS.filter((project) => !project.pinned);
   const permissionRef = useRef<HTMLDivElement>(null);
-  const topbarRef = useRef<HTMLElement>(null);
-  useTopbarFit(topbarRef);
   // The app window's saved pane preferences, fitted to this window by the
   // app's own rules (usePaneResize, App's sidebar tucking).
   const windowWidth = useWindowWidth();
   const sizes = { sidebar: clampPaneSize("sidebar", job.panes.sidebar), dock: clampPaneSize("dock", job.panes.dock) };
   const sidebarOpen = showSidebar || job.panes.sidebarOpen !== false;
-  const narrow = useMediaQueryMatch(NARROW_WINDOW_QUERY);
-  const { sidebarCrowded, dockMax } = paneFit(windowWidth, job.uiScale, sizes, { sidebarOpen, sidebarTucked: narrow && toolsOpen, dockOpen: toolsOpen });
-  const sidebarTucked = sidebarTuckedFor(narrow, sidebarCrowded, toolsOpen);
+  const { sidebarCrowded, dockMax } = paneFit(windowWidth, job.uiScale, sizes, { sidebarOpen, dockOpen: toolsOpen });
+  const sidebarTucked = sidebarTuckedFor(sidebarCrowded, toolsOpen);
   const sidebarPeeking = showSidebar && sidebarTucked;
   const sidebarShown = sidebarPeeking || (sidebarOpen && !sidebarTucked);
   const dockAuto = job.panes.dockAuto !== false;
   const dockRef = useCallback((node: HTMLElement | null) => {
     node?.style.setProperty("--dock-width", paneWidthValue(sizes.dock, dockAuto, dockMax));
   }, [sizes.dock, dockAuto, dockMax]);
-  const providerControl = <ThreadProviderControl provider={provider} defaultProvider={provider} threadStarted={Boolean(current)} onProvider={noop} onDefaultSettings={noop} />;
   const logos = {
     openai: job.logos?.openai ?? DEFAULT_SETTINGS.openAiLogo,
     claude: job.logos?.claude ?? DEFAULT_SETTINGS.claudeLogo,
     cursor: job.logos?.cursor ?? DEFAULT_SETTINGS.cursorLogo,
   };
-  const projectRow = (project: (typeof SAMPLE_PROJECTS)[number]) => (
-    <WorkspaceRow key={project.id} name={project.name} title={project.name} label={project.name} pinned={project.pinned} scale={job.uiScale}
-      className={inProject && project.name === SAMPLE_PROJECT.name ? "active" : ""} menu={[{ label: "Rename", icon: <Pencil size={13} />, onSelect: noop }]} onOpen={noop} />
-  );
   const currentId = current?.id;
   const threadList = useMemo(() => {
     if (!hasWorkspace) return null;
@@ -239,24 +249,22 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
     const folderBranch = inChats ? null : SAMPLE_WORKSPACE_GIT.branch ?? null;
     return rows.map((thread) => {
       const selected = thread.id === currentId;
-      return <div key={thread.id} className={`thread-row-wrap ${selected ? "active" : ""}`}>
-        <ThreadInboxCard threadId={thread.id} title={thread.title} branch={thread.branch ?? folderBranch}
+      return <ThreadTreeRow key={thread.id} current={selected} menuLabel={`Options for ${thread.title}`} menu={() => []}
+        card={<ThreadInboxCard threadId={thread.id} title={thread.title} branch={thread.branch ?? folderBranch}
           folderBranch={thread.branch && folderBranch && thread.branch !== folderBranch ? folderBranch : undefined}
           provider={provider} providerName={providerDisplayName(provider)} pinned={Boolean(thread.pinned)} scheduledPromptCount={thread.scheduled ?? 0}
-          current={selected} presence={{ status: "idle", approvals: 0, unread: Boolean(thread.unread) }} onOpen={noop} />
-        <RowMenu label={`Options for ${thread.title}`} scale={job.uiScale} items={[]} />
-      </div>;
+          updatedAt={PREVIEW_NOW - 3600 * (rows.indexOf(thread) + 1)}
+          current={selected} presence={{ status: "idle", approvals: 0, unread: Boolean(thread.unread) }} tree={{ level: 2 }} onOpen={noop} />} />;
     });
   }, [provider, job.uiScale, hasWorkspace, inChats, currentId]);
   const workspaceLabel = inChats ? "Chats" : SAMPLE_PROJECT.name;
-  const heading = inChats ? { name: "Chats", detail: "New chat" as ReactNode }
-    : !inProject ? { name: "No project selected", detail: "Choose a project or use Chats" as ReactNode }
-      : worktree ? { name: SAMPLE_PROJECT.name, detail: `${worktree.branch} · ${worktree.path}`, detailTitle: worktree.path }
-      : current ? { name: SAMPLE_PROJECT.name, detail: <ThreadTitle title={current.title} pending={false} /> }
-        : { name: SAMPLE_PROJECT.name, detail: <>New thread <span className="project-heading-path">· {SAMPLE_PROJECT.path}</span></>, detailTitle: SAMPLE_PROJECT.path };
+  const heading = inChats ? { crumb: "Chats", title: "New chat", muted: true }
+    : !inProject ? { crumb: null, title: "Choose a project or use Chats", muted: true }
+      : current ? { crumb: SAMPLE_PROJECT.name, title: current.title, muted: false }
+        : { crumb: SAMPLE_PROJECT.name, title: "New thread", muted: true };
 
   return (
-    <div className="app-shell" inert data-tools-overlay={toolsNeedOverlay(windowWidth, job.uiScale) || undefined}
+    <div className="app-shell" inert data-settings-open={modalOpen || undefined} data-tools-overlay={toolsNeedOverlay(windowWidth, job.uiScale) || undefined}
       data-effort-slider={sanitizeEffortSlider(job.effortSlider)}
       {...shellThemeAttributes({
         base: job.theme.base, customThemeId: custom?.id, motion, effects: themeEffectNames(spec), provider,
@@ -268,20 +276,27 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
       {sidebarPeeking && <div className="sidebar-peek-scrim" aria-hidden="true" />}
       <aside className={`sidebar ${sidebarShown ? "open" : "closed"}${sidebarPeeking ? " peek" : ""}`} inert={!sidebarShown || modalOpen || undefined} style={{ "--sidebar-width": paneWidthValue(sizes.sidebar, false, Infinity) } as CSSProperties}>
         <SidebarBrand onHide={noop} />
-        <NewThreadButton onClick={noop} disabled={!hasWorkspace} title={inChats ? "Start a chat without a project folder" : inProject ? `Start a thread in ${SAMPLE_PROJECT.name}` : "Select a workspace first"} />
+        <div className="sb-primary">
+          <NewThreadButton onClick={noop} disabled={!hasWorkspace} title={inChats ? "Start a chat without a project folder" : inProject ? `Start a thread in ${SAMPLE_PROJECT.name}` : "Select a workspace first"} />
+          <SearchButton onOpen={noop} />
+          <InboxNavRow counts={{ attention: 1, live: 1, unread: 0 }} open={false} onOpenChange={noop}>{null}</InboxNavRow>
+        </div>
         <div className="sidebar-sections">
           <div className="sidebar-machine-lists">
-            <WorkspacesSection onAdd={noop}>
-              <ChatsRow active={inChats} onOpen={noop} label="Chats" />
-              {pinned.length > 0 && <PinnedWorkspaceGroup count={pinned.length} containsActiveWorkspace={inProject && pinned.some((project) => project.name === SAMPLE_PROJECT.name)}>{pinned.map(projectRow)}</PinnedWorkspaceGroup>}
-              {unpinned.map(projectRow)}
-            </WorkspacesSection>
-            <div className="sidebar-section-resize" role="separator" aria-orientation="horizontal" aria-label="Resize projects and threads" />
-            <ThreadsSection
-              menu={hasWorkspace && <RowMenu label="Filter threads and list actions" title="Filter threads: main, sub-agent or archived" icon={<ListFilter size={14} />} scale={job.uiScale} items={[]} />}
-              search={hasWorkspace && <ThreadSearch value="" onChange={noop} placeholder={`Search ${inChats ? "chats" : SAMPLE_PROJECT.name}…`} />}
-              list={threadList}
-            />
+            <SidebarTreeScope label="Chats and projects">
+              <SidebarTree label="Chats">
+                <TreeGroup kind="chats" name="Chats" label="Chats" expanded={inChats} holdsCurrent={inChats} onToggle={noop} menuLabel="Options for Chats">{inChats && threadList}</TreeGroup>
+              </SidebarTree>
+              <TreeSectionHeader label="Projects" action={<IconButton label="Open a project folder" icon={Plus} size="sm" onClick={noop} />} />
+              {SAMPLE_PROJECTS.length ? <SidebarTree label="Projects">
+                {SAMPLE_PROJECTS.map((project) => {
+                  const open = inProject && project.name === SAMPLE_PROJECT.name;
+                  return <TreeGroup key={project.id} name={project.name} title={project.name} label={project.name} pinned={project.pinned}
+                    expanded={open} holdsCurrent={open} onToggle={noop} newThread={{ label: `New thread in ${project.name}`, onClick: noop }}
+                    menuLabel={`Options for ${project.name}`} menu={() => []}>{open && threadList}</TreeGroup>;
+                })}
+              </SidebarTree> : <NoProjectsCard onOpen={noop} />}
+            </SidebarTreeScope>
           </div>
         </div>
         <SidebarFooter label="Settings" onOpen={noop} />
@@ -289,31 +304,22 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
 
       <main className="main-panel" inert={modalOpen || sidebarPeeking || undefined}>
         <div className="local-machine-surface">
-          <header className="topbar" ref={topbarRef}>
-            <div className="topbar-left">
-              {!sidebarShown && <ShowSidebarButton tucked={sidebarTucked} onShow={noop} />}
-              <ProjectHeading name={heading.name} detail={heading.detail} detailTitle={"detailTitle" in heading ? heading.detailTitle : undefined} />
-              {worktree && <button type="button" className="isolation-chip" onClick={noop} title={worktree.path}>
-                <GitBranch size={12} /> <span>Isolated</span>
-              </button>}
-            </div>
-            <div className="topbar-right">
-              <RuntimeStatusIndicator kind="ready" word="Ready" icon={<Circle size={8} fill="currentColor" aria-hidden="true" />} />
-              {inProject && <ProjectRunControl projectName={SAMPLE_PROJECT.name} run={SAMPLE_RUN} running={false} onRun={noop} onStop={noop} onSave={noop} />}
-              <PaletteTrigger onClick={noop} />
-              {current && <div className="thread-menu">
-                <AppActionMenu compact descriptions="tooltip" label="Thread actions" ariaLabel="Thread and project actions" triggerTitle="Thread and project actions"
-                  items={[
-                    { id: "rename", label: "Rename thread", icon: <Pencil size={14} />, onSelect: noop },
-                    { id: "fork", label: "Fork thread", icon: <GitFork size={14} />, onSelect: noop },
-                  ]} />
-              </div>}
-              {inProject && <ToolsToggleButton open={toolsOpen} onClick={noop} />}
-            </div>
-          </header>
-          <div className="app-checkpoint-notice-stack">
-            <div className="checkpoint-git-toast-region" aria-live="polite" />
-          </div>
+          <StageHeader
+            edge={!sidebarShown}
+            leading={!sidebarShown && <CollapsedSidebarControls tucked={sidebarTucked} onShow={noop} onNewThread={noop} />}
+            crumb={heading.crumb ? <StageCrumb label={heading.crumb} title={SAMPLE_PROJECT.path} onReveal={noop} /> : null}
+            title={<StageTitle title={heading.title} muted={heading.muted} />}
+            chips={worktree ? <WorktreeChip branch={worktree.branch} path={worktree.path} onClick={noop} /> : null}
+            status={<StageStatus kind="idle" word="Ready" />}
+            run={inProject && <ProjectRunControl projectName={SAMPLE_PROJECT.name} run={SAMPLE_RUN} running={false} onRun={noop} onStop={noop} onSave={noop} />}
+            menu={current && <div className="thread-menu">
+              <Menu label="Thread actions" align="end" trigger={(props) => <IconButton {...props} className="stage-thread-menu-trigger" icon={Ellipsis} label="Thread actions" />}>
+                <MenuItem icon={Pencil} shortcut="F2" onSelect={noop}>Rename</MenuItem>
+                <MenuItem icon={GitFork} onSelect={noop}>Fork thread</MenuItem>
+              </Menu>
+            </div>}
+            tools={inProject && <ToolsToggle open={toolsOpen} onClick={noop} changedFiles={toolsOpen ? null : 3} />}
+          />
 
           {!hasWorkspace ? <WelcomeLanding onOpenProject={noop} onOpenChats={noop} /> : <>
           <section className="conversation">
@@ -327,13 +333,20 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
                 isChat={inChats}
                 project={inChats ? undefined : SAMPLE_PROJECT}
                 isolation={inChats ? undefined : { isolated: false, onChange: noop, git: SAMPLE_WORKSPACE_GIT, initializing: false, onInitializeGit: noop }}
-                onOpenTool={inChats ? undefined : noop}
+                branch={inChats ? null : SAMPLE_WORKSPACE_GIT.branch ?? null}
+                onOpenGit={inChats ? undefined : noop}
+                shortcuts={[
+                  { id: "palette", label: "Commands", run: noop },
+                  ...(inChats ? [] : [{ id: "toggleWorkspace" as const, label: "Tools", run: noop }]),
+                  { id: "modelPicker", label: "Model", run: noop },
+                  { id: "shortcuts", label: "Shortcuts", run: noop },
+                ]}
                 logoMotionSnapshot={job.motion.reducedMotion ? "still" : "idle"}
               />
             )}
           </section>
 
-          <section className={`composer-zone ambiance-${provider}`}>
+          <section className="composer-zone">
             <Composer
               threadKey={composerKey}
               chatFont={builtInFont}
@@ -350,13 +363,11 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
               onSchedule={declined}
               scheduleContextLabel={current ? "Joins this thread's queue; never interrupts a running task." : `Starts a new ${providerDisplayName(provider)} thread with these settings.`}
               onStop={noop}
-              modelControls={<ModelControls provider={provider} providerControl={providerControl} />}
-              controls={<>
-                <PermissionPicker value="ask" open={false} rootRef={permissionRef} description={permissionDescriptions(provider)} onOpenChange={noop} onChange={noop} />
-                <AttachButton count={0} onClick={noop} />
-              </>}
+              modelControls={<ModelControls provider={provider} threadStarted={Boolean(current)} />}
+              attach={<AttachButton count={0} onClick={noop} />}
+              context={<ContextRing percent={current ? 18 : null} cost={current ? "$0.04" : null} />}
+              controls={<PermissionPicker value="ask" open={false} rootRef={permissionRef} description={permissionDescriptions(provider)} onOpenChange={noop} onChange={noop} />}
             />
-            <ComposerCaption contextPercent={current ? 18 : null} costEstimate={current ? "$0.04" : null} />
           </section>
           </>}
         </div>

@@ -1,0 +1,140 @@
+/* Menu, MenuItem, Popover and the Select trigger (02 §9.4).
+   Components: ui/Menu.tsx, ui/Select.tsx. Panels render in the top layer
+   (or portal into the shell), positioned by ui/anchor.ts. */
+.app-shell[data-theme][data-color-scheme] .ui-menu {
+  box-sizing: border-box;
+  min-width: var(--menu-min);
+  max-width: var(--menu-max);
+  max-height: min(480px, calc(100vh - 16px));
+  padding: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--popover-edge);
+  border-radius: var(--radius-popover);
+  color: var(--ink-primary);
+  background: var(--surface-menu);
+  box-shadow: var(--shadow-popover);
+  font: var(--type-ui);
+  z-index: var(--z-popover);
+  overscroll-behavior: contain;
+}
+.app-shell[data-theme][data-color-scheme] .ui-menu:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-section + .ui-menu-section, .app-shell[data-theme][data-color-scheme] .ui-menu-item + .ui-menu-section { margin-top: 4px; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-section-label { padding: 8px 8px 4px; color: var(--ink-tertiary); font: var(--type-section); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-separator { height: 1px; margin: 4px -4px; border: 0; background: var(--border); }
+
+.app-shell[data-theme][data-color-scheme] .ui-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--row-sm);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--ink-primary);
+  background: transparent;
+  font: var(--type-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-menu-item.is-two-line { align-items: flex-start; padding: 6px 8px; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-check { display: inline-grid; place-items: center; flex: none; width: 16px; height: 18px; color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-icon { display: inline-grid; place-items: center; flex: none; width: 16px; height: 18px; color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-copy { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-item.is-two-line .ui-menu-label { font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-description { color: var(--ink-tertiary); font: var(--type-small); white-space: normal; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-value { flex: none; max-width: 45%; overflow: hidden; color: var(--ink-tertiary); font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-shortcut { flex: none; margin-left: 8px; }
+.app-shell[data-theme][data-color-scheme] .ui-menu-chevron { flex: none; margin-right: -2px; color: var(--ink-tertiary); }
+
+.app-shell[data-theme][data-color-scheme] .ui-menu-item:hover:not(:disabled):not([aria-disabled="true"]),
+.app-shell[data-theme][data-color-scheme] .ui-menu-item:focus { outline: none; background: var(--surface-pressed); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-item:hover:not(:disabled):not([aria-disabled="true"]) .ui-menu-icon,
+.app-shell[data-theme][data-color-scheme] .ui-menu-item:focus .ui-menu-icon { color: var(--ink-primary); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-item:focus-visible { box-shadow: inset 0 0 0 1px var(--focus-color); }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .ui-menu-item:focus { box-shadow: inset 0 0 0 1px var(--focus-color); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-item[aria-checked="true"] .ui-menu-icon { color: var(--accent); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-item.is-danger, .app-shell[data-theme][data-color-scheme] .ui-menu-item.is-danger .ui-menu-icon { color: var(--danger); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-item.is-danger:hover:not(:disabled), .app-shell[data-theme][data-color-scheme] .ui-menu-item.is-danger:focus { background: var(--danger-soft); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-item:disabled, .app-shell[data-theme][data-color-scheme] .ui-menu-item[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+.app-shell[data-theme][data-color-scheme] .ui-menu-search { margin: 0 0 4px; padding: 0 0 4px; border-bottom: 1px solid var(--border); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-search input {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ctl-md);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  color: var(--ink-primary);
+  background: transparent;
+  font: var(--type-ui);
+}
+.app-shell[data-theme][data-color-scheme] .ui-menu-search input::placeholder { color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-menu-empty { padding: 12px 8px; color: var(--ink-tertiary); font: var(--type-small); text-align: center; }
+
+/* Popover: a non-modal panel with real controls (InfoPopover-style). */
+.app-shell[data-theme][data-color-scheme] .ui-popover {
+  box-sizing: border-box;
+  width: var(--popover-max);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--popover-edge);
+  border-radius: var(--radius-popover);
+  color: var(--ink-primary);
+  background: var(--surface-menu);
+  box-shadow: var(--shadow-popover);
+  font: var(--type-ui);
+  z-index: var(--z-popover);
+}
+.app-shell[data-theme][data-color-scheme] .ui-popover-sm { width: 280px; }
+.app-shell[data-theme][data-color-scheme] .ui-popover-lg { width: 440px; }
+.app-shell[data-theme][data-color-scheme] .ui-popover:focus { outline: none; }
+.app-shell[data-theme][data-color-scheme] .ui-popover-header { padding: 12px 14px 0; }
+.app-shell[data-theme][data-color-scheme] .ui-popover-title { margin: 0; color: var(--ink-primary); font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-popover-description { margin: 2px 0 0; color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .ui-popover-body { padding: 12px 14px; }
+.app-shell[data-theme][data-color-scheme] .ui-popover-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border-subtle); }
+
+/* Select trigger: the Input md box with a value and a chevron. */
+.app-shell[data-theme][data-color-scheme] .ui-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--ctl-md);
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  color: var(--ink-primary);
+  background: var(--surface-field);
+  font: var(--type-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .ui-select.ui-field-lg { height: var(--ctl-lg); padding: 0 10px; }
+.app-shell[data-theme][data-color-scheme] .ui-select.is-detailed { height: auto; min-height: var(--ctl-lg); padding-top: 4px; padding-bottom: 4px; }
+.app-shell[data-theme][data-color-scheme] .ui-select:hover:not(:disabled) { border-color: var(--border-strong); }
+.app-shell[data-theme][data-color-scheme] .ui-select.is-open { border-color: var(--border-strong); background: var(--control-bg-hover); }
+.app-shell[data-theme][data-color-scheme] .ui-select:disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme][data-color-scheme] .ui-select-icon { display: inline-grid; place-items: center; flex: none; color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-select-value { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .ui-select-value .is-placeholder { color: var(--ink-tertiary); }
+.app-shell[data-theme][data-color-scheme] .ui-select-value small { color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .ui-select-chevron { flex: none; color: var(--ink-tertiary); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .ui-menu, .app-shell[data-theme][data-color-scheme] .ui-popover { animation: ui-pop-in var(--dur-base) var(--ease-out) both; }
+  .app-shell[data-theme][data-color-scheme] .ui-menu[data-placement="top"], .app-shell[data-theme][data-color-scheme] .ui-popover[data-placement="top"] { animation-name: ui-pop-in-up; }
+  .app-shell[data-theme][data-color-scheme] .ui-menu-item, .app-shell[data-theme][data-color-scheme] .ui-select { transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  @keyframes ui-pop-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+  @keyframes ui-pop-in-up { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+}

@@ -1,5 +1,5 @@
 import type { AppSettings, NativeSubagentOptions, Provider, SubagentEngine, ThreadSubagentSettings } from "../types";
-import type { ReasoningEffort } from "../components/ModelPowerControl";
+import type { ReasoningEffort } from "../components/composer/models";
 import { conversationCrew, normalizeChildAgentId, safeSubagentConcurrency, sanitizeSubagentCrewEdit, sanitizeSubagentCrewMode, type ChildAgentReadiness } from "./childAgents";
 import type { CodexRuntimeStatus } from "./codex";
 import { claudeNativeCompactionConflict, type ClaudeRuntimeStatus } from "./claude";

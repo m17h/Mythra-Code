@@ -53,7 +53,7 @@ function activityFromItem(
     return { id, kind: "command", title: item.command ?? "Run command", detail: item.aggregatedOutput ?? item.cwd, status: item.status, timelineOrder, turnId, turnStatus };
   }
   if (item.type === "fileChange") {
-    return { id, kind: "file", workType: "files", title: `${item.changes?.length ?? 0} file change${item.changes?.length === 1 ? "" : "s"}`, detail: fileChangePaths(item.changes), itemCount: item.changes?.length, status: item.status, timelineOrder, turnId, turnStatus };
+    return { id, kind: "file", workType: "files", title: `${item.changes?.length ?? 0} file change${item.changes?.length === 1 ? "" : "s"}`, detail: fileChangePaths(item.changes), itemCount: item.changes?.length, ...fileChangeEvidence(item.changes), status: item.status, timelineOrder, turnId, turnStatus };
   }
   if (item.type === "webSearch") {
     // History does not record the web-search item lifecycle. A live turn alone
@@ -170,6 +170,25 @@ export function timelineFromTurns(turns: Turn[] = [], options: ThreadTimelineOpt
 }
 
 /** Paths of a Codex file-change item, one per line (undefined when none are named). */
+/** Codex file changes carry their unified diff; keep a bounded copy for the transcript. */
+export function fileChangeEvidence(changes: unknown[] | undefined): { tool: { name: string; patches: Array<{ path: string; diff: string; kind?: "delete" }>; truncated?: boolean } } | undefined {
+  let budget = 48_000;
+  let truncated = false;
+  const patches: Array<{ path: string; diff: string; kind?: "delete" }> = [];
+  for (const change of (changes ?? []).slice(0, 40)) {
+    if (!change || typeof change !== "object") continue;
+    const { path, diff, kind } = change as { path?: unknown; diff?: unknown; kind?: unknown };
+    // Codex names the change kind as a string or as { type }.
+    const type = typeof kind === "string" ? kind : kind && typeof kind === "object" ? (kind as { type?: unknown }).type : undefined;
+    if (typeof path !== "string" || typeof diff !== "string" || !diff) continue;
+    const kept = diff.slice(0, Math.max(0, budget));
+    budget -= kept.length;
+    if (kept.length < diff.length) truncated = true;
+    patches.push({ path, diff: kept, ...(type === "delete" ? { kind: "delete" as const } : {}) });
+  }
+  return patches.length ? { tool: { name: "apply_patch", patches, ...(truncated ? { truncated } : {}) } } : undefined;
+}
+
 export function fileChangePaths(changes: unknown[] | undefined): string | undefined {
   const paths = (changes ?? []).map((change) => change && typeof change === "object" && typeof (change as { path?: unknown }).path === "string"
     ? (change as { path: string }).path : "").filter(Boolean);

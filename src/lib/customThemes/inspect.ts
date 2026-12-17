@@ -31,7 +31,7 @@ export const REGIONS: readonly RegionDef[] = [
   { name: "chat stage (messages + composer)", selector: ".conversation" },
   { name: "top bar", selector: ".topbar" },
   { name: "Tools panel (right)", selector: ".studio-dock.open" },
-  { name: "Settings", selector: ".settings-pane" },
+  { name: "Settings", selector: ".settings-page" },
   { name: "sidebar (left navigator)", selector: ".sidebar" },
   { name: "main panel (everything right of the sidebar)", selector: ".main-panel" },
   { name: "app shell (whole window)", selector: ".app-shell" },
@@ -50,7 +50,7 @@ const REGION_WORDS: ReadonlyArray<[RegExp, string]> = [
   [/^(message|bubble|assistant|markdown|prose|reply|response)$/, ".rich-markdown"],
   [/^(landing|empty|empty-state|home|hero|welcome|start)$/, ".thread-empty-state"],
   [/^(app|root|shell|window|body|html|background|bg)$/, ".app-shell"],
-  [/^(settings|preferences|prefs)$/, ".settings-pane"],
+  [/^(settings|preferences|prefs)$/, ".settings-page"],
   [/^(card|thread-row|row|list-item|item)$/, ".thread-card"],
 ];
 

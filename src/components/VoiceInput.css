@@ -109,5 +109,4 @@
   .voice-rec.is-closed .voice-rec-card, .voice-rec.is-exiting.is-closed .voice-rec-card { transform: none; }
   .voice-rec-halo { transition: none; }
   .voice-rec-wave i, .voice-rec.phase-recording .voice-rec-wave i { transition: none; }
-  .voice-rec .spin, .voice-input-button .spin { animation: none; }
 }

@@ -1,49 +1,16 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import {
-  CornerDownRight,
-  Folder,
-  GitBranch,
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestClosed,
-  GitPullRequestDraft,
-  Pin,
-} from "lucide-react";
+import { GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Pin } from "lucide-react";
+import { create } from "zustand";
 import { useTaskStore } from "../lib/taskStore";
 import { workerStatusFromAgentRecord } from "../lib/subAgentActivity";
-import type { ParentRunPhase } from "../lib/parentRun";
 import type { PullRequest } from "../lib/pullRequests";
 import type { ThreadPullRequestTone } from "../lib/threadPullRequests";
 import type { Provider } from "../types";
 import { ThreadTitle } from "./ThreadTitle";
-import { ProviderLogo } from "./BrandLogos";
 import { ScheduledCountBadge } from "./ScheduledCountBadge";
-import { PixelWorkingMark } from "./PixelWorkingMark";
+import { PixelStatus, ProviderMark, type PixelState } from "./ui";
 import { formatWorkingDuration, visibleWorkingDuration } from "../lib/sidebarAttention";
-
-/** Wraps each case-insensitive occurrence of the search words in <mark>. */
-export function highlightMatches(text: string, query: string): ReactNode {
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return text;
-  const lower = text.toLowerCase();
-  const ranges: Array<[number, number]> = [];
-  for (const term of terms) {
-    for (let from = lower.indexOf(term); from !== -1; from = lower.indexOf(term, from + term.length)) ranges.push([from, from + term.length]);
-  }
-  if (!ranges.length) return text;
-  ranges.sort((a, b) => a[0] - b[0]);
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  for (const [start, end] of ranges) {
-    if (end <= cursor) continue;
-    const from = Math.max(start, cursor);
-    if (from > cursor) parts.push(text.slice(cursor, from));
-    parts.push(<mark key={from}>{text.slice(from, end)}</mark>);
-    cursor = end;
-  }
-  if (cursor < text.length) parts.push(text.slice(cursor));
-  return parts;
-}
+import { timeAgo } from "../lib/timeAgo";
 
 /** Only what a card can show. Deliberately not the whole pull request: the
  *  inbox renders hundreds of these, and a card that accepted the full object
@@ -57,6 +24,33 @@ export type ThreadCardPullRequest = Pick<PullRequest, "number" | "repository" | 
 };
 
 export { formatWorkingDuration };
+
+/**
+ * One clock for every relative time on screen ("now", "12m", "2h"). It ticks
+ * once a minute and only while at least one card shows a time, so a still
+ * sidebar costs one timer, not one per row.
+ */
+const useMinuteClock = create<{ now: number; subscribers: number }>(() => ({ now: Date.now(), subscribers: 0 }));
+let minuteTimer: number | undefined;
+function useNow(): number {
+  useEffect(() => {
+    useMinuteClock.setState((state) => ({ subscribers: state.subscribers + 1 }));
+    if (minuteTimer === undefined) minuteTimer = window.setInterval(() => { if (!document.hidden) useMinuteClock.setState({ now: Date.now() }); }, 60_000);
+    return () => {
+      const subscribers = useMinuteClock.getState().subscribers - 1;
+      useMinuteClock.setState({ subscribers });
+      if (subscribers <= 0 && minuteTimer !== undefined) { window.clearInterval(minuteTimer); minuteTimer = undefined; }
+    };
+  }, []);
+  return useMinuteClock((state) => state.now);
+}
+
+function RelativeTime({ seconds }: { seconds: number }) {
+  const now = useNow();
+  const label = timeAgo(seconds, Math.max(now, Date.now() - 60_000));
+  if (!label) return null;
+  return <time className="thread-card-time ui-num" dateTime={new Date(seconds * 1000).toISOString()} title={new Date(seconds * 1000).toLocaleString()}>{label}</time>;
+}
 
 function WorkingDuration({ startedAt, active }: { startedAt: number; active: boolean }) {
   const [label, setLabel] = useState(() => visibleWorkingDuration(Date.now() - startedAt));
@@ -88,7 +82,7 @@ function WorkingDuration({ startedAt, active }: { startedAt: number; active: boo
           sync();
         })
       : null;
-    // Observe the status pill, not this label: the label is hidden for the
+    // Observe the context line, not this label: the label is hidden for the
     // first seconds, and a hidden element never reports itself on screen.
     const host = hostRef.current?.parentElement ?? hostRef.current;
     if (host) observer?.observe(host);
@@ -101,70 +95,62 @@ function WorkingDuration({ startedAt, active }: { startedAt: number; active: boo
       document.removeEventListener("visibilitychange", sync);
     };
   }, [active, startedAt]);
-  return <span ref={hostRef} className="thread-card-duration" hidden={!label}>{label}</span>;
+  return <span ref={hostRef} className="thread-card-duration ui-num" hidden={!label}>{label ? ` · ${label}` : ""}</span>;
 }
 
 /** What another machine reports for one thread. A card given this never reads
  * this machine's task store, where the same id could mean something else. */
 export interface ThreadCardPresence { status: string; startedAt?: number; approvals: number; unread: boolean }
 
-/** `fallback` fills the status slot when there is no live status (the
- * "Unavailable" mark of a thread that failed to open). */
-function ThreadInboxStatus({ threadId, id, active, presence, fallback = null }: { threadId: string; id: string; active: boolean; presence?: ThreadCardPresence; fallback?: ReactNode }) {
-  const storedStatus = useTaskStore((state) => state.statuses[threadId] ?? "idle");
-  const storedStartedAt = useTaskStore((state) => state.tasks[threadId]?.workingStartedAt);
-  const storedApprovalCount = useTaskStore((state) => state.tasks[threadId]?.approvals.length ?? 0);
-  const storedUnread = useTaskStore((state) => Boolean(state.tasks[threadId]?.unread));
-  const storedParentPhase = useTaskStore((state) => state.parentRuns[threadId]?.phase);
-  const storedUncertainStart = useTaskStore((state) => state.statuses[threadId] === "starting"
-    && state.parentRuns[threadId]?.phase === "paused" && state.parentRuns[threadId]?.pause?.reason === "start_uncertain");
-  const status = presence ? presence.status : storedStatus;
-  const startedAt = presence ? presence.startedAt : storedStartedAt;
-  const approvalCount = presence ? presence.approvals : storedApprovalCount;
-  const unread = presence ? presence.unread : storedUnread;
-  const parentPhase = presence ? undefined : storedParentPhase;
-  const uncertainStart = presence ? false : storedUncertainStart;
+/** A card's run state, read once: the glyph, the word and the row tone all come from it. */
+type CardState =
+  | { kind: "approval"; word: string }
+  | { kind: "unknown" }
+  | { kind: "working"; starting: boolean; startedAt?: number }
+  | { kind: "waiting" }
+  | { kind: "input" }
+  | { kind: "failed" }
+  | { kind: "unread" }
+  | { kind: "idle" };
 
-  if (approvalCount > 0) {
-    return (
-      <span id={id} className="thread-card-status approval">
-        Needs approval
-      </span>
-    );
-  }
-  if (uncertainStart) {
-    return <span id={id} className="thread-card-status approval">Status unknown</span>;
-  }
-  if (status === "starting" || status === "running") {
-    return (
-      <span id={id} className="thread-card-status working">
-        <PixelWorkingMark className="thread-card-working-mark" />
-        <span>{status === "starting" ? "Starting" : "Working"}</span>
-        {status === "running" && startedAt !== undefined && <WorkingDuration startedAt={startedAt} active={active} />}
-      </span>
-    );
-  }
-  if (parentPhase === "waiting") {
-    return <span id={id} className="thread-card-status">Waiting</span>;
-  }
-  if (parentPhase === "paused") {
-    return <span id={id} className="thread-card-status approval">Needs input</span>;
-  }
-  if (status === "error") {
-    return <span id={id} className="thread-card-status error">Failed</span>;
-  }
-  if (unread) {
-    return <span id={id} className="thread-card-status done">Done</span>;
-  }
-  return <>{fallback}</>;
+function cardState(status: string, approvals: number, unread: boolean, parentPhase?: string, uncertainStart = false, startedAt?: number, questionApproval = false): CardState {
+  if (approvals > 0) return { kind: "approval", word: questionApproval ? "Needs an answer" : "Needs approval" };
+  if (uncertainStart) return { kind: "unknown" };
+  if (status === "starting" || status === "running") return { kind: "working", starting: status === "starting", startedAt };
+  if (parentPhase === "waiting") return { kind: "waiting" };
+  if (parentPhase === "paused") return { kind: "input" };
+  if (status === "error") return { kind: "failed" };
+  if (unread) return { kind: "unread" };
+  return { kind: "idle" };
 }
+
+/** A string snapshot, so streaming text deltas never re-render a card. */
+function useStoredCardState(threadId: string, enabled: boolean): string {
+  return useTaskStore((state) => {
+    if (!enabled) return "";
+    const task = state.tasks[threadId];
+    const parent = state.parentRuns[threadId];
+    const status = state.statuses[threadId] ?? "idle";
+    const approval = task?.approvals[0];
+    const question = Boolean(approval && (approval.method === "item/tool/requestUserInput" || approval.method === "cursor/ask_question"
+      || approval.method === "mcpServer/elicitation/request" || (approval.method === "claude/can_use_tool" && approval.params?.tool_name === "AskUserQuestion")));
+    return JSON.stringify([status, task?.approvals.length ?? 0, Boolean(task?.unread), parent?.phase ?? "",
+      status === "starting" && parent?.phase === "paused" && parent?.pause?.reason === "start_uncertain", task?.workingStartedAt ?? null, question]);
+  });
+}
+
+/** Row tone (custom themes key off it). */
+const LIFECYCLE: Record<CardState["kind"], string> = {
+  approval: "attention", unknown: "attention", input: "attention", working: "live", waiting: "waiting", failed: "faulted", unread: "settled", idle: "",
+};
+
+const GLYPH: Record<CardState["kind"], PixelState | null> = {
+  approval: "needs-you", unknown: "unknown", input: "needs-you", working: "working", waiting: "queued", failed: "failed", unread: "done-unread", idle: null,
+};
 
 /**
  * The saved pull request, read the same way the dock panel reads it.
- *
- * The mapping is repeated here rather than imported from the panel on purpose:
- * the panel ships with its own stylesheet and is loaded with the Git dock, and
- * importing from it would drag that CSS into the inbox for one 40px pill.
+ * Repeated here on purpose: the panel ships its own stylesheet with the Git dock.
  */
 export function threadCardPullRequestState(pullRequest: ThreadCardPullRequest) {
   if (pullRequest.state === "MERGED") return { key: "merged", label: "Merged", icon: GitMerge };
@@ -173,30 +159,33 @@ export function threadCardPullRequestState(pullRequest: ThreadCardPullRequest) {
   return { key: "open", label: "Open", icon: GitPullRequest };
 }
 
-/**
- * The attached pull request, as a fact in the metadata row.
- *
- * It is a span, not a button: the whole card is already one button, and a
- * nested control inside it is neither reachable nor announceable. The number
- * carries the ellipsis, so an implausibly long one shrinks to "#123…" rather
- * than pushing the provider mark off the row.
- */
+/** "#412" in the context line, tinted by state. A span: the whole card is one button. */
 function ThreadCardPullRequestBadge({ pullRequest }: { pullRequest: ThreadCardPullRequest }) {
   const state = threadCardPullRequestState(pullRequest);
   const more = pullRequest.more ?? 0;
   const description = `${pullRequest.repository} #${pullRequest.number} · ${state.label}${more ? ` · ${more} more linked` : ""}${pullRequest.attention ? ` · ${pullRequest.attention}` : ""}`;
   return (
-    <span
-      className={`thread-card-pr ${pullRequest.tone ?? state.key}`}
-      role="img"
-      aria-label={`Pull request ${description}`}
-      title={description}
-    >
-      <state.icon size={11} aria-hidden="true" />
-      <span className="thread-card-pr-number">#{pullRequest.number}</span>
+    <span className={`thread-card-pr ${pullRequest.tone ?? state.key}`} title={description}>
+      <state.icon size={12} aria-hidden="true" />
+      <span className="thread-card-pr-number ui-num">#{pullRequest.number}</span>
       {more > 0 && <span className="thread-card-pr-more">+{more}</span>}
     </span>
   );
+}
+
+/** Middle-truncates a branch: its unique part is usually the end ("ada/…sync-retry"). */
+export function middleTruncateBranch(branch: string, max = 22): string {
+  if (branch.length <= max) return branch;
+  const slash = branch.indexOf("/");
+  const head = slash > 0 && slash < 8 ? branch.slice(0, slash + 1) : branch.slice(0, 4);
+  return `${head}…${branch.slice(-(max - head.length - 1))}`;
+}
+
+export interface ThreadTreeItem {
+  level: number;
+  /** Position among its siblings, for assistive tech in a flat tree. */
+  posinset?: number;
+  setsize?: number;
 }
 
 interface ThreadInboxCardProps {
@@ -208,7 +197,10 @@ interface ThreadInboxCardProps {
   provider: Provider;
   providerName: string;
   pinned: boolean;
-  /** The Git branch this thread works on; nothing is shown when unknown. */
+  /** Last activity, in seconds. The idle context line leads with it. */
+  updatedAt?: number;
+  /** The Git branch this thread works on. Shown only when it tells you
+   * something: an isolated worktree, or a branch the project folder has left. */
   branch?: string | null;
   /** The branch belongs to the thread's own isolated worktree. */
   worktree?: boolean;
@@ -220,39 +212,37 @@ interface ThreadInboxCardProps {
   scheduledPromptCount?: number;
   /** Sub-agents only: who started this child, spoken after the title. */
   parentLabel?: string;
-  /** Sub-agents only: the direct parent, when it is not the group's parent. */
-  parentVia?: string;
-  /** Main cards only: this parent's descendants, independent of inbox filters. */
+  /** Root cards only: this parent's descendants (spoken; the tree shows them below). */
   subAgentIds?: readonly string[];
   nativeAgents?: Readonly<Record<string, { status?: string }>>;
-  /** Whether the inbox surface is open and uncovered. Geometry/document
-   * visibility additionally suspend the working-duration clock. */
+  /** Whether the sidebar is open and uncovered (the working clock pauses otherwise). */
   active?: boolean;
   /** Set for a thread on another machine. */
   presence?: ThreadCardPresence;
   /** The thread on screen; announced as the current page. */
   current?: boolean;
-  /** The sidebar search, highlighted in the title. */
-  highlight?: string;
   /** The last open failed; the row stays (with its title) until dismissed. */
   unavailable?: boolean;
+  /** Sub-agent rows under a parent: tighter, no provider mark. */
+  compact?: boolean;
+  /** Place in the sidebar tree (role="treeitem"); omitted elsewhere (Inbox). */
+  tree?: ThreadTreeItem;
+  /** Extra words after the context line (Activity names project and computer). */
+  context?: ReactNode;
   onOpen: () => void;
 }
 
-/** Lifecycle class for the card shell: `live` breathes in the provider's
- * accent while a task runs, `settled` replays the completion sweep when a
- * turn finishes with unread output. */
-function threadCardLifecycle(status: string, unread: boolean, approvals: number, parentPhase?: ParentRunPhase, uncertainStart = false): string {
-  if (approvals > 0) return "attention";
-  if (uncertainStart) return "attention";
-  if (status === "starting" || status === "running") return "live";
-  if (parentPhase === "paused") return "attention";
-  if (parentPhase === "waiting") return "waiting";
-  if (status === "error") return "faulted";
-  if (unread) return "settled";
-  return "";
-}
-
+/**
+ * The inbox-style thread card (Morgan: always two lines, never one).
+ *
+ *   [status] Title of the thread                       [mark]
+ *            Context: state or time · branch · #PR
+ *
+ * The 16px status slot holds a PixelStatus glyph (empty when idle), so the
+ * title never moves when a run starts. The provider mark sits in a fixed 16px
+ * cell; the row menu overlays that cell on hover, so the title never loses
+ * width. No coloured bar or line at the left edge, for selection or work.
+ */
 export const ThreadInboxCard = memo(function ThreadInboxCard({
   threadId,
   title,
@@ -261,23 +251,25 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
   provider,
   providerName,
   pinned,
+  updatedAt,
   branch,
   worktree = false,
   folderBranch,
   pullRequest = null,
   scheduledPromptCount = 0,
   parentLabel,
-  parentVia,
   subAgentIds,
   nativeAgents,
   active = true,
   presence,
   current = false,
-  highlight = "",
   unavailable = false,
+  compact = false,
+  tree,
+  context,
   onOpen,
 }: ThreadInboxCardProps) {
-  const statusId = useId();
+  const contextId = useId();
   const workingSubAgents = useTaskStore((state) => {
     let count = 0;
     for (const id of subAgentIds ?? []) {
@@ -290,76 +282,98 @@ export const ThreadInboxCard = memo(function ThreadInboxCard({
     }
     return count;
   });
-  const subAgentLabel = subAgentIds?.length
-    ? `${workingSubAgents} sub-agent${workingSubAgents === 1 ? "" : "s"} working`
-    : null;
-  const storedLifecycle = useTaskStore((state) => threadCardLifecycle(
-    state.statuses[threadId] ?? "idle",
-    Boolean(state.tasks[threadId]?.unread),
-    state.tasks[threadId]?.approvals.length ?? 0,
-    state.parentRuns[threadId]?.phase,
-    state.statuses[threadId] === "starting" && state.parentRuns[threadId]?.phase === "paused"
-      && state.parentRuns[threadId]?.pause?.reason === "start_uncertain",
-  ));
-  const lifecycle = pendingStatus ? "live" : presence ? threadCardLifecycle(presence.status, presence.unread, presence.approvals) : unavailable && !storedLifecycle ? "unavailable" : storedLifecycle;
-  // A labelled button hides its own contents from a screen reader, so the pill
-  // below would otherwise be seen by sighted people only. It is named here too.
-  const accessibleTitle = titlePending ? "Generating title" : title;
-  const openLabel = `${unavailable ? "Retry opening" : "Open"} ${accessibleTitle}${parentLabel ? ` · ${parentLabel}` : ""}${subAgentLabel ? ` · ${subAgentLabel}` : ""}`;
-  const statusNode = pendingStatus ? <span id={statusId} className="thread-card-status working">
-    <PixelWorkingMark className="thread-card-working-mark" live={pendingStatus === "starting"} />
-    <span>{pendingStatus === "stopping" ? "Stopping" : "Starting"}</span>
-  </span> : <ThreadInboxStatus threadId={threadId} id={statusId} active={active} presence={presence}
-    fallback={unavailable ? <span id={statusId} className="thread-card-status unavailable" title="Couldn’t be opened last time. Open it to try again.">Unavailable</span> : null} />;
-  const baseLabel = pullRequest
-    ? `${openLabel} · Pull request #${pullRequest.number} in ${pullRequest.repository}, ${threadCardPullRequestState(pullRequest).label}${pullRequest.more ? `, and ${pullRequest.more} more` : ""}`
-    : openLabel;
-  const scheduledLabel = scheduledPromptCount > 0
-    ? `${baseLabel} · ${scheduledPromptCount} scheduled prompt${scheduledPromptCount === 1 ? "" : "s"} in this thread`
-    : baseLabel;
+  const stored = useStoredCardState(threadId, !presence && !pendingStatus);
+  const state: CardState = pendingStatus
+    ? { kind: "working", starting: pendingStatus === "starting" }
+    : presence
+      ? cardState(presence.status, presence.approvals, presence.unread, undefined, false, presence.startedAt)
+      : (() => {
+          const [status, approvals, unread, phase, uncertain, startedAt, question] = JSON.parse(stored) as [string, number, boolean, string, boolean, number | null, boolean];
+          return cardState(status, approvals, unread, phase, uncertain, startedAt ?? undefined, question);
+        })();
+  const kind = unavailable && state.kind === "idle" ? "unavailable" : state.kind;
+  const lifecycle = kind === "unavailable" ? "unavailable" : LIFECYCLE[state.kind];
+  const glyph = kind === "unavailable" ? "unknown" : GLYPH[state.kind];
+
   // A thread at work is on the folder's branch right now; the difference is
   // worth pointing out only once it rests.
-  const working = useTaskStore((state) => Boolean(folderBranch) && (state.statuses[threadId] === "starting" || state.statuses[threadId] === "running"));
-  const shownBranch = working ? folderBranch : branch;
-  const drift = folderBranch && !working && !subAgentLabel
-    ? `Last worked on ${branch}. The project folder is now on ${folderBranch}, so new messages run there.`
-    : null;
-  const label = drift ? `${scheduledLabel} · ${drift}` : scheduledLabel;
-  // The inbox card: the title (with its pin and provider mark) on the first
-  // line; the thread's branch (in a muted warning ink when the project folder
-  // has since moved to another) and the live status on the second. The status
-  // never shrinks; the branch name gives way first. With neither, the second
-  // line collapses (CSS :empty) instead of leaving a blank row.
+  const working = state.kind === "working";
+  const drift = folderBranch && !working && branch ? `Last worked on ${branch}. The project folder is now on ${folderBranch}, so new messages run there.` : null;
+  const shownBranch = worktree ? branch : drift ? branch : null;
+
+  const stateWord: ReactNode = (() => {
+    switch (kind) {
+      case "approval": return <span className="thread-card-state attention">{state.kind === "approval" ? state.word : ""}</span>;
+      case "input": return <span className="thread-card-state attention">Needs input</span>;
+      case "unknown": return <span className="thread-card-state attention">Status unknown</span>;
+      case "working": return <span className="thread-card-state working">
+        {pendingStatus === "stopping" ? "Stopping" : state.kind === "working" && state.starting ? "Starting" : "Working"}
+        {state.kind === "working" && !state.starting && state.startedAt !== undefined && <WorkingDuration startedAt={state.startedAt} active={active} />}
+      </span>;
+      case "waiting": return <span className="thread-card-state">Waiting for sub-agents</span>;
+      case "failed": return <span className="thread-card-state failed">Failed</span>;
+      case "unread": return <span className="thread-card-state done">New result</span>;
+      case "unavailable": return <span className="thread-card-state attention" title="Couldn’t be opened last time. Open it to try again.">Unavailable</span>;
+      default: return null;
+    }
+  })();
+  const showTime = updatedAt !== undefined && (kind === "idle" || kind === "unread" || kind === "failed");
+  const parts: ReactNode[] = [];
+  if (stateWord) parts.push(stateWord);
+  if (showTime) parts.push(<RelativeTime key="time" seconds={updatedAt} />);
+  if (!compact && shownBranch && (kind === "idle" || kind === "unread")) parts.push(
+    <span key="branch" className={`thread-card-workspace thread-card-branch${drift ? " thread-card-drift" : ""}`} title={drift ?? `${shownBranch} · isolated worktree`}>
+      <GitBranch size={12} aria-hidden="true" /><span>{middleTruncateBranch(shownBranch)}</span>
+    </span>,
+  );
+  if (!compact && pullRequest) parts.push(<ThreadCardPullRequestBadge key="pr" pullRequest={pullRequest} />);
+  if (context) parts.push(<span key="extra" className="thread-card-extra">{context}</span>);
+
+  // A labelled button hides its own contents from a screen reader, so the
+  // state and context are part of the name.
+  const accessibleTitle = titlePending ? "Generating title" : title;
+  const subAgentLabel = subAgentIds?.length ? `${subAgentIds.length} sub-agent${subAgentIds.length === 1 ? "" : "s"}${workingSubAgents ? `, ${workingSubAgents} working` : ""}` : "";
+  const label = [
+    `${unavailable ? "Retry opening" : "Open"} ${accessibleTitle}`,
+    parentLabel,
+    `${providerName} thread`,
+    pinned ? "Pinned" : "",
+    subAgentLabel,
+    pullRequest ? `Pull request #${pullRequest.number} in ${pullRequest.repository}, ${threadCardPullRequestState(pullRequest).label}` : "",
+    scheduledPromptCount > 0 ? `${scheduledPromptCount} scheduled prompt${scheduledPromptCount === 1 ? "" : "s"}` : "",
+    drift ?? "",
+  ].filter(Boolean).join(" · ");
+
   return (
-    <button className={`thread-card ${lifecycle} provider-${provider}`} onClick={onOpen} aria-label={label} aria-current={current ? "page" : undefined} aria-describedby={lifecycle ? statusId : undefined}>
-      <span className="thread-card-context">
-        {subAgentLabel ? <span className="thread-card-workspace thread-card-subagents" title={subAgentLabel}>
-          <Folder size={14} aria-hidden="true" />
-          <span>{subAgentLabel}</span>
-        </span> : shownBranch ? <span className={`thread-card-workspace${drift ? " thread-card-drift" : ""}`} title={drift ?? (worktree ? `${shownBranch} · isolated worktree` : shownBranch)}>
-          <GitBranch size={14} aria-hidden="true" />
-          <span>{shownBranch}</span>
-        </span> : null}
-        {statusNode}
+    <button
+      type="button"
+      className={["thread-card", lifecycle, `provider-${provider}`, compact ? "compact" : "", current ? "is-current" : ""].filter(Boolean).join(" ")}
+      onClick={onOpen}
+      aria-label={label}
+      aria-describedby={parts.length ? contextId : undefined}
+      aria-current={current ? "page" : undefined}
+      role={tree ? "treeitem" : undefined}
+      aria-level={tree?.level}
+      aria-posinset={tree?.posinset}
+      aria-setsize={tree?.setsize}
+      aria-selected={tree ? current : undefined}
+      data-tree-item={tree ? "thread" : undefined}
+    >
+      <span className="thread-card-status-slot" aria-hidden="true">
+        {glyph && <PixelStatus state={glyph} size="md" live={state.kind === "working" && pendingStatus !== "stopping"} />}
       </span>
-      {highlight.trim() && !titlePending
-        ? <span className="thread-title thread-card-title" data-state="settled"><span className="thread-title-text">{highlightMatches(title, highlight)}</span></span>
-        : <ThreadTitle className="thread-card-title" title={title} pending={titlePending} />}
-      {parentVia && (
-        <span className="thread-card-via" title={`Started by ${parentVia}`}>
-          <CornerDownRight size={11} aria-hidden="true" />
-          <span>via {parentVia}</span>
-        </span>
-      )}
-      <span className="thread-card-meta">
-        {/* After the title, not before it: the pull request is context for
-            the work, and the work's name comes first. */}
-        {pullRequest && <ThreadCardPullRequestBadge pullRequest={pullRequest} />}
+      <ThreadTitle className="thread-card-title" title={title} pending={titlePending} />
+      {!compact && <span className="thread-card-mark" aria-hidden="true">
+        <ProviderMark provider={provider} size={14} />
+      </span>}
+      <span className="thread-card-context" id={contextId}>
+        {pinned && <Pin className="thread-card-pin" size={12} aria-hidden="true" />}
+        {parts.map((part, index) => {
+          // The branch and free text give way first; the state and the time never truncate.
+          const key = typeof part === "object" && part && "key" in part ? String(part.key) : "";
+          return <span key={index} className={key === "branch" || key === "extra" ? "thread-card-part is-flexible" : "thread-card-part"}>{part}</span>;
+        })}
         <ScheduledCountBadge threadPrompts={scheduledPromptCount} label={`${scheduledPromptCount} scheduled prompt${scheduledPromptCount === 1 ? "" : "s"} in this thread`} />
-        {pinned && <Pin className="thread-card-pin" size={12} aria-label="Pinned" />}
-        <span className={`thread-card-provider ${provider}`} title={`${providerName} thread`} aria-label={`${providerName} thread`}>
-          <ProviderLogo provider={provider} size={provider === "claude" ? 14 : 13} />
-        </span>
       </span>
     </button>
   );

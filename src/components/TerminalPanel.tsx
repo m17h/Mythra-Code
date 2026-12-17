@@ -1,5 +1,7 @@
 import { memo, useState, type ReactNode } from "react";
-import { ChevronRight, Eraser, Play, ShieldCheck, Square } from "lucide-react";
+import { Eraser, Play, ShieldCheck, Square } from "lucide-react";
+import { Badge, IconButton } from "./ui";
+import { ToolToolbar } from "./tools/ToolFrame";
 import { XtermPanel } from "./XtermPanel";
 import type { RunningTerminalCommand, TerminalOutputStore } from "../hooks/useTerminal";
 import { basename } from "../lib/paths";
@@ -25,6 +27,8 @@ export interface TerminalPanelProps {
   controlReason?: string;
   /** Replaces the "still running elsewhere" rows with a fuller, interactive list. */
   sessionList?: ReactNode;
+  /** The task bar under the toolbar: run command, checks, quick actions and workflows. */
+  taskBar?: ReactNode;
   onStop: () => void;
   onClear: () => void;
   onInput: (value: string) => void;
@@ -55,47 +59,39 @@ function TerminalPanelInner(props: TerminalPanelProps) {
   };
   return (
     <div className="terminal-panel">
-      {props.readOnly && (
-        <div className="history-warning terminal-notice">
-          <ShieldCheck size={13} /> Read only: commands run without permission to write inside {props.scopeLabel}.
-          Switch this thread to Ask to act or Full access before running anything that edits files.
-        </div>
-      )}
+      <ToolToolbar
+        label="Terminal"
+        start={<span className={`terminal-session${props.running ? " running" : ""}`} role="status" title={props.running && props.runningCommand ? props.runningCommand : undefined}>
+          <span className="terminal-status-dot" aria-hidden="true" />
+          {props.running
+            ? <span className="terminal-session-text">{props.runningCommand ? <code>{props.runningCommand}</code> : <>Running in <strong>{props.scopeLabel}</strong></>}</span>
+            : <span className="terminal-session-text">Ready <span className="terminal-shell">{props.shell ?? shellLabel()}</span></span>}
+        </span>}
+      >
+        {/* Stays in view while the placeholder is replaced by typing. */}
+        {props.readOnly && <Badge tone="warning" icon={ShieldCheck} className="terminal-readonly"
+          title={`Read only: commands run without permission to write inside ${props.scopeLabel}. Switch this thread to Ask to act or Full access before running anything that edits files.`}>Read only</Badge>}
+        <IconButton size="sm" icon={Eraser} label="Clear output" onClick={props.onClear} />
+      </ToolToolbar>
+      {props.taskBar}
       <section className={`terminal-window${props.running ? " running" : ""}`} aria-label={`Terminal for ${props.scopeLabel}`}>
-        <div className="terminal-bar">
-          <div className="terminal-status" role="status">
-            <span className="terminal-status-dot" aria-hidden="true" />
-            {props.running ? (
-              <span className="terminal-status-text">
-                Running in <strong>{props.scopeLabel}</strong>
-                {props.runningCommand ? <> · <code title={props.runningCommand}>{props.runningCommand}</code></> : null}
-              </span>
-            ) : (
-              <span className="terminal-status-text">Ready <span className="terminal-shell">{props.shell ?? shellLabel()}</span></span>
-            )}
-          </div>
-          <button type="button" className="terminal-tool" onClick={props.onClear} aria-label="Clear terminal" title="Clear output">
-            <Eraser size={13} />
-          </button>
-        </div>
-        {props.sessionList ?? props.runningElsewhere.map((entry) => (
-          <div className="terminal-elsewhere" key={entry.scope}>
+        {props.sessionList ?? (props.runningElsewhere.length > 0 && <div className="terminal-elsewhere-list">{props.runningElsewhere.map((entry) => (
+          <div className="terminal-elsewhere" key={entry.scope} title={entry.command || undefined}>
             <span className="terminal-status-dot" aria-hidden="true" />
             <span className="terminal-status-text">
               Still running in <strong>{basename(entry.scope) || entry.scope}</strong>
-              {entry.command ? <> · <code title={entry.command}>{entry.command}</code></> : null}
+              {entry.command ? <> · <code>{entry.command}</code></> : null}
             </span>
           </div>
-        ))}
+        ))}</div>)}
         <XtermPanel
           outputStore={props.outputStore}
-          placeholder={`${props.scopeLabel} · ${props.shell ?? shellLabel()}\n`}
           running={props.running}
           onInput={allowedToControl ? props.onInput : ignoreInput}
           onResize={props.onResize}
         />
         <div className="terminal-input">
-          <ChevronRight size={14} aria-hidden="true" />
+          <span className="terminal-prompt" aria-hidden="true"><span className="terminal-cwd">{props.scopeLabel}</span> ❯</span>
           <input
             aria-label="Terminal command"
             value={command}
@@ -112,11 +108,11 @@ function TerminalPanelInner(props: TerminalPanelProps) {
               event.preventDefault();
               run();
             }}
-            placeholder={props.running ? allowedToControl ? "Type into the terminal above" : "Watching this command" : "Run a command"}
+            placeholder={props.running ? allowedToControl ? "Type into the terminal above" : "Watching this command" : props.readOnly ? "Read only: switch to Ask to act to run commands that edit files" : "Run a command"}
           />
           {props.running ? (
             <button type="button" className="terminal-run stop" onClick={props.onStop} disabled={!allowedToControl} aria-label="Stop terminal command" title={allowedToControl ? "Stop" : props.controlReason ?? "Only the device that started this command can stop it"}>
-              <Square size={11} fill="currentColor" />
+              <Square size={12} fill="currentColor" />
             </button>
           ) : (
             <button type="button" className="terminal-run" onClick={run} disabled={!canRun} aria-busy={starting || undefined} aria-label="Run terminal command" title={allowedToRun ? "Run (Enter)" : props.controlReason ?? "Run (Enter)"}>

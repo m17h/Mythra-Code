@@ -309,7 +309,7 @@ export function ProjectPromptControl({
                 canAdd={canAdd}
                 onAdd={addLegacy}
                 onDelete={onDeleteLegacy ? async () => {
-                  if (!await confirmDialog(`Delete “${block.label}” from ${projectName}? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete" })) return;
+                  if (!await confirmDialog(`Delete “${block.label}” from ${projectName}? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete", tone: "danger" })) return;
                   onDeleteLegacy(block.target);
                 } : undefined}
               />)}
@@ -326,7 +326,7 @@ export function ProjectPromptControl({
               }}
               title="Edit your global CLAUDE.md and AGENTS.md in Settings"
             >
-              <Settings size={13} />
+              <Settings size={14} />
               Global instructions…
             </button>}
             <button type="button" className="primary-button" onClick={() => { setOpen(false); focusReturnTarget()?.focus(); }}>Done</button>

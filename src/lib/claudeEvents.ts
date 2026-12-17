@@ -1,7 +1,7 @@
 import { acknowledgeClaudeTerminalReceipt, parseClaudeRateLimitEvent, type ClaudeEvent } from "./claude";
 import { auditEvent, type JsonObject } from "./codex";
 import type { ProviderRateLimits } from "./providerUsage";
-import type { Activity, ChatMessage } from "../types";
+import type { Activity, ActivityToolEvidence, ChatMessage } from "../types";
 import { claudeToolSkillUsage, validSkillUsage } from "./skillUsage";
 import type { TokenUsageView } from "../components/StudioDock";
 import { useTaskStore } from "./taskStore";
@@ -745,6 +745,39 @@ function activityDetail(input: JsonObject): string | undefined {
   }
 }
 
+/** Bounded tool input the transcript reads after the result replaces `detail`. */
+function toolEvidence(name: string, input: JsonObject): { tool: ActivityToolEvidence } | undefined {
+  if (!/^(read|grep|glob|edit|multiedit|write|webfetch|websearch|notebookedit)$/i.test(name)) return undefined;
+  let budget = 24_000;
+  let truncated = false;
+  const bounded = (value: unknown): string | undefined => {
+    const raw = text(value);
+    if (!raw) return undefined;
+    const kept = raw.slice(0, Math.max(0, budget));
+    budget -= kept.length;
+    if (kept.length < raw.length) truncated = true;
+    return kept;
+  };
+  const tool: ActivityToolEvidence = { name };
+  const path = text(input.file_path) || text(input.notebook_path) || text(input.path);
+  if (path) tool.path = path.slice(0, 1024);
+  if (text(input.pattern)) tool.pattern = text(input.pattern).slice(0, 512);
+  if (text(input.query)) tool.query = text(input.query).slice(0, 512);
+  if (text(input.url)) tool.url = text(input.url).slice(0, 1024);
+  if (/^edit$/i.test(name) && (typeof input.old_string === "string" || typeof input.new_string === "string")) {
+    tool.edits = [{ old: bounded(input.old_string) ?? "", new: bounded(input.new_string) ?? "" }];
+  } else if (/^multiedit$/i.test(name) && Array.isArray(input.edits)) {
+    tool.edits = input.edits.slice(0, 24).map((edit) => {
+      const entry = object(edit);
+      return { old: bounded(entry.old_string) ?? "", new: bounded(entry.new_string) ?? "" };
+    });
+  } else if (/^write$/i.test(name)) {
+    tool.content = bounded(input.content);
+  }
+  if (truncated) tool.truncated = true;
+  return { tool };
+}
+
 function finalizeTool(threadId: string, turnId: string, block: ClaudeBlock, ctx: ClaudeEventContext): void {
   let input: JsonObject = {};
   try {
@@ -775,6 +808,7 @@ function finalizeTool(threadId: string, turnId: string, block: ClaudeBlock, ctx:
     ...(workType ? { workType } : {}),
     title: activityTitle(block.name, input),
     detail: settledSkill || settledCoordination ? existing?.detail : activityDetail(input),
+    ...(toolEvidence(block.name, input) ?? {}),
     status: nativeAgent?.status ?? (settledSkill || settledCoordination ? existing?.status : "inProgress"),
     ...(skillUsage.length ? { skillUsage: settledSkill ? existing?.skillUsage : skillUsage } : {}),
     coordination,
@@ -1593,7 +1627,7 @@ export function routeClaudeEvent(
     const emptySuccessError = emptySuccess
       ? "Claude Code finished without returning a response. Your prompt was saved, but no assistant message or tool activity was produced. You can retry it."
       : missingFinal
-        ? "Claude Code finished without sending a final response. Its work so far is kept in this run's activity details. You can ask it to continue."
+        ? "Claude Code finished without sending a final response. Its work so far is kept in this run's work log. You can ask it to continue."
         : "";
     const failedResultError = failed ? claudeResultError(message) : "";
     // Add the diagnostic before sealing the turn so it receives the same

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
-import { LoaderCircle } from "lucide-react";
+import { PixelWorkingMark } from "../PixelWorkingMark";
 import { safeErrorText } from "../../lib/errors";
 import { remoteAccessCancel, remoteAccessRequest, remoteAccessRespond, remoteAccessRetry, remoteFindNearby } from "../../lib/remote/client";
 import {
@@ -78,7 +78,7 @@ export function IncomingRequestCard({ request, compact = false }: { request: Acc
       <button type="button" className="primary-button" disabled={busy} onClick={() => answer("allow")}>Allow full use</button>
       <button type="button" className="secondary-button" disabled={busy} onClick={() => answer("viewOnly")}>View only</button>
       <button type="button" className="secondary-button" disabled={busy} onClick={() => answer("decline")}>Decline</button>
-      {busy && <LoaderCircle size={14} className="spin" aria-hidden="true" />}
+      {busy && <PixelWorkingMark size="md" />}
     </div>
     {error && <span className="access-error" role="alert">{error}</span>}
   </div>;
@@ -165,7 +165,7 @@ export function OutgoingRequestCard({ request, compact = false }: { request: Out
     : request.state === "expired" ? "Requests last 7 days. You can ask again."
     : request.error ?? `Make sure Mythra Code is open on ${request.name}, with ${HOSTING_LABEL} turned on.`;
   return <div className={`access-card outgoing ${compact ? "compact" : ""}`} role="status">
-    <strong className="access-title">{(request.state === "connecting" || reaching) && !localNetwork && <LoaderCircle size={13} className="spin" aria-hidden="true" />}{title}</strong>
+    <strong className="access-title">{(request.state === "connecting" || reaching) && !localNetwork && <PixelWorkingMark size="md" />}{title}</strong>
     {detail && <span className="access-detail">{detail}</span>}
     {request.code && live && request.state !== "declined" && <span className="access-detail"><Code code={request.code} /></span>}
     <div className="access-actions">
@@ -200,7 +200,7 @@ export function NearbyRow({ device, snapshot, compact = false, onError }: { devi
       {reciprocal && <small className="access-detail">One Allow on {device.name} sets up both ways.{snapshot.hosting ? "" : ` This also turns on ${HOSTING_LABEL}.`}</small>}
       <div className="access-actions">
         <button type="button" className="primary-button" disabled={busy} onClick={request}>Request access</button>
-        {busy && <LoaderCircle size={14} className="spin" aria-hidden="true" />}
+        {busy && <PixelWorkingMark size="md" />}
       </div>
       {error && <span className="access-error" role="alert">{error}</span>}
     </div>}

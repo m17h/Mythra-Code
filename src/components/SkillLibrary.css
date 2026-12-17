@@ -29,7 +29,7 @@
 .skill-card-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .skill-name-row { display: flex; align-items: center; gap: var(--s-2); }
 .skill-name-row strong { overflow: hidden; color: var(--text); font: 600 var(--fs-ui)/1.35 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
-.skill-off-tag { flex: 0 0 auto; padding: 0 5px; border: 1px solid var(--line-strong); color: var(--muted-2); font-size: var(--fs-micro); font-weight: 650; letter-spacing: 0; }
+.skill-off-tag { flex: 0 0 auto; padding: 0 5px; border: 1px solid var(--line-strong); color: var(--muted-2); font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0; }
 .skill-card-copy p { overflow: hidden; margin: 0; color: var(--muted); font-size: var(--fs-meta); line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .skill-card-copy p.empty { font-style: italic; }
 .skill-card-path { overflow: hidden; color: var(--muted-2); font: var(--fs-meta) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
@@ -49,11 +49,11 @@
 .skill-add-button { display: flex; align-items: center; justify-content: center; gap: var(--s-2); padding: 0 var(--s-4); border: 1px dashed var(--line-strong); color: var(--ink-2); background: transparent; font-size: var(--fs-ui); letter-spacing: var(--track-tight); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
 .skill-add-button:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 26%, transparent); background: var(--surface-quiet); }
 .skill-created-note { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--accent); font-size: var(--fs-meta); }
-.skill-editor-backdrop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); backdrop-filter: blur(5px); }
+.skill-editor-backdrop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); }
 .skill-editor-dialog { width: min(720px, 100%); max-height: min(690px, calc(100vh - 70px)); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow); }
 .skill-editor-head { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: var(--s-3); }
 .skill-editor-head > span:nth-child(2) { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.skill-editor-head strong { color: var(--text); font-size: var(--fs-heading); font-weight: 620; }
+.skill-editor-head strong { color: var(--text); font: var(--type-heading); }
 .skill-editor-head small { color: var(--muted); font-size: var(--fs-meta); line-height: 1.5; }
 .skill-editor-head code { color: var(--ink-2); font-family: var(--font-mono); }
 .skill-editor-head > button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); color: var(--muted-2); background: transparent; cursor: pointer; }
@@ -78,11 +78,11 @@
 .skill-field > small { color: var(--muted-2); font-size: var(--fs-meta); }
 .skill-create-error { margin: 0; padding: var(--s-2) var(--s-3); border: 1px solid color-mix(in srgb, var(--red) 24%, transparent); border-radius: var(--r-sm); color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); font-size: var(--fs-meta); line-height: 1.5; }
 .skill-create-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
-.skill-remove-backdrop { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); backdrop-filter: blur(5px); }
+.skill-remove-backdrop { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: var(--s-5); background: var(--scrim-deep); }
 .skill-remove-dialog { width: min(480px, 100%); display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--s-3); padding: var(--s-5); border: 1px solid color-mix(in srgb, var(--red) 28%, var(--line)); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow); }
 .skill-remove-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent); }
 .skill-remove-copy { min-width: 0; }
-.skill-remove-copy h4 { margin: 0 0 var(--s-2); color: var(--text); font-size: var(--fs-heading); }
+.skill-remove-copy h4 { margin: 0 0 var(--s-2); color: var(--text); font: var(--type-heading); }
 .skill-remove-copy p { margin: 0; color: var(--muted); font-size: var(--fs-ui); line-height: 1.55; }
 .skill-remove-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-2); }
 .skill-remove-actions .danger-button { min-height: var(--ctl-md); display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); padding: 0 var(--s-3); border: 1px solid color-mix(in srgb, var(--red) 44%, var(--line-strong)); border-radius: var(--r-sm); color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); font-size: var(--fs-meta); font-weight: 600; cursor: pointer; transition: border-color var(--t-fast) ease, background var(--t-fast) ease; }

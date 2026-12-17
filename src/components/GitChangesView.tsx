@@ -1,5 +1,7 @@
+import { GitStatusBadge } from "./ui";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CheckCircle2, CircleAlert, FileWarning, LoaderCircle, Minus, Plus, RefreshCw, Undo2, ChevronRight } from "lucide-react";
+import { CheckCircle2, CircleAlert, FileWarning, Minus, Plus, RefreshCw, Undo2, ChevronRight } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { DISCARD_LABEL, DiffText } from "./DiffView";
 import { HighlightedCode } from "./SyntaxCode";
@@ -45,7 +47,7 @@ function useNow(intervalMs = 30_000): number {
 /** "Updated just now" with the exact time on hover. */
 export function GitUpdatedAt({ at, loading }: { at: number | null | undefined; loading?: boolean }) {
   const now = useNow();
-  if (loading && !at) return <span className="git-updated-at" role="status"><LoaderCircle className="spin" size={11} aria-hidden="true" /> Reading…</span>;
+  if (loading && !at) return <span className="git-updated-at" role="status"><PixelWorkingMark size="sm" /> Reading…</span>;
   const age = at ? relativeAge(at, now) : null;
   if (!age || !at) return <span className="git-updated-at" />;
   return <span className="git-updated-at" title={`Read at ${new Date(at).toLocaleString()}`}>Updated {age}</span>;
@@ -69,7 +71,7 @@ export function FriendlyGitError({ raw, onRetry, fallback }: { raw: string; onRe
   const message = friendlyGitMessage(raw, fallback);
   return (
     <div className="git-local-note bad git-friendly-error" role="alert">
-      <CircleAlert size={13} aria-hidden="true" />
+      <CircleAlert size={14} aria-hidden="true" />
       <div>
         <span>{message}</span>
         {raw.trim() && raw.trim() !== message && <details><summary className="lm-summary"><ChevronRight size={12} aria-hidden="true" className="lm-chevron" />Details</summary><code>{raw.trim()}</code></details>}
@@ -132,7 +134,7 @@ export function GitChangesView(props: GitChangesViewProps) {
           {props.absent
             ? <span>No repository yet</span>
             : state.loading && !listed
-              ? <span><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading changes…</span>
+              ? <span><PixelWorkingMark size="sm" /> Reading changes…</span>
               : <span><strong>{changed ? fileCount(changed) : "No changes"}</strong>{staged ? ` · ${staged} staged` : ""}</span>}
           {listed && <GitUpdatedAt at={state.loadedAt} />}
         </div>
@@ -146,14 +148,14 @@ export function GitChangesView(props: GitChangesViewProps) {
             aria-label="Refresh changes"
             title="Read this folder's changes again"
           >
-            <RefreshCw size={13} className={state.loading ? "spin" : undefined} aria-hidden="true" />
+            {state.loading ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} aria-hidden="true" />}
           </button>
         )}
         <AppActionMenu compact ariaLabel="More Git actions" items={props.moreItems} />
       </div>}
 
       {props.hideToolbar && state.loading && !listed && !props.absent && !state.error && (
-        <p className="git-changes-loading" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading changes…</p>
+        <p className="git-changes-loading" role="status"><PixelWorkingMark size="sm" /> Reading changes…</p>
       )}
 
       {state.error && !props.absent && <FriendlyGitError raw={state.error} onRetry={state.refresh} />}
@@ -287,7 +289,7 @@ function ChangeRow(props: {
           title={row.originalPath ? `${row.originalPath} → ${row.path}` : row.path}
           onClick={() => state.select(selected ? null : { path: row.path, area: row.area })}
         >
-          <span className={`git-change-status s-${row.status === "?" ? "new" : row.status}`} aria-hidden="true">{row.status === "?" ? "N" : row.status}</span>
+          <GitStatusBadge status={row.status === "?" ? "U" : row.status} />
           <span className="git-change-name">{name}</span>
           {(directory || row.originalPath || props.partial) && (
             <span className="git-change-sub">
@@ -341,7 +343,7 @@ function ChangePreview({ state, row, discardReason }: { state: GitChangesViewPro
       </p>
       {discardReason && <p className="git-change-meta muted">{discardReason}</p>}
       {state.diffKey === key && state.diffLoading && !diff && (
-        <p className="git-change-meta" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Loading preview…</p>
+        <p className="git-change-meta" role="status"><PixelWorkingMark size="sm" /> Loading preview…</p>
       )}
       {state.diffKey === key && state.diffError && (
         <p className="git-change-meta bad" role="alert"><CircleAlert size={12} aria-hidden="true" /> {state.diffError}</p>
@@ -356,7 +358,7 @@ function ChangePreview({ state, row, discardReason }: { state: GitChangesViewPro
         row.area === "untracked"
           ? <pre className="diff-view git-change-raw" tabIndex={0} role="region" aria-label={`New file contents for ${row.path}`}>{diff.text ? <HighlightedCode code={diff.text} path={row.path} /> : "Empty file."}</pre>
           : diff.text.trim()
-            ? <DiffText text={diff.text} initialLines={300} path={row.path} scrollLabel={`Diff preview for ${row.path}`} />
+            ? <DiffText text={diff.text} initialLines={300} path={row.path} hideFileHeader scrollLabel={`Diff preview for ${row.path}`} />
             : <p className="git-change-meta">No textual difference (for example, only file mode changed).</p>
       )}
     </>

@@ -165,7 +165,7 @@ export function MarkdownImage({ src, alt, title, linked = false }: ComponentProp
       <ImageIcon size={16} aria-hidden="true" />
       <span className="md-image-error-copy">
         <span className="md-image-error-title">{altText || "Web image"}</span>
-        <span className="md-image-error-source" title={remoteUrl}><Globe size={11} aria-hidden="true" />{host}</span>
+        <span className="md-image-error-source" title={remoteUrl}><Globe size={12} aria-hidden="true" />{host}</span>
       </span>
       <button
         type="button"
@@ -197,7 +197,7 @@ export function MarkdownImage({ src, alt, title, linked = false }: ComponentProp
         ? { status: "error", reason: source.kind === "web" ? "The image could not be loaded from the web." : "The image could not be decoded." }
         : current)}
     />}
-    {!ready && <span className="md-image-placeholder" aria-hidden="true"><ImageIcon size={18} /></span>}
+    {!ready && <span className="md-image-placeholder" aria-hidden="true"><ImageIcon size={16} /></span>}
   </>;
   if (linked) {
     return <span className={`md-image${ready ? "" : " loading"}`}>

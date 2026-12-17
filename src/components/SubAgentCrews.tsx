@@ -209,10 +209,10 @@ export function CrewMemberList(props: MemberListProps) {
                   ) : <strong title={member.label || member.id}>{member.label || member.id}</strong>}
                   {(signIn || apiBilled || isRelayProvider(member.provider)) && (
                     <span className="crew-member-flags">
-                      {signIn && <span className="crew-flag warn" title={signIn}><AlertTriangle size={10} aria-hidden="true" /> Not signed in</span>}
-                      {apiBilled && <span className="crew-flag cost" title="This provider bills your API key. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
-                      {member.provider === "openai_custom" && <span className="crew-flag cost" title="Experiential Labs bills your API key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={10} aria-hidden="true" /> API key · asks first</span>}
-                      {member.provider === "openrouter" && <span className="crew-flag cost" title="OpenRouter bills your OpenRouter key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it, unless the model is one of OpenRouter's free models (ending in :free)."><CreditCard size={10} aria-hidden="true" /> Per token · asks first</span>}
+                      {signIn && <span className="crew-flag warn" title={signIn}><AlertTriangle size={12} aria-hidden="true" /> Not signed in</span>}
+                      {apiBilled && <span className="crew-flag cost" title="This provider bills your API key. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={12} aria-hidden="true" /> API key · asks first</span>}
+                      {member.provider === "openai_custom" && <span className="crew-flag cost" title="Experiential Labs bills your API key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it."><CreditCard size={12} aria-hidden="true" /> API key · asks first</span>}
+                      {member.provider === "openrouter" && <span className="crew-flag cost" title="OpenRouter bills your OpenRouter key per token. The first time the agent uses it in a thread, Mythra Code asks you to allow it, unless the model is one of OpenRouter's free models (ending in :free)."><CreditCard size={12} aria-hidden="true" /> Per token · asks first</span>}
                     </span>
                   )}
                 </span>
@@ -312,7 +312,7 @@ function AddMemberMenu({ readiness, modelCatalogs, onAdd, onUnavailable }: {
     <div className="crew-add" ref={rootRef} data-sa-nested-open={open || undefined}>
       <button ref={triggerRef} type="button" className="crew-add-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
         onPointerDown={keys.onTriggerPointerDown} onKeyDown={keys.onTriggerKeyDown} onClick={() => setOpen((value) => !value)}>
-        <Plus size={12} aria-hidden="true" /> Add member <ChevronDown size={11} aria-hidden="true" />
+        <Plus size={12} aria-hidden="true" /> Add member <ChevronDown size={12} aria-hidden="true" />
       </button>
       {open && (
         <ul ref={menuRef} className="crew-add-menu" id={menuId} role="menu" aria-label="Add a member" onKeyDown={keys.onMenuKeyDown}>
@@ -473,7 +473,7 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
   if (!crews.length && !edited) {
     return (
       <div className="crew-picker empty">
-        <span className="crew-picker-empty-mark" aria-hidden="true"><UsersRound size={15} /></span>
+        <span className="crew-picker-empty-mark" aria-hidden="true"><UsersRound size={16} /></span>
         <span className="crew-picker-empty-copy">
           <strong>No crews yet</strong>
           <small>A crew is the set of providers and models the agent may hand work to.</small>
@@ -505,7 +505,7 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
         {unsaved && (
           <button type="button" role="radio" aria-checked="true" className="crew-chip selected unsaved" tabIndex={0}
             disabled={!editable} title={editable ? "This thread's own crew. It isn't saved." : props.lockReason}>
-            <Check size={11} aria-hidden="true" />
+            <Check size={12} aria-hidden="true" />
             <span>Unsaved crew</span>
             <small>{members.length}</small>
           </button>
@@ -525,7 +525,7 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
               title={editable ? `${count} member${count === 1 ? "" : "s"} · ${crew.policy.maxConcurrent} at once` : props.lockReason}
               onClick={() => { if (!selected || edited) props.onSelectCrew(crew.id); }}
             >
-              {selected && <Check size={11} aria-hidden="true" />}
+              {selected && <Check size={12} aria-hidden="true" />}
               <span>{crew.name}</span>
               <small>{count}</small>
             </button>
@@ -579,12 +579,12 @@ export function ComposerCrewPicker(props: ComposerCrewPickerProps) {
               </button>}
               {roomForCrew && (
                 <button ref={saveAsRef} type="button" className="secondary-button" disabled={!editable} onClick={() => setNaming(nextCrewName(crews))}>
-                  <Copy size={11} aria-hidden="true" /> Save as new crew
+                  <Copy size={12} aria-hidden="true" /> Save as new crew
                 </button>
               )}
               <button type="button" className="crew-link" disabled={!editable} onClick={() => props.onEdit(null)}
                 title={unsaved ? (crews.length ? "Go back to your default crew" : "Discard this thread's crew") : `Go back to “${selectedCrew?.name ?? "the saved crew"}”`}>
-                <RotateCcw size={11} aria-hidden="true" /> Reset
+                <RotateCcw size={12} aria-hidden="true" /> Reset
               </button>
             </div>
           ) : (
@@ -642,7 +642,7 @@ export function CrewSettingsEditor(props: CrewSettingsEditorProps) {
               <li key={crew.id} className={`crew-card ${open ? "open" : ""}`}>
                 <div className="crew-card-head">
                   <button type="button" className="crew-card-toggle" aria-expanded={open} onClick={() => setOpenId(open ? null : crew.id)}>
-                    <ChevronDown size={13} aria-hidden="true" className="crew-card-chevron" />
+                    <ChevronDown size={14} aria-hidden="true" className="crew-card-chevron" />
                     <span className="crew-card-avatars" aria-hidden="true">
                       {targets.slice(0, 4).map((member) => (
                         <span key={member.id} className={`crew-member-mark ${member.provider}`}><ProviderLogo provider={member.provider} size={11} /></span>
@@ -654,7 +654,7 @@ export function CrewSettingsEditor(props: CrewSettingsEditorProps) {
                     </span>
                   </button>
                   {isDefault
-                    ? <span className="crew-default-badge" title="New threads start with this crew"><Star size={10} aria-hidden="true" /> Default</span>
+                    ? <span className="crew-default-badge" title="New threads start with this crew"><Star size={12} aria-hidden="true" /> Default</span>
                     : <button type="button" className="crew-link" onClick={() => write(crews, crew.id)}>Make default</button>}
                 </div>
                 {open && (
@@ -695,12 +695,12 @@ export function CrewSettingsEditor(props: CrewSettingsEditorProps) {
                           const copy = makeCrew(`${crew.name} copy`, targets, crew.policy.maxConcurrent, crews);
                           write([...crews, copy]);
                           setOpenId(copy.id);
-                        }}><Copy size={11} aria-hidden="true" /> Duplicate</button>
+                        }}><Copy size={12} aria-hidden="true" /> Duplicate</button>
                       )}
                       <button type="button" className="secondary-button danger" onClick={() => {
                         write(crews.filter((entry) => entry.id !== crew.id));
                         setOpenId(null);
-                      }}><Trash2 size={11} aria-hidden="true" /> Delete crew</button>
+                      }}><Trash2 size={12} aria-hidden="true" /> Delete crew</button>
                     </div>
                   </div>
                 )}

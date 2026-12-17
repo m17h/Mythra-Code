@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { createPortal } from "react-dom";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { confirmDialog } from "../lib/confirmDialog";
-import { ArrowUpRight, Boxes, Check, ChevronRight, Download, Eye, FilePenLine, FilePlus2, FolderOpen, LoaderCircle, Lock, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Boxes, Check, ChevronRight, Download, Eye, FilePenLine, FilePlus2, FolderOpen, Lock, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { normalizeSkillName, skillPublisherLabel, type LocalSkill, type OfficialSkillInstallFailure } from "../lib/skills";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { primaryModifierLabel, primaryModifierPressed } from "../lib/platform";
@@ -17,9 +18,9 @@ import { AnthropicLogo, OpenAILogo } from "./BrandLogos";
 import { RowMenu } from "./RowMenu";
 import { EmptyState, Switch } from "./SettingsBits";
 
-/** The loader icon, spinning, in the shape EmptyState expects. */
-function SpinningLoader(props: { size?: number | string; "aria-hidden"?: boolean | "true" | "false" }) {
-  return <LoaderCircle {...props} className="spin" />;
+/** The working mark in the shape EmptyState expects for its icon. */
+function ScanningMark() {
+  return <PixelWorkingMark size="lg" />;
 }
 import "./SkillLibrary.css";
 import "./SkillLibrary.navigation.css";
@@ -304,7 +305,7 @@ export function SkillLibrary({
     }
     const requestFolder = folder;
     void (async () => {
-      const discard = !sourceLoaded || sourceDraft === sourceOriginal || await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing" });
+      const discard = !sourceLoaded || sourceDraft === sourceOriginal || await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger" });
       const latest = navigationSnapshot.current;
       if (!navigationMounted.current || latest.folder !== requestFolder || latest.openSkillRequest?.nonce !== openSkillRequest.nonce) return;
       latest.onOpenSkillRequestConsumed?.(openSkillRequest.nonce);
@@ -326,7 +327,7 @@ export function SkillLibrary({
       confirmDiscard
       && sourceLoaded
       && sourceDraft !== sourceOriginal
-      && !await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing" })
+      && !await confirmDialog("Discard your unsaved skill changes?", { confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger" })
     ) return;
     sourceRequestRef.current += 1;
     setSourceEditorSkill(null);
@@ -404,14 +405,14 @@ export function SkillLibrary({
   return (
     <section className="skill-library-section" ref={libraryRef}>
       <div className={`skill-folder-card ${folder ? "selected" : "empty"}`}>
-        <span className="skill-folder-icon"><FolderOpen size={19} /></span>
+        <span className="skill-folder-icon"><FolderOpen size={20} /></span>
         <span className="skill-folder-copy">
           <strong>{folder ? "Skills folder" : "Choose a skills folder"}</strong>
           <small title={folder || undefined}>{folder || "Pick any local folder containing Markdown skill files."}</small>
         </span>
         <span className="skill-folder-actions">
-          {folder && <button className="secondary-button" onClick={() => beginLibraryAction(onRefresh)} disabled={busy}>{busy ? <LoaderCircle className="spin" size={12} /> : <RefreshCw size={12} />} Rescan</button>}
-          {folder && <button className="secondary-button" onClick={() => void revealItemInDir(folder)}><FolderOpen size={13} /> Show folder</button>}
+          {folder && <button className="secondary-button" onClick={() => beginLibraryAction(onRefresh)} disabled={busy}>{busy ? <PixelWorkingMark size="sm" /> : <RefreshCw size={12} />} Rescan</button>}
+          {folder && <button className="secondary-button" onClick={() => void revealItemInDir(folder)}><FolderOpen size={14} /> Show folder</button>}
           <button className={folder ? "secondary-button" : "primary-button"} onClick={() => beginLibraryAction(onChooseFolder)}>{folder ? "Change" : "Choose folder"}</button>
         </span>
       </div>
@@ -425,9 +426,9 @@ export function SkillLibrary({
           <div className="skill-search">
             <Search size={14} aria-hidden="true" />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search skills" aria-label="Search skills" />
-            {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear skill search"><X size={13} /></button>}
+            {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear skill search"><X size={14} /></button>}
           </div>
-          <button className="secondary-button" onClick={() => beginLibraryAction(onImport)}><FilePlus2 size={13} /> Import Markdown</button>
+          <button className="secondary-button" onClick={() => beginLibraryAction(onImport)}><FilePlus2 size={14} /> Import Markdown</button>
         </div>
 
         <div className="skill-library-group">
@@ -452,8 +453,8 @@ export function SkillLibrary({
                     >
                       <span aria-hidden="true">@</span>
                       <input autoFocus value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} aria-label={`Invocation name for ${skill.fileName}`} />
-                      <button type="submit" aria-label="Save skill name"><Check size={13} /></button>
-                      <button type="button" onClick={cancelRename} aria-label="Cancel skill rename"><X size={13} /></button>
+                      <button type="submit" aria-label="Save skill name"><Check size={14} /></button>
+                      <button type="button" onClick={cancelRename} aria-label="Cancel skill rename"><X size={14} /></button>
                     </form>
                   ) : (
                     <div className="skill-name-row">
@@ -477,9 +478,9 @@ export function SkillLibrary({
                 <div className="skill-card-actions">
                   <button type="button" className="secondary-button compact" onClick={(event) => { event.currentTarget.focus(); openSourceEditor(skill); }} aria-label={`${skill.source ? "View" : "Edit"} ${skill.name} skill`} title={skill.source ? "View downloaded skill (read-only) and source details" : "Edit skill Markdown in Mythra Code"}>{skill.source ? <Eye size={12} aria-hidden="true" /> : <FilePenLine size={12} aria-hidden="true" />}{skill.source ? "View" : "Edit"}</button>
                   <RowMenu label={`More actions for ${skill.name}`} scale={menuScale} items={() => [
-                    ...(editingPath !== skill.path ? [{ label: "Rename", icon: <Pencil size={13} />, onSelect: () => { setEditingPath(skill.path); setNameDraft(skill.name); } }] : []),
-                    { label: "Show in folder", icon: <FolderOpen size={13} />, onSelect: () => void revealItemInDir(skill.path) },
-                    { label: "Remove…", icon: <Trash2 size={13} />, danger: true, separatorBefore: true, onSelect: () => setPendingRemoval(skill) },
+                    ...(editingPath !== skill.path ? [{ label: "Rename", icon: <Pencil size={14} />, onSelect: () => { setEditingPath(skill.path); setNameDraft(skill.name); } }] : []),
+                    { label: "Show in folder", icon: <FolderOpen size={14} />, onSelect: () => void revealItemInDir(skill.path) },
+                    { label: "Remove…", icon: <Trash2 size={14} />, danger: true, separatorBefore: true, onSelect: () => setPendingRemoval(skill) },
                   ]} />
                 </div>
               </li>
@@ -491,7 +492,7 @@ export function SkillLibrary({
           {!filtered.length && (skills.length ? (
             <EmptyState icon={Search} title={<>No skills match “{query.trim()}”</>} action={<button type="button" className="secondary-button" onClick={() => setQuery("")}>Clear search</button>} />
           ) : busy ? (
-            <EmptyState icon={SpinningLoader} title="Scanning your skills folder…" />
+            <EmptyState icon={ScanningMark} title="Scanning your skills folder…" />
           ) : (
             <EmptyState icon={Boxes} title="No skills in this folder yet" detail="Import a Markdown file, or add your first skill below." />
           ))}
@@ -504,7 +505,7 @@ export function SkillLibrary({
               {removedSkills.map((skill) => (
                 <li key={skill.path}>
                   <span><strong>@{skill.name}</strong><small>{skill.relativePath}</small></span>
-                  <button type="button" className="secondary-button" onClick={() => void restoreRemovedSkill(skill.path)} disabled={Boolean(restoringPath)}>{restoringPath === skill.path ? <LoaderCircle className="spin" size={12} /> : <RotateCcw size={12} />} Restore</button>
+                  <button type="button" className="secondary-button" onClick={() => void restoreRemovedSkill(skill.path)} disabled={Boolean(restoringPath)}>{restoringPath === skill.path ? <PixelWorkingMark size="sm" /> : <RotateCcw size={12} />} Restore</button>
                 </li>
               ))}
             </ul>
@@ -515,7 +516,7 @@ export function SkillLibrary({
           {composerOpen ? (
             <form ref={createFormRef} className="skill-create-card" onSubmit={(event) => void submitCreate(event)} onKeyDown={composerKeyDown} aria-labelledby={`${fieldId}-create`}>
               <div className="skill-create-head">
-                <span className="skill-create-icon"><Plus size={15} aria-hidden="true" /></span>
+                <span className="skill-create-icon"><Plus size={16} aria-hidden="true" /></span>
                 <span>
                   <strong id={`${fieldId}-create`}>New Markdown skill</strong>
                   <small>Mythra Code writes the file into your skills folder. You can edit it here or in any Markdown editor afterward.</small>
@@ -556,7 +557,7 @@ export function SkillLibrary({
                 {/* The settings dialog already owns a "Cancel"; this one names
                     what it cancels so the two are never confused. */}
                 <button type="button" className="secondary-button" aria-label="Cancel new skill" onClick={closeComposer}>Cancel</button>
-                <button type="submit" className="primary-button" disabled={!canCreate}>{creating ? <LoaderCircle className="spin" size={13} /> : <Plus size={13} />} Create skill</button>
+                <button type="submit" className="primary-button" disabled={!canCreate}>{creating ? <PixelWorkingMark size="md" /> : <Plus size={14} />} Create skill</button>
               </div>
             </form>
           ) : (
@@ -564,13 +565,13 @@ export function SkillLibrary({
               <button ref={addButtonRef} type="button" className="skill-add-button" onClick={openComposer}>
                 <Plus size={14} aria-hidden="true" /> Add a new skill
               </button>
-              {created && <p className="skill-created-note" role="status"><Check size={13} aria-hidden="true" /> Created “{created}” in your skills folder.</p>}
+              {created && <p className="skill-created-note" role="status"><Check size={14} aria-hidden="true" /> Created “{created}” in your skills folder.</p>}
             </>
           )}
         </div>
 
         <details className="skill-reference-guide" onToggle={(event) => setReferenceGuideOpen(event.currentTarget.open)}>
-          <summary className="set-disclosure"><ChevronRight size={13} aria-hidden="true" className="set-disclosure-chevron" />How skill references work</summary>
+          <summary className="set-disclosure"><ChevronRight size={14} aria-hidden="true" className="set-disclosure-chevron" />How skill references work</summary>
           {referenceGuideOpen && <div>
             <p>Top-level <code>.md</code> files and nested <code>SKILL.md</code> packages are detected. Renaming changes only the invocation name inside Mythra Code.</p>
             <p>Skill dependencies are checked before each turn. A broken nested reference blocks the turn and shows its full chain. Its source changes only when you explicitly save it in the editor.</p>
@@ -611,12 +612,12 @@ export function SkillLibrary({
               }}
             >
               <div className="skill-editor-head">
-                <span className="skill-create-icon">{sourceReadOnly ? <Eye size={15} aria-hidden="true" /> : <FilePenLine size={15} aria-hidden="true" />}</span>
+                <span className="skill-create-icon">{sourceReadOnly ? <Eye size={16} aria-hidden="true" /> : <FilePenLine size={16} aria-hidden="true" />}</span>
                 <span>
                   <strong id={`${fieldId}-editor-title`}>{sourceReadOnly ? "View" : "Edit"} @{sourceEditorSkill.name}</strong>
                   <small id={`${fieldId}-editor-description`}>{sourceReadOnly ? "Downloaded package · read-only preview. Enable, rename or remove it from your skills list." : <>Saving updates <code>{sourceEditorSkill.relativePath}</code> and refreshes the skill used by Mythra Code.</>}</small>
                 </span>
-                <button type="button" onClick={() => closeSourceEditor()} aria-label="Close skill editor" disabled={sourceSaving}><X size={15} /></button>
+                <button type="button" onClick={() => closeSourceEditor()} aria-label="Close skill editor" disabled={sourceSaving}><X size={16} /></button>
               </div>
 
               {sourceEditorSkill.source && <dl className="skill-source-details">
@@ -628,10 +629,10 @@ export function SkillLibrary({
               </dl>}
 
               {sourceLoading ? (
-                <div className="skill-editor-loading"><LoaderCircle className="spin" size={18} aria-hidden="true" /> Loading skill Markdown…</div>
+                <div className="skill-editor-loading"><PixelWorkingMark size="md" /> Loading skill Markdown…</div>
               ) : sourceLoaded ? (
                 <label className="skill-editor-field">
-                  <span className="skill-editor-field-label">Skill Markdown{sourceReadOnly && <span className="skill-editor-read-only"><Lock size={11} aria-hidden="true" /> Read-only</span>}</span>
+                  <span className="skill-editor-field-label">Skill Markdown{sourceReadOnly && <span className="skill-editor-read-only"><Lock size={12} aria-hidden="true" /> Read-only</span>}</span>
                   <SkillPromptEditor
                     ref={sourceFieldRef}
                     data-autofocus
@@ -658,7 +659,7 @@ export function SkillLibrary({
                 <span>{sourceLoaded ? `${sourceDraft.length.toLocaleString()} characters${sourceReadOnly ? "" : ` · ${primaryModifierLabel()}+Enter to save`}` : ""}</span>
                 <button type="button" className="secondary-button" onClick={() => closeSourceEditor()} disabled={sourceSaving}>{sourceReadOnly ? "Close" : "Cancel"}</button>
                 {!sourceReadOnly && <button type="button" className="primary-button" onClick={() => void saveSourceEditor()} disabled={!skills.some((skill) => skill.path === sourceEditorSkill.path) || !sourceLoaded || sourceSaving || !sourceDraft.trim() || sourceDraft === sourceOriginal}>
-                  {sourceSaving ? <LoaderCircle className="spin" size={13} /> : <Save size={13} />} Save skill
+                  {sourceSaving ? <PixelWorkingMark size="md" /> : <Save size={14} />} Save skill
                 </button>}
               </div>
             </div>
@@ -666,7 +667,7 @@ export function SkillLibrary({
           // A focused field can scroll a transformed, overflow-hidden sheet
           // in WebKit. Keep this modal above that scrolling surface while
           // inheriting the backdrop's live theme and UI scale.
-          libraryRef.current?.closest(".settings-backdrop") ?? libraryRef.current ?? document.body,
+          libraryRef.current?.closest(".settings-surface") ?? libraryRef.current ?? document.body,
         )}
 
         {pendingRemoval && (
@@ -688,7 +689,7 @@ export function SkillLibrary({
                 if (!removing) setPendingRemoval(null);
               }}
             >
-              <span className="skill-remove-icon"><Trash2 size={17} aria-hidden="true" /></span>
+              <span className="skill-remove-icon"><Trash2 size={16} aria-hidden="true" /></span>
               <div className="skill-remove-copy">
                 <h4 id={`${fieldId}-remove-title`}>Remove @{pendingRemoval.name}?</h4>
                 <p id={`${fieldId}-remove-description`}>Choose whether to leave <code>{pendingRemoval.relativePath}</code> in your skills folder or permanently delete that source file too. Other package and supporting files are always kept.</p>
@@ -696,7 +697,7 @@ export function SkillLibrary({
               <div className="skill-remove-actions">
                 <button data-autofocus type="button" className="secondary-button" onClick={() => setPendingRemoval(null)} disabled={removing}>Cancel</button>
                 <button type="button" className="secondary-button" onClick={() => void confirmRemoval(false)} disabled={removing}>Remove from Mythra Code</button>
-                <button type="button" className="danger-button" onClick={() => void confirmRemoval(true)} disabled={removing}>{removing ? <LoaderCircle className="spin" size={13} /> : <Trash2 size={13} />} Delete source file too</button>
+                <button type="button" className="danger-button" onClick={() => void confirmRemoval(true)} disabled={removing}>{removing ? <PixelWorkingMark size="md" /> : <Trash2 size={14} />} Delete source file too</button>
               </div>
             </div>
           </div>
@@ -707,7 +708,7 @@ export function SkillLibrary({
       {onInstallOfficial && <details className="official-skill-library" onToggle={(event) => setDownloadsOpen(event.currentTarget.open)}>
         {/* The title stays the summary's own text so the disclosure keeps one
             plain name; the icon, hint and chevron are decoration around it. */}
-        <summary><span className="official-skill-library-icon" aria-hidden="true"><Download size={14} /></span>Download Anthropic &amp; OpenAI skills<small>Curated packages with their source and license</small><ChevronRight className="official-skill-library-chevron" size={15} aria-hidden="true" /></summary>
+        <summary><span className="official-skill-library-icon" aria-hidden="true"><Download size={14} /></span>Download Anthropic &amp; OpenAI skills<small>Curated packages with their source and license</small><ChevronRight className="official-skill-library-chevron" size={16} aria-hidden="true" /></summary>
         {downloadsOpen && active && <OfficialSkillDownloads folder={folder} skills={skills} removedSkills={removedSkills} busy={busy} pendingInstallId={officialInstallingId} installFailure={officialInstallFailure} onChooseFolder={onChooseFolder} onInstall={onInstallOfficial} onRestore={onRestore} />}
       </details>}
     </section>

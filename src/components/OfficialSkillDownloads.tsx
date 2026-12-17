@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Check, Download, FolderOpen, Info, LoaderCircle, RotateCcw, Search, X } from "lucide-react";
+import { ArrowUpRight, Check, Download, FolderOpen, Info, RotateCcw, Search, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { officialSkillsCatalog, skillPublisherLabel, type LocalSkill, type OfficialSkill, type OfficialSkillInstallFailure } from "../lib/skills";
 import { friendlyError } from "../lib/errors";
@@ -111,7 +112,7 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
       <span>Choose a skills folder before installing.</span>
       <button className="secondary-button" type="button" onClick={onChooseFolder}>Choose folder to install skills</button>
     </div>}
-    {loading ? <p className="official-skill-placeholder" role="status"><LoaderCircle className="spin" size={14} aria-hidden="true" /> Loading available skills…</p> : catalogError ? <div className="official-skill-catalog-error">
+    {loading ? <p className="official-skill-placeholder" role="status"><PixelWorkingMark size="md" /> Loading available skills…</p> : catalogError ? <div className="official-skill-catalog-error">
       <p className="skill-library-alert" role="alert">{catalogError}</p>
       <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}><RotateCcw size={12} aria-hidden="true" /> Retry skill catalog</button>
     </div> : <>
@@ -119,7 +120,7 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
         <div className="skill-search">
           <Search size={14} aria-hidden="true" />
           <input aria-label="Search downloadable skills" placeholder="Search Anthropic and OpenAI skills" value={query} onChange={(event) => setQuery(event.target.value)} />
-          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear downloadable skill search"><X size={13} /></button>}
+          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear downloadable skill search"><X size={14} /></button>}
         </div>
         {catalog.length > 0 && <span className="official-skill-count">{query.trim() ? `${filtered.length} of ${catalog.length} shown` : `${installedCount} of ${catalog.length} in your folder`}</span>}
       </div>
@@ -135,7 +136,7 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
               <strong>{entry.title}</strong>
               <span className="official-skill-head-meta">
                 {entry.requirements?.trim() && <InfoPopover className="official-skill-requirements" triggerClassName="official-skill-requirements-trigger"
-                  label={`Requirements for ${entry.title}`} trigger={<Info size={13} aria-hidden="true" />}>
+                  label={`Requirements for ${entry.title}`} trigger={<Info size={14} aria-hidden="true" />}>
                   <p className="official-skill-requirements-title">Requirements</p>
                   <p className="official-skill-requirements-text">{entry.requirements}</p>
                   <dl className="official-skill-requirements-kinds">
@@ -157,13 +158,13 @@ export function OfficialSkillDownloads({ folder, skills, removedSkills, busy, pe
                 </button>
                 <span className="official-skill-license" title="License">{entry.license}</span>
               </span>
-              {installed ? <span className="official-skill-installed" role="status"><Check size={13} aria-hidden="true" />Installed</span>
+              {installed ? <span className="official-skill-installed" role="status"><Check size={14} aria-hidden="true" />Installed</span>
                 : removed && !modified ? <button type="button" className="secondary-button official-skill-action" disabled={busy || Boolean(installing)} onClick={() => void restore(entry.id, removed.path)}>
-                  {pending ? <LoaderCircle className="spin" size={12} aria-hidden="true" /> : <RotateCcw size={12} aria-hidden="true" />} Restore skill
+                  {pending ? <PixelWorkingMark size="sm" /> : <RotateCcw size={12} aria-hidden="true" />} Restore skill
                 </button>
                 : <button type="button" className="secondary-button official-skill-action" disabled={!folder || busy || Boolean(installing)} onClick={() => void install(entry.id)}
                   aria-label={pending ? `Installing ${entry.title}` : modified ? `Install original copy of ${entry.title}` : `Install ${entry.title}`}>
-                  {pending ? <LoaderCircle className="spin" size={12} aria-hidden="true" /> : <Download size={12} aria-hidden="true" />} {pending ? "Installing…" : modified ? "Install original copy" : "Install"}
+                  {pending ? <PixelWorkingMark size="sm" /> : <Download size={12} aria-hidden="true" />} {pending ? "Installing…" : modified ? "Install original copy" : "Install"}
                 </button>}
             </div>
           </li>;
