@@ -336,15 +336,14 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
 /* Status: coloured secondary text, no pill. */
 .app-shell[data-theme][data-color-scheme] .thread-card-status { gap: 4px; font-size: 11px; font-weight: 500; background: transparent; }
 .app-shell[data-theme][data-color-scheme] .thread-card-pr { padding: 0 4px; border-radius: var(--r-chip); }
-/* Lifecycle: no breathing glow, sweeps or coloured outlines. A running row
+/* Lifecycle: no coloured outlines. A running row
    says so in its status; one waiting on you gets a faint warm fill; an
    unread result reads in a heavier title, as in Mail. */
 .app-shell[data-theme][data-color-scheme] .thread-card.live,
 .app-shell[data-theme][data-color-scheme] .thread-card.faulted,
-.app-shell[data-theme][data-color-scheme] .thread-card.settled { border-color: transparent; animation: none; }
-.app-shell[data-theme][data-color-scheme] .thread-card.settled::after { display: none; }
+.app-shell[data-theme][data-color-scheme] .thread-card.settled { border-color: transparent; }
 .app-shell[data-theme][data-color-scheme] .thread-card.settled .thread-card-title { font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .thread-card.attention { border-color: transparent; background: var(--orange-soft); animation: none; }
+.app-shell[data-theme][data-color-scheme] .thread-card.attention { border-color: transparent; background: var(--orange-soft); }
 
 .app-shell[data-theme][data-color-scheme] .thread-rename-row { height: 48px; padding: 0 8px; border: 0; border-radius: var(--r-md); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .thread-rename-row input { height: 28px; padding: 0 9px; border-radius: var(--r-control); font-size: var(--fs-ui); }
@@ -449,8 +448,6 @@ html[data-input-modality="pointer"] .app-shell[data-theme][data-color-scheme] .a
      card, not its row: a transformed row would become the containing block for
      RowMenu's viewport-fixed popup and move it away from its trigger. */
   .app-shell[data-theme][data-color-scheme] .thread-list > .thread-row-wrap > .thread-card { animation: lm-fade var(--lm-d-2) ease backwards; }
-  .app-shell[data-theme][data-color-scheme] .thread-card.live,
-  .app-shell[data-theme][data-color-scheme] .thread-card.attention { animation: none; }
   .app-shell[data-theme][data-color-scheme] .thread-card {
     transition: color var(--lm-d-1) ease, background-color var(--lm-d-1) ease;
   }

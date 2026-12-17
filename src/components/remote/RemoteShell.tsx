@@ -1423,7 +1423,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
       </div>
       {timeline?.historyLimited && <p className="remote-banner" role="note">The earlier-history window is unavailable or full. Refresh to load a new recent window.</p>}
     </section>
-    <section className={`composer-zone ambiance-${provider} ${running ? "ambiance-live" : ""}`}>
+    <section className={`composer-zone${running ? " is-running" : ""}`}>
       {notice && <div className="error-banner" role="alert"><span>{notice}</span>
         <div className="error-banner-actions"><button onClick={() => setNotice("")} aria-label="Dismiss error"><X size={14} /></button></div>
       </div>}

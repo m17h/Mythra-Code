@@ -333,7 +333,7 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
             )}
           </section>
 
-          <section className={`composer-zone ambiance-${provider}`}>
+          <section className="composer-zone">
             <Composer
               threadKey={composerKey}
               chatFont={builtInFont}

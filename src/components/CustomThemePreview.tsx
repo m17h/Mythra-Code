@@ -343,7 +343,7 @@ function ReplicaMain() {
             </div>
           </div>
         </section>
-        <section className="composer-zone ambiance-openai">
+        <section className="composer-zone">
           <div className="composer">
             <div className="composer-input-wrap">
               <textarea tabIndex={-1} readOnly rows={1} aria-hidden="true" defaultValue="Yes, and match the empty states too." style={{ height: 68, overflowY: "hidden" }} />

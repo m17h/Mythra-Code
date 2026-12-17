@@ -10518,7 +10518,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             </section>
 
             {/* Ambient glow tints to the active provider and breathes while a turn runs. */}
-            <section className={`composer-zone ambiance-${effectiveSettings.provider} ${running ? "ambiance-live" : ""}`} inert={reviewWideShown || undefined}>
+            <section className={`composer-zone${running ? " is-running" : ""}`} inert={reviewWideShown || undefined}>
               {error && (
                 <div className="error-banner" role="alert">
                   <span>{error}</span>

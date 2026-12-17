@@ -29,8 +29,8 @@
 }
 .app-shell[data-theme][data-color-scheme="light"] .composer:focus-within { box-shadow: var(--lm-composer-shadow); }
 /* A running provider does not tint or glow the composer. */
-.app-shell[data-theme][data-color-scheme] .composer-zone.ambiance-live .composer { border-color: var(--line-strong); box-shadow: var(--lm-composer-shadow); }
-.app-shell[data-theme][data-color-scheme] .composer-zone.ambiance-live .composer:focus-within { border-color: var(--accent-line); }
+.app-shell[data-theme][data-color-scheme] .composer-zone.is-running .composer { border-color: var(--line-strong); box-shadow: var(--lm-composer-shadow); }
+.app-shell[data-theme][data-color-scheme] .composer-zone.is-running .composer:focus-within { border-color: var(--accent-line); }
 .app-shell[data-theme][data-color-scheme] .composer.drop-target { border-style: dashed; border-color: var(--accent); background-image: none; background-color: var(--panel-2); }
 .app-shell[data-theme][data-color-scheme] .composer-input-wrap { --composer-input-padding-block-start: 14px; --composer-input-padding-inline: 16px; }
 .app-shell[data-theme][data-color-scheme] .composer textarea { color: var(--text); font-size: var(--fs-body); }
@@ -188,7 +188,6 @@
 .app-shell[data-theme][data-color-scheme] .context-meter.warn { color: var(--orange); }
 /* Odometer text renders one span per character inside an inline-flex row,
    where a lone space collapses ("Costestimateunavailable"). Keep spaces. */
-.app-shell[data-theme][data-color-scheme] .odometer-static { white-space: pre; }
 .app-shell[data-theme][data-color-scheme] .composer-reasoning-notice { font-family: var(--font-sans); }
 
 /* Voice and schedule: borderless square icon buttons beside send. */

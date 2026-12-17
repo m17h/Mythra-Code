@@ -534,20 +534,9 @@
   .app-shell[data-theme][data-color-scheme] .rich-markdown .inline-path-copy { position: static; opacity: 1; pointer-events: auto; transform: none; background: transparent; }
 }
 
-/* Sub-agent relay cards: one calm live mark. The travelling comet, its
-   bloom, the avatar's charging glow, the orb's ping rings and the
-   manifest's breathing header are gone; the status dot pulses gently. */
+/* Sub-agent relay cards: one calm live mark; the status dot pulses gently. */
 .app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-starting::before,
 .app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-working::before { opacity: .68; }
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-starting::after,
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-working::after,
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-starting .subagent-relay-avatar::before,
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-working .subagent-relay-avatar::before,
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-starting .subagent-relay-status > i::after,
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-working .subagent-relay-status > i::after { content: none; display: none; animation: none; filter: none; box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-starting .subagent-relay-status > i,
-.app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-working .subagent-relay-status > i,
-.app-shell[data-theme][data-color-scheme] .subagent-relay-manifest.live > header > svg { animation: none; }
 .app-shell[data-theme][data-color-scheme] .subagent-relay-identity > span { font-size: 11px; letter-spacing: 0; text-transform: none; }
 @media (prefers-reduced-motion: no-preference) {
   .app-shell[data-theme][data-color-scheme] .subagent-relay-card.status-starting .subagent-relay-status > i,

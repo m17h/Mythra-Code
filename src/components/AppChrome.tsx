@@ -7,7 +7,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRight, Paperclip, Plus, Search, Settings } from "lucide-react";
 import { MythraMark } from "./MythraMark";
-import { Odometer } from "./Odometer";
 import { themeColorScheme } from "../lib/appConfig";
 import { formatShortcut, withShortcut } from "../lib/shortcuts";
 import { topbarStatusLabel, type TopbarStatusKind } from "../lib/topbarFit";
@@ -143,8 +142,8 @@ export function ComposerCaption({ contextPercent, costEstimate }: { contextPerce
   if (contextPercent === null) return <div className="composer-caption" aria-hidden="true">{"\u00a0"}</div>;
   return <div className="composer-caption">
     <span className={`context-meter ${contextPercent > 80 ? "warn" : ""}`} title={costEstimate ? "Context window used by this conversation, and its estimated API cost" : "Context window used by this conversation"}>
-      Context <Odometer value={String(Math.round(contextPercent))} label={`${Math.round(contextPercent)} percent`} />% used
-      {costEstimate ? <> · <Odometer value={costEstimate} /></> : null}
+      Context <span className="ui-num">{Math.round(contextPercent)}</span>% used
+      {costEstimate ? <> · <span className="ui-num">{costEstimate}</span></> : null}
     </span>
   </div>;
 }

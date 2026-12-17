@@ -1,5 +1,5 @@
 import { AsyncAgentQuestions, LocalAsyncAgentQuestions } from "./AsyncAgentQuestions";
-import { Children, createContext, Fragment, isValidElement, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, createContext, Fragment, isValidElement, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, CircleDot, Clipboard, Clock, CornerUpRight, FileCode2, FoldVertical, MessageSquarePlus, Pencil, TerminalSquare, UsersRound } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -1217,7 +1217,7 @@ export const ActivityRow = memo(function ActivityRow({ activity: source }: { act
   return coordination ? <CoordinationPresentation activity={activity} record={coordination}>{row}</CoordinationPresentation> : row;
 });
 
-export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity, dealIndex }: { activity: Activity; dealIndex?: number }) {
+export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity }: { activity: Activity }) {
   const metadata = activity.agent;
   const controls = useContext(TimelineSubAgentControls);
   const now = useContext(TimelineSubAgentClock);
@@ -1263,7 +1263,6 @@ export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity, dea
       className={`subagent-relay-card provider-${provider ?? "unknown"} status-${status}`}
       // Crew launches deal cards in one-by-one; the delay caps so a large
       // wave (or reopening an old transcript) never feels sluggish.
-      style={dealIndex !== undefined ? { "--deal-delay": `${Math.min(dealIndex, 8) * 65}ms` } as CSSProperties : undefined}
       aria-label={`${providerLabel} sub-agent ${statusLabel.toLowerCase()}: ${task}`}
     >
       <div className="subagent-relay-emblem" aria-hidden="true">
@@ -1308,7 +1307,7 @@ export const SubAgentRelayManifest = memo(function SubAgentRelayManifest({ activ
         <small>{describeSubAgentActivity(counts)}</small>
       </header>
       <div className="subagent-relay-list">
-        {activities.map((activity, index) => <SubAgentRelayCard activity={activity} dealIndex={index} key={activity.id} />)}
+        {activities.map((activity) => <SubAgentRelayCard activity={activity} key={activity.id} />)}
       </div>
     </section>
   );
