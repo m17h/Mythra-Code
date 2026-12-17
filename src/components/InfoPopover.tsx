@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Info } from "lucide-react";
 import { effectiveZoom, supportsTopLayer } from "../lib/floatingLayer";
+import { FOCUSABLE_SELECTOR } from "../lib/focusReach";
 import "./InfoPopover.css";
 
-const HOVER_GRACE_MS = 140;
+/** Hover opens after a deliberate pause and closes a beat after the pointer
+ * leaves (05 P16), so passing over a row never flashes a panel. */
+const HOVER_OPEN_MS = 500;
+const HOVER_CLOSE_MS = 200;
 const EDGE = 8;
 const GAP = 6;
-const MAX_WIDTH = 320;
+const MAX_WIDTH = 300;
 const MAX_HEIGHT = 280;
 
 interface Box { left: number; top: number; right: number; bottom: number }
@@ -61,19 +66,23 @@ function availableBox(panel: HTMLElement, topLayer: boolean): Box {
 }
 
 /**
- * A small trigger whose read-only details open on hover, keyboard focus or
- * click. In the top layer the panel stays a DOM descendant of its owner, so
+ * A small trigger whose details open on click or Enter, or after hovering
+ * for half a second (05 P16, A11y-3). The panel is a tooltip while it only
+ * holds text; when it holds a link or a button it becomes a non-modal dialog
+ * that focus can enter, and it stays open while focus is inside. Omit
+ * `trigger` for the standard 14px info icon in a 24px hit area. In the top layer the panel stays a DOM descendant of its owner, so
  * inside a modal <dialog> it renders above that dialog instead of a body
  * portal behind it. Engines without popovers portal it to the open owner
  * dialog, or Settings' backdrop, and clamp it to what that owner can show.
  * The first Escape closes only this panel, never its owning window.
  */
-export function InfoPopover({ label, className, triggerClassName, children, trigger }: {
+export function InfoPopover({ label, className, triggerClassName, children, trigger = <Info size={14} aria-hidden="true" /> }: {
   /** Accessible name of the trigger, e.g. "Requirements for Web app testing". */
   label: string;
   className?: string;
   triggerClassName?: string;
-  trigger: ReactNode;
+  /** Defaults to the info icon. */
+  trigger?: ReactNode;
   children: ReactNode;
 }) {
   const panelId = useId();
@@ -83,6 +92,8 @@ export function InfoPopover({ label, className, triggerClassName, children, trig
   const panelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const leaveTimer = useRef<number | undefined>(undefined);
+  const enterTimer = useRef<number | undefined>(undefined);
+  const [interactive, setInteractive] = useState(false);
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -93,12 +104,26 @@ export function InfoPopover({ label, className, triggerClassName, children, trig
   const inside = useCallback((target: EventTarget | null) => target instanceof Node
     && Boolean(rootRef.current?.contains(target) || panelRef.current?.contains(target)), []);
   const cancelLeave = () => { window.clearTimeout(leaveTimer.current); };
-  const enter = () => { cancelLeave(); setHover(true); setDismissed(false); };
+  const cancelEnter = () => { window.clearTimeout(enterTimer.current); };
+  // Over the trigger the panel waits; back over an open panel it stays.
+  const enter = (delay: number) => {
+    cancelLeave();
+    cancelEnter();
+    if (!delay) { setHover(true); return; }
+    enterTimer.current = window.setTimeout(() => { setHover(true); setDismissed(false); }, delay);
+  };
   const leave = () => {
     cancelLeave();
-    leaveTimer.current = window.setTimeout(() => setHover(false), HOVER_GRACE_MS);
+    cancelEnter();
+    leaveTimer.current = window.setTimeout(() => setHover(false), HOVER_CLOSE_MS);
   };
-  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  useEffect(() => () => { window.clearTimeout(leaveTimer.current); window.clearTimeout(enterTimer.current); }, []);
+
+  // Text-only details are a tooltip; a link or button inside makes it a dialog.
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    setInteractive(Boolean(content?.querySelector(FOCUSABLE_SELECTOR)));
+  });
 
   // Without a top layer, escape the owner's inner clipping: render into the
   // open native dialog itself, or Settings' backdrop above its moving sheet.
@@ -220,7 +245,9 @@ export function InfoPopover({ label, className, triggerClassName, children, trig
   const panel = <div
     ref={panelRef}
     id={panelId}
-    role="tooltip"
+    role={interactive ? "dialog" : "tooltip"}
+    aria-modal={interactive ? false : undefined}
+    aria-label={interactive ? label : undefined}
     className="info-popover-panel"
     popover={topLayer ? "manual" : undefined}
     hidden={!topLayer && !open ? true : undefined}
@@ -244,8 +271,9 @@ export function InfoPopover({ label, className, triggerClassName, children, trig
       setPinned(false);
       setDismissed(true);
     }}
-    onPointerEnter={enter}
+    onPointerEnter={() => enter(0)}
     onPointerLeave={leave}
+    onFocus={() => setFocus(true)}
     onBlur={(event) => {
       if (inside(event.relatedTarget)) return;
       setFocus(false);
@@ -253,18 +281,19 @@ export function InfoPopover({ label, className, triggerClassName, children, trig
     }}
   ><div ref={contentRef} className="info-popover-content">{children}</div></div>;
 
+  const iconOnly = isValidElement(trigger) && trigger.type === Info;
   return <span ref={rootRef} className={`info-popover${className ? ` ${className}` : ""}`}>
     <button
       ref={triggerRef}
       type="button"
-      className={triggerClassName}
+      className={`info-popover-trigger${iconOnly ? " is-icon" : ""}${triggerClassName ? ` ${triggerClassName}` : ""}`}
       aria-label={label}
       aria-expanded={open}
       aria-controls={panelId}
-      aria-describedby={open ? panelId : undefined}
-      onPointerEnter={(event) => { if (event.pointerType === "mouse") enter(); }}
+      aria-describedby={open && !interactive ? panelId : undefined}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse" && !open) enter(HOVER_OPEN_MS); else if (event.pointerType === "mouse") enter(0); }}
       onPointerLeave={(event) => { if (event.pointerType === "mouse") leave(); }}
-      onFocus={() => { setFocus(true); setDismissed(false); }}
+      onFocus={() => setDismissed(false)}
       onBlur={(event) => {
         if (inside(event.relatedTarget)) return;
         setFocus(false);

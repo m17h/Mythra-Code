@@ -1,6 +1,6 @@
-/* Read-only details for a small trigger. The Pro popover recipe: menu
-   surface, 12px radius, the pop shadow (hairline included); bounded to the
-   viewport and scrolls when long. */
+/* Details for a small trigger (05 P16). The Pro popover recipe: menu
+   surface, popover radius and shadow; at most 300px wide, 12px padding,
+   bounded to the viewport and scrolls when long. */
 .info-popover { position: relative; display: inline-flex; min-width: 0; }
 .info-popover-panel {
   position: fixed;
@@ -11,20 +11,18 @@
   box-sizing: border-box;
   width: max-content;
   min-width: 180px;
-  max-width: min(320px, calc(100vw - 16px));
+  max-width: min(300px, calc(100vw - 16px));
   max-height: min(280px, calc(100vh - 16px));
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 0;
-  border-radius: var(--r-xl, 12px);
-  color: var(--ink-2);
-  background: var(--menu-surface, var(--panel-2));
-  box-shadow: var(--lm-pop-shadow, var(--shadow));
-  font-family: var(--font-sans);
-  font-size: var(--fs-meta);
-  font-weight: 400;
+  border: 1px solid var(--popover-edge, transparent);
+  border-radius: var(--radius-popover, 12px);
+  color: var(--ink-secondary, var(--ink-2));
+  background: var(--surface-menu, var(--panel-2));
+  box-shadow: var(--shadow-popover, var(--shadow));
+  font: var(--type-small, 400 12px/16px sans-serif);
   line-height: 1.5;
   letter-spacing: normal;
   text-align: left;
@@ -38,6 +36,24 @@
    containing block and portaled to the open owner dialog or Settings'
    backdrop, so inner scrolling and clipping cannot cut it off. */
 .info-popover-panel[hidden] { display: none; }
+
+/* The default trigger: a 14px info icon in a 24px hit area. */
+.app-shell[data-theme][data-color-scheme] .info-popover-trigger.is-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted-2);
+  background: transparent;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .info-popover-trigger.is-icon:hover,
+.app-shell[data-theme][data-color-scheme] .info-popover-trigger.is-icon[aria-expanded="true"] { color: var(--ink-secondary); background: var(--surface-hover); }
 
 @media (forced-colors: active) {
   .info-popover-panel { outline: 1px solid CanvasText; }
