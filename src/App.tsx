@@ -329,7 +329,7 @@ const ThreadPullRequestPanel = lazy(() => import("./components/ThreadPullRequest
 const ChecksControl = lazy(() => import("./components/ChecksControl").then((module) => ({ default: module.ChecksControl })));
 const loadStudioDock = () => import("./components/StudioDock").then((module) => ({ default: module.StudioDock }));
 const StudioDock = lazy(loadStudioDock);
-const OnboardingModal = lazy(() => import("./components/OnboardingModal").then((module) => ({ default: module.OnboardingModal })));
+const Welcome = lazy(() => import("./components/Welcome").then((module) => ({ default: module.Welcome })));
 const PerformanceOverlay = lazy(() => import("./components/PerformanceOverlay"));
 const ProjectPreview = lazy(() => import("./components/ProjectPreview"));
 let settingsModalPromise: ReturnType<typeof importSettingsModal> | null = null;
@@ -11210,18 +11210,39 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       {onboardingMounted && (
         <ErrorBoundary label="onboarding" resetKey={onboardingSession} retryable={false} overlay onDismiss={dismissOnboardingError}>
         <Suspense fallback={null}>
-          <OnboardingModal
+          <Welcome
             key={onboardingSession}
             open={onboardingOpen}
-            preferredProvider={settings.provider}
-            onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
+            settings={settings}
             runtimeStatus={runtimeStatus}
             claudeStatus={claudeStatus}
             cursorStatus={cursorStatus}
             account={account}
+            accountChecks={accountChecks}
             openRouterReady={openRouterReady}
             lmStudioReady={lmStudioReady}
-            openAiCustomReady={openAiCustomReady}
+            openAiCustom={openAiCustom}
+            signingIn={{ openai: loginStarting, claude: claudeLoginStarting, cursor: cursorLoginStarting }}
+            runtimeModels={runtimeModels}
+            claudeModels={claudeModels}
+            cursorModels={cursorModels}
+            openRouterModels={openRouterModels}
+            lmStudioModels={lmStudioModels}
+            lmStudioError={lmStudioModelsError}
+            githubStatus={githubStatus}
+            githubBusy={githubBusy}
+            projectName={activeProject?.name}
+            onSignIn={(provider) => provider === "openai" ? beginChatGptLogin() : provider === "claude" ? beginClaudeLogin() : beginCursorLogin()}
+            onRecheck={(provider) => provider === "claude" ? refreshClaudeStatus() : provider === "cursor" ? refreshCursorStatus() : checkRuntime(false)}
+            onOpenAiBillingChanged={handleOpenAiBillingChanged}
+            onClaudeBillingChanged={handleClaudeBillingChanged}
+            onOpenRouterKeySaved={(ready) => {
+              if (ready && openRouterReady) void refreshOpenRouterCredits();
+              setOpenRouterReady(ready);
+            }}
+            onTestLmStudio={refreshLMStudioModels}
+            onSettingsChange={persistSettings}
+            onSetDefault={(provider) => persistSettings((current) => settingsWithDefaultProvider(current, provider, lmStudioModels[0]?.id))}
             onComplete={completeOnboarding}
             onOpenSettings={(section: SettingsSection, draft?: OnboardingSettingsDraft) => {
               resumeOnboardingAfterSettings.current = true;
@@ -11229,7 +11250,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
               openSettings(section, draft);
             }}
             onAddProject={addProject}
+            onCloneProject={cloneGitHubProject}
+            onRefreshGitHub={refreshGitHubAccount}
             onStartChat={startNormalChat}
+            onFinish={() => requestAnimationFrame(() => requestAnimationFrame(focusComposer))}
           />
         </Suspense>
         </ErrorBoundary>

@@ -1,0 +1,192 @@
+/* ===== First run: Welcome (05 P23) =====
+   A full-window surface, not a modal: it covers the shell (sidebar, main and
+   dock stay mounted and inert underneath), keeps a 48px drag strip on top,
+   and centres one 600px column. Three steps, shown only as three dots.
+   Tokens only; no container queries, no :has, no @layer. Component:
+   components/Welcome.tsx. */
+
+.app-shell[data-theme][data-color-scheme] .welcome-surface {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-peek);
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr) auto;
+  color: var(--ink-primary);
+  background: var(--bg);
+  font: var(--type-ui);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur-slow) var(--ease-out), visibility 0s;
+}
+/* Closing (and while Settings is open on top as a fallback): fade, then hide. */
+.app-shell[data-theme][data-color-scheme] .welcome-surface.closed { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-out), visibility 0s linear 330ms; }
+.app-shell[data-theme][data-color-scheme] .welcome-surface h1,
+.app-shell[data-theme][data-color-scheme] .welcome-surface h2,
+.app-shell[data-theme][data-color-scheme] .welcome-surface p { margin: 0; }
+
+.app-shell[data-theme][data-color-scheme] .welcome-titlebar { min-height: 48px; }
+
+/* Only the column scrolls; the footer keeps its own row, so nothing is ever
+   cut off or covered by it (06 B.8 #135). */
+.app-shell[data-theme][data-color-scheme] .welcome-scroll { min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 var(--s-6); scrollbar-gutter: stable both-edges; }
+.app-shell[data-theme][data-color-scheme] .welcome-column { box-sizing: border-box; width: 100%; max-width: 600px; margin: 0 auto; padding: var(--s-6) 0 var(--s-10); }
+
+/* ---- Progress: three dots, no step names ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-progress { display: flex; gap: var(--s-2); margin: 0 0 var(--s-10); padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .welcome-progress li { width: 6px; height: 6px; border-radius: 3px; background: var(--line-strong); transition: background var(--dur-base) var(--ease-out); }
+.app-shell[data-theme][data-color-scheme] .welcome-progress li.is-done { background: var(--text); }
+.app-shell[data-theme][data-color-scheme] .welcome-progress li.is-current { background: var(--accent); }
+
+/* ---- Step heading ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-hero { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-5); }
+.app-shell[data-theme][data-color-scheme] .welcome-mark { display: block; width: 40px; height: 40px; }
+.app-shell[data-theme][data-color-scheme] .welcome-mark svg { display: block; width: 100%; height: 100%; }
+.app-shell[data-theme][data-color-scheme] .welcome-head { display: flex; flex-direction: column; gap: var(--s-2); }
+.app-shell[data-theme][data-color-scheme] .welcome-head h1 { color: var(--ink-primary); font: var(--type-title); letter-spacing: -.01em; }
+.app-shell[data-theme][data-color-scheme] .welcome-head p { color: var(--ink-secondary); font: var(--type-ui); }
+/* The heading takes focus from script so screen readers announce each step.
+   It is not a control (tabindex -1), so it draws no ring. */
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .welcome-head h1[tabindex="-1"]:focus { outline: none; box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .welcome-head h1[tabindex="-1"]:focus { outline: none; box-shadow: none; }
+.app-shell[data-theme][data-color-scheme] .welcome-head h1[tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
+
+.app-shell[data-theme][data-color-scheme] .welcome-step-body { display: flex; flex-direction: column; gap: var(--s-6); }
+
+/* ---- Step motion: 16px and a fade; opacity only when motion is reduced ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-step { animation: welcome-fade var(--dur-base) var(--ease-out) both; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .welcome-step.forward { animation-name: welcome-in-forward; }
+  .app-shell[data-theme][data-color-scheme] .welcome-step.back { animation-name: welcome-in-back; }
+}
+@keyframes welcome-fade { from { opacity: 0; } }
+@keyframes welcome-in-forward { from { opacity: 0; transform: translateX(16px); } }
+@keyframes welcome-in-back { from { opacity: 0; transform: translateX(-16px); } }
+
+/* ---- Status: a dot and words ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-status { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-secondary); font: var(--type-small); white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .welcome-status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .welcome-status > i { flex: none; width: 6px; height: 6px; border-radius: 3px; background: var(--ink-quaternary); }
+.app-shell[data-theme][data-color-scheme] .welcome-status.tone-ok > i { background: var(--success); }
+.app-shell[data-theme][data-color-scheme] .welcome-status.tone-attention > i { background: var(--warning); }
+.app-shell[data-theme][data-color-scheme] .welcome-status.tone-unknown > i { background: transparent; box-shadow: inset 0 0 0 1px var(--ink-tertiary); }
+
+/* ---- Step 1: provider tiles, always 3 × 2 (2 × 3 when narrow), no orphan (#133) ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+.app-shell[data-theme][data-color-scheme] button.welcome-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 64px;
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--ink-primary);
+  background: var(--surface-card);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.app-shell[data-theme][data-color-scheme] button.welcome-tile:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] button.welcome-tile.is-selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--surface-card); }
+.app-shell[data-theme][data-color-scheme] .welcome-tile .ui-provider-mark { flex: none; }
+.app-shell[data-theme][data-color-scheme] .welcome-tile-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .welcome-tile-copy strong { overflow: hidden; color: var(--ink-primary); font: var(--type-ui-strong); text-overflow: ellipsis; white-space: nowrap; }
+
+/* The chosen provider's panel opens inline under the grid. */
+.app-shell[data-theme][data-color-scheme] .welcome-panel { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface-card); animation: welcome-fade var(--dur-base) var(--ease-out) both; }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-head { display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--border-subtle); }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-title { display: flex; flex: 1 1 auto; align-items: baseline; gap: var(--s-2); min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-title strong { flex: none; font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-title small { min-width: 0; overflow: hidden; color: var(--ink-tertiary); font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-body { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-text { display: flex; align-items: center; gap: var(--s-2); color: var(--ink-secondary); font: var(--type-ui); }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-text.welcome-waiting { color: var(--ink-primary); }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.app-shell[data-theme][data-color-scheme] .welcome-or { color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .welcome-panel-note { color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .welcome-field-error { color: var(--danger); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] button.welcome-inline-link { display: inline-flex; align-items: center; gap: 3px; margin: 0; padding: 0; border: 0; color: var(--accent); background: none; font: inherit; cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] button.welcome-inline-link:hover { text-decoration: underline; }
+.app-shell[data-theme][data-color-scheme] .welcome-key-field { display: flex; flex-direction: column; gap: var(--s-2); }
+.app-shell[data-theme][data-color-scheme] .welcome-key-field label { color: var(--ink-secondary); font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .welcome-key-input { display: flex; align-items: center; gap: var(--s-2); }
+.app-shell[data-theme][data-color-scheme] .welcome-key-input .ui-field { flex: 1 1 auto; }
+.app-shell[data-theme][data-color-scheme] .welcome-key-panel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.app-shell[data-theme][data-color-scheme] .welcome-key-panel > * { align-self: stretch; }
+.app-shell[data-theme][data-color-scheme] .welcome-key-panel > .ui-button { align-self: flex-start; }
+
+/* ---- Step 2: three 64px rows ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-places { display: flex; flex-direction: column; gap: var(--s-2); }
+.app-shell[data-theme][data-color-scheme] button.welcome-place {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--ink-primary);
+  background: var(--surface-card);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.app-shell[data-theme][data-color-scheme] button.welcome-place:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] button.welcome-place:disabled { cursor: default; opacity: .6; }
+.app-shell[data-theme][data-color-scheme] .welcome-place-icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-control); color: var(--ink-secondary); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--border-subtle); }
+.app-shell[data-theme][data-color-scheme] .welcome-place-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .welcome-place-copy strong { font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .welcome-place-copy small { overflow: hidden; color: var(--ink-tertiary); font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .welcome-place-arrow { flex: none; color: var(--ink-tertiary); transition: transform var(--dur-fast) var(--ease-out); }
+.app-shell[data-theme][data-color-scheme] .welcome-place-group { border-radius: var(--radius-card); }
+.app-shell[data-theme][data-color-scheme] .welcome-place-group.is-open { background: var(--surface-card); box-shadow: inset 0 0 0 1px var(--accent); }
+.app-shell[data-theme][data-color-scheme] .welcome-place-group.is-open button.welcome-place { border-color: transparent; background: transparent; }
+.app-shell[data-theme][data-color-scheme] .welcome-place-group.is-open button.welcome-place:hover { background: transparent; }
+.app-shell[data-theme][data-color-scheme] .welcome-place-group.is-open .welcome-place-arrow { transform: rotate(90deg); }
+.app-shell[data-theme][data-color-scheme] .welcome-clone { display: flex; flex-direction: column; gap: var(--s-2); padding: 0 var(--s-4) var(--s-4) calc(var(--s-4) + 32px + var(--s-3)); }
+.app-shell[data-theme][data-color-scheme] .welcome-clone label { color: var(--ink-secondary); font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .welcome-clone-parent { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .welcome-clone-path { min-width: 0; overflow: hidden; color: var(--ink-tertiary); font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.app-shell[data-theme][data-color-scheme] .welcome-clone-actions { display: flex; justify-content: flex-end; }
+
+/* ---- Step 3: what new threads use ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-ready { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface-card); }
+.app-shell[data-theme][data-color-scheme] .welcome-ready-row { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; column-gap: var(--s-4); row-gap: var(--s-2); padding: var(--s-4); }
+.app-shell[data-theme][data-color-scheme] .welcome-ready-row + .welcome-ready-row { border-top: 1px solid var(--border-subtle); }
+.app-shell[data-theme][data-color-scheme] .welcome-ready-label { color: var(--ink-secondary); font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .welcome-ready-control { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .welcome-ready-pair > * { flex: 1 1 180px; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .welcome-ready-note { grid-column: 2; color: var(--ink-tertiary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .welcome-ready-note.tone-attention { color: var(--warning); }
+.app-shell[data-theme][data-color-scheme] .welcome-tip-list { column-gap: var(--s-5); color: var(--ink-secondary); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .welcome-tip-list > span { display: inline-flex; align-items: center; gap: var(--s-2); white-space: nowrap; }
+
+/* ---- Footer: skip or back on the left, the next step on the right ---- */
+.app-shell[data-theme][data-color-scheme] .welcome-footer { border-top: 1px solid var(--border-subtle); background: var(--bg); }
+.app-shell[data-theme][data-color-scheme] .welcome-footer-inner { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; max-width: calc(600px + 2 * var(--s-6)); min-height: 64px; margin: 0 auto; padding: var(--s-3) var(--s-6); }
+.app-shell[data-theme][data-color-scheme] .welcome-footer-start,
+.app-shell[data-theme][data-color-scheme] .welcome-footer-end { display: flex; align-items: center; gap: var(--s-2); }
+
+@media (max-width: 640px) {
+  .app-shell[data-theme][data-color-scheme] .welcome-tiles { grid-template-columns: minmax(0, 1fr); }
+  .app-shell[data-theme][data-color-scheme] .welcome-ready-row { grid-template-columns: minmax(0, 1fr); }
+  .app-shell[data-theme][data-color-scheme] .welcome-ready-note { grid-column: 1; }
+  .app-shell[data-theme][data-color-scheme] .welcome-clone { padding-left: var(--s-4); }
+}
+/* Short windows: less air above the heading, so the tiles and panel fit. */
+@media (max-height: 760px) {
+  .app-shell[data-theme][data-color-scheme] .welcome-column { padding-top: var(--s-2); }
+  .app-shell[data-theme][data-color-scheme] .welcome-progress { margin-bottom: var(--s-6); }
+  .app-shell[data-theme][data-color-scheme] .welcome-hero { gap: var(--s-4); }
+  .app-shell[data-theme][data-color-scheme] .welcome-mark { width: 32px; height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-theme][data-color-scheme] .welcome-surface,
+  .app-shell[data-theme][data-color-scheme] .welcome-surface.closed { transition-duration: 0s; }
+}
