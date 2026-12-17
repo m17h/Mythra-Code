@@ -9,13 +9,22 @@ export interface ProjectDragActions {
   onDrop: (target: ProjectDropTarget) => void;
 }
 
-/** Pointer reordering for workspace rows. The owner decides what a drop changes. */
-export function startProjectPointerDrag(event: ReactPointerEvent<HTMLDivElement>, projectId: string, actions: ProjectDragActions): void {
-  if ((event.button !== undefined && event.button !== 0) || (event.target as HTMLElement).closest(".row-menu")) return;
+/**
+ * Pointer reordering for project groups. A drag starts on the group's own
+ * row (not its threads, `+` or `···`); the list is the closest
+ * `[data-project-drop-list]` and the scroller the closest `.sb-scroll`. The
+ * owner decides what a drop changes.
+ */
+export function startProjectPointerDrag(event: ReactPointerEvent<HTMLElement>, projectId: string, actions: ProjectDragActions): void {
+  if ((event.button !== undefined && event.button !== 0)
+    || (event.target as HTMLElement).closest(".row-menu, [data-tree-action], .sb-group-rows, input")) return;
   const pointerId = event.pointerId;
   const startX = event.clientX;
   const startY = event.clientY;
-  const workspaceList = event.currentTarget.closest(".workspace-list") as HTMLElement | null;
+  const workspaceList = event.currentTarget.closest("[data-project-drop-list], .workspace-list") as HTMLElement | null;
+  const scroller = (workspaceList?.closest(".sb-scroll") as HTMLElement | null) ?? workspaceList;
+  // A group's header is its drop handle; an open group's threads don't count.
+  const handle = (row: HTMLElement) => row.querySelector<HTMLElement>(":scope > .sb-group-head") ?? row;
   let active = false;
   let target: ProjectDropTarget | null = null;
   const setTarget = (next: ProjectDropTarget | null) => {
@@ -34,14 +43,15 @@ export function startProjectPointerDrag(event: ReactPointerEvent<HTMLDivElement>
   const inSourceGroup = (row: HTMLElement) => (row.dataset.projectPinned === "true") === sourcePinned;
 
   const updateTarget = (clientX: number, clientY: number) => {
-    if (!workspaceList) return;
+    if (!workspaceList || !scroller) return;
     const listBounds = workspaceList.getBoundingClientRect();
+    const scrollBounds = scroller.getBoundingClientRect();
     if (clientY < listBounds.top - 8 || clientY > listBounds.bottom + 8) {
       setTarget(null);
       return;
     }
-    if (clientY < listBounds.top + 24) workspaceList.scrollTop -= 8;
-    else if (clientY > listBounds.bottom - 24) workspaceList.scrollTop += 8;
+    if (clientY < scrollBounds.top + 24) scroller.scrollTop -= 8;
+    else if (clientY > scrollBounds.bottom - 24) scroller.scrollTop += 8;
 
     const pointedRow = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-project-id]");
     if (pointedRow?.dataset.projectId === projectId) {
@@ -54,15 +64,17 @@ export function startProjectPointerDrag(event: ReactPointerEvent<HTMLDivElement>
       ? pointedRow
       : rows.reduce<HTMLElement | null>((nearest, row) => {
           if (!nearest) return row;
-          const rowDistance = Math.abs(clientY - (row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2));
-          const nearestBounds = nearest.getBoundingClientRect();
+          const rowBounds = handle(row).getBoundingClientRect();
+          const rowDistance = Math.abs(clientY - (rowBounds.top + rowBounds.height / 2));
+          const nearestBounds = handle(nearest).getBoundingClientRect();
           const nearestDistance = Math.abs(clientY - (nearestBounds.top + nearestBounds.height / 2));
           return rowDistance < nearestDistance ? row : nearest;
         }, null);
     const targetId = targetRow?.dataset.projectId;
     if (!targetRow || !targetId) return;
-    const bounds = targetRow.getBoundingClientRect();
-    setTarget({ id: targetId, position: clientY < bounds.top + bounds.height / 2 ? "before" : "after" });
+    const head = handle(targetRow).getBoundingClientRect();
+    // Above the header's middle: before. Anywhere lower in an open group: after.
+    setTarget({ id: targetId, position: clientY < head.top + head.height / 2 ? "before" : "after" });
   };
 
   const onMove = (moveEvent: PointerEvent) => {
