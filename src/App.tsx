@@ -8225,7 +8225,14 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
 
   retryMessageRef.current = (text: string) => {
     if (localInputBlocked() || !activeThreadId || running || !text.trim()) return;
-    void desktop.send(activeThreadId, activeWorkspace?.id, text, { typedFollowUp: true }).catch((reason) => setError(friendlyError(reason)));
+    // Retry is offered on the latest turn only. It sends that turn's images
+    // again (the durable copies the transcript kept) and never takes the
+    // attachments waiting in the composer's draft.
+    const messages = useTaskStore.getState().tasks[activeThreadId]?.messages ?? [];
+    const source = [...messages].reverse().find((message) => message.role === "user" && !message.provenance && message.text === text);
+    const attachments = (source?.attachments ?? []).map((attachment) => ({ path: attachment.path, name: attachment.name, kind: attachment.kind }));
+    void desktop.send(activeThreadId, activeWorkspace?.id, text, { typedFollowUp: true, attachments })
+      .catch((reason) => setError(friendlyError(reason)));
   };
 
   // Scheduling persists the prompt and its attachments now, so it waits for
