@@ -204,12 +204,15 @@ export function patchTotals(activities: readonly Activity[]): { files: number; a
   for (const activity of activities) {
     if (activity.kind !== "file" || ["failed", "error", "declined", "cancelled"].includes(activity.status ?? "")) continue;
     const patches = filePatches(activity);
+    const listed = activity.itemCount !== undefined || /^\d+ file changes?$/.test(activity.title.trim());
     if (patches) {
       measured = true;
       for (const patch of patches) { paths.add(patch.path); added += patch.added; removed += patch.removed; }
-    } else if (activity.itemCount !== undefined || /^\d+ file changes?$/.test(activity.title.trim())) {
+    }
+    // A change list may name files whose diff was not recorded; they still count.
+    if (listed) {
       for (const line of (activity.detail ?? "").split("\n")) if (line.trim()) paths.add(line.trim());
-    } else if (activity.title.trim()) paths.add(activity.title.trim());
+    } else if (!patches && activity.title.trim()) paths.add(activity.title.trim());
   }
   return { files: paths.size, added, removed, measured };
 }
