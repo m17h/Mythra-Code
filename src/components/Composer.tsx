@@ -13,6 +13,7 @@ import {
 } from "react";
 import { ArrowRightLeft, ArrowUp, Boxes, CalendarClock, CornerUpRight, FileCode2, ListPlus, Paperclip, Pencil, RotateCw, Square, Trash2, X } from "lucide-react";
 import { useWidthBucket } from "./ui";
+import { useBarFit } from "./composer/useBarFit";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { loadStored, storeValue } from "../lib/storage";
 import { isMacPlatform } from "../lib/platform";
@@ -414,6 +415,8 @@ export const Composer = forwardRef<ComposerHandle, {
   // Width buckets for the bar (03 P1): md drops labels to icons, sm wraps to two lines.
   const cardRef = useRef<HTMLDivElement>(null);
   useWidthBucket(cardRef, [660, 800]);
+  const barRef = useRef<HTMLDivElement>(null);
+  useBarFit(cardRef, barRef);
   const highlightRef = useRef<HTMLDivElement>(null);
   const threadKeyRef = useRef(props.threadKey);
   const mentionRequestRef = useRef(0);
@@ -1225,7 +1228,7 @@ export const Composer = forwardRef<ComposerHandle, {
       </div>
       {/* One 28px control bar (03 P1). Start: attach, model, reasoning.
           End: access, sub-agents, context, voice, schedule, stop, send. */}
-      <div className="composer-bar">
+      <div ref={barRef} className="composer-bar">
         <div className="composer-bar-start">
           {props.attach}
           {props.modelControls}

@@ -110,7 +110,8 @@
    One 28px row: attach, model, reasoning on the left; access, sub-agents,
    context, voice, schedule, stop and send on the right. The card writes its
    width bucket into data-size (useWidthBucket): md drops words to icons,
-   sm wraps the right group onto a second 28px line. */
+   sm wraps the right group onto a second 28px line. At lg, useBarFit writes
+   data-bar="tight" when the full labels would not fit on one line. */
 .app-shell[data-theme][data-color-scheme] .composer-bar {
   display: flex;
   align-items: center;
@@ -139,7 +140,11 @@
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .fast-tier-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-pill-label,
-.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .sa-trigger-word { display: none; }
+.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .sa-trigger-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .reasoning-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .fast-tier-word,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .composer-pill-label,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .sa-trigger-word { display: none; }
 
 /* Borderless 28px controls. .toolbar-button stays a theme hook. */
 .app-shell[data-theme][data-color-scheme] .toolbar-button {
