@@ -12,16 +12,16 @@
 // working/attention counts, and approval or question cards.
 
 import { useCallback, useMemo, useRef, type ComponentType, type CSSProperties, type ReactNode } from "react";
-import { Circle, Cpu, GitBranch, GitFork, Keyboard, ListFilter, Palette, PanelLeftClose, PanelRight, Pause, Pencil, Pin, RotateCcw, Search, TextCursorInput } from "lucide-react";
-import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusIndicator, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "../components/AppChrome";
+import { Cpu, Ellipsis, GitFork, Keyboard, ListFilter, Palette, PanelLeftClose, PanelRight, Pause, Pencil, Pin, RotateCcw, Search, TextCursorInput } from "lucide-react";
+import { AttachButton, ComposerCaption, NewThreadButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames } from "../components/AppChrome";
+import { CollapsedSidebarControls, StageCrumb, StageHeader, StageStatus, StageTitle, ToolsToggle, WorktreeChip } from "../components/StageHeader";
 import { CustomThemeStyle } from "../components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "../components/ThemeEffectsLayer";
 import { ChatsRow, ThreadSearch, ThreadsSection, WorkspaceRow, WorkspacesSection } from "../components/SidebarLists";
 import { PinnedWorkspaceGroup } from "../components/PinnedWorkspaceGroup";
 import { ThreadInboxCard } from "../components/ThreadInboxCard";
-import { ThreadTitle } from "../components/ThreadTitle";
 import { RowMenu } from "../components/RowMenu";
-import { AppActionMenu } from "../components/AppActionMenu";
+import { IconButton, Menu, MenuItem } from "../components/ui";
 import { ProjectRunControl } from "../components/ProjectRunControl";
 import { ChecksControl } from "../components/ChecksControl";
 import { TimelinePresentation } from "../components/ChatTimeline";
@@ -40,9 +40,7 @@ import { StudioDock } from "../components/StudioDock";
 import { ThreadLanding, WelcomeLanding } from "../components/ThreadLanding";
 import { CommandPalette, type PaletteCommand } from "../components/CommandPalette";
 import { formatShortcut } from "../lib/shortcuts";
-import { useMediaQueryMatch } from "../hooks/useMediaQueryMatch";
-import { useTopbarFit } from "../hooks/useTopbarFit";
-import { clampPaneSize, NARROW_WINDOW_QUERY, paneFit, paneWidthValue, sidebarTuckedFor, toolsNeedOverlay, useWindowWidth } from "../hooks/usePaneResize";
+import { clampPaneSize, paneFit, paneWidthValue, sidebarTuckedFor, toolsNeedOverlay, useWindowWidth } from "../hooks/usePaneResize";
 import { providerDisplayName } from "../lib/childAgents";
 import { DEFAULT_CLAUDE_MODEL, DEFAULT_CURSOR_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_SETTINGS, sanitizeChatFont, sanitizeEffortSlider } from "../lib/appConfig";
 import type { PreviewJob } from "../lib/customThemes/previewJob";
@@ -206,16 +204,13 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
   const pinned = SAMPLE_PROJECTS.filter((project) => project.pinned);
   const unpinned = SAMPLE_PROJECTS.filter((project) => !project.pinned);
   const permissionRef = useRef<HTMLDivElement>(null);
-  const topbarRef = useRef<HTMLElement>(null);
-  useTopbarFit(topbarRef);
   // The app window's saved pane preferences, fitted to this window by the
   // app's own rules (usePaneResize, App's sidebar tucking).
   const windowWidth = useWindowWidth();
   const sizes = { sidebar: clampPaneSize("sidebar", job.panes.sidebar), dock: clampPaneSize("dock", job.panes.dock) };
   const sidebarOpen = showSidebar || job.panes.sidebarOpen !== false;
-  const narrow = useMediaQueryMatch(NARROW_WINDOW_QUERY);
-  const { sidebarCrowded, dockMax } = paneFit(windowWidth, job.uiScale, sizes, { sidebarOpen, sidebarTucked: narrow && toolsOpen, dockOpen: toolsOpen });
-  const sidebarTucked = sidebarTuckedFor(narrow, sidebarCrowded, toolsOpen);
+  const { sidebarCrowded, dockMax } = paneFit(windowWidth, job.uiScale, sizes, { sidebarOpen, dockOpen: toolsOpen });
+  const sidebarTucked = sidebarTuckedFor(sidebarCrowded, toolsOpen);
   const sidebarPeeking = showSidebar && sidebarTucked;
   const sidebarShown = sidebarPeeking || (sidebarOpen && !sidebarTucked);
   const dockAuto = job.panes.dockAuto !== false;
@@ -249,11 +244,10 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
     });
   }, [provider, job.uiScale, hasWorkspace, inChats, currentId]);
   const workspaceLabel = inChats ? "Chats" : SAMPLE_PROJECT.name;
-  const heading = inChats ? { name: "Chats", detail: "New chat" as ReactNode }
-    : !inProject ? { name: "No project selected", detail: "Choose a project or use Chats" as ReactNode }
-      : worktree ? { name: SAMPLE_PROJECT.name, detail: `${worktree.branch} · ${worktree.path}`, detailTitle: worktree.path }
-      : current ? { name: SAMPLE_PROJECT.name, detail: <ThreadTitle title={current.title} pending={false} /> }
-        : { name: SAMPLE_PROJECT.name, detail: <>New thread <span className="project-heading-path">· {SAMPLE_PROJECT.path}</span></>, detailTitle: SAMPLE_PROJECT.path };
+  const heading = inChats ? { crumb: "Chats", title: "New chat", muted: true }
+    : !inProject ? { crumb: null, title: "Choose a project or use Chats", muted: true }
+      : current ? { crumb: SAMPLE_PROJECT.name, title: current.title, muted: false }
+        : { crumb: SAMPLE_PROJECT.name, title: "New thread", muted: true };
 
   return (
     <div className="app-shell" inert data-tools-overlay={toolsNeedOverlay(windowWidth, job.uiScale) || undefined}
@@ -289,28 +283,22 @@ export function PreviewSurface({ job, spec, snapshot, Overlay, composerKey, show
 
       <main className="main-panel" inert={modalOpen || sidebarPeeking || undefined}>
         <div className="local-machine-surface">
-          <header className="topbar" ref={topbarRef}>
-            <div className="topbar-left">
-              {!sidebarShown && <ShowSidebarButton tucked={sidebarTucked} onShow={noop} />}
-              <ProjectHeading name={heading.name} detail={heading.detail} detailTitle={"detailTitle" in heading ? heading.detailTitle : undefined} />
-              {worktree && <button type="button" className="isolation-chip" onClick={noop} title={worktree.path}>
-                <GitBranch size={12} /> <span>Isolated</span>
-              </button>}
-            </div>
-            <div className="topbar-right">
-              <RuntimeStatusIndicator kind="ready" word="Ready" icon={<Circle size={12} fill="currentColor" aria-hidden="true" />} />
-              {inProject && <ProjectRunControl projectName={SAMPLE_PROJECT.name} run={SAMPLE_RUN} running={false} onRun={noop} onStop={noop} onSave={noop} />}
-              <PaletteTrigger onClick={noop} />
-              {current && <div className="thread-menu">
-                <AppActionMenu compact descriptions="tooltip" label="Thread actions" ariaLabel="Thread and project actions" triggerTitle="Thread and project actions"
-                  items={[
-                    { id: "rename", label: "Rename thread", icon: <Pencil size={14} />, onSelect: noop },
-                    { id: "fork", label: "Fork thread", icon: <GitFork size={14} />, onSelect: noop },
-                  ]} />
-              </div>}
-              {inProject && <ToolsToggleButton open={toolsOpen} onClick={noop} />}
-            </div>
-          </header>
+          <StageHeader
+            edge={!sidebarShown}
+            leading={!sidebarShown && <CollapsedSidebarControls tucked={sidebarTucked} onShow={noop} onNewThread={noop} />}
+            crumb={heading.crumb ? <StageCrumb label={heading.crumb} title={SAMPLE_PROJECT.path} onReveal={noop} /> : null}
+            title={<StageTitle title={heading.title} muted={heading.muted} />}
+            chips={worktree ? <WorktreeChip branch={worktree.branch} path={worktree.path} onClick={noop} /> : null}
+            status={<StageStatus kind="idle" word="Ready" />}
+            run={inProject && <ProjectRunControl projectName={SAMPLE_PROJECT.name} run={SAMPLE_RUN} running={false} onRun={noop} onStop={noop} onSave={noop} />}
+            menu={current && <div className="thread-menu">
+              <Menu label="Thread actions" align="end" trigger={(props) => <IconButton {...props} className="stage-thread-menu-trigger" icon={Ellipsis} label="Thread actions" />}>
+                <MenuItem icon={Pencil} shortcut="F2" onSelect={noop}>Rename</MenuItem>
+                <MenuItem icon={GitFork} onSelect={noop}>Fork thread</MenuItem>
+              </Menu>
+            </div>}
+            tools={inProject && <ToolsToggle open={toolsOpen} onClick={noop} changedFiles={toolsOpen ? null : 3} />}
+          />
           <div className="app-checkpoint-notice-stack">
             <div className="checkpoint-git-toast-region" aria-live="polite" />
           </div>

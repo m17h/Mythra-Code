@@ -63,7 +63,7 @@ export const UI_MAP: UiMap = {
       name: "Top bar",
       selector: ".topbar",
       where: "A 52px strip across the top of the chat side.",
-      contains: "Project and thread name (.project-heading), Run, Search, usage and the Tools button (.topbar-right, recolour only).",
+      contains: "Project and thread name (.project-heading) with its chips, then status, Run, the thread menu and the Tools button (.topbar-right, recolour only). 48px tall.",
       tokens: "--bg (transparent on see-through themes, so the chat side's backdrop runs under it); bottom edge --line.",
       backdrop: "Same as the chat side.",
       decorate: "Positioned and its own stacking layer: z-index: -1 sits above its fill and under its buttons.",

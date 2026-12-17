@@ -3,14 +3,7 @@ import { Search, X } from "lucide-react";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { formatKeys, shortcutSearchText, SHORTCUTS, splitIntoColumns, type ShortcutDefinition } from "../lib/shortcuts";
 import { matchesSearch, searchWords } from "../lib/searchMatch";
-import { STUDIO_SHORTCUT_DESTINATIONS, type StudioDestination } from "../lib/studioTabs";
-
-/** Rail names, kept here so the sheet does not load the Tools panel bundle.
- * 3 and 4 open a section inside Changes and Git, so their names say where. */
-const TAB_NAMES: Record<StudioDestination, string> = {
-  changes: "Changes", git: "Git", checkpoints: "Checkpoints (in Changes)", worktrees: "Worktree (in Git)", files: "Files",
-  terminal: "Terminal", actions: "Actions", agents: "Sub-agents", usage: "Usage", skills: "Skills & MCP",
-};
+import { LISTED_TOOL_SHORTCUTS, TOOL_SHORTCUT_NAMES, TOOL_SHORTCUTS } from "../lib/toolShortcuts";
 
 /** Fixed keys that belong to a surface rather than the app-level layer. */
 const LOCAL_KEYS: Array<Pick<ShortcutDefinition, "keys" | "label" | "group" | "note" | "alias">> = [
@@ -33,7 +26,7 @@ type SheetRow = Pick<ShortcutDefinition, "keys" | "label" | "group" | "note" | "
 function groupWeight(rows: SheetRow[]): number {
   return rows.reduce((sum, row) => sum + 1
     + (row.note ? (row.note.length > 44 ? 1.1 : 0.55) : 0)
-    + (row.id === "workspaceTab" ? 1.9 : 0), 0.9);
+    + (row.id === "workspaceTab" ? 1.2 : 0), 0.9);
 }
 
 /** Read-only list of every shortcut, opened with ⌘/, the palette, the
@@ -64,7 +57,7 @@ export function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () =
               <span>{row.label}</span>
               {row.note && <small>{row.note}</small>}
               {"id" in row && row.id === "workspaceTab" && <small className="shortcuts-legend">
-                {STUDIO_SHORTCUT_DESTINATIONS.map((tab, index) => <span key={tab}><b>{index === 9 ? 0 : index + 1}</b> {TAB_NAMES[tab]}</span>)}
+                {TOOL_SHORTCUTS.slice(0, LISTED_TOOL_SHORTCUTS).map((tool, index) => <span key={tool}><b>{index + 1}</b> {TOOL_SHORTCUT_NAMES[tool]}</span>)}
               </small>}
             </dt>
             <dd>

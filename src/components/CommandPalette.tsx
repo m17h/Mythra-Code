@@ -5,7 +5,8 @@ import type { WorkflowDefinition } from "../lib/workflows";
 import type { Project, SettingsSection, Thread } from "../types";
 import { STUDIO_SHORTCUT_DESTINATIONS, type StudioDestination } from "../lib/studioTabs";
 import type { GitRoute } from "../lib/projectGit";
-import { formatKeys, workspaceTabShortcut } from "../lib/shortcuts";
+import { formatKeys } from "../lib/shortcuts";
+import { toolShortcutFor } from "../lib/toolShortcuts";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { searchWords } from "../lib/searchMatch";
 import { SETTINGS_PANE_ICONS } from "./settingsPaneIcons";
@@ -178,11 +179,12 @@ export function CommandPalette({ open, projects, threads, workflows, projectActi
       ...(projectActive ? TOOL_ACTIONS.map(([id, label, detail, icon]) => ({
         id: `tool-${id}`, label, detail, icon, group: "Tools", keywords: `open tools panel workspace ${id}${id === "changes" ? " git diff stage" : ""}`,
         ...(id === "changes" ? { aliases: ["git changes"] } : {}),
-        shortcut: workspaceTabShortcut(STUDIO_SHORTCUT_DESTINATIONS.indexOf(id) + 1), run: () => onTool(id), order: next(),
+        shortcut: toolShortcutFor(id) || undefined, run: () => onTool(id), order: next(),
       })) : []),
       ...(projectActive && onGitRoute ? GIT_ROUTES.map(([id, label, detail, route, icon]) => ({
         id, label, detail, icon, group: "Git", keywords: "git",
         aliases: [id.replaceAll("-", " "), `git ${label}`, ...(id === "git-pulls" ? ["git pr", "git pull requests"] : [])],
+        ...(id === "git-pulls" ? { shortcut: toolShortcutFor("pullRequest") } : {}),
         run: () => onGitRoute(route), order: next(),
       })) : []),
       { id: "settings", label: "Open Settings", detail: "All settings", group: "Settings", icon: Settings, shortcut: formatKeys(["Mod", ","]), run: () => onSettings(), order: next() },

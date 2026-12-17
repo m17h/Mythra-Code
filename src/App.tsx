@@ -29,7 +29,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { Archive, ArchiveRestore, BookOpen, Inbox, Smartphone, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, GitBranch, Hand, Wrench, GitFork, GitPullRequest, ListFilter, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
+import { Archive, Ellipsis, ArchiveRestore, BookOpen, Inbox, Smartphone, ChevronDown, Circle, CircleAlert, CircleStop, Cpu, Keyboard, TextCursorInput, UsersRound, Download, FolderOpen, Gauge, Hand, GitFork, ListFilter, MessageSquare, NotebookPen, Palette, PanelRight, PanelLeftClose, PanelLeftOpen, Plus, Pin, PinOff, Pencil, RotateCcw, Search, Settings, ShieldAlert, Shrink, Trash2, X } from "lucide-react";
 import { getCodexRuntimeStatus, refreshCodexRuntimeStatus, reserveRuntimeRestart, RuntimeRestartBusyError, releaseRuntimeRestart, restartRuntimeReserved, auditEvent, exportTextFile, getOpenRouterCredits, hasLmStudioKey, hasOpenRouterKey, respond, restartRuntime, rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus, type JsonObject, type OpenRouterCreditBalance } from "./lib/codex";
 import { deleteClaudeTranscript, getClaudeRateLimits, getClaudeRuntimeStatus, isClaudeDefaultModel, isClaudeTurnActive, listClaudeModels, loadClaudeTranscript, loadClaudeTranscriptPage, respondClaudeControlError, startClaudeLogin, visibleClaudeModels, CLAUDE_LOGIN_CANCELLED, type ClaudeModel, type ClaudeRuntimeStatus } from "./lib/claude";
 import { beginProviderAuthChange, claudeUsesApiKey, codexAccountReady, providerAuthChanging } from "./lib/providerAuth";
@@ -45,7 +45,10 @@ import { armBootGuard, checkBootGuard, getCustomTheme, pendingThemeDesigner, res
 import { useCustomThemeHost, type ThemeToastAction } from "./hooks/useCustomThemeHost";
 import { CustomThemeStyle } from "./components/CustomThemeStyle";
 import { ThemeEffectsLayer } from "./components/ThemeEffectsLayer";
-import { AttachButton, ComposerCaption, NewThreadButton, PaletteTrigger, ProjectHeading, RuntimeStatusAnnouncement, RuntimeStatusIndicator, RuntimeStatusWords, ShowSidebarButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames, ToolsToggleButton } from "./components/AppChrome";
+import { AttachButton, ComposerCaption, NewThreadButton, SidebarBrand, SidebarFooter, shellThemeAttributes, themeEffectNames } from "./components/AppChrome";
+import { CollapsedSidebarControls, HandoffChip, StageCrumb, StageHeader, StageStatus, StageTitle, ToolsToggle, WorktreeChip, useRunClock, type StageStatusKind } from "./components/StageHeader";
+import { useWindowChrome } from "./hooks/useWindowChrome";
+import { useSidebarHoverPeek } from "./hooks/useSidebarHoverPeek";
 import { useThemeMotionGate } from "./lib/customThemes/motion";
 import type { ThemeDesignerChoice } from "./components/CustomThemesSettings";
 import { modelCatalogRecentlyRefreshed, shareModelRefresh, type ModelRefreshState } from "./lib/modelCatalogRefresh";
@@ -83,7 +86,6 @@ import { createSubAgentParentResolver, groupSubAgentThreads, subAgentCardParent,
 import { ScheduledCountBadge } from "./components/ScheduledCountBadge";
 import { projectKnowledgeStatus } from "./lib/projectKnowledge";
 import { ProjectPromptControl } from "./components/ProjectPromptControl";
-import { AppActionMenu } from "./components/AppActionMenu";
 import { ProjectRunControl } from "./components/ProjectRunControl";
 import { ApprovalCenter } from "./components/ApprovalCenter";
 import { TimelineProjectRoot } from "./components/TimelineProjectRoot";
@@ -185,13 +187,13 @@ import { forgetQueuedDeliveries, useTurnRunner, type TurnRunnerContext } from ".
 import { clearCommitMessageSuggestion } from "./lib/commitMessages";
 import { useCheckpoints } from "./hooks/useCheckpoints";
 import { useCheckpointGitNotice } from "./hooks/useCheckpointGitNotice";
-import { useAppShortcuts, workspaceShortcutLabel } from "./hooks/useAppShortcuts";
-import { useMediaQueryMatch } from "./hooks/useMediaQueryMatch";
+import { useAppShortcuts } from "./hooks/useAppShortcuts";
 import { EmptyState } from "./components/EmptyState";
-import { FOCUS_APPROVAL_EVENT, OPEN_MODEL_PICKER_EVENT, formatShortcut, withShortcut } from "./lib/shortcuts";
+import { FOCUS_APPROVAL_EVENT, OPEN_MODEL_PICKER_EVENT, REVEAL_PROJECT_EVENT, formatShortcut } from "./lib/shortcuts";
 import { visibleModelTrigger } from "./hooks/useMenuKeyboard";
 import { missingProviderRuntime } from "./lib/statusLabels";
-import { STUDIO_SHORTCUT_DESTINATIONS } from "./lib/studioTabs";
+import { toolShortcutTarget } from "./lib/toolShortcuts";
+import { cycleFocusRegion } from "./lib/focusRegions";
 import { ThreadLanding, WelcomeLanding } from "./components/ThreadLanding";
 import type { PaletteCommand } from "./components/CommandPalette";
 import { useThreadHealth } from "./hooks/useThreadHealth";
@@ -212,7 +214,7 @@ import { useReviewFeedback } from "./hooks/useReviewFeedback";
 import { addRemoteFeedback, useRemoteFeedback } from "./lib/remote/remoteFeedback";
 import { feedbackSkillInvocationText, formatFeedbackPrompt, isFeedbackAnchorStale, feedbackScopeKey } from "./lib/reviewFeedback";
 import { useTerminal } from "./hooks/useTerminal";
-import { NARROW_WINDOW_QUERY, PANE_BOUNDS, sidebarTuckedFor, usePaneResize } from "./hooks/usePaneResize";
+import { PANE_BOUNDS, sidebarTuckedFor, usePaneResize } from "./hooks/usePaneResize";
 import { useSidebarSplitResize } from "./hooks/useSidebarSplitResize";
 import { useWorkflowEngine } from "./hooks/useWorkflowEngine";
 import { isEstablishedMythraCodeInstall, ONBOARDING_EXIT_MS, ONBOARDING_VERSION } from "./lib/onboarding";
@@ -278,11 +280,10 @@ import { collectSubAgentWorkers, createClaudeCommandWorkerReconciler, isActiveAg
 import { childReviewToken, ensureManagedChildTranscriptHydrated, managedChildCursorSessionId, sameSubagentProposalScope, useChildAgents, type ProjectRunOutcome, type SubagentProposalScope } from "./hooks/useChildAgents";
 import { reorderProjects, toggleProjectPinned, type ProjectDropPosition } from "./lib/projectOrdering";
 import { containTab, hasModalLayer, reachableFocusables } from "./hooks/useModalFocus";
-import { useTopbarFit } from "./hooks/useTopbarFit";
 import { attentionIdsFromKey, attentionThreadKey, countAttentionByWorkspace, projectIndicator } from "./lib/sidebarAttention";
 import { PixelWorkingMark } from "./components/PixelWorkingMark";
 import { toast, ToastViewport } from "./components/ui/Toast";
-import { TOPBAR_SHED_PULL_REQUESTS, TOPBAR_SHED_SHORT_STATUS, TOPBAR_SHED_USAGE } from "./lib/topbarFit";
+import { IconButton, Menu, MenuItem, MenuSeparator } from "./components/ui";
 import {
   deleteCheckpointSnapshot,
   type CheckpointRecord,
@@ -1048,8 +1049,6 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [knowledgeProjectId, setKnowledgeProjectId] = useState<string | null>(null);
   const [mobileSession, setMobileSession] = useState<{ threadId: string; open: boolean } | null>(null);
   const threadMenuRef = useRef<HTMLDivElement>(null);
-  const topbarRef = useRef<HTMLElement>(null);
-  const topbarShed = useTopbarFit(topbarRef);
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [settingsLoadAttempt, setSettingsLoadAttempt] = useState(0);
   // Replace React.lazy only after an explicit recovery attempt. Resetting a
@@ -1351,26 +1350,29 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   useEffect(() => {
     if (knowledgeProjectId && !knowledgeOpen) setKnowledgeProjectId(null);
   }, [knowledgeProjectId, knowledgeOpen]);
-  // D11: between 901 and 1250px the Tools panel can't share the window with the
-  // sidebar and still leave a usable chat column, so opening it tucks the
-  // sidebar away. The preference is kept: the sidebar returns when the
-  // Tools closes, and showing the sidebar closes the Tools panel.
-  const narrowWindow = useMediaQueryMatch(NARROW_WINDOW_QUERY);
-  // Sol R5 B02: pane widths are fitted to the window and UI scale (a saved
-  // Tools width never squeezes the chat below its minimum), and the
-  // sidebar also tucks away when even the narrowest Tools wouldn't fit.
+  const overlayTitleBar = useWindowChrome();
+  // 01 P20: one fit rule (usePaneResize paneFit). When the sidebar, a 560px
+  // chat and the Tools panel don't fit side by side, opening Tools tucks the
+  // sidebar away; the dock then narrows toward 340px, and floats over the
+  // chat only when even that won't fit. The preference is kept: the sidebar
+  // returns when Tools closes, and asking for it while tucked peeks it.
   const dockBesideChat = shownRemote ? remoteStudioOpen : studioOpen && Boolean(activeProject);
-  const { paneSizes, dockAuto, dockWidth, dockMax, dockOverlay, sidebarCrowded, paneRefs, startPaneResize, resizePaneWithKeyboard } = usePaneResize(((previewUiScale ?? settings.uiScale) || 100) / 100, { sidebarOpen, sidebarTucked: narrowWindow && dockBesideChat, dockOpen: dockBesideChat });
-  const sidebarTucked = sidebarTuckedFor(narrowWindow, sidebarCrowded, dockBesideChat);
+  const { paneSizes, dockAuto, dockWidth, dockMax, dockOverlay, sidebarCrowded, paneRefs, startPaneResize, resizePaneWithKeyboard } = usePaneResize(((previewUiScale ?? settings.uiScale) || 100) / 100, { sidebarOpen, dockOpen: dockBesideChat });
+  const sidebarTucked = sidebarTuckedFor(sidebarCrowded, dockBesideChat);
   // B05: asking for the sidebar while it is tucked no longer closes the
   // Tools. It floats over the chat until Escape, a click outside, or
   // opening a thread or project; the Tools panel keeps its tab and state.
-  const [sidebarPeek, setSidebarPeek] = useState(false);
-  const sidebarPeeking = sidebarTucked && sidebarPeek;
-  const sidebarShown = sidebarPeeking || (sidebarOpen && !sidebarTucked);
+  // 01 P19: resting the pointer on the window's left edge while the sidebar
+  // is hidden or tucked floats it in too ("hover": no scrim, nothing made
+  // inert); it goes away 300ms after the pointer leaves.
+  const [sidebarPeek, setSidebarPeek] = useState<false | "modal" | "hover">(false);
+  const sidebarDocked = sidebarOpen && !sidebarTucked;
+  const sidebarPeeking = !sidebarDocked && Boolean(sidebarPeek);
+  const sidebarModalPeek = sidebarPeeking && sidebarPeek === "modal";
+  const sidebarShown = sidebarPeeking || sidebarDocked;
   const showSidebar = () => {
     if (sidebarTucked) {
-      setSidebarPeek(true);
+      setSidebarPeek("modal");
       requestAnimationFrame(() => {
         const sidebar = document.querySelector<HTMLElement>(".sidebar.peek");
         // In priority order (a selector list would pick whichever comes first
@@ -1393,13 +1395,27 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     });
   };
   const toggleSidebar = () => {
-    if (sidebarPeeking) closeSidebarPeek(true);
-    else if (sidebarShown) setSidebarOpen(false);
+    if (sidebarModalPeek) closeSidebarPeek(true);
+    else if (sidebarDocked) setSidebarOpen(false);
     else showSidebar();
   };
+  const hideSidebar = () => {
+    if (!sidebarPeeking) { setSidebarOpen(false); return; }
+    // Hiding a tucked sidebar's peek also saves "hidden", as it always did;
+    // a hover peek just goes away.
+    if (sidebarModalPeek) setSidebarOpen(false);
+    closeSidebarPeek(sidebarModalPeek);
+  };
   useEffect(() => {
-    if (!sidebarTucked) setSidebarPeek(false);
-  }, [sidebarTucked]);
+    if (sidebarDocked) setSidebarPeek(false);
+  }, [sidebarDocked]);
+  const sidebarHoverPeek = useSidebarHoverPeek({
+    enabled: !sidebarDocked && !voiceSession && !settingsOpen && !onboardingOpen,
+    peeking: sidebarPeeking,
+    hovering: sidebarPeeking && sidebarPeek === "hover",
+    open: () => setSidebarPeek("hover"),
+    close: () => setSidebarPeek(false),
+  });
   // B04: the peek is a real modal drawer. Everything it covers (top bar,
   // stage, Tools) is inert while it's open, so Tab wraps inside it and
   // Escape closes it wherever focus has ended up (the body after a click on
@@ -1409,7 +1425,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // listener only catches keys whose target is the page itself, before the
   // app-level Escape would close the Tools panel instead.
   useEffect(() => {
-    if (!sidebarPeeking) return;
+    if (!sidebarModalPeek) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const sidebar = document.querySelector<HTMLElement>(".sidebar.peek");
       if (!sidebar || event.defaultPrevented || hasModalLayer()) return;
@@ -1425,7 +1441,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     return () => document.removeEventListener("keydown", onKeyDown, true);
     // closeSidebarPeek only sets state and focuses the toggle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sidebarPeeking]);
+  }, [sidebarModalPeek]);
   useEffect(() => {
     setThreadKindView("main");
     setAttentionOnly(false);
@@ -8371,7 +8387,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const gitWorkspace = useGitWorkspace({
     cwd: activeProject && !activeWorkspace?.isChat ? activeExecutionPath || activeProject.path : null,
     projectPath: activeProject?.path ?? null,
-    enabled: Boolean(activeProject && !activeWorkspace?.isChat && studioOpen && ["git", "changes"].includes(studioTab)),
+    // Also read while Tools is closed: the header's Tools toggle shows the
+    // changed-file count then (01 P9), so it must not go stale.
+    enabled: Boolean(activeProject && !activeWorkspace?.isChat && (!studioOpen || ["git", "changes"].includes(studioTab))),
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     blocked: (paths) => {
       if (effectiveSettings.permission === "read-only") return "Switch this thread to Ask to act or Full access before changing Git.";
@@ -9263,9 +9281,14 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (topBarMissingRuntime === "Codex CLI") setRuntimeSetupOpen(true);
     else openSettings("models", { account: activeProvider });
   };
+  // ⌥⌘1–6 open the named tools (lib/toolShortcuts.ts); 7–0 keep their old tabs.
   const openWorkspaceTab = (position: number) => {
-    const tab = STUDIO_SHORTCUT_DESTINATIONS[position - 1];
+    const tab = toolShortcutTarget(position);
     if (!tab) return;
+    if (tab === "pullRequest") {
+      openGitRoute({ view: "pulls", focus: !remoteActive && activeThreadId ? "conversationPullRequest" : "pullRequestSearch" });
+      return;
+    }
     if (remoteActive) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab);
   };
   useAppShortcuts({
@@ -9301,6 +9324,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       else showToast("Nothing in this thread is waiting for approval.", "info");
     },
     resetTheme: () => resetThemeRef.current("shortcut"),
+    renameThread: !remoteActive && activeThread ? () => renameOpenThread() : undefined,
+    focusRegion: (direction) => { cycleFocusRegion(direction); },
   });
   /** Things Settings can start only happen on this device, which isn't on
    * screen. Saying so beats a button that does nothing. */
@@ -9696,7 +9721,75 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     />
   );
 
-  const paletteTrigger = <PaletteTrigger onClick={() => setCommandPaletteOpen(true)} />;
+  // ---- Stage header (01 P9, 06 A.5) ------------------------------------------
+  // What the row says: the status (only when not idle), the title and the
+  // crumb. The markup is StageHeader's (components/StageHeader.tsx).
+  const headerSetupNeeded = !activeApprovalWaiting && !(running || childrenWorking || parentRunStatus) && !remoteActive ? topBarMissingRuntime : null;
+  // M03: a thread that failed to open keeps saying so until Retry works or
+  // the person starts or opens something else.
+  const headerOpenFailed = !activeApprovalWaiting && !headerSetupNeeded && !(running || childrenWorking || parentRunStatus) && !activeThread && !visiblePendingFirstPrompt && Boolean(threadLoadFailure);
+  const headerWorking = running || childrenWorking;
+  const headerStatusKind: StageStatusKind = activeApprovalWaiting ? "approval" : headerSetupNeeded ? "setup" : headerOpenFailed ? "unavailable"
+    : parentRunStatus ? (parentRunStatus.kind === "paused" ? "paused" : headerWorking ? "working" : "other")
+      : headerWorking ? "working" : childrenStatusUnknown ? "unknown" : "idle";
+  const headerStatusWord = activeApprovalWaiting ? "Needs approval" : headerSetupNeeded ? "Setup needed" : headerOpenFailed ? "Unavailable"
+    : parentRunStatus?.status ?? (headerWorking ? "Working" : childrenStatusUnknown ? "Status unknown" : "Ready");
+  const headerStatusDetail = activeApprovalWaiting ? "This thread is waiting for you to allow or deny a request."
+    : headerOpenFailed ? `“${threadLoadFailure?.title}” couldn’t be opened. Retry from the message in the conversation.`
+      : headerSetupNeeded ? `${providerLabel(activeProvider)} needs ${headerSetupNeeded}, which isn’t installed on this computer. Open setup.`
+        : parentRunStatus ? parentRunStatus.title
+          : childrenStatusUnknown && !headerWorking ? "A sub-agent's current status has not been confirmed." : status;
+  const headerRunSince = useRunClock(headerWorking && parentRunStatus?.kind !== "paused", running ? agentRunStartedAt : null, activeThreadId);
+  const [stageRenaming, setStageRenaming] = useState(false);
+  useEffect(() => { setStageRenaming(false); }, [activeThreadId]);
+  /** F2, the menu and the palette: rename the open thread where its title is. */
+  const renameOpenThread = () => {
+    // An automatic title still being written can't be edited yet.
+    if (!activeThread || localInputBlocked() || automaticTitles.pendingIds.has(activeThread.id)) return;
+    setReviewWide(false);
+    setStageRenaming(true);
+  };
+  const headerTitle = activeThread
+    ? { text: activeThread.name || activeThread.preview || "New thread", pending: automaticTitles.pendingIds.has(activeThread.id), key: activeThread.id, muted: false }
+    : visiblePendingFirstPrompt ? { text: visiblePendingFirstPrompt.text || "New thread", pending: false, key: visiblePendingFirstPrompt.id, muted: false }
+      : threadLoadFailure ? { text: threadLoadFailure.title, pending: false, key: threadLoadFailure.id, muted: false }
+        : { text: activeWorkspace?.isChat ? "New chat" : activeProject ? "New thread" : "Choose a project or use Chats", pending: false, key: "landing", muted: true };
+  /** The crumb shows the project's row in the sidebar (and the sidebar, if hidden). */
+  const revealActiveProject = () => {
+    if (!sidebarShown) showSidebar();
+    window.dispatchEvent(new CustomEvent(REVEAL_PROJECT_EVENT, { detail: { projectId: activeWorkspace?.isChat ? null : activeProject?.id ?? null, chats: Boolean(activeWorkspace?.isChat) } }));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(".sidebar .workspace-row[aria-current='page'], .sidebar .workspace-row.active");
+      row?.scrollIntoView({ block: "nearest" });
+      row?.focus({ preventScroll: true });
+    }));
+  };
+  /** The account quota meter. Its home is the sidebar footer (01 P8). */
+  const accountMeter = headerUsageView ? <span className={`account-usage-slot${headerUsageView.needsConnection ? " needs-action" : ""}`}>{(effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? (
+    <UsagePopover
+      key={effectiveSettings.provider}
+      provider={effectiveSettings.provider}
+      usage={accountUsageView}
+      header={headerUsageView}
+      selectedLabel={headerUsageWindows[effectiveSettings.provider]}
+      onSelect={(label) => setHeaderUsageWindows((current) => ({ ...current, [effectiveSettings.provider]: label }))}
+      onConnect={() => openSettings("models")}
+      onDetails={openUsage}
+      onOpen={requestUsageRefresh}
+      readStatus={usageRefreshEnabled ? usageReadStatus : ""}
+    />
+  ) : (
+    <button
+      className={`topbar-usage-chip ${effectiveSettings.provider}`}
+      type="button"
+      title={headerUsageView.title}
+      aria-label={`${headerUsageView.title}. ${headerUsageView.needsConnection ? "Open Models & accounts" : "Open usage details"}`}
+      onClick={() => { if (headerUsageView.needsConnection) openSettings("models"); else openUsage(); }}
+    >
+      <Gauge size={14} aria-hidden="true" />
+      <span>{headerUsageView.text}</span>
+    </button>
+  ))}</span> : null;
   const sidebarSplitter = (
     <div
       className="sidebar-section-resize"
@@ -9882,11 +9975,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     ...(customThemeLibrary.themes.length ? [{ id: "theme-library", label: "Open theme library", detail: "Settings > Appearance", group: "Appearance", icon: Palette, keywords: "custom themes browse search manage rename history",
       run: () => openSettings("appearance", { themeLibrary: ++themeLibraryRequestRef.current }) }] : []),
     ...(!remoteActive && activeThread ? [
-      { id: "thread-rename", label: "Rename thread", group: "Thread", icon: Pencil, run: () => {
-        showSidebar();
-        setThreadKindView(activeThreadIsChild ? "subagents" : "main");
-        startThreadRename(activeThread);
-      } },
+      { id: "thread-rename", label: "Rename thread", group: "Thread", icon: Pencil, shortcut: formatShortcut("renameThread"), run: renameOpenThread },
       { id: "thread-pin", label: pinnedThreadSet.has(activeThread.id) ? "Unpin thread" : "Pin thread", group: "Thread", icon: pinnedThreadSet.has(activeThread.id) ? PinOff : Pin, run: () => toggleThreadPin(activeThread.id) },
       { id: "thread-fork", label: "Fork thread", detail: "Continue in a new copy of this conversation", group: "Thread", icon: GitFork, run: () => void forkThread() },
       { id: "thread-undo", label: "Undo last turn", detail: "Removes the latest exchange; files stay as they are", group: "Thread", icon: RotateCcw, run: () => void rollbackTurn() },
@@ -9942,7 +10031,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       <MaxReasoningWarningContext.Provider value={maxReasoningWarning}>
       <FeedbackProvider enabled={(remoteActive ? Boolean(remoteFeedbackScope) : Boolean(activeThread)) && !settingsOpen && !onboardingOpen} scopeKey={remoteActive ? remoteFeedbackScope ?? "" : feedbackScope} onAdd={(anchor, comment) => remoteActive ? addRemoteFeedback(anchor, comment) : Boolean(feedback.addNote(anchor, comment))}>
       {remoteUi && <remoteUi.RemoteNotices />}
-      <ToastViewport />
+      {/* Toasts stay clear of the open Tools panel (chrome.css .toast-inset). */}
+      <div className="toast-inset" style={{ "--toast-inset-right": `${dockBesideChat ? Math.round(dockWidth) : 0}px` } as CSSProperties}>
+        <ToastViewport />
+      </div>
       {/* While Settings or Onboarding is open, the content behind the dialog
           is inert so keyboard and assistive-tech focus cannot reach it. The
           studio dock and remaining modals are covered by the full-screen
@@ -9952,10 +10044,12 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           directly so the edge tracks the pointer without rendering the app,
           and an unrelated render mid-drag cannot snap the sidebar back to the
           last committed width. */}
-      {sidebarPeeking && <div className="sidebar-peek-scrim" aria-hidden="true" onMouseDown={() => closeSidebarPeek()} />}
-      <aside ref={paneRefs.sidebar} inert={voiceSession || settingsOpen || onboardingOpen || !sidebarShown ? true : undefined} className={`sidebar ${sidebarShown ? "open" : "closed"}${sidebarPeeking ? " peek" : ""}`}
-        {...(sidebarPeeking ? { role: "dialog", "aria-modal": true, "aria-label": "Sidebar" } : {})}
-        onKeyDown={sidebarPeeking ? (event) => {
+      {sidebarModalPeek && <div className="sidebar-peek-scrim" aria-hidden="true" onMouseDown={() => closeSidebarPeek()} />}
+      {sidebarHoverPeek.edge}
+      <aside ref={paneRefs.sidebar} inert={voiceSession || settingsOpen || onboardingOpen || !sidebarShown ? true : undefined} className={`sidebar ${sidebarShown ? "open" : "closed"}${sidebarPeeking ? ` peek peek-${sidebarPeek}` : ""}`}
+        {...(sidebarModalPeek ? { role: "dialog", "aria-modal": true, "aria-label": "Sidebar" } : {})}
+        {...sidebarHoverPeek.sidebarProps}
+        onKeyDown={sidebarModalPeek ? (event) => {
           if (event.defaultPrevented) return;
           if (event.key === "Escape") { event.preventDefault(); closeSidebarPeek(true); }
           else if (event.key === "Tab") containTab(event.currentTarget, event.nativeEvent);
@@ -9974,7 +10068,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             tabIndex={0}
           />
         )}
-        <SidebarBrand machineSwitcher={<MachineSwitcher onManageDevices={() => openSettings("devices")} />} onHide={() => setSidebarOpen(false)} />
+        <SidebarBrand machineSwitcher={<MachineSwitcher onManageDevices={() => openSettings("devices")} />} onHide={hideSidebar} showMark={!overlayTitleBar} />
 
         <div className={paneSizes.sidebar < 256 ? "activity-sidebar-actions compact" : "activity-sidebar-actions"}>
           <NewThreadButton onClick={remoteActive ? () => {
@@ -10165,30 +10259,31 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         </ErrorBoundary>}
         </div>
 
-        <SidebarFooter label={remoteActive ? `Settings for ${localMachine}` : "Settings"} onOpen={() => openSettings()} onPreload={preloadSettingsModal} />
+        <SidebarFooter label={remoteActive ? `Settings for ${localMachine}` : "Settings"} onOpen={() => openSettings()} onPreload={preloadSettingsModal} meter={remoteActive ? null : accountMeter} />
       </aside>
 
-      <main inert={settingsOpen || onboardingOpen || sidebarPeeking ? true : undefined} className="main-panel" data-review-wide={reviewWideShown || undefined} style={reviewWideShown ? { "--review-slot": `${dockWidth}px` } as CSSProperties : undefined}>
+      <main inert={settingsOpen || onboardingOpen || sidebarModalPeek ? true : undefined} className="main-panel" data-review-wide={reviewWideShown || undefined} style={reviewWideShown ? { "--review-slot": `${dockWidth}px` } as CSSProperties : undefined}>
         {/* Hidden, never unmounted: local turns, drafts and listeners carry on. */}
         <div className="local-machine-surface" inert={remoteActive || undefined} data-covered={shownRemote || undefined}>
-        <header className="topbar" ref={topbarRef}>
-          <div className="topbar-left">
-            {!sidebarShown && <ShowSidebarButton tucked={sidebarTucked} onShow={showSidebar} />}
-            <ProjectHeading
-              name={activeWorkspace?.isChat ? "Chats" : (activeProject?.name ?? "No project selected")}
-              detailTitle={activeThreadWorktree && activeThreadWorktree.status !== "removed" ? activeThreadWorktree.path : !activeThread && !visiblePendingFirstPrompt && !activeWorkspace?.isChat ? activeProject?.path : undefined}
-              detail={activeThreadWorktree && activeThreadWorktree.status !== "removed"
-                ? `${activeThreadWorktree.branch} · ${homeRelativePath(activeThreadWorktree.path)}`
-                : activeThread ? <ThreadTitle key={activeThread.id} title={activeThread.name || activeThread.preview || "New thread"} pending={automaticTitles.pendingIds.has(activeThread.id)} /> : visiblePendingFirstPrompt ? <ThreadTitle key={visiblePendingFirstPrompt.id} title={visiblePendingFirstPrompt.text || "New thread"} pending={false} /> : threadLoadFailure ? threadLoadFailure.title : activeWorkspace?.isChat ? "New chat" : (activeProject ? <>New thread <span className="project-heading-path">· {homeRelativePath(activeProject.path)}</span></> : "Choose a project or use Chats")}
-            />
+        <StageHeader
+          busy={headerWorking && parentRunStatus?.kind !== "paused"}
+          edge={!sidebarDocked}
+          leading={!sidebarDocked && <CollapsedSidebarControls tucked={sidebarTucked} onShow={showSidebar}
+            onNewThread={activeWorkspace ? newThread : undefined} newThreadDisabled={!activeWorkspace} />}
+          crumb={activeWorkspace?.isChat ? <StageCrumb label="Chats" onReveal={revealActiveProject} />
+            : activeProject ? <StageCrumb label={activeProject.name} title={homeRelativePath(activeProject.path)} onReveal={revealActiveProject} /> : null}
+          title={<StageTitle threadKey={headerTitle.key} title={headerTitle.text} pending={headerTitle.pending} muted={headerTitle.muted}
+            editing={stageRenaming && Boolean(activeThread)} onEditingChange={activeThread && !remoteActive ? setStageRenaming : undefined}
+            onRename={activeThread ? (name) => void renameThread(activeThread, name) : undefined} />}
+          chips={<>
             {activeThreadWorktree && activeThreadWorktree.status !== "removed" && (
-              <button className="isolation-chip" onClick={() => void revealItemInDir(activeThreadWorktree.path)} title={activeThreadWorktree.path}>
-                <GitBranch size={12} /> <span>Isolated</span>
-              </button>
+              <WorktreeChip branch={activeThreadWorktree.branch} path={homeRelativePath(activeThreadWorktree.path)} onClick={() => void revealItemInDir(activeThreadWorktree.path)} />
             )}
-            {activeProject && !activeWorkspace?.isChat && (
+            {/* A pull request chip only when one is linked or found; the list of
+                pull requests lives in Tools (⌥⌘2) and the palette. */}
+            {activeProject && !activeWorkspace?.isChat && threadPullRequest.pullRequest && (
               <ThreadPullRequestChip
-                repository={threadPullRequest.pullRequest?.repository ?? githubRepoStatus?.repository}
+                repository={threadPullRequest.pullRequest.repository ?? githubRepoStatus?.repository}
                 pullRequest={threadPullRequest.pullRequest}
                 linked={threadPullRequest.linked}
                 pullRequests={threadPullRequest.pullRequests}
@@ -10196,184 +10291,81 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
               />
             )}
             {activeThreadHandoff && (
-              <button className="handoff-chip" onClick={() => {
+              <HandoffChip label={`From ${providerLabel(activeThreadHandoff.sourceProvider)}`} tooltip={`Open source task: ${activeThreadHandoff.sourceTitle}`} onClick={() => {
                 // The source can be deleted or pruned out of the sidebar index
                 // long after the handoff; say so instead of doing nothing.
                 const source = knownThreadsRef.current?.[activeThreadHandoff.sourceThreadId];
                 if (source) void selectThread(source);
                 else setError(`The source task “${activeThreadHandoff.sourceTitle}” is no longer available. This thread keeps the context that was handed off.`);
-              }} title={`Open source task: ${activeThreadHandoff.sourceTitle}`}>
-                <GitFork size={12} /> <span>From {providerLabel(activeThreadHandoff.sourceProvider)}</span>
-              </button>
+              }} />
             )}
             {activeParentChip && (
-              <button type="button" className="handoff-chip parent-chip" onClick={() => openParentConversation(activeParentChip.id)}
-                title={activeParentChip.tooltip} aria-label={activeParentChip.label}>
-                <GitFork size={12} aria-hidden="true" /> <span>Parent: {activeParentChip.title}</span>
-              </button>
+              <HandoffChip parent label={`Parent: ${activeParentChip.title}`} tooltip={activeParentChip.tooltip} onClick={() => openParentConversation(activeParentChip.id)} />
             )}
-          </div>
-          <div className="topbar-right">
-            {(() => {
-              // Blocked on the user beats "Working": the run can't move until
-              // they answer, and the sidebar already says so for this thread.
-              const awaitingApproval = Boolean(inlineApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
-              const busy = running || childrenWorking || Boolean(parentRunStatus);
-              // "Ready" is a readiness claim, not just "nothing is running": a
-              // provider whose runtime is known to be missing can't take a turn.
-              const setupNeeded = !awaitingApproval && !busy && !remoteActive ? topBarMissingRuntime : null;
-              // M03: a thread that failed to open keeps saying so in the bar
-              // until Retry works or the person starts or opens something else.
-              const openFailed = !awaitingApproval && !setupNeeded && !busy && !activeThread && !visiblePendingFirstPrompt && Boolean(threadLoadFailure);
-              const fullWord = awaitingApproval ? "Needs approval" : setupNeeded ? "Setup needed" : openFailed ? "Unavailable" : parentRunStatus?.status ?? (running || childrenWorking ? "Working" : childrenStatusUnknown ? "Status unknown" : "Ready");
-              const statusKind = awaitingApproval ? "approval" : setupNeeded ? "setup" : parentRunStatus || openFailed ? "other" : running || childrenWorking ? "working" : childrenStatusUnknown ? "unknown" : "ready";
-              // B06: the word is never shed. Only at the bar's last shedding
-              // step does a long word take its short form ("Set up").
-              const words = <RuntimeStatusWords kind={statusKind} word={fullWord} />;
-              const detail = awaitingApproval ? "This thread is waiting for you to allow or deny a request." : openFailed ? `“${threadLoadFailure?.title}” couldn’t be opened. Retry from the message in the conversation.` : setupNeeded ? `${providerLabel(activeProvider)} needs ${setupNeeded}, which isn’t installed on this computer.` : parentRunStatus ? parentRunStatus.title : childrenStatusUnknown && !running && !childrenWorking ? "A sub-agent's current status has not been confirmed." : status;
-              // Approval and setup are both amber actions, so each has its own
-              // shape as well as its own word: a raised hand vs. a wrench.
-              const icon = awaitingApproval ? <Hand size={14} aria-hidden="true" /> : setupNeeded ? <Wrench size={14} aria-hidden="true" /> : openFailed ? <CircleAlert size={14} aria-hidden="true" /> : (running || childrenWorking) && parentRunStatus?.kind !== "paused" ? <PixelWorkingMark /> : <Circle size={12} fill="currentColor" aria-hidden="true" />;
-              // Both states ask something of the person, so both are buttons:
-              // one moves focus to the request (never answers it), the other
-              // opens the install guide for the missing runtime.
-              // One persistent status region carries the full state for
-              // assistive tech at every width; the visible word may be short.
-              const announced = <RuntimeStatusAnnouncement word={fullWord} detail={detail} />;
-              if (awaitingApproval || setupNeeded) return <span className="runtime-status-slot" data-status={statusKind}>
-                {announced}
-                <button
-                  type="button"
-                  className={`runtime-status runtime-status-action ${awaitingApproval ? "attention" : "setup"}`}
-                  title={awaitingApproval ? withShortcut("Go to the approval request", "focusApproval") : `${detail} Open setup.`}
-                  aria-label={awaitingApproval ? "Needs approval: go to the request" : "Setup needed: open setup"}
-                  aria-keyshortcuts={awaitingApproval ? "Meta+Shift+A Control+Shift+A" : undefined}
-                  onClick={awaitingApproval ? focusApprovalRequest : openRuntimeSetup}
-                >
-                  {icon}
-                  {words}
-                </button>
-              </span>;
-              return <RuntimeStatusIndicator kind={statusKind} word={fullWord} detail={detail} icon={icon} tone={running || childrenWorking ? "working" : openFailed ? "unavailable" : undefined} />;
-            })()}
-            {activeProject && !activeWorkspace?.isChat && (
-              <ProjectRunControl
-                key={`run-${activeProject.id}`}
-                projectName={activeProject.name}
-                projectPath={activeProject.path}
-                discoveryCatalogs={runDiscoveryCatalogs}
-                lmStudioBaseUrl={settings.lmStudioBaseUrl}
-                onDiscoveryAccounts={() => openSettings("models")}
-                run={projectRun}
-                running={projectRunRunning}
-                terminalBusy={Boolean(terminal.running && !projectRunRunning)}
-                onPreview={isTauri() && !remoteActive ? () => setPreviewScope(feedbackScope) : undefined}
-                onRun={runProjectCommand}
-                onStop={() => void terminal.stop()}
-                onSave={persistActiveProjectRun}
-                onDiscovered={persistDiscoveredProjectRun}
-              />
-            )}
-            {paletteTrigger}
-            {headerUsageView && <span className={`topbar-usage-slot${headerUsageView.needsConnection ? " needs-action" : ""}`}>{(effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? (
-              <UsagePopover
-                key={effectiveSettings.provider}
-                provider={effectiveSettings.provider}
-                usage={accountUsageView}
-                header={headerUsageView}
-                selectedLabel={headerUsageWindows[effectiveSettings.provider]}
-                onSelect={(label) => setHeaderUsageWindows((current) => ({ ...current, [effectiveSettings.provider]: label }))}
-                onConnect={() => openSettings("models")}
-                onDetails={openUsage}
-                onOpen={requestUsageRefresh}
-                readStatus={usageRefreshEnabled ? usageReadStatus : ""}
-              />
-            ) : (
-              <button
-                className={`topbar-usage-chip ${effectiveSettings.provider}`}
-                type="button"
-                title={headerUsageView.title}
-                aria-label={`${headerUsageView.title}. ${headerUsageView.needsConnection ? "Open Models & accounts" : "Open usage details"}`}
-                onClick={() => {
-                  if (headerUsageView.needsConnection) {
-                    openSettings("models");
-                  } else {
-                    openUsage();
-                  }
-                }}
-              >
-                <Gauge size={14} aria-hidden="true" />
-                <span>{headerUsageView.text}</span>
-              </button>
-            ))}</span>}
-            {(activeProject || activeThread) && (
-              <div className="thread-menu" ref={threadMenuRef}>
-                <AppActionMenu
-                  compact
-                  descriptions="tooltip"
-                  label="Thread actions"
-                  ariaLabel="Thread and project actions"
-                  triggerTitle="Thread and project actions"
-                  items={[
-                    ...(activeThread ? [
-                      { id: "rename", label: "Rename thread", icon: <Pencil size={14} />, onSelect: () => {
-                        showSidebar();
-                        setThreadKindView(activeThreadIsChild ? "subagents" : "main");
-                        startThreadRename(activeThread);
-                      } },
-                      { id: "fork", label: "Fork thread", description: "Continue in a new copy of this conversation", icon: <GitFork size={14} />, onSelect: () => void forkThread() },
-                      { id: "undo", label: "Undo last turn", description: "Remove the latest exchange; files stay as they are", icon: <RotateCcw size={14} />, onSelect: () => void rollbackTurn() },
-                      { id: "compact", label: "Compact context", icon: <Shrink size={14} />,
-                        disabled: !compactSupported,
-                        title: compactSupported ? "Summarize older turns to free context" : "This provider manages its own context compaction",
-                        onSelect: () => void compactThread() },
-                      ...(!activeThreadIsChild && isTauri() ? [{ id: "companion", label: "Phone companion…",
-                        description: "Follow this thread on a phone over an SSH tunnel", icon: <Smartphone size={14} />,
-                        onSelect: () => setMobileSession({ threadId: activeThread.id, open: true }) }] : []),
-                      { id: "export", label: "Export conversation", description: "Save as a Markdown file", icon: <Download size={14} />, onSelect: () => void exportTranscript() },
-                    ] : []),
-                    ...(activeProject ? [{ id: "instructions", label: "Project instructions…", value: projectPromptState, separatorBefore: Boolean(activeThread), icon: <NotebookPen size={14} />, onSelect: () => setProjectPromptOpenRequest((current) => ({ name: activeProject.name, nonce: (current?.nonce ?? 0) + 1 })) }] : []),
-                    ...(activeProject && !activeWorkspace?.isChat ? [
-                      { id: "project-knowledge", label: "Project knowledge…", value: knowledgeStatus, icon: <BookOpen size={14} />, onSelect: () => setKnowledgeProjectId(activeProject.id) },
-                      { id: "folder", label: "Open folder", icon: <FolderOpen size={14} />, onSelect: () => void (activeThread ? openThreadFolder(activeThread) : openWorkspaceFolder(activeProject.path)) },
-                      { id: "project-settings", label: "Project settings…", icon: <Settings size={14} />, onSelect: () => openSettings("projects") },
-                      // D12: the empty "Pull requests" chip folds into this menu
-                      // only when the bar is too tight to show it; a linked
-                      // PR chip never folds, so it never appears twice.
-                      ...(!threadPullRequest.pullRequest && topbarShed >= TOPBAR_SHED_PULL_REQUESTS ? [{ id: "pull-requests", label: "Pull requests", icon: <GitPullRequest size={14} />, onSelect: () => openGitRoute({ view: "pulls", focus: activeThreadId ? "conversationPullRequest" : "pullRequestSearch" }) }] : []),
-                    ] : []),
-                    // Help: keys for things this menu can't hold, with their hints (D12, M14).
-                    ...(activeThread ? [{ id: "find", label: "Search in conversation", separatorBefore: true, icon: <Search size={14} />, shortcut: formatShortcut("searchConversation"), onSelect: () => { setConvSearchOpen(true); requestAnimationFrame(() => convSearchInputRef.current?.focus()); } }] : []),
-                    { id: "shortcuts", label: "Keyboard shortcuts", separatorBefore: !activeThread, icon: <Keyboard size={14} />, shortcut: formatShortcut("shortcuts"), onSelect: () => setShortcutsOpen(true) },
-                    // B06: idle usage leaves the bar before any label does.
-                    ...(headerUsageView && !headerUsageView.needsConnection && topbarShed >= TOPBAR_SHED_USAGE ? [{ id: "usage", label: `Quota · ${headerUsageView.text}`, separatorBefore: true, icon: <Gauge size={14} />, onSelect: openUsage }] : []),
-                    // M09: at the last step the sign-in chip folds here too, so
-                    // the status word ("Set up") keeps the room.
-                    ...(headerUsageView?.needsConnection && topbarShed >= TOPBAR_SHED_SHORT_STATUS ? [{ id: "usage-connect", label: headerUsageView.text, separatorBefore: true, icon: <Gauge size={14} />, onSelect: () => openSettings("models") }] : []),
-                  ]}
+          </>}
+          status={<StageStatus kind={headerStatusKind} word={headerStatusWord} detail={headerStatusDetail} since={headerRunSince ?? undefined}
+            onAction={activeApprovalWaiting ? focusApprovalRequest : headerSetupNeeded ? openRuntimeSetup : undefined}
+            actionLabel={activeApprovalWaiting ? "Needs approval: go to the request" : headerSetupNeeded ? "Setup needed: open setup" : undefined}
+            actionShortcut={activeApprovalWaiting ? formatShortcut("focusApproval") : undefined} />}
+          run={activeProject && !activeWorkspace?.isChat && (
+            <ProjectRunControl
+              key={`run-${activeProject.id}`}
+              projectName={activeProject.name}
+              projectPath={activeProject.path}
+              discoveryCatalogs={runDiscoveryCatalogs}
+              lmStudioBaseUrl={settings.lmStudioBaseUrl}
+              onDiscoveryAccounts={() => openSettings("models")}
+              run={projectRun}
+              running={projectRunRunning}
+              terminalBusy={Boolean(terminal.running && !projectRunRunning)}
+              onPreview={isTauri() && !remoteActive ? () => setPreviewScope(feedbackScope) : undefined}
+              onRun={runProjectCommand}
+              onStop={() => void terminal.stop()}
+              onSave={persistActiveProjectRun}
+              onDiscovered={persistDiscoveredProjectRun}
+            />
+          )}
+          menu={(activeThread || (activeProject && activeProjectInstructionIO)) && (
+            <div className="thread-menu" ref={threadMenuRef}>
+              {/* 01 P10: thread actions only. Project actions live on the
+                  project's row in the sidebar and in the palette. */}
+              {activeThread && <Menu label="Thread actions" align="end" minWidth={260}
+                trigger={(props) => <IconButton {...props} className="stage-thread-menu-trigger" icon={Ellipsis} label="Thread actions" />}>
+                <MenuItem icon={Pencil} shortcut="F2" onSelect={renameOpenThread}>Rename</MenuItem>
+                <MenuItem icon={pinnedThreadSet.has(activeThread.id) ? PinOff : Pin} onSelect={() => toggleThreadPin(activeThread.id)}>{pinnedThreadSet.has(activeThread.id) ? "Unpin thread" : "Pin thread"}</MenuItem>
+                <MenuItem icon={GitFork} description="Continue in a new copy" onSelect={() => void forkThread()}>Fork thread</MenuItem>
+                <MenuItem icon={RotateCcw} description="Files stay as they are" onSelect={() => void rollbackTurn()}>Undo last turn</MenuItem>
+                <MenuItem icon={Shrink} disabled={!compactSupported} reason="This provider manages its own context compaction" onSelect={() => void compactThread()}>Compact context</MenuItem>
+                {!activeThreadIsChild && isTauri() && <MenuItem icon={Smartphone} onSelect={() => setMobileSession({ threadId: activeThread.id, open: true })}>Phone companion…</MenuItem>}
+                <MenuItem icon={Download} onSelect={() => void exportTranscript()}>Export conversation…</MenuItem>
+                <MenuSeparator />
+                <MenuItem icon={Search} shortcut={formatShortcut("searchConversation")} onSelect={() => { setReviewWide(false); setConvSearchOpen(true); requestAnimationFrame(() => convSearchInputRef.current?.focus()); }}>Find in conversation</MenuItem>
+                <MenuSeparator />
+                <MenuItem icon={Archive} disabled={Boolean(threadRemovalBlockedReason(activeThread.id, "archive"))} reason={threadRemovalBlockedReason(activeThread.id, "archive") ?? undefined} onSelect={() => void archiveThread(activeThread)}>Archive thread</MenuItem>
+              </Menu>}
+              {/* Project instructions open from the palette (and the project
+                  menu); their popover hangs off this corner of the row. */}
+              {activeProject && activeProjectInstructionIO && (
+                <ProjectPromptControl
+                  hideTrigger
+                  align="end"
+                  returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".stage-thread-menu-trigger") ?? document.querySelector<HTMLElement>(".composer textarea")}
+                  onStateLabel={setProjectPromptState}
+                  openRequest={projectPromptOpenRequest}
+                  key={activeProject.id}
+                  projectName={activeProject.name}
+                  io={activeProjectInstructionIO}
+                  inWorktree={Boolean(instructionWorktree)}
+                  legacy={activeProject.overrides}
+                  onDeleteLegacy={clearActiveProjectLegacyPrompt}
+                  onOpenGlobalInstructions={() => openSettings("prompts")}
                 />
-                {activeProject && activeProjectInstructionIO && (
-                  <ProjectPromptControl
-                    hideTrigger
-                    align="end"
-                    returnFocusTo={() => threadMenuRef.current?.querySelector<HTMLElement>(".app-action-trigger")}
-                    onStateLabel={setProjectPromptState}
-                    openRequest={projectPromptOpenRequest}
-                    key={activeProject.id}
-                    projectName={activeProject.name}
-                    io={activeProjectInstructionIO}
-                    inWorktree={Boolean(instructionWorktree)}
-                    legacy={activeProject.overrides}
-                    onDeleteLegacy={clearActiveProjectLegacyPrompt}
-                    onOpenGlobalInstructions={() => openSettings("prompts")}
-                  />
-                )}
-              </div>
-            )}
-            {/* Tools is a project tool; Chats and the empty state don't show it. */}
-            {activeProject && !activeWorkspace?.isChat && <ToolsToggleButton open={studioOpen} onClick={() => (studioOpen ? setStudioOpen(false) : openStudio(studioTab))} />}
-          </div>
-        </header>
+              )}
+            </div>
+          )}
+          tools={activeProject && !activeWorkspace?.isChat && <ToolsToggle open={studioOpen} changedFiles={gitWorkspace.snapshot?.changedFiles}
+            onClick={() => (studioOpen ? setStudioOpen(false) : openStudio(studioTab))} />}
+        />
 
         <div className="app-checkpoint-notice-stack">
           <UpdateNotice update={updateNoticePreview ?? appUpdater} onOpen={() => openSettings("updates")} />
@@ -10716,28 +10708,24 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         )}
         </div>
         {shownRemote && remoteUi && <ErrorBoundary label="remote device" key={shownMachine}>
-          <remoteUi.RemoteConversation device={shownMachine} notifications={settings.notificationsEnabled} leaving={activeMachine !== shownMachine} sidebarOpen={sidebarShown} chatFont={activeChatFont} voiceInput={voiceInputConfig}
+          <remoteUi.RemoteConversation device={shownMachine} notifications={settings.notificationsEnabled} leaving={activeMachine !== shownMachine} sidebarOpen={sidebarDocked} chatFont={activeChatFont} voiceInput={voiceInputConfig}
             followUpDefault={settings.followUpDefault} onFollowUpDefaultChange={persistFollowUpDefault}
-            actions={paletteTrigger} modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
+            modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
             headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(tab); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
-            studioToggle={<button className={`workspace-tools-trigger studio-toggle ${remoteStudioOpen ? "active" : ""}`} onClick={() => setRemoteStudioOpen((open) => !open)} title={`Tools on ${remoteMachineName}`} aria-label={`${remoteStudioOpen ? "Hide" : "Show"} Tools on ${remoteMachineName}`}>
-              <PanelRight size={16} />
-              <span>Tools</span>
-              <kbd>{workspaceShortcutLabel()}</kbd>
-            </button>}
+            studioToggle={<ToolsToggle open={remoteStudioOpen} where={remoteMachineName} onClick={() => setRemoteStudioOpen((open) => !open)} />}
             onShowSidebar={showSidebar} onManageDevices={() => openSettings("devices")} />
         </ErrorBoundary>}
       </main>
 
       {shownRemote && remoteUi && <ErrorBoundary label="remote Tools" key={`remote-tools:${shownMachine}`}>
-        <remoteUi.RemoteStudio device={shownMachine} open={remoteStudioOpen} covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarPeeking)} rootRef={paneRefs.dock} onResizeStart={startPaneResize("dock")} onResizeKeyDown={resizePaneWithKeyboard("dock")}
+        <remoteUi.RemoteStudio device={shownMachine} open={remoteStudioOpen} covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarModalPeek)} rootRef={paneRefs.dock} onResizeStart={startPaneResize("dock")} onResizeKeyDown={resizePaneWithKeyboard("dock")}
           resizeValue={dockWidth} resizeMax={dockMax} tab={studioTab} gitRoute={gitRoute} onTab={setStudioTab} onClose={() => setRemoteStudioOpen(false)} onFork={() => machineActions()?.forkThread()} />
       </ErrorBoundary>}
       <ErrorBoundary label="Tools" key={`workspace-tools:${studioView.attempt}`} resetKey={JSON.stringify([activeProject?.id, activeThreadId, studioTab])} showError={studioOpen} onDismiss={() => setStudioOpen(false)} onRetry={() => setStudioView((current) => ({ View: lazy(loadStudioDock), attempt: current.attempt + 1 }))}>
         <Suspense fallback={null}>
           <StudioDockView
             open={!shownRemote && studioOpen && Boolean(activeProject)}
-            covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarPeeking)}
+            covered={Boolean(settingsOpen || onboardingOpen || voiceSession || sidebarModalPeek)}
             rootRef={shownRemote ? undefined : paneRefs.dock}
             onResizeStart={startPaneResize("dock")}
             onResizeKeyDown={resizePaneWithKeyboard("dock")}

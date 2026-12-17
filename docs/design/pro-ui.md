@@ -310,19 +310,57 @@ program ("Codex CLI", "Claude Code", "Cursor Agent").
   what to do next.
 - The right-hand panel is **Tools**, never "Workspace" (see Naming).
 
-## Top bar
+## Title row and stage header
 
-The top bar sheds secondary chrome by the width it measures, not by a fixed
-breakpoint (`useTopbarFit`, ladder in `src/lib/topbarFit.ts`): key hints, the
-usage window name, the empty "Pull requests" chip (which then joins the "…"
-menu), Search's label, the idle usage chip (whole, into the "…" menu: a quota
-figure never loses its "left"/"used" word, so "62%" alone never appears),
-unset Run's word, the panel toggle's label, Run's label, and last the long
-status words take their short form ("Set up") while a "Sign in for usage"
-chip joins the "…" menu. The thread title keeps about 200px
-first. A thread that failed to open keeps its title as the subtitle and shows
-an amber "Unavailable" status until Retry works or another thread opens. Status words are never removed, and the full state is always in a
-`role="status"` region for assistive tech.
+- **One 48px row** (`--chrome-h`) runs across the window. The sidebar header,
+  the stage header and the Tools header use it and end in the same 1px
+  `--line` hairline (`src/styles/lumen/chrome.css`; `.chrome-row` opts a pane
+  header in). `--topbar-h` is an alias of `--chrome-h`.
+- **macOS** uses an overlay title bar (`titleBarStyle: "Overlay"`, traffic
+  lights at 16,24): `useWindowChrome` sets `html[data-titlebar="overlay"]`,
+  and whichever header starts at the window's left edge is inset by
+  `--traffic-inset` (78px; 0 in fullscreen, `html[data-fullscreen]`). Empty
+  space in the headers drags the window (`data-tauri-drag-region`, only on the
+  element that carries it). Windows keeps native decorations.
+- **Sidebar header:** [traffic lights] machine switcher … hide sidebar. No
+  wordmark; the mark shows only without the overlay title bar.
+- **Stage header** (`StageHeader.tsx`, also used by the remote stage and the
+  theme preview), left to right: show sidebar and New thread (only while the
+  sidebar is hidden), the project crumb (reveals it in the sidebar) / the
+  thread title (double-click, F2 or "Rename" edits it in place), contextual
+  chips (worktree branch, pull request when there is one, handoff, parent),
+  then on the right the status (only when not idle: PixelStatus, the word and
+  a run timer, "Working · 2:14"; approval and setup are amber buttons), Run,
+  the "…" thread menu (thread actions only; project actions live in the
+  sidebar's project menu and the palette) and the Tools toggle, always last,
+  with a changed-file count while Tools is closed.
+- **Width** is handled by buckets, not by measuring content (`useWidthBucket`
+  writes `data-size`): below 760px the crumb, Run's command name and the
+  Tools label go; below 560px chip text, Run's label and the status word and
+  timer go too. Hidden labels stay in tooltips and aria-labels, and the full
+  state is always in a `role="status"` region.
+- **Signal line:** while the open thread works, a 2px band of `--signal-1…3`
+  slides along the header's hairline; under reduced motion it is a still line.
+- Account usage moved from the header to the sidebar footer, beside Settings.
+
+## Narrow windows
+
+One rule (`paneFit` in `usePaneResize.ts`), in shell pixels so UI scale
+counts: with Tools open, when sidebar + a 560px stage + Tools (up to 420px)
+don't fit, the sidebar tucks away (asking for it floats it over the chat);
+Tools then narrows toward 340px, and floats over the stage as a sheet
+(`data-tools-overlay`) only when even that won't fit. The window's minimum
+width is 900px. Saved widths and the sidebar preference are never
+overwritten. With the sidebar hidden or tucked, resting the pointer on the
+window's left 8px for 250ms floats the sidebar in (no scrim); it goes away
+300ms after the pointer leaves.
+
+## Keyboard regions
+
+F6 / Shift+F6 move between the sidebar, the stage header, the conversation,
+the message box and Tools (`lib/focusRegions.ts`). F2 renames the open
+thread. ⌥⌘1–6 open Changes, Pull request, Git, Files, Terminal and Agents
+(`lib/toolShortcuts.ts`); ⌥⌘7–0 keep their old tabs as unlisted aliases.
 
 ## Lists and long panes
 
