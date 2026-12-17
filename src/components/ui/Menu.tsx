@@ -1,12 +1,22 @@
 import {
-  createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState,
-  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type Ref,
+  createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type Ref, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight } from "lucide-react";
 import { useMenuKeyboard } from "../../hooks/useMenuKeyboard";
 import { portalHostFor, showInTopLayer, supportsTopLayer, useAnchoredPosition, useOutsidePress, type Align, type Placement } from "./anchor";
 import { cx } from "./cx";
+
+/** Where an open panel portals. Resolved after commit, so a panel that is
+ *  open on first render (controlled) still finds its trigger. */
+function usePortalHost(open: boolean, triggerRef: RefObject<HTMLElement | null>): HTMLElement | null {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setHost(open && triggerRef.current ? portalHostFor(triggerRef.current) : null);
+  }, [open, triggerRef]);
+  return open ? host : null;
+}
 import type { IconComponent } from "./Icon";
 
 /**
@@ -92,7 +102,7 @@ export function Menu({
     "aria-expanded": open,
     "aria-controls": open ? id : undefined,
   };
-  const host = open && triggerRef.current ? portalHostFor(triggerRef.current) : null;
+  const host = usePortalHost(open, triggerRef);
   return <>
     {trigger(triggerProps, { open })}
     {open && host && createPortal(
@@ -254,7 +264,7 @@ export function Popover({
     "aria-expanded": open,
     "aria-controls": open ? id : undefined,
   };
-  const host = open && triggerRef.current ? portalHostFor(triggerRef.current) : null;
+  const host = usePortalHost(open, triggerRef);
   const titleId = `${id}-title`;
   return <>
     {trigger(triggerProps, { open })}

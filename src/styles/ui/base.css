@@ -34,7 +34,6 @@
   overflow: visible;
   color: inherit;
 }
-.app-shell[data-theme][data-color-scheme] .ui-tooltip[popover], .app-shell[data-theme][data-color-scheme] .ui-toast-region[popover] { padding: 0; border: 0; background: transparent; }
 
 /* Focus language (P6). Free-standing controls: 2px accent outline, 2px off.
    Fields: accent border plus the field ring. Rows in lists and menus: inset

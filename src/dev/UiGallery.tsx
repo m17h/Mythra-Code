@@ -149,7 +149,7 @@ function Gallery({ theme, demo }: { theme: ThemeName; demo: string | null }) {
             <Select label="Detailed" value="opus" detailed size="lg" onChange={() => undefined} options={[{ value: "opus", label: "Claude Opus", detail: "Claude Code · subscription" }]} />
           </Row>
           <div className="uig-menu-host">
-            <Menu label="Thread actions" open onOpenChange={() => undefined} trigger={(props) => <Button {...props} icon={Inbox}>Open menu</Button>}>
+            <Menu label="Thread actions" open={demo !== "dialog"} onOpenChange={() => undefined} trigger={(props) => <Button {...props} icon={Inbox}>Open menu</Button>}>
               <MenuSection label="Thread">
                 <MenuItem icon={Pencil} shortcut="⌘R">Rename</MenuItem>
                 <MenuItem icon={Copy} value="main">Copy branch</MenuItem>
@@ -291,8 +291,8 @@ function Gallery({ theme, demo }: { theme: ThemeName; demo: string | null }) {
 }
 
 const GALLERY_CSS = `
-html, body, #root { height: 100%; margin: 0; }
-.uig-shell { display: block; overflow: auto; }
+html, body, #root { min-height: 100%; height: auto; margin: 0; overflow: visible; }
+.uig-shell { display: block; height: auto; min-height: 100%; overflow: visible; }
 .uig-page { max-width: 1280px; margin: 0 auto; padding: 24px 32px 120px; }
 .uig-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
 .uig-head h1 { margin: 0; font: var(--type-title); }
@@ -308,7 +308,7 @@ html, body, #root { height: 100%; margin: 0; }
 .uig-swatch { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-secondary); font: var(--type-caption); }
 .uig-swatch i { width: 20px; height: 20px; border: 1px solid var(--border-strong); border-radius: 4px; }
 .uig-menu-host { height: 330px; padding-top: 8px; }
-.uig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 12px 0; }
+.uig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-items: start; gap: 12px; margin: 12px 0; }
 .uig-list { width: 420px; padding: 4px; border-radius: 10px; background: var(--surface-source); }
 .uig-stack { display: grid; gap: 8px; max-width: 640px; margin: 12px 0; }
 .uig-box { padding: 12px; border: 1px dashed var(--border-strong); border-radius: 8px; }

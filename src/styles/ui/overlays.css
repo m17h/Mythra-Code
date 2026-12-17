@@ -96,7 +96,10 @@
   box-sizing: border-box;
   width: var(--toast-w);
   max-width: calc(100vw - 32px);
-  inset-inline-start: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   pointer-events: none;
 }
 .app-shell[data-theme][data-color-scheme] .ui-toast {
