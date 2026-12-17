@@ -16,6 +16,7 @@ import type { JsonObject } from "../lib/codex";
 import { InlineApprovalCard } from "./ApprovalCenter";
 import { WORK_LOG_STEP_WINDOW, WorkLog, WorkLogRuns, workDuration, workSummaryText } from "./WorkLog";
 import { Button, IconButton, Menu, MenuItem, PixelStatus, ProviderMark, Tooltip, providerName } from "./ui";
+import { SCROLL_TO_LATEST_EVENT } from "../lib/shortcuts";
 import { TimelineRunReview } from "./TimelineRunReview";
 import { clockDuration, effortLabel, modelLabel, turnTime, turnTimeFull } from "../lib/turnMeta";
 import { HighlightedCode } from "./SyntaxCode";
@@ -1371,7 +1372,9 @@ export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity }: {
     : status === "failed" ? "bad" : status === "completed" ? "done" : active ? "live" : "quiet";
   const providerLabel = provider ? providerDisplayName(provider) : "Mythra Code";
   const task = decodeHtmlEntities(metadata?.task?.trim() || activity.title || "Delegated task");
-  const model = decodeHtmlEntities(metadata?.model?.trim() || "");
+  // The card names the model; its raw id is only in the tooltip.
+  const modelId = decodeHtmlEntities(metadata?.model?.trim() || "");
+  const model = modelLabel(modelId) ?? "";
 
   return (
     <article
@@ -1384,7 +1387,7 @@ export const SubAgentRelayCard = memo(function SubAgentRelayCard({ activity }: {
       <div className="subagent-card-main">
         <div className="subagent-card-line">
           <strong className="subagent-card-task" title={task}>{task}{count > 1 ? ` · ${count} agents` : ""}</strong>
-          {model && <code className="subagent-card-model" title={model}>{model}</code>}
+          {model && <span className="subagent-card-model" title={modelId}>{model}</span>}
         </div>
         <div className="subagent-card-status">
           <span className="subagent-card-glyph" aria-hidden="true">
@@ -1926,6 +1929,12 @@ function FlowTimeline({
       smoothScrollPendingRef.current = false;
     });
   }, [releaseCompletion, scrollToLatest]);
+  // ⌘↓ from anywhere in the window (the app keyboard layer sends it).
+  useEffect(() => {
+    const onScrollToLatest = () => { if (scrollerRef.current?.isConnected) jumpToLatest(); };
+    window.addEventListener(SCROLL_TO_LATEST_EVENT, onScrollToLatest);
+    return () => window.removeEventListener(SCROLL_TO_LATEST_EVENT, onScrollToLatest);
+  }, [jumpToLatest]);
 
   useEffect(() => {
     const content = contentRef.current;

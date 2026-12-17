@@ -38,6 +38,8 @@ export interface AppShortcutContext {
   renameThread?: () => void;
   /** F6 / Shift+F6: move focus to the next or previous region of the window. */
   focusRegion?: (direction: 1 | -1) => void;
+  /** ⌘↓ / Ctrl+↓: scroll the open conversation to its latest message. */
+  scrollToLatest?: () => void;
 }
 
 /** ⌘⌥⇧T / Ctrl+Alt+Shift+T. Option changes `event.key` on macOS, so the physical key is read. */
@@ -60,6 +62,15 @@ export function isEditableShortcutTarget(target: EventTarget | null): boolean {
       || element.tagName === "SELECT"
       || element.isContentEditable),
   );
+}
+
+/** A field with text keeps ⌘↓ for itself (caret to the end); an empty one has no use for it. */
+function fieldHasText(target: EventTarget | null): boolean {
+  if (!isEditableShortcutTarget(target)) return false;
+  const element = target as HTMLElement;
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) return element.value !== "";
+  if (element instanceof HTMLSelectElement) return true;
+  return (element.textContent ?? "") !== "";
 }
 
 /** Option changes `event.key` on macOS ("1" becomes "¡"), so digits are read from the physical key. */
@@ -140,6 +151,12 @@ export function useAppShortcuts(context: AppShortcutContext): void {
       if (shortcutModifier && !event.shiftKey && !event.altKey && (event.key === "/" || event.code === "Slash") && current.openShortcuts) {
         event.preventDefault();
         current.openShortcuts();
+        return;
+      }
+      if (shortcutModifier && !event.shiftKey && !event.altKey && event.key === "ArrowDown" && current.threadOpen
+        && current.scrollToLatest && !fieldHasText(event.target)) {
+        event.preventDefault();
+        current.scrollToLatest();
         return;
       }
       if (shortcutModifier && key === "f" && !event.shiftKey && current.threadOpen) {

@@ -106,7 +106,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app-shell[data-color-scheme="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(25,35,20,.3); background-clip: content-box; }
 /* :where() keeps this at the same specificity as the state classes further
    down, so an enabled row or a failed worker still wins in Daylight. */
-.app-shell[data-color-scheme="light"] :where(.sa-tile, .sa-row, .sa-worker) { background: rgba(25,35,20,.02); }
 .app-shell[data-color-scheme="light"] .thread-row-wrap.active, .app-shell[data-color-scheme="light"] .studio-tabs button.active { background: rgba(0,0,0,.06); }
 .app-shell[data-color-scheme="light"] .composer-attachments > span:hover, .app-shell[data-color-scheme="light"] .toolbar-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .studio-list-row > button:hover, .app-shell[data-color-scheme="light"] .palette-search button:hover { background: rgba(0,0,0,.05); }
 .app-shell[data-color-scheme="light"] .secondary-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .empty-state-actions button:hover, .app-shell[data-color-scheme="light"] .new-thread-button:hover:not(:disabled), .app-shell[data-color-scheme="light"] .topbar-usage-chip:hover { background: rgba(0,0,0,.05); }
@@ -125,7 +124,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .app-shell[data-color-scheme="light"][data-openai-logo="codex"] .provider-mark.openai { background: #ffffff; }
 .app-shell[data-color-scheme="light"] .provider-mark.openrouter { color: #7624f4; background: rgba(118,36,244,.07); }
-.app-shell[data-color-scheme="light"] .sa-tile.openrouter { --sa-accent: #7624f4; --sa-avatar-bg: rgba(118,36,244,.07); --sa-avatar-ink: #7624f4; }
 .app-shell[data-color-scheme="light"] .permission-menu button { color: #4c544c; }
 .app-shell[data-color-scheme="light"] .composer textarea::placeholder, .app-shell[data-color-scheme="light"] .prompt-editor::placeholder { color: #99a199; }
 
@@ -139,7 +137,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Light Mythra mirrors Light Kiwi's hierarchy with a cool neutral surface
    family and a deeper cyan that stays legible against white. */
 .app-shell[data-theme="light-mythra"] .provider-logo { background: #e8eff1; }
-.app-shell[data-theme="light-mythra"] :where(.toggle-switch, .mini-toggle, .sa-tile-switch) { background: #c7d3d6; }
 .app-shell[data-theme="light-mythra"] .reasoning-ticks i { border-color: #becacd; background: #ebf1f2; }
 .app-shell[data-theme="light-mythra"] .reasoning-control input[type="range"] { background: linear-gradient(90deg, var(--model-accent) 0, var(--model-accent) var(--reasoning-fill), #d3dddf var(--reasoning-fill), #d3dddf 100%); }
 
@@ -148,13 +145,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app-shell[data-theme="atari"] :is(.permission-menu, .approval-modal, .mention-menu, .subagent-panel, .app-select-menu, .row-menu-list) { background: var(--menu-surface); }
 .app-shell[data-theme="atari"] .number-stepper { background: var(--field); }
 /* Compact forms render unboxed provider glyphs, unlike the branded tiles. */
-.app-shell[data-theme="atari"] :is(.app-select, .sa-add-row) .claude-logo-option { fill: #a34d37; }
-.app-shell[data-theme="atari"] :is(.app-select, .sa-add-row) .openai-logo-option { fill: #1a1d18; }
 .app-shell[data-theme="atari"] :is(.code-block pre, .approval-command, .diff-view, .git-screen) { background: var(--field); color: var(--ink-2); }
 .app-shell[data-theme="atari"] :is(.secondary-button, .new-thread-button, .workspace-row, .thread-row, .provider-card, .studio-list-row strong) { color: var(--ink-2); }
 .app-shell[data-theme="atari"] :is(.studio-tabs button, .studio-actions button, .toolbar-button, .reasoning-text, .activity-copy > span, .activity-toggle span, .permission-menu button) { color: var(--muted); }
 .app-shell[data-theme="atari"] :is(.composer textarea, .prompt-editor)::placeholder { color: var(--muted-2); }
-.app-shell[data-theme="atari"] :is(.toggle-switch, .mini-toggle, .sa-tile-switch):not(.on) { background: var(--panel-3); }
 .app-shell[data-theme="atari"] .reasoning-ticks i { border-color: var(--line-strong); background: var(--panel-2); }
 .app-shell[data-theme="atari"] .reasoning-control input[type="range"] { background: linear-gradient(90deg, var(--model-accent) 0, var(--model-accent) var(--reasoning-fill), var(--panel-3) var(--reasoning-fill), var(--panel-3) 100%); }
 
@@ -207,20 +201,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .project-prompt-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--ink-2); background: var(--panel-3); }
 .project-prompt-heading > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .project-prompt-heading small { overflow: hidden; color: var(--muted); font-size: var(--fs-meta); white-space: nowrap; text-overflow: ellipsis; }
-.project-prompt-modes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
-.project-prompt-modes > button { min-height: 66px; display: grid; grid-template-columns: minmax(0,1fr) 16px; align-items: start; gap: var(--s-1); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); background: transparent; text-align: left; cursor: pointer; }
-.project-prompt-modes > button:hover, .project-prompt-modes > button.selected { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.035); }
-.project-prompt-modes > button > span { display: flex; flex-direction: column; gap: 3px; }
-.project-prompt-modes small { color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.4; }
-.project-prompt-modes svg { justify-self: end; color: var(--accent); }
-.project-prompt-editor { display: flex; flex-direction: column; gap: 6px; margin-top: var(--s-3); color: var(--muted); font-size: var(--fs-meta); }
-.project-prompt-editor textarea { width: 100%; resize: vertical; min-height: 126px; padding: 10px 11px; border: 1px solid var(--line); border-radius: var(--r-sm); outline: none; color: var(--text); background: var(--field); font: var(--fs-ui)/1.55 var(--font-sans); }
-.project-prompt-editor small { color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.45; }
-.project-prompt-layer-toggle { width: 100%; display: grid; grid-template-columns: 32px minmax(0,1fr); align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); background: rgba(255,255,255,.018); text-align: left; cursor: pointer; }
-.project-prompt-layer-toggle:hover, .project-prompt-layer-toggle.enabled { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.035); }
-.project-prompt-layer-toggle > span:last-child { display: flex; flex-direction: column; gap: 2px; }
-.project-prompt-layer-toggle strong { font-size: var(--fs-meta); font-weight: 600; }
-.project-prompt-layer-toggle small { color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.4; }
 .project-prompt-global-link { display: flex; align-items: center; gap: 6px; margin-top: var(--s-2); padding: 5px 2px; border: 0; color: var(--muted); background: transparent; font-size: var(--fs-meta); cursor: pointer; }
 .project-prompt-actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
 @keyframes project-run-pulse { 50% { opacity: .45; } }
@@ -330,80 +310,27 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sa-flash { display: inline-block; animation: sa-flash 420ms var(--ease) both; }
 @keyframes sa-flash { 0% { transform: scale(1.26); opacity: .5; } 60% { transform: scale(1); opacity: 1; } 100% { transform: none; } }
 
-.sa-preset-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(178px, 1fr); align-items: center; gap: var(--s-2); padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: rgba(255,255,255,.016); }
-.sa-preset-row > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sa-preset-row > span strong { color: var(--text); font-size: var(--fs-meta); font-weight: 600; }
-.sa-preset-row > span small { color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.4; }
-.sa-preset-actions { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
-.sa-apply-preset, .sa-manage-presets, .sa-clear-all { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 31px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-xs); color: var(--muted); background: transparent; font-size: var(--fs-micro); white-space: nowrap; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.sa-apply-preset:disabled { opacity: .42; cursor: default; }
-.sa-manage-presets { justify-self: end; }
-.sa-crew { margin-top: var(--s-1); }
-.sa-crew.muted { opacity: .5; }
-.sa-crew-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: 5px; padding: 0 2px; }
 /* Items keep their own height: a taller neighbour (the add tile, an issue
    note) must not stretch every collapsed tile in its row. */
-.sa-crew-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); align-items: start; gap: 6px; }
 /* Each destination is a recognisable worker: the provider's own mark on its
    own chip, with a quieter version of that hue tinting the expanded tile. */
-.sa-tile { --sa-accent: #a9b6a0; --sa-avatar-bg: #1a1d18; --sa-avatar-ink: #ffffff; position: relative; display: flex; flex-direction: column; gap: 5px; padding: 7px; border: 1px solid var(--line); border-radius: var(--r-md); background: rgba(255,255,255,.02); transition: border-color var(--t-fast) ease, background var(--t-fast) ease; }
 /* Only the tile that is mid-resize clips: its box is briefly smaller than the
    editor it already holds, and the overflow would otherwise paint over the
    neighbours sliding past it. */
-.sa-tile[data-flip-resizing] { overflow: hidden; }
 /* An open menu must lift its whole grid item. Otherwise later destination
    cards paint above the menu and look as though they show through it. */
-.sa-tile:has(.app-select.open) { z-index: 20; }
-.sa-tile.openrouter { --sa-accent: #c8ff00; --sa-avatar-bg: rgba(200,255,0,.08); --sa-avatar-ink: #c8ff00; }
-.sa-tile.lmstudio { --sa-accent: #75d5c7; --sa-avatar-bg: transparent; --sa-avatar-ink: #fff; }
-.sa-tile.claude { --sa-accent: #dd8b6a; --sa-avatar-bg: #d97757; --sa-avatar-ink: #ffffff; }
-.sa-tile.cursor { --sa-accent: #d9d8d3; --sa-avatar-bg: #edecec; --sa-avatar-ink: #26251e; }
-.sa-tile.expanded { grid-column: 1 / -1; border-color: color-mix(in srgb, var(--sa-accent) 34%, var(--line-strong)); background: color-mix(in srgb, var(--sa-accent) 6%, transparent); }
-.sa-tile.off { opacity: .52; }
-.sa-tile.issue { border-color: color-mix(in srgb, var(--orange) 26%, transparent); }
-.sa-tile-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
-.sa-tile-face { min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.sa-tile-face:disabled { cursor: default; }
-.sa-avatar { position: relative; width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--sa-avatar-ink); background: var(--sa-avatar-bg); }
-.sa-avatar-trace { position: absolute; inset: -3px; width: 34px; height: 34px; overflow: visible; opacity: 0; pointer-events: none; }
-.sa-avatar-trace rect { fill: none; stroke: var(--sa-accent); vector-effect: non-scaling-stroke; }
-.sa-avatar-trace-rail { stroke-width: 1; opacity: .2; }
 /* Active workers get a provider-colored comet that traces the avatar's
    rounded outline. There is no detached satellite, and only one short SVG
    stroke repaints while this panel is open. */
-.sa-tile.busy .sa-avatar-trace { opacity: 1; }
-.sa-avatar-trace-runner { stroke-width: 1.7; stroke-linecap: round; stroke-dasharray: 18 82; animation: sa-outline-trace 2.35s linear infinite; }
 @keyframes sa-outline-trace { to { stroke-dashoffset: -100; } }
-.sa-tile-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.sa-tile-copy strong { overflow: hidden; color: var(--text); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.sa-tile-copy small { overflow: hidden; color: var(--muted-2); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
-.sa-tile-issue { display: flex; align-items: flex-start; gap: 4px; margin: 0; color: color-mix(in srgb, var(--orange) 66%, var(--text)); font-size: 11px; line-height: 1.4; }
-.sa-tile-issue svg { flex: 0 0 auto; margin-top: 1px; }
-.app-shell[data-color-scheme="dark"] .sa-tile-issue button { flex: 0 0 auto; min-height: 25px; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--orange) 28%, var(--line)); border-radius: var(--r-xs); color: color-mix(in srgb, var(--orange) 78%, var(--text)); background: color-mix(in srgb, var(--orange) 8%, var(--panel-3)); font-size: inherit; line-height: 1.3; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.app-shell[data-color-scheme="dark"] .sa-tile-issue button:hover { color: var(--text); border-color: color-mix(in srgb, var(--orange) 46%, var(--line-strong)); background: color-mix(in srgb, var(--orange) 14%, var(--panel-3)); }
 /* The editor is laid out at its final size the instant it opens or closes —
    no height transition of its own. The roster's FLIP pass then animates every
    tile, the expanded one included, from the previous layout to this one, so a
    sibling that gets pushed aside travels instead of jumping. */
-.sa-tile-config-shell { display: grid; grid-template-rows: 0fr; opacity: 0; transition: opacity 150ms ease; }
-.sa-tile-config-shell.open { grid-template-rows: 1fr; opacity: 1; }
-.sa-tile-config { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 2px; padding-top: 7px; border-top: 1px solid var(--line); }
 /* A 0fr row cannot absorb the editor's own margin, padding and rule, nor the
    tile's 5px gap before it, so a collapsed tile drops all four and is only as
    tall as its head. The open editor keeps them untouched. */
-.sa-tile-config-shell:not(.open) { margin-top: -5px; }
-.sa-tile-config-shell:not(.open) > .sa-tile-config { margin-top: 0; padding-top: 0; border-top-width: 0; }
-.sa-config-field { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.sa-config-field > span { color: var(--muted-2); font-size: 11px; text-transform: none; letter-spacing: var(--track-caps); }
-.sa-config-field:has(.app-select.open) { z-index: 11; }
-.sa-tile-reasoning { grid-column: 1 / -1; margin: 0; color: var(--muted-2); font-size: 11px; }
-.sa-tile-remove { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--red) 22%, transparent); border-radius: var(--r-xs); color: color-mix(in srgb, var(--red) 72%, var(--text)); background: transparent; font-size: var(--fs-micro); cursor: pointer; transition: background var(--t-fast) ease; }
-.sa-tile-remove:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
 
-.sa-add { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); }
-.sa-add-row { display: flex; gap: 4px; }
-.sa-add-row button { flex: 1; height: 28px; display: grid; grid-auto-flow: column; place-items: center; gap: 3px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); background: rgba(255,255,255,.02); color: var(--muted); cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) ease; }
-.sa-add-row button:hover { color: var(--text); border-color: var(--line-strong); transform: translateY(-1px); }
 .sa-empty { margin: 6px 0 0; color: var(--muted-2); font-size: var(--fs-micro); line-height: 1.45; }
 
 /* ---- Signed-out providers and models ----
@@ -411,13 +338,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
    nothing is dimmed wholesale, so a tile's Remove and account actions keep
    their own colour. The controls stay clickable — a click explains why — so
    they announce it with a not-allowed cursor rather than a dead one. */
-.sa-tile.unavailable { --sa-accent: var(--muted-2); }
-.sa-tile.unavailable .sa-tile-head:has(.sa-unavailable-remove) { grid-template-columns: minmax(0, 1fr) auto auto; }
-.unavailable .sa-avatar, .unavailable .provider-mark { filter: grayscale(1); opacity: .5; }
-.sa-add-row button.unavailable { border-style: dashed; color: var(--muted-2); background: transparent; filter: grayscale(1); }
-.sa-add-row button.unavailable:hover { color: var(--muted); transform: none; }
-.sa-add-row button.unavailable > :first-child { opacity: .6; }
- .sa-tile.unavailable strong { color: var(--muted); }
+.unavailable .provider-mark { filter: grayscale(1); opacity: .5; }
 button[aria-disabled="true"] { cursor: not-allowed; }
 
 .sa-activity { margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
@@ -438,18 +359,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .sa-worker-action:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); background: var(--panel-3); }
 .sa-worker-action.stop:hover:not(:disabled) { color: color-mix(in srgb, var(--red) 72%, var(--text)); border-color: color-mix(in srgb, var(--red) 28%, var(--line)); background: color-mix(in srgb, var(--red) 8%, var(--panel-3)); }
 .sa-worker-action:disabled { opacity: .55; cursor: default; }
-.sa-replace-picker { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 7px; border-top: 1px solid var(--line); animation: sa-expand 160ms var(--ease) both; }
-.sa-replace-picker > span { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
-.sa-replace-picker > span strong { color: var(--ink-2); font-size: var(--fs-micro); font-weight: 600; }
-.sa-replace-picker > span small { color: var(--muted-2); font-size: 11px; }
-.sa-replace-picker > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 24px; gap: 4px; }
-.sa-replace-picker > div > button { min-width: 0; min-height: 31px; display: grid; grid-template-columns: 15px minmax(0, 1fr); align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-xs); color: var(--muted); background: rgba(255,255,255,.018); text-align: left; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
-.sa-replace-picker > div > button:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); background: var(--surface-selected); }
-.sa-replace-picker > div > button > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.sa-replace-picker > div > button strong, .sa-replace-picker > div > button small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sa-replace-picker > div > button strong { color: var(--ink-2); font-size: 11px; font-weight: 600; }
-.sa-replace-picker > div > button small { color: var(--muted-2); font-size: 11px; }
-.sa-replace-picker > div > button.cancel { display: grid; grid-template-columns: 1fr; place-items: center; padding: 0; }
 .sa-worker-error { display: flex; align-items: flex-start; gap: 5px; margin: 6px 0 0; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--red) 22%, transparent); border-radius: var(--r-xs); color: color-mix(in srgb, var(--red) 72%, var(--text)); background: color-mix(in srgb, var(--red) 7%, transparent); font-size: 11px; line-height: 1.4; }
 .sa-worker-error svg { flex: 0 0 auto; margin-top: 1px; }
 /* Working rows sweep and breathe; terminal rows settle once and stop. */
@@ -493,18 +402,12 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .sa-advanced:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,.04); }
 
 @media (prefers-reduced-motion: reduce) {
-  .subagent-panel, .subagent-panel.closing, .sa-flash, .sa-worker.completed, .sa-worker.failed,
-  .sa-avatar-trace-runner, .sa-trigger-trace, .sa-trigger-trace-halo, .sa-trigger-trace-outline, .sa-worker.working .sa-worker-orb, .sa-worker.starting .sa-worker-orb { animation: none; }
-  .sa-avatar-trace-runner { stroke-dasharray: none; opacity: .55; }
+  .subagent-panel, .subagent-panel.closing, .sa-flash, .sa-worker.completed, .sa-worker.failed, .sa-trigger-trace, .sa-trigger-trace-halo, .sa-trigger-trace-outline, .sa-worker.working .sa-worker-orb, .sa-worker.starting .sa-worker-orb { animation: none; }
   .sa-trigger-trace { opacity: 1; }
   .sa-trigger-trace-halo { opacity: .12; }
   .sa-trigger-trace-outline { opacity: .72; }
   .sa-worker.working::after { animation: none; opacity: 0; }
   .sa-worker.has-question .sa-worker-orb { animation: none; }
-  .sa-replace-picker { animation: none; }
-  /* The roster's FLIP pass reads the same preference and simply does not
-     play, so the layout snaps straight to its settled state. */
-  .sa-tile-config-shell { transition: none; }
 }
 
 .error-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid color-mix(in srgb, var(--red) 24%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--red) 10%, transparent); color: color-mix(in srgb, var(--red) 78%, var(--text)); font-size: var(--fs-meta); }
@@ -806,10 +709,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
   .preset-card-actions { flex-wrap: wrap; }
 }
 
-@container chat-main (max-width: 520px) {
-  .sa-preset-row { grid-template-columns: 1fr; }
-  .sa-manage-presets { justify-self: start; }
-}
 
 /* Touch and pen: reveal-on-hover affordances have no trigger, so pin them on. */
 @media (hover: none) {
@@ -826,7 +725,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 /* Provider tiles shared by the sidebar, transcript and sub-agent rows. */
 .provider-mark.lmstudio, .provider-logo.lmstudio { background: transparent; }
-.provider-logo.lmstudio img, .provider-mark.lmstudio img, .sa-tile.lmstudio img { border-radius: 22%; }
+.provider-logo.lmstudio img, .provider-mark.lmstudio img { border-radius: 22%; }
 .cursor-logo { color: var(--provider-plate-cursor-ink) !important; background: var(--provider-plate-cursor) !important; }
 
 /* The reasoning rail's base look (the composer's ReasoningRail). Each
@@ -1423,20 +1322,11 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 /* Composer controls respond to the chat column, but stay side-by-side until
    the conversation is genuinely cramped. The 900px header compaction above
    must not force the much roomier composer into its stacked layout. */
-@container chat-main (max-width: 900px) {
-  /* The model trigger is the middle column at this width, so the catalog opens
-     from a left offset that is itself fractional (.54 of 2fr — roughly .27cqw
-     — plus the composer inset). The reserve therefore has to cover the widest
-     column in the range, not the narrowest, or the panel runs past the chat
-     column between roughly 720px and 815px. */
-  }
 
 @container chat-main (max-width: 680px) {
   .composer-zone { padding-inline: var(--s-4); }
-      .reasoning-control { grid-column: 1 / -1; }
-    /* Once provider and model split the first row, align the catalog to the
-     model trigger's right edge so its wider panel stays inside the composer. */
-  }
+  .reasoning-control { grid-column: 1 / -1; }
+}
 
 @container chat-main (max-width: 600px) {
   .composer-zone { padding-inline: var(--s-3); }
@@ -2136,7 +2026,6 @@ body[data-pane-resizing] .sidebar, body[data-pane-resizing] .studio-dock { trans
 .model-row > button.favorite-group-end { position: relative; }
 .model-show-all { width: 100%; margin-top: 4px; padding: 7px 8px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); color: var(--muted); background: transparent; font-size: var(--fs-micro); font-weight: 600; cursor: pointer; }
 
-.sa-preset-row > input { width: 100%; min-width: 0; padding: 7px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text); background: var(--bg); font: inherit; }
 
 /* Explicitly selected workflows stay separate from ordinary punctuation. */
 .composer-workflow-selection { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; min-width: 0; }

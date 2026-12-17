@@ -309,7 +309,7 @@ export function ProjectPromptControl({
                 canAdd={canAdd}
                 onAdd={addLegacy}
                 onDelete={onDeleteLegacy ? async () => {
-                  if (!await confirmDialog(`Delete “${block.label}” from ${projectName}? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete" })) return;
+                  if (!await confirmDialog(`Delete “${block.label}” from ${projectName}? It is no longer sent to any model, and this can't be undone.`, { confirmLabel: "Delete", tone: "danger" })) return;
                   onDeleteLegacy(block.target);
                 } : undefined}
               />)}

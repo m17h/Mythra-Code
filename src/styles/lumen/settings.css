@@ -51,7 +51,17 @@
   border-right: 1px solid var(--line);
   background: var(--sidebar);
 }
-.app-shell[data-theme][data-color-scheme] .settings-nav-top { flex: none; height: 48px; display: flex; align-items: center; padding: 0 10px; }
+/* The nav's first row is the window's title row, like the sidebar header:
+   48px, a drag region, and inset past the macOS traffic lights
+   (--traffic-inset, chrome.css; 0 on Windows and in fullscreen). */
+.app-shell[data-theme][data-color-scheme] .settings-nav-top {
+  box-sizing: border-box;
+  flex: 0 0 var(--chrome-h, 48px);
+  height: var(--chrome-h, 48px);
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 max(10px, var(--traffic-inset, 0px));
+}
 .app-shell[data-theme][data-color-scheme] .settings-back {
   display: inline-flex;
   align-items: center;
@@ -245,6 +255,10 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 /* md: a 56px icon rail; the search and group labels step aside. */
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] { grid-template-columns: 56px minmax(0, 1fr); }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-top { justify-content: center; padding: 0 8px; }
+/* The 56px rail is narrower than the traffic lights: the title row stays
+   empty for them and Back drops below it. The page strip starts past them. */
+html[data-titlebar="overlay"]:not([data-fullscreen]) .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-top { flex-basis: auto; height: auto; padding-top: var(--chrome-h, 48px); padding-bottom: 8px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-page-top { padding-left: max(24px, calc(var(--traffic-inset, 0px) - 56px + 12px)); }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-back { width: 36px; justify-content: center; padding: 0; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-back > span,
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-back > .ui-kbd,
@@ -268,7 +282,8 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 /* Only the search stays of the navigation, as a bar above the page. */
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav { border-right: 0; border-bottom: 1px solid var(--line); }
-.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-top,
+/* The title row keeps Back (past the traffic lights); the page strip below
+   holds the page picker. */
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-scroll { display: none; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-search { padding: 8px 12px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-narrow-nav { display: flex; flex: none; align-items: center; gap: 8px; }

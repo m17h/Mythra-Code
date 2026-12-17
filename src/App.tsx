@@ -185,7 +185,8 @@ import { clearCommitMessageSuggestion } from "./lib/commitMessages";
 import { useCheckpoints } from "./hooks/useCheckpoints";
 import { useCheckpointGitNotice } from "./hooks/useCheckpointGitNotice";
 import { useAppShortcuts } from "./hooks/useAppShortcuts";
-import { FOCUS_APPROVAL_EVENT, formatShortcut, OPEN_MODEL_PICKER_EVENT } from "./lib/shortcuts";
+import { FOCUS_APPROVAL_EVENT, formatShortcut, OPEN_MODEL_PICKER_EVENT, SCROLL_TO_LATEST_EVENT } from "./lib/shortcuts";
+import { useShownTurnError } from "./lib/shownTurnError";
 import { visibleModelTrigger } from "./hooks/useMenuKeyboard";
 import { missingProviderRuntime } from "./lib/statusLabels";
 import { toolShortcutTarget } from "./lib/toolShortcuts";
@@ -326,6 +327,7 @@ const loadStudioDock = () => import("./components/StudioDock").then((module) => 
 const StudioDock = lazy(loadStudioDock);
 const Welcome = lazy(() => import("./components/Welcome").then((module) => ({ default: module.Welcome })));
 const PerformanceOverlay = lazy(() => import("./components/PerformanceOverlay"));
+const CloneRepositoryDialog = lazy(() => import("./components/settings/GitHubPage").then((module) => ({ default: module.CloneRepositoryDialog })));
 const ProjectPreview = lazy(() => import("./components/ProjectPreview"));
 let settingsModalPromise: ReturnType<typeof importSettingsModal> | null = null;
 type SettingsModalComponent = typeof import("./components/settings/SettingsSurface").SettingsSurface;
@@ -1120,6 +1122,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [permissionOpen, setPermissionOpen] = useState(false);
   const [status, setStatus] = useState("Checking runtime");
   const [error, setError] = useState<string | null>(null);
+  const shownTurnError = useShownTurnError();
   const [runtimeStatus, setRuntimeStatus] = useState<CodexRuntimeStatus | null>(null);
   const [claudeStatus, setClaudeStatus] = useState<ClaudeRuntimeStatus | null>(null);
   const [claudeLoginStarting, setClaudeLoginStarting] = useState(false);
@@ -5385,7 +5388,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       setError(`Remove the ${isolatedCount} isolated worktree${isolatedCount === 1 ? "" : "s"} in this project in Tools → Git → Worktree before removing the project from Mythra Code.`);
       return;
     }
-    const confirmed = await confirmDialog(`Remove “${project.name}” from Mythra Code?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on your computer.`);
+    const confirmed = await confirmDialog(`Remove “${project.name}” from Mythra Code?\n\nThis removes its project knowledge from Mythra Code. Its folder and files stay on your computer.`, { tone: "danger" });
     if (!confirmed || localInputBlocked() || voiceGeneration !== localInputGeneration()) return;
     const issue = workspaceRegistry.removeProject(project, (id) => autoPublish.disable(id));
     if (issue) setError(issue.message);
@@ -7340,6 +7343,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (!await confirmDialog(
       `Archive all ${ready.length} idle ${ready.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
       + `\n\nThey move to the Archived list, where they can be restored or permanently deleted.${activeNote}`,
+      { tone: "danger" },
     )) return;
 
     setError(null);
@@ -7428,7 +7432,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         ? providerForArchivedThread(archived, legacyClaudeTranscript)
         : "openai";
     const localSubscription = provider === "claude" || provider === "cursor";
-    if (confirmDelete && !await confirmDialog(`Delete “${label}”?\n\nThis permanently deletes the conversation. It can't be undone.`, { confirmLabel: "Delete thread" })) return false;
+    if (confirmDelete && !await confirmDialog(`Delete “${label}”?\n\nThis permanently deletes the conversation. It can't be undone.`, { confirmLabel: "Delete thread", tone: "danger" })) return false;
     const afterConfirmationBlock = threadRemovalBlockedReason(threadId, "delete");
     if (afterConfirmationBlock) return refuse(afterConfirmationBlock);
     if (archivingThreadIdsRef.current.has(threadId) || hostRowReservationsRef.current.has(threadId)) return strict ? refuse("This conversation is already being removed.") : false;
@@ -7515,6 +7519,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (!await confirmDialog(
       `Permanently delete all ${workspaceArchived.length} archived ${workspaceArchived.length === 1 ? "thread" : "threads"} in “${activeWorkspace.name}”?`
       + "\n\nEvery conversation in its Archived section will be removed. This cannot be undone.",
+      { tone: "danger" },
     )) return;
 
     setError(null);
@@ -7563,17 +7568,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setGitRoute({ ...route, nonce: gitRouteNonceRef.current });
     openStudio(studioTabForGitRoute(route));
   };
-  // A changed file listed in the transcript asks for the Changes tab
-  // ("mythra:open-changes", detail.path); the dock may also select that file.
-  const openGitRouteRef = useRef(openGitRoute);
-  openGitRouteRef.current = openGitRoute;
+  // "Review changes" in the transcript asks for Tools › Changes
+  // ("mythra:open-changes", detail.path); the dock selects that file itself.
+  const openStudioRef = useRef(openStudio);
+  openStudioRef.current = openStudio;
   useEffect(() => {
     const openChanges = () => {
       if (localInputBlocked()) return;
       // The transcript promises today's files even if the last comparison
       // showed pushed commits. Keep the user's saved preference intact.
       setChangesScopeState("working");
-      openGitRouteRef.current({ view: "changes" });
+      openStudioRef.current("changes");
     };
     window.addEventListener("mythra:open-changes", openChanges);
     return () => window.removeEventListener("mythra:open-changes", openChanges);
@@ -7765,7 +7770,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (localInputBlocked()) return;
     const voiceGeneration = localInputGeneration();
     if (!activeThread) return;
-    if (!await confirmDialog("Undo the last turn?\n\nThis permanently removes the latest exchange from the conversation. Files changed by the turn are not reverted.")) return;
+    if (!await confirmDialog("Undo the last turn?\n\nThis permanently removes the latest exchange from the conversation. Files changed by the turn are not reverted.", { tone: "danger" })) return;
     try {
       await waitForThreadPreparation(activeThread.id);
       const result = await rpc<{ thread: Thread }>("thread/rollback", { threadId: activeThread.id, numTurns: 1 });
@@ -7971,6 +7976,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         destructive
           ? `${returnToShared ? "Return to the shared project by removing this isolated worktree and its branch?" : "Remove this isolated worktree and delete its branch?"}\n\nIt contains ${details}. Those worktree-only files and commits will be permanently deleted. The shared project and GitHub are not changed.`
           : `${returnToShared ? "Remove the finished worktree and return to the shared project?" : "Remove this isolated worktree and delete its branch?"}\n\nThe shared project, GitHub repository, and conversation remain available.${returnToShared ? " Future work in this thread will use the shared project folder." : " This thread must be explicitly switched to shared mode before it can run again."}`,
+        { tone: "danger" },
       )) return;
       if ([activeThreadWorktree.path, activeThreadWorktree.projectPath].some(isPullRequestMutationRunning)
         || projectHasActiveTask(activeThreadWorktree.path) || projectHasActiveTask(activeThreadWorktree.projectPath)) {
@@ -8067,6 +8073,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     if (!activeThread || !activeThreadWorktree || activeThreadWorktree.status !== "missing") return;
     if (!await confirmDialog(
       "Recreate this worktree from its committed branch?\n\nUncommitted files from the missing folder cannot be recovered. Changes already applied to the shared project remain there, but a later Apply may reconcile them with the recreated branch and will save a safety checkpoint first.",
+      { tone: "danger" },
     )) return;
     if ([activeThreadWorktree.path, activeThreadWorktree.projectPath].some(isPullRequestMutationRunning)) {
       setError("Wait for the pull request operation to finish before changing this project.");
@@ -8581,7 +8588,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         const preview = await previewGitWorkspaceRevertAll(commandPath);
         if (!stillAllowed()) return;
         const confirmation = `Restore ${preview.restorePaths.length} committed file path${preview.restorePaths.length === 1 ? "" : "s"} and unstage all changes? ${preview.preservedPaths.length} added, untracked, or renamed destination path${preview.preservedPaths.length === 1 ? " will" : "s will"} be kept as new files. If anything changes while this confirmation is open, nothing will be reverted.`;
-        if (!await confirmDialog(confirmation) || !stillAllowed()) return;
+        if (!await confirmDialog(confirmation, { tone: "danger" }) || !stillAllowed()) return;
         const result = await revertGitWorkspaceAll(commandPath, preview.token);
         if (isCurrentProject()) setGitOutput(`Restored committed files and unstaged changes. New file contents were kept.\n${result.stdout}${result.stderr}`);
       } catch (reason) {
@@ -8789,6 +8796,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     }
   };
 
+  // The sidebar's add-project menu opens the same clone dialog as Settings › GitHub.
+  const [cloneRepositoryOpen, setCloneRepositoryOpen] = useState(false);
+  const openCloneRepository = () => {
+    if (localInputBlocked()) return;
+    setCloneRepositoryOpen(true);
+    void refreshGitHubAccount();
+  };
   const cloneGitHubProject = async (url: string, parent: string): Promise<boolean> => {
     if (localInputBlocked()) return false;
     const voiceGeneration = localInputGeneration();
@@ -8902,7 +8916,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     setGitOperationBusy(true);
     try {
       const revertPreview = action === "revert" ? await previewGitWorkspaceRevert(commandPath, path) : null;
-      if (revertPreview && (!stillAllowed() || !await confirmDialog(gitRevertConfirmation(revertPreview)))) return;
+      if (revertPreview && (!stillAllowed() || !await confirmDialog(gitRevertConfirmation(revertPreview), { tone: "danger" }))) return;
       if (!stillAllowed()) return;
       const result = action === "revert"
         ? await revertGitWorkspace(commandPath, path, revertPreview!.token)
@@ -9276,6 +9290,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     },
     resetTheme: () => resetThemeRef.current("shortcut"),
     renameThread: !remoteActive && activeThread ? () => renameOpenThread() : undefined,
+    scrollToLatest: () => window.dispatchEvent(new CustomEvent(SCROLL_TO_LATEST_EVENT)),
     focusRegion: (direction) => { cycleFocusRegion(direction); },
   });
   /** Things Settings can start only happen on this device, which isn't on
@@ -10296,7 +10311,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         <div className="sidebar-machine-lists" hidden={shownRemote || undefined} inert={remoteActive || undefined}>
           <SidebarTreeScope label="Chats and projects">
             {chatWorkspace && <SidebarTree label="Chats">{renderTreeGroup(chatWorkspace, 1, 1)}</SidebarTree>}
-            <TreeSectionHeader label="Projects" action={<IconButton label="Open a project folder" icon={Plus} size="sm" onClick={addProject} />} />
+            <TreeSectionHeader label="Projects" action={<Menu label="Add a project" align="end" minWidth={220}
+              trigger={(props) => <IconButton {...props} label="Add a project" icon={Plus} size="sm" />}>
+              <MenuItem icon={FolderOpen} onSelect={() => void addProject()}>Open a folder…</MenuItem>
+              <MenuItem icon={GitBranch} description="From GitHub" onSelect={openCloneRepository}>Clone a repository…</MenuItem>
+            </Menu>} />
             {projects.length
               ? <SidebarTree label="Projects" dropList>{projects.map((project, index) => renderTreeGroup(project, index + 1, projects.length))}</SidebarTree>
               : <NoProjectsCard onOpen={addProject} />}
@@ -10586,7 +10605,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
 
             {/* Ambient glow tints to the active provider and breathes while a turn runs. */}
             <section className={`composer-zone${running ? " is-running" : ""}`} inert={reviewWideShown || undefined}>
-              {error && (
+              {/* A failed turn already shows its error in the transcript. */}
+              {error && error.trim() !== shownTurnError && (
                 <div className="error-banner" role="alert">
                   <span>{error}</span>
                   <div className="error-banner-actions">
@@ -11224,9 +11244,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           closeSettings();
           setShortcutsOpen(true);
         }}
-        onSearchEverywhere={() => {
+        onSearchEverywhere={(query) => {
           closeSettings();
-          setCommandPaletteOpen(true);
+          openPaletteWith(query);
         }}
         projectInstructionsTarget={activeProject ? { name: activeProject.name, open: () => {
           closeSettings();
@@ -11254,6 +11274,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         </ErrorBoundary>
       )}
 
+      {cloneRepositoryOpen && <Suspense fallback={null}>
+        <CloneRepositoryDialog open onClose={() => setCloneRepositoryOpen(false)} signedIn={Boolean(githubStatus?.authenticated)} busy={githubBusy}
+          onClone={cloneGitHubProject} onOpenGitHubSettings={() => { setCloneRepositoryOpen(false); openSettings("github"); }} />
+      </Suspense>}
       {onboardingMounted && (
         <ErrorBoundary label="onboarding" resetKey={onboardingSession} retryable={false} overlay onDismiss={dismissOnboardingError}>
         <Suspense fallback={null}>

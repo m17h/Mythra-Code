@@ -15,6 +15,7 @@ import { clockDuration, shortDuration } from "../lib/turnMeta";
 import { markdownUrlTransform } from "../lib/markdownImageSource";
 import { noteLiveActivityRendered, noteThinkingRendered, noteWritingStatusRendered } from "../lib/firstTokenTiming";
 import { splitChangePath } from "../lib/gitChanges";
+import { showTurnError } from "../lib/shownTurnError";
 import { liveThought, type ActivityStatusCategory, type LiveActivityDescriptor } from "./ActivityStatus";
 import { DiffText } from "./DiffView";
 import { Button, IconButton, PixelStatus } from "./ui";
@@ -695,6 +696,8 @@ function TurnError({ providerLabel, taskError, entries, onRetry }: {
   const failedStep = useMemo(() => runActivities(entries).filter(stepFailed).at(-1), [entries]);
   const [copied, setCopied] = useState(false);
   const message = taskError?.trim();
+  // While this turn shows the error, the composer's banner leaves it out.
+  useEffect(() => message ? showTurnError(message) : undefined, [message]);
   const title = message ? `${providerLabel} stopped: ${message.split("\n")[0].replace(/\.$/, "")}`
     : failedStep ? `${describeStep(failedStep).verb} ${describeStep(failedStep).object}`.trim() + " failed" : `${providerLabel} couldn’t finish this turn`;
   const body = message ? message.split("\n").slice(1).join("\n").trim() : failedStep?.detail ? failedStep.detail.trim().split("\n").slice(-3).join("\n") : "";

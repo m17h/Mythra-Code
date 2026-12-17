@@ -28,7 +28,8 @@ export type ShortcutId =
   | "focusApproval"
   | "resetTheme"
   | "renameThread"
-  | "focusRegion";
+  | "focusRegion"
+  | "scrollToLatest";
 
 export interface ShortcutDefinition {
   id: ShortcutId;
@@ -55,6 +56,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
   { id: "renameThread", keys: ["F2"], label: "Rename thread", group: "Threads", note: "The open thread, in its title" },
   { id: "searchConversation", keys: ["Mod", "F"], label: "Search in conversation", group: "Conversation", note: "With a thread open" },
   { id: "searchNext", keys: ["Mod", "G"], label: "Next search match", group: "Conversation", note: "While searching · Shift goes back" },
+  { id: "scrollToLatest", keys: ["Mod", "↓"], label: "Scroll to the latest message", group: "Conversation", note: "In a text box, only when it is empty" },
   { id: "focusApproval", keys: ["Mod", "Shift", "A"], label: "Go to the approval request", group: "Conversation", note: "Moves focus to the request; never answers it" },
   { id: "focusComposer", keys: ["Mod", "L"], label: "Focus the message box", group: "Composer" },
   { id: "stop", keys: ["Mod", "."], label: "Stop the running task", group: "Composer", note: "Works while typing" },
@@ -88,7 +90,7 @@ export function formatKeys(keys: readonly string[], platform?: string): string {
 const KEY_SEARCH_NAMES: Record<string, string> = {
   Mod: "cmd command ctrl control", Alt: "alt option opt", Shift: "shift", Ctrl: "ctrl control",
   Enter: "enter return", Escape: "esc escape", "\\": "backslash", "/": "slash", ".": "period dot", ",": "comma",
-  "[": "bracket", "]": "bracket", "↑↓": "up down arrows", "→": "right arrow", "@": "at mention",
+  "[": "bracket", "]": "bracket", "↑↓": "up down arrows", "↓": "down arrow", "→": "right arrow", "@": "at mention",
 };
 
 /** Text a shortcuts-sheet filter matches against: label, note, group and key names. */
@@ -154,6 +156,8 @@ export function workspaceTabShortcut(position: number, platform?: string): strin
 
 export const OPEN_MODEL_PICKER_EVENT = "mythra:open-model-picker";
 export const FOCUS_COMPOSER_EVENT = "mythra:focus-composer";
+/** Asks the open conversation to scroll to its latest message (⌘↓). */
+export const SCROLL_TO_LATEST_EVENT = "mythra:scroll-to-latest";
 /** Asks the visible approval card to take keyboard focus. Focus only: no
  * shortcut ever answers a request. */
 export const FOCUS_APPROVAL_EVENT = "mythra:focus-approval";

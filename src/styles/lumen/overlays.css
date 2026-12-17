@@ -174,31 +174,6 @@
 .app-shell[data-theme][data-color-scheme] .project-prompt-heading strong { font-size: var(--fs-ui); font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-heading small { color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; overflow: visible; text-overflow: clip; }
 /* Mode choices are choice cards: neutral, the chosen one edged in accent. */
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes { gap: 8px; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes > button {
-  min-height: 64px;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  color: var(--text);
-  background: transparent;
-}
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes > button:hover { border-color: var(--line-strong); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes > button.selected { border-color: var(--accent); background: transparent; box-shadow: 0 0 0 1px var(--accent); }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes small { color: var(--muted-2); font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .project-prompt-editor { gap: 6px; margin-top: 12px; color: var(--muted); font-size: 12px; font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-editor textarea{
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--field);
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .project-prompt-editor textarea:focus{ border-color: var(--accent-line); box-shadow: var(--ring); }
-.app-shell[data-theme][data-color-scheme] .project-prompt-editor small { color: var(--muted-2); font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .project-prompt-layer-toggle { padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--r-lg); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-layer-toggle:hover,
-.app-shell[data-theme][data-color-scheme] .project-prompt-layer-toggle.enabled { border-color: var(--line); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-global-link { margin-top: 8px; padding: 4px 0; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-global-link:hover { color: var(--text); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-actions { gap: 8px; margin-top: 12px; padding-top: 12px; border-top-color: var(--line-quiet); }
@@ -213,25 +188,7 @@
    with the App prompt link on the left. */
 .app-shell[data-theme][data-color-scheme] .project-prompt-heading.compact { display: block; padding: 0 2px 10px; }
 .app-shell[data-theme][data-color-scheme] .project-prompt-heading.compact > div { display: flex; flex-direction: column; gap: 2px; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact { display: flex; flex-direction: column; gap: 1px; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact > button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px;
-  align-items: center;
-  border: 0;
-  border-radius: var(--r-sm);
-  color: var(--text);
-  background: transparent;
-  box-shadow: none;
-}
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact > button:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact > button.selected { background: var(--lm-press); box-shadow: none; }
 /* Name over a one-line description, like every other menu: nothing truncates. */
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact > button { min-height: 44px; padding: 6px 10px; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact > button > span { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact strong { flex: 0 0 auto; font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact small { min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.35; white-space: normal; }
-.app-shell[data-theme][data-color-scheme] .project-prompt-modes.compact svg { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .project-prompt-actions .project-prompt-global-link {
   display: inline-flex;
   align-items: center;
@@ -587,45 +544,11 @@
 .app-shell[data-theme][data-color-scheme] .sa-close { width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--muted-2); }
 .app-shell[data-theme][data-color-scheme] .sa-close:hover { color: var(--text); background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .sa-policy { gap: 6px; }
-.app-shell[data-theme][data-color-scheme] .sa-row,
-.app-shell[data-theme][data-color-scheme] .sa-preset-row,
-.app-shell[data-theme][data-color-scheme] .sa-tile,
-.app-shell[data-theme][data-color-scheme] .sa-add { border: 1px solid var(--line); border-radius: var(--r-md); background: transparent; }
+.app-shell[data-theme][data-color-scheme] .sa-row { border: 1px solid var(--line); border-radius: var(--r-md); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .sa-row.on { border-color: var(--line); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .sa-row-copy strong,
-.app-shell[data-theme][data-color-scheme] .sa-preset-row > span strong { font-size: var(--fs-ui); font-weight: 600; }
-.app-shell[data-theme][data-color-scheme] .sa-row-copy small,
-.app-shell[data-theme][data-color-scheme] .sa-preset-row > span small,
-.app-shell[data-theme][data-color-scheme] .sa-tile-copy small,
-.app-shell[data-theme][data-color-scheme] .sa-tile-note,
-.app-shell[data-theme][data-color-scheme] .sa-crew-toolbar > span { color: var(--muted-2); font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .sa-tile-copy strong { font-size: var(--fs-ui); }
+.app-shell[data-theme][data-color-scheme] .sa-row-copy strong { font-size: var(--fs-ui); font-weight: 600; }
+.app-shell[data-theme][data-color-scheme] .sa-row-copy small { color: var(--muted-2); font-size: var(--fs-meta); }
 .app-shell[data-theme][data-color-scheme] .sa-readout { padding: 2px 8px; border-color: var(--line); border-radius: var(--r-chip); background: var(--field); font-size: var(--fs-meta); }
-.app-shell[data-theme][data-color-scheme] .sa-apply-preset,
-.app-shell[data-theme][data-color-scheme] .sa-manage-presets,
-.app-shell[data-theme][data-color-scheme] .sa-clear-all {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  color: var(--text);
-  background: var(--lm-press);
-  font-size: 12px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme="light"] .sa-apply-preset,
-.app-shell[data-theme][data-color-scheme="light"] .sa-manage-presets,
-.app-shell[data-theme][data-color-scheme="light"] .sa-clear-all { border-color: var(--line-strong); background: var(--panel); }
-.app-shell[data-theme][data-color-scheme] .sa-apply-preset:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .sa-manage-presets:hover { color: var(--text); border-color: var(--line-strong); background: var(--lm-press); }
-.app-shell[data-theme][data-color-scheme] .sa-clear-all { height: 24px; color: var(--red); background: transparent; border-color: transparent; }
-.app-shell[data-theme][data-color-scheme] .sa-clear-all:hover { color: var(--red); border-color: var(--red); background: var(--red-soft); }
-.app-shell[data-theme][data-color-scheme] .sa-tile.expanded { border-color: var(--line-strong); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .sa-tile-config { border-top-color: var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .sa-add { border-style: dashed; border-color: var(--line-strong); }
-.app-shell[data-theme][data-color-scheme] .sa-add > span { color: var(--muted-2); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; text-transform: none; }
-.app-shell[data-theme][data-color-scheme] .sa-add-row button { border-radius: var(--r-control); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .sa-add-row button:hover { border-color: var(--line-strong); background: var(--lm-press); transform: none; }
 .app-shell[data-theme][data-color-scheme] .sa-locked-note { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .sa-worker { border-color: var(--line-quiet); border-radius: var(--r-md); background: transparent; }
 .app-shell[data-theme][data-color-scheme] .sa-worker.working { border-color: var(--line); }
@@ -680,8 +603,6 @@
   .app-shell[data-theme][data-color-scheme] .runtime-setup-modal { transform: translateY(4px); transition: opacity var(--lm-d-2) var(--lm-ease-out), transform var(--lm-d-3) var(--lm-ease-out); }
   .app-shell[data-theme][data-color-scheme] .runtime-setup-backdrop.open .runtime-setup-modal { transform: none; }
   .app-shell[data-theme][data-color-scheme] .runtime-setup-backdrop.closed .runtime-setup-modal { transform: translateY(4px); }
-  .app-shell[data-theme][data-color-scheme] .project-prompt-modes > button,
-  .app-shell[data-theme][data-color-scheme] .project-prompt-layer-toggle { transition: border-color var(--lm-d-1) ease, background-color var(--lm-d-1) ease, box-shadow var(--lm-d-1) ease; }
 }
 
 /* Runtime setup, round 3 (C4): the guide card is a real link button. */

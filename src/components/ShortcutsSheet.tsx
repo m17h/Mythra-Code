@@ -11,6 +11,8 @@ const LOCAL_KEYS: Array<Pick<ShortcutDefinition, "keys" | "label" | "group" | "n
   { keys: ["Enter"], label: "Send message", group: "Composer" },
   { keys: ["Shift", "Enter"], label: "New line", group: "Composer" },
   { keys: ["@"], label: "Mention a file or skill", group: "Composer" },
+  { keys: ["C"], label: "Copy the answer or prompt", group: "Conversation", note: "With a turn focused" },
+  { keys: ["E"], label: "Edit the prompt", group: "Conversation", note: "With a turn focused · copies it into the message box" },
   { keys: ["↑↓"], label: "Move between sidebar threads", group: "Threads", note: "With a row focused · Home and End jump" },
   { keys: ["→"], label: "Move to the row's menu button", group: "Threads", note: "In the sidebar · ← goes back to the row" },
   { keys: ["Shift", "F10"], label: "Open the row's menu", group: "Threads", note: "In the sidebar · or the context-menu key" },

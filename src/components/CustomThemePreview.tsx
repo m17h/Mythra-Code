@@ -309,17 +309,24 @@ function ReplicaMain() {
             <div className="timeline flow-timeline">
               <div className="timeline-top-space" />
               <div className="flow-timeline-list">
-                <div className="timeline-entry timeline-entry-message">
-                  <article className="message user">
-                    <div className="message-avatar"><span>You</span></div>
-                    <div className="message-body">
-                      <div className="message-text rich-markdown"><p>The settings page feels cramped. Can you tighten the spacing and line up the switches?</p></div>
+                <div className="timeline-entry timeline-entry-message is-user">
+                  <article className="message user" aria-label="You">
+                    <div className="message-stack">
+                      <div className="message-body">
+                        <div className="message-bubble-text"><div className="message-text rich-markdown"><p>The settings page feels cramped. Can you tighten the spacing and line up the switches?</p></div></div>
+                      </div>
                     </div>
                   </article>
                 </div>
-                <div className="timeline-entry timeline-entry-message">
-                  <article className="message assistant">
-                    <div className="message-avatar provider-openai"><ProviderLogo provider="openai" size={14} /></div>
+                {/* The turn header the transcript draws above each reply (provider, model, time). */}
+                <div className="timeline-entry timeline-entry-message is-assistant turn-head">
+                  <div className="turn-header">
+                    <span className="turn-header-mark"><span className="ui-provider-mark" data-provider="openai" data-size="20" style={{ "--mark-size": "20px", "--mark-glyph": "12px" } as Vars}><ProviderLogo provider="openai" size={12} /></span></span>
+                    <span className="turn-header-name">OpenAI</span>
+                    <span className="turn-header-meta">GPT-5.5 · High</span>
+                    <time className="turn-header-time ui-num">2:14 PM</time>
+                  </div>
+                  <article className="message assistant is-turn-end">
                     <div className="message-body">
                       <div className="message-text rich-markdown">
                         <p>Done. The rows now share one <strong>8px grid</strong>, and every switch sits on the same edge.</p>

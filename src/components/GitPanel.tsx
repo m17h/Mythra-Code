@@ -772,7 +772,7 @@ function GitPanelInner(props: GitPanelProps) {
       onBlur={(event) => {
         const next = event.relatedTarget as Node | null;
         // Menus that render outside the form (More ways to commit) keep it open.
-        if (next && (event.currentTarget.contains(next) || (next instanceof Element && next.closest(".app-action-list")))) return;
+        if (next && (event.currentTarget.contains(next) || (next instanceof Element && next.closest(".ui-menu")))) return;
         setCommitEditing(false);
       }}
       onSubmit={(event) => {

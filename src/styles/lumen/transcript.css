@@ -45,10 +45,6 @@
 .app-shell[data-theme][data-color-scheme] .timeline-entry-approval { padding-bottom: 12px; }
 .app-shell[data-theme][data-color-scheme] .timeline-entry-approval .inline-approval { margin-left: var(--conv-gutter); }
 
-/* Turns carry no avatars. The theme preview (CustomThemePreview) still draws
-   them; they stay hidden until it adopts the turn header. */
-.app-shell[data-theme][data-color-scheme] .message-avatar { display: none; }
-
 /* ---- Turn header ---- */
 .app-shell[data-theme][data-color-scheme] .turn-header { min-width: 0; height: 20px; display: flex; align-items: center; margin-bottom: 8px; }
 .app-shell[data-theme][data-color-scheme] .turn-header-mark { flex: 0 0 var(--conv-gutter); display: flex; justify-content: center; }
@@ -459,7 +455,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.app-shell[data-theme][data-color-scheme] .subagent-card-model { flex: 0 1 auto; max-width: 40%; overflow: hidden; color: var(--muted); font: 400 11px/16px var(--font-mono); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .subagent-card-model { flex: 0 1 auto; max-width: 40%; overflow: hidden; color: var(--muted); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
 .app-shell[data-theme][data-color-scheme] .subagent-card-status { min-width: 0; min-height: 20px; display: flex; align-items: center; gap: 6px; color: var(--muted); font: var(--type-small); }
 .app-shell[data-theme][data-color-scheme] .subagent-card-glyph { flex: none; display: grid; place-items: center; }
 .app-shell[data-theme][data-color-scheme] .subagent-card-glyph:empty { display: none; }

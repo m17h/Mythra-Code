@@ -467,19 +467,6 @@
 .app-shell[data-theme][data-color-scheme] .app-action-trigger.compact { width: 28px; padding: 0; }
 .app-shell[data-theme][data-color-scheme] .app-action-trigger:hover:not(:disabled),
 .app-shell[data-theme][data-color-scheme] .app-action-menu.open .app-action-trigger { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .app-action-list {
-  padding: 5px;
-  border: 0;
-  border-radius: var(--r-xl);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-.app-shell[data-theme][data-color-scheme] .app-action-list > button { min-height: 30px; border-radius: var(--r-sm); color: var(--ink-2); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button small { font-size: 11px; }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button:hover:not(:disabled) { color: var(--text); background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action { color: var(--red); }
-.app-shell[data-theme][data-color-scheme] .app-action-list > button.danger-action:hover:not(:disabled) { color: var(--red); background: var(--dock-red-soft); }
 
 /* ---- Git: checkout card ---- */
 .app-shell[data-theme][data-color-scheme] .git-checkout { gap: 9px; margin-bottom: 12px; padding: 10px 12px 12px; }
@@ -1020,7 +1007,6 @@
 }
 .app-shell[data-theme][data-color-scheme] .git-commit-more .app-action-trigger:hover:not(:disabled) { color: var(--on-accent); background: var(--lm-fill); filter: brightness(1.06); }
 .app-shell[data-theme][data-color-scheme] .git-commit-more .app-action-trigger:disabled { filter: saturate(.4); opacity: .5; }
-.app-shell[data-theme][data-color-scheme] .git-commit-more .app-action-list { top: auto; bottom: calc(100% + 6px); }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-scope { justify-self: start; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes { margin: 0; }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes > summary { font-size: 12px; color: var(--muted-2); }
@@ -1097,17 +1083,6 @@
 .app-shell[data-theme][data-color-scheme] .checkpoint-unchanged-toggle:hover { color: var(--text); }
 
 /* ---- Menus in the dock: destructive items sit apart, at the end ---- */
-.app-shell[data-theme][data-color-scheme] .studio-dock .app-action-list > button:not(.danger-action) + .danger-action { margin-top: 5px; }
-.app-shell[data-theme][data-color-scheme] .studio-dock .app-action-list > button:not(.danger-action) + .danger-action::before {
-  content: "";
-  position: absolute;
-  top: -3px;
-  left: 8px;
-  right: 8px;
-  height: 1px;
-  background: var(--line);
-}
-.app-shell[data-theme][data-color-scheme] .studio-dock .app-action-list > .danger-action { position: relative; }
 
 /* ---- Agents ---- */
 
@@ -1279,7 +1254,6 @@
 .app-shell[data-theme][data-color-scheme] .git-history-list > li { grid-template-columns: minmax(0, 1fr); }
 .app-shell[data-theme][data-color-scheme] .git-history-list small .git-history-oid { color: var(--muted-2); font: 11px var(--font-mono); }
 .app-shell[data-theme][data-color-scheme] .git-commit-bar .git-commit-includes > summary { white-space: nowrap; }
-.app-shell[data-theme][data-color-scheme] .diff-scope-menu .app-action-list { width: min(300px, calc(100vw - 24px)); }
 .app-shell[data-theme][data-color-scheme] .diff-scope-icon-slot { display: inline-block; width: 13px; height: 13px; flex: 0 0 auto; }
 /* A narrow dock stacks "What's included" under the commit button instead of beside it. */
 .app-shell[data-theme][data-color-scheme] .git-commit-card.git-commit-bar { container: commit-bar / inline-size; }

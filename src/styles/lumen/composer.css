@@ -898,9 +898,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][d
 
 /* ---- Sub-agent command center ---- */
 .app-shell[data-theme][data-color-scheme] .subagent-panel { padding: 8px; border-radius: var(--r-xl); background: var(--menu-surface); box-shadow: var(--lm-pop-shadow); }
-.app-shell[data-theme][data-color-scheme] .sa-row,
-.app-shell[data-theme][data-color-scheme] .sa-preset-row,
-.app-shell[data-theme][data-color-scheme] .sa-tile { border-radius: var(--r-md); }
+.app-shell[data-theme][data-color-scheme] .sa-row { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .sa-row.on { background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .sa-readout { border-radius: var(--r-chip); }
 .app-shell[data-theme][data-color-scheme] .sa-header-mark { border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); }
@@ -1006,47 +1004,26 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][d
    sentence-case field labels. */
 .app-shell[data-theme][data-color-scheme] .sa-header-copy small,
 .app-shell[data-theme][data-color-scheme] .sa-row-copy small,
-.app-shell[data-theme][data-color-scheme] .sa-preset-row > span small,
-.app-shell[data-theme][data-color-scheme] .sa-apply-preset,
-.app-shell[data-theme][data-color-scheme] .sa-manage-presets,
-.app-shell[data-theme][data-color-scheme] .sa-clear-all,
-.app-shell[data-theme][data-color-scheme] .sa-crew-toolbar > span,
-.app-shell[data-theme][data-color-scheme] .sa-tile-copy small,
-.app-shell[data-theme][data-color-scheme] .sa-tile-note,
-.app-shell[data-theme][data-color-scheme] .sa-tile-issue,
-.app-shell[data-theme][data-color-scheme] .sa-tile-reasoning,
-.app-shell[data-theme][data-color-scheme] .sa-config-field > span,
-.app-shell[data-theme][data-color-scheme] .sa-add > span,
 .app-shell[data-theme][data-color-scheme] .sa-empty,
 .app-shell[data-theme][data-color-scheme] .sa-counts,
 .app-shell[data-theme][data-color-scheme] .sa-worker-copy strong,
 .app-shell[data-theme][data-color-scheme] .sa-worker-copy small,
 .app-shell[data-theme][data-color-scheme] .sa-worker-action,
-.app-shell[data-theme][data-color-scheme] .sa-replace-picker > span strong,
-.app-shell[data-theme][data-color-scheme] .sa-replace-picker > span small,
-.app-shell[data-theme][data-color-scheme] .sa-replace-picker > div > button strong,
-.app-shell[data-theme][data-color-scheme] .sa-replace-picker > div > button small,
 .app-shell[data-theme][data-color-scheme] .sa-attention-note,
 .app-shell[data-theme][data-color-scheme] .sa-mail-entry > span,
 .app-shell[data-theme][data-color-scheme] .sa-mail-entry > span small,
 .app-shell[data-theme][data-color-scheme] .sa-mail-entry > p,
 .app-shell[data-theme][data-color-scheme] .sa-mail-more,
 .app-shell[data-theme][data-color-scheme] .sa-advanced,
-.app-shell[data-theme][data-color-scheme] .app-select-value small,
-.app-shell[data-theme][data-color-scheme] .app-select-option-copy small,
 .app-shell[data-theme][data-color-scheme] .mention-menu button > em { font-size: 11px; letter-spacing: 0; text-transform: none; }
 .app-shell[data-theme][data-color-scheme] .sa-worker-action { height: 24px; border-radius: var(--r-control); }
 /* Surfaces drawn with white alpha vanish in light themes: use the theme's
    own hover and press fills. */
 .app-shell[data-theme][data-color-scheme] .sa-row,
-.app-shell[data-theme][data-color-scheme] .sa-preset-row,
-.app-shell[data-theme][data-color-scheme] .sa-tile,
 .app-shell[data-theme][data-color-scheme] .sa-worker { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .sa-row.on { background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] .sa-close:hover,
-.app-shell[data-theme][data-color-scheme] .sa-advanced:hover,
-.app-shell[data-theme][data-color-scheme] .app-select-options > button:hover:not(:disabled),
-.app-shell[data-theme][data-color-scheme] .app-select-options .model-row > button:not(.model-star):hover:not(:disabled) { background: var(--lm-press); }
+.app-shell[data-theme][data-color-scheme] .sa-advanced:hover { background: var(--lm-press); }
 /* Worker rows: the status orb stays; no glowing halo or sweeping light. */
 .app-shell[data-theme][data-color-scheme] .sa-worker .sa-worker-orb { box-shadow: none; }
 .app-shell[data-theme][data-color-scheme] .sa-worker.working::after { display: none; }
@@ -1062,8 +1039,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][d
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-policy { gap: 0; }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-engine { margin-bottom: 6px; }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-row,
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-row.on,
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-preset-row {
+.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-row.on {
   min-height: 48px;
   padding: 8px 4px;
   border: 0;
@@ -1073,18 +1049,10 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][d
 }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-engine + .sa-row,
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-engine-reason + .sa-row { border-top: 0; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-preset-row.sa-preset-save { min-height: 0; padding-top: 0; border-top: 0; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-row-copy strong,
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-preset-row > span strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-row-copy small,
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-preset-row > span small { color: var(--muted); }
+.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-row-copy strong { font-size: var(--fs-ui); font-weight: 500; }
+.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-row-copy small { color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-native { gap: 0; }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-native-field { padding: 8px 4px; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-crew { margin-top: 0; padding: 8px 4px 2px; border-top: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add { padding: 0; border: 0; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add > span { color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add-row button { border-color: var(--line); border-radius: var(--r-control); background: transparent; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add-row button:hover { transform: none; background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-empty { margin: 6px 0 2px; color: var(--muted); font-size: 11px; }
 /* Locked/explainer notes: one quiet line, no tinted box. */
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-locked-note { margin: 0 0 6px; padding: 6px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11px; }
@@ -1100,8 +1068,6 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][d
 /* The OpenAI and Claude marks are drawn white for dark chips. On light
    themes the sub-agent "Add" chips are white too, so the marks take the ink
    (OpenAI) and Claude's own brand orange instead of vanishing. */
-.app-shell[data-theme][data-color-scheme="light"] .sa-add-row .openai-logo-option { fill: currentColor; }
-.app-shell[data-theme][data-color-scheme="light"] .sa-add-row .claude-logo-option { fill: var(--brand-claude); }
 
 /* Live sub-agents shares the rows' 4px inset so every label lines up. */
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-activity { padding-inline: 4px; }
@@ -1127,134 +1093,14 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme][d
 
 /* ---- Sub-agents popover (G5): on/off + limits, then the crew with named
    Add buttons, then presets behind a disclosure. ---- */
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add { grid-column: 1 / -1; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add > span { margin-bottom: 2px; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add-row { display: flex; flex-wrap: wrap; gap: 4px; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add-row button {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px 0 7px;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-}
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add-row button > svg:last-child { width: 11px; height: 11px; color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-add-row button:hover { color: var(--text); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets { margin-top: 6px; border-top: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 36px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--text);
-  background: transparent;
-  font: inherit;
-  font-size: var(--fs-ui);
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-toggle:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-toggle > svg { color: var(--muted); transition: transform var(--t-mid) var(--ease); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-toggle[aria-expanded="true"] > svg { transform: rotate(90deg); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-toggle > small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-body { display: grid; gap: 4px; padding: 0 0 6px; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-body[hidden] { display: none; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-body .sa-preset-row { border-top: 0; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-manage {
-  justify-self: start;
-  height: 26px;
-  margin-left: 4px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-control);
-  color: var(--ink-2);
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-manage:hover { color: var(--text); background: var(--lm-hover); }
-@media (prefers-reduced-motion: reduce) {
-  .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets-toggle > svg { transition: none; }
-}
 
 
 /* ---- Sub-agents popover, round 4 (D7 / M07) ----
    Mode, on/off, limit and preset lead; crew editing and live detail follow
    under their own headings; adding is one "Add ▾" menu, not five chips. */
 .app-shell[data-theme][data-color-scheme] .subagent-panel .sa-section-heading { margin: 0; color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: 0; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-crew { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line-quiet); }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-crew-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin-bottom: 8px; padding: 0 4px; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-crew-toolbar > .sa-clear-all { margin-left: auto; }
 /* The menu's trigger sits in the heading row and its list opens in flow under
    it (the popover scrolls, so a floating list would be clipped). */
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-crew-toolbar > .sa-add-menu { display: contents; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-crew-toolbar .sa-add-trigger { margin-left: auto; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-crew-toolbar > .sa-clear-all ~ .sa-add-menu .sa-add-trigger { margin-left: 0; }
-.app-shell[data-theme][data-color-scheme] .subagent-panel .sa-presets { margin-top: 2px; }
-.app-shell[data-theme][data-color-scheme] .sa-add-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-control);
-  color: var(--text);
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .sa-add-trigger:hover,
-.app-shell[data-theme][data-color-scheme] .sa-add-menu.open .sa-add-trigger { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .sa-add-trigger > svg { width: 12px; height: 12px; color: var(--muted); }
-.app-shell[data-theme][data-color-scheme] .sa-add-popup {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  flex: 1 1 100%;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--r-md);
-  color: var(--text);
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button > svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button > span { display: grid; gap: 1px; min-width: 0; }
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button strong { font-size: var(--fs-ui); font-weight: 500; }
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button small { color: var(--muted); font-size: 12px; line-height: 15px; }
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button:hover,
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button:focus-visible { outline: none; background: var(--lm-menu-focus); }
-.app-shell[data-theme][data-color-scheme] .sa-add-popup > button.unavailable strong { color: var(--muted); }
-.app-shell[data-theme][data-color-scheme="light"] .sa-add-popup .openai-logo-option { fill: currentColor; }
-.app-shell[data-theme][data-color-scheme="light"] .sa-add-popup .claude-logo-option { fill: var(--brand-claude); }
 .app-shell[data-theme][data-color-scheme] .subagent-panel .number-stepper > [role="spinbutton"]:focus-visible { border-radius: var(--r-xs); outline: none; box-shadow: var(--ring); }
 
 /* ---- Approvals (03 P15, 05 P13, 06 B.6 #90–92) ----

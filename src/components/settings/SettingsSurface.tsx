@@ -1993,7 +1993,6 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
       <div className="settings-page">
         <div className="settings-page-top" data-tauri-drag-region>
           <div className="settings-narrow-nav">
-            <Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => void requestClose()} aria-label="Back">Back</Button>
             <Select value={page} options={narrowOptions} label="Settings page" onChange={(value) => openPage(value as SettingsPage)} />
           </div>
           <span className={cx("settings-compact-title", scrolled && "show")} aria-hidden="true">{compactTitle}</span>
