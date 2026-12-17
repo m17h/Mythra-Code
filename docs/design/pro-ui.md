@@ -295,6 +295,12 @@ program ("Codex CLI", "Claude Code", "Cursor Agent").
     toast.
 - **Inline over overlay.** A persistent problem is a `Banner` in the pane it
   concerns, not a toast.
+- **The usage popover is a summary** of Settings › Usage › Limits: one meter
+  per window with its reset time and a pace line in the meter's own terms
+  ("Under pace · 34% used"; the tick shows how much of the window has gone,
+  and both are spelled out on hover and for screen readers), then "More
+  usage details", which opens Usage on Limits. "View limits" on a spending
+  toast, the Claude rate-limit notice and the sidebar meter go there too.
 
 ## Copy
 
@@ -387,30 +393,75 @@ thread. ⌥⌘1–6 open Changes, Pull request, Git, Files, Terminal and Agents
   layout the bar has always had (provider and model share a row, the slider
   goes under them); there is no extra compaction. Accessible names start
   with the visible words ("Ask to act, access"; "Steer: …"; "Queue: …").
-- A Settings pane longer than about two screens gets a sticky "On this page"
-  index of its section names (`SettingsJumpList`). It reads as an anchor strip,
-  not tabs (every section stays on the page): the section filling most of the
-  view is underlined in the accent, and a jump moves focus to the chosen
-  heading and marks it briefly. Section-level actions ("Create preset",
-  "Add model") sit at the right of the section heading.
+- Settings pages have no "On this page" strip (05 P3): a page is a title, a
+  one-line description, then sections (13/600 heading, optional note, a card
+  of hairline rows). Section-level actions ("Create preset", "Add model") sit
+  at the right of the section heading. A field's label sits above it (Scope,
+  the Run popover's Command and Button label), never to its left.
+- **One status block.** A problem in a Settings card is one `Banner` (icon,
+  message, one action such as "Try again"), not a red line plus a grey note.
+  An account that can't be checked says "Can’t verify" in the attention
+  tone, as the Welcome does.
+
+## Tools panel
+
+- **Insets.** Every tool's content starts 14px from the panel edge: the
+  toolbar row, list rows, section headings and the commit footer. Rows keep
+  an 8px gutter inside a 8px scroll padding. Nothing uses negative margins to
+  reach the panel edge.
+- **Changes.** Section headings ("Not staged", "Staged", "New files") are
+  12/16 semibold with their count and section action on the right. Line
+  counts sit in a fixed right column (`+N −N`, tabular, two 24px min
+  columns), so they line up down the list whatever the file name's length.
+  A row's inline preview drops the diff's own file header (the row is it).
+- **Commit footer.** One full-width message field with the ✦ AI message
+  button inside its top-right corner; a quiet `n/72` subject hint once the
+  first line passes 50 characters (amber past 72); then one row: All /
+  Staged as a segmented control (only with staged files), and the commit
+  button with its menu. Why Commit is disabled is said under the row.
+- **Git history.** Commits not on the upstream carry a "Not pushed" chip
+  (info tone, ↑ glyph); the first row carries "HEAD". The worktree row joins
+  the checkout card when the thread has no worktree of its own.
+- **Files** colours names (and the status letter) by Git status with the
+  same `--git-*` tokens as Changes (`gitStatusToken`), read from what Changes
+  last loaded; no extra Git read.
+- **Diff wrap.** Tools › Changes in Diff view owns the Wrap toggle in its
+  toolbar. Anywhere else (a row preview, the work log, a remote turn diff) a
+  diff with long lines offers a quiet "Wrap long lines" button under itself
+  (`DiffWrapToolbar` context). One setting for every diff.
+- **Run popover.** Labels above fields; "Discovery settings" is the sliders
+  button's name; an unavailable saved model is a warning row with "Choose
+  model"; why Save is disabled sits in the footer beside the buttons.
+- **Remote machines** use the same Changes surface as local (the Git panel
+  on its Changes surface, with the host's checks, AI review and turn diff
+  slotted in): commit, Stage all / Unstage all / Revert all and the AI
+  message work the same. Terminal and Agents have "Rescan" in their ··· menu.
+- **Reads.** With Tools closed or on a non-Git tool, Git status is reread on
+  window focus (debounced 250ms) and when any turn in the project ends, and
+  quietly: a read that changes nothing doesn't re-render the app. The 10s
+  poll runs only while a Git tool is on screen. A remote machine on screen
+  reads nothing locally.
 
 ## Naming
 
 - **Tools** (owner decision, 2026-11-18) is the right-hand panel (⌘B) with
-  Changes, Git, Files, Terminal, Actions, Sub-agents, Usage, and Skills &
-  MCP. Checkpoints is a view of Changes and Worktree a section of Git
-  (2026-11-28: fewer tabs, related surfaces together). Never call it "Workspace": in the sidebar a
-  workspace is a project or Chats. Labels and paths say "Tools"
-  ("Show Tools", "Tools → Actions"); running prose may say "the Tools
-  panel". Settings groups Projects and Automations under "Projects & automation".
-  The Automations tabs are Library and Schedules. Ids and storage keys (`studio*`,
-  `kiwi.studioTab`, `toggleWorkspace`) keep their old names.
-- "Tools" means only that panel. The Settings pane for MCP servers and
-  language tools is **"MCP & language servers"** (owner decision, round 7;
-  its pane id stays `tools`, and native messages quote "Settings > MCP &
-  language servers > Language tools"); its section about the open thread is
-  "In this thread". Agent tools are named for what they are ("MCP servers
-  and skills follow this thread's access setting"), never just "tools".
+  Changes, Pull request, Git, Files, Terminal and Agents. Checkpoints is a
+  view of Changes (its scope menu), Worktree a section of Git, quick actions
+  and workflows are the Terminal's task bar, and sub-agents, context & cost
+  and skills & MCP are sections of Agents. Never call it "Workspace": in the
+  sidebar a workspace is a project or Chats. Labels and paths say "Tools"
+  ("Show Tools", "Tools → Agents"); running prose may say "the Tools
+  panel". Ids and storage keys (`studio*`, `kiwi.studioTab`,
+  `toggleWorkspace`) keep their old names.
+- "Tools" means only that panel. The Settings page for skills, MCP servers
+  and language tools is **"Skills & MCP"** (its ids `skills` and `tools` both
+  open it; "MCP & language servers" stays a search keyword). Instructions and
+  memory are one page, "Instructions & memory". Automations holds
+  Workflows, Quick actions and Schedules. Usage has Spending · Limits ·
+  Prices tabs; `openSettings("limits")` and `"pricing"` land on a tab, and a
+  link followed while Settings is open still moves it. Agent tools are named
+  for what they are ("MCP servers and skills follow this thread's access
+  setting"), never just "tools".
 - The palette's Tools entries take their names and icons from the rail
   (`studioTabMeta.ts`), as its Settings results do from `settingsPaneIcons.ts`.
   Links into the panel use the tab's own name ("Files", "Changes").
@@ -493,9 +544,18 @@ Where effects show (2026-11-18):
 Settings and previews (2026-11-18):
 
 - Settings → Appearance → Custom themes shows no tiles: one row-style button,
-  "Custom themes · N" (with the theme in use, if any), opens the Theme
-  library. With no themes the empty state ("Design a theme with AI") stands
-  alone and the button is hidden.
+  "Theme library · N themes" (with the theme in use, if any), opens the Theme
+  library. With no themes the empty state ("Design a theme") stands alone.
+- A theme's details in the library: the live preview, name, description and
+  source, then "Use this theme" and "Refine with AI", its **Colors** (the
+  swatches it sets, read-only, with "Copy CSS" for its CSS variables),
+  Animations, History with Undo and Restore, and Duplicate / Delete…
+  Duplicate is the store's own create from the current version. Focus
+  returns to the opener, or to the Theme library row when the palette opened
+  it.
+- Saved themes written before the redesign may style `.settings-modal`,
+  `.settings-pane` and `.settings-close`; those stay as class aliases on the
+  Settings surface, page and Back button. No app CSS uses them.
 - Library previews are a real, miniature copy of the window (sidebar, top
   bar, a short conversation, the composer) with the theme, its effects and
   its customCss applied (`CustomThemePreview.tsx`). It is drawn at 1200×750 in
