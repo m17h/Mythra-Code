@@ -14,7 +14,7 @@ import { remarkAlerts } from "../lib/markdownAlerts";
 import type { Activity, ChatMessage, PendingApproval, Provider, SkillReference } from "../types";
 import type { JsonObject } from "../lib/codex";
 import { InlineApprovalCard } from "./ApprovalCenter";
-import { WORK_LOG_STEP_WINDOW, WorkLog, WorkLogRuns, useWorkLogRunSource, workDuration, workSummaryText } from "./WorkLog";
+import { WorkLog, WorkLogRuns, useWorkLogRunSource, workDuration, workLead } from "./WorkLog";
 import { Button, IconButton, Menu, MenuItem, PixelStatus, ProviderMark, Tooltip, providerName } from "./ui";
 import { SCROLL_TO_LATEST_EVENT } from "../lib/shortcuts";
 import { TimelineRunReview } from "./TimelineRunReview";
@@ -1188,7 +1188,7 @@ function AssistantActions({ message, bodyRef, slot, running, openFeedback, onCop
       <MenuItem icon={Clipboard} onSelect={() => { onCopied(); copy(renderedText(bodyRef.current, message.text)); }}>Copy as plain text</MenuItem>
       {review?.fork && <MenuItem icon={GitFork} disabled={!checkpoint || running} reason={running ? "Available when the current run ends" : "No checkpoint was saved for this turn"}
         onSelect={() => checkpoint && review.fork?.(checkpoint)}>Fork thread from here</MenuItem>}
-      {onOpenRun && slot.runKey && <MenuItem icon={Maximize2} onSelect={() => onOpenRun(slot.runKey!, null)}>Open full activity</MenuItem>}
+      {onOpenRun && slot.runKey && <MenuItem icon={Maximize2} onSelect={() => onOpenRun(slot.runKey!, null)}>View activity</MenuItem>}
     </Menu>
     {confirming && retry && <span className="message-retry-confirm" role="group" aria-label="Confirm retry">
       <span>Retry will run again on top of the current files. Continue?</span>
@@ -1622,7 +1622,7 @@ function TimelineEntryContent({
   if (entry.kind === "commands" || entry.kind === "files") {
     // Not produced by the chat presentation (it folds tools into work rows); kept for completeness.
     return row(`timeline-entry timeline-entry-status${hitClass}`, <WorkLog entry={{ kind: "work", value: [entry], state: "completed" }} dialogOpen={false}
-      latest={false} providerLabel={providerDisplayName(provider)} onOpenActivity={activity.onOpen} renderMessage={renderActivityMessage} renderSubAgents={renderActivitySubAgents} />);
+      latest={false} providerLabel={providerDisplayName(provider)} onOpenActivity={activity.onOpen} />);
   }
   if (entry.kind === "spawns") {
     return row(`timeline-entry timeline-entry-activity${hitClass}`, <SubAgentRelayManifest activities={entry.value} />);
@@ -1637,8 +1637,6 @@ function TimelineEntryContent({
       providerLabel={providerDisplayName(provider)}
       onOpenActivity={activity.onOpen}
       onRetry={activity.onRetry}
-      renderMessage={renderActivityMessage}
-      renderSubAgents={renderActivitySubAgents}
     />);
   }
   if (entry.kind === "approval") {
@@ -2048,8 +2046,8 @@ function FlowTimeline({
   }, [activeEntryIndex, releaseCompletion, searchActiveMatch, searchQuery]);
 
   // P17: mark the matched words, not whole rows. Repaints follow DOM changes
-  // (streaming text, a work log opening at its match) once per frame, and
-  // only while a query is active, so ordinary streaming pays nothing.
+  // (streaming text) once per frame, and only while a query is active, so
+  // ordinary streaming pays nothing.
   const paintedTargetRef = useRef("");
   useEffect(() => {
     const content = contentRef.current;
@@ -2498,9 +2496,9 @@ const TimelineContent = memo(function TimelineContent({
       : {
         entries: selectedRun.entries,
         state: groups[0]?.state ?? settledRunPresentationState(selectedRun.entries, activeTurnId).state,
-        summary: groups[0]?.skillCount !== undefined ? undefined
-          : workSummaryText(hidden, groups[0]?.state ?? "completed", false, groups.some((group) => group.completionUnconfirmed),
-            workDuration(hidden) ?? workDuration(selectedRun.entries)),
+        lead: groups[0]?.skillCount !== undefined ? undefined
+          : workLead(groups[0]?.state ?? "completed", workDuration(hidden) ?? workDuration(selectedRun.entries), false,
+            groups.some((group) => group.completionUnconfirmed)),
         unconfirmed: groups.some((group) => group.unconfirmed),
       };
     return { run, visibleIds };
@@ -2556,8 +2554,9 @@ const TimelineContent = memo(function TimelineContent({
     target?.focus({ preventScroll: true });
   }, [isOpen]);
 
-  // Navigating search results onto a very long run opens the activity window
-  // at the match. Typing never opens it; only explicit next/previous does.
+  // Navigating search results onto a run opens the Activity window at the
+  // match (work never expands in the chat). Typing never opens it; only
+  // explicit next/previous does.
   const searchNavRef = useRef({ query: searchQuery?.trim() ?? "", match: searchActiveMatch ?? 0 });
   useEffect(() => {
     const previous = searchNavRef.current;
@@ -2571,11 +2570,8 @@ const TimelineContent = memo(function TimelineContent({
     const items = entry.value
       .flatMap((item): Array<{ kind: "message"; value: ChatMessage } | { kind: "activity"; value: Activity }> => item.kind === "message" || item.kind === "activity"
         ? [item] : item.value.map((value) => ({ kind: "activity" as const, value })));
-    const at = items.findIndex((item) => workEntrySearchText(item).toLowerCase().includes(needle));
-    // The work log opens in place at its match (WorkLog); only a hit older
-    // than the steps it shows in place needs the full activity window.
-    if (at < 0 || items.length - at <= WORK_LOG_STEP_WINDOW) return;
-    openActivity(entry, null, items[at].value.id);
+    const hit = items.find((item) => workEntrySearchText(item).toLowerCase().includes(needle));
+    openActivity(entry, null, hit?.value.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchActiveMatch, searchQuery]);
 

@@ -1,7 +1,8 @@
 /* ============================================================================
    Lumen transcript (03 P7–P21, 06 B.5)
    A turn is the prompt's bubble on the right, then one assistant block: a
-   header line (provider, model, effort, time), the work log, the answer and
+   header line (provider, model, effort, time), the run's one-line summary
+   (it opens the Activity window; steps never list in the chat), the answer and
    its actions. Everything assistant-side shares one left edge, 32px in from
    the column, with marks and icons centred in that gutter. Spacing comes from
    the turn tokens only, never from per-neighbour rules.
@@ -35,7 +36,7 @@
 .app-shell[data-theme][data-color-scheme] .timeline-bottom-space { height: 48px; direction: ltr; }
 
 /* ---- Turn rhythm (P7): 16px under the prompt, 8px under the header,
-   12px under the work log; a reply's actions row (always reserved, so it
+   12px under the run line; a reply's actions row (always reserved, so it
    never shifts) plus 8px + 8px make the 48px between turns ---- */
 .app-shell[data-theme][data-color-scheme] .timeline-entry-message.is-user { padding: 8px 0 16px; }
 .app-shell[data-theme][data-color-scheme] .timeline-entry-message.is-assistant { padding-bottom: 8px; }
@@ -492,8 +493,7 @@
 .app-shell[data-theme][data-color-scheme] .subagent-wave-marks > * + * { margin-left: -4px; box-shadow: 0 0 0 2px var(--conv-bg); }
 .app-shell[data-theme][data-color-scheme] .subagent-wave-list { display: grid; gap: 6px; }
 .app-shell[data-theme][data-color-scheme] .subagent-wave-more { justify-self: start; }
-.app-shell[data-theme][data-color-scheme] .worklog-step-card .subagent-card,
-.app-shell[data-theme][data-color-scheme] .worklog-live-agents .subagent-card { margin: 0; }
+.app-shell[data-theme][data-color-scheme] .worklog-step-card .subagent-card { margin: 0; }
 
 /* Lazily loaded timeline pieces (Feedback.css). */
 .app-shell[data-theme][data-color-scheme] .feedback-selection-button { border-radius: var(--r-control); }
