@@ -24,7 +24,7 @@ export function ConfirmDialogModal() {
  * A bare "Confirm" says nothing about what happens. When a caller left the
  * default, name the action from the question instead ("Delete", "Archive").
  */
-const ACTION_VERBS = ["delete", "remove", "archive", "discard", "revert", "restore", "reset", "replace", "overwrite", "stop", "cancel", "close", "leave", "merge", "push", "apply", "install", "restart", "sign out", "disconnect", "revoke", "clear"];
+const ACTION_VERBS = ["delete", "undo", "remove", "archive", "discard", "revert", "restore", "reset", "replace", "overwrite", "stop", "cancel", "close", "leave", "merge", "push", "apply", "install", "restart", "sign out", "disconnect", "revoke", "clear"];
 function actionLabel(label: string, title: string): string {
   if (label !== "Confirm") return label;
   const lower = title.toLowerCase();
