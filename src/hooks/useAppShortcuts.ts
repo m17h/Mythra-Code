@@ -6,6 +6,8 @@ import { isVoiceInputLocked } from "../lib/voiceInputLock";
 export interface AppShortcutContext {
   modalOpen: boolean;
   commandPaletteOpen: boolean;
+  /** ⌘K may open the palette over this (Settings): nothing else modal is open. */
+  paletteOverModal?: boolean;
   /** Opens or closes the Inbox popover (⇧⌘I). */
   toggleInbox?: () => void;
   threadOpen: boolean;
@@ -130,7 +132,7 @@ export function useAppShortcuts(context: AppShortcutContext): void {
         current.stopTurn();
         return;
       }
-      if (shortcutModifier && !event.altKey && key === "k" && (!current.modalOpen || current.commandPaletteOpen)) {
+      if (shortcutModifier && !event.altKey && key === "k" && (!current.modalOpen || current.commandPaletteOpen || current.paletteOverModal)) {
         event.preventDefault();
         current.toggleCommandPalette();
         return;

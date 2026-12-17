@@ -9323,6 +9323,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
     modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen || cloneRepositoryOpen,
     commandPaletteOpen,
+    // Settings is a page, not a dialog: ⌘K searches everything over it, and
+    // what is picked there closes Settings first (paletteLeaveSettings).
+    paletteOverModal: settingsOpen && !(surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen
+      || confirmationOpen || onboardingOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen || cloneRepositoryOpen),
     threadOpen: remoteActive ? remoteThreadOpen : Boolean(activeThreadId),
     workspaceOpen: remoteActive ? remoteStudioOpen : studioOpen && Boolean(activeProject),
     workspaceAvailable: remoteActive || Boolean(activeProject),
@@ -10253,6 +10257,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
       setError(friendlyError(reason));
     }
   };
+  /** A palette pick made over Settings acts on the app: leave Settings first.
+   * (Settings pages picked there reopen it on that page.) */
+  const paletteLeaveSettings = () => { if (settingsOpen) closeSettings(); };
   const paletteCommands: PaletteCommand[] = [
     ...(!remoteActive ? [{ id: "reload-interface", group: "Window", label: "Reload interface", detail: "Keep running tasks and queues active", icon: RotateCcw, keywords: "refresh reconnect desktop window", run: () => void replaceInterface() }] : []),
     ...(!remoteActive && trayReady && trayStatus && keepRunningOnClose ? [{ id: "run-in-background", group: "Window", label: "Run in background", detail: "Close the interface and reopen it from the status icon", icon: Shrink, keywords: "hide desktop window tray", run: () => void replaceInterface(true) }] : []),
@@ -11456,6 +11463,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         onQueryChange={remoteActive ? undefined : setPaletteSearch}
         contentMatches={remoteActive ? null : paletteContentSearch}
         onNewThreadWithText={(text) => {
+          paletteLeaveSettings();
           if (isRemoteMachineActive()) { machineActions()?.newThread(); return; }
           newThread();
           // The new thread's composer mounts on the next frame; nothing is sent.
@@ -11465,17 +11473,18 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         projectActive={remoteActive || Boolean(activeProject)}
         onClose={() => { setCommandPaletteOpen(false); setPaletteSearch(""); setPaletteInitialQuery(""); }}
         onProject={(project) => {
+          paletteLeaveSettings();
           if (isRemoteMachineActive()) { machineActions()?.openProject(project.id); return; }
           if (localInputBlocked()) return;
           selectProject(project.id);
         }}
-        onThread={(thread) => { if (isRemoteMachineActive()) machineActions()?.openThread(thread.id); else openTreeThreadRef.current(thread); }}
-        onWorkflow={(workflow) => { if (isRemoteMachineActive()) machineActions()?.runWorkflow(workflow.id); else void runWorkflowFromShortcut(workflow); }}
-        onNewThread={() => { if (isRemoteMachineActive()) machineActions()?.newThread(); else newThread(); }}
+        onThread={(thread) => { paletteLeaveSettings(); if (isRemoteMachineActive()) machineActions()?.openThread(thread.id); else openTreeThreadRef.current(thread); }}
+        onWorkflow={(workflow) => { paletteLeaveSettings(); if (isRemoteMachineActive()) machineActions()?.runWorkflow(workflow.id); else void runWorkflowFromShortcut(workflow); }}
+        onNewThread={() => { paletteLeaveSettings(); if (isRemoteMachineActive()) machineActions()?.newThread(); else newThread(); }}
         onSettings={(section) => openSettings(section)}
-        commands={paletteCommands}
-        onTool={(tab) => { if (isRemoteMachineActive()) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab); }}
-        onGitRoute={openGitRoute}
+        commands={settingsOpen ? paletteCommands.map((command) => ({ ...command, run: () => { paletteLeaveSettings(); command.run(); } })) : paletteCommands}
+        onTool={(tab) => { paletteLeaveSettings(); if (isRemoteMachineActive()) { setStudioTab(studioDestinationTab(tab)); setRemoteStudioOpen(true); } else openStudio(tab); }}
+        onGitRoute={(route) => { paletteLeaveSettings(); openGitRoute(route); }}
       />
       </Suspense></ErrorBoundary>}
       {shortcutsOpen && <ErrorBoundary label="keyboard shortcuts" retryable={false} overlay onDismiss={() => setShortcutsOpen(false)}><Suspense fallback={null}>
