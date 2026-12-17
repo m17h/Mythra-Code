@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Settings2, Sparkles } from "lucide-react";
+import { AlertTriangle, Settings2, Sparkles } from "lucide-react";
 import { PixelWorkingMark } from "./PixelWorkingMark";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { loadStored, storeValue } from "../lib/storage";
@@ -100,7 +100,7 @@ export function useDiscoveryStart(discovery: CommandDiscoveryState, catalogs: Ru
   return { summary: savedModelNote ?? choice.summary, missingModel, blocked, start };
 }
 
-export default function RunCommandDiscovery({ discovery, purpose = "run", catalogs = {}, onAccounts, onFound, savedModelNote, inline = false, settingsOpen: controlledSettings }: {
+export default function RunCommandDiscovery({ discovery, purpose = "run", catalogs = {}, onAccounts, onFound, savedModelNote, inline = false, settingsOpen: controlledSettings, onChooseModel }: {
   discovery: CommandDiscoveryState;
   /** Chooses the copy; both purposes share one model setting. */
   purpose?: DiscoveryPurpose;
@@ -115,6 +115,8 @@ export default function RunCommandDiscovery({ discovery, purpose = "run", catalo
   inline?: boolean;
   /** With `inline`: whether the model settings are shown. */
   settingsOpen?: boolean;
+  /** With `inline`: opens the caller's model settings from the unavailable-model warning. */
+  onChooseModel?: () => void;
 }) {
   const copy = COPY[purpose];
   const { preferences, setPreferences, catalog, efforts, effort, unavailable, summary } = useDiscoveryPreferences(catalogs);
@@ -160,7 +162,13 @@ export default function RunCommandDiscovery({ discovery, purpose = "run", catalo
       {onAccounts && <button type="button" className="secondary-button" onClick={onAccounts}>Models and accounts</button>}
     </fieldset>}
     {missingModel && !inline && <p role="status">Choose a model in Discovery model settings to get started.</p>}
-    {blocked && <p role="status">Your saved model is unavailable. Choose another in Discovery model settings.</p>}
+    {blocked && (inline
+      ? <div className="run-discovery-warning" role="status">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>{settingsOpen ? "Saved model unavailable. Choose another above." : "Saved model unavailable."}</span>
+          {!settingsOpen && onChooseModel && <button type="button" className="secondary-button" onClick={onChooseModel}>Choose model</button>}
+        </div>
+      : <p role="status">Your saved model is unavailable. Choose another in Discovery model settings.</p>)}
     {discovery.error && <p role="alert">{discovery.error}</p>}
     {found && <div className="run-discovery-result" role="status">
       <strong>{copy.saved}</strong>
