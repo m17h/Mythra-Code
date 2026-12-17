@@ -1411,7 +1411,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 
 
 .tool-empty-line { display: block; padding: var(--s-3) var(--s-2); color: var(--muted-2); font-size: var(--fs-meta); }
-.studio-list-row.disabled-tool { opacity: .52; }
 
 
 
@@ -1791,7 +1790,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 /* Tools studio */
 .studio-toggle.active { color: var(--accent); background: var(--surface-selected); }
 .studio-toggle:disabled { opacity: .32; cursor: default; }
-.studio-dock { position: relative; flex: 0 0 var(--dock-width, 430px); width: var(--dock-width, 430px); min-width: 0; overflow: hidden; display: grid; grid-template-columns: 70px minmax(0,1fr); border-left: 1px solid var(--line); background: var(--sidebar); box-shadow: none; opacity: 1; transform: translateX(0); transition: flex-basis 280ms var(--ease), width 280ms var(--ease), opacity 190ms ease, transform 280ms var(--ease), border-color var(--t-mid) ease, box-shadow var(--t-mid) ease; }
+.studio-dock { position: relative; flex: 0 0 var(--dock-width, 430px); width: var(--dock-width, 430px); min-width: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--sidebar); box-shadow: none; opacity: 1; transform: translateX(0); transition: flex-basis 280ms var(--ease), width 280ms var(--ease), opacity 190ms ease, transform 280ms var(--ease), border-color var(--t-mid) ease, box-shadow var(--t-mid) ease; }
 /* The dock deliberately carries no `will-change`. Declaring it here kept a
    full-height compositing layer resident for the whole session — including
    while the dock was closed and 0px wide — and it bought nothing: width and
@@ -1799,15 +1798,9 @@ button[aria-disabled="true"] { cursor: not-allowed; }
    browsers already promote a layer for the duration of a running
    transform/opacity transition. */
 .studio-dock.closed { flex-basis: 0; width: 0; border-left-color: transparent; box-shadow: none; opacity: 0; transform: translateX(28px); pointer-events: none; }
-.studio-tabs { min-width: 70px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--s-2) var(--s-1); border-right: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, var(--sidebar)); }
-.studio-tabs button { position: relative; width: 62px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: var(--r-sm); color: var(--muted-2); background: transparent; font-size: var(--fs-micro); letter-spacing: -.01em; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.studio-tabs button span { max-width: 60px; overflow: hidden; font-size: var(--fs-micro); white-space: nowrap; text-overflow: ellipsis; }
-.studio-tabs button.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: var(--r-pill); background: var(--accent); }
 /* Wide code/file surfaces provide their own scrollers; the dock itself should
    never drift sideways because of a card's min-content width. */
 .studio-panel { width: auto; min-width: 0; overflow-x: hidden; overflow-y: auto; padding: 0 var(--s-3) var(--s-5); }
-.studio-header { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: 28px minmax(0,1fr) 30px; align-items: center; gap: var(--s-2); min-height: 58px; margin: 0 calc(var(--s-3) * -1) var(--s-3); padding: 0 var(--s-2) 0 var(--s-3); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--sidebar) 92%, transparent); }
-.studio-header p { margin: 0; overflow: hidden; color: var(--muted-2); font-size: var(--fs-meta); white-space: nowrap; text-overflow: ellipsis; }
 .studio-actions { display: flex; gap: var(--s-1); margin-bottom: var(--s-3); }
 .studio-actions.wrap { flex-wrap: wrap; }
 .studio-actions button { min-height: var(--ctl-sm); display: flex; align-items: center; gap: 5px; padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); background: transparent; font-size: var(--fs-meta); letter-spacing: var(--track-tight); white-space: nowrap; cursor: pointer; transition: color var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
@@ -1840,26 +1833,11 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .github-create-button:disabled { opacity: .4; cursor: default; }
 
 
-/* Tools terminal: one window (status bar, screen, command line) that
-   flexes to fill the dock rather than guessing from the viewport height. */
-.studio-panel.fill { display: flex; flex-direction: column; }
-.studio-panel.fill > .studio-header { flex: none; }
-.terminal-panel { flex: 1 1 auto; min-height: 300px; display: flex; flex-direction: column; gap: var(--s-2); }
-.terminal-panel > .terminal-notice { flex: none; margin: 0; }
-.terminal-window { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
-.terminal-bar { flex: none; display: flex; align-items: center; gap: var(--s-2); min-height: 36px; padding: 0 5px 0 12px; border-bottom: 1px solid var(--line); }
-.terminal-status { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-meta); }
 .terminal-status-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .terminal-status-text strong { color: var(--text); font-weight: 600; }
 .terminal-status-text code { color: var(--ink-2); font: 11px var(--font-mono); }
 .terminal-status-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .8; }
-.terminal-window.running .terminal-status .terminal-status-dot { background: var(--amber, #e2a869); opacity: 1; }
 .terminal-shell { margin-left: 4px; padding: 1px 6px; border-radius: var(--r-xs); color: var(--muted-2); background: var(--panel-2); font: 11px var(--font-mono); }
-.terminal-tool { flex: none; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); color: var(--muted); background: transparent; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease; }
-.terminal-tool:hover { color: var(--text); background: var(--panel-2); }
-.terminal-elsewhere { flex: none; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted-2); font-size: var(--fs-micro); }
-.terminal-elsewhere .terminal-status-dot { border: 1px solid var(--amber, #e2a869); background: transparent; }
-.terminal-elsewhere strong { color: var(--ink-2); font-weight: 600; }
 /* The screen stays dark in every theme. Its colour matches xterm's own
    background (TERMINAL_BACKGROUND in XtermPanel.tsx), and the padding lives
    here rather than on .xterm-host: the fit addon sizes the grid from the
@@ -1886,23 +1864,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .terminal-link-strip[data-state="error"] .terminal-link-detail { color: #d3d9e0; }
 /* The address shrinks first so the reason for the failure stays readable. */
 .terminal-link-strip[data-state="error"] code { flex-shrink: 1000; color: #8e98a4; }
-.terminal-input { flex: none; display: grid; grid-template-columns: 14px minmax(0,1fr) 26px; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-top: 1px solid var(--line); color: var(--muted-2); transition: background var(--t-fast) ease, color var(--t-fast) ease; }
-.terminal-input input { width: 100%; min-width: 0; height: 28px; padding: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: 12px var(--font-mono); }
-.terminal-input input:focus-visible { outline: 0; }
-.terminal-input input::placeholder { color: var(--muted-2); }
-/* Run and Stop are quiet icon controls, like Clear in the bar: no outline,
-   tile or accent fill at rest. Ink carries the state (neutral Run, red Stop)
-   and hover only lays a faint surface under the glyph. */
-.terminal-run { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); color: var(--muted); background: transparent; box-shadow: none; cursor: pointer; transition: color var(--t-fast) ease, background var(--t-fast) ease, opacity var(--t-fast) ease; }
-.terminal-run:hover:not(:disabled) { color: var(--text); background: rgba(255,255,255,.06); }
-.terminal-run:disabled { color: var(--muted-2); background: transparent; opacity: .45; cursor: default; }
-.terminal-run.stop { color: var(--red); }
-.terminal-run.stop:hover { color: var(--red); background: rgba(239,138,135,.1); }
-/* Keyboard focus stays visible but neutral, never an accent ring. */
-.terminal-run:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; border-radius: var(--r-sm); }
-@media (prefers-reduced-motion: no-preference) {
-  .terminal-window.running .terminal-status .terminal-status-dot { animation: project-run-pulse 1.4s ease-in-out infinite; }
-}
 .dock-field input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); outline: 0; color: var(--text); background: var(--field); font: 11px var(--font-mono); transition: border-color var(--t-fast) ease; }
 .dock-field input::placeholder { color: var(--muted-2); }
 .studio-list { display: flex; flex-direction: column; gap: 3px; }
@@ -2086,7 +2047,7 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 @keyframes update-sweep { 0% { transform: translateX(-110%); } 55%, 100% { transform: translateX(290%); } }
 
 @media (max-width: 1250px) {
-  .studio-dock { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: min(var(--dock-width, 430px), 92vw); grid-template-columns: 70px minmax(0,1fr); box-shadow: -24px 0 70px rgba(0,0,0,.52); transition: opacity 210ms ease, transform 290ms cubic-bezier(.22,.8,.25,1), border-color 180ms ease, box-shadow 180ms ease; }
+  .studio-dock { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: min(var(--dock-width, 430px), 92vw); box-shadow: -24px 0 70px rgba(0,0,0,.52); transition: opacity 210ms ease, transform 290ms cubic-bezier(.22,.8,.25,1), border-color 180ms ease, box-shadow 180ms ease; }
   .studio-dock.closed { width: min(var(--dock-width, 430px), 92vw); opacity: 0; transform: translateX(104%); }
   .studio-panel { width: auto; min-width: 0; }
 }

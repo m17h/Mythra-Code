@@ -182,11 +182,6 @@
 .git-change-select { min-width: 0; min-height: 28px; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 1px 6px; padding: 3px 6px; border: 0; border-radius: var(--r-xs); color: var(--ink-2); background: transparent; font-size: var(--fs-meta); text-align: left; cursor: pointer; }
 .git-change-sub { grid-column: 2; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 1px 6px; }
 .git-change-select:focus-visible { outline: 2px solid var(--ring, var(--accent)); outline-offset: -1px; }
-.git-change-status { flex: 0 0 auto; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); font: 600 11px/1 var(--font-mono); }
-.git-change-status.s-M, .git-change-status.s-T { color: var(--git-info-ink); background: color-mix(in srgb, var(--info) 13%, transparent); }
-.git-change-status.s-A, .git-change-status.s-new, .git-change-status.s-C { color: var(--git-accent-ink); background: var(--accent-soft); }
-.git-change-status.s-D, .git-change-status.s-U { color: var(--git-error-ink); background: color-mix(in srgb, var(--red) 12%, transparent); }
-.git-change-status.s-R { color: var(--git-warning-ink); background: color-mix(in srgb, var(--orange) 12%, transparent); }
 .git-change-name { min-width: 0; max-width: 100%; overflow: hidden; color: var(--text); font-family: var(--font-mono); white-space: nowrap; text-overflow: ellipsis; }
 /* Never `direction: rtl` for truncation: it reorders punctuation, and these
    are exact paths. The full path is in the row's name and tooltip. */
@@ -239,7 +234,7 @@
 
 /* ---- Pull requests ---- */
 
-.git-pulls { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.git-pulls { min-width: 0; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
 .git-pr-section { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
 .git-pr-section + .git-pr-section { padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .git-pr-section-head { min-width: 0; display: flex; align-items: center; gap: var(--s-2); }
@@ -248,7 +243,7 @@
 .git-pr-section-head small { min-width: 0; flex: 1 1 auto; overflow: hidden; color: var(--muted-2); font-size: var(--fs-micro); white-space: nowrap; text-overflow: ellipsis; }
 .git-pr-section-head > button { margin-left: auto; }
 .git-pr-section .thread-pr { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
-.git-pr-empty { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; padding: var(--s-5) var(--s-4); border: 1px dashed var(--line-strong); border-radius: var(--r-md); text-align: center; }
+.git-pr-empty { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; gap: 6px; padding: 12px 4px; text-align: left; }
 .git-pr-empty > svg { color: var(--muted-2); }
 .git-pr-empty strong { font-size: var(--fs-ui); }
 .git-pr-empty span { max-width: 36ch; color: var(--muted-2); font-size: var(--fs-meta); line-height: 1.55; }
