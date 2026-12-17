@@ -3,13 +3,14 @@
  * Its own file: the top bar imports the chip eagerly, while the tool it opens
  * is lazy-loaded with the Tools panel.
  *
- * A 28px ghost control that may shrink: the number and the checks dot stay,
- * the state word and the "found" tag go first (`.compact`, or the shell's own
- * header shedding), and the chip never pushes into its neighbours. The `button`
+ * A 28px ghost control that keeps its width, as it did before: the title
+ * truncates first. To save room the state word and the "found" tag go
+ * (`.compact`, or the shell's own header shedding); the number and the
+ * checks dot stay. The `button`
  * in each selector outranks the older shell-scoped chip rules. */
 
 .app-shell[data-theme][data-color-scheme] button.thread-pr-chip {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 28px;
   max-width: 168px;
   height: var(--ctl-md, 28px);

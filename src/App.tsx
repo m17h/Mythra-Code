@@ -7632,15 +7632,16 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     const tab = studioDestinationTab(target);
     setStudioTab(tab);
     setStudioOpen(true);
-    if (tab === "git") void refreshGitHubAccount();
+    // Git and Pull request read the GitHub sign-in.
+    if (tab === "git" || tab === "pulls") void refreshGitHubAccount();
   };
 
   const openGitRoute = (route: Omit<GitRoute, "nonce">) => {
     if (isRemoteMachineActive()) {
       gitRouteNonceRef.current += 1;
       setGitRoute({ ...route, nonce: gitRouteNonceRef.current });
-      // Another device's Git tab still holds its own commit box and file list.
-      setStudioTab("git");
+      // Another device's Git and Pull request tools hold their own state.
+      setStudioTab(studioTabForGitRoute(route));
       setRemoteStudioOpen(true);
       return;
     }
@@ -8371,7 +8372,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const gitWorkspace = useGitWorkspace({
     cwd: activeProject && !activeWorkspace?.isChat ? activeExecutionPath || activeProject.path : null,
     projectPath: activeProject?.path ?? null,
-    enabled: Boolean(activeProject && !activeWorkspace?.isChat && studioOpen && ["git", "changes"].includes(studioTab)),
+    enabled: Boolean(activeProject && !activeWorkspace?.isChat && studioOpen && ["git", "changes", "pulls"].includes(studioTab)),
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     blocked: (paths) => {
       if (effectiveSettings.permission === "read-only") return "Switch this thread to Ask to act or Full access before changing Git.";
@@ -10855,7 +10856,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             workflowRuns={workflowRuns}
             onTab={(tab) => {
               setStudioTab(tab);
-              if (tab === "git") void refreshGitHubAccount();
+              if (tab === "git" || tab === "pulls") void refreshGitHubAccount();
             }}
             onClose={() => setStudioOpen(false)}
             onRefreshDiff={() => void refreshDiff()}
