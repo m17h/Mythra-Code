@@ -140,6 +140,10 @@ All primitives share one state language.
   - Navigation lists (the sidebar threads, the Settings rail, the Tools rail)
     may add the 3×16px accent bar at the selected row's left edge. It sits on
     the fill, never instead of it, and becomes `Highlight` in forced colours.
+  - Sidebar thread cards never show the accent focus ring: opening a card
+    leaves focus on it, and the ring read as a blue outline around the
+    selection. Keyboard focus on another card shows the hover fill; forced
+    colours keep a `Highlight` outline.
   - A selected choice card (a theme tile) uses a 1px `--accent` border plus
     `0 0 0 1px var(--accent)`.
 - **Disabled:** opacity .45, no hover, `cursor: default`. A disabled button
@@ -265,12 +269,14 @@ program ("Codex CLI", "Claude Code", "Cursor Agent").
 
 ## Overlays
 
-- **Scrims, not blur.** Every dialog, sheet, palette and drawer sits on one
-  `--scrim` per theme: about 50% black on dark themes, a cool 26% veil on
-  light ones. There is **no backdrop blur by default**.
-  - A theme or surface can opt in with `data-backdrop-blur` on the shell or
-    on a backdrop.
-  - The opt-in is dropped under `prefers-reduced-transparency`.
+- **Scrim and blur.** Every dialog, sheet and palette sits on one `--scrim`
+  per theme (about 50% black on dark themes, a cool 26% veil on light ones)
+  with a **6px backdrop blur**.
+  - The blur is identical on macOS and Windows and stays on under
+    `prefers-reduced-transparency` (Morgan, 2026-12-17). Don't add a
+    platform or preference carve-out.
+  - Drawers (sidebar peek, the narrow Tools sheet) use the scrim without
+    blur, so what is behind them stays recognisable.
   - `--scrim-media` is for the image viewer only.
 - **Dialogs are top-anchored.** They sit `max(48px, 10vh)` from the top, so a
   dialog that grows (an error, a disclosure) extends downwards instead of

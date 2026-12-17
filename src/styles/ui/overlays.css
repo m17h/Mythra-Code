@@ -1,8 +1,9 @@
 /* Tooltip, Dialog and Toast (02 §9.11, §9.13, §9.14).
    Components: ui/Tooltip.tsx, ui/Dialog.tsx, ui/Toast.tsx.
-   Overlay rules: no backdrop blur by default (a theme or the Windows
-   "always" setting opts in through [data-backdrop-blur]); dialogs sit
-   top-anchored, so a growing dialog never jumps. */
+   Overlay rules: every dialog backdrop dims with --scrim and blurs 6px, the
+   same on macOS and Windows and regardless of the OS transparency setting
+   (Morgan, 2026-12-17); dialogs sit top-anchored, so a growing dialog never
+   jumps. */
 .app-shell[data-theme][data-color-scheme] .ui-tooltip {
   display: flex;
   align-items: baseline;
@@ -34,10 +35,9 @@
   padding: max(48px, 10vh) 16px 16px;
   overflow-y: auto;
   background: var(--scrim);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
-.app-shell[data-theme][data-color-scheme][data-backdrop-blur] .ui-dialog-backdrop, .app-shell[data-theme][data-color-scheme] .ui-dialog-backdrop[data-backdrop-blur] { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .app-shell[data-theme][data-color-scheme] .ui-dialog {
   position: relative;
   display: flex;

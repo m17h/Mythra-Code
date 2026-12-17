@@ -13,8 +13,7 @@ import { Tooltip } from "./Tooltip";
  * - Top-anchored (top: max(48px, 10vh)) so growing content extends downward
  *   instead of re-centring. Short decisions whose size never changes (a
  *   confirmation) may pass `placement="center"`.
- * - Scrim, no backdrop blur. Themes may opt into blur by setting
- *   `data-backdrop-blur` on the shell.
+ * - Scrim plus a 6px backdrop blur, the same on macOS and Windows.
  * - Title 16/22 semibold with an optional 32px icon tile (tinted by `tone`)
  *   and a one-line description.
  * - Footer: tertiary actions on the left (`footerStart`), Cancel then the

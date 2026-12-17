@@ -5,7 +5,6 @@ import type { Activity, ChatMessage } from "../types";
 import type { CompactWorkEntry, CompactWorkState } from "../lib/compactActivity";
 import { adoptPortalTheme, effectiveZoom } from "../lib/floatingLayer";
 import { prefersReducedMotion } from "../lib/flipRoster";
-import { isWindowsPlatform } from "../lib/platform";
 import { describeStep, stepFailed, type StepKind } from "../lib/stepKinds";
 import { containTab, useModalFocus } from "../hooks/useModalFocus";
 import { useTimelineEnvironment } from "./TimelineEnvironment";
@@ -351,7 +350,7 @@ function FallbackLayer({ sourceRef, labelledBy, onClose, children, frameRef }: {
     };
   }, [frameRef]);
   // Morgan's choice: Windows keeps the frosted backdrop on this window.
-  return createPortal(<div ref={layerRef} className="activity-details-fallback" data-backdrop-blur={isWindowsPlatform() ? "always" : undefined} onClick={(event) => {
+  return createPortal(<div ref={layerRef} className="activity-details-fallback" onClick={(event) => {
     event.stopPropagation();
     if (event.target === event.currentTarget) onClose();
   }}>
@@ -787,7 +786,7 @@ export function ActivityDetailsModal({
   return <dialog
     ref={dialogRef}
     className="activity-details-dialog"
-    data-backdrop-blur={isWindowsPlatform() ? "always" : undefined}
+   
     aria-labelledby={titleId}
     onKeyDown={onKeyDown}
     onCancel={(event) => { event.preventDefault(); requestClose(); }}

@@ -301,6 +301,19 @@
   background: var(--accent);
   pointer-events: none;
 }
+/* Focus: never the accent ring (Morgan, 2026-12-17). Opening a card leaves
+   focus on it, and the app-wide ring read as a blue outline around the
+   selected thread (WebKit keeps :focus-visible after a click). No outline
+   at all: keyboard focus (useInputModality) on another card shows the
+   hover fill, and the selected card already shows the selection fill, the
+   heavier title and the bar. The extra
+   selector parts outrank shell.css's `button:focus` ring and the tree-item
+   ring further down this file. */
+html .app-shell[data-theme][data-color-scheme] .thread-card[type="button"]:focus,
+html .app-shell[data-theme][data-color-scheme] .thread-card[type="button"]:focus-visible { outline: none; }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .thread-card[type="button"]:focus,
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .sidebar .thread-card[type="button"][role="treeitem"]:focus { outline: none; box-shadow: none; }
+html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .thread-row-wrap:not(.active) > .thread-card[type="button"]:focus { background: var(--surface-hover); }
 /* Working: the signal edge, the full height of the card (06 A.6). */
 .app-shell[data-theme][data-color-scheme] .thread-card.live::before,
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card.live::before {
@@ -586,7 +599,9 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 }
 
 @media (forced-colors: active) {
-  .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card,
+  html .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card[type="button"],
+  html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .thread-card[type="button"]:focus,
+  html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .sidebar .thread-card[type="button"][role="treeitem"]:focus,
   .app-shell[data-theme][data-color-scheme] .sb-nav-row.is-open { outline: 2px solid Highlight; outline-offset: -2px; }
   .app-shell[data-theme][data-color-scheme] .sb-attention-pill,
   .app-shell[data-theme][data-color-scheme] .inbox-chip[aria-pressed="true"] { border: 1px solid CanvasText; }

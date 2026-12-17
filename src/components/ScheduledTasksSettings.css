@@ -47,7 +47,7 @@
 .scheduled-task-history summary span { color: var(--muted-2); margin-left: 5px; }
 .scheduled-task-error { display: flex; align-items: center; gap: 6px; color: var(--red); font-size: var(--fs-meta); overflow-wrap: anywhere; }
 .scheduled-task-dialog { position: fixed; inset: 0; margin: auto; width: min(620px, calc(100vw / var(--ui-scale, 1) - 32px)); max-width: none; max-height: calc(100dvh / var(--ui-scale, 1) - 32px); padding: 0; border: 0; overflow: visible; color: var(--text); background: transparent; font-family: var(--font-sans); }
-.scheduled-task-dialog::backdrop { background: var(--scrim, var(--scrim-firm)); animation: modalFadeIn 200ms ease both; }
+.scheduled-task-dialog::backdrop { background: var(--scrim, var(--scrim-firm)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: modalFadeIn 200ms ease both; }
 .scheduled-task-editor { display: flex; flex-direction: column; max-height: calc(100dvh / var(--ui-scale, 1) - 32px); border: 1px solid var(--line-strong); border-radius: var(--r-xl); background: var(--panel); box-shadow: var(--shadow); overflow: hidden; animation: scheduled-task-enter 220ms var(--ease) both; }
 .scheduled-task-editor > header { flex-shrink: 0; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); border-bottom: 1px solid var(--line); }
 .scheduled-task-editor-icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); }
