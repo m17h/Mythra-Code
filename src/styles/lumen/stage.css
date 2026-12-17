@@ -366,7 +366,7 @@
   cursor: pointer;
 }
 .app-shell[data-theme][data-color-scheme] .landing-continue-row:hover { background: var(--lm-hover); }
-.app-shell[data-theme][data-color-scheme] .landing-continue-row:focus-visible { outline: none; background: var(--lm-menu-focus); box-shadow: inset 2px 0 0 var(--accent); }
+.app-shell[data-theme][data-color-scheme] .landing-continue-row:focus-visible { outline: none; background: var(--lm-menu-focus); }
 .app-shell[data-theme][data-color-scheme] .landing-continue-mark { flex: none; width: 16px; display: grid; place-items: center; color: var(--muted); }
 .app-shell[data-theme][data-color-scheme] .landing-continue-row.approval .landing-continue-mark { color: var(--orange); }
 .app-shell[data-theme][data-color-scheme] .landing-continue-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

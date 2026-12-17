@@ -83,19 +83,6 @@
 .app-shell[data-theme][data-color-scheme] .ui-list-row.is-selected .ui-list-row-label, .app-shell[data-theme][data-color-scheme] .ui-list-row.is-current .ui-list-row-label { font-weight: var(--fw-medium); }
 .app-shell[data-theme][data-color-scheme] .ui-list-row.is-selected .ui-list-row-icon, .app-shell[data-theme][data-color-scheme] .ui-list-row.is-current .ui-list-row-icon { color: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .ui-list-row.is-selected:hover .ui-list-row-main, .app-shell[data-theme][data-color-scheme] .ui-list-row.is-current:hover .ui-list-row-main { background: var(--surface-selected-hover); }
-/* Nav lists mark the current row with a 3×16 accent bar. */
-.app-shell[data-theme][data-color-scheme] .ui-list-row.is-nav.is-current::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 3px;
-  height: 16px;
-  margin-top: -8px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
-}
-.app-shell[data-theme][data-color-scheme] .ui-list-row-double.is-nav.is-current::before { top: 10px; margin-top: 0; }
 
 /* Banner: full-width inline message within its container. */
 .app-shell[data-theme][data-color-scheme] .ui-banner {

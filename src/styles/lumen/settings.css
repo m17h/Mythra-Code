@@ -120,16 +120,6 @@
 .app-shell[data-theme][data-color-scheme] .settings-nav-item:hover { color: var(--text); background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] .settings-nav-item.active { color: var(--text); background: var(--surface-selected); }
 .app-shell[data-theme][data-color-scheme] .settings-nav-item.active > svg { color: var(--accent); }
-.app-shell[data-theme][data-color-scheme] .settings-nav-item.active::before {
-  content: "";
-  position: absolute;
-  top: 7px;
-  left: -10px;
-  width: 3px;
-  height: 16px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
-}
 .app-shell[data-theme][data-color-scheme] .settings-nav-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .app-shell[data-theme][data-color-scheme] .settings-nav-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .app-shell[data-theme][data-color-scheme] .settings-nav-dot.is-attention { background: var(--amber); }
@@ -236,7 +226,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .set-mark { padding: 0 1px; border-radius: 2px; color: inherit; background: var(--accent-soft); }
 
 /* Arriving at a row from search or another page marks it briefly. */
-.app-shell[data-theme][data-color-scheme] .settings-row-highlight { box-shadow: inset 3px 0 0 var(--accent); background: var(--surface-selected); }
+.app-shell[data-theme][data-color-scheme] .settings-row-highlight { background: var(--surface-selected); }
 @media (prefers-reduced-motion: no-preference) {
   .app-shell[data-theme][data-color-scheme] .set-row { transition: background-color var(--lm-d-3) ease, box-shadow var(--lm-d-3) ease; }
 }
@@ -275,7 +265,6 @@ html[data-titlebar="overlay"]:not([data-fullscreen]) .app-shell[data-theme][data
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-scroll { gap: 10px; padding: 4px 8px 16px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-group + .settings-nav-group { padding-top: 10px; border-top: 1px solid var(--line-quiet); }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-item { width: 40px; min-height: 34px; grid-template-columns: 16px; justify-content: center; padding: 0; }
-.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-item.active::before { left: -8px; top: 9px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-dot { position: absolute; top: 6px; right: 6px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-column { padding: 28px 32px 56px; }
 /* sm: no navigation column; Back and a page picker sit in the strip. */

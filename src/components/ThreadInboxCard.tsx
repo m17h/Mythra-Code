@@ -139,7 +139,7 @@ function useStoredCardState(threadId: string, enabled: boolean): string {
   });
 }
 
-/** Row tone (custom themes and the signal edge key off it). */
+/** Row tone (custom themes key off it). */
 const LIFECYCLE: Record<CardState["kind"], string> = {
   approval: "attention", unknown: "attention", input: "attention", working: "live", waiting: "waiting", failed: "faulted", unread: "settled", idle: "",
 };
@@ -241,7 +241,7 @@ interface ThreadInboxCardProps {
  * The 16px status slot holds a PixelStatus glyph (empty when idle), so the
  * title never moves when a run starts. The provider mark sits in a fixed 16px
  * cell; the row menu overlays that cell on hover, so the title never loses
- * width. A working card gets the 2px signal edge on its left.
+ * width. No coloured bar or line at the left edge, for selection or work.
  */
 export const ThreadInboxCard = memo(function ThreadInboxCard({
   threadId,

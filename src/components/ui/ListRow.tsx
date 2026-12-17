@@ -9,8 +9,8 @@ import { useTooltip } from "./Tooltip";
  *   right. The inbox-style thread card is this variant (Morgan: always two
  *   lines, never one).
  * Hover actions appear on hover or focus-within as an overlay over the meta,
- * so the label width never changes. `nav` lists add the 3×16 accent bar on
- * the selected row. The label shows its full text in a tooltip only when it
+ * so the label width never changes. The selected row is the fill alone,
+ * never a coloured bar at its left edge. The label shows its full text in a tooltip only when it
  * is actually truncated.
  */
 export function ListRow({

@@ -137,9 +137,11 @@ All primitives share one state language.
   gets an accent icon.
 - **Selected in a list:** the neutral `--surface-selected` fill. The accent
   marks only an icon, a check or a dot.
-  - Navigation lists (the sidebar threads, the Settings rail, the Tools rail)
-    may add the 3×16px accent bar at the selected row's left edge. It sits on
-    the fill, never instead of it, and becomes `Highlight` in forced colours.
+  - **Never a coloured bar or line at a row's left edge** for selection,
+    focus, work or highlight: not in the sidebar, the Settings rail, menus or
+    lists. Morgan has removed it from this app several times. Selection is
+    the fill (plus a heavier title in the sidebar); forced colours get a
+    `Highlight` outline.
   - Sidebar thread cards never show the accent focus ring: opening a card
     leaves focus on it, and the ring read as a blue outline around the
     selection. Keyboard focus on another card shows the hover fill; forced
@@ -155,8 +157,8 @@ All primitives share one state language.
   - Buttons, segments, tabs and switches: a 2px `--focus-color` outline at
     2px offset.
   - Fields and selects: a `--focus-color` border plus `--focus-ring-field`.
-  - Menu rows: `--lm-menu-focus` plus a 1px inset edge. Hover is the fill
-    alone.
+  - Menu rows: the `--lm-menu-focus` fill. Hover is the lighter hover
+    fill.
   - Remove `outline` only in a rule that also draws one of these.
 - **Modal focus:** modal surfaces contain focus with `useModalFocus` /
   `containTab`. What they cover is `inert`, Escape closes from anywhere, and
@@ -215,7 +217,7 @@ are still emitted, so existing custom themes keep working.
 | `Switch`, `Checkbox`, `Radio` | Use a switch to apply a setting immediately. Checkboxes and radios are for forms. A switch is 32×18 (`sm` is 26×14). |
 | `Badge`, `GitStatusBadge` | Tones: neutral, accent, success, warning, danger, info. Kinds: `count`, `status` (with a dot), `tag`; `outline` is also available. Git letters use `--git-*` and carry a full name for screen readers. |
 | `Card`, `CardRow` | Grouped settings and content. Rows are separated by hairlines. |
-| `ListRow` | `single` (32) or `double` (52, inbox-style: title plus context). Hover actions overlay the meta, so the label never reflows. `nav` adds the selection bar. |
+| `ListRow` | `single` (32) or `double` (52, inbox-style: title plus context). Hover actions overlay the meta, so the label never reflows. `nav` marks the current row with the selection fill. |
 | `Tooltip`, `useTooltip`, `Kbd` | Tooltips appear after 500ms (instantly when moving between tooltips), are at most 280px wide and are never interactive. `Kbd` renders a shortcut for the current platform. |
 | `Dialog` | Sizes `sm`/`md`/`lg`/`xl`. Props: title, description, optional icon tile with a tone, footer and `footerStart`, `role="alertdialog"` for destructive confirms, and `initialFocus`. |
 | `toast` + `ToastViewport` | See "Overlays". |
@@ -255,8 +257,8 @@ figure. Colour only reinforces it.
   the app's status region carry the meaning. Status words are never removed
   or recoloured into the accent.
 - **Signal rule:** `--signal-*` appears only while an agent is actually
-  working. That covers the live dots, a 2px line under a busy stage header,
-  and the 2px edge of a working sidebar card. It never goes on surfaces,
+  working. That covers the live dots and a 2px line under a busy stage
+  header. It never goes on surfaces,
   buttons, text, borders, hover, selection or focus.
 
 ### ProviderMark

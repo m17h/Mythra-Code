@@ -282,25 +282,14 @@
 .app-shell[data-theme][data-color-scheme] .thread-card.attention { background: var(--warning-soft); }
 .app-shell[data-theme][data-color-scheme] .thread-card.settled > .thread-card-title { font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .thread-card.unavailable > .thread-card-title { color: var(--ink-tertiary); }
-/* Selected: the selection fill, a heavier title and a 3×16 accent bar. */
+/* Selected: the selection fill and a heavier title. Never a coloured bar or
+   line at the card's left edge, for selection or for work (Morgan has removed
+   it several times; working shows in the status mark and state word). */
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card { background: var(--surface-selected); }
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card:hover { background: var(--surface-selected-hover); }
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card > .thread-card-title { font-weight: 600; }
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-context,
 .app-shell[data-theme][data-color-scheme] .thread-row-wrap.active .thread-card-workspace { color: var(--ink-tertiary); }
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card::before,
-.app-shell[data-theme][data-color-scheme] .thread-card.live::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 3px;
-  height: 16px;
-  margin-top: -8px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
-  pointer-events: none;
-}
 /* Focus: never the accent ring (Morgan, 2026-12-17). Opening a card leaves
    focus on it, and the app-wide ring read as a blue outline around the
    selected thread (WebKit keeps :focus-visible after a click). No outline
@@ -314,18 +303,6 @@ html .app-shell[data-theme][data-color-scheme] .thread-card[type="button"]:focus
 html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .thread-card[type="button"]:focus,
 html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .sidebar .thread-card[type="button"][role="treeitem"]:focus { outline: none; box-shadow: none; }
 html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .thread-row-wrap:not(.active) > .thread-card[type="button"]:focus { background: var(--surface-hover); }
-/* Working: the signal edge, the full height of the card (06 A.6). */
-.app-shell[data-theme][data-color-scheme] .thread-card.live::before,
-.app-shell[data-theme][data-color-scheme] .thread-row-wrap.active > .thread-card.live::before {
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  height: auto;
-  margin-top: 0;
-  border-radius: 1px;
-  background: var(--signal-1);
-  background: linear-gradient(to bottom, var(--signal-1), var(--signal-2), var(--signal-3));
-}
 
 /* The row's `···` sits over the provider mark's cell. */
 .app-shell[data-theme][data-color-scheme] .sb-card-menu {
