@@ -182,6 +182,8 @@ export interface GitPanelProps {
   toolbarExtra?: ReactNode;
   /** Changes surface only: the toolbar's selector (the scope menu and summary). */
   toolbarStart?: ReactNode;
+  /** Changes surface only: the toolbar's trailing meta ("On <device>" on a remote machine). */
+  toolbarMeta?: string;
   /** Changes surface only: icon actions after the list/diff toggle (review, wrap, widen). */
   toolbarActions?: ReactNode;
   /** Changes surface only: reports each settled read of the file list. */
@@ -945,7 +947,7 @@ function GitPanelInner(props: GitPanelProps) {
   ) : null;
   const changesToolbar = surface === "changes" ? (
     <>
-      <ToolToolbar label="Changes" start={props.toolbarStart}>
+      <ToolToolbar label="Changes" start={props.toolbarStart} meta={props.toolbarMeta}>
         {changesModeToggle}
         {props.toolbarActions}
       </ToolToolbar>
