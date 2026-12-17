@@ -1,25 +1,24 @@
-/* ---- Activity details: an in-app reading window about Settings' size ----
-   A Pro sheet (14px radius, pop shadow, Settings' blurred scrim), one quiet rail and
-   rounded-square step nodes. Only the entrance
-   and the live mark move; reduced motion removes both.
-   Reading order: the agent's thinking and updates are the primary text, at
-   chat size and full contrast with room around them. Commands and other
-   operations are a quiet, compact secondary layer whose output stays folded. */
+/* ---- Activity details (03 P13): the whole record of one run ----
+   A dialog sheet (12px radius, pop shadow, the plain scrim; Windows keeps
+   its frosted backdrop). The header says what the run did, then a filter
+   field and kind chips. Steps are the work log's own rows (WorkLog StepRow),
+   so a step reads the same in place and here; only this window shows full
+   output. The entrance is the only motion; reduced motion removes it. */
 
 .activity-details-dialog {
   position: fixed;
   inset: 0;
   box-sizing: border-box;
-  width: min(920px, calc((100vw - 48px) / var(--ui-scale, 1)));
-  /* Sized to its content, up to the same reading-window maximum (a fixed
-     box with inset: 0 would otherwise stretch to the cap). */
+  width: min(960px, calc((100vw - 64px) / var(--ui-scale, 1)));
+  /* Sized to its content, up to the reading-window maximum (a fixed box
+     with inset: 0 would otherwise stretch to the cap). */
   height: -webkit-fit-content;
   height: fit-content;
-  min-height: min(260px, calc((100vh - 48px) / var(--ui-scale, 1)));
-  max-height: min(720px, calc((100vh - 48px) / var(--ui-scale, 1)));
-  max-height: min(720px, calc((100dvh - 48px) / var(--ui-scale, 1)));
+  min-height: min(280px, calc((100vh - 64px) / var(--ui-scale, 1)));
+  max-height: min(900px, calc(80vh / var(--ui-scale, 1)), calc((100vh - max(48px, 10vh) - 24px) / var(--ui-scale, 1)));
   max-width: none;
-  margin: auto;
+  /* Top-anchored like every dialog, so filtering never moves its header. */
+  margin: max(48px, 10vh) auto auto;
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -31,46 +30,48 @@
   line-height: 1.45;
 }
 .activity-details-dialog[open] { display: flex; flex-direction: column; }
-.activity-details-fallback { position: fixed; top: 0; left: 0; z-index: var(--z-top); display: flex; align-items: center; justify-content: center; touch-action: none; }
-/* The same plain --scrim as every other dialog, no blur. This sits outside
-   the shell scope for the body-portaled fallback. ::backdrop keeps rules of its own so an engine that
-   cannot parse it does not drop the fallback's, and it only inherits
+.activity-details-fallback { position: fixed; top: 0; left: 0; z-index: var(--z-top); display: flex; align-items: flex-start; justify-content: center; padding-top: max(48px, 10vh); box-sizing: border-box; touch-action: none; }
+/* The plain --scrim of every dialog. This sits outside the shell scope for
+   the body-portaled fallback. ::backdrop keeps rules of its own so an engine
+   that cannot parse it does not drop the fallback's, and it only inherits
    --scrim from Chrome 122 / Safari 17.4: older engines take the literals,
    so light themes need theirs. */
-.activity-details-fallback {
-  background: var(--scrim, rgba(0, 0, 0, .5));
-}
-.activity-details-dialog::backdrop {
-  background: var(--scrim, rgba(0, 0, 0, .5));
-}
+.activity-details-fallback { background: var(--scrim, rgba(0, 0, 0, .5)); }
+.activity-details-dialog::backdrop { background: var(--scrim, rgba(0, 0, 0, .5)); }
 .app-shell[data-color-scheme="light"] .activity-details-dialog::backdrop { background: var(--scrim, rgba(15, 20, 30, .26)); }
+/* Windows only (data-backdrop-blur="always", set by the component): Morgan
+   keeps Settings' frosted look here, reduced transparency included. */
+.activity-details-fallback[data-backdrop-blur="always"] { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.activity-details-dialog[data-backdrop-blur="always"]::backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .activity-details-dialog-fallback { position: relative; inset: auto; margin: 0; display: flex; flex-direction: column; }
+/* The fallback's inner shell only carries theme attributes. */
+.app-shell.activity-details-shell { min-height: 0; flex: 1; display: flex; flex-direction: column; height: auto; overflow: hidden; background: transparent; }
 
 .activity-details-frame { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; }
 
-.activity-details-header {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 14px 12px 22px;
-  border-bottom: 1px solid var(--line);
-}
+.activity-details-header { flex: 0 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 12px 20px; border-bottom: 1px solid var(--line); }
+.activity-details-title-row { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.activity-details-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--success, var(--accent)); }
+.activity-details-mark.state-running { color: var(--ink-2); }
+.activity-details-mark.state-failed { color: var(--danger, var(--red)); }
+.activity-details-mark.state-partial,
+.activity-details-mark.state-interrupted { color: var(--warning, var(--orange)); }
+.activity-details-mark.state-unknown,
+.activity-details-mark.unconfirmed { color: var(--muted); }
 .activity-details-heading { min-width: 0; flex: 1; }
-.activity-details-heading h2 { margin: 0; color: var(--text); font-size: var(--fs-lede); font-weight: 600; letter-spacing: 0; }
-.activity-details-status { min-width: 0; display: flex; align-items: baseline; gap: 8px; margin-top: 3px; font-size: var(--fs-meta); }
+.activity-details-heading h2 { margin: 0; color: var(--text); font: var(--type-title, 600 15px/20px var(--font-sans)); letter-spacing: 0; }
+.activity-details-subline { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; margin-top: 2px; }
+.activity-details-status { min-width: 0; flex: 0 1 auto; display: flex; align-items: baseline; gap: 8px; font: var(--type-small, 400 12px/16px var(--font-sans)); }
 .activity-details-state { flex: 0 0 auto; color: var(--ink-2); font-weight: 500; }
-.activity-details-state.state-running { color: color-mix(in srgb, var(--accent) 70%, var(--ink-2)); }
-.activity-details-state.state-failed { color: var(--red); }
-.activity-details-state.state-partial { color: var(--orange); }
-.activity-details-state.state-interrupted { color: var(--orange); }
+.activity-details-state:empty { display: none; }
+.activity-details-state.state-failed { color: var(--danger, var(--red)); }
+.activity-details-state.state-partial,
+.activity-details-state.state-interrupted { color: var(--warning, var(--orange)); }
 .activity-details-state.unconfirmed { color: var(--muted); }
-.activity-details-meta { min-width: 0; overflow: hidden; color: var(--muted-2); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+.activity-details-meta { min-width: 0; overflow: hidden; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
 
 /* Skill usage: a quiet meta-weight count beside status and steps. Its names
    open on hover, focus or click; the dotted rule marks it as inspectable. */
-.activity-details-subline { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; margin-top: 3px; }
-.activity-details-subline > .activity-details-status { flex: 0 1 auto; margin-top: 0; }
 .activity-details-skills { flex: 0 0 auto; align-items: baseline; font-size: var(--fs-meta); }
 .activity-details-skills::before { content: "·"; margin-right: 8px; color: var(--muted-2); }
 .activity-details-skills-trigger { padding: 0 2px; margin: 0 -2px; border: 0; border-radius: 4px; color: var(--muted-2); background: transparent; font: inherit; font-variant-numeric: tabular-nums; text-decoration: underline dotted; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; transition: color var(--t-fast, 120ms) ease; }
@@ -84,17 +85,31 @@
 .activity-details-skills-note { margin: 8px 0 0; padding-top: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-micro); line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .activity-details-skills-trigger { transition: none; } }
 
-.activity-details-search { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 9px; border: 1px solid var(--line); border-radius: var(--r-control, 6px); color: var(--muted); background: var(--field); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.activity-details-search { flex: 0 0 auto; height: 28px; display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; border: 1px solid var(--line); border-radius: var(--r-control, 6px); color: var(--muted); background: var(--field); font: var(--type-small, 400 12px/16px var(--font-sans)); font-variant-numeric: tabular-nums; }
 .activity-details-search > span { margin-right: 4px; }
-.activity-details-search button,
-.activity-details-close { display: grid; place-items: center; padding: 0; border: 0; color: var(--muted); background: transparent; cursor: pointer; }
-.activity-details-search button { width: 24px; height: 24px; border-radius: 4px; }
-.activity-details-search button:disabled { opacity: .4; cursor: default; }
-.activity-details-close { flex: 0 0 auto; width: 28px; height: 28px; border-radius: var(--r-control, 6px); }
-.activity-details-search button:hover:not(:disabled),
-.activity-details-close:hover { color: var(--text); background: var(--lm-press, var(--line-quiet)); }
-.activity-details-search button:focus-visible,
-.activity-details-close:focus-visible { outline: none; box-shadow: var(--ring); }
+.activity-details-close { flex: none; }
+
+.activity-details-filters { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.activity-details-filter { flex: 0 1 240px; min-width: 160px; }
+.activity-details-chips { min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.activity-details-chip {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip, 4px);
+  color: var(--ink-2);
+  background: transparent;
+  font: 500 12px/16px var(--font-sans);
+  cursor: pointer;
+}
+.activity-details-chip > span { color: var(--muted); font-weight: 400; }
+.activity-details-chip:hover { border-color: var(--line-strong); background: var(--lm-hover); }
+.activity-details-chip[aria-pressed="true"] { border-color: var(--line-strong); color: var(--text); background: var(--lm-press, var(--lm-hover)); }
+.activity-details-chip.tone-bad { color: var(--danger, var(--red)); }
+.activity-details-chip:focus-visible { outline: none; box-shadow: var(--ring); }
 
 .activity-details-scroll {
   position: relative;
@@ -102,190 +117,69 @@
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 16px 22px 28px;
+  padding: 12px 20px 28px 12px;
 }
 .activity-details-scroll:focus-visible { outline: none; box-shadow: inset var(--ring); }
 html[data-input-modality="pointer"] .activity-details-scroll:focus { outline: none; box-shadow: none; }
 
-/* One rail runs through the step nodes. */
-.activity-details-steps { position: relative; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.activity-step {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  gap: 10px;
-  padding: 4px 8px 4px 0;
-  border-radius: var(--r-md, 8px);
-}
-/* Prose steps get real breathing room; operations stay tight. */
-.activity-step.kind-reasoning,
-.activity-step.kind-message { padding-top: 10px; padding-bottom: 12px; }
-.activity-step::before { content: ""; position: absolute; top: 0; bottom: -4px; left: 10.5px; width: 1px; background: var(--line); }
-.activity-step:first-child::before { top: 14px; }
-.activity-step:last-child::before { bottom: calc(100% - 14px); }
-.activity-step:only-child::before { display: none; }
-.activity-step-node {
-  position: relative;
-  z-index: 1;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm, 6px);
-  color: var(--muted);
-  background: var(--menu-surface, var(--panel, #292d32));
-}
-.activity-step.kind-command .activity-step-node { color: var(--muted); }
-.activity-step.kind-file .activity-step-node { color: color-mix(in srgb, var(--accent) 72%, var(--muted)); }
-.activity-step.kind-reasoning .activity-step-node,
-.activity-step.kind-agents .activity-step-node,
-.activity-step.kind-agent .activity-step-node { color: var(--info); }
-.activity-step.kind-warning .activity-step-node { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 32%, var(--line)); }
-/* A failed operation is flagged on its node and keeps a readable title. */
-.activity-step.is-failed .activity-step-node { color: var(--red); border-color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
-/* Thinking that is happening now shows the working mark, not a glyph. */
-.activity-step.kind-reasoning .activity-step-node.working { color: var(--text); }
-.activity-step.from-user .activity-step-node { color: var(--text); background: var(--field); }
-
-.activity-step-body { min-width: 0; padding-top: 2px; }
-.activity-step-head { min-width: 0; min-height: 20px; display: flex; align-items: center; gap: 8px; }
-/* Operation titles are secondary: neutral, smaller, still legible. Plain
-   --muted sits just under AA on the darkest panels at this size, so it is
-   lifted a little toward --ink-2 (still well below the prose). */
-.activity-step-title { min-width: 0; overflow: hidden; color: var(--muted-2); color: color-mix(in srgb, var(--muted) 70%, var(--ink-2)); font-size: var(--fs-meta); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
-.activity-step-title.mono { font: 11px/1.45 var(--font-mono); }
-.activity-step-toggle:hover .activity-step-title,
-.activity-step-toggle[aria-expanded="true"] .activity-step-title,
-.activity-step.is-failed .activity-step-title,
-.activity-step.kind-warning .activity-step-title { color: var(--ink-2); }
-.activity-step-kind { color: var(--muted); font-size: var(--fs-meta); font-weight: 600; letter-spacing: 0; text-transform: none; }
-.activity-step-toggle { min-width: 0; display: inline-flex; align-items: center; gap: 4px; margin-left: -2px; padding: 1px 4px 1px 2px; border: 0; border-radius: 6px; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
-.activity-step-toggle:hover { background: var(--lm-hover, var(--line-quiet)); }
-.activity-step-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
-.activity-step-chevron { flex: 0 0 auto; color: var(--muted-2); transition: transform var(--t-mid) var(--ease); }
-.activity-step-toggle[aria-expanded="true"] .activity-step-chevron { transform: rotate(90deg); }
-.activity-step-chip { flex: 0 0 auto; padding: 1px 6px; border-radius: var(--r-chip, 4px); color: var(--muted-2); background: var(--lm-press, var(--line-quiet)); font-size: var(--fs-meta); font-weight: 500; }
-/* Routine "Done" is a word, not a badge; live and failed states keep theirs. */
-.activity-step-chip.tone-quiet { padding: 1px 2px; background: transparent; font-weight: 500; }
-.activity-step-chip.tone-live { color: color-mix(in srgb, var(--accent) 80%, var(--ink-2)); background: var(--accent-soft); }
-.activity-step-chip.tone-bad { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
-.activity-step-chip.tone-stopped { color: var(--orange); background: color-mix(in srgb, var(--orange) 12%, transparent); }
-
-.activity-step-output {
-  max-height: 320px;
-  overflow: auto;
-  margin: 6px 0 4px;
-  padding: 9px 11px;
-  border: 1px solid var(--line-quiet);
-  border-radius: var(--r-md, 8px);
-  color: var(--muted);
-  background: var(--lm-code-bg, color-mix(in srgb, var(--bg) 60%, transparent));
-  font: 11px/1.5 var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-/* Thinking reads like the agent's updates: plain prose, no box. */
-.activity-step-thought {
-  max-width: none;
-  margin: 6px 0 0;
-  color: var(--text);
-  font-family: var(--chat-font, var(--font-sans));
-  font-size: var(--fs-body);
-  line-height: 1.65;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-/* Long settled thinking opens at a bounded height, fading out above Show all. */
-.activity-step-thought.is-clamped {
-  max-height: calc(1.65em * 12);
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent);
-}
-.activity-step-more { margin: 4px 0 0 -6px; padding: 2px 6px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; font: 560 var(--fs-meta)/1.3 var(--font-sans); cursor: pointer; }
-.activity-step-more:hover { color: var(--text); background: var(--lm-hover, var(--line-quiet)); }
-.activity-step-more:focus-visible { outline: none; box-shadow: var(--ring); }
-/* Collapsed thinking keeps one readable line, not a dim fragment. */
-.activity-step-preview { display: -webkit-box; overflow: hidden; max-width: none; margin: 4px 0 0; color: var(--muted); font-family: var(--chat-font, var(--font-sans)); font-size: var(--fs-ui); line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
-.activity-step-note { margin: 2px 0 0; color: var(--muted-2); font-size: var(--fs-meta); }
-.activity-step.kind-warning .activity-step-output { color: var(--ink-2); border-color: color-mix(in srgb, var(--orange) 24%, var(--line)); white-space: pre-wrap; font-family: var(--font-sans); font-size: var(--fs-meta); }
-
-/* Agent prose reads at chat size and full contrast so updates come first. */
-.activity-step-message { max-width: none; margin-top: 6px; color: var(--text); font-family: var(--chat-font, var(--font-sans)); font-size: var(--fs-body); line-height: 1.65; overflow-wrap: anywhere; }
+/* The work log's rows, at the window's own width. */
+.activity-details-steps { --worklog-gutter: 32px; --conv-bg: var(--menu-surface, var(--panel)); margin: 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .activity-details-steps > .worklog-step.is-current-match > .worklog-step-row::after { background: var(--conv-search-current, rgba(250, 150, 30, .45)); }
+.activity-details-steps .worklog-output.is-full pre { max-height: min(60vh, 560px); }
+/* Agent prose (updates, questions) reads at chat size and full contrast. */
+.activity-step-message { min-width: 0; color: var(--text); font-family: var(--chat-font, var(--font-sans)); font-size: var(--fs-body); line-height: 1.65; overflow-wrap: anywhere; }
 .activity-step-message .message-text > :first-child { margin-top: 0; }
 .activity-step-message .message-text > :last-child { margin-bottom: 0; }
-.activity-step.in-chat .activity-step-message,
-/* The quoted prompt reads at body contrast (G11); its node marks it as yours. */
-.activity-step.from-user .activity-step-message { color: var(--ink-2); }
-.activity-step-action { margin-top: 6px; min-height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-control, 6px); color: var(--text); background: var(--lm-press, var(--accent-soft)); font: 500 12px/1.3 var(--font-sans); cursor: pointer; }
-.activity-step-action:hover { border-color: var(--line-strong); }
-.activity-step-action:focus-visible { outline: none; box-shadow: var(--ring); }
-.activity-step.kind-agents .subagent-relay-card,
-.activity-step.kind-agents .subagent-relay-manifest { margin: 0; }
+.worklog-step.from-user .activity-step-message,
+.worklog-step.in-chat .activity-step-message { color: var(--ink-2); }
 
-.activity-step.is-match { background: color-mix(in srgb, var(--orange) 5%, transparent); }
-.activity-step.is-current-match { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 55%, transparent); background: color-mix(in srgb, var(--orange) 9%, transparent); }
-.activity-step.is-target:not(.is-current-match) { animation: activity-step-target 1.6s var(--ease) 1 both; }
+/* The remote reader's full output (RemoteShell ActivityDetail). */
+.activity-step-output {
+  max-height: min(60vh, 560px);
+  overflow: auto;
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line-quiet);
+  border-radius: var(--r-control, 6px);
+  color: var(--ink-2);
+  background: var(--lm-code-bg, rgba(0, 0, 0, .2));
+  font: 12px/18px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.activity-step-note { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.activity-step-more { height: 24px; margin: 4px 0 0; padding: 0 8px; border: 0; border-radius: var(--r-control, 6px); color: var(--muted); background: transparent; font: 500 12px/16px var(--font-sans); cursor: pointer; }
+.activity-step-more:hover:not(:disabled) { color: var(--text); background: var(--lm-hover, var(--line-quiet)); }
+.activity-step-more:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* Bounded step window: older or later steps are one quiet click away. */
-.activity-details-window { display: flex; justify-content: center; margin: 2px 0 10px; }
-.activity-details-window.later { margin: 10px 0 2px; }
-.activity-details-window button { min-height: 26px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-control, 6px); color: var(--muted); background: var(--lm-press, var(--field)); font: 500 12px/1.3 var(--font-sans); cursor: pointer; }
-.activity-details-window button:hover { border-color: var(--line-strong); color: var(--text); }
-.activity-details-window button:focus-visible { outline: none; box-shadow: var(--ring); }
+.activity-details-window { display: flex; justify-content: center; margin: 4px 0 12px; }
+.activity-details-window.later { margin: 12px 0 4px; }
 
-.activity-details-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 60%; color: var(--muted); text-align: center; }
-.activity-details-empty p { margin: 0; font-size: var(--fs-ui); }
-.activity-details-empty-mark { position: relative; width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-md, 8px); color: color-mix(in srgb, var(--accent) 75%, var(--ink-2)); background: var(--accent-soft); }
-.activity-details-empty-mark.live { color: var(--text); background: none; }
-.activity-details-empty-mark .pixel-working-mark { --pixel-size: 3px; }
+.activity-details-empty { min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); text-align: center; }
+.activity-details-empty p { margin: 0; font: var(--type-ui, 400 13px/20px var(--font-sans)); }
+.activity-details-empty-mark { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-md, 8px); color: var(--muted); background: var(--lm-hover); }
+.activity-details-empty-mark.live { color: var(--ink-2); background: none; }
 
-.activity-details-latest {
-  position: absolute;
-  bottom: 14px;
-  left: 50%;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-control, 6px);
-  color: var(--text);
-  background: var(--menu-surface, var(--panel));
-  box-shadow: var(--lm-pop-shadow, var(--elev-2, 0 6px 18px rgba(0,0,0,.28)));
-  font: 500 12px/1.2 var(--font-sans);
-  transform: translateX(-50%);
-  cursor: pointer;
-}
-.activity-details-latest:focus-visible { outline: none; box-shadow: var(--ring); }
-
-/* Pro: plain rounded squares everywhere (no squircle corner shapes). */
-.app-shell[data-theme][data-color-scheme] .activity-details-dialog { border: 0; border-radius: 12px; }
+.activity-details-latest.ui-button { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); box-shadow: var(--lm-pop-shadow, var(--elev-2)); }
 
 @media (forced-colors: active) {
   .activity-details-dialog,
   .activity-details-latest { outline: 1px solid CanvasText; }
-  .activity-details-latest:focus-visible { outline: 2px solid Highlight; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .activity-details-dialog[open], .activity-details-dialog-fallback { animation: activity-details-in 200ms cubic-bezier(.2, .8, .2, 1) both; }
   .activity-details-dialog[open]::backdrop { animation: activity-details-backdrop-in 160ms ease both; }
   .activity-details-fallback { animation: activity-details-backdrop-in 160ms ease both; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .activity-step-chevron { transition: none; }
-  .activity-step.is-target:not(.is-current-match) { animation: none; }
+  .activity-details-steps > .worklog-step.is-target:not(.is-current-match) > .worklog-step-row { animation: activity-step-target 1.6s ease 1 both; }
 }
 @media (max-width: 600px) {
-  .activity-details-dialog { width: calc((100vw - 16px) / var(--ui-scale, 1)); height: calc((100vh - 16px) / var(--ui-scale, 1)); height: calc((100dvh - 16px) / var(--ui-scale, 1)); }
-  .activity-details-header { padding: 12px 12px 10px 16px; }
-  .activity-details-scroll { padding: 12px 14px 24px; }
+  .activity-details-dialog { margin: auto; width: calc((100vw - 16px) / var(--ui-scale, 1)); height: calc((100vh - 16px) / var(--ui-scale, 1)); height: calc((100dvh - 16px) / var(--ui-scale, 1)); max-height: none; }
+  .activity-details-header { padding: 12px 12px 12px 16px; }
+  .activity-details-scroll { padding: 8px 12px 24px 4px; }
 }
 
 @keyframes activity-details-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes activity-details-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes activity-step-target { from { background: var(--accent-soft); } to { background: transparent; } }
+@keyframes activity-step-target { from { background: var(--lm-press, var(--lm-hover)); } to { background: transparent; } }

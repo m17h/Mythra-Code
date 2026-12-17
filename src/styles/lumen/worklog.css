@@ -1,0 +1,359 @@
+/* ============================================================================
+   Work log (03 P8, P12, P14, P20): one row per run, in place in the turn.
+   The state icon sits in the turn's 32px gutter (the same column as the turn
+   header's mark), so the lead, the steps and the answer share one left edge.
+   Steps hang off a hairline spine through the gutter's centre. Only the live
+   row animates (the working mark); settled rows are static.
+   Scope: .app-shell[data-theme][data-color-scheme] (tokens.css).
+   ========================================================================== */
+
+.app-shell[data-theme][data-color-scheme] .worklog {
+  --worklog-gutter: var(--conv-gutter, 32px);
+  position: relative;
+  min-width: 0;
+  color: var(--ink-secondary, var(--ink-2));
+  font: var(--type-ui);
+}
+
+/* ---- The row ---- */
+.app-shell[data-theme][data-color-scheme] .worklog-head { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 28px; }
+.app-shell[data-theme][data-color-scheme] .worklog-toggle {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px 0 0;
+  border: 0;
+  border-radius: var(--radius-control, 6px);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-shell[data-theme][data-color-scheme] .worklog.is-live .worklog-toggle { flex: 1 1 auto; }
+.app-shell[data-theme][data-color-scheme] .worklog-toggle:hover { background: var(--surface-hover, var(--lm-hover)); }
+.app-shell[data-theme][data-color-scheme] .worklog-toggle.is-static { cursor: default; }
+.app-shell[data-theme][data-color-scheme] .worklog-toggle.is-static:hover { background: transparent; }
+.app-shell[data-theme][data-color-scheme] .worklog-mark {
+  flex: 0 0 var(--worklog-gutter);
+  display: grid;
+  place-items: center;
+  color: var(--ink-tertiary, var(--muted));
+}
+.app-shell[data-theme][data-color-scheme] .worklog.state-completed .worklog-mark { color: var(--success); }
+.app-shell[data-theme][data-color-scheme] .worklog.state-failed .worklog-mark { color: var(--danger, var(--red)); }
+.app-shell[data-theme][data-color-scheme] .worklog.state-partial .worklog-mark { color: var(--warning, var(--orange)); }
+.app-shell[data-theme][data-color-scheme] .worklog.is-unconfirmed .worklog-mark { color: var(--ink-tertiary, var(--muted)); }
+.app-shell[data-theme][data-color-scheme] .worklog.is-live .worklog-mark { color: var(--ink-primary, var(--text)); }
+.app-shell[data-theme][data-color-scheme] .worklog-lead { flex: none; color: var(--ink-secondary, var(--ink-2)); font: var(--type-ui-strong); }
+.app-shell[data-theme][data-color-scheme] .worklog.is-waiting .worklog-lead { color: var(--warning, var(--orange)); }
+.app-shell[data-theme][data-color-scheme] .worklog-live-detail {
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--ink-primary, var(--text));
+  font: var(--type-mono-ui);
+  text-overflow: ellipsis;
+}
+.app-shell[data-theme][data-color-scheme] .worklog-live-detail.thought { color: var(--ink-tertiary, var(--muted)); font: var(--type-small); font-style: italic; }
+.app-shell[data-theme][data-color-scheme] .worklog-facts {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  color: var(--ink-tertiary, var(--muted));
+  font: var(--type-small);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.app-shell[data-theme][data-color-scheme] .worklog-facts > * { flex: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-facts > *::before { content: "·"; padding: 0 6px; color: var(--ink-quaternary, var(--muted-2)); }
+.app-shell[data-theme][data-color-scheme] .worklog-facts > .worklog-diffstat::before { padding-right: 2px; content: ""; }
+.app-shell[data-theme][data-color-scheme] .worklog-fact-bad { color: var(--danger, var(--red)); }
+.app-shell[data-theme][data-color-scheme] .worklog-fact-warn { color: var(--warning, var(--orange)); }
+.app-shell[data-theme][data-color-scheme] .worklog-live-meta {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--ink-tertiary, var(--muted));
+  font: var(--type-small);
+}
+.app-shell[data-theme][data-color-scheme] .worklog-live-meta > * + *::before { content: "·"; padding-right: 6px; color: var(--ink-quaternary, var(--muted-2)); }
+.app-shell[data-theme][data-color-scheme] .worklog-chevron {
+  flex: none;
+  margin-left: 4px;
+  padding-left: 4px;
+  box-sizing: content-box;
+  color: var(--ink-quaternary, var(--muted-2));
+}
+.app-shell[data-theme][data-color-scheme] .worklog-live-meta + .worklog-chevron { margin-left: 4px; }
+.app-shell[data-theme][data-color-scheme] .worklog.is-open > .worklog-head .worklog-chevron { transform: rotate(90deg); }
+.app-shell[data-theme][data-color-scheme] .worklog-toggle:hover .worklog-chevron { color: var(--ink-tertiary, var(--muted)); }
+.app-shell[data-theme][data-color-scheme] .worklog-review { flex: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-diffstat { display: inline-flex; align-items: center; gap: 4px; font: var(--type-small); line-height: inherit; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .worklog-diffstat .add { color: var(--diff-add-ink); }
+.app-shell[data-theme][data-color-scheme] .worklog-diffstat .del { color: var(--diff-del-ink); }
+
+/* Quiet notes under the row: long waits, unconfirmed endings. */
+.app-shell[data-theme][data-color-scheme] .worklog-quiet {
+  margin: 0 0 0 var(--worklog-gutter);
+  color: var(--ink-tertiary, var(--muted));
+  font: var(--type-small);
+  line-height: 20px;
+}
+
+/* ---- Steps ---- */
+.app-shell[data-theme][data-color-scheme] .worklog-body { padding-bottom: 4px; }
+.app-shell[data-theme][data-color-scheme] .worklog-steps { position: relative; margin: 2px 0 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-steps::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: calc(var(--worklog-gutter) / 2 - .5px);
+  width: 1px;
+  background: var(--border-subtle, var(--line-quiet));
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .worklog-step { position: relative; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .worklog-step-row {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px 0 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+/* The hover tint starts after the spine, so the icon's backing never shows. */
+.app-shell[data-theme][data-color-scheme] .worklog-step-row::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 calc(var(--worklog-gutter) - 6px);
+  z-index: -1;
+  border-radius: var(--radius-control, 6px);
+  pointer-events: none;
+}
+.app-shell[data-theme][data-color-scheme] .worklog-step { z-index: 0; }
+.app-shell[data-theme][data-color-scheme] button.worklog-step-row { cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] button.worklog-step-row:hover::after { background: var(--surface-hover, var(--lm-hover)); }
+.app-shell[data-theme][data-color-scheme] .worklog-step.is-match > .worklog-step-row::after { background: var(--conv-search-hit, var(--warning-soft, var(--orange-soft))); }
+.app-shell[data-theme][data-color-scheme] .worklog-step-icon {
+  flex: 0 0 var(--worklog-gutter);
+  display: grid;
+  place-items: center;
+  color: var(--ink-tertiary, var(--muted));
+}
+.app-shell[data-theme][data-color-scheme] .worklog-step-icon > * { box-shadow: 0 0 0 3px var(--conv-bg, var(--bg)); background: var(--conv-bg, var(--bg)); }
+.app-shell[data-theme][data-color-scheme] .worklog-step.kind-warning .worklog-step-icon,
+.app-shell[data-theme][data-color-scheme] .worklog-step.kind-warning .worklog-step-verb { color: var(--warning, var(--orange)); }
+.app-shell[data-theme][data-color-scheme] .worklog-step.is-failed .worklog-step-icon { color: var(--danger, var(--red)); }
+.app-shell[data-theme][data-color-scheme] .worklog-step-verb {
+  flex: none;
+  min-width: 72px;
+  padding-right: 8px;
+  box-sizing: border-box;
+  color: var(--ink-secondary, var(--ink-2));
+  font: var(--type-ui-strong);
+}
+.app-shell[data-theme][data-color-scheme] .worklog-step-object { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .worklog-step-object.code { color: var(--ink-primary, var(--text)); font: var(--type-mono-ui); }
+.app-shell[data-theme][data-color-scheme] .worklog-step-object.prose { color: var(--ink-tertiary, var(--muted)); font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .worklog-step-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--ink-tertiary, var(--muted));
+  font: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell[data-theme][data-color-scheme] .worklog-step-chevron { flex: none; margin-left: auto; padding-left: 4px; box-sizing: content-box; color: var(--ink-quaternary, var(--muted-2)); }
+.app-shell[data-theme][data-color-scheme] .worklog-step-meta + .worklog-step-chevron { margin-left: 4px; }
+.app-shell[data-theme][data-color-scheme] .worklog-step.is-open > .worklog-step-row .worklog-step-chevron { transform: rotate(90deg); }
+.app-shell[data-theme][data-color-scheme] .worklog-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-chip, 4px);
+  font: var(--type-caption);
+}
+.app-shell[data-theme][data-color-scheme] .worklog-chip.tone-bad { color: var(--danger, var(--red)); background: var(--danger-soft, var(--red-soft)); }
+.app-shell[data-theme][data-color-scheme] .worklog-chip.tone-live { color: var(--ink-secondary, var(--ink-2)); background: var(--surface-hover, var(--lm-hover)); }
+
+/* A path: the directory muted and shortened from its start, the name in full. */
+.app-shell[data-theme][data-color-scheme] .worklog-path { min-width: 0; display: inline-flex; overflow: hidden; font: var(--type-mono-ui); }
+.app-shell[data-theme][data-color-scheme] .worklog-path-dir {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--ink-tertiary, var(--muted));
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell[data-theme][data-color-scheme] .worklog-path-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-primary, var(--text)); text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme][data-color-scheme] .worklog-step-times { color: var(--ink-tertiary, var(--muted)); }
+
+/* The live preview: the newest three steps at 24px, the oldest fading. */
+.app-shell[data-theme][data-color-scheme] .worklog-preview .worklog-step-row { min-height: 24px; }
+.app-shell[data-theme][data-color-scheme] .worklog-preview .worklog-step-verb { font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .worklog-preview > .worklog-step:first-child:nth-last-child(3) { opacity: .6; }
+.app-shell[data-theme][data-color-scheme] .worklog-live-agents { display: grid; gap: 6px; margin: 4px 0 0 var(--worklog-gutter); }
+
+/* ---- Step detail ---- */
+.app-shell[data-theme][data-color-scheme] .worklog-step-detail { min-width: 0; margin: 2px 0 8px var(--worklog-gutter); }
+.app-shell[data-theme][data-color-scheme] .worklog-step-card { flex: 1; min-width: 0; padding: 4px 0; }
+.app-shell[data-theme][data-color-scheme] .worklog-step.kind-agent { display: flex; align-items: flex-start; }
+.app-shell[data-theme][data-color-scheme] .worklog-step.kind-agent > .worklog-step-icon { height: 28px; margin-top: 4px; }
+.app-shell[data-theme][data-color-scheme] .worklog-output { display: grid; justify-items: start; gap: 4px; }
+.app-shell[data-theme][data-color-scheme] .worklog-output pre,
+.app-shell[data-theme][data-color-scheme] .worklog-raw pre {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 240px;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle, var(--line-quiet));
+  border-radius: var(--radius-control, 6px);
+  color: var(--ink-code, var(--lm-code-ink));
+  background: var(--conv-code-bg, var(--surface-code, var(--lm-code-bg)));
+  font: 12px/18px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.app-shell[data-theme][data-color-scheme] .worklog-raw > summary { min-height: 24px; color: var(--ink-tertiary, var(--muted)); font: var(--type-small-strong); cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .worklog-note { margin: 0; color: var(--ink-secondary, var(--ink-2)); font: var(--type-small); overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .worklog-read-list { margin: 0; padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-read-list > li { min-width: 0; min-height: 24px; display: flex; align-items: center; }
+.app-shell[data-theme][data-color-scheme] .worklog-path-button { max-width: 100%; min-height: 24px; display: inline-flex; align-items: center; padding: 0 6px; margin-left: -6px; border: 0; border-radius: var(--radius-control, 6px); background: transparent; cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .worklog-path-button:hover { background: var(--surface-hover, var(--lm-hover)); }
+.app-shell[data-theme][data-color-scheme] .worklog-thought-text { color: var(--ink-secondary, var(--ink-2)); font-size: 13px; line-height: 20px; }
+.app-shell[data-theme][data-color-scheme] .worklog-thought-text.is-clamped {
+  max-height: 120px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.app-shell[data-theme][data-color-scheme] .worklog-thought-text .plain-stream { margin: 0; white-space: pre-wrap; }
+.app-shell[data-theme][data-color-scheme] .worklog-more { margin-left: -8px; }
+.app-shell[data-theme][data-color-scheme] .worklog-message { color: var(--ink-secondary, var(--ink-2)); }
+.app-shell[data-theme][data-color-scheme] .worklog-message .message-text { font-size: 13px; }
+
+/* An edit's diff: DiffView's renderer in a compact frame (P12). One gutter
+   (new line numbers; old ones on removed lines), 12px type, capped height. */
+.app-shell[data-theme][data-color-scheme] .worklog-diffs { display: grid; gap: 8px; }
+.app-shell[data-theme][data-color-scheme] .worklog-diff {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle, var(--line-quiet));
+  border-radius: var(--radius-card, 10px);
+  background: var(--conv-code-bg, var(--surface-code, var(--lm-code-bg)));
+}
+.app-shell[data-theme][data-color-scheme] .worklog-diff-head {
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--border-subtle, var(--line-quiet));
+  color: var(--ink-tertiary, var(--muted));
+}
+.app-shell[data-theme][data-color-scheme] .worklog-diff-head > svg { flex: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-diff-head .worklog-diffstat { flex: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-diff-note { flex: none; color: var(--ink-tertiary, var(--muted)); font: var(--type-caption); }
+.app-shell[data-theme][data-color-scheme] .worklog-diff-open { flex: none; margin-left: auto; }
+.app-shell[data-theme][data-color-scheme] .worklog-diff .diff-view,
+.app-shell[data-theme][data-color-scheme] .worklog-diff .diff-view.numbered {
+  min-height: 0;
+  max-height: 360px;
+  border: 0;
+  border-radius: 0;
+  font: 12px/18px var(--font-mono);
+}
+.app-shell[data-theme][data-color-scheme] .worklog-diff .diff-gutter { width: var(--diff-gutter-col); }
+.app-shell[data-theme][data-color-scheme] .worklog-diff .diff-gutter::before { display: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-diff .diff-line-del > .diff-gutter::after { content: attr(data-old); }
+.app-shell[data-theme][data-color-scheme] .worklog-diff .diff-line-hunk { color: var(--ink-tertiary, var(--muted)); background: var(--diff-hunk-bg); font-size: 11px; }
+.app-shell[data-theme][data-color-scheme] .worklog-diff .diff-more { min-height: 32px; padding: 0 8px 0 12px; }
+
+/* ---- Footer: run facts and the full record ---- */
+.app-shell[data-theme][data-color-scheme] .worklog-footer {
+  min-height: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0 0 calc(var(--worklog-gutter) - 8px);
+}
+.app-shell[data-theme][data-color-scheme] .worklog-cost { padding: 0 8px; color: var(--ink-tertiary, var(--muted)); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.app-shell[data-theme][data-color-scheme] .worklog-checks { display: grid; gap: 2px; margin: 6px 0 0 var(--worklog-gutter); padding: 0; list-style: none; }
+.app-shell[data-theme][data-color-scheme] .worklog-checks > li { min-width: 0; min-height: 24px; display: flex; align-items: center; gap: 6px; font: var(--type-small-strong); }
+.app-shell[data-theme][data-color-scheme] .worklog-checks > li.is-pass { color: var(--success); }
+.app-shell[data-theme][data-color-scheme] .worklog-checks > li.is-fail { color: var(--danger, var(--red)); }
+.app-shell[data-theme][data-color-scheme] .worklog-checks code { min-width: 0; overflow: hidden; color: var(--ink-tertiary, var(--muted)); font: var(--type-mono-ui); white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme][data-color-scheme] .worklog-saved-diff,
+.app-shell[data-theme][data-color-scheme] .worklog-remote-diff { display: grid; justify-items: start; gap: 6px; margin: 6px 0 0 calc(var(--worklog-gutter) - 8px); }
+.app-shell[data-theme][data-color-scheme] .worklog-remote-diff .worklog-quiet { margin-left: 8px; }
+.app-shell[data-theme][data-color-scheme] .worklog-remote-diff .checkpoint-preview { justify-self: stretch; margin-left: 8px; }
+.app-shell[data-theme][data-color-scheme] .worklog-earlier { margin: 2px 0 2px calc(var(--worklog-gutter) - 8px); }
+
+/* ---- A failed turn ends with its error (P14) ---- */
+.app-shell[data-theme][data-color-scheme] .turn-error {
+  display: grid;
+  grid-template-columns: var(--worklog-gutter) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 0;
+  margin-top: 8px;
+  padding: 10px 12px 10px 0;
+  border: 1px solid var(--danger-line, var(--red-line));
+  border-radius: var(--radius-card, 10px);
+  background: var(--danger-soft, var(--red-soft));
+}
+.app-shell[data-theme][data-color-scheme] .turn-error-icon { justify-self: center; margin-top: 2px; color: var(--danger, var(--red)); }
+.app-shell[data-theme][data-color-scheme] .turn-error-copy { min-width: 0; display: grid; gap: 2px; }
+.app-shell[data-theme][data-color-scheme] .turn-error-copy > strong { color: var(--ink-primary, var(--text)); font: 600 13px/18px var(--font-sans); overflow-wrap: anywhere; }
+.app-shell[data-theme][data-color-scheme] .turn-error-copy > p {
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  color: var(--ink-secondary, var(--ink-2));
+  font: 400 13px/18px var(--font-sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.app-shell[data-theme][data-color-scheme] .turn-error-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding-left: 12px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-theme][data-color-scheme] .worklog-chevron,
+  .app-shell[data-theme][data-color-scheme] .worklog-step-chevron { transition: transform var(--dur-fast, 120ms) var(--ease-out, ease-out), color var(--dur-fast, 120ms) ease; }
+  .app-shell[data-theme][data-color-scheme] .worklog.is-arriving { animation: worklog-arrive 180ms var(--ease-out, ease-out) both; }
+  @keyframes worklog-arrive { from { opacity: .4; } to { opacity: 1; } }
+}
+
+/* An open thought shows its text below; the row's one-line preview would repeat it. */
+.app-shell[data-theme][data-color-scheme] .worklog-step.kind-thought.is-open > .worklog-step-row .worklog-step-object { visibility: hidden; }
+
+/* Narrow windows: the error's actions drop under its text instead of squeezing it. */
+@media (max-width: 860px) {
+  .app-shell[data-theme][data-color-scheme] .turn-error-actions { grid-column: 2 / -1; justify-content: flex-start; margin: 8px 0 0 -8px; padding-left: 0; }
+}

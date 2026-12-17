@@ -1,55 +1,28 @@
-/* A provider compaction is a fold in the conversation, not another work card. */
+/* A provider compaction is a seam across the conversation (03 P16): dashed
+   rules either side of one quiet line, never another work card. */
 .context-compaction {
-  --compaction-accent: color-mix(in srgb, var(--accent) 58%, var(--muted));
+  --compaction-tone: var(--muted);
+  min-height: 24px;
   display: grid;
-  grid-template-columns: minmax(8px, 1fr) minmax(0, auto) minmax(8px, 1fr);
+  grid-template-columns: minmax(16px, 1fr) minmax(0, auto) minmax(16px, 1fr);
   align-items: center;
-  gap: 10px;
-  margin: 3px 0;
+  gap: 12px;
+  margin: 8px 0;
 }
+.context-compaction.active { --compaction-tone: var(--ink-2); }
+.context-compaction.incomplete { --compaction-tone: var(--danger, var(--red)); }
 
-.context-compaction.active { --compaction-accent: var(--info); }
-.context-compaction.unconfirmed { --compaction-accent: var(--muted); }
-.context-compaction.incomplete { --compaction-accent: color-mix(in srgb, var(--red) 62%, var(--muted)); }
-
-.context-compaction-seam {
-  position: relative;
-  overflow: hidden;
-  height: 1px;
-  background: color-mix(in srgb, var(--compaction-accent) 25%, transparent);
-}
-
-.context-compaction.active .context-compaction-seam::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, var(--compaction-accent), transparent);
-  animation: compaction-sweep 2.1s ease-in-out infinite;
-}
+.context-compaction-seam { height: 0; border-top: 1px dashed var(--line-strong, var(--line)); }
 
 .context-compaction-pill {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 3px 10px 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control, 6px);
-  background: transparent;
+  gap: 6px;
+  color: var(--muted);
+  font: var(--type-small, 500 12px/16px var(--font-sans));
 }
-
-.context-compaction-glyph { display: grid; flex-shrink: 0; color: var(--compaction-accent); }
-.context-compaction.active .context-compaction-glyph { animation: compaction-fold 1.7s ease-in-out infinite; }
-.context-compaction-pill strong { min-width: 0; color: var(--ink-2); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
-.context-compaction-pill small { min-width: 0; overflow: hidden; padding-left: 8px; border-left: 1px solid var(--line); color: var(--muted-2); font-size: var(--fs-meta); white-space: nowrap; text-overflow: ellipsis; }
-.flow-timeline .context-compaction { margin-left: 38px; }
-
-@keyframes compaction-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-@keyframes compaction-fold { 50% { opacity: .55; transform: scaleY(.6); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .context-compaction.active .context-compaction-seam::after,
-  .context-compaction.active .context-compaction-glyph { animation: none; }
-  .context-compaction.active .context-compaction-seam::after { opacity: .5; }
-  .context-compaction.active .context-compaction-glyph { opacity: 1; }
-}
+.context-compaction-glyph { display: grid; flex: none; color: var(--compaction-tone); }
+.context-compaction-pill strong { min-width: 0; color: var(--compaction-tone); font-weight: 500; overflow-wrap: anywhere; }
+.context-compaction-pill small { min-width: 0; overflow: hidden; color: var(--muted-2); font-size: inherit; white-space: nowrap; text-overflow: ellipsis; }
+.context-compaction-pill small::before { content: "·"; margin-right: 6px; }

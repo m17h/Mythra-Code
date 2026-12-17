@@ -264,6 +264,12 @@ function trackNativeStartOwner(ctx: TurnRunnerContext, threadId: string, prepari
   if (task?.status !== "starting" && task?.status !== "running") finishRemoteThreadOwner(threadId, false, store.workflowOwners[threadId]?.runId);
 }
 
+/** What the transcript's turn header names: the model and effort this turn was sent with. */
+function turnModelMetadata(settings: { model?: string; reasoningEffort?: string; ultra?: boolean }): { model?: string; effort?: string } {
+  const effort = settings.ultra ? "ultra" : settings.reasoningEffort;
+  return { ...(settings.model ? { model: settings.model } : {}), ...(effort ? { effort } : {}) };
+}
+
 export interface ParentResumeRequest {
   threadId: string;
   notice: string;
@@ -1649,6 +1655,7 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
         ...noticeProvenance,
         ...userSkillMetadata,
         attachments: messageImageAttachments(sentAttachments),
+        ...turnModelMetadata(effectiveSettings),
       });
       const taskBeforeDispatch = useTaskStore.getState().tasks[thread.id];
       activeTurnBeforeDispatch = taskBeforeDispatch?.activeTurnId;
@@ -2211,6 +2218,7 @@ export function createTurnRunner(ports: TurnRunnerPorts) {
         ...noticeProvenance,
         ...userSkillMetadata,
         attachments: messageImageAttachments(sentAttachments),
+        ...turnModelMetadata(effectiveSettings),
       });
       ctx.onCodexRuntimeOwned?.(threadId, runtimeInstance);
       const params = { ...turnStartParams(runtimeSettings, threadId, executionPath, input, additionalWorkspaceRoots, true, {

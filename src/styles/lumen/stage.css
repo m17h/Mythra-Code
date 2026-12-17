@@ -55,19 +55,6 @@
   letter-spacing: 0;
 }
 
-/* ---- Conversation search: a find bar under the toolbar ---- */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar {
-  width: min(520px, calc(100% - 32px));
-  margin: 8px auto 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--menu-surface);
-  box-shadow: var(--lm-pop-shadow);
-}
-/* Pro-ui field text is 13px; the match count stays small and tabular. */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar input { font-size: var(--fs-ui); }
-.app-shell[data-theme][data-color-scheme] .conv-search-bar small { color: var(--muted); font-variant-numeric: tabular-nums; }
-
 /* ---- Buttons ----
    Primary: a flat accent push button. Secondary: a neutral push button
    (raised white in light themes, a soft fill in dark ones). */
@@ -290,7 +277,6 @@
     transition: color var(--lm-d-1) ease, border-color var(--lm-d-1) ease, background-color var(--lm-d-1) ease, box-shadow var(--lm-d-2) ease;
   }
   .app-shell[data-theme][data-color-scheme] .error-banner { animation: lm-pop var(--lm-d-2) var(--lm-ease-out) backwards; }
-  .app-shell[data-theme][data-color-scheme] .conv-search-bar { animation: lm-pop-down var(--lm-d-2) var(--lm-ease-out) backwards; }
   .app-shell[data-theme][data-color-scheme] .app-update-notice-progress > span { transition: width var(--lm-d-3) var(--lm-ease-out); }
 }
 
@@ -454,8 +440,6 @@
   .app-shell[data-theme][data-color-scheme] .thread-empty-state h1 { margin-top: 14px; }
 }
 
-/* Conversation search (⌘F) shows focus like every other field (K13). */
-.app-shell[data-theme][data-color-scheme] .conv-search-bar:focus-within { border-color: var(--accent-line); box-shadow: var(--ring); }
 
 /* Usage: the figure is the point; the window name and "left" are extras. */
 .app-shell[data-theme][data-color-scheme] .topbar-usage-chip > .usage-chip-text { display: inline-flex; min-width: 0; white-space: nowrap; }

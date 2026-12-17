@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { ChevronDown, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { IconButton } from "./ui";
 import { TransitionInput } from "./TransitionInput";
 import { formatKeys } from "../lib/shortcuts";
 import { primaryModifierPressed } from "../lib/platform";
@@ -44,10 +45,11 @@ export function ConversationSearchBar({ inputRef, query, index, count, onQuery, 
     });
   };
 
-  const position = query.trim() ? (count ? `${(((index % count) + count) % count) + 1} of ${count}` : "No matches") : "";
+  const hasQuery = Boolean(query.trim());
+  const position = hasQuery ? (count ? `${(((index % count) + count) % count) + 1} of ${count}` : "No matches") : "";
   return (
-    <div className="conv-search-bar" role="search">
-      <Search size={12} aria-hidden="true" />
+    <div className="conv-search-bar" role="search" data-empty={hasQuery && !count ? "" : undefined}>
+      <Search className="conv-search-icon" size={14} aria-hidden="true" />
       <TransitionInput
         ref={inputRef}
         value={query}
@@ -63,19 +65,14 @@ export function ConversationSearchBar({ inputRef, query, index, count, onQuery, 
             close();
           }
         }}
-        placeholder="Search this conversation…"
+        placeholder="Find in conversation"
         aria-label="Search this conversation"
       />
       <small aria-live="polite" aria-atomic="true">{position}</small>
-      <button type="button" onClick={() => onIndex((current) => current - 1)} disabled={!count} title={`Previous match (⇧⏎ or ${formatKeys(["Mod", "Shift", "G"])})`} aria-label="Previous match" aria-keyshortcuts="Shift+Enter">
-        <ChevronDown style={{ transform: "rotate(180deg)" }} size={14} aria-hidden="true" />
-      </button>
-      <button type="button" onClick={() => onIndex((current) => current + 1)} disabled={!count} title={`Next match (⏎ or ${formatKeys(["Mod", "G"])})`} aria-label="Next match" aria-keyshortcuts="Enter">
-        <ChevronDown size={14} aria-hidden="true" />
-      </button>
-      <button type="button" onClick={close} title="Close search (Esc)" aria-label="Close conversation search">
-        <X size={14} aria-hidden="true" />
-      </button>
+      <span className="conv-search-divider" aria-hidden="true" />
+      <IconButton size="sm" icon={ChevronUp} label="Previous match" shortcut={`⇧⏎ · ${formatKeys(["Mod", "Shift", "G"])}`} onClick={() => onIndex((current) => current - 1)} disabled={!count} aria-keyshortcuts="Shift+Enter" />
+      <IconButton size="sm" icon={ChevronDown} label="Next match" shortcut={`⏎ · ${formatKeys(["Mod", "G"])}`} onClick={() => onIndex((current) => current + 1)} disabled={!count} aria-keyshortcuts="Enter" />
+      <IconButton size="sm" icon={X} label="Close search" shortcut="Esc" onClick={close} />
     </div>
   );
 }

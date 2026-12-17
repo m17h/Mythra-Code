@@ -1,5 +1,5 @@
 import { questionMessageId, saveQuestionRequest } from "./agentQuestionRecords";
-import { agentMessagePhase, fileChangePaths, timelineFromTurns } from "./threadTimeline";
+import { agentMessagePhase, fileChangeEvidence, fileChangePaths, timelineFromTurns } from "./threadTimeline";
 import { isAuthenticationError } from "./errors";
 import type { CodexEvent, JsonObject } from "./codex";
 import type { Activity, ChatMessage, ThreadItem, Turn } from "../types";
@@ -255,6 +255,7 @@ export function handleThreadItem(
       // The changed paths, one per line, so Activity can name the files.
       detail: fileChangePaths(item.changes),
       itemCount: item.changes?.length,
+      ...fileChangeEvidence(item.changes),
       status: item.status,
     });
     return;
