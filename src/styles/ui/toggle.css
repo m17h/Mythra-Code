@@ -17,7 +17,10 @@
 }
 .app-shell[data-theme][data-color-scheme] .toggle-switch > span { display: block; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--lm-knob); box-shadow: var(--lm-knob-shadow); }
 .app-shell[data-theme][data-color-scheme] .toggle-switch.on { background: var(--accent-fill); box-shadow: none; }
-.app-shell[data-theme][data-color-scheme] .toggle-switch.on > span { background: var(--lm-knob-on); box-shadow: var(--lm-knob-on-shadow); transform: translateX(14px); }
+/* On: the knob takes the accent's own ink (dark knob on a bright fill in dark
+   themes); light schemes keep the white --lm-knob-on. */
+.app-shell[data-theme][data-color-scheme] .toggle-switch.on > span { background: var(--on-accent); box-shadow: var(--lm-knob-on-shadow); transform: translateX(14px); }
+.app-shell[data-theme][data-color-scheme="light"] .toggle-switch.on > span { background: var(--lm-knob-on); }
 .app-shell[data-theme][data-color-scheme] .toggle-switch.lm-switch-sm { width: 26px; height: 14px; }
 .app-shell[data-theme][data-color-scheme] .toggle-switch.lm-switch-sm > span { width: 10px; height: 10px; }
 .app-shell[data-theme][data-color-scheme] .toggle-switch.lm-switch-sm.on > span { transform: translateX(12px); }
