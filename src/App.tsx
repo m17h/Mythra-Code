@@ -10212,7 +10212,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     { id: "reset-theme", label: "Reset to default theme", detail: "Switches back to Mythra", group: "Appearance", icon: RotateCcw, shortcut: formatShortcut("resetTheme"), keywords: "use default theme reset safe mythra unreadable", run: () => resetThemeRef.current("palette") },
     ...(customThemeLibrary.themes.length ? [{ id: "theme-motion", label: settings.themeMotion === "paused" ? "Resume theme animations" : "Pause theme animations", group: "Appearance", icon: settings.themeMotion === "paused" ? Circle : CircleStop, keywords: "motion animation custom theme",
       run: () => persistSettings((current) => ({ ...current, themeMotion: current.themeMotion === "paused" ? "on" : "paused" })) }] : []),
-    { id: "custom-themes", label: "Custom themes", detail: "Settings > Appearance", group: "Appearance", icon: Settings, keywords: "design theme ai colours look", run: () => openSettings("appearance", { row: "appearance.custom-themes" }) },
+    { id: "custom-themes", label: "Custom themes", detail: "Settings > Appearance", group: "Appearance", icon: Settings, keywords: "design theme ai colors colours look", run: () => openSettings("appearance", { row: "appearance.custom-themes" }) },
     ...(customThemeLibrary.themes.length ? [{ id: "theme-library", label: "Open theme library", detail: "Settings > Appearance", group: "Appearance", icon: Palette, keywords: "custom themes browse search manage rename history",
       run: () => openSettings("appearance", { themeLibrary: ++themeLibraryRequestRef.current }) }] : []),
     ...(!remoteActive && activeThread ? [

@@ -204,7 +204,7 @@ export function CustomThemesSettings({
           ? <SettingRow id="appearance.custom-themes" label="Theme library" description={`${inUse ? `Using “${headSpec(inUse).name}”. ` : ""}Preview, use and manage the themes you’ve designed.`}
             value={`${themes.length} ${themes.length === 1 ? "theme" : "themes"}`} onOpen={() => openLibrary(null, document.activeElement as HTMLElement | null)} />
           : <SettingsBlock id="appearance.custom-themes">
-            <SettingsEmptyRow icon={Sparkles} title="No custom themes yet" detail="Describe a look and a model builds it: colours, fonts and optional animations."
+            <SettingsEmptyRow icon={Sparkles} title="No custom themes yet" detail="Describe a look and a model builds it: colors, fonts and optional animations."
               action={<Button size="sm" icon={Sparkles} aria-controls={designId} aria-expanded={designOpen} onClick={() => openDesigner()}>Design a theme</Button>} />
           </SettingsBlock>}
       </SettingsGroup>
