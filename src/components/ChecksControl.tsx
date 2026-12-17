@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, CircleCheck, CircleSlash, CircleX, ListChecks, LoaderCircle, MessageSquarePlus, Sparkles, Square, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, CircleCheck, CircleSlash, CircleX, ListChecks, MessageSquarePlus, Sparkles, Square, TriangleAlert, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { MAX_CHECK_COMMAND_LENGTH, type ProjectCheckResult } from "../lib/projectChecks";
 import type { RunDiscoveryCatalogs } from "../lib/runDiscovery";
 import RunCommandDiscovery, { useDiscoveryPreferences, type CommandDiscoveryState } from "./RunCommandDiscovery";
@@ -322,7 +323,7 @@ export function ChecksControl({
         >
           {running ? <Square size={12} aria-hidden="true" />
             : saved ? <ListChecks size={14} aria-hidden="true" />
-              : finding ? <LoaderCircle size={14} className="spin" aria-hidden="true" />
+              : finding ? <PixelWorkingMark size="md" />
                 : discovery ? <Sparkles size={14} aria-hidden="true" />
                   : <ListChecks size={14} aria-hidden="true" />}
           {label}
@@ -349,7 +350,7 @@ export function ChecksControl({
         {card?.kind === "finding" ? (
           <div className="checks-card discovering">
             <div className="checks-card-head">
-              <LoaderCircle size={14} className="spin" aria-hidden="true" />
+              <PixelWorkingMark size="md" />
               <strong role="status">Finding checks</strong>
               <small title={card.summary}>{card.summary}</small>
             </div>
@@ -401,7 +402,7 @@ export function ChecksControl({
         {running ? (
           <div className="checks-card running">
             <div className="checks-card-head">
-              <LoaderCircle size={14} className="spin" aria-hidden="true" />
+              <PixelWorkingMark size="md" />
               {/* Only the stable heading is live; the ticking timer is not. */}
               <strong role="status">Running checks</strong>
               <small>{startedAt == null ? "" : formatDuration(now - startedAt)}</small>

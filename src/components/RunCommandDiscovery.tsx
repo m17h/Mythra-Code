@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { LoaderCircle, Settings2, Sparkles } from "lucide-react";
+import { Settings2, Sparkles } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { AppSelectMenu } from "./AppSelectMenu";
 import { loadStored, storeValue } from "../lib/storage";
 import { DEFAULT_RUN_DISCOVERY, DISCOVERY_PROVIDERS, DISCOVERY_EFFORTS, RUN_DISCOVERY_PREFERENCES_KEY, sanitizeRunDiscoveryPreferences, switchRunDiscoveryProvider, type RunDiscoveryPreferences, type RunDiscoveryProvider, type RunDiscoveryCatalogs } from "../lib/runDiscovery";
@@ -110,7 +111,7 @@ export default function RunCommandDiscovery({ discovery, purpose = "run", catalo
           onFound({ command, label: label ?? "", ...(setupCommand?.trim() ? { setupCommand: setupCommand.trim() } : {}) });
         });
       }}>
-        {discovery.pending ? <LoaderCircle size={14} className="spin" /> : <Sparkles size={14} />}
+        {discovery.pending ? <PixelWorkingMark size="md" /> : <Sparkles size={14} />}
         {discovery.pending ? copy.finding : copy.find}
       </button>
       {discovery.pending && <button type="button" className="secondary-button" onClick={() => void discovery.cancel()}>Stop discovery</button>}

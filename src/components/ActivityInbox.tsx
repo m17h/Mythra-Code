@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, CircleAlert, CircleCheck, CirclePause, CircleStop, Clock3, Hand, Inbox, LoaderCircle, MessageSquare, RefreshCw, Search, X } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, CirclePause, CircleStop, Clock3, Hand, Inbox, MessageSquare, RefreshCw, Search, X } from "lucide-react";
+import { PixelStatus } from "./ui/PixelStatus";
 import type { ArchivedThread, Project, Thread } from "../types";
 import { isTopModalLayer, useModalFocus } from "../hooks/useModalFocus";
 import { activitySignals } from "../lib/activityInbox";
@@ -18,15 +19,15 @@ import "./ActivityInbox.css";
 
 const filters = { all: "All", attention: "Needs you", live: "In progress", ended: "Finished" } as const;
 type Filter = keyof typeof filters;
-const display: Record<ActivityKind, { group: Exclude<Filter, "all">; label: string; icon: typeof Inbox }> = {
+const display: Record<ActivityKind, { group: Exclude<Filter, "all">; label: string; icon: typeof Inbox | null }> = {
   approval: { group: "attention", label: "Needs approval", icon: Hand },
   question: { group: "attention", label: "Needs an answer", icon: MessageSquare },
   unknown: { group: "attention", label: "Status unknown", icon: CircleAlert },
   paused: { group: "attention", label: "Paused", icon: CirclePause },
   failed: { group: "attention", label: "Failed", icon: CircleAlert },
   delivery: { group: "attention", label: "Send failed", icon: CircleAlert },
-  starting: { group: "live", label: "Starting", icon: LoaderCircle },
-  working: { group: "live", label: "Working", icon: LoaderCircle },
+  starting: { group: "live", label: "Starting", icon: null },
+  working: { group: "live", label: "Working", icon: null },
   waiting: { group: "live", label: "Waiting for agents", icon: Clock3 },
   review: { group: "ended", label: "Unread result", icon: CircleCheck },
   completed: { group: "ended", label: "Completed", icon: CircleCheck },
@@ -199,7 +200,7 @@ export default function ActivityInbox({ localName, projects, chat, known, bindin
           const { icon: Icon, label, group } = display[kind];
           return <button type="button" key={JSON.stringify([device, thread.id])} className="activity-inbox-row" data-kind={kind} data-group={group}
             aria-disabled={Boolean(opening)} onClick={() => void open(row)}>
-            <Icon size={15} aria-hidden="true" />
+            {Icon ? <Icon size={16} aria-hidden="true" /> : <PixelStatus state={kind === "starting" ? "starting" : "working"} size="md" />}
             <span className="activity-inbox-context"><strong dir="auto">{thread.title}</strong>
               <small><bdi>{workspace.name}</bdi> · <bdi>{machine}</bdi>{thread.child && " · Sub-agent"}</small>
             </span>

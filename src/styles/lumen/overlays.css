@@ -792,7 +792,6 @@
 
 /* ---- Empty and loading states ---- */
 .app-shell[data-theme][data-color-scheme] .tool-empty-line { color: var(--muted-2); font-family: var(--font-sans); font-size: 12px; }
-.app-shell[data-theme][data-color-scheme] .spin { color: var(--accent); }
 
 /* Forced colors suppress shadows and custom fills. Preserve the floating
    boundaries and keyboard position with system-color outlines. */

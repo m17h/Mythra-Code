@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
-import { GitBranch, LoaderCircle, TriangleAlert } from "lucide-react";
+import { GitBranch, TriangleAlert } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { CHECKPOINT_GIT_NOTICE_MS } from "../lib/checkpointGitNotice";
 import type { CheckpointGitNotice } from "../hooks/useCheckpointGitNotice";
 import "./CheckpointGitToast.css";
@@ -76,7 +77,7 @@ export function CheckpointGitToast({ notice, onInitialize, onDismiss }: {
           aria-busy={initializing || undefined}
           title={notice.workspacePath}
         >
-          {initializing && <LoaderCircle className="spin" size={14} aria-hidden="true" />}
+          {initializing && <PixelWorkingMark size="md" />}
           <span>{initializing ? "Initializing…" : "Initialize Git"}</span>
         </button>
         <button type="button" className="checkpoint-git-toast-dismiss" onClick={() => onDismiss(key)}>

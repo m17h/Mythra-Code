@@ -1,6 +1,7 @@
 import { modelOptionsFor, REASONING_OPTIONS, type ChildAgentModelCatalogs } from "./subAgentModelOptions";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Info, LoaderCircle, Lock, MessageCircleQuestion, Minus, Plus, Settings2, Square, SquareArrowOutUpRight, UsersRound, X } from "lucide-react";
+import { AlertTriangle, Check, Info, Lock, MessageCircleQuestion, Minus, Plus, Settings2, Square, SquareArrowOutUpRight, UsersRound, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { ProviderLogo } from "./BrandLogos";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
 import type { ReasoningEffort } from "./ModelPowerControl";
@@ -1516,7 +1517,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             onClick={() => void openWorker(worker)}
                           >
                             {acting && workerAction?.kind === "open"
-                              ? <LoaderCircle className="spin" size={12} />
+                              ? <PixelWorkingMark size="sm" />
                               : <SquareArrowOutUpRight size={12} />}
                             Open
                           </button>
@@ -1530,7 +1531,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             disabled={Boolean(workerAction)}
                             onClick={() => void acceptWorker(worker)}
                           >
-                            {acting && workerAction?.kind === "accept" ? <LoaderCircle className="spin" size={12} /> : <Check size={12} />}
+                            {acting && workerAction?.kind === "accept" ? <PixelWorkingMark size="sm" /> : <Check size={12} />}
                             Accept
                           </button>
                         )}
@@ -1542,7 +1543,7 @@ export const SubAgentCommandCenter = memo(function SubAgentCommandCenter(props: 
                             disabled={Boolean(workerAction)}
                             onClick={() => void stopWorker(worker)}
                           >
-                            {acting && workerAction?.kind === "stop" ? <LoaderCircle className="spin" size={12} /> : <Square size={12} />}
+                            {acting && workerAction?.kind === "stop" ? <PixelWorkingMark size="sm" /> : <Square size={12} />}
                             Stop
                           </button>
                         )}

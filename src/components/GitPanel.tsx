@@ -17,7 +17,6 @@ import {
   History,
   Info,
   ListTree,
-  LoaderCircle,
   Minus,
   Plus,
   RefreshCw,
@@ -26,6 +25,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { createPortal } from "react-dom";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { AppSelectMenu } from "./AppSelectMenu";
@@ -854,7 +854,7 @@ function GitPanelInner(props: GitPanelProps) {
       <div className="git-commit-actions">
         {commitProgress ? (
           <button className="git-commit-button" type="button" disabled>
-            <LoaderCircle className="spin" size={14} aria-hidden="true" />
+            <PixelWorkingMark size="md" />
             {props.gitCommitBusy ? "Committing…" : "Working…"}
           </button>
         ) : (
@@ -899,7 +899,7 @@ function GitPanelInner(props: GitPanelProps) {
       <strong>Not a Git repository</strong>
       <span>Initialize Git to review changes, commit, and use checkpoints and worktrees. Nothing is uploaded.</span>
       <button type="button" className="studio-empty-action" onClick={props.onInitializeGit} disabled={props.gitInitializing || props.readOnly} aria-busy={props.gitInitializing} title={props.readOnly ? READ_ONLY_REASON : "Create a local Git repository and initial snapshot"}>
-        {props.gitInitializing ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : <GitBranch size={14} aria-hidden="true" />}
+        {props.gitInitializing ? <PixelWorkingMark size="md" /> : <GitBranch size={14} aria-hidden="true" />}
         {props.gitInitializing ? "Initializing…" : "Initialize Git"}
       </button>
     </div>
@@ -1041,7 +1041,7 @@ function GitPanelInner(props: GitPanelProps) {
           )}
           {/* Commit, connect and initialize show their own progress. */}
           {(workflowBusy || props.gitOperationBusy) && (
-            <p className="git-fineprint" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Waiting for the current Git operation to finish…</p>
+            <p className="git-fineprint" role="status"><PixelWorkingMark size="sm" /> Waiting for the current Git operation to finish…</p>
           )}
 
           {creatingBranch && (
@@ -1119,7 +1119,7 @@ function GitPanelInner(props: GitPanelProps) {
                   className="github-secondary-button"
                   disabled={mutationDisabled || !remoteInput.trim()}
                   title={mutationDisabled ? mutationDisabledReason : "Attach this GitHub repository as the origin remote"}
-                >{props.githubBusy && publishAction === "attach" ? <LoaderCircle className="spin" size={14} /> : <GitFork size={14} />} {props.githubBusy && publishAction === "attach" ? "Attaching…" : "Attach remote"}</button>
+                >{props.githubBusy && publishAction === "attach" ? <PixelWorkingMark size="md" /> : <GitFork size={14} />} {props.githubBusy && publishAction === "attach" ? "Attaching…" : "Attach remote"}</button>
               </form>
               <small className="git-fineprint">Attaching only records the address. Nothing is uploaded until you push.</small>
               <div className="github-create-divider"><span>or create one</span></div>
@@ -1146,14 +1146,14 @@ function GitPanelInner(props: GitPanelProps) {
                     className="github-create-button"
                     disabled={mutationDisabled || !repositoryName.trim()}
                     title={mutationDisabled ? mutationDisabledReason : "Create this repository on GitHub and attach it"}
-                  >{props.githubBusy && publishAction === "create" ? <LoaderCircle className="spin" size={14} /> : <Plus size={14} />} {props.githubBusy && publishAction === "create" ? "Creating…" : "Create"}</button>
+                  >{props.githubBusy && publishAction === "create" ? <PixelWorkingMark size="md" /> : <Plus size={14} />} {props.githubBusy && publishAction === "create" ? "Creating…" : "Create"}</button>
                 </fieldset>
                 <small className="git-fineprint">Creates an empty repository and attaches it. Your files stay local until you push.</small>
               </form> : <div className="git-connect-form">
                 <small className="git-fineprint">Connect your GitHub account in Settings to create a repository.</small>
                 <button type="button" className="github-secondary-button" onClick={props.onOpenGitHubSettings}>Connect GitHub account</button>
               </div>}
-              {props.githubBusy && <div className="git-local-note" role="status"><LoaderCircle className="spin" size={14} aria-hidden="true" /><span>Connecting this project to GitHub…</span></div>}
+              {props.githubBusy && <div className="git-local-note" role="status"><PixelWorkingMark size="md" /><span>Connecting this project to GitHub…</span></div>}
               {props.githubOperationError && <div className="git-local-note bad" role="alert"><CircleAlert size={14} aria-hidden="true" /><span>{props.githubOperationError}</span></div>}
             </>
           )}
@@ -1236,7 +1236,7 @@ function GitPanelInner(props: GitPanelProps) {
           />
         )}
         {view === "pulls" && (
-          <Suspense fallback={<p className="git-changes-empty" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Loading pull requests…</p>}>
+          <Suspense fallback={<p className="git-changes-empty" role="status"><PixelWorkingMark size="sm" /> Loading pull requests…</p>}>
             <ProjectPullRequestsView
               access={props.pullRequests}
               visible

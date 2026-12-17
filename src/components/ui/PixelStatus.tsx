@@ -100,6 +100,6 @@ export function PixelStatus({
  * 2px dots and paints in the current text colour, as every existing caller
  * expects.
  */
-export function PixelWorkingMark({ live = true, className, size, signal = false }: { live?: boolean; className?: string; size?: PixelSize; signal?: boolean }) {
-  return <PixelStatus state="working" size={size ?? "sm"} live={live} tone={signal ? undefined : "current"} className={className} />;
+export function PixelWorkingMark({ live = true, className, size, signal = false, label }: { live?: boolean; className?: string; size?: PixelSize; signal?: boolean; label?: string }) {
+  return <PixelStatus state="working" size={size ?? "sm"} live={live} tone={signal ? undefined : "current"} className={className} label={label} />;
 }

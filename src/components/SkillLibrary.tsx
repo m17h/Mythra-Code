@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { createPortal } from "react-dom";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { confirmDialog } from "../lib/confirmDialog";
-import { ArrowUpRight, Boxes, Check, ChevronRight, Download, Eye, FilePenLine, FilePlus2, FolderOpen, LoaderCircle, Lock, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Boxes, Check, ChevronRight, Download, Eye, FilePenLine, FilePlus2, FolderOpen, Lock, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { normalizeSkillName, skillPublisherLabel, type LocalSkill, type OfficialSkillInstallFailure } from "../lib/skills";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { primaryModifierLabel, primaryModifierPressed } from "../lib/platform";
@@ -17,9 +18,9 @@ import { AnthropicLogo, OpenAILogo } from "./BrandLogos";
 import { RowMenu } from "./RowMenu";
 import { EmptyState, Switch } from "./SettingsBits";
 
-/** The loader icon, spinning, in the shape EmptyState expects. */
-function SpinningLoader(props: { size?: number | string; "aria-hidden"?: boolean | "true" | "false" }) {
-  return <LoaderCircle {...props} className="spin" />;
+/** The working mark in the shape EmptyState expects for its icon. */
+function ScanningMark() {
+  return <PixelWorkingMark size="lg" />;
 }
 import "./SkillLibrary.css";
 import "./SkillLibrary.navigation.css";
@@ -410,7 +411,7 @@ export function SkillLibrary({
           <small title={folder || undefined}>{folder || "Pick any local folder containing Markdown skill files."}</small>
         </span>
         <span className="skill-folder-actions">
-          {folder && <button className="secondary-button" onClick={() => beginLibraryAction(onRefresh)} disabled={busy}>{busy ? <LoaderCircle className="spin" size={12} /> : <RefreshCw size={12} />} Rescan</button>}
+          {folder && <button className="secondary-button" onClick={() => beginLibraryAction(onRefresh)} disabled={busy}>{busy ? <PixelWorkingMark size="sm" /> : <RefreshCw size={12} />} Rescan</button>}
           {folder && <button className="secondary-button" onClick={() => void revealItemInDir(folder)}><FolderOpen size={14} /> Show folder</button>}
           <button className={folder ? "secondary-button" : "primary-button"} onClick={() => beginLibraryAction(onChooseFolder)}>{folder ? "Change" : "Choose folder"}</button>
         </span>
@@ -491,7 +492,7 @@ export function SkillLibrary({
           {!filtered.length && (skills.length ? (
             <EmptyState icon={Search} title={<>No skills match “{query.trim()}”</>} action={<button type="button" className="secondary-button" onClick={() => setQuery("")}>Clear search</button>} />
           ) : busy ? (
-            <EmptyState icon={SpinningLoader} title="Scanning your skills folder…" />
+            <EmptyState icon={ScanningMark} title="Scanning your skills folder…" />
           ) : (
             <EmptyState icon={Boxes} title="No skills in this folder yet" detail="Import a Markdown file, or add your first skill below." />
           ))}
@@ -504,7 +505,7 @@ export function SkillLibrary({
               {removedSkills.map((skill) => (
                 <li key={skill.path}>
                   <span><strong>@{skill.name}</strong><small>{skill.relativePath}</small></span>
-                  <button type="button" className="secondary-button" onClick={() => void restoreRemovedSkill(skill.path)} disabled={Boolean(restoringPath)}>{restoringPath === skill.path ? <LoaderCircle className="spin" size={12} /> : <RotateCcw size={12} />} Restore</button>
+                  <button type="button" className="secondary-button" onClick={() => void restoreRemovedSkill(skill.path)} disabled={Boolean(restoringPath)}>{restoringPath === skill.path ? <PixelWorkingMark size="sm" /> : <RotateCcw size={12} />} Restore</button>
                 </li>
               ))}
             </ul>
@@ -556,7 +557,7 @@ export function SkillLibrary({
                 {/* The settings dialog already owns a "Cancel"; this one names
                     what it cancels so the two are never confused. */}
                 <button type="button" className="secondary-button" aria-label="Cancel new skill" onClick={closeComposer}>Cancel</button>
-                <button type="submit" className="primary-button" disabled={!canCreate}>{creating ? <LoaderCircle className="spin" size={14} /> : <Plus size={14} />} Create skill</button>
+                <button type="submit" className="primary-button" disabled={!canCreate}>{creating ? <PixelWorkingMark size="md" /> : <Plus size={14} />} Create skill</button>
               </div>
             </form>
           ) : (
@@ -628,7 +629,7 @@ export function SkillLibrary({
               </dl>}
 
               {sourceLoading ? (
-                <div className="skill-editor-loading"><LoaderCircle className="spin" size={16} aria-hidden="true" /> Loading skill Markdown…</div>
+                <div className="skill-editor-loading"><PixelWorkingMark size="md" /> Loading skill Markdown…</div>
               ) : sourceLoaded ? (
                 <label className="skill-editor-field">
                   <span className="skill-editor-field-label">Skill Markdown{sourceReadOnly && <span className="skill-editor-read-only"><Lock size={12} aria-hidden="true" /> Read-only</span>}</span>
@@ -658,7 +659,7 @@ export function SkillLibrary({
                 <span>{sourceLoaded ? `${sourceDraft.length.toLocaleString()} characters${sourceReadOnly ? "" : ` · ${primaryModifierLabel()}+Enter to save`}` : ""}</span>
                 <button type="button" className="secondary-button" onClick={() => closeSourceEditor()} disabled={sourceSaving}>{sourceReadOnly ? "Close" : "Cancel"}</button>
                 {!sourceReadOnly && <button type="button" className="primary-button" onClick={() => void saveSourceEditor()} disabled={!skills.some((skill) => skill.path === sourceEditorSkill.path) || !sourceLoaded || sourceSaving || !sourceDraft.trim() || sourceDraft === sourceOriginal}>
-                  {sourceSaving ? <LoaderCircle className="spin" size={14} /> : <Save size={14} />} Save skill
+                  {sourceSaving ? <PixelWorkingMark size="md" /> : <Save size={14} />} Save skill
                 </button>}
               </div>
             </div>
@@ -696,7 +697,7 @@ export function SkillLibrary({
               <div className="skill-remove-actions">
                 <button data-autofocus type="button" className="secondary-button" onClick={() => setPendingRemoval(null)} disabled={removing}>Cancel</button>
                 <button type="button" className="secondary-button" onClick={() => void confirmRemoval(false)} disabled={removing}>Remove from Mythra Code</button>
-                <button type="button" className="danger-button" onClick={() => void confirmRemoval(true)} disabled={removing}>{removing ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} Delete source file too</button>
+                <button type="button" className="danger-button" onClick={() => void confirmRemoval(true)} disabled={removing}>{removing ? <PixelWorkingMark size="md" /> : <Trash2 size={14} />} Delete source file too</button>
               </div>
             </div>
           </div>

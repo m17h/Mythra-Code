@@ -1,6 +1,7 @@
 import { SettingInfo, Switch } from "./SettingsBits";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronRight, Download, ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, ChevronRight, Download, ExternalLink, RefreshCw } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { safeErrorText } from "../lib/errors";
 import {
@@ -253,7 +254,7 @@ export function LanguageToolsSettings() {
               <strong>{tool.name}</strong>
               {showLanguages && <small>{languages}</small>}
               {showState && <span className="language-tools-state" data-state={tool.state} role={tool.state === "error" ? "alert" : undefined}>
-                {installing || checkingTool ? <LoaderCircle size={14} className="language-tools-spinner" aria-hidden="true" /> : null}
+                {installing || checkingTool ? <PixelWorkingMark size="md" /> : null}
                 {stateLabel}
               </span>}
               {showDetail && <small className="language-tools-detail">{tool.detail}</small>}

@@ -483,8 +483,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .app-update-notice { animation: update-notice-fade 160ms linear; }
   /* The track holds still: a steady, dimmed full bar means "working, amount
-     unknown" without sweeping, and spinners stop turning. */
-  .app-update-notice-progress > span, .app-update-notice-icon .spin { transition: none; animation: none; }
+     unknown" without sweeping. */
+  .app-update-notice-progress > span { transition: none; animation: none; }
   .app-update-notice-progress.indeterminate > span { width: 100%; opacity: .45; animation: none; }
 }
 
@@ -1006,7 +1006,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
   .sa-trigger-trace-outline { opacity: .72; }
   .sa-worker.working::after { animation: none; opacity: 0; }
   .sa-worker.has-question .sa-worker-orb { animation: none; }
-  .subagent-panel .spin { animation: none; }
   .sa-replace-picker { animation: none; }
   /* The roster's FLIP pass reads the same preference and simply does not
      play, so the layout snaps straight to its settled state. */
@@ -1055,7 +1054,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 @keyframes settings-modal-exit { from { opacity: 1; transform: translateY(0) scale(1); filter: saturate(1); } to { opacity: 0; transform: translateY(14px) scale(.975); filter: saturate(.72); } }
 @media (prefers-reduced-motion: reduce) {
   .settings-backdrop.open, .settings-backdrop.closed, .settings-backdrop.open .settings-modal, .settings-backdrop.closed .settings-modal { animation: none; transition: none; }
-  .settings-modal .spin { animation: none; }
 }
 @keyframes settings-backdrop-enter { from { opacity: 0; backdrop-filter: blur(0); } to { opacity: 1; backdrop-filter: blur(7px); } }
 @keyframes settings-modal-enter { from { opacity: 0; transform: translateY(22px) scale(.965); filter: saturate(.72); } to { opacity: 1; transform: translateY(0) scale(1); filter: saturate(1); } }
@@ -1490,8 +1488,6 @@ button[aria-disabled="true"] { cursor: not-allowed; }
 .palette-footer span { display: flex; align-items: center; gap: 4px; }
 @keyframes palette-in { from { opacity: 0; transform: translateY(-10px) scale(.98); } }
 
-.spin { animation: spin .85s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* ---- Responsive ladder ----

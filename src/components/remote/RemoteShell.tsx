@@ -3,7 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
-import { AlertTriangle, Archive, ArchiveRestore, Check, ChevronDown, Circle, Clock, CornerUpRight, Copy, Download, Folder, Gauge, GitBranch, GitFork, LoaderCircle, MessageSquare, NotebookPen, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Settings, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, Check, ChevronDown, Circle, Clock, CornerUpRight, Copy, Download, Folder, Gauge, GitBranch, GitFork, MessageSquare, NotebookPen, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Settings, Trash2, X } from "lucide-react";
+import { PixelWorkingMark } from "../PixelWorkingMark";
 import type { Activity, ChatFont, ChatMessage, FollowUpMode, Provider } from "../../types";
 import { TimelinePresentation } from "../ChatTimeline";
 import { AnimatedMythraLogo } from "../AnimatedMythraLogo";
@@ -271,7 +272,7 @@ function RemotePullRequestChip({ device, name, target, connected, onOpen }: { de
 
 function RemoteGuideCard({ guide, onAddProject, onOpenChats, onCheckAgain }: { guide: RemoteGuide; onAddProject: () => void; onOpenChats: () => void; onCheckAgain: () => void }) {
   return <div className="remote-guide" role="status">
-    {guide.kind === "opening" ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : null}
+    {guide.kind === "opening" ? <PixelWorkingMark size="md" /> : null}
     <h2>{guide.title}</h2>
     <p>{guide.body}</p>
     {guide.actions.length > 0 && <div className="remote-guide-actions">
@@ -1321,7 +1322,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
       </div>
       <div className="topbar-right">
         <div className="runtime-status" title={`Status on ${name}`}>
-          {running ? <LoaderCircle className="spin" size={14} /> : <Circle size={12} fill="currentColor" />}
+          {running ? <PixelWorkingMark size="md" /> : <Circle size={12} fill="currentColor" />}
           <span>{running ? "Working" : connected ? "Ready" : "Not connected"}</span>
         </div>
         {workspace && !workspace.isChat && workspaceId && canWork && <RemotePreviews device={device} workspaceId={workspaceId} threadId={threadId} name={name} onNotice={setNotice} />}
@@ -1404,7 +1405,7 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             </button>
             {initChoice ? <button className="git-initialize-choice" onClick={() => void initializeGit()} disabled={gitInitializing || !canGitWrite} aria-busy={gitInitializing}
               title={canGitWrite ? `Create a local Git repository and initial snapshot on ${name}. Nothing is pushed.` : accessReason(name, "set up Git", "Git changes and Terminal")}>
-              {gitInitializing ? <LoaderCircle className="spin" size={16} /> : <GitBranch size={16} />}
+              {gitInitializing ? <PixelWorkingMark size="md" /> : <GitBranch size={16} />}
               <span><strong>{initChoice === "snapshot" ? "Create initial Git snapshot" : "Initialize Git repository"}</strong>
                 <small>{gitInitializing ? "Preparing this project…" : "Local only; respects .gitignore"}</small></span>
             </button> : <button className={chosen?.isolated ? "active" : ""} aria-pressed={Boolean(chosen?.isolated)} disabled={!canRun || Boolean(isolationReason)}

@@ -42,6 +42,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { InfoPopover } from "./InfoPopover";
 import { ThreadCompactionControl, type ThreadCompactionSetting } from "./ThreadCompactionControl";
 import { CHANGES_SCOPE_LABELS, STAGED_DIFF_FILE_LIMIT, STAGED_VIEW_LABEL, diffEmptyCopy, diffReadState, partialCommitNote, projectRelativePath, stagedDiffSections, type ChangesScope, type StagedDiffResult } from "../lib/changesScope";
@@ -361,7 +362,7 @@ export function CheckpointsView(props: CheckpointsViewProps) {
                 <article ref={props.checkpointPreview?.id === checkpoint.id ? previewCard : undefined} className={`checkpoint-card ${currentPosition ? "current" : ""} ${checkpoint.accepted ? "accepted" : ""}`} key={checkpoint.id} aria-label={excerpt ? `${checkpoint.label}: ${excerpt}` : checkpoint.label}>
                   <div className="checkpoint-card-head">
                     <span className={`checkpoint-state-icon ${checkpoint.status ?? "legacy"}`} aria-hidden="true">
-                      {checkpoint.status === "running" || workingHere ? <RefreshCw className="spin" size={14} /> : checkpoint.accepted ? <Check size={14} /> : <Clock3 size={14} />}
+                      {checkpoint.status === "running" || workingHere ? <PixelWorkingMark size="md" /> : checkpoint.accepted ? <Check size={14} /> : <Clock3 size={14} />}
                     </span>
                     <div>
                       {/* The point it restores to leads, with its thread; the
@@ -564,7 +565,7 @@ export function HeaderAction({ icon: Icon, label, onClick, disabled, busy, title
   // The name shows as a visible tooltip on hover and keyboard focus; a longer
   // explanation, when there is one, stays in the native title.
   return <button type="button" className="icon-button studio-header-action" onClick={onClick} disabled={disabled} aria-busy={busy || undefined} aria-label={label} data-tip={label} title={title && title !== label ? title : undefined}>
-    <Icon size={14} className={busy ? "spin" : undefined} aria-hidden="true" />
+    {busy ? <PixelWorkingMark size="md" /> : <Icon size={14} aria-hidden="true" />}
   </button>;
 }
 
@@ -1442,7 +1443,7 @@ export function StudioDock(props: {
     ) : !stagedView && diffRead.text.trim() ? (
       <pre className="diff-view">{diffRead.text}</pre>
     ) : viewLoading ? (
-      <p className="git-changes-loading" role="status"><RefreshCw className="spin" size={12} aria-hidden="true" /> {stagedView ? "Reading the staged files…" : "Reading the diff…"}</p>
+      <p className="git-changes-loading" role="status"><PixelWorkingMark size="sm" /> {stagedView ? "Reading the staged files…" : "Reading the diff…"}</p>
     ) : diffStalled && !stagedView ? (
       <Empty compact icon={FileDiff} title="The diff hasn't loaded" text="Mythra Code asked Git for the diff but got no answer yet. This doesn't mean nothing changed." action={{ label: "Try again", icon: RefreshCw, onClick: readDiff }} />
     ) : linkMissing || viewPartial ? null : (

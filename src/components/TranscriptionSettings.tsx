@@ -1,7 +1,8 @@
 import { rovingChoiceKeyDown, SettingInfo } from "./SettingsBits";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AudioLines, Check, ExternalLink, Info, KeyRound, LoaderCircle, RotateCcw, Trash2, Voicemail } from "lucide-react";
+import { AudioLines, Check, ExternalLink, Info, KeyRound, RotateCcw, Trash2, Voicemail } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { AppSelectMenu, type AppSelectOption } from "./AppSelectMenu";
 import { OpenAILogo, OpenRouterLogo } from "./BrandLogos";
 import { safeErrorText } from "../lib/errors";
@@ -188,7 +189,7 @@ export function TranscriptionSettings({ visible, value, onChange, accountOpenRou
               onChange={(model) => onChange({ ...settings, models: { ...settings.models, [provider]: model } })}
             />
             <button type="button" className="icon-button" onClick={() => loadCatalog(provider, true)} disabled={catalogState.status === "loading"} title="Refresh the model list" aria-label="Refresh the model list">
-              {catalogState.status === "loading" ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />}
+              {catalogState.status === "loading" ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />}
             </button>
           </div>
           {selectedModel && (
@@ -283,18 +284,18 @@ function TranscriptionKeyPanel({ visible, provider, accountKeySaved, onOpenAccou
           }}
         />
         <button type="button" className="secondary-button" onClick={() => void save()} disabled={!input.trim() || Boolean(busy)}>
-          {busy === "saving" && <LoaderCircle className="spin" size={14} />} Save key
+          {busy === "saving" && <PixelWorkingMark size="md" />} Save key
         </button>
         {state === "saved" && (
           <button type="button" className="secondary-button" onClick={() => void removeTranscriptionKey(provider)} disabled={Boolean(busy)}>
-            {busy === "removing" ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} Remove
+            {busy === "removing" ? <PixelWorkingMark size="md" /> : <Trash2 size={14} />} Remove
           </button>
         )}
       </div>
       {provider === "openrouter" && (
         <div className="transcription-key-copy">
           <button type="button" className="secondary-button" onClick={() => void copyOpenRouterAccountKey()} disabled={Boolean(busy)}>
-            {busy === "copying" ? <LoaderCircle className="spin" size={14} /> : <KeyRound size={14} />} Use key from Models &amp; accounts
+            {busy === "copying" ? <PixelWorkingMark size="md" /> : <KeyRound size={14} />} Use key from Models &amp; accounts
           </button>
           <small>
             {accountKeySaved

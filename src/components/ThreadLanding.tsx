@@ -6,7 +6,8 @@
 // opts a button in to bounded theme hover/focus motion (previewScenes.ts).
 
 import type { ReactNode } from "react";
-import { Code2, Folder, FolderOpen, GitBranch, LoaderCircle, MessageSquare } from "lucide-react";
+import { Code2, Folder, FolderOpen, GitBranch, MessageSquare } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { AnimatedMythraLogo } from "./AnimatedMythraLogo";
 import { STUDIO_TAB_META } from "./studioTabMeta";
 import type { StudioTab } from "../lib/studioTabs";
@@ -87,7 +88,7 @@ export function ThreadLanding({ isChat, project, unavailable, notice, banner, is
               aria-busy={isolation.initializing}
               title="Create a local Git repository and initial snapshot. Nothing is pushed."
             >
-              {isolation.initializing ? <LoaderCircle className="spin" size={14} /> : <GitBranch size={14} />}
+              {isolation.initializing ? <PixelWorkingMark size="md" /> : <GitBranch size={14} />}
               <span>
                 <strong>{isolation.initializing ? "Preparing Git…" : git.isRepo ? "Create initial Git snapshot" : "Initialize Git"}</strong>
               </span>
@@ -110,7 +111,7 @@ export function ThreadLanding({ isChat, project, unavailable, notice, banner, is
         )}
         {!git && (
           <button disabled title="Checking this project's Git status">
-            <LoaderCircle className="spin" size={14} />
+            <PixelWorkingMark size="md" />
             <span>
               <strong>Checking Git…</strong>
             </span>

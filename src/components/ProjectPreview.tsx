@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Camera, ExternalLink, LoaderCircle, Monitor, RefreshCw, Smartphone, X } from "lucide-react";
+import { Camera, ExternalLink, Monitor, RefreshCw, Smartphone, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { friendlyError } from "../lib/errors";
 import { localAddress, suggestedOrigin } from "../lib/projectPreview";
@@ -120,7 +121,7 @@ export default function ProjectPreview({ projectName, readTerminal, onStage, onC
             onClick={() => { setNarrow(true); resetTarget(); }}><Smartphone size={16} /></button>
         </div>
         <button className="primary-button" type="submit" disabled={!url || Boolean(busy)}>
-          {busy === "capture" ? <LoaderCircle className="spin" size={14} /> : visible ? <RefreshCw size={14} /> : <Camera size={14} />}
+          {busy === "capture" ? <PixelWorkingMark size="md" /> : visible ? <RefreshCw size={14} /> : <Camera size={14} />}
           {busy === "capture" ? "Loading…" : visible ? "Refresh" : "Capture"}
         </button>
         <button className="secondary-button" type="button" disabled={!url || Boolean(busy)} title="Open in your regular browser"
@@ -174,7 +175,7 @@ export default function ProjectPreview({ projectName, readTerminal, onStage, onC
           <textarea aria-label="Preview feedback" placeholder="What should change here?" rows={2} maxLength={4000} value={note}
             onChange={(event) => setNote(event.target.value)} disabled={busy === "save"} />
           <button className="primary-button" type="button" disabled={Boolean(busy)} onClick={() => void stage()}>
-            {busy === "save" && <LoaderCircle size={14} className="spin" />} Add to draft
+            {busy === "save" && <PixelWorkingMark size="md" />} Add to draft
           </button>
         </footer>
         <small>Review the image for private information. The snapshot and note stay in your draft until you send it.</small>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { LoaderCircle, RefreshCw, Send } from "lucide-react";
+import { RefreshCw, Send } from "lucide-react";
+import { PixelWorkingMark } from "../PixelWorkingMark";
 import type { PullRequest } from "../../lib/pullRequests";
 import type { RemotePullRequests } from "../../lib/remote/remotePullRequests";
 import type { WireCiStatus, WirePullRequestComment } from "../../lib/remote/wire-studio";
@@ -54,7 +55,7 @@ export function RemotePullRequestActivity({ pullRequests, pullRequest, allowed, 
     <header>
       <strong>Comments and checks</strong>
       <button type="button" className="icon-button subtle" aria-label="Refresh comments and checks" title="Refresh" disabled={loading} onClick={refresh}>
-        {loading ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+        {loading ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} aria-hidden="true" />}
       </button>
     </header>
     {summary && <p className="remote-pr-checks">Checks: {summary}</p>}
@@ -65,7 +66,7 @@ export function RemotePullRequestActivity({ pullRequests, pullRequest, allowed, 
     <div className="remote-pr-compose">
       <textarea aria-label="Add a comment" placeholder="Add a comment" value={draft} rows={2} maxLength={65536} disabled={sending} onChange={(event) => setDraft(event.target.value)} />
       <button type="button" className="secondary-button" disabled={sending || !draft.trim()} onClick={send}>
-        {sending ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Send size={14} aria-hidden="true" />} Comment
+        {sending ? <PixelWorkingMark size="md" /> : <Send size={14} aria-hidden="true" />} Comment
       </button>
     </div>
     {notice && <p className="remote-pr-checks" role="status">{notice}</p>}

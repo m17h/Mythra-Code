@@ -14,9 +14,6 @@
 .language-tools-messages { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
 .language-tools-messages p { margin: 0; }
 .language-tools-messages p + p { margin-top: 6px; }
-.language-tools-spinner { animation: language-tools-spin 1s linear infinite; }
-@keyframes language-tools-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .language-tools-spinner { animation: none; } }
 @container (max-width: 460px) {
   .language-tools-row { grid-template-columns: minmax(0, 1fr); }
   .language-tools-row > .language-tools-controls { justify-self: start; }

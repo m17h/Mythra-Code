@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CalendarClock, ChevronDown, Clock, ListPlus, LoaderCircle, MessageSquarePlus, Pencil, RotateCw, Send, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronDown, Clock, ListPlus, MessageSquarePlus, Pencil, RotateCw, Send, Trash2 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import type { QueuedTurn } from "../lib/taskStore";
 import { formatDeliveryTime, formatDeliveryTimeLong, nextTimedStateChangeDelay, timedPromptState } from "../lib/timedPrompts";
 import { TimedPromptPicker } from "./TimedPromptPicker";
@@ -134,7 +135,7 @@ export function ScheduledPrompts({
                   <small>{detail}</small>
                 </span>
                 {entry.status === "sending" ? (
-                  <LoaderCircle className="spin" size={14} aria-label={`Starting ${label}`} />
+                  <PixelWorkingMark size="md" label={`Starting ${label}`} />
                 ) : (
                   <span className="queued-turn-actions">
                     {actions.onBeginEdit && actions.onFinishEdit && (

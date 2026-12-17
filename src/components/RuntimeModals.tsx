@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
-import { Download, ExternalLink, KeyRound, LoaderCircle, RotateCcw, ShieldCheck, TerminalSquare, X } from "lucide-react";
+import { Download, ExternalLink, KeyRound, RotateCcw, ShieldCheck, TerminalSquare, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useModalFocus } from "../hooks/useModalFocus";
 
@@ -56,7 +57,7 @@ export function RuntimeSetupModal({
             note belonged to a different step, so it's gone from here. */}
         <div className="runtime-setup-actions">
           <button className="secondary-button" onClick={onClose}>Not now</button>
-          <button className="secondary-button" onClick={onRetry} disabled={checking}>{checking ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />} {checking ? "Checking…" : "Check again"}</button>
+          <button className="secondary-button" onClick={onRetry} disabled={checking}>{checking ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />} {checking ? "Checking…" : "Check again"}</button>
         </div>
     </RuntimeDialog>
   );
@@ -87,7 +88,7 @@ export function AuthRequiredModal({
         <div className="runtime-setup-actions">
           <button className="secondary-button" onClick={onClose}>Not now</button>
           {onUseApiKey && <button className={apiKeyBilling ? "primary-button" : "secondary-button"} onClick={onUseApiKey} disabled={busy}>{apiKeyBilling ? "Models & accounts" : "Use an API key"}</button>}
-          {!apiKeyBilling && <button className="primary-button" onClick={onSignIn} disabled={busy}>{busy ? <LoaderCircle className="spin" size={14} /> : <ExternalLink size={14} />} Sign in with ChatGPT</button>}
+          {!apiKeyBilling && <button className="primary-button" onClick={onSignIn} disabled={busy}>{busy ? <PixelWorkingMark size="md" /> : <ExternalLink size={14} />} Sign in with ChatGPT</button>}
         </div>
     </RuntimeDialog>
   );

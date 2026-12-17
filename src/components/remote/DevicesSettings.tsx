@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Switch } from "../SettingsBits";
-import { Info, LoaderCircle, Radar } from "lucide-react";
+import { Info, Radar } from "lucide-react";
+import { PixelWorkingMark } from "../PixelWorkingMark";
 import { confirmDialog } from "../../lib/confirmDialog";
 import { safeErrorText } from "../../lib/errors";
 import {
@@ -296,7 +297,7 @@ export function DevicesSettings({ projects }: { projects: readonly Project[] }) 
               <small id={hostingHelpId}>{HOSTING_HELP}</small>
             </div>
             <div className="set-control">
-              {changing && <LoaderCircle size={14} className="spin" aria-hidden="true" />}
+              {changing && <PixelWorkingMark size="md" />}
               <Switch label={HOSTING_LABEL} describedBy={hostingHelpId} checked={snapshot.hosting} disabled={changing} onChange={setHosting} />
             </div>
           </div>
@@ -366,7 +367,7 @@ export function DevicesSettings({ projects }: { projects: readonly Project[] }) 
               {!snapshot.browsing && (
                 <div className="set-control">
                   <button type="button" className="secondary-button" disabled={searching} onClick={findNearby}>
-                    {searching ? <LoaderCircle size={14} className="spin" /> : <Radar size={14} />} Look again
+                    {searching ? <PixelWorkingMark size="md" /> : <Radar size={14} />} Look again
                   </button>
                 </div>
               )}

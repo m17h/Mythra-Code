@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, LoaderCircle, MessageSquarePlus, Minus, Plus, Undo2, WrapText } from "lucide-react";
+import { ChevronRight, MessageSquarePlus, Minus, Plus, Undo2, WrapText } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { splitChangePath } from "../lib/gitChanges";
 import type { DiffSection, ReviewDiff } from "../lib/gitDiff";
 import { gutterDigits, highlightDiff, numberDiffLines, type DiffRowInfo } from "../lib/diffRows";
@@ -483,7 +484,7 @@ function NewFileBody({ path, load }: { path: string; load?: NewFileLoader }) {
     return () => { live = false; };
   }, [load, path, attempt]);
   if (!load) return <p className="diff-file-note">New file. Select it under Files to see its contents.</p>;
-  if (state.loading) return <p className="diff-file-note" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading the new file…</p>;
+  if (state.loading) return <p className="diff-file-note" role="status"><PixelWorkingMark size="sm" /> Reading the new file…</p>;
   if (state.error) return (
     <div className="diff-file-note bad" role="alert">
       <span><strong>Couldn&rsquo;t read this new file.</strong> {state.error}</span>

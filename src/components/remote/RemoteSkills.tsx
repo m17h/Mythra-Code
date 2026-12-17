@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, LoaderCircle, Lock, X } from "lucide-react";
+import { Eye, Lock, X } from "lucide-react";
+import { PixelWorkingMark } from "../PixelWorkingMark";
 import type { SkillDependencyReport } from "../../types";
 import type { LocalSkill } from "../../lib/skills";
 import type { WireHostSkill } from "../../lib/remote/wire";
@@ -95,7 +96,7 @@ export function RemoteSkillViewer({ device, name, skillName, target, skills, onC
         </span>
         <button type="button" onClick={onClose} aria-label="Close skill editor"><X size={16} /></button>
       </div>
-      {state.loading ? <div className="skill-editor-loading"><LoaderCircle className="spin" size={16} aria-hidden="true" /> Loading skill Markdown from {name}…</div>
+      {state.loading ? <div className="skill-editor-loading"><PixelWorkingMark size="md" /> Loading skill Markdown from {name}…</div>
         : state.text !== null ? <label className="skill-editor-field">
           <span className="skill-editor-field-label">Skill Markdown<span className="skill-editor-read-only"><Lock size={12} aria-hidden="true" /> Read-only</span></span>
           <SkillPromptEditor data-autofocus value={state.text} readOnly onChange={() => undefined} spellCheck={false}

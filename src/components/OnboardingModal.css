@@ -135,7 +135,6 @@
 .ob-dest-arrow { color: var(--muted); transition: transform var(--t-mid) var(--ease), color var(--t-mid) var(--ease); }
 .ob-destination:hover:not(:disabled) .ob-dest-arrow { color: var(--accent); }
 .ob-error { width: 100%; max-width: 580px; margin-inline: auto; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--red) 28%, transparent); border-radius: var(--r-md); color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); font-size: var(--fs-ui); overflow-wrap: anywhere; }
-.ob-spin { animation: ob-spin 900ms linear infinite; }
 
 /* ---- Footer: its own grid row, never scrolled away ---- */
 .ob-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 8px clamp(12px, 3cqi, 22px); border-top: 1px solid var(--line); background: transparent; }
@@ -168,7 +167,6 @@
 @keyframes ob-page-forward { from { opacity: 0; transform: translateX(4px); } }
 @keyframes ob-page-back { from { opacity: 0; transform: translateX(-4px); } }
 @keyframes ob-fade-in { from { opacity: 0; } }
-@keyframes ob-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   .onboarding-backdrop, .onboarding-backdrop *, .onboarding-backdrop *::before, .onboarding-backdrop *::after { animation: none !important; transition: none !important; }

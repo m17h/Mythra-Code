@@ -13,7 +13,6 @@ import {
   GitMerge,
   GitPullRequest,
   Link2,
-  LoaderCircle,
   RefreshCw,
   Search,
   Send,
@@ -21,6 +20,7 @@ import {
   TriangleAlert,
   ChevronRight,
 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import {
   CreateEditor,
   MergeConfirmation,
@@ -176,7 +176,7 @@ export default function ProjectPullRequestsView(props: ProjectPullRequestsViewPr
 
   return (
     <div className="git-pulls" ref={rootRef}>
-      {pr.busy && pr.operationLabel && <p className="thread-pr-note" role="status"><LoaderCircle className="spin" size={14} aria-hidden="true" /> {pr.operationLabel} Browsing still works.</p>}
+      {pr.busy && pr.operationLabel && <p className="thread-pr-note" role="status"><PixelWorkingMark size="md" /> {pr.operationLabel} Browsing still works.</p>}
       {pr.error && (
         <div className="thread-pr-note bad" role="alert">
           <CircleAlert size={14} aria-hidden="true" />
@@ -209,7 +209,7 @@ export default function ProjectPullRequestsView(props: ProjectPullRequestsViewPr
             aria-label={pr.selected ? "Refresh this pull request" : "Refresh pull requests"}
             title="Check GitHub for the latest status"
           >
-            <RefreshCw size={14} className={(pr.selected ? pr.detailLoading : pr.listLoading) ? "spin" : undefined} aria-hidden="true" />
+            {(pr.selected ? pr.detailLoading : pr.listLoading) ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} aria-hidden="true" />}
           </button>
         </div>
         {pr.selected
@@ -261,7 +261,7 @@ function PullRequestBrowser({ pr, access, onOpen }: { pr: ProjectPullRequests; a
         </div>
       )}
       {!items && pr.listLoading && !draftSearch && (
-        <p className="git-changes-empty" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Loading pull requests…</p>
+        <p className="git-changes-empty" role="status"><PixelWorkingMark size="sm" /> Loading pull requests…</p>
       )}
       {!items && draftSearch && <p className="git-fineprint">Press Enter to search pull requests.</p>}
       {items && items.length === 0 && !pr.listError && (
@@ -345,7 +345,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
     return (
       <>
         {back}
-        {pr.detailLoading && <p className="git-changes-empty" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Loading #{pr.selected?.number}…</p>}
+        {pr.detailLoading && <p className="git-changes-empty" role="status"><PixelWorkingMark size="sm" /> Loading #{pr.selected?.number}…</p>}
         {pr.detailError && (
           <div className="thread-pr-note bad" role="alert">
             <CircleAlert size={14} aria-hidden="true" />
@@ -428,7 +428,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
                 disabled={busy || pending !== "none" || !!blocked}
                 aria-busy={pending === "update"}
                 title={blocked ?? `Check out ${detail.baseRefName} and fast-forward it from GitHub. Asks first; refused if this folder has uncommitted changes.`}
-              >{pending === "update" ? <><LoaderCircle className="spin" size={12} /> Updating…</> : `Update local ${detail.baseRefName}…`}</button>
+              >{pending === "update" ? <><PixelWorkingMark size="sm" /> Updating…</> : `Update local ${detail.baseRefName}…`}</button>
             )}
           </div>
         )}
@@ -452,7 +452,7 @@ function PullRequestDetails({ pr, access, onBack }: { pr: ProjectPullRequests; a
               aria-busy={pending === "attach"}
               title="Links this pull request to the selected conversation. Nothing changes in Git or on GitHub."
             >
-              {pending === "attach" ? <LoaderCircle className="spin" size={14} /> : <Link2 size={14} aria-hidden="true" />} Attach to conversation
+              {pending === "attach" ? <PixelWorkingMark size="md" /> : <Link2 size={14} aria-hidden="true" />} Attach to conversation
             </button>
           )}
           {canMarkReady && (
@@ -574,7 +574,7 @@ function ProjectBranchSection({ pr, access, onOpen }: { pr: ProjectPullRequests;
     <section className="git-pr-section" aria-labelledby={heading}>
       <div className="git-pr-section-head">
         <h3 id={heading}>This branch</h3>
-        {pr.contextLoading && <LoaderCircle className="spin" size={12} aria-label="Checking this checkout" />}
+        {pr.contextLoading && <PixelWorkingMark size="sm" label="Checking this checkout" />}
       </div>
       {context ? (
         <div className="thread-pr-context">
@@ -620,7 +620,7 @@ function ProjectBranchSection({ pr, access, onOpen }: { pr: ProjectPullRequests;
             <form className="thread-pr-row" onSubmit={(event) => { event.preventDefault(); if (branchName.trim() && canChange) void run("branch", () => pr.createBranch(branchName.trim())); }}>
               <input value={branchName} onChange={(event) => setBranchName(event.target.value)} placeholder="feature/short-description" aria-label="New branch name for a pull request" spellCheck={false} />
               <button type="submit" className="thread-pr-wide-button" disabled={!canChange || !branchName.trim() || pending === "branch"} aria-busy={pending === "branch"} title={blocked ?? "Create this branch and switch the folder to it"}>
-                {pending === "branch" ? <LoaderCircle className="spin" size={14} /> : <GitBranchPlus size={14} aria-hidden="true" />} Create branch
+                {pending === "branch" ? <PixelWorkingMark size="md" /> : <GitBranchPlus size={14} aria-hidden="true" />} Create branch
               </button>
             </form>
           )}

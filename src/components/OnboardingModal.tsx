@@ -9,13 +9,13 @@ import {
   ExternalLink,
   FolderOpen,
   KeyRound,
-  LoaderCircle,
   MessageSquare,
   Shield,
   ShieldAlert,
   ShieldCheck,
   X,
 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import "./OnboardingModal.css";
 import type { CodexRuntimeStatus } from "../lib/codex";
 import type { ClaudeRuntimeStatus } from "../lib/claude";
@@ -300,7 +300,7 @@ function ReadyPage({ headingRef, readiness, projectPending, projectError, onSett
     {!anyReady && <p className="ob-caption centered">You can explore now and connect a provider before sending a message.</p>}
     <div className="ob-destinations">
       <button type="button" className="ob-destination" disabled={projectPending} aria-busy={projectPending || undefined} onClick={onOpenProject}>
-        <span className="ob-dest-icon" aria-hidden="true">{projectPending ? <LoaderCircle size={16} className="ob-spin" /> : <FolderOpen size={16} />}</span>
+        <span className="ob-dest-icon" aria-hidden="true">{projectPending ? <PixelWorkingMark size="md" /> : <FolderOpen size={16} />}</span>
         <span><strong>{projectPending ? "Choosing a folder…" : "Open a project"}</strong><small>Explore files and review edits</small></span>
         <ArrowRight size={14} className="ob-dest-arrow" aria-hidden="true" />
       </button>

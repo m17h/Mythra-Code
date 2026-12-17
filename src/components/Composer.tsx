@@ -11,7 +11,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { ArrowRightLeft, ArrowUp, Boxes, CalendarClock, CircleStop, CornerUpRight, FileCode2, ListPlus, LoaderCircle, Paperclip, Pencil, RotateCw, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, Boxes, CalendarClock, CircleStop, CornerUpRight, FileCode2, ListPlus, Paperclip, Pencil, RotateCw, Trash2, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { loadStored, storeValue } from "../lib/storage";
 import { isMacPlatform } from "../lib/platform";
 import { recordComposerInputToFrame } from "../lib/runtimePerformanceBridge";
@@ -930,7 +931,7 @@ export const Composer = forwardRef<ComposerHandle, {
                     </small>
                   </span>
                   {queuedTurn.status === "sending" ? (
-                    <LoaderCircle className="spin" size={14} aria-label="Starting queued turn" />
+                    <PixelWorkingMark size="md" label="Starting queued turn" />
                   ) : (
                     <span className="queued-turn-actions">
                       {props.onBeginEditQueued && props.onFinishEditQueued && (

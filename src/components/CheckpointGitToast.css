@@ -128,6 +128,5 @@
 @keyframes checkpoint-git-toast-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .checkpoint-git-toast { animation: checkpoint-git-toast-fade 160ms linear both; }
-  .checkpoint-git-toast .spin { animation: none; }
   .checkpoint-git-toast-actions button { transition: none; }
 }

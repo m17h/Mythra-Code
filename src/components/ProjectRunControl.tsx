@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { CircleAlert, ChevronDown, ChevronRight, LoaderCircle, Monitor, Play, Square } from "lucide-react";
+import { CircleAlert, ChevronDown, ChevronRight, Monitor, Play, Square } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { usePopoverFade } from "../hooks/usePopoverFade";
 import { MAX_RUN_COMMAND_LENGTH, MAX_RUN_LABEL_LENGTH, runCommandTitle } from "../lib/projectRun";
 import { useRunCommandDiscovery } from "../hooks/useRunCommandDiscovery";
@@ -132,7 +133,7 @@ export function ProjectRunControl({
         aria-expanded={open}
         title={discovery.pending ? "Finding dev command…" : discovery.error ? "Discovery failed — open for details" : onPreview ? "Run settings and site preview" : "Edit run command"}
       >
-        {discovery.pending ? <LoaderCircle size={12} className="spin" /> : discovery.error ? <CircleAlert size={12} /> : <ChevronDown size={12} />}
+        {discovery.pending ? <PixelWorkingMark size="sm" /> : discovery.error ? <CircleAlert size={12} /> : <ChevronDown size={12} />}
       </button>
 
       {present && (

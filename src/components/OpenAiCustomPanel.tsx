@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { LoaderCircle, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import type { useOpenAiCustom } from "../hooks/useOpenAiCustom";
 import { DEFAULT_OPENAI_CUSTOM_BASE_URL } from "../lib/appConfig";
 import { saveOpenAiCustomKey } from "../lib/codex";
@@ -123,11 +124,11 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void storeKey(); } }}
         />
         <button type="button" className="secondary-button" onClick={() => void storeKey()} disabled={!key.trim() || Boolean(busy)}>
-          {busy === "saving" && <LoaderCircle className="spin" size={14} />} Save key
+          {busy === "saving" && <PixelWorkingMark size="md" />} Save key
         </button>
         {connection.keyStored && (
           <button type="button" className="secondary-button" onClick={() => void storeKey(true)} disabled={Boolean(busy)}>
-            {busy === "removing" ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} Remove
+            {busy === "removing" ? <PixelWorkingMark size="md" /> : <Trash2 size={14} />} Remove
           </button>
         )}
       </div>
@@ -163,7 +164,7 @@ export function OpenAiCustomPanel({ visible, connection, settings, urlText, onUr
           {checkNote?.text ?? "Sends your saved key to the URL above and loads its model list."}
         </small>
         <button type="button" className="secondary-button" onClick={() => void check()} disabled={Boolean(busy) || !url.ok}>
-          {busy === "checking" ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />} Check connection
+          {busy === "checking" ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />} Check connection
         </button>
       </div>
 

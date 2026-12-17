@@ -1,4 +1,5 @@
-import { LoaderCircle, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 
 /**
  * One quiet line: "OpenAI models · From your account", then refresh (kept
@@ -29,7 +30,7 @@ export function ModelCatalogHeader({ provider, heading, description, loading, di
         aria-busy={Boolean(loading)}
         disabled={loading || disabled}
       >
-        {loading ? <LoaderCircle className="spin" size={14} /> : <RefreshCw size={14} />}
+        {loading ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} />}
       </button>}
     </div>
   );

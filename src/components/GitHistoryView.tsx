@@ -1,4 +1,5 @@
-import { GitCommitHorizontal, History, LoaderCircle, RefreshCw } from "lucide-react";
+import { GitCommitHorizontal, History, RefreshCw } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { relativeAge } from "../lib/gitChanges";
 import { FriendlyGitError, GitUpdatedAt } from "./GitChangesView";
 import type { useProjectGitHistory } from "../hooks/useProjectGitHistory";
@@ -34,7 +35,7 @@ export function GitHistoryView(props: {
         </div>
         {history.available && !props.absent && (
           <button type="button" className="icon-button tiny" onClick={history.reload} disabled={history.loading} aria-busy={history.loading} aria-label="Reload commit history" title="Read commit history again from the current commit">
-            <RefreshCw size={14} className={history.loading ? "spin" : undefined} aria-hidden="true" />
+            {history.loading ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} aria-hidden="true" />}
           </button>
         )}
       </div>
@@ -54,7 +55,7 @@ export function GitHistoryView(props: {
           )}
           {history.error && <FriendlyGitError raw={history.error} onRetry={history.retry} />}
           {!history.loaded && history.loading && (
-            <p className="git-changes-empty" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading commits…</p>
+            <p className="git-changes-empty" role="status"><PixelWorkingMark size="sm" /> Reading commits…</p>
           )}
           {history.loaded && history.entries.length === 0 && !history.error && !moved && (
             <p className="git-changes-empty">No commits yet. Your first commit will appear here.</p>
@@ -75,7 +76,7 @@ export function GitHistoryView(props: {
           {history.truncated && <p className="git-fineprint">Some commit details were too large to list here.</p>}
           {history.hasMore && (
             <button type="button" className="github-secondary-button git-history-more" onClick={history.loadMore} disabled={history.loading} aria-busy={history.loading}>
-              {history.loading ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : null} Load older commits
+              {history.loading ? <PixelWorkingMark size="md" /> : null} Load older commits
             </button>
           )}
         </>

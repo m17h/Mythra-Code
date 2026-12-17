@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Check, CircleAlert, Info, LoaderCircle, Mic, Settings, Square, X } from "lucide-react";
+import { Check, CircleAlert, Info, Mic, Settings, Square, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import type { VoiceInputMessage, VoiceInputView } from "../hooks/useVoiceInput";
 import { TRANSCRIPTION_PROVIDER_LABELS } from "../lib/transcription";
 import { MAX_RECORDING_SECONDS, type VoiceRecorder } from "../lib/voiceRecorder";
@@ -36,7 +37,7 @@ export function VoiceInputButton({ view, disabled = false, onStart, onStop, onCa
   if (phase === "preparing") {
     return (
       <button type="button" className="voice-input-button busy" data-voice-input-lock="control" tabIndex={-1} onClick={onCancel} aria-label="Cancel voice input" title="Cancel voice input">
-        <LoaderCircle className="spin" size={14} />
+        <PixelWorkingMark size="md" />
       </button>
     );
   }
@@ -44,7 +45,7 @@ export function VoiceInputButton({ view, disabled = false, onStart, onStop, onCa
     const label = view?.mode === "live" ? "Finishing your dictation" : "Transcribing your recording";
     return (
       <button type="button" className="voice-input-button busy" disabled aria-label={label} title={label}>
-        <LoaderCircle className="spin" size={14} />
+        <PixelWorkingMark size="md" />
       </button>
     );
   }
@@ -357,7 +358,7 @@ function RecorderBody({ view, frozen, clockStart, titleId, hintId, onStop, onCan
       <span className="voice-rec-orb" aria-hidden="true">
         <span className="voice-rec-halo" />
         {view.phase === "preparing" || view.phase === "transcribing"
-          ? <LoaderCircle className={frozen ? undefined : "spin"} size={14} />
+          ? <PixelWorkingMark live={!frozen} size="md" />
           : <Mic size={14} />}
       </span>
       <span className="voice-rec-copy">

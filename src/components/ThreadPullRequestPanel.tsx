@@ -20,13 +20,13 @@ import {
   Info,
   Layers,
   Link2,
-  LoaderCircle,
   RefreshCw,
   Send,
   ShieldCheck,
   TriangleAlert,
   Unlink,
 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import {
   parsePullRequestReference,
   type PullRequest,
@@ -565,7 +565,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
                 title={blocked ?? `Check out ${linkedPullRequest.baseRefName} and fast-forward it from GitHub. Refused if this folder has uncommitted changes or has moved on.`}
               >
                 {props.updateLocalBusy && updateTarget === key
-                  ? <><LoaderCircle className="spin" size={12} /> Updating…</>
+                  ? <><PixelWorkingMark size="sm" /> Updating…</>
                   : `Update local ${linkedPullRequest.baseRefName}`}
               </button>
             )}
@@ -698,7 +698,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
           title="Check GitHub for the latest status"
           aria-label="Refresh pull request status"
         >
-          {loading ? <LoaderCircle className="spin" size={14} /> : <RefreshCw size={14} />}
+          {loading ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} />}
         </button>
       </header>
 
@@ -724,7 +724,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
         </div>
       ) : loading ? (
         <div className="thread-pr-note" role="status">
-          <LoaderCircle className="spin" size={14} aria-hidden="true" />
+          <PixelWorkingMark size="md" />
           <span>Checking this checkout and GitHub pull request status…</span>
         </div>
       ) : (
@@ -808,7 +808,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
               aria-busy={pending === "attach"}
               title={`Attach ${candidate.repository} #${candidate.number} to this thread`}
             >
-              {pending === "attach" ? <LoaderCircle className="spin" size={14} /> : <Link2 size={14} aria-hidden="true" />} {linked ? "Link to this thread too" : "Attach to this thread"}
+              {pending === "attach" ? <PixelWorkingMark size="md" /> : <Link2 size={14} aria-hidden="true" />} {linked ? "Link to this thread too" : "Attach to this thread"}
             </button>
             <button type="button" onClick={() => openOnGitHub(candidate.url)}><ExternalLink size={14} aria-hidden="true" /> Open on GitHub</button>
           </div>
@@ -866,7 +866,7 @@ function ThreadPullRequestPanelInner(props: ThreadPullRequestPanelProps) {
                 aria-busy={pending === "branch"}
                 title={blocked ?? "Create this branch and switch the folder to it"}
               >
-                {pending === "branch" ? <LoaderCircle className="spin" size={14} /> : <GitBranchPlus size={14} aria-hidden="true" />} Create branch
+                {pending === "branch" ? <PixelWorkingMark size="md" /> : <GitBranchPlus size={14} aria-hidden="true" />} Create branch
               </button>
             </div>
           )}
@@ -1076,7 +1076,7 @@ function AttachByReference({ label, repository, value, onChange, busy, disabled,
         aria-busy={busy}
         title="Link this pull request to the thread."
       >
-        {busy ? <LoaderCircle className="spin" size={14} /> : <Link2 size={14} aria-hidden="true" />} Attach
+        {busy ? <PixelWorkingMark size="md" /> : <Link2 size={14} aria-hidden="true" />} Attach
       </button>
       {onCancel && <button type="button" className="thread-pr-inline-button" onClick={onCancel} disabled={busy}>Cancel</button>}
     </form>
@@ -1230,7 +1230,7 @@ export function CreateEditor(props: {
           aria-busy={busy}
           title={props.disabledReason ?? (drift ? "Check the refreshed details first" : baseProblem ?? (props.title.trim() ? undefined : "Add a title first"))}
         >
-          {busy ? <LoaderCircle className="spin" size={14} /> : <GitPullRequest size={14} aria-hidden="true" />} {willCommit ? "Commit, push and create" : "Push and create"}
+          {busy ? <PixelWorkingMark size="md" /> : <GitPullRequest size={14} aria-hidden="true" />} {willCommit ? "Commit, push and create" : "Push and create"}
         </button>
       </div>
     </form>
@@ -1276,7 +1276,7 @@ export function ReadyConfirmation(props: {
           aria-busy={busy}
           title={blocked ?? (drift ? "Check the refreshed details first" : undefined)}
         >
-          {busy ? <LoaderCircle className="spin" size={14} /> : <Send size={14} aria-hidden="true" />} Mark ready for review
+          {busy ? <PixelWorkingMark size="md" /> : <Send size={14} aria-hidden="true" />} Mark ready for review
         </button>
       </div>
     </div>
@@ -1528,7 +1528,7 @@ export function MergeConfirmation(props: {
             : archiving ? `Merge #${pullRequest.number} on GitHub, then move this thread to Archived. Nothing in its folder changes.`
             : undefined}
         >
-          {busy ? <LoaderCircle className="spin" size={14} /> : auto ? <Clock size={14} aria-hidden="true" /> : archiving ? <Archive size={14} aria-hidden="true" /> : <GitMerge size={14} aria-hidden="true" />}
+          {busy ? <PixelWorkingMark size="md" /> : auto ? <Clock size={14} aria-hidden="true" /> : archiving ? <Archive size={14} aria-hidden="true" /> : <GitMerge size={14} aria-hidden="true" />}
           {auto ? "Enable auto merge" : archiving ? `Merge #${pullRequest.number} and archive thread` : `Merge #${pullRequest.number} on GitHub`}
         </button>
       </div>

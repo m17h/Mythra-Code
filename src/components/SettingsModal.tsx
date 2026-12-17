@@ -18,7 +18,6 @@ import {
   Gauge,
   GitFork,
   Info,
-  LoaderCircle,
   Palette,
   PanelRight,
   Plus,
@@ -1616,7 +1615,7 @@ export function SettingsModal({
   // Pane actions live with the section they act on, never beside Close.
   const updatesChecking = appUpdater.phase === "checking" || developerRuntimeUpdater.checking;
   const updatesBusy = ["checking", "downloading", "installing", "restarting"].includes(appUpdater.phase) || developerRuntimeUpdater.checking || developerRuntimeUpdater.updating !== null;
-  const checkAllUpdates = <button type="button" className="secondary-button" disabled={updatesBusy} onClick={() => void Promise.all([appUpdater.checkForUpdates(), developerRuntimeUpdater.checkForUpdates()])}>{updatesChecking ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />} Check for updates</button>;
+  const checkAllUpdates = <button type="button" className="secondary-button" disabled={updatesBusy} onClick={() => void Promise.all([appUpdater.checkForUpdates(), developerRuntimeUpdater.checkForUpdates()])}>{updatesChecking ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />} Check for updates</button>;
 
   // ---- Saving: everything a person edits is written a moment later ----
   const [savedFlash, setSavedFlash] = useState(0);
@@ -1754,12 +1753,12 @@ export function SettingsModal({
       name: "OpenAI",
       detail: account?.type === "chatgpt" && account.email ? account.email : account?.type === "apiKey" ? "API key" : "ChatGPT plan or API key",
       logo: <span className="provider-logo openai">{local.openAiLogo === "codex" ? <CodexLogo size={18} /> : <OpenAILogo size={17} />}</span>,
-      status: <span className={`provider-status ${openAiConnected && !accountChecks.openai ? "on" : ""}`} title={accountChecks.openai || (openAiConnected ? OPENAI_SIGNED_IN_NOTE : undefined)} aria-live="polite">{accountChecks.openai === "Checking connection…" && <LoaderCircle className="spin" size={12} aria-hidden="true" />}{accountConnectionLabel(accountChecks.openai, openAiConnected, Boolean(runtimeStatus?.available))}</span>,
+      status: <span className={`provider-status ${openAiConnected && !accountChecks.openai ? "on" : ""}`} title={accountChecks.openai || (openAiConnected ? OPENAI_SIGNED_IN_NOTE : undefined)} aria-live="polite">{accountChecks.openai === "Checking connection…" && <PixelWorkingMark size="sm" />}{accountConnectionLabel(accountChecks.openai, openAiConnected, Boolean(runtimeStatus?.available))}</span>,
       action: openAiConnected ? null : openAiBilling === null && runtimeStatus?.available
         ? <button type="button" className="secondary-button" onClick={() => expandAccount("openai")}>Connect</button>
         : openAiBilling === "subscription" || !runtimeStatus?.available ? (
         <button type="button" className="secondary-button" onClick={() => void signIn()} disabled={busy || openAiLoginStarting || Boolean(openAiAuthOperation.busy)}>
-          {busy || openAiLoginStarting ? <LoaderCircle className="spin" size={14} /> : !runtimeStatus?.available ? <Download size={14} /> : null} {runtimeStatus?.available ? "Sign in" : "Set up Codex CLI"}
+          {busy || openAiLoginStarting ? <PixelWorkingMark size="md" /> : !runtimeStatus?.available ? <Download size={14} /> : null} {runtimeStatus?.available ? "Sign in" : "Set up Codex CLI"}
         </button>
       ) : <button type="button" className="secondary-button" onClick={() => expandAccount("openai")}>Add key</button>,
     },
@@ -1768,9 +1767,9 @@ export function SettingsModal({
       name: "Claude (Anthropic)",
       detail: claudeStatus?.loggedIn && claudeStatus.email ? claudeStatus.email : claudeUsesApiKey(claudeStatus) ? "API key" : "Claude plan or API key",
       logo: <span className={`provider-logo claude${local.claudeLogo === "anthropic" ? " anthropic-mark" : ""}`}>{local.claudeLogo === "anthropic" ? <AnthropicLogo size={17} /> : <ClaudeLogo size={18} />}</span>,
-      status: <span className={`provider-status ${claudeStatus?.loggedIn && !accountChecks.claude ? "on" : ""}`} title={accountChecks.claude} aria-live="polite">{accountChecks.claude === "Checking connection…" && <LoaderCircle className="spin" size={12} aria-hidden="true" />}{claudeUsesApiKey(claudeStatus) && !claudeStatus?.loggedIn && !accountChecks.claude ? "No key" : accountConnectionLabel(accountChecks.claude, Boolean(claudeStatus?.loggedIn), Boolean(claudeStatus?.available))}</span>,
+      status: <span className={`provider-status ${claudeStatus?.loggedIn && !accountChecks.claude ? "on" : ""}`} title={accountChecks.claude} aria-live="polite">{accountChecks.claude === "Checking connection…" && <PixelWorkingMark size="sm" />}{claudeUsesApiKey(claudeStatus) && !claudeStatus?.loggedIn && !accountChecks.claude ? "No key" : accountConnectionLabel(accountChecks.claude, Boolean(claudeStatus?.loggedIn), Boolean(claudeStatus?.available))}</span>,
       action: claudeStatus?.loggedIn ? null : claudeLoginStarting
-        ? <button type="button" className="secondary-button" onClick={() => void cancelClaudeLogin().catch(() => undefined)} title="Finish signing in in your browser, or cancel"><LoaderCircle className="spin" size={14} /> Cancel</button>
+        ? <button type="button" className="secondary-button" onClick={() => void cancelClaudeLogin().catch(() => undefined)} title="Finish signing in in your browser, or cancel"><PixelWorkingMark size="md" /> Cancel</button>
         : claudeStatus?.available && claudeStatus.billing !== "subscription"
           ? <button type="button" className="secondary-button" onClick={() => expandAccount("claude")}>{claudeUsesApiKey(claudeStatus) ? "Add key" : "Connect"}</button>
           : <button type="button" className="secondary-button" onClick={() => void signInClaude()} disabled={Boolean(claudeAuthOperation.busy)}>{!claudeStatus?.available ? <Download size={14} /> : null}{claudeStatus?.available ? "Sign in" : "Install"}</button>,
@@ -1780,10 +1779,10 @@ export function SettingsModal({
       name: "Cursor",
       detail: cursorStatus?.loggedIn && cursorStatus.email ? cursorStatus.email : "Cursor subscription",
       logo: <span className={`provider-logo cursor${local.cursorLogo === "app-dark" ? " app-dark" : ""}`}>{local.cursorLogo === "app-dark" ? <CursorDarkAppIcon size={23} /> : <CursorLogo size={17} />}</span>,
-      status: <span className={`provider-status ${cursorStatus?.loggedIn && !cursorAccountCheck ? "on" : ""}`} title={cursorAccountCheck} aria-live="polite">{cursorAccountCheck === "Checking connection…" && <LoaderCircle className="spin" size={12} aria-hidden="true" />}{accountConnectionLabel(cursorAccountCheck, Boolean(cursorStatus?.loggedIn), Boolean(cursorStatus?.available))}</span>,
+      status: <span className={`provider-status ${cursorStatus?.loggedIn && !cursorAccountCheck ? "on" : ""}`} title={cursorAccountCheck} aria-live="polite">{cursorAccountCheck === "Checking connection…" && <PixelWorkingMark size="sm" />}{accountConnectionLabel(cursorAccountCheck, Boolean(cursorStatus?.loggedIn), Boolean(cursorStatus?.available))}</span>,
       action: cursorConnected ? null : (
         <button type="button" className="secondary-button" onClick={() => void (cursorStatus?.available ? onCursorSignIn() : openUrl("https://cursor.com/docs/cli/installation"))} disabled={cursorLoginStarting}>
-          {cursorLoginStarting ? <LoaderCircle className="spin" size={14} /> : !cursorStatus?.available ? <Download size={14} /> : null}
+          {cursorLoginStarting ? <PixelWorkingMark size="md" /> : !cursorStatus?.available ? <Download size={14} /> : null}
           {cursorLoginStarting ? "Signing in…" : cursorStatus?.available ? "Sign in" : "Install"}
         </button>
       ),
@@ -1794,7 +1793,7 @@ export function SettingsModal({
       detail: "Pay-as-you-go API key",
       logo: <span className="provider-logo openrouter"><OpenRouterLogo size={18} /></span>,
       status: <span className={`provider-status ${!openRouterReady ? "" : openRouterKeyCheck === "invalid" ? "warn" : openRouterKeyCheck === "valid" || openRouterKeyCheck === null ? "on" : ""}`} title={openRouterReady ? openRouterKeyNote : undefined} aria-live="polite">
-        {openRouterReady && openRouterKeyCheck === "checking" && <LoaderCircle className="spin" size={12} aria-hidden="true" />}
+        {openRouterReady && openRouterKeyCheck === "checking" && <PixelWorkingMark size="sm" />}
         {!openRouterReady ? "No key" : openRouterKeyCheck === "checking" ? "Checking…" : openRouterKeyCheck === "invalid" ? "Key rejected" : openRouterKeyCheck === "unverified" || openRouterKeyCheck === "missing" ? "Couldn’t verify" : "Connected"}
       </span>,
       action: !openRouterReady
@@ -1836,10 +1835,10 @@ export function SettingsModal({
                   </div>
                 ) : openAiBilling === "subscription" || !runtimeStatus?.available ? (
                   <button className="secondary-button" onClick={() => void signIn()} disabled={busy || openAiLoginStarting || Boolean(openAiAuthOperation.busy)}>
-                    {busy || openAiLoginStarting ? <LoaderCircle className="spin" size={14} /> : !runtimeStatus?.available ? <Download size={14} /> : null} {runtimeStatus?.available ? "Sign in" : "Set up Codex CLI"}
+                    {busy || openAiLoginStarting ? <PixelWorkingMark size="md" /> : !runtimeStatus?.available ? <Download size={14} /> : null} {runtimeStatus?.available ? "Sign in" : "Set up Codex CLI"}
                   </button>
                 ) : null}
-                {runtimeStatus?.available && <button className="icon-button" onClick={refreshOpenAi} title="Refresh OpenAI connection" aria-label="Refresh OpenAI connection" aria-busy={openAiRefreshing > 0} disabled={openAiLoginStarting || Boolean(openAiAuthOperation.busy)}>{openAiRefreshing ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />}</button>}
+                {runtimeStatus?.available && <button className="icon-button" onClick={refreshOpenAi} title="Refresh OpenAI connection" aria-label="Refresh OpenAI connection" aria-busy={openAiRefreshing > 0} disabled={openAiLoginStarting || Boolean(openAiAuthOperation.busy)}>{openAiRefreshing ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />}</button>}
               </div>
               </>
             ) : provider === "openrouter" ? (
@@ -1875,7 +1874,7 @@ export function SettingsModal({
                 </div>
                 <div className="credential-status">
                   <small>{lmStudioConnectionMessage || "A token is only needed for servers that require one."}</small>
-                  <button className="secondary-button" onClick={() => void testLmStudioConnection()} disabled={busy}>{busy ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />} Test connection</button>
+                  <button className="secondary-button" onClick={() => void testLmStudioConnection()} disabled={busy}>{busy ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />} Test connection</button>
                 </div>
               </div>
             ) : provider === "openai_custom" ? (
@@ -1894,7 +1893,7 @@ export function SettingsModal({
                 </div>
                 {claudeStatus?.loggedIn ? null : claudeLoginStarting ? (
                     <button className="secondary-button" onClick={() => void cancelClaudeLogin().catch(() => undefined)} title="Finish signing in in your browser, or cancel">
-                      <LoaderCircle className="spin" size={14} /> Cancel sign-in
+                      <PixelWorkingMark size="md" /> Cancel sign-in
                     </button>
                   ) : !claudeStatus?.available || claudeStatus.billing === "subscription" ? (
                     <button className="secondary-button" onClick={() => void signInClaude()} disabled={Boolean(claudeAuthOperation.busy)}>
@@ -1902,7 +1901,7 @@ export function SettingsModal({
                       {claudeStatus?.available ? "Sign in" : "Install Claude Code"}
                     </button>
                   ) : null}
-                <button className="icon-button" onClick={() => void refreshClaude()} title="Refresh Claude status" aria-label="Refresh Claude status" disabled={claudeLoginStarting || Boolean(claudeAuthOperation.busy)} aria-busy={claudeAuthOperation.busy === "refreshing"}>{claudeAuthOperation.busy === "refreshing" ? <LoaderCircle className="spin" size={14} /> : <RotateCcw size={14} />}</button>
+                <button className="icon-button" onClick={() => void refreshClaude()} title="Refresh Claude status" aria-label="Refresh Claude status" disabled={claudeLoginStarting || Boolean(claudeAuthOperation.busy)} aria-busy={claudeAuthOperation.busy === "refreshing"}>{claudeAuthOperation.busy === "refreshing" ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />}</button>
               </div>
               {claudeStatus?.loggedIn && claudeStatus.warning && <div className="settings-notice" role="status">
                 <Info size={14} /><span>{claudeStatus.warning}</span>
@@ -1920,7 +1919,7 @@ export function SettingsModal({
                 </div>
                 {(!cursorStatus?.loggedIn || cursorStatus.authVerified === false) && (
                   <button className="secondary-button" onClick={() => void (cursorStatus?.available ? onCursorSignIn() : openUrl("https://cursor.com/docs/cli/installation"))} disabled={cursorLoginStarting}>
-                    {cursorLoginStarting ? <LoaderCircle className="spin" size={14} /> : !cursorStatus?.available ? <Download size={14} /> : null}
+                    {cursorLoginStarting ? <PixelWorkingMark size="md" /> : !cursorStatus?.available ? <Download size={14} /> : null}
                     {cursorLoginStarting ? "Signing in…" : cursorStatus?.available ? "Sign in" : "Install Cursor Agent"}
                   </button>
                 )}
@@ -2638,7 +2637,7 @@ export function SettingsModal({
                     } catch { setInstructionRecordError("Recording has been stopped, but deletion could not be confirmed. Please try again."); }
                     finally { setInstructionRecordBusy(false); }
                   })();
-                }}>{instructionRecordBusy ? <LoaderCircle size={12} className="spin" /> : <Trash2 size={12} />} Delete records</button></div>
+                }}>{instructionRecordBusy ? <PixelWorkingMark size="sm" /> : <Trash2 size={12} />} Delete records</button></div>
               </div>
             </div>
             {instructionRecordError && <p className="set-group-message error" role="alert">{instructionRecordError}</p>}
@@ -3129,12 +3128,12 @@ function GitHubSettings({
           <span className="provider-status on">Connected</span>
         ) : status?.available ? (
           <button className="secondary-button" onClick={() => void signIn()} disabled={accountBusy || loginPending}>
-            {accountBusy ? <LoaderCircle className="spin" size={14} /> : <GitFork size={14} />} {loginPending ? "Awaiting sign-in" : loginError ? "Retry sign-in" : "Sign in"}
+            {accountBusy ? <PixelWorkingMark size="md" /> : <GitFork size={14} />} {loginPending ? "Awaiting sign-in" : loginError ? "Retry sign-in" : "Sign in"}
           </button>
         ) : (
           <button className="secondary-button" onClick={() => void openUrl("https://cli.github.com/")}><ExternalLink size={14} /> Install GitHub CLI</button>
         )}
-        <button className="icon-button" onClick={() => void refresh()} disabled={accountBusy} aria-busy={accountBusy} title="Refresh GitHub status" aria-label="Refresh GitHub status"><RotateCcw size={14} className={accountBusy ? "spin" : undefined} /></button>
+        <button className="icon-button" onClick={() => void refresh()} disabled={accountBusy} aria-busy={accountBusy} title="Refresh GitHub status" aria-label="Refresh GitHub status">{accountBusy ? <PixelWorkingMark size="md" /> : <RotateCcw size={14} />}</button>
       </div>
       {showLoginHelp && <div className="set-card"><div className="set-body">
         {loginError && <p className="github-clone-error" role="alert">{loginError}</p>}
@@ -3156,7 +3155,7 @@ function GitHubSettings({
           <span>Parent folder</span>
           <div className="github-clone-location">
           <button type="button" className="secondary-button" onClick={() => void chooseParent()} disabled={busy || choosing} aria-describedby={cloneParent ? "github-clone-parent" : "github-clone-url-help"}>
-            {choosing ? <LoaderCircle size={16} className="spin" /> : <FolderCog size={16} />}{cloneParent ? "Change parent folder…" : "Choose parent folder…"}
+            {choosing ? <PixelWorkingMark size="md" /> : <FolderCog size={16} />}{cloneParent ? "Change parent folder…" : "Choose parent folder…"}
           </button>
           {cloneParent && <span id="github-clone-parent" className="github-clone-path" role="status">{cloneParent}</span>}
           </div>
@@ -3165,7 +3164,7 @@ function GitHubSettings({
       <p id="github-clone-url-help" className="github-clone-hint" role="status">{cloneUrl.trim() && !target ? "Enter a GitHub repository URL with a folder name supported on macOS and Windows." : "A new folder named after the repository is created inside it. Existing folders are never overwritten."}</p>
       {target && cloneParent && <p id="github-clone-destination" className="github-clone-destination" role="status"><strong>Clone into</strong>{" "}<span className="github-clone-path">{joinPath(cloneParent, target.name)}</span></p>}
       {folderError && <p className="github-clone-error" role="alert">{folderError}</p>}
-      <button type="button" className="primary-button" disabled={!status?.authenticated || busy || choosing || !target || !cloneParent} aria-describedby={target && cloneParent ? "github-clone-destination" : "github-clone-url-help"} onClick={() => void clone()}>{busy ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />} Clone repository</button>
+      <button type="button" className="primary-button" disabled={!status?.authenticated || busy || choosing || !target || !cloneParent} aria-describedby={target && cloneParent ? "github-clone-destination" : "github-clone-url-help"} onClick={() => void clone()}>{busy ? <PixelWorkingMark size="md" /> : <Download size={14} />} Clone repository</button>
       </div></div>
     </section>
   </>;
@@ -3627,7 +3626,7 @@ function DeveloperRuntimeUpdateCard({
       {status?.latestVersion && <span className={`update-version-available${status.latestVersionStale ? " stale" : ""}`}><small>{status.latestVersionStale ? "Last known latest" : "Latest"}</small><strong>{status.latestVersion}</strong>{status.latestVersionStale && status.latestVersionCheckedAt && <small>Checked {new Date(status.latestVersionCheckedAt).toLocaleString()}</small>}</span>}
     </div>
     {!unchecked && <div className="update-status-row">
-      {(updating || updater.checking) && <LoaderCircle className="spin" size={16} />}
+      {(updating || updater.checking) && <PixelWorkingMark size="md" />}
       {!updating && !updater.checking && provablyCurrent && <Check size={16} />}
       {!updating && !updater.checking && (status?.error || stale) && <Info size={16} />}
       {!updating && !updater.checking && !status?.error && !stale && status?.updateAvailable && <Download size={16} />}
@@ -3653,7 +3652,7 @@ function DeveloperRuntimeUpdateCard({
         {(status.error || stale) && <button className="secondary-button" disabled={busy} onClick={() => void updater.checkForUpdates()}><RotateCcw size={14} /> Try again</button>}
         {actionAvailable && (
         <button className="primary-button" disabled={busy} onClick={() => void updater.updateRuntime(target)}>
-          {updating ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />} {updating ? "Updating…" : actionLabel}
+          {updating ? <PixelWorkingMark size="md" /> : <Download size={14} />} {updating ? "Updating…" : actionLabel}
         </button>
         )}
       </div>
@@ -3693,7 +3692,7 @@ function UpdateSettings({ appUpdater, developerRuntimeUpdater, checkAll }: { app
         {appUpdater.availableVersion && <span className="update-version-available"><small>{appUpdater.restartPending ? "Installed" : "Available"}</small><strong>{appUpdater.availableVersion}</strong></span>}
       </div>
       <div className="update-status-row">
-        {busy && <LoaderCircle className="spin" size={16} />}
+        {busy && <PixelWorkingMark size="md" />}
         {!busy && appUpdater.phase === "current" && <Check size={16} />}
         {!busy && appUpdater.phase === "available" && <Download size={16} />}
         <span>{detail}</span>

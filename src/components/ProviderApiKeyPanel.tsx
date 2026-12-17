@@ -1,7 +1,8 @@
 import { SettingInfo } from "./SettingsBits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, ExternalLink, KeyRound, LoaderCircle, Trash2 } from "lucide-react";
+import { Check, ExternalLink, KeyRound, Trash2 } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { confirmDialog } from "../lib/confirmDialog";
 import { safeErrorText } from "../lib/errors";
 import {
@@ -130,11 +131,11 @@ function KeyInputRow({ provider, visible, billing, state, busy, disabled, saveLa
         }}
       />
       <button type="button" className="secondary-button" onClick={save} disabled={!input.trim() || disabled}>
-        {busy === "saving" && <LoaderCircle className="spin" size={14} />} {saveLabel}
+        {busy === "saving" && <PixelWorkingMark size="md" />} {saveLabel}
       </button>
       {state === "saved" && (
         <button type="button" className="secondary-button" onClick={onRemove} disabled={disabled}>
-          {busy === "removing" ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} Remove
+          {busy === "removing" ? <PixelWorkingMark size="md" /> : <Trash2 size={14} />} Remove
         </button>
       )}
     </div>
@@ -279,7 +280,7 @@ export function OpenAiApiKeyPanel({ visible, account, runtimeAvailable, operatio
 
   return (
     <div className="credential-panel stacked provider-api-key" data-settings-row="openai-api-key">
-      <div className="credential-status"><div><strong>Bill OpenAI work to</strong><small>{status && billing === null ? "Choose again: the saved choice couldn't be read" : "Applies immediately to chats, sub-agents, titles and helpers"}</small></div>{busy === "billing" && <LoaderCircle className="spin" size={14} />}</div>
+      <div className="credential-status"><div><strong>Bill OpenAI work to</strong><small>{status && billing === null ? "Choose again: the saved choice couldn't be read" : "Applies immediately to chats, sub-agents, titles and helpers"}</small></div>{busy === "billing" && <PixelWorkingMark size="md" />}</div>
       <BillingOptions label="OpenAI" subscription="ChatGPT" billing={billing} disabled={blocked} onChoose={(next) => void choose(next)} />
       <small className="provider-api-help">Mythra Code never switches billing on its own, even if limits or credits run out.</small>
       <div className="credential-status">
@@ -291,7 +292,7 @@ export function OpenAiApiKeyPanel({ visible, account, runtimeAvailable, operatio
           ? <span className="provider-status on">In use</span>
           : billing === "apiKey" && state === "saved" && runtimeAvailable && (
             <button type="button" className="secondary-button" onClick={() => void activate()} disabled={blocked}>
-              {busy === "using" ? <LoaderCircle className="spin" size={14} /> : <KeyRound size={14} />} Connect saved key
+              {busy === "using" ? <PixelWorkingMark size="md" /> : <KeyRound size={14} />} Connect saved key
             </button>
           )}
       </div>
@@ -381,7 +382,7 @@ export function ClaudeBillingPanel({ visible, claudeStatus, operation, disabled 
           <strong>Bill Claude turns to</strong>
           <small>{billing === null && status ? "Choose again: the saved choice couldn't be read" : "Applies now to new Claude turns, sub-agents, titles and helpers"}</small>
         </div>
-        {busy === "billing" && <LoaderCircle className="spin" size={14} aria-label="Changing billing" />}
+        {busy === "billing" && <PixelWorkingMark size="md" label="Changing billing" />}
       </div>
       <BillingOptions label="Claude" subscription="Claude Code login" billing={billing} disabled={blocked} onChoose={choose} />
       <small className="provider-api-help">Mythra Code never switches billing on its own, even if limits or credits run out.</small>

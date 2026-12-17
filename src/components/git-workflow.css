@@ -284,7 +284,6 @@
 @keyframes git-view-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .git-workspace .spin { animation: none; }
   .git-view-panel, .git-change-preview, .git-auto-publish-detail { animation: none; }
   .git-view-tabs > button, .git-change-row, .git-row-action, .git-pr-row, .git-pr-list, .git-commit-includes > summary > svg { transition: none; }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CheckCircle2, CircleAlert, FileWarning, LoaderCircle, Minus, Plus, RefreshCw, Undo2, ChevronRight } from "lucide-react";
+import { CheckCircle2, CircleAlert, FileWarning, Minus, Plus, RefreshCw, Undo2, ChevronRight } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { AppActionMenu, type AppActionMenuItem } from "./AppActionMenu";
 import { DISCARD_LABEL, DiffText } from "./DiffView";
 import { HighlightedCode } from "./SyntaxCode";
@@ -45,7 +46,7 @@ function useNow(intervalMs = 30_000): number {
 /** "Updated just now" with the exact time on hover. */
 export function GitUpdatedAt({ at, loading }: { at: number | null | undefined; loading?: boolean }) {
   const now = useNow();
-  if (loading && !at) return <span className="git-updated-at" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading…</span>;
+  if (loading && !at) return <span className="git-updated-at" role="status"><PixelWorkingMark size="sm" /> Reading…</span>;
   const age = at ? relativeAge(at, now) : null;
   if (!age || !at) return <span className="git-updated-at" />;
   return <span className="git-updated-at" title={`Read at ${new Date(at).toLocaleString()}`}>Updated {age}</span>;
@@ -132,7 +133,7 @@ export function GitChangesView(props: GitChangesViewProps) {
           {props.absent
             ? <span>No repository yet</span>
             : state.loading && !listed
-              ? <span><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading changes…</span>
+              ? <span><PixelWorkingMark size="sm" /> Reading changes…</span>
               : <span><strong>{changed ? fileCount(changed) : "No changes"}</strong>{staged ? ` · ${staged} staged` : ""}</span>}
           {listed && <GitUpdatedAt at={state.loadedAt} />}
         </div>
@@ -146,14 +147,14 @@ export function GitChangesView(props: GitChangesViewProps) {
             aria-label="Refresh changes"
             title="Read this folder's changes again"
           >
-            <RefreshCw size={14} className={state.loading ? "spin" : undefined} aria-hidden="true" />
+            {state.loading ? <PixelWorkingMark size="md" /> : <RefreshCw size={14} aria-hidden="true" />}
           </button>
         )}
         <AppActionMenu compact ariaLabel="More Git actions" items={props.moreItems} />
       </div>}
 
       {props.hideToolbar && state.loading && !listed && !props.absent && !state.error && (
-        <p className="git-changes-loading" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Reading changes…</p>
+        <p className="git-changes-loading" role="status"><PixelWorkingMark size="sm" /> Reading changes…</p>
       )}
 
       {state.error && !props.absent && <FriendlyGitError raw={state.error} onRetry={state.refresh} />}
@@ -341,7 +342,7 @@ function ChangePreview({ state, row, discardReason }: { state: GitChangesViewPro
       </p>
       {discardReason && <p className="git-change-meta muted">{discardReason}</p>}
       {state.diffKey === key && state.diffLoading && !diff && (
-        <p className="git-change-meta" role="status"><LoaderCircle className="spin" size={12} aria-hidden="true" /> Loading preview…</p>
+        <p className="git-change-meta" role="status"><PixelWorkingMark size="sm" /> Loading preview…</p>
       )}
       {state.diffKey === key && state.diffError && (
         <p className="git-change-meta bad" role="alert"><CircleAlert size={12} aria-hidden="true" /> {state.diffError}</p>

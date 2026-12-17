@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Eye, EyeOff, File, Folder, Home, LoaderCircle, Paperclip, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Eye, EyeOff, File, Folder, Home, Paperclip, Search, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { invoke } from "@tauri-apps/api/core";
 import { rpc } from "../lib/codex";
 import { friendlyError } from "../lib/errors";
@@ -246,7 +247,7 @@ export function FileBrowser({ root, onAttach, source = LOCAL_FILES }: { root: st
         </nav>
         <button className={`file-nav-button ${showIgnored ? "active" : ""}`} onClick={() => setShowIgnored((show) => !show)} aria-pressed={showIgnored} aria-label={showIgnored ? "Hide generated and ignored folders" : "Show generated and ignored folders"} title={showIgnored ? "Hide generated folders" : "Show generated folders"}>{showIgnored ? <EyeOff size={14} /> : <Eye size={14} />}</button>
       </div>
-      <label className="file-search"><Search size={14} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the whole project…" />{loading || previewLoading ? <LoaderCircle className="spin" size={14} /> : query && <button onClick={() => setQuery("")} aria-label="Clear file search"><X size={12} /></button>}</label>
+      <label className="file-search"><Search size={14} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the whole project…" />{loading || previewLoading ? <PixelWorkingMark size="md" /> : query && <button onClick={() => setQuery("")} aria-label="Clear file search"><X size={12} /></button>}</label>
       {/* The preview pane only takes room once there is a file to show. */}
       <div className={`file-browser-body${rootIsCurrent && selected ? " has-preview" : ""}`}>
         <div className="file-results" ref={listRef} tabIndex={-1} role="group" aria-label={query ? "Project search results" : "Folder contents"} onKeyDown={onListKeyDown}>

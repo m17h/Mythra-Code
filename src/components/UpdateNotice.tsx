@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { CircleArrowUp, Download, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { CircleArrowUp, Download, TriangleAlert, X } from "lucide-react";
+import { PixelWorkingMark } from "./PixelWorkingMark";
 import { updateProgress, type AppUpdatePhase, type AppUpdateState } from "../lib/appUpdater";
 import { isUpdateNoticePreviewScenario, playUpdateNoticePreview, type UpdateNoticePreviewScenario } from "./updateNoticePreview";
 
@@ -111,11 +112,11 @@ export function UpdateNotice({ update, onOpen }: { update: UpdateNoticeState; on
     title = `Downloading ${name}`;
     detail = "Restarts once installed.";
   } else if (stage === "installing") {
-    icon = <LoaderCircle className="spin" size={16} />;
+    icon = <PixelWorkingMark size="md" />;
     title = `Installing ${name}`;
     detail = "Verifying the signed update.";
   } else if (stage === "restarting") {
-    icon = <LoaderCircle className="spin" size={16} />;
+    icon = <PixelWorkingMark size="md" />;
     title = "Restarting Mythra Code";
     detail = version ? `Version ${version} is installed.` : "The update is installed.";
   } else if (stage === "failed") {

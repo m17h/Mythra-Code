@@ -42,6 +42,3 @@
   font-size: var(--fs-micro);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .parent-run-line .spin { animation: none; }
-}
