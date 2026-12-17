@@ -349,6 +349,12 @@ export type SettingsSurfaceProps = {
  * a project without a model) is held back, shown inline, and asked about on
  * the way out; nothing is ever dropped silently.
  */
+/** A dialog, menu or popover that is open on screen (not a hidden, inert one kept mounted). */
+function overlayAbove(): boolean {
+  return [...document.querySelectorAll<HTMLElement>("[aria-modal='true'], .app-select.open, [role='menu']")]
+    .some((element) => !element.closest("[inert], [hidden], [aria-hidden='true']") && element.getClientRects().length > 0);
+}
+
 export function SettingsSurface(props: SettingsSurfaceProps) {
   const {
     open, initialSection, initialDraft, appUpdater, developerRuntimeUpdater: injectedDeveloperRuntimeUpdater, settings, account, accountChecks = {},
@@ -1138,7 +1144,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       // A dialog, menu or popover above Settings handles its own keys.
-      if (document.querySelector("[aria-modal='true'], .app-select.open, [role='menu']")) return;
+      if (overlayAbove()) return;
       const surface = surfaceRef.current;
       const target = event.target as HTMLElement | null;
       if (!surface || (target && target !== document.body && !surface.contains(target))) return;
@@ -1940,7 +1946,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
             <ArrowLeft size={14} aria-hidden="true" /><span>Back</span><kbd className="ui-kbd">Esc</kbd>
           </button>
         </div>
-        <div className="settings-nav-search">
+        <div className={cx("settings-nav-search", searching && "is-searching")}>
           <SearchField inputRef={searchRef} value={query} onChange={setQuery} placeholder="Search settings" label="Search settings" hint={formatKeys(["Mod", "F"])}
             onKeyDown={(event) => {
               if (event.key === "Enter" && firstResult) { event.preventDefault(); goToRow(firstResult); }
@@ -1990,7 +1996,7 @@ export function SettingsSurface(props: SettingsSurfaceProps) {
             <Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => void requestClose()} aria-label="Back">Back</Button>
             <Select value={page} options={narrowOptions} label="Settings page" onChange={(value) => openPage(value as SettingsPage)} />
           </div>
-          <span className={cx("settings-compact-title", (scrolled || searching) && "show")} aria-hidden="true">{compactTitle}</span>
+          <span className={cx("settings-compact-title", scrolled && "show")} aria-hidden="true">{compactTitle}</span>
           {/* The one save confirmation: brief, quiet, and announced. */}
           <span className={cx("settings-saved", savedFlash && "show")} role="status" aria-live="polite">{savedFlash ? <><Check size={12} aria-hidden="true" /> Saved</> : null}</span>
         </div>

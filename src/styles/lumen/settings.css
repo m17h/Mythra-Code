@@ -29,14 +29,16 @@
 .app-shell[data-theme][data-color-scheme][data-settings-open] > .sidebar,
 .app-shell[data-theme][data-color-scheme][data-settings-open] > .main-panel,
 .app-shell[data-theme][data-color-scheme][data-settings-open] > .studio-dock { visibility: hidden; }
+/* `backwards`, never `both`: a finished transform animation that kept its
+   last frame would make every fixed descendant (dialogs, popovers) lay out
+   inside the page instead of the window. */
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell[data-theme][data-color-scheme] .settings-surface:not([hidden]) { animation: settings-surface-in var(--dur-base, 160ms) var(--ease-out, ease-out) both; }
-  .app-shell[data-theme][data-color-scheme] .settings-page-body { animation: settings-page-in var(--dur-base, 160ms) var(--ease-out, ease-out) both; }
+  .app-shell[data-theme][data-color-scheme] .settings-surface:not([hidden]) { animation: settings-fade var(--dur-base, 160ms) var(--ease-out, ease-out) backwards; }
+  .app-shell[data-theme][data-color-scheme] .settings-page-body { animation: settings-page-in var(--dur-base, 160ms) var(--ease-out, ease-out) backwards; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-shell[data-theme][data-color-scheme] .settings-surface:not([hidden]) { animation: settings-fade 120ms linear both; }
+  .app-shell[data-theme][data-color-scheme] .settings-surface:not([hidden]) { animation: settings-fade 120ms linear backwards; }
 }
-@keyframes settings-surface-in { from { opacity: 0; transform: scale(.995); } to { opacity: 1; transform: none; } }
 @keyframes settings-page-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes settings-fade { from { opacity: 0; } to { opacity: 1; } }
 
@@ -70,6 +72,8 @@
 .app-shell[data-theme][data-color-scheme] .settings-back > .ui-kbd { margin-left: 2px; }
 .app-shell[data-theme][data-color-scheme] .settings-nav-search { flex: none; padding: 0 10px 12px; }
 .app-shell[data-theme][data-color-scheme] .settings-nav-search .ui-search-field { width: 100%; }
+/* The field draws its own clear button; hide WebKit's. */
+.app-shell[data-theme][data-color-scheme] .settings-nav-search input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
 .app-shell[data-theme][data-color-scheme] .settings-nav-scroll {
   min-height: 0;
   flex: 1;
@@ -205,7 +209,11 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .settings-page-description { max-width: 68ch; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; text-wrap: pretty; }
 .app-shell[data-theme][data-color-scheme] .settings-page-hint { font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .settings-page-tabs { margin-top: 14px; }
-.app-shell[data-theme][data-color-scheme] .settings-page-banner { margin-bottom: 24px; }
+.app-shell[data-theme][data-color-scheme] .settings-page-banner { margin-bottom: 0; }
+/* Sections are 32px apart, whatever wraps them (a component's own div, a block). */
+.app-shell[data-theme][data-color-scheme] .settings-page-body > * + * { margin-top: 32px; }
+/* Dialogs a page renders inline are fixed layers: the section gap must not push them down. */
+.app-shell[data-theme][data-color-scheme] .settings-page-body > [class*="backdrop"] { margin-top: 0; }
 .app-shell[data-theme][data-color-scheme] .settings-loading { min-height: 200px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .app-shell[data-theme][data-color-scheme] .settings-anchor { scroll-margin-top: 24px; }
 .app-shell[data-theme][data-color-scheme] .settings-anchor:not(:first-child) { margin-top: 32px; }
@@ -242,7 +250,14 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-back > .ui-kbd,
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-label,
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-text { display: none; }
-.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search { display: none; }
+/* The search collapses to its icon and opens over the page while in use. */
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search { position: relative; display: flex; justify-content: center; padding: 0 8px 12px; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search .ui-search-field { width: 40px; overflow: hidden; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search .ui-field-trailing { display: none; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search:focus-within .ui-search-field,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search.is-searching .ui-search-field { position: absolute; top: 0; left: 8px; z-index: var(--z-sticky); width: 280px; box-shadow: var(--lm-pop-shadow); }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search:focus-within .ui-field-trailing,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-search.is-searching .ui-field-trailing { display: flex; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-scroll { gap: 10px; padding: 4px 8px 16px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-group + .settings-nav-group { padding-top: 10px; border-top: 1px solid var(--line-quiet); }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-item { width: 40px; min-height: 34px; grid-template-columns: 16px; justify-content: center; padding: 0; }
@@ -250,8 +265,12 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-nav-dot { position: absolute; top: 6px; right: 6px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="md"] .settings-column { padding: 28px 32px 56px; }
 /* sm: no navigation column; Back and a page picker sit in the strip. */
-.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] { grid-template-columns: minmax(0, 1fr); }
-.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav { display: none; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+/* Only the search stays of the navigation, as a bar above the page. */
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav { border-right: 0; border-bottom: 1px solid var(--line); }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-top,
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-scroll { display: none; }
+.app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-nav-search { padding: 8px 12px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-narrow-nav { display: flex; flex: none; align-items: center; gap: 8px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-narrow-nav .ui-select { min-width: 180px; }
 .app-shell[data-theme][data-color-scheme] .settings-surface[data-size="sm"] .settings-page-top { padding: 0 12px; }
@@ -332,6 +351,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
   text-align: left;
   cursor: pointer;
 }
+.app-shell[data-theme][data-color-scheme] .set-card > * + button.set-row.is-nav { border-top: 1px solid var(--line); }
 .app-shell[data-theme][data-color-scheme] button.set-row.is-nav:hover { background: var(--lm-hover); }
 .app-shell[data-theme][data-color-scheme] button.set-row.is-nav:active { background: var(--lm-press); }
 .app-shell[data-theme][data-color-scheme] button.set-row.is-nav:disabled { cursor: default; opacity: .55; }
@@ -454,6 +474,7 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] b
 /* GitHub: the account row, the sign-in command and the clone dialog. */
 .app-shell[data-theme][data-color-scheme] .set-account-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .app-shell[data-theme][data-color-scheme] .set-account-name .provider-logo { flex: none; width: 24px; height: 24px; border-radius: var(--r-sm); }
+.app-shell[data-theme][data-color-scheme] .set-account-row > .set-copy > small { padding-left: 34px; }
 .app-shell[data-theme][data-color-scheme] .set-account-avatar { width: 24px; height: 24px; display: grid; place-items: center; flex: none; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); background: var(--field); }
 .app-shell[data-theme][data-color-scheme] .set-account-detail { display: flex; flex-direction: column; gap: 12px; }
 .app-shell[data-theme][data-color-scheme] .set-account-detail > .credential-panel { margin-top: 0; }

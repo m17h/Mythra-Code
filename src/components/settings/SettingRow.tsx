@@ -194,11 +194,16 @@ export function SettingRow({
   );
 }
 
-/** Arbitrary content that search can show or hide as one row (a theme grid, a list). */
+/**
+ * Arbitrary content that search can show or hide as one row (a theme grid, a
+ * list). A matching block shows whole: the rows inside it aren't filtered.
+ */
 export function SettingsBlock({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
   const visible = useSettingsRowVisible(id);
   if (!visible) return null;
-  return <div className={cx("set-block", className)} data-settings-row={id}>{children}</div>;
+  return <div className={cx("set-block", className)} data-settings-row={id}>
+    <SettingsFilterContext.Provider value={null}>{children}</SettingsFilterContext.Provider>
+  </div>;
 }
 
 /** The end of a list: "+ Add server". Opens the add form (a dialog), never an always-open form. */

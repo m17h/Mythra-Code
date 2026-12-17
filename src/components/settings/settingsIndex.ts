@@ -69,7 +69,7 @@ export const SETTINGS_NAV: ReadonlyArray<{ group: string; items: ReadonlyArray<S
     group: "System",
     items: [
       { id: "usage", label: "Usage", icon: SETTINGS_PANE_ICONS.usage, detail: "Usage on this device, plan limits and model prices.", keywords: "usage spending quota limit cost price pricing", wide: true },
-      { id: "updates", label: "Updates", icon: SETTINGS_PANE_ICONS.updates, detail: "Updates come only from official channels.", keywords: "update upgrade version release" },
+      { id: "updates", label: "Updates", icon: SETTINGS_PANE_ICONS.updates, detail: "Keep Mythra Code and the agent runtimes it uses up to date.", keywords: "update upgrade version release" },
       { id: "system", label: "Advanced", icon: SETTINGS_PANE_ICONS.system, detail: "Terminal limits, privacy records and diagnostics.", keywords: "advanced terminal privacy diagnostics" },
     ],
   },
