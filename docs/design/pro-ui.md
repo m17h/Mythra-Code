@@ -1,162 +1,314 @@
-# Pro UI design language
+# Pro UI design system
 
-Morgan's brief (2026-11-01): a cleaner interface that feels like a
-professional Apple app, with some inspiration from other pro tools such as
-Linear, Raycast and Xcode. The overhaul is a restyle. Every control stays where
-it is and keeps its behaviour; only the presentation changes. Density is
-balanced, like Xcode or Finder. All six themes stay, and each keeps its accent.
+Morgan's brief (2026-11-01): a clean interface that feels like a professional
+Apple app, with ideas from pro tools such as Linear, Raycast and Xcode.
+Density is balanced, like Xcode or Finder. All six built-in themes stay, and
+each keeps its accent.
 
-The tokens live in `src/styles/lumen/tokens.css`. The Lumen compatibility
-contract in that file still applies: the shell-scope selector, no `@layer`,
-and no `:is()`, `:where()`, `:has()` or `:focus-visible` inside selector
-lists.
+This is the reference for everything drawn in the app:
 
-## Structure
+| What | Where |
+| --- | --- |
+| Tokens | `src/styles/lumen/tokens.css` |
+| Primitives | `src/components/ui/` (import from `components/ui`) |
+| Primitive styles | `src/styles/ui/*.css` |
+| Live gallery | `npm run dev`, then open `/?ui-gallery` (dev builds only; `&theme=kiwi`, `&demo=dialog`) |
 
-- **One continuous window.** The sidebar, chat and workbench sit flush with
-  each other and are divided by 1px `--line` hairlines. Don't use floating
-  islands, gutters, canvas gradients or "aurora" washes.
-- **Content panes:** `--bg`.
-- **Source lists** (the sidebar and the dock rail): `--sidebar`.
-- **Cards inside content:** `--panel` with a 1px `--line` border, or
-  `--line-quiet` for very quiet cards. Cards are for grouping. Don't nest
-  cards inside cards; inside a card, use hairline row separators.
+New UI is built from the primitives. Don't restyle a primitive locally; add a
+variant to it instead.
+
+## Compatibility rules
+
+These rules apply to every stylesheet in `src/styles/lumen`, `src/styles/ui`
+and the component sheets. The production targets are Safari 13 on macOS and
+Chrome 105 on Windows.
+
+- **No `@layer` and no container queries.** For width-responsive components,
+  use `useWidthBucket(ref, [sm, md])`. It writes `data-size="sm|md|lg"` on the
+  element, and CSS keys off that attribute.
+- **Themed rules start with the shell scope**
+  `.app-shell[data-theme][data-color-scheme]`, which has (0,3,0) specificity.
+  The UI sheets load after Lumen and before `custom-themes.css`. Compiled
+  custom themes are scoped at (0,5,0), so they always win.
+- **No `:is()`, `:where()`, `:has()` or `:focus-visible` inside a selector
+  list.** Safari 13 drops the whole rule. Write `:focus-visible` rules on their
+  own, and repeat them with `html[data-input-modality="keyboard"] … :focus`.
+  `:has()` may only add polish, never carry layout or state.
+- **`color-mix()` only after a plain fallback.** Declare the plain value
+  first, then add the `color-mix()` version later or inside
+  `@supports (color: color-mix(in srgb, red, blue))`.
+- **No raw colours outside `tokens.css`.** `npm run check:css` lists them.
+  Exceptions are in `scripts/css-token-allowlist.json`, each with a reason.
+  A literal inside a `var()` fallback is allowed.
+- Delete legacy CSS rather than overriding it. When a primitive replaces a
+  surface's styles, remove the old rules in the same change.
+
+## Tokens
+
+There are two tiers.
+
+- **Tier A is the theme contract.** These are the names
+  `src/lib/customThemes/spec.ts` knows: `--bg`, `--sidebar`, `--panel*`,
+  `--field`, `--menu-surface`, `--line*`, `--text`, `--ink-2`, `--muted*`,
+  `--accent*`, `--on-accent`, `--lm-fill`, the status inks and tints, `--r-*`,
+  `--fs-*`, `--elev-*`, `--diff-*`, `--syntax-*`, `--signal-*`, `--git-*` and
+  so on. Only theme blocks set them: the built-in themes in `tokens.css` and
+  compiled custom themes. **Values may change, but names are frozen.** Never
+  rename or remove one. Old aliases (`--green*`, `--amber`, `--lm-grad*`,
+  `--lm-glow`, `--fs-micro`…) stay for themes and custom CSS. Don't use them
+  in new rules.
+- **Tier B is what component CSS reads.** These are derived from Tier A on
+  the same selector, so a theme's override reaches every component. Never
+  define a Tier-A name from a Tier-B one.
+
+| Group | Tier-B names |
+| --- | --- |
+| Surfaces | `--surface-canvas` < `-base` < `-source` (sidebar, rails) < `-card` < `-raised` < `-strong`; `-field`, `-menu`, `-code`; states `-hover`, `-pressed`, `-selected`, `-selected-hover` |
+| Ink | `--ink-primary`, `-secondary`, `-tertiary`, `-quaternary`, `-reading` (chat prose), `-code` |
+| Lines | `--border-subtle`, `--border`, `--border-strong`, `--popover-edge` |
+| Controls | `--control-bg`, `-bg-hover`, `-border`, `-edge-strong` |
+| Accent | `--accent-ink`, `--accent-fill`, `-fill-hover`, `-fill-press`, `--accent-ring`, `--on-accent` |
+| Status | `--success`, `--warning`, `--danger`, `--info-ink`, each with `-soft` (tint) and `-line` (hairline); `--on-danger` |
+| Shape | `--radius-chip` 4, `-control` 6, `-card` 10, `-popover` 10, `-tooltip` 6, `-dialog` 12 |
+| Shadow | `--shadow-control`, `-popover`, `-drag`, `-dialog`. Only things that float cast a shadow. |
+| Type | `--type-caption`, `-section`, `-small`, `-small-strong`, `-ui`, `-ui-strong`, `-pane`, `-reading`, `-heading`, `-title`, `-display`, `-code`, `-mono-ui`. Each is a `font` shorthand. |
+| Motion | `--dur-press` 60, `-fast` 100, `-base` 160, `-slow` 240, `-slower` 360; `--ease-out`, `-in`, `-in-out` |
+| Focus | `--focus-color`, `--focus-width` 2, `--focus-offset` 2, `--focus-ring-field` |
+| Sizes | `--ctl-sm/md/lg` 24/28/32, `--row-sm/md/lg` 28/32/52, `--icon-xs…lg` 12/14/16/20, `--dialog-sm…xl` 400/560/720/960, `--menu-min/max`, `--popover-max`, `--tooltip-max`, `--toast-w` |
+| Stacking | `--z-raised` < `-sticky` < `-composer` < `-drawer` < `-drawer-chrome` < `-peek-scrim` < `-peek` < `-popover` < `-modal` < `-toast` < `-top`. Use a raw number only to order siblings inside one component. |
+
+**Signal and Git colours (optional in custom themes):**
+
+- `--signal-1/2/3` are the logo's cyan-to-blue.
+  - Mythra: `#35E7F2` / `#148EFF` / `#1644E8`.
+  - Light Mythra: `#08AEEA` / `#176BFA` / `#1247D9`.
+  - Every other theme falls back to its accent.
+- `--git-modified`, `-added`, `-untracked`, `-deleted`, `-renamed` and
+  `-conflict` default to the status inks. The accent never means a Git state.
 
 ## Type
 
-| Use | Size / weight |
-| --- | --- |
-| Interface text, buttons, rows | 13px (`--fs-ui`), 400–500 |
-| Secondary and meta text | 11–12px, `--muted` / `--muted-2` |
-| Section headings | 11px (`--fs-meta`), 600, `--muted-2`, **sentence case** |
-| Pane titles | 13.5–15px, 600–650 |
-| Sheet / page titles | 20px (`--fs-title`), 650 |
-| Landing headline | 28px (`--fs-display`), 650, `--track-display` |
-| Chat prose | 14px (`--fs-body`), line-height 1.6–1.65 |
+Seven sizes and three weights (400, 500, 600). Nothing is smaller than 11px.
 
-- Use `--font-sans` for all interface text.
-- `--font-mono` is only for code, commands, file paths, branch names and
-  hashes. Labels, counts, kbd hints, badges and captions are never mono.
-- Never use `text-transform: uppercase` with wide tracking. Captions are
-  sentence case with `letter-spacing: 0`.
-- Use `font-variant-numeric: tabular-nums` for changing numbers.
-
-## Shape
-
-Use rounded squares, never ovals (a standing preference from Morgan). Keep
-`--r-pill` for slim tracks and progress bars only.
-
-| Element | Radius |
-| --- | --- |
-| Buttons, fields, segmented controls, menu items | `--r-control` / `--r-sm` (6px) |
-| Badges, tags, kbd | `--r-chip` (4px) |
-| Cards, list rows | `--r-md` / `--r-lg` (8–10px) |
-| Popovers, menus, composer, toasts | `--r-xl` (12px) |
-| Sheets and modals | 14px |
-
-## Controls
-
-| Control | Height | Notes |
+| Role | Token | Size / line |
 | --- | --- | --- |
-| Toolbar buttons | 28px | Borderless. Hover: `--lm-hover`. Pressed or on: `--lm-press`, with an accent icon. |
-| Primary button | 28–32px | Flat `--lm-fill`, `--on-accent` ink, weight 600. No shadow, glow, gradient or lift. Hover: `filter: brightness(1.06)`. |
-| Secondary button | 28–32px | Dark: `--lm-press` fill with a `--line` border. Light: `--panel` with a `--line-strong` border and a 1px shadow. Weight 500. |
-| Destructive button | 28–32px | `--red` ink. A red edge and a faint red fill appear on hover only. |
-| Fields | 28–30px | `--field` with a `--line` border. Focus: `--accent-line` border plus `--ring`. Never remove the outline without one of these. |
-| Segmented control | — | Recessed `--lm-press` track (2px padding). The selected segment is raised: `--lm-seg-surface` (`--panel-3` in dark themes, white in light ones) with `--lm-seg-shadow`. |
-| Switches and checkboxes | — | Accent fill when on. |
+| Captions, meta, section labels | `--type-caption`, `--type-section` (600) | 11 / 14 |
+| Secondary text | `--type-small` | 12 / 16 |
+| Interface text, buttons, rows | `--type-ui`; pane titles `--type-pane` | 13 / 18 |
+| Chat prose | `--type-reading` | 14 / 22 |
+| Section and card headings | `--type-heading` | 16 / 22 |
+| Sheet and page titles | `--type-title` | 20 / 26 |
+| Landing headline | `--type-display`, `--track-display` | 28 / 34 |
+| Code | `--type-code` (blocks), `--type-mono-ui` (paths and hashes in UI) | 13 / 20, 12 / 16 |
 
-Fields and segmented controls use a 6–7px radius.
+- Mono is only for code, commands, paths, branches and hashes. Labels,
+  counts, kbd hints, badges and captions are never mono.
+- Captions are in sentence case: no `text-transform: uppercase`, and no wide
+  tracking.
+- Numbers that change use `.ui-num` (tabular figures). Text that may overflow
+  uses `.ui-truncate`, and the full text goes in a tooltip.
 
-Selection in lists is a neutral `--lm-press` fill. The accent marks only the
-row's icon, a check or a small dot. Don't use accent outlines or tinted
-gradient cards to show selection. A selected choice card (for example a theme
-tile) can use a 1px `--accent` border plus `0 0 0 1px var(--accent)`.
+## Spacing, shape and density
 
-**One exception: the selection bar.** The current row of a navigation list
-whose rows are otherwise identical in shape (the sidebar's thread list, the
-Settings rail, the Tools rail) may add a 3px × 16px `--accent` bar at its
-left edge, vertically centred, with a 2px outer radius. It marks "you are
-here" in a list people scan quickly; it is never used for hover, for multi-
-selection, for status, or on cards, menus or tables, and it always sits on
-top of the neutral selected fill, never instead of it. In forced-colors mode
-it becomes `Highlight`.
+- **Spacing:** a 4px grid. The steps are `--s-1` (4), `-2` (8), `-3` (12),
+  `-4` (16), `-5` (20), `-6` (24), `-8` (32), `-10` (40) and `-12` (48), plus
+  `--s-half` (2) and `--s-1h` (6) for optical work.
+- **Corners:** rounded squares, never ovals (Morgan).
+  - Chips, badges and kbd: 4px.
+  - Controls and menu items: 6px.
+  - Cards, list rows, menus and popovers: 10px.
+  - Dialogs, sheets and toasts: 12px.
+  - `--r-pill` is only for switch tracks, slim rails and progress bars.
+- **Window structure:**
+  - The sidebar, chat and Tools sit flush, split by 1px `--border` hairlines,
+    with no floating islands.
+  - Content panes use `--surface-base`; source lists use `--surface-source`.
+  - Cards (`--surface-card` with a 1px `--border`) group content. Don't nest
+    cards; inside a card, use hairline rows.
+- **Hit targets:** every target is at least 24px, including when an icon is
+  smaller.
 
-## Colour
+## States
 
-- The accent goes on primary actions, focus, selection marks, links and small
-  status details. It never goes on large surfaces.
-- Status colours (`--success`, `--orange` / `--amber`, `--red`, `--info`) show
-  up as ink or as their own tint (`--success-soft`, `--orange-soft`,
-  `--red-soft` / `--red-line`, `--info-soft`), not as solid blocks.
-- Never add glows, coloured shadows, text-shadows or gradient text.
+All primitives share one state language.
 
-### Token names
+- **Hover:** a `--surface-hover` fill. No lift, no shadow change.
+- **Pressed or on:** `--surface-pressed`. A toolbar toggle that is on also
+  gets an accent icon.
+- **Selected in a list:** the neutral `--surface-selected` fill. The accent
+  marks only an icon, a check or a dot.
+  - Navigation lists (the sidebar threads, the Settings rail, the Tools rail)
+    may add the 3×16px accent bar at the selected row's left edge. It sits on
+    the fill, never instead of it, and becomes `Highlight` in forced colours.
+  - A selected choice card (a theme tile) uses a 1px `--accent` border plus
+    `0 0 0 1px var(--accent)`.
+- **Disabled:** opacity .45, no hover, `cursor: default`. A disabled button
+  that needs a reason gets a tooltip.
+- **Busy:** `Button busy` replaces the icon with the working mark and keeps
+  the button's width.
+- **Focus:** keyboard focus only (`:focus-visible`, plus the
+  `data-input-modality="keyboard"` duplicates).
+  - Buttons, segments, tabs and switches: a 2px `--focus-color` outline at
+    2px offset.
+  - Fields and selects: a `--focus-color` border plus `--focus-ring-field`.
+  - Menu rows: `--lm-menu-focus` plus a 1px inset edge. Hover is the fill
+    alone.
+  - Remove `outline` only in a rule that also draws one of these.
+- **Modal focus:** modal surfaces contain focus with `useModalFocus` /
+  `containTab`. What they cover is `inert`, Escape closes from anywhere, and
+  focus returns to the opener.
 
-- **Accent:** `--accent` is the theme's interaction colour (cyan in Mythra,
-  sky blue in Light Mythra, lime in Kiwi, pink in Synthwave (which also has
-  its own violet-night surfaces, lavender lines and inks, and code colours),
-  green in Light
-  Kiwi, brick in Atari), with `--accent-soft` (tint), `--accent-line`
-  (hairline), `--accent-2` (pressed/darker) and `--on-accent` (ink on a solid
-  accent fill; `--lm-fill` is that fill). `--green`, `--green-soft` and
-  `--green-line` are old aliases of the accent kept for one release: don't
-  use them in new rules.
-- **Success is not the accent:** outcome words ("Connected", "Done",
-  "Passed", "Installed", "Ready", "Work completed") use `--success` /
-  `--success-soft`, a status green in every theme, so a pink or blue accent
-  never reads as a good outcome. The accent is for selection, navigation and
-  interaction only.
-- **Two amber states are told apart by more than colour:** "Needs approval"
-  (filled chip, raised-hand icon) and "Setup needed" (outlined chip, wrench
-  icon) share `--orange` but never share a shape or a word.
-- **Brand marks:** provider plates and their ink are `--brand-*` tokens
-  (`--brand-claude`, `--brand-on-claude`, `--brand-cursor`…). They are the
-  same in every theme.
-- **Named surfaces and shadows:** switch knobs (`--lm-knob*`), segmented
-  controls (`--lm-seg-*`), the composer (`--lm-composer-shadow`), the light
-  control lift (`--lm-control-lift`), diff lines (`--diff-*`), chart series
-  (`--chart-1/2`) and scrims. **`--scrim`** (one per theme: about 50% black
-  on dark themes, a cool 26% veil on light ones) sits behind every dialog,
-  sheet, palette and drawer; dialogs add a 6px blur (dropped under reduced
-  transparency), drawers only dim. `--scrim-media` stays for the image
-  viewer; `--lm-scrim` and `--scrim-firm/-deep` are legacy.
-- **No raw colours outside `tokens.css`.** `npm run check:css` lists hex,
-  `rgb()` and `hsl()` literals anywhere else. Exceptions live in
-  `scripts/css-token-allowlist.json` with a reason: the effort-slider skin
-  previews and the Poet skin palette (art, not UI), the developer
-  performance overlay, the Mythra mark fallbacks, and a shrink-only budget
-  for the legacy `src/styles.css`. A literal inside a `var()` fallback is
-  allowed.
+## Icons
 
-## Elevation
+- Use lucide at 12, 14, 16 or 20px (`ICON_PX`: `xs`, `sm`, `md`, `lg`). 24px
+  is only for illustrations and empty states.
+  - 16 is the default in rows and buttons.
+  - 14 is for small buttons and meta.
+  - 12 is for inline marks.
+- The stroke is 1.75 everywhere, set globally (`.ui-icon-xs` uses 2.25).
+  Don't pass `strokeWidth`.
+- Icons are decorative (`aria-hidden`). An icon-only control is an
+  `IconButton`; its `label` is required and becomes the tooltip.
+- Provider logos are `ProviderMark`, never an ad-hoc `<img>`.
 
-Menus, popovers and sheets use `--menu-surface` with `--lm-pop-shadow`, which
-already includes the hairline edge. Panes and cards are flat: no shadow
-beyond `--elev-1`.
+## Motion
 
-Stacking uses the named scale in `tokens.css`, lowest to highest:
-`--z-raised`, `--z-sticky`, `--z-composer`, `--z-drawer` (the narrow-window
-Tools drawer), `--z-drawer-chrome`, `--z-peek-scrim` / `--z-peek` (the
-floating sidebar), `--z-popover`, `--z-modal`, `--z-toast`, `--z-top` (drag
-ghost, performance overlay and the dialog fallbacks for engines without a top
-layer). Use a raw number only to order siblings inside one card or list.
+- Durations are `--dur-*` and the easing is `--ease-out`. Entrances move at
+  most 4–6px. Nothing bounces, overshoots, lifts on hover, shrinks on press,
+  staggers or loops for decoration.
+- Every animation and transform sits inside
+  `@media (prefers-reduced-motion: no-preference)`. Under reduced motion,
+  things fade or appear.
+- Legacy buttons animate colour only (`color`, `background-color`,
+  `border-color`, `box-shadow` at `--dur-fast`), with `--dur-press` on
+  `:active`.
+- The one continuous motion is the working mark while work is actually
+  running. **There are no spinners.** A spinning ring, `.spin` or
+  `LoaderCircle` is never used (owner decision, 2026-11-18). Loading content
+  shows a `Skeleton`, and running work shows `PixelStatus` /
+  `PixelWorkingMark`.
+- Expanding panels use `SmoothDisclosure`
+  (`src/components/SmoothDisclosure.tsx`).
+- `AnimatedMythraLogo` is a protected exception. Don't touch it.
 
-## Focus
+## Primitives
 
-Every focusable control shows keyboard focus. Fields use the `--accent-line`
-border plus `--ring`; buttons use the 2px accent outline; menu rows use
-`--lm-menu-focus` plus a 1px `--lm-menu-focus-edge` inset (hover is the fill
-alone). Only remove `outline` in a rule that also draws one of these, or on an
-element that is never a Tab stop (`tabindex="-1"` focus targets such as a
-dialog heading).
+All primitives are exported from `src/components/ui/index.ts`. Classes are
+prefixed `ui-`. Legacy class names that themes target (`primary-button`,
+`secondary-button`, `icon-button`, `toggle-switch`, `lm-empty`, `app-toast`)
+are still emitted, so existing custom themes keep working.
 
-Modal surfaces (dialogs, sheets and the narrow-window sidebar peek) contain
-focus with `useModalFocus` / `containTab` from `src/hooks/useModalFocus.ts`.
-Their trap ends are computed by `reachableFocusables`, which skips hidden,
-inert, disabled, zero-size and collapsed `<details>` content. Everything a
-modal covers is `inert`, so a pointer or screen reader can't reach it either;
-Escape closes it from wherever focus is, and focus returns to the opener.
+| Primitive | Use |
+| --- | --- |
+| `Button` | Variants: `primary` (one per view), `secondary`, `ghost` (toolbars), `danger` (red ink, quiet), `danger-solid` (the confirm in a destructive dialog), `inverse`, `link`. Sizes `sm`/`md`/`lg` = 24/28/32. Props: `icon`, `iconAfter`, `shortcut` (a `ShortcutId`, rendered as a platform-correct kbd hint), `busy`, `pressed`, `fullWidth`. |
+| `IconButton` | Square `ghost` or `secondary` button. `label` is required: it gives the aria-label and the tooltip, with the shortcut if one is given. |
+| `Input`, `TextArea`, `SearchField`, `Field` | Use `Field` to wrap a control with a label, help text and an error (`aria-describedby` is wired). `SearchField` has a leading icon and a clear button. |
+| `Menu`, `MenuItem`, `MenuSection`, `MenuSeparator` | Menus are top-layer popovers anchored to their trigger, with roving focus, typeahead and Escape. Items take an `icon`, a `description`, a `shortcut`, `checked` (checkbox) or `selected` (radio), `danger`, and `disabled` with a `reason`. |
+| `Popover` | Anchored, non-modal content (usage, filters). Closes on an outside press or Escape. |
+| `Select` | A single choice from a list, styled like a field. Use it instead of a native `<select>` in the app chrome. |
+| `SegmentedControl` | 2–4 mutually exclusive views or modes, on a recessed track. |
+| `Tabs` | `line` tabs inside a pane; `rail` for vertical navigation. They take `count` and `icon`. |
+| `Switch`, `Checkbox`, `Radio` | Use a switch to apply a setting immediately. Checkboxes and radios are for forms. A switch is 32×18 (`sm` is 26×14). |
+| `Badge`, `GitStatusBadge` | Tones: neutral, accent, success, warning, danger, info. Kinds: `count`, `status` (with a dot), `tag`; `outline` is also available. Git letters use `--git-*` and carry a full name for screen readers. |
+| `Card`, `CardRow` | Grouped settings and content. Rows are separated by hairlines. |
+| `ListRow` | `single` (32) or `double` (52, inbox-style: title plus context). Hover actions overlay the meta, so the label never reflows. `nav` adds the selection bar. |
+| `Tooltip`, `useTooltip`, `Kbd` | Tooltips appear after 500ms (instantly when moving between tooltips), are at most 280px wide and are never interactive. `Kbd` renders a shortcut for the current platform. |
+| `Dialog` | Sizes `sm`/`md`/`lg`/`xl`. Props: title, description, optional icon tile with a tone, footer and `footerStart`, `role="alertdialog"` for destructive confirms, and `initialFocus`. |
+| `toast` + `ToastViewport` | See "Overlays". |
+| `Banner` | An inline, persistent notice in a pane (info, success, warning, danger), with at most one action. Not for transient events. |
+| `EmptyState` | Icon, title, one sentence and one next action. Sizes: `lg` (a whole pane), `md` (a section or popover list), `inline`. |
+| `Skeleton` | Loading placeholders that keep the final layout. A still block under reduced motion. |
+| `PixelStatus`, `PixelWorkingMark` | See below. |
+| `ProviderMark`, `providerName` | See below. |
+| `useWidthBucket` | Width-responsive components without container queries. |
+| `anchor.ts` | `portalHostFor`, `useAnchoredPosition`, `showInTopLayer`, `useOutsidePress`: positioning shared by menus, popovers and tooltips (zoom-aware). |
+
+### PixelStatus and the signal colours
+
+**Status is a shape.** Every run state is a 3×3 dot glyph with its own
+figure. Colour only reinforces it.
+
+| State | Figure |
+| --- | --- |
+| `working` | A comet on the ring, in the signal colours |
+| `starting` / `queued` | The centre dot |
+| `needs-you` | A plus, in amber. It pulses twice on arrival, then holds still. |
+| `done-unread` | A check, in success green |
+| `done` | A check, in quiet ink |
+| `failed` | An X, in danger red |
+| `paused` | Two columns |
+| `stopped` | A half-strength ring |
+| `unknown` | Four corners |
+
+- **Sizes:**
+  - `xs` / `sm`: inline, in buttons, the streaming caret.
+  - `md`: the default, for sidebar cards, headers and rosters.
+  - `lg`: cards and receipts.
+  - `xl`: empty and loading states.
+- `PixelWorkingMark` is `PixelStatus state="working"`. Pass `live={false}`
+  to freeze it.
+- The glyph is decorative unless it has a `label`. The words beside it and
+  the app's status region carry the meaning. Status words are never removed
+  or recoloured into the accent.
+- **Signal rule:** `--signal-*` appears only while an agent is actually
+  working. That covers the live dots, a 2px line under a busy stage header,
+  and the 2px edge of a working sidebar card. It never goes on surfaces,
+  buttons, text, borders, hover, selection or focus.
+
+### ProviderMark
+
+`<ProviderMark provider="claude" size={14|20|28} label />` draws the brand
+plate (`--brand-*`, the same in every theme) and optionally the provider
+name. `providerName(id)` gives the display name. Provider = the company
+("OpenAI", "Claude", "Cursor", "OpenRouter", "LM Studio"); runtime = the
+program ("Codex CLI", "Claude Code", "Cursor Agent").
+
+## Overlays
+
+- **Scrims, not blur.** Every dialog, sheet, palette and drawer sits on one
+  `--scrim` per theme: about 50% black on dark themes, a cool 26% veil on
+  light ones. There is **no backdrop blur by default**.
+  - A theme or surface can opt in with `data-backdrop-blur` on the shell or
+    on a backdrop.
+  - The opt-in is dropped under `prefers-reduced-transparency`.
+  - `--scrim-media` is for the image viewer only.
+- **Dialogs are top-anchored.** They sit `max(48px, 10vh)` from the top, so a
+  dialog that grows (an error, a disclosure) extends downwards instead of
+  jumping. Settings, onboarding, the palette and the shortcuts sheet keep
+  their own placement.
+- **Menus and popovers** use `--surface-menu`, `--shadow-popover` (the shadow
+  includes the hairline) and a 10px radius. They render in the top layer,
+  inside the nearest open dialog when there is one. They enter with a
+  4px / 160ms fade, and only fade under reduced motion.
+- **Toasts** have one queue: `toast.success / info / warning / error /
+  progress`, or `toast.show({...})` and `toast.update(id, …)`.
+  - **Placement:** top-right, 12px under the title row and 16px from the
+    right edge plus `--toast-inset-right`. Newest is on top, at most 3 are
+    visible, and the rest collapse into "+N more". The same message twice
+    refreshes the visible toast.
+  - **Timing:** info 4s, success 3s, warning 6s. Errors and progress stay
+    until closed or updated. Toasts with actions stay 7s. Hover, focus or a
+    blurred window pauses the timer.
+  - **Copy:** past tense, no final period ("Thread archived"), with at most
+    one action such as "Undo".
+  - Mount `<ToastViewport />` once, in the app shell. Don't build another
+    toast.
+- **Inline over overlay.** A persistent problem is a `Banner` in the pane it
+  concerns, not a toast.
+
+## Copy
+
+- Use sentence case everywhere, including buttons, menu items, headers and
+  captions.
+- Name the action, not "OK" or "Yes": "Archive thread", "Discard changes".
+  Destructive confirms say what is lost.
+- End a command label with "…" only when choosing it asks for more input
+  first ("Commit…", "Switch or create branch…").
+- Write shortcuts per platform: ⌘ on macOS, Ctrl on Windows and Linux. Use
+  `Kbd` / `shortcut` props, never a hard-coded "⌘" in copy.
+- Be plain and short. Don't blame the user. Error text says what happened and
+  what to do next.
+- The right-hand panel is **Tools**, never "Workspace" (see Naming).
 
 ## Top bar
 
@@ -185,8 +337,8 @@ an amber "Unavailable" status until Retry works or another thread opens. Status 
   (amber hand + count) over threads working (the working mark + count). The
   tooltip and the row's accessible name give both counts.
 - **One working mark.** Anything running (sidebar rows, project rows, the top
-  bar status, the transcript's running digest) uses `PixelWorkingMark`, the
-  dot-matrix comet in the status ink that holds still under reduced motion.
+  bar status, the transcript's running digest, busy buttons) uses
+  `PixelStatus` / `PixelWorkingMark`, which holds still under reduced motion.
   Owner decision (2026-11-18): never a spinning ring or a second spinner
   style.
 - **The composer bar keeps its original two-row layout** (owner decision,
@@ -242,20 +394,6 @@ an amber "Unavailable" status until Retry works or another thread opens. Status 
   Never bare "Codex" for either.
 - **Account** = "ChatGPT account" / "Sign in with ChatGPT" only where the
   sign-in literally is a ChatGPT account or plan.
-
-## Motion
-
-- Use `--lm-d-1` / `--lm-d-2` with `--lm-ease-out`.
-- Entrances travel at most 3–6px.
-- No bounce, overshoot, hover lift (`translateY`), press shrink, stagger
-  cascades or infinite decorative loops. Spinners and live-status indicators
-  are allowed.
-- Every animation stays inside `@media (prefers-reduced-motion: no-preference)`.
-- Expanding panels use `SmoothDisclosure` (`src/components/SmoothDisclosure.tsx`):
-  height eases 0fr → 1fr over `--lm-d-3` with `--lm-ease-out`, the content
-  fades and settles 4px, the chevron turns over the same 240ms, and closing
-  plays the same way before the panel is hidden (inert while it leaves).
-  First used by Settings → Models & accounts.
 
 ## Custom themes
 
@@ -334,9 +472,8 @@ Settings and previews (2026-11-18):
   off, and its particle canvas draws one frame at card resolution. A theme
   turned off by safe mode previews without customCss and stays still.
 - While the library is open, the covered app and Settings pause their own
-  animations, so its blurred backdrop isn't redrawn every frame. Measured in
+  animations, so nothing behind its scrim is redrawn every frame. Measured in
   headless Chromium at 1440×900 (2x), main-thread task time per second with
   24 themes: idle 0.1 ms; one animated card 10–30 ms (petals 10–16, rain 17–19,
   aurora + stars + animated composer border 29–30); details plus one hovered
   card 36 ms. Before this, an idle library over Settings cost about 130 ms/s.
-
