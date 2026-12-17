@@ -115,7 +115,7 @@ import { migrateStudioTab, resolveStudioDestination, studioTabForGitRoute, type 
 import { rememberCheckpointsView, requestStudioSection } from "./lib/studioSections";
 import type { GitRoute, ProjectGitInspection, ProjectPullRequestAccess } from "./lib/projectGit";
 import type { GitPanelAction, GitRepositoryState } from "./components/GitPanel";
-import { ThreadPullRequestChip } from "./components/ThreadPullRequestChip";
+import { pullRequestTabBadge, ThreadPullRequestChip } from "./components/ThreadPullRequestChip";
 import { useAutomaticThreadTitles } from "./hooks/useAutomaticThreadTitles";
 import { usePreferenceLearning } from "./hooks/usePreferenceLearning";
 import { useThreadPullRequest } from "./hooks/useThreadPullRequest";
@@ -1774,13 +1774,13 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const agentRunId = useTaskStore((state) => activeThreadId ? state.tasks[activeThreadId]?.agentRunId : undefined);
   const activeParentRunId = useTaskStore((state) => (activeThreadId ? state.parentRuns[activeThreadId]?.id : undefined));
   const tokenUsage = useTaskStore((state) => (activeThreadId ? (state.tasks[activeThreadId]?.usage ?? null) : null));
-  const visibleThreadHistory = useTaskStore((state) => studioOpen && studioTab === "usage" && activeThreadId
+  const visibleThreadHistory = useTaskStore((state) => studioOpen && studioTab === "agents" && activeThreadId
     ? state.tasks[activeThreadId]?.history : undefined);
-  const visibleThreadMessageCount = useTaskStore((state) => studioOpen && studioTab === "usage" && activeThreadId
+  const visibleThreadMessageCount = useTaskStore((state) => studioOpen && studioTab === "agents" && activeThreadId
     ? state.tasks[activeThreadId]?.messages.length ?? 0 : 0);
   const visibleThreadAttachments = useMemo(() => {
     const counts = { images: 0, documents: 0, files: 0 };
-    if (!activeThreadId || !studioOpen || studioTab !== "usage") return counts;
+    if (!activeThreadId || !studioOpen || studioTab !== "agents") return counts;
     const seen = new Set<string>();
     for (const message of useTaskStore.getState().tasks[activeThreadId]?.messages ?? []) {
       if (message.role !== "user") continue;
@@ -4308,8 +4308,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // do not scan the skill library, and overlapping surfaces share its cadence.
   const [settingsSkillsPollMs, setSettingsSkillsPollMs] = useState<number | null>(null);
   const skillsPollMs = settingsOpen && settingsSkillsPollMs !== null
-    ? Math.min(settingsSkillsPollMs, studioOpen && studioTab === "skills" ? 5_000 : Infinity)
-    : studioOpen && studioTab === "skills" ? 5_000 : null;
+    ? Math.min(settingsSkillsPollMs, studioOpen && studioTab === "agents" ? 5_000 : Infinity)
+    : studioOpen && studioTab === "agents" ? 5_000 : null;
   useEffect(() => {
     if (!skillsFolder) return;
     const promise = refreshLocalSkills(skillsFolder, skillAliases, disabledSkillPaths, removedSkillPaths, true);
@@ -8453,7 +8453,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     projectPath: activeProject?.path ?? null,
     isolated: Boolean(activeThreadWorktree && activeThreadWorktree.status !== "removed"),
     enabled: Boolean(activeThreadId && activeProject && !activeWorkspace?.isChat && githubStatus?.authenticated),
-    visible: studioOpen && studioTab === "git",
+    visible: studioOpen && studioTab === "pulls",
     mutationBlockedReason: prMutationBlockedReason,
     checkArchiveAllowed: checkThreadFinishAllowed,
     archiveThread: async (id) => {
@@ -10826,6 +10826,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             githubAuthenticated={Boolean(githubStatus?.authenticated)}
             githubBusy={githubRepositoryBusy}
             githubOperationError={githubRepositoryError}
+            pullRequestBadge={threadPullRequest.linked ? pullRequestTabBadge(threadPullRequest.pullRequest) : null}
             pullRequestPanel={activeProject && activeThreadId && !activeWorkspace?.isChat && (threadPullRequest.linked || (githubStatus?.authenticated && githubRepoStatus?.repository)) ? (
               <Suspense fallback={<div className="tool-empty-line">Loading pull requests…</div>}>
                 <ThreadPullRequestPanel

@@ -122,3 +122,16 @@ function ThreadPullRequestChipInner({ repository, pullRequest, linked, pullReque
 }
 
 export const ThreadPullRequestChip = memo(ThreadPullRequestChipInner);
+
+/**
+ * The Pull request tab's dot: checks running, failing or all passed on the
+ * thread's open pull request. Null when there is nothing to signal.
+ */
+export function pullRequestTabBadge(pullRequest: PullRequest | null | undefined): { dot: "warning" | "danger" | "success"; label: string } | null {
+  if (!pullRequest) return null;
+  const checks = checksOf(pullRequest);
+  if (checks.tone === "failing") return { dot: "danger", label: `checks ${checks.text}` };
+  if (checks.tone === "running") return { dot: "warning", label: `checks ${checks.text}` };
+  if (checks.tone === "ready") return { dot: "success", label: "checks passed" };
+  return null;
+}
