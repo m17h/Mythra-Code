@@ -58,8 +58,9 @@ function lineOps(before: string[], after: string[]): Op[] {
     let j = 0;
     while (i < a.length || j < b.length) {
       if (i < a.length && j < b.length && a[i] === b[j]) { middle.push({ kind: " ", text: a[i] }); i += 1; j += 1; }
-      else if (j < b.length && (i >= a.length || table[i * width + j + 1] >= table[(i + 1) * width + j])) { middle.push({ kind: "+", text: b[j] }); j += 1; }
-      else { middle.push({ kind: "-", text: a[i] }); i += 1; }
+      // Removals come before additions, as in git's own diffs.
+      else if (i < a.length && (j >= b.length || table[(i + 1) * width + j] >= table[i * width + j + 1])) { middle.push({ kind: "-", text: a[i] }); i += 1; }
+      else { middle.push({ kind: "+", text: b[j] }); j += 1; }
     }
   }
   return [

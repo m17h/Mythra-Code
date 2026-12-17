@@ -14,7 +14,7 @@ import { remarkAlerts } from "../lib/markdownAlerts";
 import type { Activity, ChatMessage, PendingApproval, Provider, SkillReference } from "../types";
 import type { JsonObject } from "../lib/codex";
 import { InlineApprovalCard } from "./ApprovalCenter";
-import { WORK_LOG_STEP_WINDOW, WorkLog, WorkLogRuns, workSummaryText } from "./WorkLog";
+import { WORK_LOG_STEP_WINDOW, WorkLog, WorkLogRuns, workDuration, workSummaryText } from "./WorkLog";
 import { Button, IconButton, Menu, MenuItem, PixelStatus, ProviderMark, Tooltip, providerName } from "./ui";
 import { TimelineRunReview } from "./TimelineRunReview";
 import { clockDuration, effortLabel, modelLabel, turnTime, turnTimeFull } from "../lib/turnMeta";
@@ -2434,7 +2434,8 @@ const TimelineContent = memo(function TimelineContent({
         entries: selectedRun.entries,
         state: groups[0]?.state ?? settledRunPresentationState(selectedRun.entries, activeTurnId).state,
         summary: groups[0]?.skillCount !== undefined ? undefined
-          : workSummaryText(hidden, groups[0]?.state ?? "completed", false, groups.some((group) => group.completionUnconfirmed)),
+          : workSummaryText(hidden, groups[0]?.state ?? "completed", false, groups.some((group) => group.completionUnconfirmed),
+            workDuration(hidden) ?? workDuration(selectedRun.entries)),
         unconfirmed: groups.some((group) => group.unconfirmed),
       };
     return { run, visibleIds };

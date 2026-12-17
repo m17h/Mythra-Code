@@ -1,4 +1,4 @@
-import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, type ComponentType, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight, Check, ChevronRight, CircleDashed, CircleDot, Copy, FileDiff, FilePen, FilePlus, FileText, FileX, FoldVertical, Globe,
   ListChecks, Maximize2, MessageSquareText, RotateCcw, Search, Sparkles, Square, SquareTerminal, TriangleAlert, UsersRound, Wrench,
@@ -187,9 +187,10 @@ export function workLead(state: CompactWorkState, durationMs: number | undefined
 }
 
 /** One plain line for the Activity window header and accessible names. */
-export function workSummaryText(entries: readonly CompactWorkEntry[], state: CompactWorkState, unconfirmed = false, completionUnconfirmed = false): string {
+export function workSummaryText(entries: readonly CompactWorkEntry[], state: CompactWorkState, unconfirmed = false, completionUnconfirmed = false,
+  durationMs = workDuration(entries)): string {
   const facts = workFacts(entries);
-  const parts = [workLead(state, workDuration(entries), unconfirmed, completionUnconfirmed), ...factParts(facts)];
+  const parts = [workLead(state, durationMs, unconfirmed, completionUnconfirmed), ...factParts(facts)];
   if (facts.added || facts.removed) parts.push(`+${facts.added} −${facts.removed}`);
   if (facts.failed && state !== "running") parts.push(`${facts.failed} failed`);
   return parts.join(" · ");
@@ -297,16 +298,27 @@ function outputTail(detail: string): string {
   return text.replace(/\s+$/, "");
 }
 
-interface StepContext {
+export interface StepContext {
   live: boolean;
   canOpenFiles: boolean;
   renderMessage: (message: ChatMessage) => ReactNode;
   renderSubAgents: (activities: Activity[]) => ReactNode;
   openFull: (opener: HTMLElement | null, focusId?: string) => void;
+  /** The Activity window: whole output (through the environment's detail
+   * reader, which fetches a shortened remote record) instead of a tail. */
+  fullOutput?: boolean;
+  DetailWrapper?: ComponentType<{ activity: Activity; children: ReactNode }>;
 }
 
-const StepRow = memo(function StepRow({ step, match, context }: { step: StepItem; match: boolean; context: StepContext }) {
-  const [open, setOpen] = useState(match);
+export const StepRow = memo(function StepRow({ step, match, context, defaultOpen = false, flags = "" }: {
+  step: StepItem;
+  match: boolean;
+  context: StepContext;
+  defaultOpen?: boolean;
+  /** Extra classes from the Activity window (current match, target). */
+  flags?: string;
+}) {
+  const [open, setOpen] = useState(match || defaultOpen);
   useEffect(() => { if (match) setOpen(true); }, [match]);
   const detailId = useId();
 
@@ -402,20 +414,25 @@ const StepRow = memo(function StepRow({ step, match, context }: { step: StepItem
     </li>)}</ul>;
     else if (activity.kind === "file") body = <details className="worklog-raw"><summary>Raw tool input</summary><pre>{readableToolInput(detail)}</pre></details>;
     else if (activity.kind === "warning") body = <p className="worklog-note">{detail}</p>;
-    else body = <div className="worklog-output">
+    else if (context.fullOutput) {
+      const full = <div className="worklog-output is-full"><pre>{readableToolInput(detail)}</pre></div>;
+      const Wrapper = context.DetailWrapper;
+      body = Wrapper ? <Wrapper activity={activity}>{full}</Wrapper> : full;
+    } else body = <div className="worklog-output">
       <pre>{outputTail(readableToolInput(detail))}</pre>
       {detail.length > 1_200 && <Button variant="ghost" size="sm" className="worklog-more" iconAfter={Maximize2} onClick={(event) => context.openFull(event.currentTarget, activity.id)}>
         Show full output
       </Button>}
     </div>;
   }
-  return <li className={`worklog-step kind-${described.kind}${failed ? " is-failed" : ""}${open && hasDetail ? " is-open" : ""}${match ? " is-match" : ""}`} data-step-id={step.id}>
+  return <li className={`worklog-step kind-${described.kind}${failed ? " is-failed" : ""}${open && hasDetail ? " is-open" : ""}${match ? " is-match" : ""}${flags}`} data-step-id={step.id}>
     {hasDetail
       ? <button type="button" className="worklog-step-row" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen((value) => !value)}>{head}</button>
       : <div className="worklog-step-row">{head}</div>}
     {body && <div className="worklog-step-detail" id={detailId}>{body}</div>}
   </li>;
-}, (previous, next) => previous.match === next.match && previous.context === next.context && sameStep(previous.step, next.step));
+}, (previous, next) => previous.match === next.match && previous.context === next.context && previous.flags === next.flags
+  && sameStep(previous.step, next.step));
 
 function sameStep(left: StepItem, right: StepItem): boolean {
   if (left.type !== right.type) return false;
@@ -475,7 +492,8 @@ export const WorkLog = memo(function WorkLog({
   const open = expanded || Boolean(query);
   const bodyId = useId();
   const facts = useMemo(() => workFacts(entry.value), [entry.value]);
-  const duration = useMemo(() => workDuration(entry.value), [entry.value]);
+  // The turn's duration is stamped on its answer, which sits outside the log.
+  const duration = useMemo(() => workDuration(entry.value) ?? (run ? workDuration(run.entries) : undefined), [entry.value, run]);
   // The live clock counts from the prompt that started this run.
   const startedAt = useMemo(() => run?.entries.find((item) => item.kind === "message" && item.value.createdAt)
     ?.value as ChatMessage | undefined, [run])?.createdAt;
@@ -526,7 +544,8 @@ export const WorkLog = memo(function WorkLog({
   const liveDetail = live && !waiting ? entry.live?.detail : undefined;
   const thought = category === "thinking";
   const parts = skillOnly ? [] : factParts(facts);
-  const failedPart = !live && facts.failed ? `${facts.failed} failed` : "";
+  // A failed run already leads with "Failed"; one failed step needs no count.
+  const failedPart = !live && facts.failed && !(state === "failed" && facts.failed === 1) ? `${facts.failed} failed` : "";
   const Icon = live ? null : entry.unconfirmed || entry.completionUnconfirmed ? CircleDashed : STATE_ICONS[state as Exclude<CompactWorkState, "running">];
   const summaryText = [lead, liveDetail, ...parts, facts.added || facts.removed ? `${facts.added} added, ${facts.removed} removed` : "", failedPart].filter(Boolean).join(", ");
   const canReview = !live && Boolean(root) && facts.files > 0 && state !== "interrupted";
@@ -536,7 +555,9 @@ export const WorkLog = memo(function WorkLog({
     setExpanded(!open);
   };
 
-  const preview = live && !open ? steps.filter((step) => step.type !== "spawns").slice(-LIVE_PREVIEW) : [];
+  // The head already names the step in progress; the preview shows what came before it.
+  const preview = live && !open ? steps.filter((step) => step.type !== "spawns"
+    && !(liveDetail && step.type === "activity" && stepRunning(step.activity))).slice(-LIVE_PREVIEW) : [];
   const liveSpawns = live && !open ? steps.flatMap((step) => step.type === "spawns" ? step.activities : []) : [];
   const mounted = steps.length > STEP_WINDOW ? steps.slice(-STEP_WINDOW) : steps;
 

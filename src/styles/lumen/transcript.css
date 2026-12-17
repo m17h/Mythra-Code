@@ -35,9 +35,10 @@
 .app-shell[data-theme][data-color-scheme] .timeline-bottom-space { height: 48px; direction: ltr; }
 
 /* ---- Turn rhythm (P7): 16px under the prompt, 8px under the header,
-   12px under the work log, 16px under a reply, 32px between turns ---- */
-.app-shell[data-theme][data-color-scheme] .timeline-entry-message.is-user { padding: 16px 0; }
-.app-shell[data-theme][data-color-scheme] .timeline-entry-message.is-assistant { padding-bottom: 16px; }
+   12px under the work log; a reply's actions row (always reserved, so it
+   never shifts) plus 8px + 8px make the 48px between turns ---- */
+.app-shell[data-theme][data-color-scheme] .timeline-entry-message.is-user { padding: 8px 0 16px; }
+.app-shell[data-theme][data-color-scheme] .timeline-entry-message.is-assistant { padding-bottom: 8px; }
 .app-shell[data-theme][data-color-scheme] .timeline-entry-status { padding-bottom: 12px; }
 .app-shell[data-theme][data-color-scheme] .timeline-entry-activity { padding-bottom: 8px; }
 .app-shell[data-theme][data-color-scheme] .timeline-entry-disclosure,
@@ -99,7 +100,7 @@
 }
 .app-shell[data-theme][data-color-scheme] .message.user .message-body.is-media-only { padding: 4px; }
 .app-shell[data-theme][data-color-scheme] .message.user .message-image-previews { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; line-height: 0; }
-.app-shell[data-theme][data-color-scheme] .message.user .message-body > .message-image-previews { margin: -4px -8px 8px; }
+.app-shell[data-theme][data-color-scheme] .message.user .message-body > .message-image-previews { justify-content: flex-start; margin: -4px -8px 8px; }
 .app-shell[data-theme][data-color-scheme] .message.user .message-body.is-media-only > .message-image-previews { margin: 0; }
 .app-shell[data-theme][data-color-scheme] .message.user .message-image-preview-button { border-radius: var(--r-md); }
 .app-shell[data-theme][data-color-scheme] .message.user .message-image-preview {
