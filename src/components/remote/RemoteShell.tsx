@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -630,7 +631,9 @@ export function RemoteSidebar({ device, active, onNavigate }: { device: string; 
 }
 
 /** Sits over the local main pane, which stays mounted and laid out underneath. */
-export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, onShowSidebar, onManageDevices, onOpenTool }: {
+export function RemoteConversation({ device, notifications, leaving, sidebarOpen, chatFont, voiceInput, followUpDefault, onFollowUpDefaultChange, studioToggle, modelFavorites, onToggleModelFavorite, headerUsageWindows, onHeaderUsageWindow, usageDisplay, meterSlot, onShowSidebar, onManageDevices, onOpenTool }: {
+  /** The sidebar footer's meter slot; the other computer's quota renders there (01 P8). */
+  meterSlot?: HTMLElement | null;
   device: string;
   /** This person's chosen quota window per provider, the same choice the local header keeps. */
   headerUsageWindows?: HeaderUsageWindows;
@@ -1306,12 +1309,16 @@ export function RemoteConversation({ device, notifications, leaving, sidebarOpen
             if (!canRun) { setNotice(accessReason(name, "save this command", "Terminal")); return; }
             void hostProjectWrite(device, name, workspaceId!, "projects.run.set", { command: next?.command ?? "", ...(next?.label ? { label: next.label } : {}), ...(next?.setupCommand ? { setupCommand: next.setupCommand } : {}) }).then((outcome) => { if (report(outcome) && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); });
           }} remoteDiscovery={canRun ? runDiscovery : undefined} discoveryModelNote={`The model saved on ${name}${context?.discovery?.model ? ` · ${context.discovery.model}` : ""}`} />}
-        {/* The other computer's quota. The sidebar footer meter shows this
-            computer's; until it can show the remote one too, it stays here. */}
-        {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? <UsagePopover key={provider} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
-          selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
-          onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("agents")}
-          onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />
+        {/* The other computer's quota lives in the sidebar footer's meter
+            slot, where this computer's own sits (01 P8). Without a slot (the
+            sidebar is not mounted) it stays in the header. */}
+        {quotaUsage && quotaHeader && (provider === "openai" || provider === "claude") ? (() => {
+          const popover = <UsagePopover key={provider} variant={meterSlot ? "meter" : "chip"} provider={provider} usage={quotaUsage} header={{ ...quotaHeader, title: `${quotaHeader.title} · on ${name}` }}
+            selectedLabel={headerUsageWindows?.[provider]} onSelect={(label) => onHeaderUsageWindow?.(provider, label)}
+            onConnect={() => setNotice(`Sign in on ${name} to see its usage.`)} onDetails={() => onOpenTool("agents")}
+            onOpen={() => { if (connected && workspaceId) void refreshRemoteContext(device, workspaceId, threadId); }} />;
+          return meterSlot ? createPortal(popover, meterSlot) : popover;
+        })()
         : contextPercent !== null && <button className="topbar-usage-chip" type="button" title={`Context used on ${name}`} onClick={() => onOpenTool("agents")}>
           <Gauge size={14} aria-hidden="true" /><span>{contextPercent}%</span>
         </button>}

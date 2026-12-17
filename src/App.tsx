@@ -1995,6 +1995,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     : null);
   const activeThreadQuestion = activeThreadFirstApproval && activeThreadFirstApproval !== inlineApproval ? activeThreadFirstApproval : null;
   const [approvalReviewOpen, setApprovalReviewOpen] = useState(false);
+  /** The sidebar footer's meter slot while another computer is shown: its quota renders there. */
+  const [remoteMeterSlot, setRemoteMeterSlot] = useState<HTMLDivElement | null>(null);
   const projectThreadCounts = countActiveThreadsByWorkspace(
     sidebarKnownThreads,
     sidebarThreadBindings,
@@ -10328,7 +10330,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         </div>
 
         <SidebarFooter label={remoteActive ? `Settings for ${localMachine}` : "Settings"} onOpen={() => openSettings()} onPreload={preloadSettingsModal}
-          meter={!remoteActive && headerUsageView && (effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? (
+          meter={remoteActive ? <div className="sidebar-remote-meter" ref={setRemoteMeterSlot} /> : headerUsageView && (effectiveSettings.provider === "openai" || effectiveSettings.provider === "claude" ? (
             <UsagePopover
               key={effectiveSettings.provider}
               variant="meter"
@@ -10787,6 +10789,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             modelFavorites={modelFavorites} onToggleModelFavorite={toggleModelFavorite}
             headerUsageWindows={headerUsageWindows} onHeaderUsageWindow={(provider, label) => setHeaderUsageWindows((current) => ({ ...current, [provider]: label }))} usageDisplay={settings.usageDisplay} onOpenTool={(tab, view) => { setStudioTab(tab); setRemoteStudioOpen(true); if (view) { gitRouteNonceRef.current += 1; setGitRoute({ view, nonce: gitRouteNonceRef.current }); } }}
             studioToggle={<ToolsToggle open={remoteStudioOpen} where={remoteMachineName} onClick={() => setRemoteStudioOpen((open) => !open)} />}
+            meterSlot={remoteActive ? remoteMeterSlot : null}
             onShowSidebar={showSidebar} onManageDevices={() => openSettings("devices")} />
         </ErrorBoundary>}
       </main>

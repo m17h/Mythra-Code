@@ -11,13 +11,15 @@
 .app-shell[data-theme][data-color-scheme] .sidebar-sections { flex: 1 1 0px; min-height: 0; display: flex; flex-direction: column; }
 
 /* ---- Primary actions: New thread, Search, Inbox ---- */
-.app-shell[data-theme][data-color-scheme] .sb-primary { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; }
+/* One rhythm: 4px between the three primary items, then Inbox and Chats
+   sit 1px apart like every other row of the tree; section labels add 8px. */
+.app-shell[data-theme][data-color-scheme] .sb-primary { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 1px; }
 .app-shell[data-theme][data-color-scheme] .new-thread-button {
   height: var(--ctl-lg, 32px);
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 4px;
+  margin: 0;
   padding: 0 8px 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -472,6 +474,8 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .sidebar-settings:hover { color: var(--ink-primary); background: var(--surface-hover); }
 /* The shortcut is in the tooltip; the footer's width goes to the meter. */
 .app-shell[data-theme][data-color-scheme] .sidebar-settings > kbd { display: none; }
+/* While another computer is shown, its quota is portalled into this slot. */
+.app-shell[data-theme][data-color-scheme] .sidebar-remote-meter { display: contents; }
 .app-shell[data-theme][data-color-scheme] .sidebar-footer .usage-popover-anchor.is-meter { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
 .app-shell[data-theme][data-color-scheme] .sb-quota {
   min-width: 0;
