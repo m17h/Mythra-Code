@@ -1075,6 +1075,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityTarget, setActivityTarget] = useState<{ workspaceId: string; threadId: string; generation: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // The Inbox is a popover in the top layer: anything full-window that opens
+  // closes it, or it would float above the palette, Settings or the Welcome.
+  useEffect(() => {
+    if (commandPaletteOpen || shortcutsOpen || settingsOpen || onboardingOpen) setActivityOpen(false);
+  }, [commandPaletteOpen, shortcutsOpen, settingsOpen, onboardingOpen]);
   const [workflowLaunch, setWorkflowLaunch] = useState<{
     workflow: WorkflowDefinition; projectId?: string; prompt?: string; sourceThreadId?: string;
     resolve?: (accepted: boolean) => void;
@@ -1995,6 +2000,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     : null);
   const activeThreadQuestion = activeThreadFirstApproval && activeThreadFirstApproval !== inlineApproval ? activeThreadFirstApproval : null;
   const [approvalReviewOpen, setApprovalReviewOpen] = useState(false);
+  /** The draft key whose composer view crashed: its docked approval card isn't on screen. */
+  const [composerFailedKey, setComposerFailedKey] = useState<string | null>(null);
+  /** Whether the open thread's composer, and so its docked approval card, is on screen (set below). */
+  const composerOnScreenRef = useRef(true);
   /** The sidebar footer's meter slot while another computer is shown: its quota renders there. */
   const [remoteMeterSlot, setRemoteMeterSlot] = useState<HTMLDivElement | null>(null);
   const projectThreadCounts = countActiveThreadsByWorkspace(
@@ -4696,8 +4705,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   };
 
   const alertedRequests = useRef(new WeakSet<PendingApproval>());
+  /** A request in the thread on screen is seen, unless Settings, the Welcome or
+   * a crashed composer hides its card while the window is in the background. */
+  const approvalSeen = (threadId: string) => watchedThreadId() === threadId && (composerOnScreenRef.current || document.hasFocus());
   const notifyApproval = (threadId: string, requestId: string | number) => {
-    if (!settingsRef.current.notificationsEnabled || watchedThreadId() === threadId) return;
+    if (!settingsRef.current.notificationsEnabled || approvalSeen(threadId)) return;
     const approval = useTaskStore.getState().tasks[threadId]?.approvals.find((entry) => entry.id === requestId);
     if (!approval || alertedRequests.current.has(approval)) return;
     alertedRequests.current.add(approval);
@@ -4708,7 +4720,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     void (async () => {
       let granted = await isPermissionGranted();
       if (!granted) granted = (await requestPermission()) === "granted";
-      if (!granted || !settingsRef.current.notificationsEnabled || watchedThreadId() === threadId
+      if (!granted || !settingsRef.current.notificationsEnabled || approvalSeen(threadId)
         || !useTaskStore.getState().tasks[threadId]?.approvals.includes(approval)) return;
       sendNotification({
         title: question ? "Mythra Code has a question" : "Mythra Code needs your approval",
@@ -9202,6 +9214,15 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     showToast("Removed from the sidebar. No conversation data was deleted.", "info");
   };
   // ---- Approvals from other threads (03 P15, 05 P13) ----
+  // Rule: a request always has a visible surface. The open thread's standard
+  // requests dock above its composer; when that composer isn't on screen
+  // (Settings or the Welcome covers the shell, another computer is shown, or
+  // the composer view crashed) the request opens the dialog instead, as every
+  // request did before the dock existed.
+  const composerOnScreen = !settingsOpen && !onboardingOpen && !remoteActive && Boolean(activeWorkspace) && composerFailedKey !== attachmentKey;
+  composerOnScreenRef.current = composerOnScreen;
+  const dockedApproval = composerOnScreen ? inlineApproval : null;
+  const coveredApproval = composerOnScreen ? null : inlineApproval;
   const elsewhereApproval = pendingApproval && pendingApproval !== activeThreadQuestion && pendingApproval.threadId !== activeThreadId ? pendingApproval : null;
   const approvalThreadLabel = (approval: PendingApproval): string | undefined => {
     if (approval.threadId === "runtime") return remoteActive ? localMachine : undefined;
@@ -9221,17 +9242,29 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     return workspace?.id ?? null;
   };
   const elsewhereWorkspaceId = elsewhereApproval ? approvalWorkspaceId(elsewhereApproval.threadId) : null;
-  const approvalDialog = activeThreadQuestion
+  const approvalDialog = activeThreadQuestion ?? coveredApproval
     ?? (elsewhereApproval && (approvalReviewOpen || !elsewhereWorkspaceId) ? elsewhereApproval : null);
   const approvalDialogShown = Boolean(approvalDialog) && !voiceSession;
   useEffect(() => { if (!elsewhereApproval) setApprovalReviewOpen(false); }, [elsewhereApproval]);
   const elsewhereLabel = elsewhereApproval ? approvalThreadLabel(elsewhereApproval) ?? "Another thread" : "";
   const elsewhereOthers = Math.max(0, pendingApprovalCount - 1 - (inlineApproval ? 1 : 0) - (activeThreadQuestion ? 1 : 0));
+  /** Settings and the Welcome cover the thread a request is opened in. */
+  const uncoverStage = () => {
+    // Settings opened from the Welcome would bring the Welcome back on close.
+    resumeOnboardingAfterSettings.current = false;
+    if (settingsOpen) closeSettings();
+    if (onboardingOpen) setOnboardingOpen(false);
+  };
   const openElsewhereApproval = () => {
     if (!elsewhereApproval || !elsewhereWorkspaceId) return;
     setApprovalReviewOpen(false);
+    uncoverStage();
     openLocalActivity(elsewhereWorkspaceId, elsewhereApproval.threadId);
   };
+  /** "Later" on the open thread's request while Settings or the Welcome
+   * covers it: go back to the thread, where the request stays docked. */
+  const coveredApprovalLater = coveredApproval && (settingsOpen || onboardingOpen) && !remoteActive && composerFailedKey !== attachmentKey && activeWorkspace
+    ? uncoverStage : undefined;
   useApprovalElsewhereToast({
     approval: elsewhereApproval,
     label: elsewhereLabel,
@@ -9241,7 +9274,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     onOpen: elsewhereWorkspaceId ? openElsewhereApproval : undefined,
   });
   /** An approval card for the thread on screen (inline, not the modal one). */
-  const activeApprovalWaiting = Boolean(inlineApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
+  const activeApprovalWaiting = Boolean(dockedApproval) || Boolean(pendingApproval && activeThreadId && pendingApproval.threadId === activeThreadId);
   /** Focus only. The card owns its buttons; nothing here can answer it. */
   const focusApprovalRequest = () => {
     // The request card sits in the conversation wide review covers.
@@ -9268,7 +9301,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     escapeStopsRun: settings.escapeStopsRun,
     // Hidden local work must not answer keys meant for the machine on screen.
     running: remoteActive ? remoteRunning : Boolean((running || childrenRunning || parentRunStoppable) && activeThread),
-    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen,
+    modalOpen: surfaceFailed || Boolean(mobileSession?.open) || knowledgeOpen || previewVisible || Boolean(voiceSession) || spellingMenuOpen || confirmationOpen || onboardingOpen || settingsOpen || commandPaletteOpen || shortcutsOpen || Boolean(workflowLaunch) || runtimeSetupOpen || authRequiredOpen || approvalDialogShown || permissionOpen || cloneRepositoryOpen,
     commandPaletteOpen,
     threadOpen: remoteActive ? remoteThreadOpen : Boolean(activeThreadId),
     workspaceOpen: remoteActive ? remoteStudioOpen : studioOpen && Boolean(activeProject),
@@ -9295,7 +9328,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     openShortcuts: () => setShortcutsOpen(true),
     focusApproval: remoteActive ? undefined : () => {
       if (activeApprovalWaiting) focusApprovalRequest();
-      else showToast("Nothing in this thread is waiting for approval.", "info");
+      else if (approvalDialog) window.dispatchEvent(new CustomEvent(FOCUS_APPROVAL_EVENT));
+      else if (elsewhereApproval) reviewElsewhereApproval();
+      else showToast("Nothing is waiting for approval.", "info");
     },
     resetTheme: () => resetThemeRef.current("shortcut"),
     renameThread: !remoteActive && activeThread ? () => renameOpenThread() : undefined,
@@ -9697,12 +9732,20 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   // the person starts or opens something else.
   const headerOpenFailed = !activeApprovalWaiting && !headerSetupNeeded && !(running || childrenWorking || parentRunStatus) && !activeThread && !visiblePendingFirstPrompt && Boolean(threadLoadFailure);
   const headerWorking = running || childrenWorking;
-  const headerStatusKind: StageStatusKind = activeApprovalWaiting ? "approval" : headerSetupNeeded ? "setup" : headerOpenFailed ? "unavailable"
+  // A request in another thread also shows here, so it stays on screen after
+  // its toast's action, with the sidebar hidden, and on the landing page.
+  const headerApprovalElsewhere = !activeApprovalWaiting && Boolean(elsewhereApproval);
+  const reviewElsewhereApproval = () => {
+    setApprovalReviewOpen(true);
+    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(FOCUS_APPROVAL_EVENT)));
+  };
+  const headerStatusKind: StageStatusKind = activeApprovalWaiting || headerApprovalElsewhere ? "approval" : headerSetupNeeded ? "setup" : headerOpenFailed ? "unavailable"
     : parentRunStatus ? (parentRunStatus.kind === "paused" ? "paused" : headerWorking ? "working" : "other")
       : headerWorking ? "working" : childrenStatusUnknown ? "unknown" : "idle";
-  const headerStatusWord = activeApprovalWaiting ? "Needs approval" : headerSetupNeeded ? "Setup needed" : headerOpenFailed ? "Unavailable"
+  const headerStatusWord = activeApprovalWaiting || headerApprovalElsewhere ? "Needs approval" : headerSetupNeeded ? "Setup needed" : headerOpenFailed ? "Unavailable"
     : parentRunStatus?.status ?? (headerWorking ? "Working" : childrenStatusUnknown ? "Status unknown" : "Ready");
   const headerStatusDetail = activeApprovalWaiting ? "This thread is waiting for you to allow or deny a request."
+    : headerApprovalElsewhere ? `${elsewhereLabel} is waiting for you to answer a request.`
     : headerOpenFailed ? `“${threadLoadFailure?.title}” couldn’t be opened. Retry from the message in the conversation.`
       : headerSetupNeeded ? `${providerLabel(activeProvider)} needs ${headerSetupNeeded}, which isn’t installed on this computer. Open setup.`
         : parentRunStatus ? parentRunStatus.title
@@ -10399,8 +10442,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
             )}
           </>}
           status={<StageStatus kind={headerStatusKind} word={headerStatusWord} detail={headerStatusDetail} since={headerRunSince ?? undefined}
-            onAction={activeApprovalWaiting ? focusApprovalRequest : headerSetupNeeded ? openRuntimeSetup : undefined}
-            actionLabel={activeApprovalWaiting ? "Needs approval: go to the request" : headerSetupNeeded ? "Setup needed: open setup" : undefined}
+            onAction={activeApprovalWaiting ? focusApprovalRequest : headerApprovalElsewhere ? reviewElsewhereApproval : headerSetupNeeded ? openRuntimeSetup : undefined}
+            actionLabel={activeApprovalWaiting ? "Needs approval: go to the request" : headerApprovalElsewhere ? `${elsewhereLabel} needs approval: review the request` : headerSetupNeeded ? "Setup needed: open setup" : undefined}
             actionShortcut={activeApprovalWaiting ? formatShortcut("focusApproval") : undefined} />}
           run={activeProject && !activeWorkspace?.isChat && (
             <ProjectRunControl
@@ -10624,7 +10667,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                   </div>
                 </div>
               )}
-              <ErrorBoundary label="composer" resetKey={attachmentKey} onError={() => reportThemeRenderErrorRef.current()}>
+              <ErrorBoundary label="composer" resetKey={attachmentKey} onError={() => { setComposerFailedKey(attachmentKey); reportThemeRenderErrorRef.current(); }} onRecovered={() => setComposerFailedKey(null)}>
               <Composer
                 ref={composerRef}
                 threadKey={attachmentKey}
@@ -10707,7 +10750,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
                     onOpenDefaults={() => openSettings(activeProject ? "projects" : "models")}
                   />
                 }
-                dock={inlineApproval ? <DockedApprovalCard key={`${inlineApproval.threadId}:${inlineApproval.id}:${inlineApproval.receivedAt}`} approval={inlineApproval} onRespond={(result) => respondToApproval(inlineApproval, result)} /> : null}
+                dock={dockedApproval ? <DockedApprovalCard key={`${dockedApproval.threadId}:${dockedApproval.id}:${dockedApproval.receivedAt}`} approval={dockedApproval} onRespond={(result) => respondToApproval(dockedApproval, result)} /> : null}
                 banners={<>
                   {elsewhereApproval && approvalDialog !== elsewhereApproval && (
                     <ApprovalElsewhereLine approval={elsewhereApproval} label={elsewhereLabel} others={elsewhereOthers} onReview={() => setApprovalReviewOpen(true)} />
@@ -11284,10 +11327,10 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         </ErrorBoundary>
       )}
 
-      {cloneRepositoryOpen && <Suspense fallback={null}>
+      {cloneRepositoryOpen && <ErrorBoundary label="clone repository" retryable={false} overlay onDismiss={() => setCloneRepositoryOpen(false)}><Suspense fallback={null}>
         <CloneRepositoryDialog open onClose={() => setCloneRepositoryOpen(false)} signedIn={Boolean(githubStatus?.authenticated)} busy={githubBusy}
           onClone={cloneGitHubProject} onOpenGitHubSettings={() => { setCloneRepositoryOpen(false); openSettings("github"); }} />
-      </Suspense>}
+      </Suspense></ErrorBoundary>}
       {onboardingMounted && (
         <ErrorBoundary label="onboarding" resetKey={onboardingSession} retryable={false} overlay onDismiss={dismissOnboardingError}>
         <Suspense fallback={null}>
@@ -11360,7 +11403,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
           approval={approvalDialog}
           threadLabel={approvalThreadLabel(approvalDialog)}
           pendingCount={pendingApprovalCount - 1}
-          onLater={approvalDialog === elsewhereApproval && elsewhereWorkspaceId ? () => setApprovalReviewOpen(false) : undefined}
+          onLater={approvalDialog === elsewhereApproval && elsewhereWorkspaceId ? () => setApprovalReviewOpen(false)
+            : approvalDialog === coveredApproval ? coveredApprovalLater : undefined}
           onRespond={(result) => respondToApproval(approvalDialog, result)}
         />
       )}
