@@ -860,6 +860,16 @@ function estimateMessageBytes(message: ChatMessage): number {
       + stringBytes(attachment.kind), attachments.length * ARRAY_SLOT_BYTES);
 }
 
+/** Tool evidence (edit sides, written text, patches) can be tens of KB per
+ * step: it counts toward the transcript cache like the rest of the row. */
+function estimateToolEvidenceBytes(tool: Activity["tool"]): number {
+  if (!tool) return 0;
+  return 64 + stringBytes(tool.name) + stringBytes(tool.path) + stringBytes(tool.pattern) + stringBytes(tool.query) + stringBytes(tool.url)
+    + stringBytes(tool.content)
+    + (tool.edits ?? []).reduce((total, edit) => total + ARRAY_SLOT_BYTES + stringBytes(edit.old) + stringBytes(edit.new), 0)
+    + (tool.patches ?? []).reduce((total, patch) => total + ARRAY_SLOT_BYTES + stringBytes(patch.path) + stringBytes(patch.diff), 0);
+}
+
 function estimateActivityBytes(activity: Activity): number {
   const agent = activity.agent;
   const coordination = activity.coordination;
@@ -874,6 +884,7 @@ function estimateActivityBytes(activity: Activity): number {
     + stringBytes(activity.turnId)
     + stringBytes(activity.turnStatus)
     + estimateSkillUsageBytes(activity.skillUsage)
+    + estimateToolEvidenceBytes(activity.tool)
     + (activity.compaction ? 32 + stringBytes(activity.compaction.boundaryId) + stringBytes(activity.compaction.endStatusId) : 0)
     + (coordination ? 64 + stringBytes(coordination.provenance) + stringBytes(coordination.tool)
       + stringBytes(coordination.childId) + stringBytes(coordination.messageId)

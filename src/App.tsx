@@ -705,7 +705,7 @@ function RendererLaunchCommitMarker() {
 // Memoized: the app shell re-renders for many unrelated reasons (usage,
 // Git status, sidebar input); the transcript re-renders only for its own
 // props and store slices.
-const ConversationTimeline = memo(function ConversationTimeline({ Timeline, threadId, pendingMessage, running, thinkingLabel, approval, provider, searchQuery, searchActiveMatch, onSearchMatches, onEditMessage, onRetryMessage, onApprovalRespond, onLoadEarlier, skills, onOpenSkill }: { Timeline: ChatTimelineView; threadId: string; pendingMessage?: ChatMessage; running: boolean; thinkingLabel: string; approval: PendingApproval | null; provider: AppSettings["provider"]; searchQuery?: string; searchActiveMatch?: number; onSearchMatches?: (count: number) => void; onEditMessage: (text: string) => void; onRetryMessage: (text: string) => void; onApprovalRespond: (approval: PendingApproval, result: JsonObject) => void | Promise<void>; onLoadEarlier: () => void; skills: LocalSkill[]; onOpenSkill: (path: string) => void }) {
+const ConversationTimeline = memo(function ConversationTimeline({ Timeline, threadId, pendingMessage, running, thinkingLabel, approval, provider, searchQuery, searchActiveMatch, onSearchMatches, onEditMessage, onRetryMessage, onApprovalRespond, onLoadEarlier, skills, onOpenSkill }: { Timeline: ChatTimelineView; threadId: string; pendingMessage?: ChatMessage; running: boolean; thinkingLabel: string; approval: PendingApproval | null; provider: AppSettings["provider"]; searchQuery?: string; searchActiveMatch?: number; onSearchMatches?: (count: number) => void; onEditMessage: (text: string) => void; onRetryMessage: (promptId: string) => void; onApprovalRespond: (approval: PendingApproval, result: JsonObject) => void | Promise<void>; onLoadEarlier: () => void; skills: LocalSkill[]; onOpenSkill: (path: string) => void }) {
   const { messages: storedMessages, activities, activeTurnId: turnId, history } = useTimeline(threadId);
   const activeTurnId = turnId ?? undefined;
   const preview = pendingMessage && !storedMessages.some((message) => message.id === pendingMessage.id || message.clientMessageId === pendingMessage.id)
@@ -6069,8 +6069,8 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   }, []);
   // Transcript Retry (P11/P14): the turn's prompt again, as a new message. Its
   // original images are not re-attached; Edit keeps the full composer path.
-  const retryMessageRef = useRef<(text: string) => void>(() => {});
-  const retryMessage = useCallback((text: string) => retryMessageRef.current(text), []);
+  const retryMessageRef = useRef<(promptId: string) => void>(() => {});
+  const retryMessage = useCallback((promptId: string) => retryMessageRef.current(promptId), []);
 
   const openNewThread = (nextDraftKey?: string) => {
     if (localInputBlocked()) return;
@@ -8247,15 +8247,23 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     return accepted;
   }, [activeThreadId, activeTurnId, activeWorkspace?.id, agentRunId, agentRunStartedAt, attachmentKey, attachmentPreparations, desktop, feedback, feedbackScope, running]);
 
-  retryMessageRef.current = (text: string) => {
-    if (localInputBlocked() || !activeThreadId || running || !text.trim()) return;
-    // Retry is offered on the latest turn only. It sends that turn's images
-    // again (the durable copies the transcript kept) and never takes the
-    // attachments waiting in the composer's draft.
-    const messages = useTaskStore.getState().tasks[activeThreadId]?.messages ?? [];
-    const source = [...messages].reverse().find((message) => message.role === "user" && !message.provenance && message.text === text);
-    const attachments = (source?.attachments ?? []).map((attachment) => ({ path: attachment.path, name: attachment.name, kind: attachment.kind }));
-    void desktop.send(activeThreadId, activeWorkspace?.id, text, { typedFollowUp: true, attachments })
+  retryMessageRef.current = (promptId: string) => {
+    if (localInputBlocked() || !activeThreadId || running) return;
+    // Retry is offered on the latest turn only. It sends that prompt row's
+    // text and images again (the durable copies the transcript kept), never
+    // the attachments waiting in the composer's draft, and only when a new
+    // turn would start now, as Send's own checks require.
+    const state = useTaskStore.getState();
+    const task = state.tasks[activeThreadId];
+    const source = task?.messages.find((message) => message.id === promptId && message.role === "user");
+    if (!source || (!source.text.trim() && !source.attachments?.length)) return;
+    if (task?.status === "starting" || task?.status === "running" || state.workflowOwners[activeThreadId]
+      || hasEligibleQueuedTurns(task?.queuedTurns ?? [])) {
+      showToast("Retry is available once this thread's queued and running work is done.", "info");
+      return;
+    }
+    const attachments = (source.attachments ?? []).map((attachment) => ({ path: attachment.path, name: attachment.name, kind: attachment.kind }));
+    void desktop.send(activeThreadId, activeWorkspace?.id, source.text, { typedFollowUp: true, attachments })
       .catch((reason) => setError(friendlyError(reason)));
   };
 
@@ -10686,10 +10694,11 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
 
             {/* Ambient glow tints to the active provider and breathes while a turn runs. */}
             <section className={`composer-zone${running ? " is-running" : ""}`} inert={reviewWideShown || undefined}>
-              {/* A failed turn already shows its error in the transcript. */}
-              {error && error.trim() !== shownTurnError && (
+              {/* A failed turn already shows its error in the transcript; then
+                  the banner stays only for its fix (Open Models & accounts…). */}
+              {error && (error.trim() !== shownTurnError || errorSuggestsSettings) && (
                 <div className="error-banner" role="alert">
-                  <span>{error}</span>
+                  <span>{error.trim() === shownTurnError ? "The error above can be fixed in Settings." : error}</span>
                   <div className="error-banner-actions">
                     {errorSuggestsSettings && <button className="error-settings" onClick={() => openSettings(errorSettingsSection ?? "system")}>{errorSettingsLabel}</button>}
                     <button onClick={() => setError(null)} aria-label="Dismiss error"><X size={14} /></button>

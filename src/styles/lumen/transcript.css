@@ -472,6 +472,10 @@
 .app-shell[data-theme][data-color-scheme] .subagent-card-main > small { color: var(--muted); font: var(--type-small); overflow-wrap: anywhere; }
 .app-shell[data-theme][data-color-scheme] .subagent-card-main > small.subagent-card-question { color: var(--ink-2); }
 .app-shell[data-theme][data-color-scheme] .subagent-card-main > small.subagent-card-error { color: var(--danger, var(--red)); }
+.app-shell[data-theme][data-color-scheme] .subagent-card-failure { min-width: 0; font: var(--type-small); }
+.app-shell[data-theme][data-color-scheme] .subagent-card-failure > summary { width: fit-content; color: var(--muted); cursor: pointer; }
+.app-shell[data-theme][data-color-scheme] .subagent-card-failure > summary:hover { color: var(--text); }
+.app-shell[data-theme][data-color-scheme] .subagent-card-failure > pre { max-height: 160px; margin: 4px 0 0; overflow: auto; color: var(--ink-2); font: 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .app-shell[data-theme][data-color-scheme] .subagent-card-actions { display: flex; align-items: center; gap: 2px; align-self: center; opacity: 0; }
 .app-shell[data-theme][data-color-scheme] .subagent-card:hover .subagent-card-actions,
 .app-shell[data-theme][data-color-scheme] .subagent-card.is-active .subagent-card-actions,
@@ -741,6 +745,9 @@
 ::highlight(conv-search) { color: inherit; background-color: var(--conv-search-hit, rgba(250, 190, 40, .3)); }
 ::highlight(conv-search-current) { color: inherit; background-color: var(--conv-search-current, rgba(250, 150, 30, .6)); }
 /* Without the highlight API the matched entry gets a soft tint instead. */
+/* The row holding the current match is outlined too: a match inside folded
+   output or past the shown steps still shows where it is. */
+.app-shell[data-theme][data-color-scheme] .timeline-entry.search-hit { border-radius: var(--r-lg); box-shadow: 0 0 0 2px var(--conv-search-hit); }
 .app-shell[data-theme][data-color-scheme] .timeline-shell[data-search-paint="tint"] .timeline-entry.search-hit { border-radius: var(--r-lg); background: var(--conv-search-hit); box-shadow: 0 0 0 4px var(--conv-search-hit); }
 
 /* Inline file paths: the copy button appears on hover or keyboard focus,
