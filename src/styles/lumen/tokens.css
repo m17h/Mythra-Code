@@ -31,8 +31,10 @@
    names with the same values instead of a second, drifting token set.
 
    Theme map (ids unchanged):
-     mythra        graphite, light-blue accent
-     light-mythra  white and cool grey, sky-blue accent
+     mythra               graphite, warm orange accent (orange since 1.37.3)
+     light-mythra         white and cool grey, deep orange accent
+     legacy-mythra        graphite, the original light-blue accent
+     legacy-light-mythra  white and cool grey, the original sky-blue accent
      kiwi          graphite, leaf-green accent
      daylight      white and sage grey, deep leaf-green accent ("Light Kiwi")
      synthwave     violet night surfaces, hot-pink accent
@@ -177,18 +179,22 @@
   --lm-reading-ink: #d2d3d7;
   --muted: #a5a6ad;
   --muted-2: #a5a6ad;
-  --accent: #64ddf2;
-  --accent-2: #4fcbe8;
-  --on-accent: #062029;
-  --accent-soft: rgba(100, 221, 242, .12);
-  --accent-line: rgba(100, 221, 242, .34);
-  --orange: #e8ab68;
+  /* Mythra's accent is orange since 1.37.3 (ink on fill 8.9:1, accent on
+     --bg 8.0:1). The warning ink (--orange, a frozen name) is amber-yellow
+     here so a warning never reads as the brand; Legacy Mythra and Kiwi set
+     the original warm orange back below. */
+  --accent: #ffa25c;
+  --accent-2: #f5904a;
+  --on-accent: #2a1204;
+  --accent-soft: rgba(255, 162, 92, .12);
+  --accent-line: rgba(255, 162, 92, .34);
+  --orange: #e6c35c;
   --red: #f08884;
   --info: #86c6f7;
   --success: #7fd08e;
   --success-soft: rgba(127, 208, 142, .12);
   --red-soft: rgba(240, 136, 132, .12); --red-line: rgba(240, 136, 132, .35);
-  --orange-soft: rgba(232, 171, 104, .12); --orange-line: rgba(232, 171, 104, .35);
+  --orange-soft: rgba(230, 195, 92, .12); --orange-line: rgba(230, 195, 92, .35);
   --info-soft: rgba(134, 198, 247, .12); --info-line: rgba(134, 198, 247, .35);
   --lm-on-danger: #1c0707;
   --lm-island-edge: rgba(255, 255, 255, .08);
@@ -245,7 +251,7 @@
   --chart-1: #3987e5; --chart-2: #d95926;
   --chart-3: #199e70; --chart-4: #c98500; --chart-5: #d55181; --chart-6: #0ca30c;
 
-  /* Signal (06 A.4): the logo's cyan-to-blue, shown only while an agent is
+  /* Signal (06 A.4): the logo's own gradient, shown only while an agent is
      actually working (the live PixelStatus dots, the 2px signal line under a
      busy stage header, the 2px edge of a working sidebar card). Never on
      surfaces, buttons, text, borders, hover, selection or focus. Optional in
@@ -390,15 +396,25 @@
 }
 
 /* ---- Per-theme accents (dark themes share the graphite surfaces) ---- */
-.app-shell[data-theme="mythra"][data-color-scheme],
-.app-shell[data-theme="light-mythra"][data-color-scheme] {
-  /* The live signal is the logo's own gradient on the two Mythra themes. */
+/* The live signal is the logo's own gradient on the Mythra themes. */
+.app-shell[data-theme="mythra"][data-color-scheme] {
+  --signal-1: #FFC15E; --signal-2: #FF7A1F; --signal-3: #E8480C;
+}
+/* Legacy Mythra: the original cyan Mythra, exactly as before 1.37.3. */
+.app-shell[data-theme="legacy-mythra"][data-color-scheme] {
+  --accent: #64ddf2; --accent-2: #4fcbe8; --on-accent: #062029;
+  --accent-soft: rgba(100, 221, 242, .12); --accent-line: rgba(100, 221, 242, .34);
+  --orange: #e8ab68;
+  --orange-soft: rgba(232, 171, 104, .12); --orange-line: rgba(232, 171, 104, .35);
   --signal-1: #35E7F2; --signal-2: #148EFF; --signal-3: #1644E8;
 }
 .app-shell[data-theme="kiwi"][data-color-scheme] {
   --accent: #a6df72; --accent-2: #93cf5e; --on-accent: #132008;
   --accent-soft: rgba(166, 223, 114, .12); --accent-line: rgba(166, 223, 114, .32);
   --success: #a6df72; --success-soft: rgba(166, 223, 114, .12);
+  /* Kiwi keeps the original warm-orange warning (the default is Mythra's amber). */
+  --orange: #e8ab68;
+  --orange-soft: rgba(232, 171, 104, .12); --orange-line: rgba(232, 171, 104, .35);
 }
 /* Synthwave is a designed theme, not an accent swap: saturated indigo-violet
    night surfaces, lavender-cast lines and inks, hot pink accent and a warm
@@ -488,25 +504,43 @@ html[data-platform="windows"] .app-shell[data-theme="synthwave"][data-color-sche
   --chart-3: #1baf7a; --chart-4: #eda100; --chart-5: #e87ba4; --chart-6: #008300;
 }
 
-/* ---- Light Mythra: white and cool grey. Fills are a clear sky cyan with
-   dark ink (Morgan's brand call, 5.3:1); --accent is the deeper sky blue for
-   text accents, links, markers and focus. */
-.app-shell[data-theme="light-mythra"][data-color-scheme] {
+/* ---- Light Mythra and Legacy Light Mythra: white and cool grey ---- */
+.app-shell[data-theme="light-mythra"][data-color-scheme],
+.app-shell[data-theme="legacy-light-mythra"][data-color-scheme] {
   --lm-canvas: #f2f3f5;
   --bg: #ffffff; --sidebar: #f5f6f8; --panel: #ffffff; --panel-2: #f3f4f6; --panel-3: #e8e9ec;
   --field: #ffffff; --menu-surface: #ffffff; --topbar: rgba(255, 255, 255, .9);
   --line: rgba(0, 0, 0, .09); --line-strong: rgba(0, 0, 0, .15); --line-quiet: rgba(0, 0, 0, .055);
   --text: #1d1d1f; --ink-2: #3d3e44; --muted: #5f6067; --muted-2: #5f6067;
-  --accent: #005fa6; --accent-2: #00558f;
-  --lm-fill: #0a95d4; --on-accent: #021a24;
-  --accent-soft: rgba(10, 149, 212, .12); --accent-line: rgba(0, 104, 181, .32);
-  --orange: #955610; --red: #b3322f; --info: #1767a0;
-  --red-soft: rgba(179, 50, 47, .09); --red-line: rgba(179, 50, 47, .3);
-  --orange-soft: rgba(149, 86, 16, .1); --orange-line: rgba(149, 86, 16, .3);
+  --info: #1767a0;
   --info-soft: rgba(23, 103, 160, .09); --info-line: rgba(23, 103, 160, .3);
   --lm-island-edge: rgba(0, 0, 0, .09);
   --lm-code-bg: #f6f7f9; --lm-code-ink: #26323a;
-  /* AA on white. */
+}
+/* Light Mythra (orange since 1.37.3). Fills are a clear orange with dark ink
+   (7.2:1); --accent is a deeper burnt orange for text accents, links,
+   markers and focus (5.6:1 on white, 4.6:1 on --panel-3). Warnings are a
+   dark amber and danger a crimson so neither reads as the brand. */
+.app-shell[data-theme="light-mythra"][data-color-scheme] {
+  --accent: #a84d00; --accent-2: #964400;
+  --lm-fill: #f5891f; --on-accent: #2a1204;
+  --accent-soft: rgba(245, 137, 31, .12); --accent-line: rgba(168, 77, 0, .32);
+  --orange: #8a6500; --red: #b3263f;
+  --red-soft: rgba(179, 38, 63, .09); --red-line: rgba(179, 38, 63, .3);
+  --orange-soft: rgba(138, 101, 0, .1); --orange-line: rgba(138, 101, 0, .3);
+  --signal-1: #F58220; --signal-2: #E8620F; --signal-3: #C9450A;
+}
+/* Legacy Light Mythra: the original sky-cyan Light Mythra, exactly as before
+   1.37.3. Fills are a clear sky cyan with dark ink (Morgan's brand call,
+   5.3:1); --accent is the deeper sky blue for text accents, links, markers
+   and focus. */
+.app-shell[data-theme="legacy-light-mythra"][data-color-scheme] {
+  --accent: #005fa6; --accent-2: #00558f;
+  --lm-fill: #0a95d4; --on-accent: #021a24;
+  --accent-soft: rgba(10, 149, 212, .12); --accent-line: rgba(0, 104, 181, .32);
+  --orange: #955610; --red: #b3322f;
+  --red-soft: rgba(179, 50, 47, .09); --red-line: rgba(179, 50, 47, .3);
+  --orange-soft: rgba(149, 86, 16, .1); --orange-line: rgba(149, 86, 16, .3);
   --signal-1: #08AEEA; --signal-2: #176BFA; --signal-3: #1247D9;
 }
 
@@ -551,10 +585,24 @@ html[data-platform="windows"] .app-shell[data-theme="synthwave"][data-color-sche
 /* ---- Mythra mark palettes ----
    Every in-app mark reads these through MythraMarkColors.css (the animated
    new-thread logo, the sidebar brand, onboarding). Mythra and Light Mythra
-   keep the original brand colours; other themes use one tonal family of
-   their own accent (Morgan: no rainbow pieces, no gold on Atari). */
-.app-shell[data-theme="mythra"][data-color-scheme],
+   use the orange brand colours (since 1.37.3); Legacy Mythra and Legacy
+   Light Mythra keep the original cyan-to-blue mark. Other themes use one
+   tonal family of their own accent (Morgan: no rainbow pieces, no gold on
+   Atari). The cyan/blue/fold names are slot names, not colours. */
+.app-shell[data-theme="mythra"][data-color-scheme] {
+  --mythra-mark-cyan-a: #FFC15E; --mythra-mark-cyan-b: #FF9A2E;
+  --mythra-mark-blue-a: #FF7A1F; --mythra-mark-blue-b: #E8480C;
+  --mythra-mark-fold-a: #F96A16; --mythra-mark-fold-b: #D9480A;
+  --mythra-mark-caret: #fff4e6;
+}
 .app-shell[data-theme="light-mythra"][data-color-scheme] {
+  --mythra-mark-cyan-a: #FFA53A; --mythra-mark-cyan-b: #F58220;
+  --mythra-mark-blue-a: #E8620F; --mythra-mark-blue-b: #C9450A;
+  --mythra-mark-fold-a: #EE6A12; --mythra-mark-fold-b: #CC4E0A;
+  --mythra-mark-caret: #fff4e6;
+}
+.app-shell[data-theme="legacy-mythra"][data-color-scheme],
+.app-shell[data-theme="legacy-light-mythra"][data-color-scheme] {
   --mythra-mark-cyan-a: #35E7F2; --mythra-mark-cyan-b: #08AEEA;
   --mythra-mark-blue-a: #148EFF; --mythra-mark-blue-b: #1644E8;
   --mythra-mark-fold-a: #176BFA; --mythra-mark-fold-b: #1247D9;

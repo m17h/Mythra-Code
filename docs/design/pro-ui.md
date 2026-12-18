@@ -2,8 +2,12 @@
 
 Morgan's brief (2026-11-01): a clean interface that feels like a professional
 Apple app, with ideas from pro tools such as Linear, Raycast and Xcode.
-Density is balanced, like Xcode or Finder. All six built-in themes stay, and
-each keeps its accent.
+Density is balanced, like Xcode or Finder. All built-in themes stay, and each
+keeps its accent. Since 1.37.3 Mythra and Light Mythra are orange (the brand
+colour); Legacy Mythra (`legacy-mythra`) and Legacy Light Mythra
+(`legacy-light-mythra`) keep the original cyan/blue look exactly. In the two
+orange themes the warning ink (`--orange`, a frozen name) is amber-yellow so a
+warning never reads as the accent.
 
 ## Owner rules (read first; they override anything below)
 
@@ -118,9 +122,11 @@ There are two tiers.
 
 **Signal and Git colours (optional in custom themes):**
 
-- `--signal-1/2/3` are the logo's cyan-to-blue.
-  - Mythra: `#35E7F2` / `#148EFF` / `#1644E8`.
-  - Light Mythra: `#08AEEA` / `#176BFA` / `#1247D9`.
+- `--signal-1/2/3` are the logo's own gradient.
+  - Mythra: `#FFC15E` / `#FF7A1F` / `#E8480C`.
+  - Light Mythra: `#F58220` / `#E8620F` / `#C9450A`.
+  - Legacy Mythra: `#35E7F2` / `#148EFF` / `#1644E8`.
+  - Legacy Light Mythra: `#08AEEA` / `#176BFA` / `#1247D9`.
   - Every other theme falls back to its accent.
 - `--git-modified`, `-added`, `-untracked`, `-deleted`, `-renamed` and
   `-conflict` default to the status inks. The accent never means a Git state.
@@ -646,7 +652,7 @@ sanitizer (`sanitizeCss.ts`).
 
 What stays the same:
 
-- The six built-in themes and all app chrome follow the rules above. The
+- The built-in themes and all app chrome follow the rules above. The
   Custom themes section in Settings is itself Pro UI: neutral selection,
   hairline rows, tokens only. Only the previews show a theme's own look.
 - Readability is enforced, not suggested: every ink is checked against every

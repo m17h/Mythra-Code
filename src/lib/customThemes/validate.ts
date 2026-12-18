@@ -676,6 +676,6 @@ export function themeSwatches(spec: ThemeSpec): [string, string, string] {
     const { palette } = resolveTheme(spec);
     return [formatColor(palette.canvas ?? palette.bg), formatColor(palette.panel), formatColor(palette.accent)];
   } catch {
-    return [spec.tokens.canvas ?? spec.tokens.bg ?? "#212226", spec.tokens.panel ?? spec.tokens.bg ?? "#2a2b30", spec.tokens.accent ?? "#64ddf2"];
+    return [spec.tokens.canvas ?? spec.tokens.bg ?? "#212226", spec.tokens.panel ?? spec.tokens.bg ?? "#2a2b30", spec.tokens.accent ?? "#ffa25c"];
   }
 }

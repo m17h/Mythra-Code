@@ -16,8 +16,8 @@ export type ColorString = string;
 export type Speed = "still" | "slow" | "medium" | "lively";
 
 export const CUSTOM_THEME_ID_PATTERN = /^ct_[a-z0-9]{10}$/;
-export const BUILT_IN_THEMES: readonly ThemeName[] = ["mythra", "light-mythra", "kiwi", "daylight", "synthwave", "atari"];
-export const LIGHT_BUILT_INS: readonly ThemeName[] = ["light-mythra", "daylight", "atari"];
+export const BUILT_IN_THEMES: readonly ThemeName[] = ["mythra", "light-mythra", "legacy-mythra", "legacy-light-mythra", "kiwi", "daylight", "synthwave", "atari"];
+export const LIGHT_BUILT_INS: readonly ThemeName[] = ["light-mythra", "legacy-light-mythra", "daylight", "atari"];
 
 export function isCustomThemeId(value: unknown): value is CustomThemeId {
   return typeof value === "string" && CUSTOM_THEME_ID_PATTERN.test(value);

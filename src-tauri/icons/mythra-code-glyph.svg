@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
   <title id="title">Mythra Code</title>
-  <desc id="description">A compact folded cyan and blue M with a forward code caret.</desc>
+  <desc id="description">A compact folded orange M with a forward code caret.</desc>
   <defs>
     <linearGradient id="cyan" x1="170" y1="180" x2="620" y2="700" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#35E7F2" />
-      <stop offset="1" stop-color="#08AEEA" />
+      <stop stop-color="#FFC15E" />
+      <stop offset="1" stop-color="#FF9A2E" />
     </linearGradient>
     <linearGradient id="blue" x1="430" y1="400" x2="610" y2="840" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#148EFF" />
-      <stop offset="1" stop-color="#1644E8" />
+      <stop stop-color="#FF7A1F" />
+      <stop offset="1" stop-color="#E8480C" />
     </linearGradient>
     <linearGradient id="fold" x1="500" y1="230" x2="820" y2="430" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#176BFA" />
-      <stop offset="1" stop-color="#1247D9" />
+      <stop stop-color="#F96A16" />
+      <stop offset="1" stop-color="#D9480A" />
     </linearGradient>
   </defs>
   <path d="M495 344 685 229q15-9 30 0l119 71-195 127Z" fill="url(#fold)" />

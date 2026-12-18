@@ -142,7 +142,7 @@ export const SETTINGS_ROWS: ReadonlyArray<SettingsRowEntry> = [
   { id: "general.guided-setup", page: "general", label: "Guided setup", keywords: "onboarding tour getting started help welcome" },
   { id: "general.keyboard-shortcuts", page: "general", label: "Keyboard shortcuts", keywords: "keys hotkeys keyboard cheat sheet help" },
   // Appearance
-  { id: "appearance.theme", page: "appearance", label: "Theme", keywords: "dark light colour color appearance mythra kiwi synthwave atari daylight" },
+  { id: "appearance.theme", page: "appearance", label: "Theme", keywords: "dark light colour color appearance mythra legacy orange cyan kiwi synthwave atari daylight" },
   { id: "appearance.custom-themes", page: "appearance", label: "Custom themes", keywords: "custom theme ai design animated background aurora generate create library" },
   { id: "appearance.theme-animations", page: "appearance", label: "Theme animations", keywords: "motion animation pause reduce background" },
   { id: "appearance.theme-tools", page: "appearance", sub: "theme-tools", label: "Models can change themes", keywords: "model ai create change theme tools allow screenshots see the app previews" },
