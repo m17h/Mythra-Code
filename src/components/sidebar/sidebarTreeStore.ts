@@ -12,6 +12,8 @@ import { loadStored, storeValue } from "../../lib/storage";
  * - `showAll`: groups paged past their first rows ("Show N more"). Session only.
  * - `archived`: groups whose archived threads are listed ("Show archived
  *   threads" in the project menu). Session only.
+ * - `unpinnedHidden`: this computer's sidebar lists only pinned projects
+ *   (plus the open one). View only; persisted in `kiwi.sidebarHideUnpinned`.
  *
  * Keys are opaque strings chosen by the caller: `local:<normalized path>` for
  * this computer, `<device>:<workspace id>` for a remote one.
@@ -20,11 +22,13 @@ interface SidebarTreeState {
   expanded: Readonly<Record<string, boolean>>;
   showAll: Readonly<Record<string, boolean>>;
   archived: Readonly<Record<string, boolean>>;
+  unpinnedHidden: boolean;
   /** Bumped by `reveal`, so the tree can scroll the revealed group into view. */
   revealed: { key: string; nonce: number } | null;
 }
 
 const STORAGE_KEY = "kiwi.sidebarExpanded";
+const HIDE_UNPINNED_KEY = "kiwi.sidebarHideUnpinned";
 const MAX_REMEMBERED = 200;
 
 let remembered = false;
@@ -41,13 +45,23 @@ function loadExpanded(): Record<string, boolean> {
 }
 
 let hydrated = false;
-export const useSidebarTree = create<SidebarTreeState>(() => ({ expanded: {}, showAll: {}, archived: {}, revealed: null }));
+export const useSidebarTree = create<SidebarTreeState>(() => ({ expanded: {}, showAll: {}, archived: {}, unpinnedHidden: false, revealed: null }));
 
 /** Storage is hydrated after module load; read it the first time a tree renders. */
 export function hydrateSidebarTree(): void {
   if (hydrated) return;
   hydrated = true;
-  useSidebarTree.setState({ expanded: { ...loadExpanded(), ...useSidebarTree.getState().expanded } });
+  useSidebarTree.setState({
+    expanded: { ...loadExpanded(), ...useSidebarTree.getState().expanded },
+    unpinnedHidden: loadStored<unknown>(HIDE_UNPINNED_KEY, false) === true,
+  });
+}
+
+/** Hide (or show again) the projects that aren't pinned. Never changes a project. */
+export function setUnpinnedProjectsHidden(hidden: boolean): void {
+  if (useSidebarTree.getState().unpinnedHidden === hidden) return;
+  useSidebarTree.setState({ unpinnedHidden: hidden });
+  storeValue(HIDE_UNPINNED_KEY, hidden);
 }
 
 /**

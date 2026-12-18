@@ -8,6 +8,7 @@ export const DURABLE_STORAGE_KEYS = [
   "kiwi.projectKnowledge",
   "kiwi.workspaceMode",
   "kiwi.sidebarExpanded",
+  "kiwi.sidebarHideUnpinned",
   "kiwi.settings",
   "kiwi.runDiscovery",
   "kiwi.headerUsageWindows",

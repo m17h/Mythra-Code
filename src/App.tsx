@@ -29,7 +29,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { Archive, ArchiveRestore, BookOpen, Circle, CircleAlert, CircleStop, Cpu, Download, Ellipsis, FolderOpen, Gauge, GitBranch, GitFork, GitPullRequest, Inbox, Keyboard, NotebookPen, Palette, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Pin, PinOff, Play, Plus, RotateCcw, Search, Settings, ShieldAlert, Shrink, Smartphone, TextCursorInput, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Circle, CircleAlert, CircleStop, Cpu, Download, Ellipsis, Eye, EyeOff, FolderOpen, Gauge, GitBranch, GitFork, GitPullRequest, Inbox, Keyboard, NotebookPen, Palette, PanelLeftClose, PanelLeftOpen, PanelRight, Pencil, Pin, PinOff, Play, Plus, RotateCcw, Search, Settings, ShieldAlert, Shrink, Smartphone, TextCursorInput, Trash2, X } from "lucide-react";
 import { getCodexRuntimeStatus, refreshCodexRuntimeStatus, reserveRuntimeRestart, RuntimeRestartBusyError, releaseRuntimeRestart, restartRuntimeReserved, auditEvent, exportTextFile, getOpenRouterCredits, hasLmStudioKey, hasOpenRouterKey, respond, restartRuntime, rpc, runtimeInstanceId, runtimeThreadState, type CodexRuntimeStatus, type JsonObject, type OpenRouterCreditBalance } from "./lib/codex";
 import { deleteClaudeTranscript, getClaudeRateLimits, getClaudeRuntimeStatus, isClaudeDefaultModel, isClaudeTurnActive, listClaudeModels, loadClaudeTranscript, loadClaudeTranscriptPage, respondClaudeControlError, startClaudeLogin, visibleClaudeModels, CLAUDE_LOGIN_CANCELLED, type ClaudeModel, type ClaudeRuntimeStatus } from "./lib/claude";
 import { beginProviderAuthChange, claudeUsesApiKey, codexAccountReady, providerAuthChanging } from "./lib/providerAuth";
@@ -63,9 +63,9 @@ import { MachineSwitcher } from "./components/remote/MachineSwitcher";
 import { useAccessNotifications } from "./components/remote/AccessRequests";
 import { startProjectPointerDrag } from "./lib/projectPointerDrag";
 import { ConversationSearchBar } from "./components/ConversationSearchBar";
-import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, scrollTreeRowIntoView, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
+import { ArchivedDisclosure, ArchivedTreeRow, GroupSummary, HiddenProjectsRow, NoProjectsCard, SidebarTree, SidebarTreeScope, SubAgentDisclosure, ThreadRenameInput, ThreadTreeRow, TreeEmptyRow, scrollTreeRowIntoView, TreeGroup, TreeSectionHeader, TreeShowMore, type TreeMenuItem } from "./components/SidebarLists";
 import { LiveInboxNavRow, SearchButton } from "./components/sidebar/SidebarNav";
-import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, sidebarTreeRemembered, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
+import { hydrateSidebarTree, localGroupKey, revealGroup, setGroupArchivedShown, setGroupExpanded, setGroupShowAll, setUnpinnedProjectsHidden, sidebarTreeRemembered, toggleGroupExpanded, useSidebarTree } from "./components/sidebar/sidebarTreeStore";
 import { GROUP_PAGE_SIZE, pageRoots, rememberedThreadsByWorkspace, shapeThreadTree, type ThreadTreeShape } from "./lib/sidebarTree";
 import { localMachineLabel, useRemoteDevices } from "./lib/remote/devices";
 import { PermissionPicker, permissionDescriptions, permissionLabel } from "./components/PermissionPicker";
@@ -9878,6 +9878,7 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
   const treeShowAll = useSidebarTree((state) => state.showAll);
   const treeArchived = useSidebarTree((state) => state.archived);
   const revealedGroup = useSidebarTree((state) => state.revealed);
+  const unpinnedHidden = useSidebarTree((state) => state.unpinnedHidden);
   const chatGroupPath = chatWorkspacePath ? normalizedProjectPath(chatWorkspacePath) : "";
   const groupKeyFor = (path: string) => {
     const normalized = normalizedProjectPath(path);
@@ -9890,6 +9891,17 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
     [archivedIdSet, sidebarKnownThreads, sidebarThreadBindings],
   );
   const pinnedThreadSet = useMemo(() => new Set(pinnedThreadIds), [pinnedThreadIds]);
+  // "Hide unpinned projects" is view only: the sidebar lists pinned projects
+  // plus the open one (so the current thread is never stranded); everything
+  // else (Activity, the palette, Settings, remote) still sees every project.
+  const sidebarProjects = useMemo(() => (
+    unpinnedHidden ? projects.filter((project) => project.pinned || project.id === activeWorkspace?.id) : projects
+  ), [activeWorkspace?.id, projects, unpinnedHidden]);
+  const hiddenSidebarProjects = useMemo(() => {
+    if (!unpinnedHidden) return [] as Project[];
+    const shown = new Set(sidebarProjects.map((project) => project.id));
+    return projects.filter((project) => !shown.has(project.id));
+  }, [projects, sidebarProjects, unpinnedHidden]);
   const subAgentRootOf = useCallback((thread: Thread): string | undefined => (
     isSubAgentThread(thread, childThreadLinks, childThreadRootIds) ? subAgentParents.info(thread.id, thread).top?.id ?? "" : undefined
   ), [childThreadLinks, childThreadRootIds, subAgentParents]);
@@ -10315,6 +10327,9 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         requestAnimationFrame(() => convSearchInputRef.current?.focus());
       } }] : []),
     { id: "toggle-sidebar", label: sidebarShown ? "Hide sidebar" : "Show sidebar", icon: sidebarShown ? PanelLeftClose : PanelLeftOpen, shortcut: formatShortcut("toggleSidebar"), run: toggleSidebar },
+    ...(!remoteActive && projects.length ? [{ id: "toggle-unpinned-projects", label: unpinnedHidden ? "Show all projects" : "Hide unpinned projects",
+      detail: unpinnedHidden ? "List every project in the sidebar again" : "List only pinned projects in the sidebar", icon: unpinnedHidden ? Eye : EyeOff,
+      keywords: "sidebar declutter pinned projects filter unhide", run: () => setUnpinnedProjectsHidden(!unpinnedHidden) }] : []),
     ...(remoteActive || activeProject ? [{ id: "toggle-workspace", label: (remoteActive ? remoteStudioOpen : studioOpen) ? "Hide Tools" : "Show Tools", icon: PanelRight, shortcut: formatShortcut("toggleWorkspace"),
       run: () => { if (remoteActive) setRemoteStudioOpen((open) => !open); else if (studioOpen) setStudioOpen(false); else openStudio(studioTab); } }] : []),
     { id: "usage", label: "Usage", detail: "Tokens, estimated cost and plan limits", icon: Gauge, keywords: "usage cost spend spending tokens quota limits pricing price billing", run: openUsage },
@@ -10441,13 +10456,33 @@ function useWorkspace(presentation: DesktopPresentation, desktop: ReturnType<typ
         <div className="sidebar-machine-lists" hidden={shownRemote || undefined} inert={remoteActive || undefined}>
           <SidebarTreeScope label="Chats and projects">
             {chatWorkspace && <SidebarTree label="Chats">{renderTreeGroup(chatWorkspace, 1, 1)}</SidebarTree>}
-            <TreeSectionHeader label="Projects" action={<Menu label="Add a project" align="end" minWidth={220}
-              trigger={(props) => <IconButton {...props} label="Add a project" icon={Plus} size="sm" />}>
-              <MenuItem icon={FolderOpen} onSelect={() => void addProject()}>Open a folder…</MenuItem>
-              <MenuItem icon={GitBranch} description="From GitHub" onSelect={openCloneRepository}>Clone a repository…</MenuItem>
-            </Menu>} />
+            <TreeSectionHeader label="Projects" action={<span className="sb-section-actions">
+              {projects.length > 0 && <IconButton label={unpinnedHidden ? "Show all projects" : "Hide unpinned projects"} icon={unpinnedHidden ? Eye : EyeOff} size="sm"
+                onClick={() => setUnpinnedProjectsHidden(!unpinnedHidden)} />}
+              <Menu label="Add a project" align="end" minWidth={220}
+                trigger={(props) => <IconButton {...props} label="Add a project" icon={Plus} size="sm" />}>
+                <MenuItem icon={FolderOpen} onSelect={() => void addProject()}>Open a folder…</MenuItem>
+                <MenuItem icon={GitBranch} description="From GitHub" onSelect={openCloneRepository}>Clone a repository…</MenuItem>
+                {projects.length > 0 && <>
+                  <MenuSeparator />
+                  <MenuItem icon={unpinnedHidden ? Eye : EyeOff} onSelect={() => setUnpinnedProjectsHidden(!unpinnedHidden)}>
+                    {unpinnedHidden ? "Show all projects" : "Hide unpinned projects"}
+                  </MenuItem>
+                </>}
+              </Menu>
+            </span>} />
             {projects.length
-              ? <SidebarTree label="Projects" dropList>{projects.map((project, index) => renderTreeGroup(project, index + 1, projects.length))}</SidebarTree>
+              ? <SidebarTree label="Projects" dropList>
+                {sidebarProjects.map((project, index) => renderTreeGroup(project, index + 1, sidebarProjects.length))}
+                {hiddenSidebarProjects.length > 0 && (() => {
+                  const working = hiddenSidebarProjects.reduce((sum, project) => sum + (projectThreadCounts[normalizedProjectPath(project.path)] ?? 0), 0);
+                  const attention = hiddenSidebarProjects.reduce((sum, project) => sum + (projectAttentionCounts[normalizedProjectPath(project.path)] ?? 0), 0);
+                  return <HiddenProjectsRow count={hiddenSidebarProjects.length}
+                    summary={<GroupSummary working={working} attention={attention} />}
+                    summaryLabel={[attention ? `${attention} need${attention === 1 ? "s" : ""} approval` : "", working ? `${working} working` : ""].filter(Boolean).join(", ")}
+                    onShow={() => setUnpinnedProjectsHidden(false)} />;
+                })()}
+              </SidebarTree>
               : <NoProjectsCard onOpen={addProject} />}
           </SidebarTreeScope>
         </div>
