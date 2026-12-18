@@ -2,7 +2,7 @@ import {
   useCallback, useEffect, useLayoutEffect, useRef, useState,
   type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject,
 } from "react";
-import { Archive, ChevronDown, ChevronRight, CircleAlert, CornerDownRight, Folder, FolderOpen, MessageSquare, MoreHorizontal, Pin, Plus } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, CircleAlert, CornerDownRight, EyeOff, Folder, FolderOpen, MessageSquare, MoreHorizontal, Pin, Plus } from "lucide-react";
 import { IconButton, Menu, MenuItem, MenuSeparator, PixelStatus, type IconComponent } from "./ui";
 import { ScheduledCountBadge } from "./ScheduledCountBadge";
 import type { WorkspaceScheduledCounts } from "../lib/scheduledPromptCounts";
@@ -292,6 +292,21 @@ export function SubAgentDisclosure({ count, working, attention = 0, expanded, on
 export function TreeShowMore({ hidden, expanded, onClick, level = 2 }: { hidden: number; expanded: boolean; onClick: () => void; level?: number }) {
   return <button type="button" role="treeitem" aria-level={level} className="sb-more-row" onClick={onClick}>
     {expanded ? "Show less" : `Show ${hidden} more`}
+  </button>;
+}
+
+/**
+ * "5 hidden projects · Show" at the end of the project list while unpinned
+ * projects are hidden. One click shows them all again; what's going on in
+ * the hidden ones (working, needs you, scheduled) stays visible here.
+ */
+export function HiddenProjectsRow({ count, summary, summaryLabel, onShow }: { count: number; summary?: ReactNode; summaryLabel?: string; onShow: () => void }) {
+  const words = `${count} hidden project${count === 1 ? "" : "s"}`;
+  return <button type="button" role="treeitem" aria-level={1} className="sb-hidden-projects-row" onClick={onShow}
+    aria-label={[words, summaryLabel, "Show all projects"].filter(Boolean).join(", ")} title="Show all projects">
+    <span className="sb-group-icon" aria-hidden="true"><EyeOff size={14} /></span>
+    <span className="sb-hidden-projects-words ui-truncate">{words}<span className="sb-hidden-projects-show"> · Show</span></span>
+    {summary}
   </button>;
 }
 

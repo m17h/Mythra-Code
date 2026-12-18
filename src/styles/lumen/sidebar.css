@@ -421,6 +421,29 @@ html[data-input-modality="keyboard"] .app-shell[data-theme][data-color-scheme] .
 .app-shell[data-theme][data-color-scheme] .sb-no-projects-copy strong { color: var(--ink-primary); font: var(--type-ui-strong); }
 .app-shell[data-theme][data-color-scheme] .sb-no-projects-copy span { font: var(--type-caption); font-weight: 400; }
 
+/* "5 hidden projects · Show": quiet, aligned with the project names. */
+.app-shell[data-theme][data-color-scheme] .sb-section-actions { display: flex; align-items: center; gap: 2px; }
+.app-shell[data-theme][data-color-scheme] .sb-hidden-projects-row {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--ink-tertiary);
+  background: transparent;
+  font: var(--type-caption);
+  text-align: left;
+  cursor: default;
+}
+.app-shell[data-theme][data-color-scheme] .sb-hidden-projects-row .sb-group-icon { color: var(--ink-quaternary); }
+.app-shell[data-theme][data-color-scheme] .sb-hidden-projects-words { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme][data-color-scheme] .sb-hidden-projects-show { color: var(--ink-secondary); }
+.app-shell[data-theme][data-color-scheme] .sb-hidden-projects-row:hover { color: var(--ink-secondary); background: var(--surface-hover); }
+.app-shell[data-theme][data-color-scheme] .sb-hidden-projects-row:hover .sb-hidden-projects-show { color: var(--ink-primary); }
+
 /* Keyboard focus on rows: the standard ring, inset so neighbours don't clip it. */
 /* :focus-visible stays in rules of its own (see tokens.css). The ring is
    inset: rows lay out lazily (content-visibility), which clips anything drawn
