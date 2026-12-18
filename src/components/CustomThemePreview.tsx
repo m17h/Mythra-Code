@@ -364,7 +364,7 @@ function ReplicaMain() {
                   <ChevronDown size={12} className="model-switcher-chevron" />
                 </Row>
                 <div className="reasoning-control compact" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
-                  <div className="reasoning-heading"><Gauge size={14} /><span className="reasoning-word">Reasoning</span><strong>Medium</strong></div>
+                  <div className="reasoning-heading"><Gauge size={14} /><strong>Medium</strong></div>
                   <div className="reasoning-rail" style={{ "--reasoning-fill": "25%", "--effort-heat": 0.25 } as Vars}>
                     <input tabIndex={-1} readOnly min="0" max="4" step="any" type="range" defaultValue="1" />
                     <div className="reasoning-ticks"><i className="reached" /><i className="reached current" /><i /><i /><i /></div>
