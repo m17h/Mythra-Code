@@ -4,8 +4,9 @@ import { EffortSlider, effortFlairStyle } from "../effortFlair";
 import { effortIndexIn, type EffortStop, type ReasoningEffort } from "./models";
 
 /**
- * The composer's reasoning control (03 P1 #3): "Reasoning", the effort rail,
- * then the level name, on one 28px line. Every provider uses this one block,
+ * The composer's reasoning control (03 P1 #3): the gauge, the effort rail,
+ * then the level name, on one 28px line. There is no "Reasoning" word: the
+ * slider's accessible name says it, and the rail gets the room. Every provider uses this one block,
  * so every `data-effort-slider` style applies to all of them.
  *
  * The markup keeps the classes the slider styles target (`.reasoning-control`,
@@ -52,7 +53,6 @@ export function ReasoningRail({
     >
       <div className="reasoning-heading">
         <Gauge size={14} aria-hidden="true" />
-        <span className="reasoning-word">Reasoning</span>
         {/* Keyed by level so each change replays the slider style's pop-in. */}
         <strong key={levelText} className={previewLabel ? "is-preview" : undefined} aria-hidden="true">
           <span className="reasoning-level-text">{previewLabel ?? levelText}</span>

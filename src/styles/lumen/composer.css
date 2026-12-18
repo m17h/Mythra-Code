@@ -110,10 +110,11 @@
    One 28px row: attach, model, reasoning on the left; access, sub-agents,
    context, voice, schedule, stop and send on the right. The card writes its
    width bucket into data-size (useWidthBucket, 520/800px): md drops words to
-   icons (access, sub-agents, "Reasoning", Fast), and only sm (< 520px) wraps
-   the right group onto a second 28px line. At lg, useBarFit writes
-   data-bar="tight" when the full labels would not fit on one line. The
-   reasoning rail and its level name stay inline at every width. */
+   icons (access, sub-agents, Fast), and only sm (< 520px) wraps the right
+   group onto a second 28px line. At lg, useBarFit writes data-bar="tight"
+   when the full labels would not fit on one line. The reasoning rail and its
+   level name stay inline at every width, and the rail takes whatever room
+   the start group has left over. */
 .app-shell[data-theme][data-color-scheme] .composer-bar {
   display: flex;
   align-items: center;
@@ -128,22 +129,19 @@
   gap: 4px;
   min-width: 0;
 }
-.app-shell[data-theme][data-color-scheme] .composer-bar-start { flex: 0 1 auto; }
+.app-shell[data-theme][data-color-scheme] .composer-bar-start { flex: 1 1 auto; }
 .app-shell[data-theme][data-color-scheme] .composer-bar-end { flex: none; margin-left: auto; }
 .app-shell[data-theme][data-color-scheme] .composer-controls { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-bar { flex-wrap: wrap; row-gap: 4px; }
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-bar-start { flex: 1 1 100%; }
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-bar-end { flex: 1 1 100%; }
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-controls { margin-right: auto; }
-.app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .reasoning-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .fast-tier-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .composer-pill-label,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .sa-trigger-word,
-.app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .fast-tier-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .composer-pill-label,
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .sa-trigger-word,
-.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .reasoning-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .fast-tier-word,
 .app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .composer-pill-label,
 .app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .sa-trigger-word { display: none; }
@@ -437,12 +435,16 @@
 
 /* ---- Reasoning rail, compact (03 P1 #3) ----
    The heading dissolves (display: contents) so its parts sit on the bar's
-   line: gauge + "Reasoning", the rail, the level name, then Fast. The rail
-   keeps every data-effort-slider skin; only its geometry changes. */
+   line: Fast, the gauge, the rail, then the level name. The rail keeps every
+   data-effort-slider skin; only its geometry changes.
+   Length: --effort-rail-w is the rail's floor (184px at lg, the old 120px
+   plus the room the "Reasoning" word used to take). The rail never shrinks
+   below it, so useBarFit measures overflow against the floor exactly as
+   before, and then it grows into every pixel the bar has left over. */
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact {
   --model-accent: var(--accent);
-  --effort-rail-w: 120px;
-  flex: none;
+  --effort-rail-w: 184px;
+  flex: 1 0 auto;
   height: 28px;
   display: flex;
   align-items: center;
@@ -454,24 +456,23 @@
 /* The gauge and the level name keep each slider style's colours (Studio
    sets its own quiet ones in effort-studio.css). */
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-heading > svg:first-child { order: 0; flex: none; margin-right: -4px; }
-.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-word { order: 1; flex: none; color: var(--muted); font-size: 12px; }
-/* The hit area is the row's full height and the rail's fixed width; the rail
+/* The hit area is the row's full height and at least the rail's floor; the rail
    inside keeps the height each slider style was drawn for (14px, Studio and
    Poet 20px), so every style's layers sit where they were designed to. */
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-hit {
   order: 2;
-  flex: 0 0 var(--effort-rail-w);
-  width: var(--effort-rail-w);
+  flex: 1 0 var(--effort-rail-w);
+  min-width: var(--effort-rail-w);
   height: 28px;
   display: flex;
   align-items: center;
 }
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-rail {
   order: 2;
-  flex: 0 0 var(--effort-rail-w);
-  width: var(--effort-rail-w);
+  flex: 1 0 var(--effort-rail-w);
+  min-width: var(--effort-rail-w);
 }
-.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-hit > .reasoning-rail { flex: 1 1 auto; width: 100%; }
+.app-shell[data-theme][data-color-scheme] .reasoning-control.compact .reasoning-hit > .reasoning-rail { flex: 1 1 auto; width: 100%; min-width: 0; }
 .app-shell[data-theme][data-color-scheme] .composer .reasoning-control.compact .reasoning-heading strong {
   order: 3;
   flex: none;
@@ -496,6 +497,10 @@
    longest level name) never reads as a gap before another control. */
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact .fast-tier { order: -1; margin-right: 2px; }
 .app-shell[data-theme][data-color-scheme] .reasoning-control.compact.fixed .reasoning-heading strong { color: var(--muted); font-weight: 500; }
+/* Where the words used to drop (md, or lg when tight) the floor stays at the
+   old 120px, so the bar fits exactly where it did; the rail still grows. */
+.app-shell[data-theme][data-color-scheme] .composer[data-size="md"] .reasoning-control.compact,
+.app-shell[data-theme][data-color-scheme] .composer[data-bar="tight"] .reasoning-control.compact { --effort-rail-w: 120px; }
 .app-shell[data-theme][data-color-scheme] .composer[data-size="sm"] .reasoning-control.compact { --effort-rail-w: 96px; }
 /* md and still too wide (a running turn adds Stop, Queue and its swap):
    useBarFit's data-bar="tight" shortens the rail, shows the model by its mark
