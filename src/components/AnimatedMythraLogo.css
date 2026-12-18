@@ -114,20 +114,22 @@
   --mythra-logo-dy: -4px;
   animation-delay: 1.05s;
 }
-/* Idle: one breath, one sheen and one caret blink after the logo assembles,
-   then it rests. Pro UI has no infinite decorative loops (docs/design/pro-ui.md). */
+/* Idle: the pieces keep breathing, the sheen keeps sweeping and the caret
+   keeps blinking for as long as the mark is on screen (JS drops data-idle when
+   it scrolls away or the window is hidden). Morgan asked for the continuous
+   idle back on 2026-12-18; it is the one decorative loop pro-ui.md allows. */
 @media (prefers-reduced-motion: no-preference) {
   .mythra-logo__button[data-idle] .mythra-logo__bob {
     animation-name: mythra-logo-breathe;
     animation-duration: 5.6s;
     animation-timing-function: ease-in-out;
-    animation-iteration-count: 1;
+    animation-iteration-count: infinite;
   }
   .mythra-logo__button[data-idle] .mythra-logo__sheen {
-    animation: mythra-logo-sheen 7.5s cubic-bezier(.45, .05, .55, .95) 1.2s 1;
+    animation: mythra-logo-sheen 7.5s cubic-bezier(.45, .05, .55, .95) 1.2s infinite;
   }
   .mythra-logo__button[data-idle] .mythra-logo__cursor {
-    animation: mythra-logo-blink 1.1s steps(1) 2;
+    animation: mythra-logo-blink 1.1s steps(1) infinite;
   }
 }
 

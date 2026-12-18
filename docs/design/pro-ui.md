@@ -36,7 +36,7 @@ one only when Morgan explicitly asks for that change.
    not remove it or change how it behaves without asking. Compare the
    behaviour of each surface with the last release before calling it done.
 6. **Fixed look-and-feel decisions:** the animated logo on the new-thread
-   screen stays as is; the working mark is the dot-matrix (never a spinner);
+   screen stays as is, including its continuous idle animation; the working mark is the dot-matrix (never a spinner);
    sidebar thread cards are two-line; projects in the sidebar collapse and
    remember it; the composer never shifts or changes height; dialogs dim with
    `--scrim` and blur 6px, identically on macOS and Windows (no platform or
@@ -220,7 +220,9 @@ All primitives share one state language.
 
 - Durations are `--dur-*` and the easing is `--ease-out`. Entrances move at
   most 4–6px. Nothing bounces, overshoots, lifts on hover, shrinks on press,
-  staggers or loops for decoration.
+  staggers or loops for decoration. The one exception is the animated logo
+  on the new-thread screen, which keeps its idle loop (breathe, sheen, caret
+  blink) while it is on screen.
 - Every animation and transform sits inside
   `@media (prefers-reduced-motion: no-preference)`. Under reduced motion,
   things fade or appear.
