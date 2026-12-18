@@ -32,7 +32,9 @@ function usePortalHost(open: boolean, triggerRef: React.RefObject<HTMLElement | 
 /**
  * The composer's one model control (03 P1 #2, P2): a content-sized trigger
  * showing the provider mark and the model name, opening a two-pane menu with
- * providers on the left and the hovered provider's models on the right.
+ * providers on the left and the chosen provider's models on the right.
+ * Hovering a provider changes nothing: click it (or use the arrow keys) to
+ * list its models.
  * Picking a model under another provider switches both at once.
  *
  * Keys: ↑/↓ within a pane, ←/→ between panes, typing filters, Enter picks,
@@ -47,7 +49,6 @@ export function ModelSwitcher({
   disabled,
   defaultLabel,
   onPick,
-  onProvider,
   onIssue,
   onOpenDefaults,
 }: {
@@ -60,8 +61,8 @@ export function ModelSwitcher({
   /** "OpenAI · GPT-5.6 Sol": what new threads start with. */
   defaultLabel: string;
   onPick: (provider: Provider, model: string) => void;
-  /** Enter on a provider row: switch to its remembered or default model. */
-  onProvider: (provider: Provider) => void;
+  /** Unused: picking a provider row only lists its models. Kept so callers needn't change. */
+  onProvider?: (provider: Provider) => void;
   onIssue: (message: string) => void;
   onOpenDefaults: () => void;
 }) {
@@ -174,12 +175,12 @@ export function ModelSwitcher({
     onPick(shown.id, row.id);
     shown.catalog.afterPick?.(row.id);
   };
-  const pickProvider = (entry: SwitcherEntry) => {
-    if (entry.id === provider) { focusRow("selected"); return; }
-    if (entry.issue) { close(true); onIssue(entry.issue); return; }
-    if (providerLock) { onIssue(providerLock); return; }
-    close(true);
-    onProvider(entry.id);
+  // Clicking (or Enter on) a provider only shows its models on the right;
+  // nothing changes until a model is picked. Hovering never changes the list.
+  const viewProvider = (entry: SwitcherEntry) => {
+    setViewed(entry.id);
+    if (entry.id !== provider && entry.issue) return;
+    focusRow("selected");
   };
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -297,9 +298,7 @@ export function ModelSwitcher({
                   data-provider={entry.id}
                   className={`model-switcher-provider${entry.id === viewed ? " viewed" : ""}${selected ? " selected" : ""}${entry.issue ? " needs-setup" : ""}${locked ? " locked" : ""}`}
                   title={locked ? providerLock : entry.issue ?? (selected ? undefined : threadStarted ? `Hand off to ${providerName(entry.id)}` : undefined)}
-                  onPointerEnter={() => setViewed(entry.id)}
-                  onFocus={() => setViewed(entry.id)}
-                  onClick={() => pickProvider(entry)}
+                  onClick={() => viewProvider(entry)}
                 >
                   <ProviderMark provider={entry.id} size={14} />
                   <span className="model-switcher-provider-name">{providerName(entry.id)}</span>
