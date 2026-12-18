@@ -60,7 +60,7 @@ function resolveVars(values) {
   return out;
 }
 
-const LIGHT = new Set(["light-mythra", "daylight", "atari"]);
+const LIGHT = new Set(["light-mythra", "legacy-light-mythra", "daylight", "atari"]);
 
 /** BaseTokenReader for setBaseTokenReader(). */
 export function tokensCssReader(base) {

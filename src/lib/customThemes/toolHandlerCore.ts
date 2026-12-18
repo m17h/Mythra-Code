@@ -116,7 +116,7 @@ export interface ThemeToolDeps {
   layoutPreviewWaitMs?: number;
 }
 
-const LIGHT_BUILT_INS: readonly string[] = ["light-mythra", "daylight", "atari"];
+const LIGHT_BUILT_INS: readonly string[] = ["light-mythra", "legacy-light-mythra", "daylight", "atari"];
 const DELETE_NOTE = "Only the user can delete themes, in Settings > Appearance > Custom themes.";
 const MAX_LISTED_ISSUES = 24;
 

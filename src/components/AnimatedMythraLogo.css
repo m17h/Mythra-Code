@@ -135,7 +135,7 @@
 
 .mythra-logo__cursor {
   /* Follows the active theme (see MythraMarkColors.css / Lumen tokens). */
-  fill: var(--mythra-mark-caret, #dffbfe);
+  fill: var(--mythra-mark-caret, #fff4e6);
   opacity: 0;
 }
 

@@ -43,8 +43,16 @@ pub(super) const THEME_TOOLS: [&str; 8] = [
     TOOL_THEME_CAPTURE,
 ];
 
-pub(super) const BUILT_IN_THEMES: [&str; 6] =
-    ["mythra", "light-mythra", "kiwi", "daylight", "synthwave", "atari"];
+pub(super) const BUILT_IN_THEMES: [&str; 8] = [
+    "mythra",
+    "light-mythra",
+    "legacy-mythra",
+    "legacy-light-mythra",
+    "kiwi",
+    "daylight",
+    "synthwave",
+    "atari",
+];
 
 const SPEC_KEYS: [&str; 11] = [
     "name",

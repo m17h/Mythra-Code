@@ -19,7 +19,7 @@ export type OpenAILogoStyle = "openai" | "codex";
 export type ClaudeLogoStyle = "claude" | "anthropic";
 export type CursorLogoStyle = "cube" | "app-dark";
 export type PermissionMode = "read-only" | "ask" | "full";
-export type ThemeName = "mythra" | "light-mythra" | "kiwi" | "daylight" | "synthwave" | "atari";
+export type ThemeName = "mythra" | "light-mythra" | "legacy-mythra" | "legacy-light-mythra" | "kiwi" | "daylight" | "synthwave" | "atari";
 /** A custom theme's id in the per-device library (lib/customThemes/store.ts): `ct_` + 10 of [a-z0-9]. */
 export type CustomThemeId = `ct_${string}`;
 /** What a theme setting stores: a built-in theme, or `custom:<id>` from the custom theme library. */

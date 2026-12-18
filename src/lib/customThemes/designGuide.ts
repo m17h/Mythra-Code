@@ -27,7 +27,7 @@ export const THEME_DESIGN_GUIDE = {
     "Tint neutrals toward the accent hue with very low chroma (for example a violet-black #16131f instead of pure #000). Pure black and pure white are harsh for long sessions.",
     "Use one accent, sparingly: selection, focus, primary buttons and links. A second accent (accent2) should be a close neighbour, not a competing colour.",
     "Keep status colours (success, warning, danger, info) recognisable: green, amber, red and blue families. Shift their tone to fit the palette, never their meaning.",
-    "For a light theme choose a light base (light-mythra, daylight or atari) and a bg with OKLCH L above about 0.9. For a dark theme choose a dark base (mythra, kiwi or synthwave) and a bg with L below about 0.3. The base's light or dark scheme must match bg.",
+    "For a light theme choose a light base (light-mythra, legacy-light-mythra, daylight or atari) and a bg with OKLCH L above about 0.9. For a dark theme choose a dark base (mythra, legacy-mythra, kiwi or synthwave) and a bg with L below about 0.3. The base's light or dark scheme must match bg.",
     "Code colours (tokens.syntax) should be distinct from each other at a glance but softer than the accent; comments are the quietest readable ink.",
   ],
   contrast: [

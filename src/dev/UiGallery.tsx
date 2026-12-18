@@ -16,8 +16,8 @@ import {
  * `&demo=dialog` opens a dialog over the page. Static replicas are used only
  * where a state can't be held open (tooltip).
  */
-const THEMES: readonly ThemeName[] = ["mythra", "light-mythra", "kiwi", "daylight", "synthwave", "atari"];
-const LIGHT = new Set<ThemeName>(["light-mythra", "daylight", "atari"]);
+const THEMES: readonly ThemeName[] = ["mythra", "light-mythra", "legacy-mythra", "legacy-light-mythra", "kiwi", "daylight", "synthwave", "atari"];
+const LIGHT = new Set<ThemeName>(["light-mythra", "legacy-light-mythra", "daylight", "atari"]);
 const VARIANTS: readonly ButtonVariant[] = ["primary", "secondary", "ghost", "danger", "danger-solid", "inverse", "link"];
 const STATES: readonly PixelState[] = ["working", "starting", "queued", "needs-you", "done-unread", "done", "failed", "paused", "stopped", "unknown"];
 const SIZES: readonly PixelSize[] = ["xs", "sm", "md", "lg", "xl"];

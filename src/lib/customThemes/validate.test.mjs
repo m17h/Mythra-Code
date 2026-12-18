@@ -20,7 +20,9 @@ const messages = (errors) => errors.map((e) => `${e.path}: ${e.message}`).join("
 test("the base reader sees the real tokens.css values", () => {
   const mythra = tokensCssReader("mythra");
   assert.equal(mythra["--bg"], "#212226");
-  assert.equal(mythra["--accent"], "#64ddf2");
+  assert.equal(mythra["--accent"], "#ffa25c");
+  assert.equal(tokensCssReader("legacy-mythra")["--accent"], "#64ddf2");
+  assert.equal(tokensCssReader("legacy-light-mythra")["--accent"], "#005fa6");
   const light = tokensCssReader("light-mythra");
   assert.equal(light["--bg"], "#ffffff");
   assert.equal(light["--lm-on-danger"], "#ffffff");

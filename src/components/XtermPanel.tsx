@@ -79,7 +79,7 @@ export function XtermPanel({
       theme: {
         background: TERMINAL_BACKGROUND,
         foreground: "#cbd5df",
-        cursor: "#64ddf2",
+        cursor: "#ffa25c",
         selectionBackground: "#2a4650",
         scrollbarSliderBackground: "rgba(255, 255, 255, .1)",
         scrollbarSliderHoverBackground: "rgba(255, 255, 255, .18)",

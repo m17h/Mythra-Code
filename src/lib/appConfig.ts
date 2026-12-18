@@ -49,8 +49,10 @@ export const RELEASE_NOTES_URL = "https://github.com/m17h/Mythra-Code/releases/l
 export const THEMES: Array<{ id: ThemeName; name: string; description: string; swatches: [string, string, string] }> = [
   // Swatches are display-only previews ([window, surface, accent]) and track
   // the Pro palettes in src/styles/lumen/tokens.css.
-  { id: "mythra", name: "Mythra", description: "Deep graphite with luminous cyan", swatches: ["#212226", "#313237", "#64ddf2"] },
-  { id: "light-mythra", name: "Light Mythra", description: "Paper white with clear sky-cyan accents", swatches: ["#e7e8eb", "#ffffff", "#0a95d4"] },
+  { id: "mythra", name: "Mythra", description: "Deep graphite with warm orange", swatches: ["#212226", "#313237", "#ffa25c"] },
+  { id: "light-mythra", name: "Light Mythra", description: "Paper white with clear orange accents", swatches: ["#e7e8eb", "#ffffff", "#f5891f"] },
+  { id: "legacy-mythra", name: "Legacy Mythra", description: "The original Mythra: deep graphite with luminous cyan", swatches: ["#212226", "#313237", "#64ddf2"] },
+  { id: "legacy-light-mythra", name: "Legacy Light Mythra", description: "The original Light Mythra: paper white with sky-cyan accents", swatches: ["#e7e8eb", "#ffffff", "#0a95d4"] },
   { id: "kiwi", name: "Kiwi", description: "Deep graphite with electric green", swatches: ["#212226", "#313237", "#a6df72"] },
   { id: "daylight", name: "Light Kiwi", description: "Paper white with a deep leaf green", swatches: ["#e5e9e1", "#ffffff", "#3a861d"] },
   { id: "synthwave", name: "Synthwave", description: "Violet night with hot neon pink", swatches: ["#1e1630", "#33274b", "#ff6ac1"] },
@@ -65,7 +67,7 @@ export function sanitizeTheme(value: unknown): ThemeName {
 }
 
 export function themeColorScheme(theme: ThemeName): "light" | "dark" {
-  return theme === "light-mythra" || theme === "daylight" || theme === "atari" ? "light" : "dark";
+  return theme === "light-mythra" || theme === "legacy-light-mythra" || theme === "daylight" || theme === "atari" ? "light" : "dark";
 }
 
 const CUSTOM_THEME_ID = /^ct_[a-z0-9]{10}$/;
