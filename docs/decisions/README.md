@@ -15,6 +15,7 @@ Record a decision here when:
 | 0001 | [Engine stack go/no-go](0001-engine-stack.md) (M0.10) | accepted: GO, TypeScript on Node 24 |
 | 0002 | [Plan decisions agreed with Morgan](0002-plan-decisions.md) (PLAN.md section 9) | 2026-12-19 |
 | 0003 | [Repo toolchain and checks](0003-toolchain.md) (M0.1) | 2026-12-19 |
+| 0004 | [Project agent settings and instruction sync](0004-project-agent-config.md) (M3.17, M3.18) | 2026-12-19 |
 
 Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
 D9 Git history) are tracked in PLAN.md section 9 until they're decided.

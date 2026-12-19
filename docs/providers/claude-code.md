@@ -1203,3 +1203,34 @@ then turn boundaries, then platform, then cosmetics.
 - Last known versions: n/a.
 - Removal condition: n/a.
 - Source: 1x `src-tauri/src/provider_journal.rs:1-50`, `docs/features/provider-recovery.md`.
+
+## Instruction files
+
+### CLAUDE-069 — Claude Code reads CLAUDE.md, never AGENTS.md, but expands `@path` imports
+- Status: unverified (Claude Code's memory docs; not yet checked on CLI 2.1.346 through the SDK)
+- Seen in: Claude Code docs ("CLAUDE.md imports"); this repo's own `CLAUDE.md`, which is `@AGENTS.md`
+- Symptom: A project with only AGENTS.md gives Claude no project instructions. CLAUDE.md can pull other
+  files in with `@relative/path` (resolved from the importing file's folder, `~/` from home); imports
+  inside code spans and fenced blocks don't count.
+- Handling: `@mythra/project-config` links the two files by making CLAUDE.md the one line `@AGENTS.md`
+  (Claude-only text may follow it), and the instructions view marks AGENTS.md `imported` for Claude only
+  when a CLAUDE.md really imports it.
+- Proof: `packages/project-config/src/files.test.ts` ("shows AGENTS.md as imported"); still needed: a
+  live check that asks the model to quote a marker line that exists only in the imported AGENTS.md.
+- Last known versions: n/a (docs only).
+- Removal condition: Claude Code reads AGENTS.md natively; then the view marks it `startup` and linking
+  becomes optional.
+- Source: `packages/project-config/src/sync.ts`; Claude Code docs, "Manage Claude's memory".
+
+### CLAUDE-070 — CLAUDE.md files below the working folder load only on demand
+- Status: unverified (Claude Code's memory docs; not yet checked through the SDK)
+- Seen in: Claude Code docs
+- Symptom: At startup Claude loads CLAUDE.md (and `.claude/CLAUDE.md`, `CLAUDE.local.md`) from the repo
+  root down to the working folder. A CLAUDE.md in a subfolder below it is read only when Claude reads
+  files in that subfolder, so it is absent from the first turn.
+- Handling: The instructions view marks nested CLAUDE.md files `onDemand`, not `startup`.
+- Proof: still needed: a live session at the root that first answers without the nested file's marker,
+  then quotes it after reading a file in that folder.
+- Last known versions: n/a (docs only).
+- Removal condition: Claude Code changes when it loads nested files.
+- Source: `packages/project-config/src/instructions.ts`; Claude Code docs, "Manage Claude's memory".

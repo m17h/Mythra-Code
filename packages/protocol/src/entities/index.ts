@@ -15,6 +15,7 @@ import { Budget, ProviderLimit, UsageSummary } from "./usage.ts";
 export * from "./children.ts";
 export * from "./desk.ts";
 export * from "./engine.ts";
+export * from "./project-config.ts";
 export * from "./projects.ts";
 export * from "./receipts.ts";
 export * from "./requests.ts";

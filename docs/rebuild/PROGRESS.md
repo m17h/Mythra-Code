@@ -98,3 +98,31 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
 - **Watch for: lost output through mythra-spawn.** While adding `--raw-args`, a throwaway script once got
   the right exit code but no stdout through the helper. It didn't happen in 20 more runs. If Run or
   checks ever show an empty log with a real exit code, suspect the helper's pipe handling first.
+- **Project instructions and agent config (backend for M3.17, M3.18):** `packages/project-config`
+  (`@mythra/project-config`, imports only protocol and relay). Both items stay open until the engine
+  wiring and the UI ship. Storage and sync choices are in decisions/0004. API:
+  - `discoverInstructions(root, {env, isolated})` → `InstructionsOverview` (global and ancestor
+    layers from Relay's `resolveInstructions`, read-only; project and nested files found by a bounded
+    walk; per-provider `loads`; `sync` per folder; problems such as `diverged`, `codexDocOverCap`).
+  - `readInstructionFile(path)` → text (LF, no BOM) plus `revision` (sha256 of the bytes), `eol`, `bom`.
+    `writeInstructionFile(root, relPath, text, expectedRevision)` writes atomically, puts the file's
+    line endings and BOM back, and returns `conflict` if the file changed; it refuses anything that
+    isn't an instruction file inside the project.
+  - `readSyncFiles(dir)` and `linkInstructions(dir, {expected, resolution?})`: CLAUDE.md becomes
+    `@AGENTS.md`; `diverged` needs `useAgents`, `useClaude` or `keepBoth`.
+  - `readProjectConfig(root)` and `updateProjectConfig(root, patch, expectedRevision)` for
+    `.mythra/project.json` (`null` in a patch removes a key; unknown keys survive; a newer file
+    version is never written). `resolveAgentConfig({project, personal, customPresets})` →
+    `ResolvedAgentConfig` with `origins` per field. `BUILTIN_PRESETS`: careful, fast, autonomous.
+  - The schemas the UI needs are in `@mythra/protocol` (`entities/project-config.ts`).
+
+  The engine must still: add methods (`instructions.overview`, `instructions.write`,
+  `instructions.link`, `projectConfig.get`, `projectConfig.update`, `projectConfig.setPersonal`,
+  `presets.list/save`) with fixtures, and map `conflict` to `REVISION_CONFLICT`; store personal
+  overrides and user presets in SQLite; re-resolve on file change (watch `.mythra/project.json` and
+  the instruction files); enforce `subagents.*` in the delegation handler (they replace the hard-coded
+  subagents.md §6 defaults), `followUps.*` in M3.19, `access` through `Capabilities.permissionModes`,
+  and `effort` only when the provider lists it; leave `skills.disabled` out of injected skill indexes.
+  `Project.defaultProvider/defaultModel` overlap `roles.main`: treat them as the personal layer's
+  `roles.main` or retire them. Read the config from the project folder, not from a worktree.
+  CLAUDE-069, CLAUDE-070 and CODEX-049 are `unverified` until a live check (named in each entry).

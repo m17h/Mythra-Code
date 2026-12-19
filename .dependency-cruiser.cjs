@@ -79,6 +79,14 @@ module.exports = {
       to: { path: "^(apps/|packages/(?!exec/|git/|protocol/))" },
     },
     {
+      name: "project-config-imports-only-protocol-and-relay",
+      comment:
+        "Instructions and agent config are a library the engine calls: no engine (core), git or providers.",
+      severity: "error",
+      from: { path: "^packages/project-config/" },
+      to: { path: "^(apps/|packages/(?!project-config/|protocol/|relay/))" },
+    },
+    {
       name: "client-imports-only-protocol",
       comment:
         "The client runs in the browser next to apps/web; it talks to the engine over the wire.",
