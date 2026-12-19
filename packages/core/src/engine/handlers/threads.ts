@@ -14,7 +14,7 @@ import { FREE_LEASE } from "../../lifecycle/lease.ts";
 import { bindingInput, resolveBinding } from "../binding.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
 import { leaseView } from "../leases.ts";
-import { dispatchQueue } from "../queue.ts";
+import { dispatchQueue, enqueueInStep, reachedBudget } from "../queue.ts";
 import { loadCheckout, loadDraft, loadProject, parseDoc } from "../rows.ts";
 import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
@@ -135,9 +135,13 @@ function createThread(ctx: HandlerCtx, a: CreateArgs) {
     if (isNew) s.create("checkout", checkout);
     s.create("task", task);
     const actor = core.actor(threadId);
-    const turn = a.message
-      ? createTurnInStep(s, actor, { input: a.message, origin: "user", binding, itemId })
-      : null;
+    // Q1b: a paid first message over a reached API-key budget waits as a held queue entry.
+    const reached = a.message ? reachedBudget(core.ports, binding, threadId) : null;
+    if (a.message && reached !== null) enqueueInStep(s, a.message, binding, reached);
+    const turn =
+      a.message && reached === null
+        ? createTurnInStep(s, actor, { input: a.message, origin: "user", binding, itemId })
+        : null;
     const built = s.finish();
     tx.write(...built.writes);
     for (const [i, c] of built.changes.entries()) tx.change(c, built.routes[i] ?? []);

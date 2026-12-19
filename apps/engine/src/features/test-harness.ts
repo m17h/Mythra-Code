@@ -1,0 +1,166 @@
+// Feature test harness: a real engine on a temp data dir with the feature ports wired in, the
+// scripted fake provider behind the adapter port (codex bills an API key, claude a subscription),
+// the Node spawner for Run, an in-memory voice key and a fake voice upstream, and a temp home
+// folder for Agent Relay. No paid calls, nothing outside the temp folder.
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { engine } from "@mythra/core";
+import { createNodeSpawner } from "@mythra/exec";
+import { type CommandName, type Principal, Scope } from "@mythra/protocol";
+import {
+  buildProviderEnv,
+  createFakeAdapter,
+  createProcessLauncher,
+  type FakeScript,
+} from "@mythra/provider-kit";
+import type { RelayEnv } from "@mythra/relay";
+import { memoryBackend } from "@mythra/voice";
+import { createFeaturePorts } from "./index.ts";
+
+export const principal: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
+
+const TURNS: FakeScript["turns"] = [];
+
+export interface UpstreamCall {
+  url: string;
+  authorization: string | null;
+}
+
+export class FeatureHarness {
+  readonly root = mkdtempSync(join(tmpdir(), "mythra-features-"));
+  readonly dataDir = join(this.root, "data");
+  readonly projectDir = join(this.root, "project");
+  readonly relayEnv: RelayEnv;
+  readonly errors: { message: string; err?: unknown }[] = [];
+  readonly upstream: UpstreamCall[] = [];
+  /** What the fake voice upstream answers. */
+  respond: () => Response = () => Response.json({ text: "hello there" });
+  features!: Partial<engine.FeaturePorts>;
+  engine!: engine.Engine;
+
+  constructor() {
+    mkdirSync(this.projectDir, { recursive: true });
+    writeFileSync(join(this.projectDir, "notes.txt"), "hello\n");
+    const home = join(this.root, "home");
+    mkdirSync(home, { recursive: true });
+    this.relayEnv = {
+      home,
+      platform: process.platform,
+      appData: join(home, "AppData", "Roaming"),
+      codexHome: join(home, ".codex"),
+    };
+  }
+
+  static async start(): Promise<FeatureHarness> {
+    const h = new FeatureHarness();
+    await h.boot();
+    return h;
+  }
+
+  async boot(): Promise<void> {
+    const fake = (billing: "apiKey" | "subscription") =>
+      createFakeAdapter({ script: { session: { billing }, turns: TURNS }, closeGraceMs: 300 });
+    const providers = engine.createAdapterProviderPort({
+      adapters: { codex: fake("apiKey"), claude: fake("subscription") },
+      launcher: createProcessLauncher(),
+      env: buildProviderEnv({ parent: process.env }),
+    });
+    await providers.refresh();
+    const fetch = async (url: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      this.upstream.push({ url: String(url), authorization: headers.get("authorization") });
+      return this.respond();
+    };
+    this.features = createFeaturePorts({
+      dataDir: this.dataDir,
+      spawner: createNodeSpawner(),
+      stopGraceMs: 300,
+      voice: { backend: memoryBackend(), fetch: fetch as typeof globalThis.fetch },
+      relay: { env: this.relayEnv, watch: false },
+      timeZone: "UTC",
+    });
+    this.engine = await engine.createEngine({
+      dataDir: this.dataDir,
+      providers,
+      exec: { isAlive: async () => false, killTree: async () => {} },
+      features: this.features,
+      onError: (message, err) => this.errors.push({ message, err }),
+    });
+  }
+
+  dispatch(method: CommandName, args: unknown, o: { expectRev?: number } = {}) {
+    const cmd = {
+      id: randomUUID(),
+      ...(o.expectRev === undefined ? {} : { expectRev: o.expectRev }),
+    };
+    return this.engine.dispatch(principal, { method, params: { cmd, args } });
+  }
+
+  async ok<T = Record<string, string>>(
+    method: CommandName,
+    args: unknown,
+    o: { expectRev?: number } = {},
+  ): Promise<T> {
+    const r = await this.dispatch(method, args, o);
+    if (!r.ok) throw new Error(`${method}: ${r.error.message} (${JSON.stringify(r.error.data)})`);
+    return (r.result as { result: T }).result;
+  }
+
+  async query<T>(method: string, params: unknown): Promise<T> {
+    const r = await this.engine.dispatch(principal, { method, params });
+    if (!r.ok) throw new Error(`${method}: ${r.error.message} (${JSON.stringify(r.error.data)})`);
+    return r.result as T;
+  }
+
+  async rev(table: "projects" | "settings", id?: string): Promise<number> {
+    const row = await this.engine.store.get<{ rev: number }>(
+      `SELECT rev FROM ${table} WHERE ${id ? "id = ?" : "id = 1"}`,
+      id ? [id] : [],
+    );
+    return row?.rev ?? 0;
+  }
+
+  /** A trusted project in the temp folder. */
+  async project(): Promise<string> {
+    const { projectId } = await this.ok<{ projectId: string }>("project.add", {
+      path: this.projectDir,
+    });
+    await this.ok(
+      "project.trust",
+      { projectId, trusted: true },
+      { expectRev: await this.rev("projects", projectId) },
+    );
+    return projectId;
+  }
+
+  async thread(projectId: string, provider: "codex" | "claude" = "codex", text?: string) {
+    return this.ok<{ threadId: string; turnId: string | null }>("thread.create", {
+      projectId,
+      binding: { provider, model: "fake-model", permissionMode: "ask" },
+      checkout: { kind: "projectFolder" },
+      ...(text === undefined ? {} : { message: { text } }),
+    });
+  }
+
+  async close(): Promise<void> {
+    await this.engine.close();
+    rmSync(this.root, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+/** Polls `fn` until it returns a truthy value (never a fixed sleep). */
+export async function until<T>(
+  fn: () => Promise<T> | T,
+  timeoutMs = 10_000,
+): Promise<NonNullable<T>> {
+  const end = Date.now() + timeoutMs;
+  let last: T | undefined;
+  while (Date.now() < end) {
+    last = await fn();
+    if (last) return last as NonNullable<T>;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error(`timed out; last value: ${JSON.stringify(last)}`);
+}

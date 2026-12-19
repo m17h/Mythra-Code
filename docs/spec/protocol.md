@@ -448,6 +448,23 @@ interface Commands {
   "providers.refresh":  { args: { provider?: ProviderId }; result: {} };                              // —      —    host
   "relay.syncNow":      { args: {}; result: { exitCode: number; report: string } };                   // —      —    host
   "relay.dismissHint":  { args: {}; result: {} };                                                     // settings opt host
+
+  // ── Project instructions, agent config, presets [A1] (M3.17, M3.18; decisions/0004) ──
+  // Files carry their own revision (sha256 of the bytes), passed in args, not cmd.expectRev; a
+  // mismatch is REVISION_CONFLICT with no details. A patch that leaves a section invalid is
+  // INVALID_PARAMS; a project file written by a newer Mythra is INVALID_STATE {state:"newerVersion"}.
+  "instructions.write": { args: { projectId: ProjectId; relPath: string; text: string /* ≤ 1 MiB */; expectedRevision: string | null };
+                          result: { path: string; revision: string } };                               // —      —    host
+  "instructions.link":  { args: { projectId: ProjectId; dir: string; expected: { agents: string | null; claude: string | null };
+                                  resolution?: "useAgents" | "useClaude" | "keepBoth" };              // diverged without resolution: INVALID_STATE {state:"needsResolution"}
+                          result: { status: "linked" | "unchanged"; written: string[]; sync: InstructionsSyncStatus } }; // — — host
+  "projectConfig.update": { args: { projectId: ProjectId; patch: JsonObject /* null removes a key */; expectedRevision: string | null };
+                          result: { revision: string } };                                             // —      —    host
+  "projectConfig.setPersonal": { args: { projectId: ProjectId; layer: AgentSettingsLayer | null; expectedRev: number };
+                          result: { rev: number } };                                                  // —      —    host
+  "presets.save":       { args: { preset: Omit<AgentPreset, "builtin">; expectedRev?: number }; result: { id: string; rev: number } }; // — — host
+  "presets.remove":     { args: { id: string }; result: {} };                                         // —      —    host
+
   "engine.drain":       { args: { mode: "wait" | "stop" }; result: {} };                              // —      —    host
   "engine.setBackground": { args: { enabled: boolean }; result: {} };                                 // settings opt host
 
@@ -484,6 +501,13 @@ interface Queries {
   "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
   "usage.query":        { params: UsageQuery; result: { rows: UsageRow[]; pricingTableDate: string } };
   "voice.status":       { params: {}; result: { configured: boolean; provider?: "openai" | "openrouter" } };
+  "instructions.overview": { params: { projectId: ProjectId }; result: InstructionsOverview };
+  "instructions.read":  { params: { projectId: ProjectId; path: string /* relPath, or a path the overview lists */ };
+                          result: { path: string; exists: boolean; text: string; revision: string | null; bytes: number;
+                                    readOnly: boolean; editable: boolean; reason?: "tooLarge" | "unsupportedEncoding" | "unreadable" } };
+  "projectConfig.get":  { params: { projectId: ProjectId };
+                          result: { file: ProjectConfigFile; personal: { layer: AgentSettingsLayer | null; rev: number }; resolved: ResolvedAgentConfig } };
+  "presets.list":       { params: {}; result: { presets: (AgentPreset & { rev?: number })[] } };
 }
 ```
 
@@ -842,6 +866,16 @@ interface ContextPreview {
   problems: { kind: "duplicate" | "nameConflict" | "unreadable" | "overCap"; detail: string }[];
 }
 ```
+
+### 5.11 Project instructions and agent config [A1]
+
+`InstructionsOverview`, `InstructionsSyncStatus`, `AgentSettingsLayer`, `AgentPreset` and
+`ResolvedAgentConfig` are defined in `packages/protocol/src/entities/project-config.ts`, and
+`ProjectConfigFile` (the state and valid sections of `.mythra/project.json`) in
+`packages/protocol/src/methods/agent-config.ts`; the Zod schemas are the reference. Shared settings
+live in the project file, the user's own override per project and their presets in the engine
+database (decisions/0004). `Project.defaultProvider` / `defaultModel` are the base of the personal
+layer's `roles.main`; an explicit personal value wins.
 
 ---
 

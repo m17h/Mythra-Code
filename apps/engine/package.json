@@ -12,13 +12,17 @@
   },
   "dependencies": {
     "@mythra/core": "workspace:*",
+    "@mythra/exec": "workspace:*",
     "@mythra/git": "workspace:*",
     "@mythra/import-v1": "workspace:*",
     "@mythra/plans": "workspace:*",
+    "@mythra/project-config": "workspace:*",
     "@mythra/protocol": "workspace:*",
     "@mythra/provider-claude": "workspace:*",
     "@mythra/provider-codex": "workspace:*",
     "@mythra/provider-kit": "workspace:*",
-    "@mythra/relay": "workspace:*"
+    "@mythra/relay": "workspace:*",
+    "@mythra/usage": "workspace:*",
+    "@mythra/voice": "workspace:*"
   }
 }

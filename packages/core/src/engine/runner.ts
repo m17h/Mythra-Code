@@ -11,7 +11,7 @@ import { isResolved } from "./binding.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
-import type { OpenedSession } from "./ports.ts";
+import type { OpenedSession, SessionContext } from "./ports.ts";
 import { requestEvent } from "./requests.ts";
 import { snapshot, turnEvent } from "./turns.ts";
 import { loadView, type ThreadStep, type ThreadView } from "./view.ts";
@@ -247,11 +247,22 @@ export class Runner implements PipelineHost {
     });
   }
 
-  /** Reuses the live session when the binding and folder match; otherwise opens (or resumes). */
+  /**
+   * Reuses the live session when the binding, folder and injected context match; otherwise opens
+   * (or resumes) one. A Relay folder change thus reaches a running thread on its next turn.
+   */
   async #session(v: ThreadView): Promise<LiveSession> {
     const b = v.thread.binding;
     const cwd = workDir(v);
-    const key = JSON.stringify([b.provider, b.model, b.effort, b.permissionMode, cwd]);
+    const context = await this.#context(v, cwd);
+    const key = JSON.stringify([
+      b.provider,
+      b.model,
+      b.effort,
+      b.permissionMode,
+      cwd,
+      context?.digest ?? null,
+    ]);
     const cur = this.#live;
     if (cur && !cur.closed && cur.key === key) return cur;
     this.drop();
@@ -266,6 +277,7 @@ export class Runner implements PipelineHost {
       permissionMode: b.permissionMode,
       cwd,
       ...(resume ? { resumeSessionId: resume } : {}),
+      ...(context ? { instructions: context.instructions, skillRoots: context.skillRoots } : {}),
       onSessionEvent: (e) => {
         if (e.type === "exited" && holder.live) holder.live.closed = true;
       },
@@ -278,6 +290,25 @@ export class Runner implements PipelineHost {
     holder.live = live;
     this.#live = live;
     return live;
+  }
+
+  /** What the engine injects (Relay); a failure to resolve it never blocks the turn. */
+  async #context(v: ThreadView, cwd: string): Promise<SessionContext | null> {
+    const resolve = this.io.ports.features.relay.sessionContext;
+    if (!resolve) return null;
+    const b = v.thread.binding;
+    try {
+      return await resolve.call(this.io.ports.features.relay, {
+        provider: b.provider,
+        cwd,
+        isolated: b.isolated,
+        projectId: v.project.id,
+        projectPath: v.project.path,
+      });
+    } catch (err) {
+      this.#host.log("resolving the injected context failed", err);
+      return null;
+    }
   }
 
   /** Delivers a claimed answer once; the outcome is recorded either way, never retried (R6/R7). */

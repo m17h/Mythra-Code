@@ -7,6 +7,7 @@ export * from "./entities/index.ts";
 export * from "./errors.ts";
 export * from "./http.ts";
 export * from "./ids.ts";
+export { ProjectConfigFile } from "./methods/agent-config.ts";
 export type {
   CommandSpec,
   ExpectRev,

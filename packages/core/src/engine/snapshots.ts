@@ -2,7 +2,9 @@
 // what the publish bus filters later changes against, so a snapshot plus its deltas never miss or
 // repeat a change.
 import {
+  type CheckDefinition,
   type Checkout,
+  type CheckRun,
   type DeskEntry,
   type HostId,
   type Item,
@@ -10,8 +12,13 @@ import {
   ProviderId,
   type QueueEntry,
   type Request,
+  type RunConfig,
+  type RunFind,
+  type RunSession,
   type Task,
+  type TerminalSession,
   type Thread,
+  type TopicName,
   type TopicRef,
   type Turn,
 } from "@mythra/protocol";
@@ -20,8 +27,9 @@ import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
 import { deskEntriesFor, sortDesk } from "./desk.ts";
 import { notFound, unsupported } from "./errors.ts";
-import type { ProviderPort } from "./ports.ts";
+import type { FeaturePorts, ProviderPort } from "./ports.ts";
 import type { TopicSnapshotRead } from "./publish.ts";
+import { featureForTopic } from "./routes.ts";
 import { LIVE_TURN_STATUSES, loadSettings, parseDoc, parseDocs } from "./rows.ts";
 
 export interface SnapshotContext {
@@ -29,7 +37,11 @@ export interface SnapshotContext {
   hostId: HostId;
   worktreeRoot: string;
   providers: ProviderPort;
+  features: FeaturePorts;
 }
+
+const LIVE_RUN = "('awaitingApproval', 'preparing', 'running', 'stopping')";
+const LIVE_CHECK = "('queued', 'preparing', 'running', 'verifying')";
 
 const ITEMS_IN_SNAPSHOT = 100;
 const TERMINAL_TURNS_IN_SNAPSHOT = 20;
@@ -61,15 +73,29 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
       const { watermark, results } = await store.read([
         { sql: "SELECT doc FROM projects WHERE id = ?", params: [id] },
         { sql: "SELECT doc FROM checkouts WHERE project_id = ? ORDER BY created_at", params: [id] },
+        {
+          sql: "SELECT doc FROM check_definitions WHERE project_id = ? ORDER BY id",
+          params: [id],
+        },
+        { sql: "SELECT doc FROM run_configs WHERE project_id = ?", params: [id] },
+        {
+          sql: `SELECT doc FROM run_finds WHERE project_id = ? AND status != 'dismissed'
+                  ORDER BY created_at DESC LIMIT 1`,
+          params: [id],
+        },
       ]);
       const project = parseDoc<Project>(results[0]?.[0]);
       if (!project) throw notFound("project", id);
       const snapshot = {
         project,
-        checks: [],
+        checks: parseDocs<CheckDefinition>(results[2] ?? []),
         checkouts: parseDocs<Checkout>(results[1] ?? []),
-        runConfig: { projectId: id, run: null, beforeEachRun: null },
-        runFind: null,
+        runConfig: parseDoc<RunConfig>(results[3]?.[0]) ?? {
+          projectId: id,
+          run: null,
+          beforeEachRun: null,
+        },
+        runFind: parseDoc<RunFind>(results[4]?.[0]),
       };
       return done(snapshot, watermark, [`project:${id}`]);
     }
@@ -106,8 +132,16 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
       const providers = ProviderId.options.flatMap((p) => ctx.providers.info(p) ?? []);
       return done({ providers }, watermark, ["providers"]);
     }
-    default:
-      throw unsupported(`the ${ref.topic} topic`);
+    default: {
+      const feature = featureForTopic(ref.topic as TopicName);
+      const port = feature ? ctx.features[feature] : null;
+      if (!port?.topic) throw unsupported(`the ${ref.topic} topic`);
+      // The watermark first: a change committed while the feature reads is then delivered again
+      // as a delta (an idempotent upsert, or output the client places by offset), never lost.
+      const watermark = await store.watermark();
+      const r = await port.topic(topic);
+      return done(r.snapshot, watermark, r.interest);
+    }
   }
 }
 
@@ -140,6 +174,29 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
       sql: "SELECT doc FROM checkouts WHERE id = (SELECT checkout_id FROM threads WHERE id = ?)",
       params: t,
     },
+    // Run sessions on the thread's checkout: the live one and the last that ended.
+    {
+      sql: `SELECT doc FROM run_sessions WHERE checkout_id = (SELECT checkout_id FROM threads WHERE id = ?)
+              AND (status IN ${LIVE_RUN} OR id = (SELECT id FROM run_sessions
+                WHERE checkout_id = (SELECT checkout_id FROM threads WHERE id = ?)
+                  AND status NOT IN ${LIVE_RUN} ORDER BY ended_at DESC, id DESC LIMIT 1))
+              ORDER BY started_at, id`,
+      params: [id, id],
+    },
+    {
+      sql: `SELECT doc FROM terminal_sessions WHERE thread_id = ? AND status != 'closed'
+              ORDER BY id`,
+      params: t,
+    },
+    // Check runs: the running ones and the latest of each check.
+    {
+      sql: `SELECT doc FROM check_runs WHERE thread_id = ? AND (status IN ${LIVE_CHECK} OR id IN
+              (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY check_id
+                 ORDER BY coalesce(started_at, '') DESC, id DESC) AS n
+               FROM check_runs WHERE thread_id = ?) WHERE n = 1))
+              ORDER BY coalesce(started_at, ''), id`,
+      params: [id, id],
+    },
   ]);
   const thread = parseDoc<Thread>(results[0]?.[0]);
   if (!thread) throw notFound("thread", id);
@@ -156,11 +213,11 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
     draft: parseDoc(results[5]?.[0]),
     checkout,
     latestReceipt: null,
-    checkRuns: [],
+    checkRuns: parseDocs<CheckRun>(results[9] ?? []),
     children: [],
     parent: null,
-    runSessions: [],
-    terminals: [],
+    runSessions: parseDocs<RunSession>(results[7] ?? []),
+    terminals: parseDocs<TerminalSession>(results[8] ?? []),
   };
   const interest = [`thread:${id}`, ...(checkout ? [`checkout:${checkout.id}`] : [])];
   return done(snapshot, watermark, interest);

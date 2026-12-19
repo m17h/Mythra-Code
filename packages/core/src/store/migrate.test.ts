@@ -16,6 +16,9 @@ function dir() {
   return t.dir;
 }
 
+/** The schema version this build creates. */
+const N = MIGRATIONS.length;
+
 const extra = (version: number): Migration => ({
   version,
   name: `t${version}`,
@@ -23,10 +26,10 @@ const extra = (version: number): Migration => ({
 });
 
 describe("migrations", () => {
-  it("creates schema v1 on a new database without a pointless backup", async () => {
+  it("creates the current schema on a new database without a pointless backup", async () => {
     const dataDir = dir();
     const store = await openStore({ dataDir });
-    expect(store.migration).toEqual({ from: 0, to: 1, backupPath: null });
+    expect(store.migration).toEqual({ from: 0, to: N, backupPath: null });
     const tables = await store.all<{ name: string }>(
       "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
     );
@@ -39,7 +42,7 @@ describe("migrations", () => {
 
     // Reopening at the same version neither migrates nor backs up.
     const again = await openStore({ dataDir });
-    expect(again.migration).toEqual({ from: 1, to: 1, backupPath: null });
+    expect(again.migration).toEqual({ from: N, to: N, backupPath: null });
     await again.close();
   });
 
@@ -58,7 +61,8 @@ describe("migrations", () => {
       },
     };
 
-    const all = [...MIGRATIONS, extra(2), extra(3), extra(4), extra(5)];
+    // Upgrade one version at a time from v1 to N + 4.
+    const all = [...MIGRATIONS, extra(N + 1), extra(N + 2), extra(N + 3), extra(N + 4)];
     for (let n = 1; n <= all.length; n++) {
       const db = new DatabaseSync(dbPath);
       const report = migrate(db, all.slice(0, n), opts);
@@ -68,26 +72,29 @@ describe("migrations", () => {
     }
 
     const backups = listBackups(backupDir, dbPath);
-    expect(backups).toHaveLength(3); // v1→2's copy was rotated out
-    expect(backups.map((b) => /\.(v\d+)\.bak$/.exec(b)?.[1])).toEqual(["v2", "v3", "v4"]);
+    const last = all.length;
+    expect(backups).toHaveLength(3); // older copies were rotated out
+    expect(backups.map((b) => /\.(v\d+)\.bak$/.exec(b)?.[1])).toEqual(
+      [last - 3, last - 2, last - 1].map((v) => `v${v}`),
+    );
     backups.forEach((b, i) => {
       const copy = new DatabaseSync(b, { readOnly: true });
-      expect(schemaVersion(copy)).toBe(i + 2);
+      expect(schemaVersion(copy)).toBe(last - 3 + i);
       copy.close();
     });
   });
 
   it("refuses a database whose schema is newer than the code, and leaves it alone", async () => {
     const dataDir = dir();
-    const store = await openStore({ dataDir, migrations: [...MIGRATIONS, extra(2)] });
+    const store = await openStore({ dataDir, migrations: [...MIGRATIONS, extra(N + 1)] });
     await store.close();
 
     const err = await openStore({ dataDir }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(SchemaTooNew);
-    expect(err).toMatchObject({ dbVersion: 2, codeVersion: 1 });
+    expect(err).toMatchObject({ dbVersion: N + 1, codeVersion: N });
 
     const db = new DatabaseSync(`${dataDir}/mythra.db`, { readOnly: true });
-    expect(schemaVersion(db)).toBe(2);
+    expect(schemaVersion(db)).toBe(N + 1);
     db.close();
     expect(listBackups(`${dataDir}/backups`, `${dataDir}/mythra.db`)).toHaveLength(0);
   });
@@ -98,13 +105,14 @@ describe("migrations", () => {
     const opts = { dbPath, backupDir: `${dataDir}/backups`, keepBackups: 3 };
     const db = new DatabaseSync(dbPath);
     migrate(db, MIGRATIONS, opts);
+    const latest = MIGRATIONS.length;
     const broken: Migration = {
-      version: 2,
+      version: latest + 1,
       name: "broken",
       sql: "CREATE TABLE half (x INTEGER); INSERT INTO nowhere VALUES (1);",
     };
     expect(() => migrate(db, [...MIGRATIONS, broken], opts)).toThrow(MigrationFailed);
-    expect(schemaVersion(db)).toBe(1);
+    expect(schemaVersion(db)).toBe(latest);
     expect(db.prepare("SELECT name FROM sqlite_schema WHERE name = 'half'").get()).toBeUndefined();
     db.close();
     expect(listBackups(opts.backupDir, dbPath)).toHaveLength(1);

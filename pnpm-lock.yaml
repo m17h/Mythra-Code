@@ -217,6 +217,9 @@ importers:
       '@mythra/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mythra/exec':
+        specifier: workspace:*
+        version: link:../../packages/exec
       '@mythra/git':
         specifier: workspace:*
         version: link:../../packages/git
@@ -226,6 +229,9 @@ importers:
       '@mythra/plans':
         specifier: workspace:*
         version: link:../../packages/plans
+      '@mythra/project-config':
+        specifier: workspace:*
+        version: link:../../packages/project-config
       '@mythra/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -241,6 +247,12 @@ importers:
       '@mythra/relay':
         specifier: workspace:*
         version: link:../../packages/relay
+      '@mythra/usage':
+        specifier: workspace:*
+        version: link:../../packages/usage
+      '@mythra/voice':
+        specifier: workspace:*
+        version: link:../../packages/voice
 
   apps/web:
     dependencies:

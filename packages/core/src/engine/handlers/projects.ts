@@ -145,4 +145,14 @@ export const projectHandlers: HandlerTable = {
       checkRev(settings.rev, ctx.expectRev);
       putSettings(tx, mergeSettings(settings, a.patch), stored, ctx.core.hostId, at);
     }),
+
+  /** The one Agent Relay hint in Settings, dismissed for good. */
+  "relay.dismissHint": (ctx) =>
+    onGlobal(ctx, async (tx, at) => {
+      const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoot);
+      checkRev(settings.rev, ctx.expectRev);
+      if (settings.relay.hintDismissed) return;
+      const patch = { relay: { hintDismissed: true } };
+      putSettings(tx, mergeSettings(settings, patch), stored, ctx.core.hostId, at);
+    }),
 };

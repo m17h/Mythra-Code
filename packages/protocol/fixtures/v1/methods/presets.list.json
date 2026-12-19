@@ -1,0 +1,26 @@
+{
+  "params": {},
+  "result": {
+    "presets": [
+      {
+        "id": "careful",
+        "label": "Careful",
+        "description": "Asks before edits",
+        "builtin": true,
+        "settings": {
+          "access": "ask"
+        }
+      },
+      {
+        "id": "night-shift",
+        "label": "Night shift",
+        "description": "Autonomous, cheap reviewers",
+        "builtin": false,
+        "settings": {
+          "access": "full"
+        },
+        "rev": 0
+      }
+    ]
+  }
+}

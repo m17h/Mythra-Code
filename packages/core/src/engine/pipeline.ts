@@ -297,4 +297,7 @@ function recordUsage(s: ThreadStep, host: PipelineHost, stream: TurnStream, u: T
       estimated_cost_usd: base ? null : u.costUsdHint,
     }),
   );
+  const usage = host.io.ports.features.usage;
+  const e = { threadId: s.thread.id, turnId: stream.turnId };
+  s.tx.afterCommit(() => usage.usageRecorded?.(e));
 }

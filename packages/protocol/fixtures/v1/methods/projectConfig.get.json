@@ -1,0 +1,96 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001"
+  },
+  "result": {
+    "file": {
+      "status": "ok",
+      "path": "C:\\Users\\morgan\\code\\mythra-code\\.mythra\\project.json",
+      "revision": "6ebdb617a8104a7756d0cf36578ab01103dc9f07e4dc6feb751296b9c402faf7",
+      "newer": false,
+      "settings": {
+        "preset": "careful",
+        "roles": {
+          "review": {
+            "provider": "claude"
+          }
+        }
+      },
+      "problems": []
+    },
+    "personal": {
+      "layer": {
+        "roles": {
+          "main": {
+            "model": "gpt-6.3"
+          }
+        }
+      },
+      "rev": 2
+    },
+    "resolved": {
+      "effective": {
+        "roles": {
+          "main": {
+            "provider": "codex",
+            "model": "gpt-6.3"
+          },
+          "review": {
+            "provider": "claude",
+            "model": "claude-opus-5-5"
+          },
+          "implementation": {
+            "provider": "codex",
+            "model": "gpt-6.3"
+          },
+          "research": {
+            "provider": "codex",
+            "model": "gpt-6.3"
+          },
+          "test": {
+            "provider": "codex",
+            "model": "gpt-6.3"
+          },
+          "general": {
+            "provider": "codex",
+            "model": "gpt-6.3"
+          }
+        },
+        "access": "ask",
+        "skills": {
+          "disabled": []
+        },
+        "subagents": {
+          "maxDepth": 2,
+          "maxActiveChildren": 4,
+          "maxLaunchesPerRun": 10,
+          "allowedTargets": "any",
+          "paidLaunch": "confirm"
+        },
+        "followUps": {
+          "agentsMayLaunch": true,
+          "defaultWhen": "finished",
+          "delayMinutes": 30,
+          "maxPending": 5
+        }
+      },
+      "preset": {
+        "id": "careful",
+        "label": "Careful"
+      },
+      "origins": {
+        "roles.main.model": {
+          "source": "personal"
+        },
+        "roles.review.provider": {
+          "source": "project"
+        },
+        "access": {
+          "source": "preset",
+          "presetId": "careful"
+        }
+      },
+      "problems": []
+    }
+  }
+}

@@ -11,7 +11,7 @@ import type {
 } from "@mythra/protocol";
 import { bindingInput, resolveBinding } from "../binding.ts";
 import { checkRev, invalidState, unsupported } from "../errors.ts";
-import { enqueueInStep, type QueueAction, queueCommand } from "../queue.ts";
+import { enqueueInStep, type QueueAction, queueCommand, reachedBudget } from "../queue.ts";
 import { answerInStep } from "../requests.ts";
 import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
@@ -25,7 +25,10 @@ function queueHandler(action: (a: Record<string, unknown>) => QueueAction) {
 }
 
 export const turnHandlers: HandlerTable = {
-  /** Idle → a turn (T1); busy, held or with a queue → a queue entry (Q1). */
+  /**
+   * Idle → a turn (T1); busy, held or with a queue → a queue entry (Q1); idle but over a reached
+   * API-key budget → a held entry (Q1b).
+   */
   "turn.send": (ctx, a: { threadId: string; input: TurnInput; binding?: Partial<BindingInput> }) =>
     onThread(ctx, a.threadId, (s, actor) => {
       checkRev(s.thread.rev, ctx.expectRev);
@@ -40,8 +43,9 @@ export const turnHandlers: HandlerTable = {
         binding = resolveBinding(ctx.core.ports.providers, bindingInput(binding), s.view.checkout);
       }
       const v = s.view;
-      if (v.activeTurn || v.thread.hold || v.queue.length > 0) {
-        const entry = enqueueInStep(s, a.input, binding);
+      const reached = reachedBudget(ctx.core.ports, binding, s.thread.id);
+      if (v.activeTurn || v.thread.hold || v.queue.length > 0 || reached !== null) {
+        const entry = enqueueInStep(s, a.input, binding, reached);
         s.tx.result = { queueEntryId: entry.id };
         return;
       }

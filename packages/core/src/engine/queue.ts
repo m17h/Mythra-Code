@@ -1,7 +1,7 @@
 // The thread's queue (lifecycle.md §4): entries capture their binding when queued, and the head is
 // revalidated against the thread's current binding in the same transaction that dispatches it
 // (Q3–Q7). A held entry moves only when the user releases it with a rebind (I-Q1).
-import type { Binding, QueueEntry, QueueEntryId, TurnInput } from "@mythra/protocol";
+import type { Binding, QueueEntry, QueueEntryId, ThreadId, TurnInput } from "@mythra/protocol";
 import {
   enqueue,
   type QueueEntryState,
@@ -12,6 +12,7 @@ import { isTerminalTurn } from "../lifecycle/turn-types.ts";
 import { bindingInput, resolveBinding } from "./binding.ts";
 import { EngineError, fromRejection, notFound } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
+import type { EnginePorts } from "./ports.ts";
 import { clean } from "./support.ts";
 import { createTurnInStep } from "./turn-create.ts";
 import type { ThreadStep } from "./view.ts";
@@ -43,8 +44,19 @@ function mergeQueue(q: QueueEntry, s: QueueEntryState): QueueEntry {
   });
 }
 
-/** Q1: a busy or held thread queues the send. */
-export function enqueueInStep(step: ThreadStep, input: TurnInput, binding: Binding): QueueEntry {
+/** The budget holding a new paid turn on this binding (Q1b, Q7); null for anything not `apiKey`. */
+export function reachedBudget(ports: EnginePorts, b: Binding, threadId: ThreadId): string | null {
+  if (b.billing !== "apiKey") return null;
+  return ports.features.usage.reachedBudgetId?.({ billing: b.billing, threadId }) ?? null;
+}
+
+/** Q1: a busy or held thread queues the send; Q1b: an idle one over a reached budget holds it. */
+export function enqueueInStep(
+  step: ThreadStep,
+  input: TurnInput,
+  binding: Binding,
+  reachedBudgetId: string | null = null,
+): QueueEntry {
   const v = step.view;
   const id = step.env.next("QueueEntryId");
   const position = Math.max(-1, ...v.queue.map((q) => q.position)) + 1;
@@ -59,7 +71,7 @@ export function enqueueInStep(step: ThreadStep, input: TurnInput, binding: Bindi
       hasHold: v.thread.hold !== null,
       queueLength: v.queue.length,
     },
-    reachedBudgetId: null,
+    reachedBudgetId,
   });
   if (!r.ok) throw fromRejection(r.rejection);
   const entry = mergeQueue(
@@ -113,7 +125,7 @@ export function dispatchQueue(step: ThreadStep, io: ActorIo): void {
     type: "revalidated",
     currentBinding: binding,
     priorTurnStatus: v.latestTurn?.status ?? null,
-    reachedBudgetId: null,
+    reachedBudgetId: reachedBudget(io.ports, head.binding, v.thread.id),
   });
   if (!checked.ok) return;
   const entry = mergeQueue(head, checked.state);

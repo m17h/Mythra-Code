@@ -126,3 +126,38 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   `Project.defaultProvider/defaultModel` overlap `roles.main`: treat them as the personal layer's
   `roles.main` or retire them. Read the config from the project folder, not from a worktree.
   CLAUDE-069, CLAUDE-070 and CODEX-049 are `unverified` until a live check (named in each entry).
+- **Engine feature ports (engine side of M2.13, M3.6, M3.10, M3.13-M3.15, M3.17, M3.18; boxes stay
+  open until the UI ships):** `apps/engine/src/features`. Choices are in decisions/0005. Wiring for
+  the coordinator:
+  - `createFeaturePorts(deps)` → `Partial<FeaturePorts>`; pass it as `createEngine({ ..., features })`.
+    `deps`: `dataDir` (output spill files go under `outputs/`), `spawner` (in the app
+    `createJobSpawner({ binary: <mythra-spawn> })`, so Stop kills the tree; tests use
+    `createNodeSpawner()`), `voice.backend` (`keyringBackend({ service })` with the build's
+    identifier; tests `memoryBackend()`), optional `env`, `stopGraceMs`, `terminal` (`loadPty`,
+    `homeDir`), `relay` (`env`, `run`, `syncTimeoutMs`, `watch`) and `timeZone`.
+  - The bundle needs `node-pty` and `@napi-rs/keyring` (plus `keyring-win32-x64-msvc`) marked
+    external in esbuild and copied next to the engine. Without node-pty, `terminal.open` answers
+    CAPABILITY_UNSUPPORTED and everything else works.
+  - Compose's `ProviderPort` must forward `OpenSessionRequest.instructions` and `skillRoots` to the
+    adapter (core's `createAdapterProviderPort` already does). That's how Relay's injected layers and
+    the skills index reach a session.
+  - Core hooks added for features: `FeaturePort.prepare` (slow I/O before the global lane: voice
+    transcription, `relay.syncNow`), `stream`, `topic` (the `output`, `usage` and `relay` snapshots),
+    `attach(host)` (after recovery, before the gate opens) and `close`; `FeatureHost.commit` and
+    `touchSettings` (`limits.set` bumps the settings revision); `UsagePort.reachedBudgetId` (Q1b in
+    `turn.send` and `thread.create`, Q7 in dispatch, `apiKey` only) and `usageRecorded`;
+    `RelayPort.sessionContext` (asked at every session open; its digest is part of the session key).
+    Core reads `runSessions`, `terminals`, `checkRuns`, run configs and checks into the thread and
+    project snapshots itself. `relay.dismissHint` is a core settings handler.
+  - New protocol methods with fixtures: `instructions.overview/read/write/link`,
+    `projectConfig.get/update/setPersonal`, `presets.list/save/remove`. Personal overrides and user
+    presets are in schema migration **v2** (`personal_agent_config`, `agent_presets`); renumber it if
+    another branch lands a v2 first (`migrate.test.ts` is now version-relative).
+  - Codex usage: the adapter now subtracts cached tokens from input (CODEX-050, proven by the
+    `approval.jsonl` recording).
+  - Not done here, answering CAPABILITY_UNSUPPORTED: `checks.*` and `checkRun.get` (they need a core
+    hook to take and release the writer lease, and L5's cancel-on-dispatch, before a check may run;
+    I-K3), `runConfig.find` and `runConfig.dismissSuggestion`. Also open: provider-reported limits
+    (the usage topic's `limits` is empty), a `TokenUsage` cache-write field, the shared lease for Run
+    and terminals (S1), a live Run count for idle exit (I-S5), and a push for agent-config changes
+    (there's no topic; the UI re-queries, and every query and session open reads the files fresh).

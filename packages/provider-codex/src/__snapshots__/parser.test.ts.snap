@@ -158,7 +158,7 @@ exports[`recorded fixtures (codex-cli 0.177.1) > approval replays to the pinned 
     "usage": {
       "cachedInputTokens": 20770,
       "costUsdHint": null,
-      "inputTokens": 41711,
+      "inputTokens": 20941,
       "outputTokens": 75,
       "reasoningTokens": 0,
       "scope": "cumulative",
