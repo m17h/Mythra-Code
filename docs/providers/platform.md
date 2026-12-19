@@ -1,0 +1,392 @@
+# Platform and process quirks (PLATFORM-)
+
+Harvested in M0.7 from Mythra Code 1.x. These cover launching, supervising and stopping provider and tool
+processes, mostly on Windows, plus the paths and text encodings they exchange. In 2.0 the engine is a
+Node 24 sidecar and every provider tree runs through `mythra-spawn` (Job Objects on Windows, process
+groups on macOS), so some 1.x handling moves into that helper and some becomes obsolete.
+
+Sources:
+
+- **1.x** is `m17h/Mythra-Code` at `a50aedc` (Release 1.37.3). `lib.rs` means `src-tauri/src/lib.rs`.
+- **T3** is `pingdotgg/t3code` at `f04f0d90`, paths relative to `apps/server/src`.
+
+Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
+
+---
+
+### PLATFORM-001 — Descendants inherit stdout/stderr and keep the pipe open after the provider exits
+- Status: active
+- Seen in: 1.x, all platforms (Codex, Claude, Cursor, Git hooks)
+- Symptom: A tool or MCP server started by the provider inherits its stdout. The provider exits, but EOF
+  never comes, so pending requests hang and the run never ends. On Windows the pipes can also close
+  *before* the process handle is signalled, so "EOF means exited" is wrong in both directions.
+- Handling: Watch the direct child's exit independently of the pipes (1.x polled `try_wait` every
+  250 ms without queueing on the child lock). After the exit, read already-written output for at most
+  2 s, then end the transport. Retire the stderr reader 1 s after the transport ends. Kill the whole tree
+  through the Job Object, not just the child.
+- Proof: subprocess fake that spawns a grandchild holding stdout open, writes a final line and exits;
+  assert the final line is delivered and the run ends within ~2.5 s.
+- Last known versions: Windows 11, macOS 14, 1.x 1.37.3
+- Removal condition: Never.
+- Source: lib.rs:10359-10483 (`direct_child_exit`, `ProviderOutput`), lib.rs:10397-10407;
+  src-tauri/src/git_workspace.rs:2029-2034
+
+### PLATFORM-002 — Never signal a PID that may have been reused
+- Status: active
+- Seen in: 1.x
+- Symptom: After a child is reaped its PID is free; killing by a stale PID (or by image name) can hit an
+  unrelated process. `taskkill /T /F` is itself a process that can stall.
+- Handling: In 2.0, close the Job Object handle (kill-on-close) and never kill by PID or image name. If a
+  PID fallback is unavoidable, check that the PID is still the engine's direct child with the same start
+  time, and only while the child isn't reaped. Bound every fallback kill (1.x: each on its own thread, 3 s
+  total).
+- Proof: unit test of the identity check (parent and start-time mismatch → no signal); kill-and-reopen
+  test from M1.9.
+- Last known versions: 1.x 1.37.3
+- Removal condition: Never.
+- Source: lib.rs:1196-1270 (`ManagedProcessIdentity`, `identity_still_managed`), lib.rs:1300-1355
+  (`kill_process_tree`, `taskkill /PID /T /F` at :1332-1338); src-tauri/src/app_exit.rs:293-376
+
+### PLATFORM-003 — Start contained, then resume: no gap where a child can escape the Job Object
+- Status: active
+- Seen in: 1.x (Git and language servers)
+- Symptom: Assigning a process to a Job Object after it starts leaves a window in which it can spawn
+  descendants outside the job.
+- Handling: Create the child with `CREATE_SUSPENDED | CREATE_NO_WINDOW`, assign it to the job, then resume
+  its primary thread (1.x found it via ToolHelp and re-checked thread identity). Refuse to launch if
+  assignment fails rather than running uncontained. Nested jobs need Windows 10+. Use
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` for providers; 1.x left it off for Git commands so a successful
+  hook's intentional background work survives, killing only on timeout or abort.
+- Proof: `mythra-spawn` test: child that immediately spawns a grandchild; closing the job kills both.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: src-tauri/src/git_workspace.rs:1491-1556, :1578-1630, :1682-1730;
+  src-tauri/src/language_tools.rs:1103-1130
+
+### PLATFORM-004 — Every console child needs `CREATE_NO_WINDOW`; interactive logins need a console
+- Status: active
+- Seen in: 1.x (`ec3b652`, `cf1d945`)
+- Symptom: Mythra is a GUI-subsystem app, but Codex, Claude, Cursor, Git and `gh` are console programs.
+  Without the flag Windows may attach a new console window to each child, flashing on every Git read.
+  An OAuth-capable CLI started for an interactive sign-in has no console at all and can't show prompts.
+- Handling: `mythra-spawn` sets `CREATE_NO_WINDOW` on every background child. A provider sign-in that
+  needs a terminal uses `CREATE_NEW_CONSOLE` (or 2.0 opens the user's own terminal). Node's
+  `windowsHide: true` alone isn't enough for grandchildren that the provider starts itself.
+- Proof: Windows launch fixture: spawn `cmd /c echo` through `mythra-spawn` and assert no window via
+  `EnumWindows` for the child PID.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: src-tauri/src/process_launch.rs:5-53
+
+### PLATFORM-005 — GUI-launched apps get a sparse or stale PATH
+- Status: active
+- Seen in: 1.x, Windows and macOS
+- Symptom: Started from Explorer, the Start menu or the dock, the app's PATH can miss Git, npm shims,
+  `~/.cargo/bin` and tools installed after login (Cursor's installer updates PATH that a running process
+  never sees). On macOS, GUI apps don't load the shell profile, so Git LFS installed by Homebrew vanishes
+  for Git's filters.
+- Handling: Build the child PATH as: inherited entries, then the provider binary's own folder, then
+  known locations. Windows: `%ProgramFiles%\Git\{cmd,bin}`, `%ProgramFiles(x86)%\Git\…`,
+  `%LOCALAPPDATA%\Programs\Git\…`, `%APPDATA%\npm`. Unix: `~/.local/bin`, `~/.cargo/bin`,
+  `~/.npm-global/bin`, `~/.bun/bin`, `~/.volta/bin`, `/opt/homebrew/{bin,sbin}`, `/usr/local/{bin,sbin}`,
+  `/opt/local/{bin,sbin}`, system dirs. macOS may also ask the login shell (`$SHELL -lc 'command -v x'`,
+  3 s timeout). Engine started by the shell inherits the shell's PATH, so do this in the engine.
+- Proof: the PLAN's Windows launch fixture with PATH reduced to `C:\Windows\System32`; Codex, Git and
+  `npx` still resolve.
+- Last known versions: Windows 11, macOS 14
+- Removal condition: Never.
+- Source: lib.rs:10236-10271 (`runtime_path`); src-tauri/src/project_git.rs:164-264
+  (`git_runtime_path`, `windows_git_runtime_directories`); lib.rs:4482-4508; commit `571f1de`
+
+### PLATFORM-006 — Windows command lines are capped at 32,767 UTF-16 units
+- Status: active
+- Seen in: 1.x (fixed in `75833f7`)
+- Symptom: The assembled system prompt (up to 256 KB of CLAUDE.md) went into one
+  `--append-system-prompt` argument; a long CLAUDE.md stopped Claude turns from starting at all.
+- Handling: Never put user content, prompts or instructions in argv. Use stdin or a private per-run file
+  (owner-only, unique, deleted at run end and at exit). If something must go inline, measure it as
+  UTF-16 units plus one extra per `"` and `\`, plus 2, and keep a margin (1.x: 24 KiB) for the other
+  arguments.
+- Proof: launch fixture with a 40,000-character instruction file; the run starts.
+- Last known versions: Windows 11, Claude Code 2.1.257+
+- Removal condition: Never.
+- Source: lib.rs:6340-6380 (`CLAUDE_WINDOWS_INLINE_PROMPT_LIMIT`, `claude_windows_argument_length`);
+  commit `75833f7` body
+
+### PLATFORM-007 — `cmd.exe` reinterprets arguments; `.cmd`/`.bat` shims need it anyway
+- Status: active
+- Seen in: 1.x
+- Symptom: npm installs `npx`, `codex` and friends as `.cmd` shims, which can't be started without a
+  shell. Wrapping in `cmd /c` lets `%VAR%`, `!`, `^`, `&`, `|`, `<`, `>`, `(`, `)` and quotes in an argument
+  change what runs. Quoting for the program (cmd.exe) isn't quoting for cmd's parser.
+- Handling: Resolve shims to their native executable when one exists (see CODEX-030, ACP-004). For a
+  real batch file, resolve it with PATH and PATHEXT (never the current folder), then wrap as
+  `cmd /d /c <full path> args` only when neither the path nor any argument contains those characters or
+  whitespace. Otherwise refuse with a clear error. Never pass prompt text through cmd.
+- Proof: launch fixture with an argument `a&calc` and one `%PATH%`; the wrapped form is refused, the
+  native form passes them literally.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: src-tauri/src/shared_mcp.rs:270-334 (`launch_command`, `cmd_plain`, `windows_batch_file`);
+  commit log "Start Windows MCP batch launchers through cmd only when nothing can be expanded"
+
+### PLATFORM-008 — User shell lines: `cmd.exe /d /s /c`, not PowerShell
+- Status: active
+- Seen in: 1.x
+- Symptom: PowerShell needs an execution-policy exemption and differs from what users type; `cmd` without
+  `/d` runs AutoRun registry commands; without `/s` quotes inside the command are mangled.
+- Handling: Run a user-typed command line (Run button, checks) as `cmd.exe /d /s /c "<line>"` on Windows
+  and `/bin/zsh -lc` (or `$SHELL -lc`) on macOS, started through `mythra-spawn` with a raw command line
+  (Node: `windowsVerbatimArguments`), not through `command/exec` (CODEX-034).
+- Proof: Windows fixture: `cd "folder with spaces" && echo ok` succeeds; exit code propagates.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: src/lib/shellCommand.ts:14-23, :34-56; commit `5e3da90`
+
+### PLATFORM-009 — `\\?\` verbatim paths break Git, Node, npm and Go tooling
+- Status: active
+- Seen in: 1.x
+- Symptom: Rust's `canonicalize` (and some Win32 calls) return `\\?\C:\…` or `\\?\UNC\server\share\…`. Git
+  can't read them as arguments or in `GIT_DIR`/`GIT_INDEX_FILE`; Node/npm path walking and Go tools fail;
+  they also leak into prompts as headings.
+- Handling: Normalize before handing a path to any child or model: `\\?\UNC\x` → `\\x`, `\\?\C:\x` → `C:\x`.
+  For Git environment variables also use forward slashes. Compare paths after normalizing, case-exact
+  (directories can be case-sensitive per folder).
+- Proof: unit tests for both prefixes; Git fixture creating a worktree under a canonicalized path.
+- Last known versions: Windows 11, Git for Windows 2.4x
+- Removal condition: Never.
+- Source: src-tauri/src/language_tools.rs:352-365 (`child_path`); src-tauri/src/remote/safe_git.rs:241-262
+  (`git_env_path`, `windows_git_path`); src-tauri/src/project_git.rs:1490; src-tauri/src/git_inspection.rs:546-548
+
+### PLATFORM-010 — Network and device paths make Windows sign in to remote hosts
+- Status: active
+- Seen in: 1.x
+- Symptom: Merely resolving `\\server\share`, `//host/x`, `\\.\…`, non-drive `\\?\…` or a mapped network
+  drive can make Windows authenticate to that host (leaking NTLM). A symlink or junction can point there
+  too, and `canonicalize` opens every link target on the way.
+- Handling: Refuse such paths from the text alone, before any filesystem call. Walk links component by
+  component (collapse `.`/`..` by name first) and check each target before following it. Anything that
+  can't be checked is refused.
+- Proof: unit tests for each prefix form; fixture with a junction pointing at `\\127.0.0.1\c$`.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: src-tauri/src/instruction_files/imports.rs:165-176; commit `bb78ed2` body ("Refuse network
+  image paths", "Check Windows links before resolving", "Resolve Windows image paths the way Windows does")
+
+### PLATFORM-011 — Rustup tools are hard links (or copies) of `rustup.exe` that dispatch by file name
+- Status: active
+- Seen in: 1.x (rust-analyzer); PLAN's Windows launch fixture
+- Symptom: `cargo.exe`, `rustc.exe`, `rust-analyzer.exe` in `~/.cargo/bin` are hard links, symlinks or
+  copies of `rustup.exe`. Resolving the "real" file or comparing identities says they're all rustup;
+  launching via the resolved path runs rustup itself. A proxy's file identity doesn't change when a
+  component is installed or removed. A missing component prints `error: 'rust-analyzer' is not
+  installed for the toolchain '…'` (older rustup: `Unknown binary … in official toolchain …`), with or
+  without a trailing period.
+- Handling: Launch by the name the user's PATH gives (never the link target). Don't use file identity
+  alone to cache "tool works" for rustup proxies. Parse the missing-component messages from untruncated
+  stderr only. T3 found the same for version-manager shims in general.
+- Proof: Windows launch fixture with a hard-linked fake `rustup.exe` named `cargo.exe` that prints
+  `argv[0]`; assert it sees `cargo`.
+- Last known versions: rustup 1.2x, Windows 11
+- Removal condition: Never.
+- Source: src-tauri/src/language_tools.rs:1200-1247 (`rustup_toolchain`, `is_rustup_proxy`), :656-666;
+  T3 provider/CodexInstallation.ts:494
+
+### PLATFORM-012 — File identity on Windows is volume serial + file index, not path or mtime
+- Status: active
+- Seen in: 1.x
+- Symptom: Installers retarget links in place; size, times and attributes can match across distinct files;
+  a swapped parent folder can redirect a read after it was checked.
+- Handling: Identity = `GetFileInformationByHandle` (`dwVolumeSerialNumber`, `nFileIndexHigh/Low`) on an
+  open handle (dev + inode on Unix), plus size and mtime. For safety-critical reads, compare the open
+  handle's identity with a fresh open of the checked path. Open with `FILE_FLAG_OPEN_REPARSE_POINT` (and
+  `BACKUP_SEMANTICS` for folders) to avoid following links.
+- Proof: unit test that replaces a file between checks and expects the mismatch.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: lib.rs:6174-6211 (`executable_identity`); src-tauri/src/instruction_files.rs:480-511;
+  commit log "Compare the open handle's volume serial number and file index"
+
+### PLATFORM-013 — Discovery: WindowsApps aliases exist but can't be launched; probes must be bounded
+- Status: active
+- Seen in: 1.x
+- Symptom: `where.exe` returns WindowsApps execution-alias paths that are files but fail to start. A
+  stalled alias or a shell profile can delay every startup. Plain `PATH\name.exe` lookup misses packaged
+  aliases.
+- Handling: Use `where.exe` (honours aliases), but accept a candidate only after `--version` succeeds
+  within 3 s, killing the probe on timeout. Probe deterministic install locations first. Cache results
+  single-flight, revalidated by file identity, and never cache a miss.
+- Proof: launch fixture with an unlaunchable candidate first on PATH.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: lib.rs:4400-4426 (`find_on_path`), :4524-4545, :4718-4733; commit `c2a8eaa` body (60 s
+  single-flight discovery cache)
+
+### PLATFORM-014 — Text from Windows tools: UTF-16 BOM files and OEM console codepages
+- Status: active
+- Seen in: 1.x (`94a7830`, instruction files)
+- Symptom: Windows PowerShell 5.1 `echo text > CLAUDE.md` writes UTF-16LE with a BOM. PowerShell writes to
+  a pipe in the OEM codepage (437 etc.), whose best-fit mapping turns `“` into an ASCII `"` and breaks
+  JSON output.
+- Handling: Decode text files as UTF-8 (dropping a BOM) or UTF-16 LE/BE when a BOM says so; otherwise report
+  "not text". Any PowerShell 2.0 runs must first set
+  `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)`. Prefer native APIs to
+  PowerShell for process lists. Write files without a BOM.
+- Proof: unit tests for each BOM; Windows fixture emitting `“Run game” é 漢 🚀` through PowerShell
+  starting in codepage 437.
+- Last known versions: Windows PowerShell 5.1
+- Removal condition: Never.
+- Source: src-tauri/src/instruction_files.rs:319-336 (`decode_text`); 1.x commit `94a7830`
+  (scripts/release-candidate-contract.mjs, "OEM best-fit can turn Unicode quotes into unescaped ASCII JSON
+  quotes"); commit `2950c5b` ("Write Windows provenance without BOM")
+
+### PLATFORM-015 — Writing a big stdin payload while not draining stdout deadlocks
+- Status: active
+- Seen in: 1.x (`git apply`)
+- Symptom: The child blocks once its 64 KB stdout/stderr pipes fill; the parent blocks writing the rest of
+  stdin. Both hang.
+- Handling: Write stdin from a separate task while draining both pipes. A broken pipe on stdin is expected
+  when the child fails early; report it only if the child otherwise claims success. Bound every
+  stdin write with a deadline (Cursor: an agent that stops reading must not wedge Stop behind the pipe lock).
+- Proof: fake child that prints 1 MB to stderr before reading stdin; parent writes 1 MB.
+- Last known versions: all
+- Removal condition: Never.
+- Source: src-tauri/src/project_git.rs:458-475; src-tauri/src/cursor.rs:39-41, :733
+
+### PLATFORM-016 — Poll exits on a short backoff; Windows status reads disliked EOF notifications
+- Status: active
+- Seen in: 1.x (`c2a8eaa`)
+- Symptom: A fixed 25 ms poll added up to 25 ms to every Git call. Measurements found EOF wake-ups helped on
+  macOS but slowed Windows status reads.
+- Handling: Poll for exit at 1, 2, 4, 8, 16 ms then 25 ms. In Node prefer the `exit`/`close` events, but
+  keep the PLATFORM-001 rule (don't trust pipe close as exit).
+- Proof: benchmark only (not a test): 200 `git rev-parse` calls through the engine runner.
+- Last known versions: Windows 11, macOS 14
+- Removal condition: When the Node runner is measured and no longer polls.
+- Source: src-tauri/src/git_workspace.rs:2059-2061, :1774-1776
+
+### PLATFORM-017 — Credential store reads can block; "missing" and "unavailable" differ
+- Status: active
+- Seen in: 1.x
+- Symptom: Keychain or Credential Manager reads can hang on a prompt or a locked store. Caching a timed-out
+  read as "no key" leaves a provider broken until restart. A store write can finish after its caller gave up.
+- Handling: Bound reads (1.x: 4 s) and writes (10 s). Return found / confirmed-missing / unavailable; never
+  cache unavailable. Join an in-flight read instead of starting another. Don't make startup wait for the
+  store. A write that lands late is still authoritative.
+- Proof: unit test with a fake store that sleeps; result is "unavailable" and the next call reads again.
+- Last known versions: Windows 11, macOS 14
+- Removal condition: Never.
+- Source: lib.rs:159 (`KEYRING_READ_TIMEOUT`); src-tauri/src/provider_auth.rs:40-42, :149-150, :184-185,
+  :277-300; commit `71f40d6` body
+
+### PLATFORM-018 — 2,560-byte limit of a Windows generic credential
+- Status: active (Isolated Codex home only)
+- Seen in: 1.x
+- Symptom: A credential larger than 2,560 bytes can't be stored; ChatGPT token bundles are larger.
+- Handling: See CODEX-004. Anything Mythra stores in Credential Manager (voice-input keys, device tokens)
+  must stay under 2,560 bytes or be split / stored as an encrypted file with only the key in the store.
+- Proof: unit test that refuses to store a secret over the limit with a clear error.
+- Last known versions: Windows 11
+- Removal condition: Never.
+- Source: lib.rs:4172-4182
+
+### PLATFORM-019 — Quitting: never block the thread that drives the event loop on async work
+- Status: obsolete (1.x Tauri-specific; 2.0 shell doesn't own providers)
+- Seen in: 1.x
+- Symptom: The Tauri exit handler stopped providers with `block_on` on the main thread. A worker answering
+  a webview command waited for the main thread; if that worker was driving timers, no timeout ever fired
+  and quit hung forever. The Windows updater ends the process from inside `install()`, skipping exit events.
+- Handling: 2.0: the engine owns providers and survives the window; the shell only signals it. Keep the
+  lesson for the engine's own shutdown: bound every stop by the wall clock (1.x: 6 s budget, then kill
+  the rest, 3 s for kills) and fence new spawns once shutdown starts.
+- Proof: M1.7 engine lifecycle test: shutdown with a provider that ignores stdin closes within budget.
+- Last known versions: 1.x 1.37.3
+- Removal condition: Already obsolete for the shell.
+- Source: src-tauri/src/app_exit.rs:1-49; commit log "Never block the main thread on the async runtime
+  when quitting"
+
+### PLATFORM-020 — Record every child at spawn; spawn nothing once shutdown began
+- Status: active
+- Seen in: 1.x
+- Symptom: A child spawned between draining the turn map and the shutdown fallback was in neither list and
+  survived quit.
+- Handling: Register the child (Job Object or identity) in the same step as spawning it, and refuse to
+  spawn after shutdown starts. With `mythra-spawn` this is the job handle list.
+- Proof: race test: start shutdown and a spawn concurrently 1,000 times; no survivors.
+- Last known versions: 1.x 1.37.3
+- Removal condition: Never.
+- Source: src-tauri/src/app_exit.rs:183-232 (`spawn_child` at :200)
+
+### PLATFORM-021 — WebView2 can't reload after its browser process exits
+- Status: active (shell)
+- Seen in: 1.x
+- Symptom: When the whole WebView2 browser process exits, `reload` on the control does nothing; the window
+  is dead. WKWebView's default handler reloads on every termination, which loops on a broken document.
+- Handling: The shell recreates the webview (or the window) on a browser-process exit; cap automatic
+  reloads (1.x: two in two minutes). Native close protection stays until the new document is listening.
+- Proof: manual QA on the PC (kill `msedgewebview2.exe`), recorded in the M1.9 checklist.
+- Last known versions: WebView2 runtime at 2026-11, macOS 14
+- Removal condition: Never.
+- Source: src-tauri/src/close_guard.rs:70-79, :447-449; docs/features/provider-recovery.md:11
+
+### PLATFORM-022 — Windows dialog buttons: Escape maps to the last (Cancel) label
+- Status: active (shell)
+- Seen in: 1.x
+- Symptom: The dialog plugin maps Escape, the X button and rfd errors to the Cancel label. Swapping labels
+  can make Escape discard work.
+- Handling: Put the safe choice first and keep the third/Cancel label non-destructive.
+- Proof: none (UI review rule).
+- Last known versions: tauri-plugin-dialog 2.x
+- Removal condition: When the shell stops using native message dialogs.
+- Source: src-tauri/src/close_guard.rs:638-641
+
+### PLATFORM-023 — Child env: strip loader and package-manager injection
+- Status: active
+- Seen in: 1.x (language servers)
+- Symptom: `NODE_OPTIONS`, `NODE_PATH`, `npm_config_*`, `GOFLAGS`, `GOPRIVATE` etc. inherited from the user
+  can run project code or redirect installs when the engine probes a tool.
+- Handling: For probes and helper processes Mythra starts on its own (not provider turns, which keep the
+  user's env by D1), pass a minimal env: `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `SystemRoot`,
+  `WINDIR`, `TMP*`, `LANG`, `LC_ALL`, plus a trusted PATH, and remove those variables. The engine itself
+  runs on a bundled Node, so the user's `NODE_OPTIONS` must not reach it either.
+- Proof: unit test of the helper-env builder.
+- Last known versions: all
+- Removal condition: Never.
+- Source: src-tauri/src/language_tools.rs:955-1000
+
+### PLATFORM-024 — Git's MSYS `tar` reads `C:\…` as a remote host
+- Status: unverified
+- Seen in: T3
+- Symptom: Bare `tar` on Windows can resolve to Git for Windows' MSYS tar, which treats `C:` as a host name.
+- Handling: Use `%SystemRoot%\System32\tar.exe` explicitly, or a Node library.
+- Proof: none until 2.0 extracts archives.
+- Last known versions: Git for Windows 2.4x (T3)
+- Removal condition: 2.0 never shells out to `tar`.
+- Source: T3 provider/CodexInstallation.ts:727
+
+### PLATFORM-025 — Defender and process rundown hold executables briefly after exit
+- Status: unverified
+- Seen in: T3
+- Symptom: After a probe like `--version` exits, `codex.exe` can't be renamed or replaced for a short time;
+  a running executable can never be overwritten.
+- Handling: Retry file replacement ~10 × 100 ms; close helpers before updating the shell's sidecar or
+  `mythra-spawn` binaries.
+- Proof: none (installer QA).
+- Last known versions: Windows 11 (T3)
+- Removal condition: Never.
+- Source: T3 provider/CodexInstallation.ts:768-772, provider/CodexProvider.ts:942-944
+
+### PLATFORM-026 — Private per-process folders: purge only confirmed-dead, never through a link
+- Status: active
+- Seen in: 1.x (`shared-mcp`)
+- Symptom: Cleaning up other processes' temp folders by comparing process start time with folder mtime
+  deleted a live instance's files when the clock moved. A symlink or reparse point in the tree redirected
+  deletion elsewhere.
+- Handling: Delete a per-run/per-process folder only when its owner is confirmed gone; a live or unclear
+  PID keeps it. Check every folder is a real directory (no symlink, no reparse point) before reading or
+  removing. Do the scan off the startup path.
+- Proof: unit test with a junction inside a temp folder; deletion refuses.
+- Last known versions: 1.x 1.37.3
+- Removal condition: Never.
+- Source: src-tauri/src/shared_mcp.rs:354-390 (`private_root`, `real_directory`); commit log "Purge only
+  confirmed-ended process folders, never through a link, off startup"

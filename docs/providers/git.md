@@ -1,0 +1,342 @@
+# Git quirks (GIT-)
+
+Harvested in M0.7 from Mythra Code 1.x's worktree, checkpoint, inspection and publishing code. 2.0's
+`packages/git` takes snapshots with a temporary index and private refs, never touching `HEAD`, the
+user's index or ignored files, and manages worktrees per attempt (PLAN section 2, "Files, checks and Git").
+
+Sources:
+
+- **1.x** is `m17h/Mythra-Code` at `a50aedc` (Release 1.37.3). Paths are relative to `src-tauri/src`
+  unless they start with `src/` or `docs/`. Commit hashes refer to its history.
+
+Code that handles one of these cites it as `// quirk: GIT-NNN`.
+
+---
+
+### GIT-001 — Snapshot with a *fresh* temporary index; a stat-cache shortcut misses edits
+- Status: active
+- Seen in: 1.x (`c2a8eaa` added the shortcut, `65cbe65` reverted it)
+- Symptom: To speed snapshots up (1.2 s → 35 ms on 3,000 files), 1.x seeded the temporary index from a copy
+  of the real index so `add -A` could skip unchanged files by stat data. It missed same-size rewrites
+  whose mtime was restored, so restore and apply overwrote an edit made after the safety checkpoint.
+- Handling: `GIT_INDEX_FILE=<temp>` → `git read-tree HEAD` (or `--empty` on an unborn branch) →
+  `git add -A -- .` → `git write-tree`, then `commit-tree` and `update-ref` under a private namespace.
+  Accept the hashing cost; make it cheaper only with a proof that covers restored mtimes. Delete the temp
+  index and its `.lock` afterwards.
+- Proof: Git safety test on a temp repo: snapshot, rewrite a file with the same size and restore its mtime
+  with `utimes`, snapshot again → trees differ.
+- Last known versions: Git 2.4x, 1.x 1.37.3
+- Removal condition: Never, unless a faster path passes that test.
+- Source: project_git.rs:533-557 (`current_worktree_tree`), :559-600 (`capture_checkpoint_snapshot`);
+  commits `c2a8eaa`, `65cbe65`
+
+### GIT-002 — A repository's `core.fsmonitor` names a program, so a read can run code
+- Status: active
+- Seen in: 1.x
+- Symptom: `git status` in an untrusted repository executes the configured fsmonitor hook. Diff drivers,
+  textconv filters, external diff, `core.pager` and signature checks run programs too.
+- Handling: Every read passes `-c core.fsmonitor=false`, `--no-optional-locks`, `--no-pager`,
+  `-c color.ui=false`, `--literal-pathspecs`; `diff`/`show`/`log` also get `--no-ext-diff --no-textconv`.
+  1.x's strictest path (remote reads) went further: `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL`/`SYSTEM`
+  pointed at `NUL`, `core.untrackedCache=false`, `diff.external=`, `log.showSignature=false`,
+  `core.pager=cat`, `GIT_NO_LAZY_FETCH=1`, `GIT_ATTR_NOSYSTEM=1`, and a private metadata snapshot with no
+  filter, credential or include config.
+- Proof: temp repo with `core.fsmonitor` set to a script that writes a marker file; every engine read
+  leaves no marker.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:402-405, :956-958; git_inspection.rs:93-101; remote/safe_git.rs:1-5, :78-110,
+  :202-210; project_git.rs:1089-1092
+
+### GIT-003 — Inherited `GIT_*` variables redirect every command
+- Status: active
+- Seen in: 1.x
+- Symptom: The engine can inherit `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE` (for
+  example when started from a Git hook or another tool), plus `GIT_CONFIG*`, `GIT_OBJECT_DIRECTORY`,
+  `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_CEILING_DIRECTORIES`. Commands then act on a different
+  repository or index.
+- Handling: Remove all of those from every Git child, set the ones Mythra needs explicitly (only
+  `GIT_INDEX_FILE` for snapshots). For repository discovery during init also set
+  `GIT_DISCOVERY_ACROSS_FILESYSTEM=1` and `LC_ALL=C`/`LANG=C` so the "not a git repository" message is
+  stable.
+- Proof: Git safety test run with `GIT_DIR` pointing at another temp repo in the environment.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: project_git.rs:266-281 (`git_command_for`); git_workspace.rs:1886-1899;
+  remote/safe_git.rs:82-95
+
+### GIT-004 — Credential prompts hang a GUI app
+- Status: active
+- Seen in: 1.x
+- Symptom: A network Git command (fetch, push) waits on a terminal or Git Credential Manager prompt that
+  nobody can see.
+- Handling: For network commands set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=Never`; set
+  `GIT_ASKPASS=` when the operation must not prompt. Bound the command by a deadline and kill its tree
+  (credential helpers are descendants).
+- Proof: fixture remote over a local `http` server that returns 401; the push fails fast with a clear error.
+- Last known versions: Git 2.4x, GCM 2.x
+- Removal condition: Never.
+- Source: git_workspace.rs:1900-1906; remote/safe_git.rs:104-105; git_publish.rs:515-517
+
+### GIT-005 — Hooks change state after Git has already succeeded (or "failed")
+- Status: active
+- Seen in: 1.x
+- Symptom: Git updates `HEAD` before `post-commit` runs, so a hook timeout reports failure after the commit
+  was saved. A `post-commit` or `post-checkout` hook can switch branches. A checkout hook can fail after
+  `HEAD` moved.
+- Handling: After commit or checkout, read `HEAD` and the branch again instead of trusting the exit code.
+  Don't hand the post-hook checkout to a follow-up push or merge; merge only into the branch that was
+  requested. Report "saved, but the hook failed" honestly.
+- Proof: temp repo with a `post-commit` hook that exits 1 and one that runs `git switch`; Keep records the
+  real commit and refuses to continue on the switched branch.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:1292-1306, :2468-2480
+
+### GIT-006 — Kill Git on timeout without leaving `index.lock`, but let successful hooks' work live
+- Status: active
+- Seen in: 1.x
+- Symptom: Killing Git hard leaves `.git/index.lock` and blocks the user's next Git command. Hooks and
+  filters start descendants that survive a plain kill. A kill-on-close Job Object would also kill
+  background work a *successful* hook intentionally started.
+- Handling: Unix: SIGTERM the process group first so Git's handler removes its lock, then SIGKILL. Windows:
+  Job Object without kill-on-close; terminate the job only on timeout or abort. (See PLATFORM-003.)
+- Proof: Git safety test: a `pre-commit` hook that sleeps; timeout → no `index.lock`, no surviving
+  descendants.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:1499-1556, :1636-1656
+
+### GIT-007 — Porcelain status must be parsed as raw NUL-delimited bytes
+- Status: active
+- Seen in: 1.x
+- Symptom: Trimming output corrupts `status --porcelain=v1`: an unstaged tracked entry starts with a space,
+  and paths can end in spaces or contain newlines. Some filenames aren't valid UTF-8.
+- Handling: Use `-z`, keep raw bytes, split on NUL, never trim. Remove exactly one trailing terminator
+  from single-value outputs. Keep counts exact even for names that can't be shown.
+- Proof: temp repo with files named ` lead`, `trail `, `new\nline` and an invalid-UTF-8 name (Unix).
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:399-405, :436-437; git_inspection.rs:142
+
+### GIT-008 — Linked worktrees share one repository: lock by the common dir
+- Status: active
+- Seen in: 1.x
+- Symptom: Two worktrees of one repository write the same refs, packed-refs and config. Locking per
+  worktree path lets two mutations race.
+- Handling: Key the engine's Git mutation lock by the canonical `git rev-parse --git-common-dir`, after
+  normalizing verbatim prefixes (PLATFORM-009). The lease rule in PLAN (one writer per physical checkout)
+  is separate and still needed.
+- Proof: concurrency test: Keep in two worktrees of one repo at once → serialized, both succeed.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:164-185 (`repository_lock`); project_git.rs:952
+
+### GIT-009 — Worktree paths: no `\\?\`, prune stale registrations first
+- Status: active
+- Seen in: 1.x
+- Symptom: `git worktree add` can't read a `\\?\` path. A worktree folder deleted outside Mythra leaves a
+  registration that blocks re-adding its branch ("already checked out").
+- Handling: Pass normal drive/UNC paths (PLATFORM-009). Run `git worktree prune` before re-attaching a
+  surviving branch to a new folder. Create worktrees under a short app-data path (PLAN: short paths on
+  Windows); 1.x used `<app data>\worktrees\<project-slug>\<slug>-<suffix>`.
+- Proof: Git safety test: create worktree, delete its folder by hand, re-create → succeeds.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: project_git.rs:1480-1499, :1620-1632
+
+### GIT-010 — Windows long paths aren't handled anywhere in 1.x
+- Status: unverified
+- Seen in: none (absence noted during the harvest)
+- Symptom: Expected: worktrees under `%LOCALAPPDATA%\…` plus deep `node_modules` exceed `MAX_PATH` (260);
+  Git for Windows fails unless `core.longpaths=true`, and some tools fail regardless.
+- Handling: Keep the worktree root short (e.g. `%LOCALAPPDATA%\Mythra\wt\<6-char id>`), and pass
+  `-c core.longpaths=true` to Git for worktree operations on Windows. Verify on the PC.
+- Proof: Windows Git fixture creating a worktree of a repo with a 250-character path.
+- Last known versions: none
+- Removal condition: Verified unnecessary on the PC.
+- Source: none in 1.x (grep for `longpaths`/`MAX_PATH` finds nothing); PLAN section 2 "short paths on
+  Windows"
+
+### GIT-011 — Ignored files: snapshots exclude them, and restore must never overwrite them
+- Status: active
+- Seen in: 1.x
+- Symptom: `git clean` or a naive restore deletes ignored neighbours inside untracked folders. A file
+  absent from the safety tree but present on disk is ignored under current rules, and overwriting it
+  isn't recoverable. An ignored symlink can redirect writes outside the project.
+- Handling: Restore removes only paths listed in a verified safety tree (taken just before), never via
+  `git clean`. Re-verify the source immediately before writing (an editor may have changed it). Check for
+  symlinks right before checkout.
+- Proof: Git safety test with `build/` ignored inside an untracked folder and an ignored symlink to
+  `../outside`; restore leaves both untouched.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: project_git.rs:640-660, :754-810
+
+### GIT-012 — Index edge cases when unstaging or restoring single files
+- Status: active
+- Seen in: 1.x
+- Symptom: A rename in the index is a deletion plus an addition; resetting only the shown name leaves half
+  staged. A copy keeps its source. A staged deletion can be followed by a new untracked file at the same
+  path, which restoring `HEAD` would overwrite. Git status paths use forward slashes; another spelling
+  bypasses rename pairing.
+- Handling: Reset both endpoints of a rename; don't touch a copy's source; refuse to restore over an
+  untracked file at a staged-deletion path; keep Git's exact path spelling.
+- Proof: Git safety tests for each case.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:568-610, :643-645, :803-806, :1129-1131, :1194-1196
+
+### GIT-013 — Symlinks: restore the link, never read through it
+- Status: active
+- Seen in: 1.x
+- Symptom: Reading through a tracked symlink can expose a file outside the repository; a link replaced
+  after inspection can redirect a read.
+- Handling: Let Git restore the link itself. When reading file contents for diffs, open relative to an
+  anchored parent without following links (`O_NOFOLLOW`/`openat` on Unix, reparse-point flags on
+  Windows); `readlink` reads only link text.
+- Proof: Git safety test with a tracked link to `/etc/passwd` (Unix) or `C:\Windows\win.ini`.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:686-688; git_inspection.rs:438-460, :578-580, :643-645
+
+### GIT-014 — `remote get-url` expands `insteadOf`; read the configured URL
+- Status: active
+- Seen in: 1.x
+- Symptom: `git remote get-url` applies `url.*.insteadOf`, which can turn a verified GitHub URL into a
+  credential-helper or local transport URL.
+- Handling: Read `remote.<name>.url` from config to identify the remote; let Git apply rewrites only when it
+  actually connects.
+- Proof: temp repo with `insteadOf` rewriting `https://github.com/` to a local path; identity stays GitHub.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:1409-1411
+
+### GIT-015 — Push with an exact lease, never `--force`; a timed-out push may have landed
+- Status: active
+- Seen in: 1.x
+- Symptom: A remote ref can move during review. A push can reach GitHub and then time out locally. An
+  explicit-URL push doesn't update tracking refs. A symbolic ref added after the check can redirect the
+  update.
+- Handling: Verify fast-forward ancestry, then push with `--force-with-lease=<ref>:<exact old oid>`
+  (never bare `--force` or an unqualified lease). After a timeout, check whether the remote has the
+  intended object and treat that as success. Record the published object in the effective fetch mapping
+  only if no newer observation exists. Revalidate the whole snapshot under the mutation lock before any
+  network process.
+- Proof: Git safety test against a local bare remote: concurrent push between check and push → lease
+  refusal; simulated timeout after landing → reported as published.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_publish.rs:1-8, :345-372, :438-475, :637-660
+
+### GIT-016 — Fetch-then-merge: merge the exact object, not `FETCH_HEAD`
+- Status: active
+- Seen in: 1.x
+- Symptom: A fetch can outlive the visible checkout or its remote settings; `FETCH_HEAD` can be rewritten
+  by a concurrent fetch; following a symbolic name can merge another branch.
+- Handling: Fetch into a uniquely named temporary ref with an exact expected old value, merge only that
+  object, then re-verify the source branch and commit before changing the checkout. Clean up the temp
+  ref by name and old value.
+- Proof: Git safety test with a concurrent fetch.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: git_workspace.rs:2372-2440
+
+### GIT-017 — `ort` can overwrite ignored files during a merge
+- Status: active
+- Seen in: 1.x
+- Symptom: The `ort` strategy derives new destinations from directory renames and can overwrite ignored
+  files even with `--no-overwrite-ignore`.
+- Handling: Before Land, compute the merge tree without touching the checkout (`git merge-tree`) and inspect
+  its destinations against ignored paths; refuse custom strategies or extra merge options you can't
+  preview. Abort on conflict (PLAN).
+- Proof: Git safety test: incoming directory rename onto a folder holding an ignored `.env`.
+- Last known versions: Git 2.4x
+- Removal condition: Git honours `--no-overwrite-ignore` for rename-derived paths.
+- Source: project_git.rs:1836-1900
+
+### GIT-018 — Commits need an identity even when the user has none configured
+- Status: active
+- Seen in: 1.x
+- Symptom: A fresh machine or a new repo has no `user.name`/`user.email`; `commit` and `commit-tree` fail.
+  Writing a global or repo identity changes the user's config.
+- Handling: Snapshot commits use a command-local identity (`GIT_AUTHOR_*`/`GIT_COMMITTER_*` env). Keep
+  commits use the user's identity when complete, otherwise a command-local one, never written to config.
+- Proof: Git safety test with `HOME` pointed at an empty folder.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: project_git.rs:570-580, :1956-1960; git_workspace.rs:1268-1271
+
+### GIT-019 — Initialising a repository: empty template, never repair, never remove
+- Status: active
+- Seen in: 1.x
+- Symptom: `git init` copies template hooks; a malformed `.git` can be reported as "not a repository" and
+  "repaired" into a nested repo; another process can init the same folder concurrently.
+- Handling: Init only on request, with `--template=` (empty), no commit/remote/network. Detect with
+  `rev-parse --absolute-git-dir` (handles bare repos and linked worktrees). Keep any `.git` marker as
+  found. Reserve the metadata folder atomically; never delete a partial init.
+- Proof: Git safety test with a dangling `.git` file.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: project_git.rs:1302-1400; git_workspace.rs:1800-1802; commit `df3eb06`
+
+### GIT-020 — Git LFS and other filters need their own PATH
+- Status: active
+- Seen in: 1.x (`571f1de`)
+- Symptom: A GUI-launched app finds `git` but not `git-lfs`; `add -A` in a snapshot fails on LFS-tracked
+  files with a filter error.
+- Handling: See PLATFORM-005; the snapshot runs with the same enriched PATH as everything else.
+- Proof: covered by the PLATFORM-005 fixture plus a repo with an LFS filter configured.
+- Last known versions: git-lfs 3.x
+- Removal condition: Never.
+- Source: project_git.rs:164-216; commit `571f1de`
+
+### GIT-021 — Deleting a branch must be bound to the approved tip
+- Status: active
+- Seen in: 1.x
+- Symptom: A branch can advance between approval and deletion; Git also protects branches owned by a
+  rebase or bisect in another worktree.
+- Handling: Delete with `update-ref -d refs/heads/<b> <approved oid>` in one transaction, no force retry.
+  Let Git's own worktree protection stand. Match `git branch -d` merge rules (upstream authoritative).
+- Proof: Git safety test: branch advanced after approval → deletion refused.
+- Last known versions: Git 2.4x
+- Removal condition: Never.
+- Source: project_git.rs:2161-2200, :2269-2275, :2474-2480
+
+### GIT-022 — Private refs namespace from 1.x
+- Status: active (importer only)
+- Seen in: 1.x
+- Symptom: 1.x stored checkpoints at `refs/openkiwi/checkpoints/<id>/{before,after}` in the user's
+  repositories. They pin objects and survive uninstall.
+- Handling: 2.0 uses its own namespace (e.g. `refs/mythra/…`) with GC and a disk budget (PLAN). The 1.x
+  importer may read `refs/openkiwi/*`; offer to delete them, never delete them silently.
+- Proof: importer fixture with a repo holding 1.x checkpoint refs.
+- Last known versions: 1.x 1.37.3
+- Removal condition: When 1.x import is dropped.
+- Source: project_git.rs:156-162 (`checkpoint_ref`)
+
+### GIT-023 — Read-only callers must not count a mutation's failed refresh as failure
+- Status: active
+- Seen in: 1.x
+- Symptom: After a successful mutation, a bounded status refresh can time out; reporting the mutation as
+  failed invites a duplicate.
+- Handling: Separate "the change happened" from "the refreshed view loaded". A timeout or overflow in a
+  probe is never "absent" either.
+- Proof: unit test with a slow status read after a successful commit.
+- Last known versions: 1.x 1.37.3
+- Removal condition: Never.
+- Source: git_workspace.rs:491-493; project_git.rs:388-389
+
+### GIT-024 — Repository config that changes line endings and case affects snapshots
+- Status: unverified
+- Seen in: 1.x (remote metadata copied these keys)
+- Symptom: `core.autocrlf`, `core.eol`, `core.ignorecase`, `core.filemode`, `core.symlinks`,
+  sparse-checkout and `index.sparse` change what `add -A` writes and what counts as modified. 1.x's
+  remote snapshot deliberately carried exactly these keys.
+- Handling: Snapshots must run with the repository's own values for these keys (don't override them), so
+  a snapshot matches what the user's Git sees. Cover Windows `autocrlf=true` in the safety tests.
+- Proof: Git safety test on Windows with `core.autocrlf=true` and a CRLF file: snapshot, no edit, snapshot
+  again → identical trees, and no spurious diff.
+- Last known versions: Git 2.4x
+- Removal condition: Verified on the PC.
+- Source: remote/git_metadata.rs:176, :231-232

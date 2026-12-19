@@ -1,0 +1,671 @@
+# Codex quirks (CODEX-)
+
+Harvested in M0.7 from Mythra Code 1.x before any 2.0 Codex code exists. 2.0 talks to
+`codex app-server` over stdio with generated TS bindings, runs with the **user's own `CODEX_HOME`** by
+default, and has an **Isolated** switch that gives Codex a private home. Entries say where that choice
+changes a quirk.
+
+Sources:
+
+- **1.x** is `m17h/Mythra-Code` at `a50aedc` (Release 1.37.3, 2026-12-18). Paths are relative to that
+  repository. `lib.rs` means `src-tauri/src/lib.rs`. Commit hashes refer to its history.
+- **T3** is `pingdotgg/t3code` at `f04f0d90` (2026-12-19). Paths are relative to `apps/server/src`.
+- The installed Codex on the PC is `codex-cli 0.177.1`. 1.x's tested floor was 0.145 and its newest
+  evidence is from 0.172. Nothing below has been re-run on 0.177.1 yet, so "Last known versions" names
+  the newest version each entry was actually seen on.
+
+Code that handles one of these cites it as `// quirk: CODEX-NNN`.
+
+---
+
+### CODEX-001 — Connection loss leaves every in-flight write in "delivery unknown"
+- Status: active
+- Seen in: 1.x, all platforms
+- Symptom: The app-server exits or its stdout closes while `turn/start`, `turn/steer`, `command/exec` or a
+  config write is pending. There's no reply, but the server may already have acted. 1.x originally
+  retried RPCs once after a respawn, which can run a turn or command twice.
+- Handling: On EOF, fail every pending request as `delivery unknown` (1.x used a
+  `MYTHRA_DELIVERY_UNCERTAIN:` marker), never as "not sent". Re-send only safe reads after a respawn
+  (`account/read`, `account/rateLimits/read`, `model/list`, `thread/list`, `thread/read`,
+  `thread/turns/list`, `thread/search`, `skills/list`, `mcpServerStatus/list`, `gitDiffToRemote`,
+  `fs/readFile`, `fs/readDirectory`, `fuzzyFileSearch`). Write RPCs surface a retry choice.
+- Proof: subprocess fake that accepts `turn/start`, emits `turn/started`, then exits before replying.
+  Assert the run is `delivery unknown`, nothing is resent, and a pending `thread/list` is retried once.
+- Last known versions: Codex 0.172, 1.x 1.37.3
+- Removal condition: Never. This is a property of stdio JSON-RPC, not a Codex bug.
+- Source: lib.rs:10898-10900, lib.rs:11376-11390 (`RETRYABLE_METHODS`), lib.rs:239-258
+  (`receive_server_reply`), lib.rs:11521-11532; docs/ARCHITECTURE.md:264 (the older "retries the
+  affected RPC once" behaviour)
+
+### CODEX-002 — Completion can arrive before the `turn/start` reply, and idle before `turn/completed`
+- Status: active
+- Seen in: 1.x; T3 independently
+- Symptom: A fast turn emits `turn/started`, deltas and even `turn/completed` before the `turn/start`
+  response is read. `thread/status/changed { idle }` can also arrive before `turn/completed`. 1.x
+  folded a visible reply away and, in first-token timing, recorded a turn as idle when it hadn't ended.
+- Handling: Register the run (thread, expected turn) before writing `turn/start`. Accept a terminal event
+  for a run that has no acknowledged turn ID yet. Treat `idle` as a hint only: the turn's own
+  `turn/completed` (or a bounded wait after idle) ends it. Learn the turn ID from whichever arrives first,
+  the reply or `turn/started`.
+- Proof: replay fixture with the order `turn/started`, `item/agentMessage/delta`, `thread/status/changed
+  idle`, `turn/completed`, then the `turn/start` reply. The run ends once, as completed, with full text.
+- Last known versions: Codex 0.172 (1.x), T3 against current Codex
+- Removal condition: Never; ordering isn't guaranteed by the protocol.
+- Source: 1.x commit `3c42f2a` (#362) body: "Codex can report a run idle before its turn/completed
+  event"; src/lib/engine/turnDispatch.ts:29, :43-53; lib.rs:975 ("The RPC reply and the started event can
+  arrive in either order"); T3 orchestration-v2/Adapters/CodexAdapter.ts:8643, :3320
+
+### CODEX-003 — `account/login/start { apiKey }` replaces the ChatGPT sign-in of that whole `CODEX_HOME`
+- Status: active (changes meaning under the shared-home default)
+- Seen in: 1.x
+- Symptom: Codex keeps one sign-in per `CODEX_HOME`. 1.x signed its *private* home in with an API key,
+  which replaced ChatGPT there. With the user's own `CODEX_HOME`, the same call would sign the user's
+  terminal Codex and Codex Desktop out of ChatGPT.
+- Handling: In shared mode never call `account/login/start` with `apiKey` and never call
+  `account/logout`. Read `account/read` and show which auth source is in use (PLAN: "providers handle
+  sign-in"). API-key billing for Codex is offered only in Isolated mode. Before every billed request
+  (`thread/start|resume|fork`, `turn/start`, `turn/steer`, `review/start`, `thread/compact/start`),
+  check `account/read` (`refreshToken: false`) against the selected billing and refuse a mismatch.
+- Proof: contract test that the shared-mode adapter never emits `account/login/start` with `type:
+  "apiKey"` or `account/logout`; fixture where `account/read` returns `apiKey` while subscription is
+  selected → send is refused before `turn/start`.
+- Last known versions: Codex 0.172
+- Removal condition: Codex supports more than one credential per home, or per-request auth selection.
+- Source: src-tauri/src/provider_auth.rs:11-15, :388-400; lib.rs:11053-11071, :11120-11134, :11466-11476
+
+### CODEX-004 — Windows Credential Manager caps a credential at 2,560 bytes; ChatGPT tokens don't fit
+- Status: active (Isolated mode only; obsolete in shared mode)
+- Seen in: 1.x, Windows
+- Symptom: With `cli_auth_credentials_store = "keyring"`, the ChatGPT browser sign-in ends on the
+  callback page with HTTP 500 "Unable to persist auth file" right after the identity-provider step. The
+  token bundle is bigger than a generic credential can hold.
+- Handling: In an Isolated home on Windows, set `[features] secret_auth_storage = true` (Codex ≥ 0.140
+  keeps only an encryption key in the keyring and the payload in an encrypted local-secrets file). 1.x
+  re-asserted it on every start because a stale profile could turn it off. In shared mode, leave the
+  user's store choice alone: their home on this PC already uses `auth.json`.
+- Proof: unit test that the Isolated home's generated config contains `secret_auth_storage = true` on
+  win32; manual check of a ChatGPT sign-in into a fresh Isolated home on the PC.
+- Last known versions: Codex ≥ 0.140 (feature); evidence through 0.172
+- Removal condition: Codex defaults the keyring store to chunked or encrypted-file storage on Windows
+  and the setting key disappears.
+- Source: lib.rs:4172-4182, lib.rs:4336-4338; src-tauri/src/run_discovery.rs:814-818
+
+### CODEX-005 — Never write the user's `config.toml`; per-thread `config` is the only safe override
+- Status: active (new rule for the shared-home default)
+- Seen in: 1.x design (private home), 0.177.1 CLI help
+- Symptom: 1.x rewrote its private `config.toml` on every start (managed keys, retired keys, relay URL,
+  `project_doc_max_bytes = 0`, `developer_instructions = ""`). Doing that to `~/.codex/config.toml`
+  would change the user's terminal Codex. On 0.177.1, `codex app-server -c key=value` is marked
+  "Deprecated. Override a legacy configuration key."
+- Handling: Shared mode never writes `config.toml` and never calls `config/value/write` or
+  `config/value/delete` (1.x restricted those to `mcp_servers.*`; 2.0 doesn't need them). Pass Mythra's
+  settings in the `config` object of `thread/start`, `thread/resume` and `thread/fork`. Isolated mode may
+  own its home's `config.toml`, written with a line-preserving reconcile (1.x's approach), never a TOML
+  re-serialise that drops comments.
+- Proof: integration test that starts the adapter with a temp `CODEX_HOME` and asserts `config.toml`'s
+  bytes and mtime are unchanged after a full turn; unit test for the Isolated reconcile keeping comments.
+- Last known versions: Codex 0.177.1 (deprecation text)
+- Removal condition: None while the shared home is the default.
+- Source: lib.rs:4152-4183 (`managed_runtime_config`), :4230-4306 (`reconcile_config_toml`),
+  :4308-4386 (`write_runtime_config`), :11174-11184; `codex app-server --help` on 0.177.1
+
+### CODEX-006 — Native delegation must be pinned off on every thread start, resume and fork
+- Status: active
+- Seen in: 1.x
+- Symptom: Project or profile config layers and omitted renderer config can re-enable Codex's own
+  sub-agents (`collaboration.spawn_agent`, `features.multi_agent_v2`, `[agents] enabled`). A second
+  delegation system then runs beside Mythra's. Dotted overrides like `agents.enabled` or
+  `features.multi_agent.x` bypass a structured check.
+- Handling: On `thread/start|resume|fork`, always set `config.features.multi_agent` and
+  `multi_agent_v2` and `config.agents.enabled` explicitly, and refuse requests that use dotted
+  `agents.*` / `features.multi_agent*` keys. Re-check against PLAN's managed sub-agents design before
+  copying the exact values, since 2.0 may allow native Codex sub-agents.
+- Proof: unit test of the param builder: every start/resume/fork carries the pinned flags; a dotted
+  override is rejected.
+- Last known versions: Codex 0.172
+- Removal condition: 2.0 decides to support native Codex sub-agents, or Codex adds a single kill switch.
+- Source: lib.rs:4829-4877 (`enforce_codex_delegation_config`), :4146
+
+### CODEX-007 — MCP tool named like a native tool is routed to the native tool
+- Status: active
+- Seen in: 1.x (Windows report, fixed in `626320d`)
+- Symptom: Mythra's bridge exposed `spawn_agent`. Codex also has `collaboration.spawn_agent`, and the
+  model called the native one. Sub-agents went to the wrong provider.
+- Handling: Give every Mythra MCP tool a unique, prefixed name (`mythra_report`, `mythra_plan_read`, as
+  PLAN already does) and name the server `mythra`, not something generic.
+- Proof: contract test that no Mythra tool name equals a Codex built-in tool name from the generated
+  bindings' tool list (keep a fixture list of built-ins).
+- Last known versions: Codex at 2026-08-26
+- Removal condition: Codex namespaces MCP tools in the model-visible name.
+- Source: commit `626320d` (src-tauri/src/agents.rs `TOOL_SPAWN` rename); lib.rs:4146
+
+### CODEX-008 — Unknown server→client requests: answer them, but fail closed
+- Status: active (1.x handling must change)
+- Seen in: 1.x
+- Symptom: A newer runtime sends a request method the client doesn't know (a new consent or elicitation
+  type). If nobody answers, the turn hangs with no diagnostic. 1.x answered `{}`, which a permission-style
+  request might read as a default rather than a refusal.
+- Handling: Answer every unrecognised server request immediately with a JSON-RPC **error** (never `{}`),
+  record a warning row naming the method, and audit it. PLAN: "unknown permission requests fail closed".
+- Proof: replay fixture with an invented `item/fooApproval/request`; assert an error reply is written
+  within the same tick and the turn isn't approved.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src/lib/codexEvents.ts:689-703; docs/ARCHITECTURE.md:237 (Claude side already used an error)
+
+### CODEX-009 — Server request IDs are reused across app-server restarts
+- Status: active
+- Seen in: 1.x
+- Symptom: A restarted app-server numbers its requests from the start again. An approval answered after
+  a restart can be written to the new process under an ID that now means a different request.
+- Handling: Key each pending server request by (runtime instance, id) and mint a per-request receipt. A
+  response must match instance, method, thread, turn and item, and is consumed exactly once. Never start
+  a server to deliver a response; if that instance is gone, the request is expired.
+- Proof: fake server restarts and re-issues id `0` for a different approval; the stale UI answer is
+  refused.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: lib.rs:1140-1198 (`codex_server_request_identity`, `consume_codex_server_request`),
+  lib.rs:11583-11612 (`codex_respond`), lib.rs:10869-10879
+
+### CODEX-010 — `serverRequest/resolved` and turn end silently invalidate pending questions
+- Status: active
+- Seen in: 1.x
+- Symptom: A pending request can expire (turn completed, timeout, answered elsewhere). Codex ignores a late
+  answer without an error.
+- Handling: Drop the pending request on `serverRequest/resolved` (`params.requestId`) and on its turn's end;
+  refuse UI answers for dropped requests. On reconnect, rebuild pending approvals only from the live
+  instance's own list, never from history.
+- Proof: fixture `serverRequest/resolved` arrives, then the UI answers; assert no write to stdin.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: lib.rs:10273-10279, lib.rs:10863-10868, lib.rs:11562-11581
+
+### CODEX-011 — Startup-only config is ignored for a thread already loaded in that process
+- Status: active
+- Seen in: 1.x; T3
+- Symptom: `thread/resume` on a thread the running app-server already has loaded keeps the loaded config.
+  New MCP servers, instructions or delegation flags don't apply. T3 also found that a loaded thread keeps
+  config overrides across an in-place resume and fails every turn if one names a stdio MCP server the
+  config no longer defines. A resume applies new settings without sending `thread/settings/updated`.
+- Handling: Track which threads each runtime instance has loaded (any notification naming the thread
+  counts). Treat "loaded in this instance" as a different state from "cold". When startup-only config
+  changed, either restart the process when idle or create a new provider session. T3 launches with
+  `-c thread_unload_delay_secs=0` so idle threads unload at once.
+- Proof: fake runtime that remembers loaded threads; assert the adapter chooses restart/new session when
+  bindings changed, and plain resume otherwise.
+- Last known versions: Codex 0.172 (1.x); T3 current
+- Removal condition: Codex re-applies config on resume or reports the effective config per thread.
+- Source: src/lib/codex.ts:228-236; lib.rs:270-276, :285-288, :10800-10809; T3
+  orchestration-v2/Adapters/CodexAdapter.ts:2717-2719, :8980; T3 provider/codexLaunchArgs.ts:19-28
+
+### CODEX-012 — `thread_unload_delay_secs` breaks `--strict-config` before 0.154
+- Status: unverified
+- Seen in: T3
+- Symptom: With `--strict-config`, Codex before 0.154 rejects the key `thread_unload_delay_secs`.
+- Handling: Pass it only on ≥ 0.154 or without strict config. With a 0.177.1 floor this is moot.
+- Proof: none needed if the minimum version is ≥ 0.154; otherwise a launch-args unit test.
+- Last known versions: Codex 0.154 (T3)
+- Removal condition: 2.0's minimum Codex is ≥ 0.154.
+- Source: T3 provider/codexLaunchArgs.ts:19-28
+
+### CODEX-013 — Idle threads get unloaded, which kills their terminals without completing items
+- Status: unverified
+- Seen in: T3
+- Symptom: Codex unloads idle threads. MCP requests against an unloaded thread fail until it's resumed.
+  Unloading kills the thread's terminals but doesn't complete their command items; `thread/closed`
+  arrives. Resume is refused for a thread still unloading after `thread/unsubscribe` until `thread/closed`,
+  and for one archived elsewhere until it's unarchived.
+- Handling: Handle `thread/closed` by closing any open command items as ended. Before resume, wait for a
+  pending `thread/closed`; unarchive before resuming an archived thread.
+- Proof: replay fixture `thread/closed` with an open `commandExecution` item; assert the item settles.
+- Last known versions: T3 against current Codex
+- Removal condition: Codex completes items on unload.
+- Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:6435-6437, :8940-8941, :9519-9522
+
+### CODEX-014 — Events without `threadId`, and child-thread events, must not land on the visible thread
+- Status: active
+- Seen in: 1.x
+- Symptom: Some notifications carry no `threadId`. Routing them to "the active thread" put background
+  output into whatever thread was open. Native child threads' turns also announce themselves with
+  `turn/started` on their own IDs, and the root sometimes names itself as its own receiver.
+- Handling: Route strictly by `threadId`. ID-less notifications go to a runtime-level bucket and never
+  settle a run. Ignore a child whose ID equals its parent's.
+- Proof: replay fixture interleaving two threads plus one ID-less `warning`; assert per-thread transcripts.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src/lib/codexEvents.ts:18-24, :328-331, :615-620
+
+### CODEX-015 — `thread/status/changed` may carry an unknown type; `systemError` can be terminal
+- Status: active
+- Seen in: 1.x
+- Symptom: A newer runtime sends a status type the client doesn't know. Treating it as idle flips a running
+  thread to idle. `systemError` can end a turn without any `turn/completed`.
+- Handling: Ignore unknown status types. On `systemError` with an active turn, flush buffered deltas and
+  end the turn as failed.
+- Proof: replay fixture with status `{type: "somethingNew"}` mid-turn (stays running) and one with
+  `systemError` and no `turn/completed` (ends failed, text kept).
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src/lib/codexEvents.ts:629-653
+
+### CODEX-016 — Terminal output is base64 that can split a UTF-8 character across chunks
+- Status: active
+- Seen in: 1.x
+- Symptom: `command/exec/outputDelta` sends `deltaBase64` chunks. A multibyte character split between
+  chunks decodes as U+FFFD if each chunk is decoded alone; a decoder shared across processes glues one
+  stream's leftover bytes onto another's.
+- Handling: One streaming `TextDecoder` per (process, stream), with `stream: true`, evicted LRU.
+- Proof: unit test splitting "é漢🚀" at every byte offset across two chunks, plus two interleaved streams.
+- Last known versions: Codex 0.172
+- Removal condition: Codex sends text instead of bytes (then still check the boundary).
+- Source: src/lib/codexEvents.ts:62-100, :583-590
+
+### CODEX-017 — A lone UTF-16 surrogate in `turn/start` input is never answered
+- Status: unverified
+- Seen in: T3
+- Symptom: Codex rejects a `turn/start` whose text contains a lone surrogate and never replies, so the
+  start hangs.
+- Handling: Truncate by code point, never by UTF-16 unit; validate outgoing strings are well-formed
+  (`String.prototype.isWellFormed`) before any write.
+- Proof: unit test that every truncation helper keeps surrogate pairs whole; adapter test refusing a
+  malformed string before I/O.
+- Last known versions: T3 against current Codex
+- Removal condition: Codex replies with an error.
+- Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:545-548
+
+### CODEX-018 — `tokenUsage.total` is cumulative billing; `last` is the context signal
+- Status: active
+- Seen in: 1.x
+- Symptom: `thread/tokenUsage/updated` `total` counts the same prefix on every request; using it as
+  context occupancy overstates it. A delayed update from an older turn can overwrite a newer turn's
+  context.
+- Handling: Context = `last.*` and `modelContextWindow`; billing = `total.*`. If the event's `turnId`
+  isn't the current turn, record billing but keep the current context.
+- Proof: replay fixture with two turns where turn 1's usage arrives after turn 2 started.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src/lib/codexEvents.ts:542-581
+
+### CODEX-019 — Context compaction items may lack an `id`
+- Status: active
+- Seen in: 1.x
+- Symptom: `contextCompaction` started/completed halves without `item.id` produce two markers; replayed
+  starts reopen a settled marker.
+- Handling: Fall back to `context-compaction-<turnId>` as the key; ignore a replayed start for a settled
+  marker. Flush buffered text before placing the marker.
+- Proof: replay fixture with ID-less compaction start and completion → one marker.
+- Last known versions: Codex 0.172
+- Removal condition: Codex always sends an item ID.
+- Source: src/lib/codexEvents.ts:191-214
+
+### CODEX-020 — Compaction and `additionalContext` changed in 0.171
+- Status: unverified
+- Seen in: T3
+- Symptom: From 0.171 Codex keeps `additionalContext` in the compacted history; restoring it after
+  compaction duplicates it. Older Codex dropped client developer messages during compaction.
+- Handling: Don't re-inject per-turn context after compaction on ≥ 0.171. This matters for PLAN's
+  "visible exactly once" fixture.
+- Proof: recorded 0.177.1 transcript around a compaction; assert instructions appear once.
+- Last known versions: Codex 0.171 (T3)
+- Removal condition: Minimum Codex ≥ 0.171 and the check is in the "exactly once" fixture.
+- Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:2464-2470
+
+### CODEX-021 — Effort applies on `turn/start`; `turn/steer` carries no settings
+- Status: unverified
+- Seen in: T3
+- Symptom: Codex applies reasoning effort from `turn/start`; resume discards a pinned effort. `turn/steer`
+  carries no settings, and turns Codex starts on its own reuse the thread's.
+- Handling: Send model, effort and service tier on every `turn/start`. Bind a queue/steer to the run's
+  settings; a settings change goes through a new turn, not a steer.
+- Proof: adapter test asserting `turn/start` always includes effort; steer path never claims to change it.
+- Last known versions: T3 against current Codex
+- Removal condition: Codex persists effort per thread.
+- Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:349-352, :9629
+
+### CODEX-022 — Interrupt is answered before the turn ends; Codex may start turns on its own
+- Status: unverified
+- Seen in: T3; partly 1.x
+- Symptom: `turn/interrupt` returns before the turn actually ends. Codex can add a turn start to a turn
+  that still runs, and can accept an interrupted `turn/start` whose `turn/started` arrives late. It can
+  also acknowledge `turn/start` before recording the user message.
+- Handling: Stop is `stopping` until `turn/completed` (status `interrupted`) arrives. Track "orphan" turns
+  no run owns. If a turn ended `interrupted` while its prompt was pending, check whether the prompt was
+  recorded before claiming delivery.
+- Proof: replay fixture interrupt → reply → late deltas → `turn/completed interrupted`.
+- Last known versions: T3 against current Codex
+- Removal condition: Never.
+- Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:2879-2881, :8735, :9231; 1.x
+  src/lib/codexEvents.ts:615-620
+
+### CODEX-023 — A late interrupt error is read on the *next* request
+- Status: unverified
+- Seen in: T3
+- Symptom: A proxy can reject an interrupt after its response ended; Codex reports that error on the next
+  request, after recording the steer in the thread.
+- Handling: Decode a "late interrupt" error on the next reply separately from that request's own failure.
+- Proof: recorded fixture once seen on the PC; until then, unit test of the decoder using T3's shape.
+- Last known versions: T3 against current Codex
+- Removal condition: Codex returns the error on the interrupt.
+- Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:1390-1392
+
+### CODEX-024 — Billing provider must come from native thread metadata, not the UI
+- Status: active
+- Seen in: 1.x
+- Symptom: Any `model_provider` other than a Mythra-configured one may silently use the OpenAI credential.
+  A provider label from the UI can be stale.
+- Handling: Before billed requests on an existing thread, read `thread/read { includeTurns: false }` and
+  use `thread.modelProvider`. Cache it per runtime instance.
+- Proof: fixture `thread/read` reports a different provider than the UI hint; the billing check uses the
+  native one.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: lib.rs:11448-11479 (comment at :11467)
+
+### CODEX-025 — Built-in provider IDs are reserved; shadowing one fails the whole config load
+- Status: active (relevant to users' own config)
+- Seen in: 1.x
+- Symptom: Codex reserves `openai`, `ollama`, `lmstudio` and `amazon-bedrock`. A `model_providers`
+  entry with one of those names fails the entire config load, and every thread fails to start.
+- Handling: Never define those IDs. When `thread/start` fails on config load, show Codex's message as a
+  config error in the user's `config.toml`, not as a Mythra bug.
+- Proof: fixture of a failed `thread/start` with the config-load error → specific user-facing error.
+- Last known versions: Codex 0.172
+- Removal condition: Codex allows overriding built-ins.
+- Source: docs/ARCHITECTURE.md:224; src/lib/providerIds.ts:13
+
+### CODEX-026 — Config warnings appear at the top of every new thread
+- Status: active
+- Seen in: 1.x (fixed in `ba8b542`)
+- Symptom: Codex 0.172 sends `configWarning` (and `warning`) for deprecated or under-development keys:
+  `multi_agent_mode` (no longer read), `[features].multi_agent` (deprecated for `[agents].enabled`),
+  `agents.max_threads` with `max_concurrent_threads_per_session` (duplicate),
+  `default_mode_request_user_input` (under development). Fallback model-metadata warnings also arrive for
+  unknown models.
+- Handling: Show `configWarning` once per runtime in a settings/health surface, not in the transcript.
+  Don't send keys Codex has retired. `suppress_unstable_features_warning = true` only in Isolated mode.
+- Proof: replay fixture with three `configWarning`s on `thread/start`; transcript has none, health shows them.
+- Last known versions: Codex 0.172
+- Removal condition: Review on each Codex upgrade.
+- Source: commit `ba8b542`; lib.rs:4192-4227; src/lib/codexEvents.ts:654-670
+
+### CODEX-027 — Two auth signals: `account/login/completed` and `account/updated`
+- Status: active
+- Seen in: 1.x
+- Symptom: Browser sign-in success is confirmed by `account/login/completed`; `account/updated` may or may
+  not follow. `account/updated { authMode: null }` means signed out.
+- Handling: Leave "waiting for sign-in" on `account/login/completed` alone; treat `authMode: null` as
+  signed out. Stderr text that looks like an auth error only triggers an `account/read` check, because
+  stderr is shared with MCP servers and custom providers.
+- Proof: replay fixtures: login completed without `account/updated`; `authMode: null`.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src/lib/codexEvents.ts:117-123, :671-688
+
+### CODEX-028 — `account/rateLimits/updated` with no windows must clear the quota
+- Status: active
+- Seen in: 1.x
+- Symptom: A valid update that carries no windows leaves a stale percentage on screen if ignored.
+- Handling: Parse push and poll (`account/rateLimits/read`) with one parser; an empty update clears.
+  Don't call `account/rateLimits/read` under API-key billing (no quota).
+- Proof: unit test of the parser with an empty payload.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src/lib/codexEvents.ts:591-598; lib.rs:11405-11408
+
+### CODEX-029 — The executable can be replaced while Mythra runs; the path is not the binary
+- Status: active
+- Seen in: 1.x
+- Symptom: The official installer retargets its link in place; npm upgrades replace the package; the
+  version probed can belong to a file that changed during the probe. A running app-server keeps the old
+  version loaded.
+- Handling: Identify the executable by file identity (volume serial + file index on Windows, dev + inode
+  elsewhere) plus size and mtime, before and after `--version`. Report "installed differs from running"
+  and restart only when idle. See PLATFORM-012 for identity details.
+- Proof: test that swaps the file between the two identity reads; probe result is discarded.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: lib.rs:4524-4570, lib.rs:6174-6211, lib.rs:10627-10636, src/lib/codex.ts:19-38
+
+### CODEX-030 — Codex discovery on Windows: official installer first, npm shims resolved to `codex.exe`
+- Status: active
+- Seen in: 1.x (`1253a05`)
+- Symptom: GUI launches have a sparse PATH. `where.exe` can return WindowsApps alias paths that exist but
+  can't be launched. npm's `codex.cmd` would put prompt text through `cmd.exe` parsing. If the official
+  install exists but is broken, falling back to an older npm copy hides the problem.
+- Handling: Order: `MYTHRA_CODE_CODEX_PATH` override → official launcher
+  (`%CODEX_INSTALL_DIR%` or `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe`) → npm native binary
+  under `%APPDATA%\npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-{x64,arm64}\vendor\<triple>\{bin,codex}\codex.exe`
+  → `where.exe`. Accept a candidate only if `--version` runs (3 s timeout). If the official markers exist
+  but it won't start, stop with an error. T3: keep launcher symlinks intact because version-manager shims
+  dispatch by their invoked name.
+- Proof: Windows launch fixture with a fake tree for each layout, a WindowsApps-style unlaunchable file,
+  and a broken official install.
+- Last known versions: Codex 0.172; npm layout `bin/` since 2026-08
+- Removal condition: Review when Codex changes its installer.
+- Source: lib.rs:4406-4462, :4572-4734; T3 provider/CodexInstallation.ts:463, :494
+
+### CODEX-031 — The app-server's environment reaches every command the agent runs
+- Status: active
+- Seen in: 1.x
+- Symptom: Codex hands its own environment to shell commands. Secrets in the app-server's environment
+  (provider keys, relay tokens) are readable by the agent. Inherited `OPENAI_API_KEY`, `CODEX_API_KEY`,
+  `OPENAI_BASE_URL`, `AZURE_OPENAI_*` silently change billing or destination.
+- Handling: Strip `OPENAI_API_KEY`, `CODEX_API_KEY`, `OPENAI_ACCESS_TOKEN`, `OPENAI_BASE_URL`,
+  `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` unless the user
+  chose API-key billing. Never put a secret in the app-server's env or argv; the engine's `/mcp` token is
+  per run and scoped.
+- Proof: spawn test asserting the child env has none of those keys and no Mythra token.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: lib.rs:10569-10598, lib.rs:10613-10616; commit `71f40d6`
+
+### CODEX-032 — Workspace-write sandbox for a linked worktree needs the shared Git dir
+- Status: active
+- Seen in: 1.x
+- Symptom: In a managed worktree, `git commit` writes to the main repository's common `.git` dir, outside
+  the worktree. A `workspaceWrite` sandbox with only the worktree root blocks it.
+- Handling: Send an explicit `sandboxPolicy` on every `turn/start` (and `command/exec`), with the cwd as a
+  writable root plus, for a linked worktree, `git rev-parse --git-common-dir`. Refuse any other root
+  outside the cwd and any filesystem root. 1-16 roots.
+- Proof: unit test of the policy builder for a plain repo, a linked worktree and a non-Git folder.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: lib.rs:11186-11255 (`validate_sandbox_policy` at :11192)
+
+### CODEX-033 — `command/exec` timeouts: default 300 s, `disableTimeout` needs ≥ 0.145
+- Status: active (only if 2.0 uses `command/exec`)
+- Seen in: 1.x
+- Symptom: `command/exec` replies only when the process exits. Older runtimes ignore unknown fields, so
+  `disableTimeout` silently becomes the default deadline. Combining it with `timeoutMs` is invalid.
+- Handling: Client-side deadline = `timeoutMs` (default 300,000) + 30 s; none when `disableTimeout`.
+  Every other RPC gets 120 s. Writes to stdin are bounded separately (120 s).
+- Proof: unit test of the deadline function.
+- Last known versions: Codex 0.145-0.172
+- Removal condition: 2.0 doesn't use `command/exec` (checks run in the engine).
+- Source: lib.rs:194-237
+
+### CODEX-034 — `command/exec` on Windows escapes embedded quotes before `cmd.exe` sees them
+- Status: active (only if 2.0 uses `command/exec`)
+- Seen in: 1.x (`5e3da90`)
+- Symptom: Codex's Windows process launcher escapes quotes in an argv element, so
+  `cmd /d /s /c 'cd "folder with spaces" && …'` reaches cmd with `\"`. `cd` fails, or quoted setup falsely
+  succeeds.
+- Handling: 1.x ran `powershell.exe -NoProfile -NonInteractive -EncodedCommand <UTF-16LE base64>` that
+  starts one cmd with a raw command line (choosing the shorter of two encodings, capped at 30,000
+  characters). In 2.0 the engine runs checks itself through `mythra-spawn`, which avoids this.
+- Proof: Windows fixture running `cd "a b" && echo ok` through whichever path 2.0 uses.
+- Last known versions: Codex at 2026-09-24
+- Removal condition: 2.0 never sends free-form shell lines through `command/exec`.
+- Source: src/lib/shellCommand.ts:34-56; commit `5e3da90`
+
+### CODEX-035 — Delta floods: coalesce, but flush the first assistant delta at once
+- Status: active
+- Seen in: 1.x
+- Symptom: Deltas arrive hundreds per second; app-server lines often exceed 8 KiB (diffs, command
+  output). Per-line delivery stalls the UI; batching delays the first token. A ready stream can starve a
+  timer-based flush.
+- Handling: Read stdout with a 64 KiB buffer. Batch notifications whose method ends in `Delta` or `/delta`
+  for 25 ms, 128 events or 256 KiB, checking thresholds after every append. Flush the first
+  `item/agentMessage/delta` of each turn alone. Flush the batch before any non-delta message to keep
+  order. Never split or reorder.
+- Proof: replay benchmark of a 5,000-delta turn; ordering test with a non-delta between deltas.
+- Last known versions: Codex 0.172
+- Removal condition: Never (engine-side batching matches PLAN's ~50 ms text batching).
+- Source: lib.rs:10296-10350, :10487-10556, :10811-10862
+
+### CODEX-036 — Text streams open with an empty item before the first delta
+- Status: unverified
+- Seen in: T3
+- Symptom: Codex opens text streams with an empty item before any delta. A UI that renders on item start
+  shows an empty bubble.
+- Handling: Don't materialise an assistant row until it has text.
+- Proof: replay fixture with empty `item/started` then deltas.
+- Last known versions: T3 against current Codex
+- Removal condition: Never.
+- Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:6525
+
+### CODEX-037 — `initialize` must opt into the experimental API
+- Status: active
+- Seen in: 1.x
+- Symptom: Several methods 1.x used are experimental; without `capabilities.experimentalApi: true` they
+  aren't available.
+- Handling: Send `initialize { clientInfo, capabilities: { experimentalApi: true, … } }` then the
+  `initialized` notification. 1.x also sent `requestAttestation: false` and
+  `mcpServerOpenaiFormElicitation: true`. Generate TS bindings from the installed binary
+  (`codex app-server generate-ts`) and record the version they came from.
+- Proof: handshake test against the real 0.177.1 binary in M0.10.
+- Last known versions: Codex 0.172
+- Removal condition: The methods 2.0 uses become stable.
+- Source: lib.rs:10281-10294, lib.rs:10946-10956
+
+### CODEX-038 — Thread previews and search snippets can be huge
+- Status: active
+- Seen in: 1.x
+- Symptom: `thread/list`, `thread/search`, `thread/start|resume|read|fork` return `preview`, which repeats
+  the whole first prompt; search returns full-text `snippet`s. Large IPC payloads for one sidebar line.
+- Handling: Bound previews to 320 graphemes and drop snippets at the adapter boundary. Mythra's own store
+  owns titles anyway.
+- Proof: unit test with a 1 MB preview.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: lib.rs:11257-11310 (`bound_thread_previews` at :11279)
+
+### CODEX-039 — Shared home: `thread/list` returns the user's terminal and Desktop threads too
+- Status: active (new under the shared-home default)
+- Seen in: 2.0 design; 1.x usage index read every rollout in `~/.codex`
+- Symptom: With the user's own `CODEX_HOME`, `thread/list` and rollouts include threads from the Codex CLI,
+  Codex Desktop and other apps. Another process (`codex app-server daemon`, Desktop) may have the same
+  thread loaded and be writing to it.
+- Handling: Mythra's IDs are independent; keep a mapping from Mythra attempt to Codex thread ID and never
+  list foreign threads as Mythra's. Before resuming a thread Mythra didn't create, treat it as an import.
+  Don't resume a thread another process is running (check `thread/read` status; quarantine if unsure).
+- Proof: integration test with a temp home seeded with a foreign rollout; it doesn't appear as a Mythra
+  thread.
+- Last known versions: Codex 0.177.1 (daemon subcommand present)
+- Removal condition: None while the shared home is the default.
+- Source: src-tauri/src/usage_index.rs (commit `10ef0de` body); `codex app-server --help` 0.177.1
+
+### CODEX-040 — "Always allow" execpolicy amendments are saved in the user's Codex rules
+- Status: active (scope changes under the shared-home default)
+- Seen in: 1.x
+- Symptom: A command approval can offer `acceptWithExecpolicyAmendment`; accepting saves a prefix rule in
+  Codex's command rules for later sessions. In shared mode that's the user's real `~/.codex` rules, which
+  their terminal Codex also uses.
+- Handling: Echo the provider's own option object unchanged. Label it as saved to Codex's own rules,
+  affecting the terminal too. Show the uncovered parts of compound commands. Offer only options whose
+  scope can be described exactly; drop others. Fall back to the documented decision set per method when
+  `availableDecisions` is absent. `acceptForSession` for network requests is keyed by environment, host,
+  protocol and port, but the request only carries host and protocol, so 1.x hid it.
+- Proof: unit tests of the approval-choice builder for each method and the legacy decision mapping.
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src/lib/approvalChoices.ts:201-316
+
+### CODEX-041 — Don't inject AGENTS.md when Codex reads it itself
+- Status: active (inverted by the shared-home default)
+- Seen in: 1.x
+- Symptom: 1.x's private home set `project_doc_max_bytes = 0` and `developer_instructions = ""` so it could
+  inject `~/.codex/AGENTS.md` and the project's AGENTS.md itself. With the user's home, Codex reads them;
+  injecting them too doubles them.
+- Handling: Shared mode: let Codex discover AGENTS.md (and `AGENTS.override.md`); inject only layers it
+  can't see. Isolated mode: decide explicitly and cover with the PLAN "exactly once" fixture.
+- Proof: the "exactly once" fixture from PLAN section 3, on both modes.
+- Last known versions: Codex 0.172
+- Removal condition: None.
+- Source: lib.rs:4155-4162, :4341-4345; commit `75833f7` body
+
+### CODEX-042 — Supervisor restart after a crash: 1.5 s grace, at most once a minute, never replay
+- Status: active
+- Seen in: 1.x
+- Symptom: Restarting immediately after an exit races the cutoff of the old tree. Restarting in a loop
+  hides a broken install.
+- Handling: Only after the old process tree's cutoff is confirmed, wait 1.5 s and start a replacement; if
+  it dies again within 60 s, pause and say so. A replacement never resumes an interrupted turn or resends
+  anything. If the cutoff can't be confirmed, keep the old work assigned to the old instance
+  (quarantine).
+- Proof: fake runtime that exits twice in 10 s → one restart, then "paused".
+- Last known versions: Codex 0.172
+- Removal condition: Never.
+- Source: src-tauri/src/runtime_supervisor.rs:10-50; lib.rs:10905-10918
+
+### CODEX-043 — Refreshing models or skills means restarting an idle server
+- Status: active
+- Seen in: 1.x
+- Symptom: Some catalog or capability changes only show after a restart. Restarting kills running turns
+  and `command/exec` processes.
+- Handling: Reserve the runtime (refuse new work), check nothing is active, then restart. Busy → defer.
+  Re-check after the reservation because a retryable read can slip in.
+- Proof: lifecycle table test: reservation refused while a turn runs.
+- Last known versions: Codex 0.172
+- Removal condition: Codex pushes catalog updates.
+- Source: src/lib/codex.ts:181-226; lib.rs:12086-12120; lib.rs:909-920
+
+### CODEX-044 — Skill roots must be confirmed on the process that dispatches the turn
+- Status: active (if 2.0 uses `skills/extraRoots/set`)
+- Seen in: 1.x
+- Symptom: `skills/extraRoots/set` sent to one app-server instance; the turn then dispatched to a
+  replacement after a crash, without the roots.
+- Handling: Fence `skills/extraRoots/set` and `turn/start` with the same expected runtime instance;
+  skip resending identical roots only when confirmed on that instance.
+- Proof: fake runtime replaced between roots and turn; turn refused or roots resent.
+- Last known versions: Codex 0.172
+- Removal condition: 2.0 relies on `CODEX_HOME` skills only.
+- Source: commit `3c42f2a` (#362) body, "Confirm skill roots on the dispatching Codex process";
+  lib.rs:11329-11331, :11361
+
+### CODEX-045 — OpenRouter/LM Studio through Codex: relay-era quirks
+- Status: obsolete (PLAN: these work only through the user's own Codex config, best effort)
+- Seen in: 1.x
+- Symptom: OpenRouter rejects schemas whose `required` names undeclared properties; maps Codex's
+  cache-only `web_search` tool to paid live search; rejects unknown reasoning efforts; axum's 2 MiB body
+  limit gave local 413s; `serde_json` reorders object keys.
+- Handling: None in 2.0. If a user's OpenRouter config misbehaves, surface the provider error
+  (`INVALID_ARGUMENT` with `function_declarations` / `required[` means a tool schema was rejected).
+- Proof: none.
+- Last known versions: Codex 0.172
+- Removal condition: Already obsolete; revisit if first-class OpenRouter returns after 2.0.
+- Source: src-tauri/src/openrouter_relay.rs:1-8, :307-330, :377-420; commit `71f40d6`;
+  src/lib/codexEvents.ts:51-53
+
+### CODEX-046 — Windows: Codex's own install leaves handles open and can't be overwritten while running
+- Status: unverified
+- Seen in: T3
+- Symptom: Windows Defender or process rundown holds `codex.exe` briefly after `--version` exits; Windows
+  refuses to overwrite or delete a running executable, so a warm helper process blocks updates.
+- Handling: Retry renames for ~1 s; keep idle helper app-servers short-lived (T3: 30 s); close every
+  Codex process before an update. Mythra doesn't install Codex in 2.0, but its probes still hold handles.
+- Proof: none until 2.0 updates Codex.
+- Last known versions: T3 against current Codex
+- Removal condition: 2.0 never updates Codex itself.
+- Source: T3 provider/CodexInstallation.ts:768-772, provider/CodexProvider.ts:942-944
+
+### CODEX-047 — Expand `~` in `CODEX_HOME` before spawning
+- Status: unverified
+- Seen in: T3
+- Symptom: `spawn` passes a literal `~` in `CODEX_HOME`, which Codex rejects.
+- Handling: Resolve the Isolated home to an absolute path before setting the env var.
+- Proof: unit test of the env builder.
+- Last known versions: T3 against current Codex
+- Removal condition: Never.
+- Source: T3 provider/CodexProvider.ts:658
