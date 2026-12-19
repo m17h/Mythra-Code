@@ -95,3 +95,6 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   during the dogfood (M2.14). CLAUDE-033: bypass mode never calls our permission callback, so a
   question in bypass mode may go unanswered; untested. Deferred quirks (004, 005, 009, 035, 048,
   064, 066, 068) each name the plan item that will handle them.
+- **Watch for: lost output through mythra-spawn.** While adding `--raw-args`, a throwaway script once got
+  the right exit code but no stdout through the helper. It didn't happen in 20 more runs. If Run or
+  checks ever show an empty log with a real exit code, suspect the helper's pipe handling first.
