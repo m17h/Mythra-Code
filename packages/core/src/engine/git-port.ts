@@ -1,14 +1,22 @@
 // The GitPort over @mythra/git: real paths for lease identity, worktrees, snapshots and diffs.
+import { existsSync } from "node:fs";
 import {
+  applyTreeChanges,
   captureSnapshot,
   captureTrees,
   createGit,
   createWorktree,
   diffTrees,
   filePatch,
+  folderBytes,
   type Git,
+  GitError,
   isGitError,
+  keepTree,
   locateRepo,
+  readCommit,
+  readStatus,
+  removeWorktree,
   resolveRealPath,
   restoreSnapshot,
 } from "@mythra/git";
@@ -61,5 +69,41 @@ export function createGitPort(git: Git = createGit()): GitPort {
     diff: (p, from, to) => diffTrees(git, p, from, to, { untrackedIn: null }),
     filePatch: (p, from, to, file, contextLines) =>
       filePatch(git, p, from, to, file, { contextLines }),
+    commitInfo: (p, commit) => readCommit(git, p, commit),
+    applyChanges: (p, o) => applyTreeChanges(git, p, o),
+    async keep(o) {
+      const kept = await keepTree(git, {
+        cwd: o.path,
+        tree: o.tree,
+        expectedHead: o.expectedHead,
+        message: o.message,
+      });
+      return { ...kept, branch: kept.branch?.replace(/^refs\/heads\//, "") ?? null };
+    },
+    async removeWorktree(o) {
+      // Refused early (and again, inside removal) so a dirty worktree isn't walked for nothing.
+      if (!o.discardUncommitted && existsSync(o.path)) {
+        if ((await readStatus(git, o.path)).length > 0) {
+          throw new GitError("dirty", `Worktree has uncommitted changes: ${o.path}`);
+        }
+      }
+      const size = await folderBytes(o.path);
+      const r = await removeWorktree(git, {
+        repo: o.repo,
+        path: o.path,
+        force: o.discardUncommitted,
+        deleteBranch: true,
+        unmerged: "keepBranch",
+      });
+      const name = r.branch.replace(/^refs\/heads\//, "");
+      return {
+        freedBytes: size.bytes,
+        branch: {
+          name,
+          deleted: r.branchDeleted,
+          ...(r.branchKept === undefined ? {} : { keptReason: r.branchKept }),
+        },
+      };
+    },
   };
 }

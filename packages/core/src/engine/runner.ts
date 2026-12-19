@@ -99,6 +99,18 @@ export class Runner implements PipelineHost {
     live.opened.session.close().catch(() => {});
   }
 
+  /**
+   * Closes an idle session and waits for its process tree to end (a worktree about to be removed:
+   * Windows can't delete a folder a process runs in). The next turn opens a new one.
+   */
+  closeIdle(): Promise<void> {
+    const live = this.#live;
+    if (!live || this.#beginning.size > 0) return Promise.resolve();
+    this.#live = null;
+    endSession(live);
+    return live.opened.session.close().catch(() => {});
+  }
+
   /** Stops all provider I/O without writing anything (engine stop or a simulated crash). */
   halt(): Promise<void> {
     this.#halted = true;

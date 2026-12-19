@@ -33,6 +33,12 @@ export const RiskFlag = z.object({
     "ciChanged",
     "secretFileTouched",
     "checkInputChanged",
+    /** Lint, type, test or build configuration, or `.gitignore`/`.gitattributes`. */
+    "configChanged",
+    /** Non-test files deleted. */
+    "filesDeleted",
+    /** Added text that looks like a credential (the value is never copied into the flag). */
+    "secretAdded",
     "largeDiff",
     "binaryChanged",
     "outsideCheckoutWrite",
@@ -79,6 +85,8 @@ export const Receipt = z.object({
   model: z.string(),
   /** [M4] */
   freshness: Freshness.optional(),
+  /** A commit message drafted from the task and the agent's report, for Keep to start from. */
+  keepMessage: z.string().optional(),
   createdAt: Iso,
 });
 export type Receipt = z.infer<typeof Receipt>;

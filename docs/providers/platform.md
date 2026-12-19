@@ -402,3 +402,18 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: node-pty 1.1.0
 - Removal condition: node-pty releases its handles on exit by itself
 - Source: packages/exec/src/terminal.ts (releaseAfterExit)
+
+### PLATFORM-028 — A folder a live process runs in can't be deleted
+- Status: active
+- Seen in: Windows 11, 2026-12-19 (M2.4 worktree removal)
+- Symptom: `git worktree remove` fails with "Permission denied" while any process has the worktree as
+  its working directory. After a turn, the thread's provider session idles there, so removing the
+  worktree failed even though no turn, Run session or terminal was live.
+- Handling: `checkout.remove` refuses while a turn, Run session or terminal is live in the checkout,
+  then closes the idle provider sessions of the checkout's threads and waits for their trees to end
+  (`Runner.closeIdle`) before Git removes the folder.
+- Proof: apps/engine/src/features/review.test.ts, "run the project's setup command before the first
+  turn": a turn runs in the worktree, then the worktree is removed.
+- Last known versions: Windows 11 (10.0.26300), Git 2.53.0
+- Removal condition: Never (it's how Windows works); keep it while sessions idle in their checkout.
+- Source: packages/core/src/engine/handlers/checkouts.ts

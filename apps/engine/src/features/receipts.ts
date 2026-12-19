@@ -1,22 +1,26 @@
-// The basic Receipt (lifecycle.md §2.1 step 6): when an accepted turn ends in a Git checkout, what
-// it changed (the turn's start and end snapshots, diffed), the check runs queued after it (step 7),
-// and the checks whose pinned inputs it edited. Diff-based risk flags beyond that, the agent's
-// report and freshness belong to M2.11 and M4.
+// The basic Receipt (lifecycle.md §2.1 step 6, product.md §2.6): when an accepted turn ends in a
+// Git checkout, what the task changed so far (its base snapshot to the turn's end snapshot), the
+// check runs queued after it (step 7), the agent's report, risk flags (risks.ts) and a commit
+// message for Keep to start from. Freshness belongs to M4.
 import { engine } from "@mythra/core";
 import type {
+  AgentReport,
   CheckDefinition,
   CheckRun,
   Receipt,
-  RiskFlag,
   Task,
   Thread,
   Turn,
   TurnStatus,
 } from "@mythra/protocol";
 import { type Attached, notFound, parseAll, type Tx } from "./base.ts";
+import { riskFlags } from "./risks.ts";
+
+export { checkInputRisks } from "./risks.ts";
 
 type Outcome = Receipt["outcome"];
 const OUTCOMES: readonly TurnStatus[] = ["completed", "interrupted", "failed"];
+const SUBJECT_MAX = 72;
 
 export class Receipts {
   readonly #a: Attached;
@@ -37,14 +41,31 @@ export class Receipts {
       await store.all("SELECT doc FROM threads WHERE id = ?", [e.threadId]),
     );
     if (!turn || !thread) return null;
+    const [task] = parseAll<Task>(
+      await store.all("SELECT doc FROM tasks WHERE id = ?", [thread.taskId]),
+    );
     const host = this.#a.host;
-    const diff = await engine.diffSummary(store, host.ports.git, e.threadId, {
-      kind: "turn",
-      turnId: e.turnId,
+    const git = host.ports.git;
+    const baseSnapshotId = (await this.#base(thread, task)) ?? e.startSnapshotId;
+    const diff = await engine.diffSummary(store, git, e.threadId, {
+      kind: "snapshots",
+      from: baseSnapshotId,
+      to: e.endSnapshotId,
     });
     const defs = parseAll<CheckDefinition>(
       await store.all("SELECT doc FROM check_definitions WHERE project_id = ?", [thread.projectId]),
     );
+    const checkoutPath = await this.#checkoutPath(thread);
+    const risks = await riskFlags({
+      files: diff.files,
+      stats: diff.stats,
+      defs,
+      patch: (file, context) =>
+        checkoutPath
+          ? git.filePatch(checkoutPath, diff.from.tree, diff.to.tree, file, context)
+          : Promise.resolve({ patch: "", truncated: false }),
+    });
+    const report = await this.#report(turn);
     const started = Date.parse(turn.startedAt ?? turn.createdAt);
     const ended = Date.parse(turn.endedAt ?? new Date(host.ports.clock.now()).toISOString());
     return {
@@ -55,24 +76,23 @@ export class Receipts {
       outcome: e.status as Outcome,
       snapshotId: e.endSnapshotId,
       tree: diff.to.tree,
-      baseSnapshotId: (await this.#base(thread)) ?? e.startSnapshotId,
+      baseSnapshotId,
       stats: diff.stats,
       files: diff.files,
       checkRunIds: [],
-      risks: checkInputRisks(
-        defs,
-        diff.files.map((f) => f.path),
-      ),
-      agentReport: null,
+      risks,
+      agentReport: report,
       ...(turn.usage ? { usage: turn.usage } : {}),
       durationMs: Math.max(0, ended - started),
       provider: turn.binding.provider,
       model: turn.binding.model,
+      keepMessage: keepMessage(task?.title || thread.title, report),
       createdAt: new Date(host.ports.clock.now()).toISOString(),
     };
   }
 
-  insert(tx: Tx, r: Receipt): void {
+  /** Writes the receipt in the thread's step, so the thread's review state and Desk follow it. */
+  insert(tx: Tx, r: Receipt, step?: engine.FeatureStep, runs: readonly CheckRun[] = []): void {
     tx.write({
       sql: `INSERT INTO receipts (id, thread_id, task_id, turn_id, outcome, created_at, doc)
             VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -83,6 +103,7 @@ export class Receipts {
       `thread:${r.threadId}`,
       `task:${r.taskId}`,
     ]);
+    step?.receiptAdded(r, runs);
   }
 
   async get(receiptId: string): Promise<{ receipt: Receipt; checkRuns: CheckRun[] }> {
@@ -117,14 +138,10 @@ export class Receipts {
   }
 
   /** Where the task's work started: its base snapshot, else the thread's first turn start. */
-  async #base(thread: Thread): Promise<Receipt["baseSnapshotId"] | null> {
-    const store = this.#a.store;
-    const [task] = parseAll<Task>(
-      await store.all("SELECT doc FROM tasks WHERE id = ?", [thread.taskId]),
-    );
+  async #base(thread: Thread, task: Task | undefined): Promise<Receipt["baseSnapshotId"] | null> {
     if (task?.baseSnapshotId) return task.baseSnapshotId;
     const [first] = parseAll<Turn>(
-      await store.all(
+      await this.#a.store.all(
         `SELECT doc FROM turns WHERE thread_id = ?
            AND json_extract(doc, '$.startSnapshotId') IS NOT NULL ORDER BY seq LIMIT 1`,
         [thread.id],
@@ -132,19 +149,30 @@ export class Receipts {
     );
     return first?.startSnapshotId ?? null;
   }
+
+  async #checkoutPath(thread: Thread): Promise<string | null> {
+    if (!thread.checkoutId) return null;
+    const row = await this.#a.store.get<{ doc: string }>("SELECT doc FROM checkouts WHERE id = ?", [
+      thread.checkoutId,
+    ]);
+    const path = row ? (JSON.parse(row.doc) as { path?: string }).path : undefined;
+    return path || null;
+  }
+
+  /** The turn's last report item, if the agent filed one. */
+  async #report(turn: Turn): Promise<AgentReport | null> {
+    const row = await this.#a.store.get<{ doc: string }>(
+      "SELECT doc FROM items WHERE turn_id = ? AND type = 'report' ORDER BY seq DESC LIMIT 1",
+      [turn.id],
+    );
+    return row ? (JSON.parse(row.doc) as { report: AgentReport }).report : null;
+  }
 }
 
-/** An approved check's pinned input (package.json, a Makefile) that the turn edited. */
-export function checkInputRisks(defs: readonly CheckDefinition[], paths: string[]): RiskFlag[] {
-  const changed = new Set(paths.map((p) => p.replaceAll("\\", "/")));
-  const hit = new Set<string>();
-  for (const d of defs) {
-    if (d.state === "disabled") continue;
-    for (const input of d.inputs ?? []) {
-      const rel = input.replaceAll("\\", "/").replace(/^\.\//, "");
-      if (changed.has(rel)) hit.add(rel);
-    }
-  }
-  if (hit.size === 0) return [];
-  return [{ kind: "checkInputChanged", paths: [...hit].sort() }];
+/** Keep's draft: the task's title as the subject, the agent's summary as the body. */
+export function keepMessage(title: string, report: AgentReport | null): string {
+  const line = title.replace(/\s+/g, " ").trim() || "Changes made with Mythra Code";
+  const subject = line.length > SUBJECT_MAX ? `${line.slice(0, SUBJECT_MAX - 1).trimEnd()}…` : line;
+  const body = report?.summary.trim();
+  return body ? `${subject}\n\n${body}\n` : `${subject}\n`;
 }

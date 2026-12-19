@@ -58,6 +58,8 @@ export const Checkout = z.object({
   setup: z.enum(["none", "pending", "running", "done", "failed"]),
   diskBytes: Count.optional(),
   createdAt: Iso,
+  /** The worktree was removed (`checkout.remove`); the row stays for history and nothing runs in it. */
+  removedAt: Iso.optional(),
 });
 export type Checkout = z.infer<typeof Checkout>;
 

@@ -90,12 +90,21 @@ export const projectCommands = {
   ),
   "checks.cancel": command("stop", none, z.object({ checkRunId: CheckRunId }), Empty),
 
-  /** Refuses active leases; refuses unkept work unless `discardUncommitted`. */
+  /**
+   * Removes a managed worktree. Refuses active leases (a turn, check, Run session or terminal);
+   * refuses uncommitted work unless `discardUncommitted`. The branch is deleted only when no
+   * commit on it is missing from the base and the other branches (kept work stays).
+   */
   "checkout.remove": command(
     "host",
     req("checkout"),
     z.object({ checkoutId: CheckoutId, discardUncommitted: z.boolean() }),
-    z.object({ freedBytes: Count }),
+    z.object({
+      freedBytes: Count,
+      branch: z
+        .object({ name: z.string(), deleted: z.boolean(), keptReason: z.string().optional() })
+        .optional(),
+    }),
   ),
   "checkout.resolveQuarantine": command(
     "host",
