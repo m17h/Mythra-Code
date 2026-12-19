@@ -4,6 +4,7 @@
 
 export type { CallArgs, CallOptions, CallResult } from "./calls.ts";
 export {
+  type BootstrapOptions,
   type ConnectOptions,
   connect,
   type MythraClient,

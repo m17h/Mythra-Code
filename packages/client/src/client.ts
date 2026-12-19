@@ -2,14 +2,17 @@
 // calls, topic subscriptions and the store together.
 import { type MethodName, ThreadId, type TopicName, TopicRef } from "@mythra/protocol";
 import { type CallArgs, type CallOptions, type CallResult, Calls } from "./calls.ts";
-import { Connection, type ConnectionOptions } from "./connection.ts";
+import { Connection, type ConnectionOptions, type HelloAuth } from "./connection.ts";
 import { CallError } from "./errors.ts";
 import { topicKey } from "./normalize.ts";
 import { type ClientState, entityIdOf, Store } from "./store.ts";
 import { Subscriptions, type TopicSubscription } from "./subscriptions.ts";
 import { type ClientLogger, OnceLog } from "./tolerant.ts";
 
-export interface ConnectOptions extends Omit<ConnectionOptions, "client"> {
+export interface ConnectOptions extends Omit<ConnectionOptions, "client" | "endpoint"> {
+  url: string;
+  /** Called before every attempt. Tickets are single use. */
+  auth: () => HelloAuth | Promise<HelloAuth>;
   /** `instanceId` defaults to a fresh UUID (one per tab or window). */
   client: Omit<ConnectionOptions["client"], "instanceId"> & { instanceId?: string };
   logger?: ClientLogger;
@@ -21,6 +24,10 @@ export interface ConnectOptions extends Omit<ConnectionOptions, "client"> {
    */
   subscriptionGraceMs?: number;
 }
+
+/** The desktop shell returns the URL and ticket together on every attempt. */
+export type BootstrapOptions = Omit<ConnectOptions, "url" | "auth"> &
+  Pick<ConnectionOptions, "endpoint">;
 
 type NoParams = Record<never, never>;
 
@@ -67,7 +74,7 @@ export interface MythraClient {
 
 const consoleLogger: ClientLogger = { warn: (m, d) => console.warn(m, d ?? "") };
 
-export function connect(opts: ConnectOptions): MythraClient {
+export function connect(opts: ConnectOptions | BootstrapOptions): MythraClient {
   const logger = opts.logger ?? consoleLogger;
   const log = new OnceLog(logger);
   const uuid = opts.uuid ?? (() => globalThis.crypto.randomUUID());
@@ -78,7 +85,14 @@ export function connect(opts: ConnectOptions): MythraClient {
   let calls: Calls;
   let subs: Subscriptions;
   const conn = new Connection(
-    { ...opts, client },
+    {
+      ...opts,
+      client,
+      endpoint:
+        "endpoint" in opts
+          ? opts.endpoint
+          : async () => ({ url: opts.url, auth: await opts.auth() }),
+    },
     {
       onStatus: (status) => {
         store.update((tx) => tx.setConnection(status));
@@ -113,7 +127,10 @@ export function connect(opts: ConnectOptions): MythraClient {
         oldest = item.seq;
       }
     }
-    store.update((tx) => tx.setPaging(threadId, { ...paging, loadingOlder: true }));
+    // A resnapshot (or closing and reopening the topic) replaces the paging object.
+    // A late result from the previous snapshot must never fill holes in the new one.
+    const pending = { ...paging, loadingOlder: true };
+    store.update((tx) => tx.setPaging(threadId, pending));
     try {
       const page = await call("thread.items", {
         threadId,
@@ -121,14 +138,17 @@ export function connect(opts: ConnectOptions): MythraClient {
         limit,
       });
       store.update((tx) => {
-        if (!subs.has(holder)) return; // unsubscribed meanwhile
-        for (const item of page.items) tx.upsert(holder, "item", entityIdOf("item", item), item);
+        if (store.getSnapshot().itemPaging.get(threadId) !== pending) return;
+        for (const item of page.items) {
+          if (item.threadId !== threadId || tx.get("item", item.id)) continue;
+          tx.upsert(holder, "item", entityIdOf("item", item), item);
+        }
         tx.setPaging(threadId, { hasMore: page.hasMore, loadingOlder: false });
       });
     } catch (err) {
       store.update((tx) => {
         const now = store.getSnapshot().itemPaging.get(threadId);
-        if (now) tx.setPaging(threadId, { ...now, loadingOlder: false });
+        if (now === pending) tx.setPaging(threadId, paging);
       });
       throw err;
     }

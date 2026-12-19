@@ -541,7 +541,7 @@ answered exactly once, and an engine crash after dispatch shows "delivery unknow
 - [ ] M1.5 WebSocket server: hello and version, token, Host/Origin, watermarked subscriptions, resnapshot, bounded subscribers.
 - [x] M1.6 [P] Scripted fake provider that fragments output, asks, exits early and completes before the start reply.
 - [ ] M1.7 Engine lifecycle: lock, attach-or-start, idle exit, drain, crash recovery to `interrupted` or `delivery unknown`.
-- [ ] M1.8 [P] Minimal web client: paged transcript, persistent draft in the engine, approval card.
+- [x] M1.8 [P] Minimal web client: paged transcript, persistent draft in the engine, approval card.
 - [ ] M1.9 Kill-and-reopen tests on both OSes, (PC) then (Mac).
 
 ### M2 · First usable build: Codex on Windows

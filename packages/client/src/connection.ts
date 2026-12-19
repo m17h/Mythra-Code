@@ -50,9 +50,8 @@ export interface BackoffOptions {
 }
 
 export interface ConnectionOptions {
-  url: string;
-  /** Called before every attempt. Tickets are single use, so return a fresh one each time. */
-  auth: () => HelloAuth | Promise<HelloAuth>;
+  /** The shell can restart the engine on a different port between attempts. */
+  endpoint: () => Promise<{ url: string; auth: HelloAuth }>;
   client: { kind: HelloParams["client"]["kind"]; version: string; instanceId: string };
   /** Versions offered in `hello`, newest first. Default: this build's [N, N−1]. */
   protocols?: readonly number[];
@@ -143,8 +142,9 @@ export class Connection {
   private async attempt(): Promise<void> {
     const gen = ++this.generation;
     let auth: HelloAuth;
+    let url: string;
     try {
-      auth = await this.opts.auth();
+      ({ url, auth } = await this.opts.endpoint());
     } catch (err) {
       if (gen !== this.generation || this.isFinal) return;
       this.scheduleRetry(`auth: ${String(err)}`);
@@ -153,7 +153,7 @@ export class Connection {
     if (gen !== this.generation || this.isFinal) return;
     let socket: SocketLike;
     try {
-      socket = (this.opts.createSocket ?? defaultSocketFactory)(this.opts.url);
+      socket = (this.opts.createSocket ?? defaultSocketFactory)(url);
     } catch (err) {
       this.scheduleRetry(`socket: ${String(err)}`);
       return;

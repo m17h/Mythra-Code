@@ -126,3 +126,15 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   `Project.defaultProvider/defaultModel` overlap `roles.main`: treat them as the personal layer's
   `roles.main` or retire them. Read the config from the project folder, not from a worktree.
   CLAUDE-069, CLAUDE-070 and CODEX-049 are `unverified` until a live check (named in each entry).
+
+### M1.8 · Web client
+
+- `apps/web/src/data/` exposes `useConnection`, `useProjects`, `useThreads(projectId)`, `useDesk`,
+  `useProviders`, `useThread(threadId)`, `useTranscript(threadId)` (includes `loadOlder`),
+  `useDraft(threadId)`, `usePendingRequests(threadId)`, `useRequest` and `useCommand`. The shared
+  client owns watermarks, reconnect and command receipts. Keep `App`'s client context and routes.
+  Apply the chosen design to its frame, `Thread`, `Transcript`, `Requests`, `NewThread` and `style.css`.
+- Desktop uses `engine_connection`. For `pnpm dev:web` at `http://localhost:5173`, run a dev engine
+  with the same absolute `MYTHRA_HOME` (Vite defaults to `~/.mythra/code-dev`). Only the Vite
+  server reads the bootstrap secret. Verified paging, draft reload and approvals in Chromium
+  against FakeEngine. Live shell and WebSocket integration remains for M1.9.
