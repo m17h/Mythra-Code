@@ -1,0 +1,10 @@
+{
+  "name": "@mythra/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zod schemas, PROTOCOL_VERSION and wire fixtures shared by the engine and every client.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

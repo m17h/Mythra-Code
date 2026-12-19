@@ -1,0 +1,20 @@
+# Decisions
+
+One file per decision, numbered in the order they're recorded: `NNNN-short-slug.md`. A record says
+what was decided, who decided it and when, why, and what it rules out. Records aren't edited after the
+fact; a later record supersedes an earlier one and says so at the top.
+
+Record a decision here when:
+
+- Morgan signs off on something outside [PLAN.md](../rebuild/PLAN.md) (the feature budget rule);
+- a spike or item settles a choice the plan left open;
+- a tooling or convention choice would surprise the next agent.
+
+| # | Decision | Date |
+| --- | --- | --- |
+| 0001 | [Engine stack go/no-go](0001-engine-stack.md) (M0.10) | pending |
+| 0002 | [Plan decisions agreed with Morgan](0002-plan-decisions.md) (PLAN.md section 9) | 2026-12-19 |
+| 0003 | [Repo toolchain and checks](0003-toolchain.md) (M0.1) | 2026-12-19 |
+
+Open questions still waiting on Morgan (D6 Windows signing, D7 remote access, D8 data location,
+D9 Git history) are tracked in PLAN.md section 9 until they're decided.

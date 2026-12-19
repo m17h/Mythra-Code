@@ -1,0 +1,10 @@
+{
+  "name": "@mythra/git",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Worktrees, snapshots, diffs, keep/land and the checks runner.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

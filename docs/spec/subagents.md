@@ -1,0 +1,776 @@
+# Managed sub-agents
+
+**Status:** design for M3.11 (engine) and M3.12 (UI). It maps onto [PLAN.md](../rebuild/PLAN.md) §2: engine-owned
+SQLite, thread actors, the `/mcp` tool surface, and the Claude (Agent SDK) and Codex (app-server) adapters.
+It's modeled on T3 Code's orchestration; [docs/research/t3-audit.md](../research/t3-audit.md) §3 describes
+how T3 does it. Where this file and PLAN.md disagree, PLAN.md wins. The two changes this spec asks of
+PLAN.md are listed in §11.
+
+---
+
+## 1. Goals and non-goals
+
+**Goals**
+- An agent, during its own run, starts child agents on any installed provider and model. For example:
+  "Have two Opus agents review this, and have a GPT agent write the tests."
+- Each child is a real Mythra thread, linked to its parent, that Morgan can open and steer. It runs in the
+  shared checkout, or in its own worktree started from the parent's current snapshot.
+- Results flow back to the parent as tool results, or as a wake when the parent is idle or busy elsewhere.
+- The parent can wait on a child, check its status, cancel it, send it follow-ups, and read it.
+- Stop cascades to children. Children never exceed the parent's permission ceiling. A paid launch shows its
+  cost source and scope first. Depth and fan-out are capped by the engine, not by the prompt.
+
+**Non-goals for 2.0:** workflows and crews, agent-created top-level threads, delegation to another
+machine (§11), arbitrary output schemas, and a parent agent answering a child's questions or approvals.
+
+**Words used here:**
+- **parent**: the thread whose run called the tool.
+- **child**: a thread created by `mythra_delegate`.
+- **task**: one delegation record. A follow-up to a finished child creates a new task on the same child
+  thread.
+- **wake**: an engine-authored message that delivers results into a parent.
+
+---
+
+## 2. Tool surface (`/mcp`)
+
+### 2.1 Credentials and scope
+
+PLAN §2 says "a session token for each run". Claude's SDK and Codex's config fix MCP headers when a
+**provider session** opens, and one long-lived Claude session serves many runs. So:
+
+- **A credential for each provider session binding** (thread, session generation).
+  - It's minted when the adapter opens or resumes a session: 32 bytes from `crypto.randomBytes`, base64url,
+    sent as `Authorization: Bearer <token>`.
+  - The engine keeps only `sha256(token)`, **in memory**. It's never written to SQLite or logs.
+  - It's revoked when the session closes, the thread is archived or deleted, or the engine restarts.
+  - It expires after 24 hours idle, measured as the larger of the wall-clock and monotonic elapsed times.
+- **Authority is scoped to the run.** Every call resolves to the thread's **current active run owned by
+  that session**. Mutating tools called with no such run fail with `parent_not_active`. This gives the
+  per-run property PLAN asks for.
+- **What the credential binds:** `threadId`, `sessionGeneration`, `providerId`, `depth`, a
+  `ceiling` (the thread's permission mode when the run started), and a `capabilities` set. A child at
+  maximum depth isn't given `delegate`.
+- **One handler per tool.** Each tool's handler lives in `packages/core/src/delegation/tools/<tool>.ts`,
+  stays under 400 lines, and declares its access statically: `read`, `mutate` or `mutate-child`.
+- **Tools can't approve, Keep, Land or answer a request** (PLAN §2). Nothing here changes that.
+
+### 2.2 Injection into each provider
+
+| | Claude (Agent SDK) | Codex (app-server) |
+| --- | --- | --- |
+| Server | `options.mcpServers.mythra = { type: "http", url, headers: { Authorization }, timeout: 3_900_000 }` | Thread config override `mcp_servers.mythra = { url, http_headers: { Authorization }, tool_timeout_sec: 3900 }` |
+| Pre-approval | `allowedTools` includes `mcp__mythra__*`. These tools take no privileged action. Any approval for a child happens at launch (§5.4), not at the tool call. | Approval policy for the `mythra` server: auto-approve, for the same reason |
+| Deferred tools | `_meta["anthropic/alwaysLoad"] = true` on `mythra_delegate`, `mythra_task_status` and `mythra_task_cancel` (quirk CLAUDE-MCP-DEFER) | If Code Mode nests blocking calls, add a direct-only second registration as T3 does (quirk CODEX-MCP-NESTED, to be verified in M3.5) |
+| Instructions | Append §2.4 to `systemPrompt: { type: "preset", preset: "claude_code", append }` | `developer_instructions`. Each block stays under 4,000 bytes (quirk CODEX-DEVINSTR-4K) |
+
+The tool timeout (65 min) is far above any blocking wait (at most 45 s), so a wait never trips it.
+
+### 2.3 Tools and JSON schemas
+
+There are six tools: the five named in M3.11, plus `mythra_delegate_targets` (see §11). Every input is
+validated with Zod in `packages/protocol/src/mcp/delegation.ts`, and the JSON Schema each tool advertises is
+generated from that, so the two can't drift. Errors come back as tool results with `isError: true` and a body of
+`{ "code": string, "message": string, "next"?: string }`.
+
+#### `mythra_delegate_targets` (read)
+
+Lists the providers, models, billing sources and limits that can be delegated to.
+
+```json
+{
+  "type": "object", "additionalProperties": false,
+  "properties": {
+    "search":  { "type": "string", "maxLength": 200, "description": "Match model ids and labels." },
+    "refresh": { "type": "boolean", "description": "Re-probe model catalogs." }
+  }
+}
+```
+
+Result:
+```json
+{
+  "providers": [{
+    "providerId": "claude" , "kind": "claude|codex", "displayName": "Claude Code 2.x",
+    "available": true, "unavailableReason": null,
+    "billing": { "source": "subscription|api_key|unknown", "label": "Claude Max (OAuth)" },
+    "permissionModes": ["read-only","ask","auto-edits","full"],
+    "models": [{ "id": "claude-opus-5-5", "label": "Opus 5.5", "default": true,
+                 "efforts": ["low","medium","high"], "priceHint": "$15/$75 per Mtok" }]
+  }],
+  "limits": { "depth": 1, "maxDepth": 2, "activeChildren": 1, "maxActiveChildren": 6,
+              "launchesThisRun": 1, "maxLaunchesPerRun": 12 },
+  "yourCeiling": "auto-edits"
+}
+```
+The model list is capped at 8 per provider unless `search` is given.
+
+#### `mythra_delegate` (mutate)
+
+Starts one child agent. The child sees only `task`, not the parent's history.
+
+```json
+{
+  "type": "object", "additionalProperties": false, "required": ["task"],
+  "properties": {
+    "task":  { "type": "string", "minLength": 1, "maxLength": 120000,
+               "description": "Complete brief. The child sees only this. No secrets." },
+    "title": { "type": "string", "maxLength": 120 },
+    "role":  { "enum": ["implementation","research","review","test","general"] },
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "providerId": { "type": "string", "description": "From mythra_delegate_targets. Default: yours." },
+        "model":      { "type": "string", "description": "Default: the provider's default." },
+        "effort":     { "type": "string" }
+      }
+    },
+    "isolation": { "enum": ["shared","worktree"], "default": "shared",
+                   "description": "'worktree': own checkout from the parent's current snapshot." },
+    "base": { "enum": ["snapshot","head"], "default": "snapshot",
+              "description": "Worktree only. 'snapshot' includes the parent's uncommitted edits." },
+    "access": { "enum": ["inherit","read-only","ask","auto-edits","full"], "default": "inherit",
+                "description": "Never above yours. 'read-only' for reviewers." },
+    "mode": { "enum": ["async","wait"], "default": "async",
+              "description": "'wait' only if this turn needs the result now." },
+    "waitMs": { "type": "integer", "minimum": 1, "maximum": 45000, "default": 30000 },
+    "clientRequestId": { "type": "string", "maxLength": 256,
+                         "description": "Reuse to retry the same call." }
+  }
+}
+```
+
+The result is a **TaskView**:
+```json
+{
+  "taskId": "tsk_…", "childThreadId": "thr_…", "link": "mythra://thread/thr_…",
+  "title": "Review auth changes", "role": "review",
+  "status": "awaiting_launch_approval|queued|starting|running|waiting_children|blocked|completed|failed|cancelled|interrupted|launch_denied",
+  "target": { "providerId": "codex", "model": "gpt-6.3", "executedModel": "gpt-6.3-2026-11" },
+  "isolation": "worktree", "checkoutPath": "C:/m/wt/ab12", "baseSnapshot": "refs/mythra/snap/…",
+  "access": "read-only", "billing": { "source": "api_key", "label": "OPENAI_API_KEY" },
+  "pending": { "question": false, "approval": false },
+  "result": null,
+  "waitTimedOut": false,
+  "next": "Completion wakes this thread. Do not poll. Continue other work; end your turn when none is left."
+}
+```
+
+When the task is terminal, `result` is:
+```json
+{ "summary": "…", "source": "report|last_message|failure",
+  "report": { "summary": "…", "verified": ["…"], "risks": ["…"], "followUps": ["…"] },
+  "receiptId": "rcp_…", "truncated": false, "chars": 5321 }
+```
+`summary` is capped at 16 KB in a tool result. If `truncated` is true, `mythra_thread_read` has the rest.
+
+#### `mythra_task_status` (read; acknowledges)
+
+Reads a task this thread started, and can wait for it.
+
+```json
+{
+  "type": "object", "additionalProperties": false, "required": ["taskId"],
+  "properties": {
+    "taskId": { "type": "string" },
+    "waitMs": { "type": "integer", "minimum": 0, "maximum": 45000, "default": 0,
+                "description": "Block until terminal, a question/approval, or the timeout." }
+  }
+}
+```
+It returns a TaskView. Returning a terminal result **acknowledges** it (§4.2). `waitMs > 0` follows the same
+wake-upgrade rules as `mode: "wait"` (§4.4).
+
+#### `mythra_task_cancel` (mutate-child)
+
+```json
+{
+  "type": "object", "additionalProperties": false, "required": ["taskId"],
+  "properties": {
+    "taskId": { "type": "string" },
+    "reason": { "type": "string", "maxLength": 2000 },
+    "clientRequestId": { "type": "string", "maxLength": 256 }
+  }
+}
+```
+Result: `{ "taskId": "…", "status": "cancel_requested|completed|failed|cancelled|interrupted" }`. It stops the
+child's running and queued work and its whole subtree (§5.3). A finished task keeps its result.
+
+#### `mythra_thread_send` (mutate-child)
+
+Messages a thread **in the caller's subtree**: its children and their descendants.
+
+```json
+{
+  "type": "object", "additionalProperties": false, "required": ["threadId","message"],
+  "properties": {
+    "threadId": { "type": "string" },
+    "message":  { "type": "string", "minLength": 1, "maxLength": 120000 },
+    "mode": { "enum": ["auto","queue","steer"], "default": "auto",
+              "description": "auto: start if idle, steer if running and steerable, else queue." },
+    "clientRequestId": { "type": "string", "maxLength": 256 }
+  }
+}
+```
+Result:
+`{ "threadId", "runId", "taskId"?: "…", "delivery": "started|queued|steered", "steerRead"?: boolean }`.
+
+- A send to a **finished** child starts a new run under a **new task**, and its `taskId` is returned. Its
+  result is delivered like any other task's.
+- A send to a running child is part of that child's current task and creates no new task.
+- The send is refused with `outside_ceiling` if the target's mode is now above the caller's ceiling. That
+  happens when Morgan raised it.
+
+#### `mythra_thread_read` (read; acknowledges)
+
+```json
+{
+  "type": "object", "additionalProperties": false, "required": ["threadId"],
+  "properties": {
+    "threadId": { "type": "string" },
+    "view":   { "enum": ["messages","activity"], "default": "messages" },
+    "before": { "type": "integer", "minimum": 0 },
+    "after":  { "type": "integer", "minimum": -1 },
+    "limit":  { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+    "maxCharsPerItem": { "type": "integer", "minimum": 100, "maximum": 20000, "default": 500 },
+    "itemId": { "type": "string" }, "textOffset": { "type": "integer", "minimum": 0 }
+  }
+}
+```
+
+- **Scope:** any thread with the same `root_thread_id` as the caller, so siblings can read each other.
+- **Result:** `{ thread: { id, title, status, providerId, model, parentThreadId, depth }, items: [{ position,
+  itemId, role, type, text, truncated, nextTextOffset? }], nextPosition, earlierPosition, hasMore }`. Each
+  response is capped at 30 KB.
+- Reading a child's final result message acknowledges that task.
+
+### 2.4 Instructions given to every agent that holds the tools
+
+Keep this under 2 KB, and generate it from the capability set. For example, leave out the delegation
+lines at maximum depth.
+
+```
+## Mythra sub-agents
+- Use your provider's native sub-agent tool for quick helpers on your own provider and model.
+  Use mythra_delegate for another provider or model, a separate checkout (isolation:"worktree"),
+  or work Morgan should be able to open and steer.
+- Call mythra_delegate_targets once before your first mythra_delegate.
+- The child sees only `task`: include the goal, files, constraints, what "done" means, and how to report.
+- Default mode is async. After delegating, continue other work and end your turn when none is left;
+  completion wakes you. Do not poll mythra_task_status or sleep.
+- Reviewers: access:"read-only". Writers in parallel: isolation:"worktree".
+- Stop children you no longer need with mythra_task_cancel.
+```
+
+Children also get: `You are a sub-agent (depth N of M). Report with mythra_report when done.`
+
+---
+
+## 3. Data model (engine SQLite, migration `00xx_delegation`)
+
+The engine is the only writer. Every change goes through a command handled by the **parent's thread actor**,
+in one transaction, following PLAN §2 persistence.
+
+### 3.1 Threads (new columns)
+
+| column | type | notes |
+| --- | --- | --- |
+| `parent_thread_id` | TEXT NULL FK threads | null for a top-level thread |
+| `root_thread_id` | TEXT NOT NULL | equals `id` for a top-level thread |
+| `relationship` | TEXT NULL | `delegated` for a `mythra_delegate` child, or `native` for a provider-native sub-agent, which is read-only |
+| `depth` | INTEGER NOT NULL DEFAULT 0 | parent depth + 1 |
+| `origin_task_id` | TEXT NULL FK delegated_tasks | the task that created the thread |
+
+There's an index on `(parent_thread_id)` and one on `(root_thread_id)`. Child threads are hidden from the
+top-level sidebar list and shown nested under their parent instead.
+
+A child thread is a **Task with one Attempt** in Mythra's domain model, with `kind = 'delegated'`. It has no
+done criteria unless Morgan pins some later. Its runs produce **Receipts** like any other run. That's how
+Mythra beats T3: a child's result comes with checks the engine ran itself.
+
+### 3.2 `delegated_tasks`
+
+| column | type | notes |
+| --- | --- | --- |
+| `id` | TEXT PK | `tsk_` + `hash(command_id)`: deterministic |
+| `command_id` | TEXT UNIQUE | `hash(credentialId, clientRequestId ?? toolCallId, 'delegate')` |
+| `parent_thread_id`, `parent_run_id` | TEXT NOT NULL | the run that called the tool |
+| `child_thread_id` | TEXT NOT NULL | for a follow-up, the same child thread |
+| `follow_up_of` | TEXT NULL FK delegated_tasks | set by `mythra_thread_send` to a finished child |
+| `title`, `role` | TEXT | |
+| `prompt_digest` | TEXT | the prompt is the child's first message; it's stored there, not here |
+| `provider_id`, `model`, `effort`, `executed_model` | TEXT | `executed_model` is what the provider reported |
+| `isolation` | TEXT | `shared` or `worktree` |
+| `base_kind`, `base_ref` | TEXT NULL | `snapshot` or `head`, and the snapshot ref or commit |
+| `checkout_path` | TEXT | the resolved real path |
+| `access` | TEXT | the resolved permission mode (§5.2) |
+| `ceiling_at_launch` | TEXT | the parent's mode at launch |
+| `billing_source`, `billing_label` | TEXT | from the target adapter's auth detection |
+| `launch_approval` | TEXT | `not_required`, `pending`, `approved` or `denied` |
+| `status` | TEXT | see §3.4 |
+| `stop_cause` | TEXT NULL | `tool_cancel`, `user_stop`, `cascade`, `parent_gone`, `engine_restart` or `launch_failed` |
+| `result_source` | TEXT NULL | `report`, `last_message` or `failure` |
+| `result_summary` | TEXT NULL | up to 64 KB inline; longer text goes to a digest-addressed blob, and `result_blob` holds the digest |
+| `result_blob`, `report_json`, `receipt_id` | | `report_json` is the child's `mythra_report` |
+| `wake_policy` | TEXT | `always` (async), or `when_idle` while a blocking wait is active |
+| `delivery` | TEXT | `none`, `pending`, `claimed`, `delivered`, `acknowledged` or `disposed` |
+| `wake_id` | TEXT NULL FK parent_wakes | the wake that claimed it |
+| `created_at`, `started_at`, `ended_at` | TEXT | |
+
+There's an index on `(parent_thread_id, status)` and one on `(child_thread_id)`.
+
+### 3.3 `parent_wakes` (one open wake per parent thread at a time)
+
+| column | type | notes |
+| --- | --- | --- |
+| `id` | TEXT PK | also the message ID of the wake message (pre-allocated) |
+| `parent_thread_id` | TEXT | |
+| `generation` | INTEGER | goes up by one for each wake on that thread |
+| `task_ids` | TEXT (JSON) | |
+| `state` | TEXT | `planned`, `dispatched`, `accepted`, `delivery_unknown`, `superseded` or `held` |
+| `run_id` | TEXT NULL | the parent run that carries it; null when it was steered into a run that already existed |
+| `via` | TEXT | `steer` or `new_run` |
+
+There's a unique partial index on `(parent_thread_id) WHERE state IN ('planned','dispatched')`. That index
+**is** the one-open-wake rule.
+
+### 3.4 Task status (pure reducer `delegationReducer`, with table tests)
+
+```
+awaiting_launch_approval ──approve──▶ queued ──▶ starting ──▶ running ⇄ waiting_children
+        │deny                            │           │          │  ⇅ blocked (question/approval pending)
+        ▼                                ▼           ▼          ▼
+   launch_denied                   failed (launch)  failed   completed | failed | cancelled | interrupted
+```
+
+- `waiting_children` means the child's own turn has ended but its delegated tasks are still active. It isn't
+  terminal. The result is reported only once the child's subtree settles.
+- `blocked` is shown while a child approval or question is pending.
+- Terminal states are `completed`, `failed`, `cancelled`, `interrupted` and `launch_denied`. A follow-up
+  creates a new task, so a terminal task never reopens.
+
+---
+
+## 4. Delivering results to the parent
+
+### 4.1 When a child settles
+
+This all happens in the child's terminal transaction, which the child's actor sends to the parent's actor as
+a command.
+
+1. Set the task's `status`, `ended_at` and result. The result comes from, in order:
+   1. the child's last `mythra_report` in this task's runs (`source = report`);
+   2. the last non-empty assistant message (`last_message`);
+   3. the failure text plus the last message before the failure (`failure`).
+2. If `delivery` is `acknowledged` or `disposed`, stop here. Otherwise set `delivery = pending`.
+3. **Plan the wake.** If the parent has no open wake (`planned` or `dispatched`), create one. Its task IDs are
+   every `pending` task of this parent whose policy allows a wake now (§4.3). Those tasks become `claimed`,
+   with `wake_id` set. If the parent already has an open wake, leave the task `pending`. The next generation
+   picks it up.
+4. Emit the effect `deliverWake(wakeId)` on the parent's effect lane.
+
+### 4.2 Acknowledgement
+
+The parent agent can read a terminal result itself, through `mythra_task_status`, a `mythra_delegate` call
+in wait mode, or `mythra_thread_read` of the final message. When it does:
+
+- the task becomes `acknowledged`;
+- if the task is claimed by a wake still in `planned`, it's removed from that wake's `task_ids`;
+- a wake left with no tasks becomes `superseded` and is never sent.
+
+This is what stops "you already read it" duplicate wakes.
+
+### 4.3 The `deliverWake` effect
+
+Each provider gets the wake differently:
+
+| Parent state | Claude (Agent SDK streaming session) | Codex (app-server) |
+| --- | --- | --- |
+| **Running**, and every claimed task has `wake_policy = always`, and the adapter's `capabilities.steer.midTurnSafe` is true | Push an `SDKUserMessage` onto the session's streaming input. The run continues; the agent reads it at its next model call (quirk CLAUDE-STEER-QUEUE, to be verified in M3.2: if it only lands after the turn, set `midTurnSafe=false`). | `turn/steer` with `expectedTurnId` set to the active turn. On `turnMismatch`, fall back to queuing. |
+| **Running**, and not steerable (or a task is `when_idle`) | Queue the wake as the **head** of the parent's send queue, behind the active run and ahead of queued user messages | same |
+| **Idle**, with the provider session alive | Start a new run on the parent: a user message on the same streaming session | `turn/start` on the parent's Codex thread |
+| **Idle**, with the provider session closed | Open the session with `resume: <sessionId>`, then send as above. If resume fails, hold the wake (§4.6). | `thread/resume`, then `turn/start`. If that fails, hold. |
+| Parent archived or deleted | Mark the wake `superseded` and its tasks `disposed` | same |
+
+- A wake is an **ordinary send** under PLAN's execution rules, with states `queued → starting → running`
+  and delivery recorded as never sent, accepted or delivery unknown.
+- Its message has `author = engine` and `kind = delegated_completion`. The UI shows it as a compact
+  "2 children finished" row, not as a user bubble.
+- On the adapter's acceptance, through the steer acknowledgement or the run start reply:
+  - the wake becomes `accepted` and its tasks `delivered`;
+  - the planner runs again for any `pending` siblings, which become generation n+1.
+- **The bound context** (account, model, permissions, checkout) is rechecked at dispatch, as for any queue.
+  If it changed, the wake is held and shows on the parent's queue as held, as PLAN requires.
+- A wake that would start a **new paid run** goes through the spending-limit check (M3.15). If new paid turns
+  are paused, the wake is held and shows on the Desk.
+
+### 4.4 Wake text (inline up to 16 KB in total)
+
+```
+<mythra_delegated_results>
+Delegated task tsk_a1 "Review auth changes" [completed] in child thread thr_9 (codex · gpt-6.3, read-only):
+<summary text, or the report rendered as Summary / Verified / Risks / Follow-ups>
+
+Delegated task tsk_b2 "Write tests" [failed]: result too long to inline. Call mythra_task_status {"taskId":"tsk_b2"}.
+</mythra_delegated_results>
+```
+
+Results are added in completion order while they fit in 16,000 bytes. The rest get the pointer line.
+
+**Tool-result path (`mode: "wait"` or `waitMs`):**
+- While the wait is active, `wake_policy = when_idle`. This stops a steer from racing the tool result.
+- If the wait returns a terminal result, the task becomes `acknowledged`, and no wake follows.
+- If the wait ends without a terminal result, a `finally` block sets `wake_policy = always` and re-runs
+  the planner. That covers a timeout, a question or approval appearing, or the MCP request being aborted
+  (HTTP disconnect or Stop).
+- This finalizer must run even if the HTTP request is aborted. Hook it to the request's `AbortSignal`, and
+  wrap the wait in `try/finally`.
+
+### 4.5 Children's questions and approvals
+
+- **Approvals.** A child's approval request is created on the **child** thread, as usual. It's also shown:
+  - as a card in the parent's timeline, labelled `Child "Write tests" (codex · gpt-6.3) wants to…`, and
+    answerable there;
+  - on the Desk under "questions and approvals".
+  Only Morgan can answer it.
+- **Questions.** A child's question blocks that child. The parent gets a one-line wake ("Delegated task
+  tsk_b2 is blocked on a question for Morgan"), so it doesn't wait forever.
+  - That wake uses the same mechanism but **doesn't claim** the task. It's an informational message with
+    `kind = delegated_notice` and isn't counted as result delivery.
+  - The parent agent can't answer questions or approvals in 2.0 (§1). It can cancel the task and send a
+    clearer brief.
+
+### 4.6 Engine restart
+
+- **On start-up,** running child runs become `interrupted` or `delivery unknown`, following M1.7. Tasks whose
+  child run ended this way get `status = interrupted` and `stop_cause = engine_restart`, and their delivery
+  becomes `pending`.
+- **No wake starts a run automatically after a restart.**
+  - Open wakes become `held`.
+  - The Desk shows one item per parent: "3 child results are waiting for *Parent title*", with
+    **Deliver** (dispatch the wake now) and **Dismiss** (set the tasks to `disposed`).
+  - A wake already `dispatched` when the engine died becomes `delivery_unknown`, and gets the standard retry
+    choice. It's never replayed silently.
+- Children that were `queued` or `awaiting_launch_approval` stay that way. Morgan can approve them or stop
+  them.
+
+---
+
+## 5. Isolation, permissions, Stop and the paid-launch notice
+
+### 5.1 Isolation
+
+**`shared`** (the default):
+- The child runs in the parent's checkout path.
+- The parent's checkout lease (PLAN §2) becomes a **lease group**. The parent attempt holds the lease, and
+  its shared children are members. That allows concurrent writes the parent coordinated itself. Any run
+  outside the group is still refused. The lease check uses the resolved path, as PLAN requires.
+- Snapshots taken at the parent's turn boundaries include the children's edits. The Receipt marks these
+  diffs "includes edits by children: tsk_…". It can't attribute individual lines, and doesn't pretend to.
+
+**`worktree`:**
+- A managed worktree is created through `packages/git`, using PLAN §2's setup-command contract, short
+  Windows paths and the disk budget.
+- `base: "snapshot"` is the default. The engine takes a snapshot of the parent's checkout (temporary
+  index plus private ref) at call time, and checks the worktree out at that tree, so **uncommitted edits
+  come along**. Ignored files stay out.
+- `base: "head"` uses the parent's `HEAD` commit.
+- The child's Attempt is pinned to that base. Its Receipt diffs against it.
+- The worktree is never deleted automatically while the child thread exists. Cleanup follows PLAN's
+  retention inventory.
+
+**A non-Git project** allows only `shared`. A `worktree` request fails with `isolation_unavailable`.
+
+### 5.2 Permission ceiling
+
+The ladder, narrowest first: `read-only` 0 < `ask` 1 < `auto-edits` 2 < `full` 3.
+
+`resolveChildAccess(parentMode, requested, targetSupportedModes)` is a pure function with table tests:
+
+1. `requested` is `inherit` or missing: use the parent's mode. If the target doesn't support it, step down to
+   the broadest supported mode at or below it, or `ask` if none is.
+2. An explicit `requested` above the parent's mode is refused with `access_escalation_denied`.
+3. An explicit `requested` that the target doesn't support is refused with `access_unsupported`, listing the
+   supported modes.
+4. Provider options that set the agent's own mode (Codex `sandbox` or `approval_policy` overrides, Claude
+   `permissionMode` or `bypassPermissions`) can't be passed through `target`. Only the engine maps `access`
+   to them.
+
+**How `read-only` is enforced:**
+- **Codex:** `sandbox: read-only`, `approval_policy: never`.
+- **Claude:** `permissionMode: "default"`, with `canUseTool` that **denies** `Edit`, `Write`,
+  `NotebookEdit` and any `Bash` not on the read-only allowlist. It fails closed: an unknown tool is denied.
+  Quirk CLAUDE-READONLY.
+
+**The ceiling holds for the whole subtree.**
+- `ceiling_at_launch` is stored on the task, and each grandchild resolves against its own parent's mode at
+  launch.
+- If Morgan later raises a child's mode above its parent's, that's his decision. The parent agent then
+  loses control of that child: `mythra_thread_send` and `mythra_task_cancel` return `outside_ceiling`.
+  Morgan's Stop still cascades.
+
+### 5.3 Cancel, Stop and archiving
+
+**`mythra_task_cancel(taskId)`:**
+1. Load the subtree (the child thread and its active descendant tasks).
+2. **Check the ceiling on every node first.** If any fails, refuse the whole call and change nothing.
+3. In one parent-actor transaction, set the task's `delivery = disposed` and `stop_cause = tool_cancel`, and
+   emit a stop effect for each node.
+4. Each child actor latches the stop (PLAN: "Stop is latched during startup"), interrupts its active run,
+   holds its queue, cancels its own pending launch approvals and releases its lease membership.
+5. Each node's terminal result is still recorded, so the history is complete. The cancelling parent gets **no
+   wake** for it.
+
+**Stop on the parent** is the user's Stop or the tray's "stop running work":
+1. Latch the stop on the parent, and interrupt its run with the queue held.
+2. Walk the tree depth-first. For every active descendant, apply the same steps as a cancel, but with
+   `stop_cause = cascade` (or `user_stop` for the node that was pressed). Pending launches become
+   `launch_denied`.
+3. The stop effects go on the **control lane**, so a hung provider call can't delay them (PLAN §2).
+4. The parent's next run gets a short engine preface: "Your Stop interrupted: tsk_a1 (Review auth),
+   tsk_b2 (Write tests). Their partial results are readable with mythra_task_status." Then the parent knows
+   what happened without a wake.
+
+**Stop on a child** (Morgan pressing Stop inside the child thread) stops that child's subtree. The parent
+**is** woken with `interrupted`, so it doesn't wait forever.
+
+**Archiving or deleting the parent** is refused while any descendant task is active. The error offers
+"Stop children and archive".
+
+**An interrupt aimed at a child thread through any agent path** is routed to `mythra_task_cancel`. No tool
+interrupts a child directly.
+
+### 5.4 Cost and scope notice before a paid launch
+
+A launch is **paid** when the target's billing source is `api_key` or `unknown`. A subscription launch isn't
+paid, but still shows the notice without blocking.
+
+| Setting (engine, per project, overridable) | Default | Behavior |
+| --- | --- | --- |
+| `delegation.paidLaunch` | `confirm` | `confirm`: the task starts as `awaiting_launch_approval` and creates an approval request. `notify`: launch immediately and show the notice card. |
+
+- **Subscription targets** always launch immediately and show a non-blocking notice card.
+- **Ambiguous billing** (a subscription with an overriding API key source, per PLAN §2) is **refused** with
+  `billing_ambiguous`. It never launches.
+- **If spending limits pause new paid turns** (M3.15), the launch is refused with `spending_limit` and the
+  budget that tripped.
+
+**The notice card and approval request show:**
+- the provider, model and effort, and the billing label (for example "Anthropic API key from
+  ANTHROPIC_API_KEY", "ChatGPT Pro subscription");
+- the price hint from the pricing table, and headroom on today's, this month's and this thread's budgets;
+- the isolation, checkout path and base (with "includes uncommitted edits" when it does);
+- the access mode, depth (`2 of 2`) and the parent run;
+- the first 300 characters of the task, with "show all".
+
+**Approving:**
+- It's a privileged action, so it happens in the UI, on the Desk or in the parent thread, never through a
+  tool.
+- "Approve all from this run" approves every pending launch from the same parent run in one click.
+- A launch approval is a request like any other (PLAN: each request can be claimed once, atomically).
+
+**`mythra_delegate` itself returns at once,** with `status: awaiting_launch_approval` and a `next` that says:
+"Morgan must approve this paid launch. Completion or denial wakes this thread. End your turn if nothing
+else is left." In wait mode, a pending approval ends the wait immediately. A denial delivers
+`launch_denied` through the normal wake.
+
+---
+
+## 6. Limits
+
+These are engine settings with defaults. They're enforced in the handler and the transaction, never only in
+the prompt.
+
+| Limit | Default | Enforcement |
+| --- | --- | --- |
+| Maximum depth (top level is 0) | 2 | A child at depth ≥ max gets a credential without `delegate`. Its tool list leaves out `mythra_delegate` and `mythra_delegate_targets`, and its instructions say it can't delegate. A call that still arrives fails with `depth_limit`. |
+| Active children per parent thread | 6 | Counts non-terminal tasks, including those awaiting approval. `fanout_limit`. |
+| Launches per parent run | 12 | Includes follow-ups. Catches delegation loops. `run_launch_limit`. |
+| Active delegated runs per engine | 16 | Above this, a new child is `queued`, not refused, and starts in FIFO order. |
+| Launch pacing per provider account | AIMD | Like T3's `DelegateLaunches`. A 429, overloaded or rate-limit error halves the window (minimum 1); each success adds 1, up to 24 recent launches in 30 s. It gates the start only. |
+| `task` size | 120,000 characters | Schema. |
+| Blocking wait | 45 s maximum, 30 s default | Schema, plus a clamp. |
+| Tool response size | 30 KB (`thread_read`), 16 KB summary per TaskView | The handler truncates and sets `truncated`. |
+| Worktree children | the disk budget on the Desk | `disk_budget` when creating a worktree would exceed it. |
+
+---
+
+## 7. UI requirements (M3.12)
+
+1. **Sidebar.**
+   - Child threads are nested under their parent, collapsed by default, with a count badge ("3 children,
+     1 running"). Never as top-level rows.
+   - Native sub-agents don't appear in the sidebar. They're activity in the Work log.
+2. **The roster in the parent thread.** A sticky strip at the top of the parent timeline, shown while any
+   task exists. One chip per task shows:
+   - the title, and the provider and model (executed model on hover);
+   - a **status**, using the engine's status and never a timer;
+   - the elapsed time;
+   - the isolation (shared or worktree), access, and billing badge;
+   - a pending-question or approval badge;
+   - a Receipt verdict once the task has one.
+   Chip actions: **Open**, **Stop**, and **Approve launch** when the launch is pending.
+3. **The timeline item.** At the point of the `mythra_delegate` call, a compact row reads "Delegated *title*
+   to codex · gpt-6.3", with an expandable brief. Wakes show as a "2 children finished" row that expands to
+   the inlined results.
+4. **Opening a child.** Opens in the right panel by default; `Ctrl`-click opens it in the main view. The
+   child view shows:
+   - a breadcrumb (`Parent › Child`) and a "Delegated by *parent* at depth N" banner with the brief;
+   - the full timeline, Work log, diff and Receipt;
+   - **its own composer**: Morgan can steer, queue or Stop the child directly.
+5. **Approvals and questions from children** show in three places: inline in the parent (labelled with the
+   child's name), in the child, and on the Desk. Answering in any one of them answers it everywhere, and the
+   request is claimed once.
+6. **The paid-launch notice:** a card in the parent timeline, plus a Desk item when the launch needs approval
+   (§5.4). It includes "Approve all from this run".
+7. **Stop affordances.**
+   - The parent's Stop button says "Stop (and 3 children)" when children are active.
+   - Archive is disabled with a reason, with "Stop children and archive" offered.
+8. **The parent's status** shows "Waiting on 2 children" when its turn ended and tasks are active. This is a
+   thread status reported by the engine (`waiting_children`), not something the UI infers.
+9. **The phone view** shows the roster, child approvals on the Desk, and Stop. No composer for children is
+   needed there in 2.0.
+10. **Accessibility.** Status changes of tasks are announced politely, and every action is reachable by
+    keyboard (`j/k` on the roster).
+
+---
+
+## 8. Failure cases
+
+| # | Case | Behavior |
+| --- | --- | --- |
+| F1 | Target provider not installed, signed out, or the model is unknown | `target_unavailable` with the reason, and the next call to make (`mythra_delegate_targets`). No task row. |
+| F2 | Ambiguous billing | `billing_ambiguous`. No task row. |
+| F3 | Escalation, or an unsupported explicit mode | `access_escalation_denied` or `access_unsupported`. No task row. |
+| F4 | Depth, fan-out or run-launch limit | `depth_limit`, `fanout_limit` or `run_launch_limit`, with current counts. |
+| F5 | Called with no active run owned by this session (a stale session, or after the turn ended) | `parent_not_active`. |
+| F6 | Token unknown, revoked or expired | HTTP 401. The provider shows a tool error, and nothing changes. |
+| F7 | Same `clientRequestId` retried | Returns the same TaskView. The deterministic `command_id` hits the command receipt. |
+| F8 | Same `clientRequestId` with a different payload | `idempotency_conflict`, following PLAN's protocol rule. |
+| F9 | Worktree creation fails (disk budget, path too long, setup command fails) | The task becomes `failed` with `stop_cause = launch_failed`, and the wake delivers the error. The worktree is cleaned up if nothing was written. |
+| F10 | Non-Git project with `worktree` | `isolation_unavailable`. |
+| F11 | The child's provider fails to start, or exits early | The child run fails. The task is `failed`, its result is the failure text, and the wake is delivered. |
+| F12 | The child completes before the start reply (PLAN's execution rule) | The reducer accepts the terminal state from `starting`. Covered by a table test. |
+| F13 | The parent finishes while children are still running | The parent's status becomes `waiting_children`, and the wakes start new parent runs later. |
+| F14 | A wake can't be dispatched: parent session can't resume, context changed, spending paused | The wake is `held`, with a Desk item offering Deliver or Dismiss. Results stay readable. |
+| F15 | The engine crashes after dispatching a wake | The wake becomes `delivery_unknown`, with the standard retry choice. Never a silent replay. |
+| F16 | The engine restarts with children running | See §4.6. |
+| F17 | Stop arrives during launch (`starting`, before the provider replies) | Stop is latched. The run is interrupted as soon as it starts, and the task ends `interrupted`. |
+| F18 | Cancelling a task that already finished | Returns its terminal status and keeps its result. Nothing is stopped. |
+| F19 | Morgan raised a child above the parent's ceiling | Send and cancel from the parent agent return `outside_ceiling`. Morgan's Stop still cascades. |
+| F20 | Child sends to its parent, or to anything outside its subtree | `outside_subtree`. Children report through their result. |
+| F21 | Result larger than 64 KB | It's stored as a blob. The TaskView and wake are truncated, with `truncated: true`. `mythra_thread_read` pages through the rest. |
+| F22 | Rate limits (429s) while launching several children | The AIMD pacer holds them as `queued`. They're never failed just for pacing. |
+| F23 | Spending limit reached while a paid child is running | The running turn finishes (PLAN pauses *new* paid turns). The child's next turn and any new paid launch are refused or held. |
+| F24 | Parent archived or deleted while results are pending | Refused while children are active. If it happens anyway (data repair), the tasks are `disposed`. |
+| F25 | Two identical calls without `clientRequestId` in parallel | Both launch, with distinct `toolCallId`s and distinct tasks. The tool description tells agents to set `clientRequestId` for retries. |
+| F26 | Child edits in a shared checkout conflict with the parent's | Not prevented. It's a lease group by design. The Receipt flags "edited by children" and shows the cumulative diff. |
+| F27 | Disk full | New dispatches stop (PLAN §2), and `mythra_delegate` returns `disk_full`. |
+
+---
+
+## 9. Tests
+
+All tests use the scripted fake provider (M1.6) unless marked live. The target is under 8 s for the whole set,
+which fits PLAN's 90 s budget.
+
+**Pure (table tests)**
+1. `delegationReducer`: every allowed transition, completion arriving before the start reply, and that no
+   terminal state reopens.
+2. `resolveChildAccess`: inherit, step down, explicit escalation, unsupported explicit mode, read-only on each
+   provider.
+3. Delivery planner:
+   - pending tasks are claimed into one wake;
+   - a second wake waits until the first is accepted;
+   - acknowledgement removes a task from a planned wake;
+   - an empty wake becomes superseded.
+4. Wake text: the 16 KB inline budget, completion order, pointer lines, and the report rendering.
+5. Limits: depth, fan-out, launches per run, and the engine-wide queue.
+
+**Engine (fake provider, temporary SQLite)**
+
+6. An async delegate to an idle parent: the child completes, the wake starts a new parent run, the tasks
+   become `delivered`.
+7. A delegate while the parent is running on a steerable fake: the wake is steered in, and no new run
+   appears.
+8. A non-steerable fake: the wake is queued as the head of the queue, ahead of a queued user message.
+9. Wait mode returns the terminal result inline: the task is `acknowledged`, and no wake follows.
+10. Wait mode times out: the wake is upgraded, and it arrives later. The same happens when the MCP request
+    is aborted mid-wait.
+11. `mythra_task_status` reads the result before the wake dispatches: the wake is superseded, and no
+    duplicate appears.
+12. Idempotency: the same `clientRequestId` gives the same task; a different payload gives
+    `idempotency_conflict`.
+13. Cascading Stop across three levels:
+    - every descendant is interrupted, and their queues are held;
+    - nothing wakes the stopped parent;
+    - the next parent run carries the Stop preface.
+14. `mythra_task_cancel` where one subtree node is outside the ceiling: nothing at all is stopped.
+15. Stop latched during `starting`: the child ends `interrupted`.
+16. Restart recovery:
+    - an engine crash with a running child and a dispatched wake;
+    - after restart, the child is `interrupted`, the wake is `delivery_unknown`, and a held Desk item exists;
+    - no run starts automatically.
+17. Paid launch: an `api_key` target with `confirm` gives `awaiting_launch_approval` and an approval request;
+    approving launches it, and denying delivers `launch_denied`. `billing_ambiguous` is refused.
+18. Spending-limit refusal of a launch and of a wake-driven paid run.
+19. Archiving the parent with active children is refused.
+20. A child at maximum depth: its credential lacks `delegate`, its `tools/list` leaves the tools out, and a
+    forced call returns `depth_limit`.
+
+**Credential and MCP**
+
+21. The token is stored only as a hash, it's revoked when the session closes, and another thread's token
+    can't act on this thread (401 or `parent_not_active`).
+22. Schema fixtures: each tool's advertised JSON Schema matches the protocol fixture (PLAN: provider-event
+    changes come with a fixture).
+
+**Git (temporary repos, `packages/git`)**
+
+23. A worktree child with `base: snapshot` contains the parent's uncommitted and untracked edits, but no
+    ignored files. `base: head` doesn't contain them.
+24. Lease group: a shared child may write while the parent holds the lease, and an unrelated thread in the
+    same resolved path (through a junction) is refused.
+
+**Provider replay (recorded and scrubbed)**
+
+25. Claude parent delegating to a Codex child, and Codex parent delegating to a Claude child: the
+    `mcp_servers` and `mcpServers` injection, the tool call, and the wake as a steer or a new turn
+    (`turn/steer`, streaming input).
+26. Claude `read-only` child: the Edit and Write tools are denied by `canUseTool` (quirk CLAUDE-READONLY
+    fixture).
+
+**Live, opt-in and paid (`pnpm test:live`)**
+
+27. "Have two Opus agents review this and a GPT agent write the tests" on a toy repo. Checks: three
+    children, two read-only and one in a worktree; the results come back; Stop cascades.
+
+---
+
+## 10. Implementation map
+
+| Piece | Location | Plan item |
+| --- | --- | --- |
+| Zod schemas, error codes, TaskView | `packages/protocol/src/mcp/delegation.ts` | M3.11 |
+| Reducer, planner, `resolveChildAccess`, limits | `packages/core/src/delegation/{reducer,planner,access,limits}.ts` | M3.11 |
+| Commands: `delegation.request`, `.settle`, `.acknowledge`, `.cancel`, `.wakePolicy`, `.approveLaunch` | `packages/core/src/delegation/commands.ts` | M3.11 |
+| Effects: `prepareChildCheckout`, `startChildRun`, `deliverWake`, `stopSubtree` | `packages/core/src/delegation/effects.ts` | M3.11 |
+| Credential registry and `/mcp` routing | `apps/engine/src/mcp/` (registry, tools/*.ts) | M3.5 and M3.11 |
+| Adapter capabilities `steer.midTurnSafe` and read-only mapping | `packages/provider-claude` and `packages/provider-codex` | M3.2 and M2.2 |
+| Launch pacer | `packages/core/src/delegation/pacer.ts` | M3.11 |
+| Roster, nesting, notice card, child view | `apps/web/src/features/delegation/` | M3.12 |
+
+M3.11 is large for one agent session. Split it as: (a) schemas, reducer and planner with their tests;
+(b) the tools, credential and launch; (c) delivery and wakes; (d) Stop, cancel and restart recovery.
+
+---
+
+## 11. Changes this spec asks of PLAN.md (for Morgan or the coordinator)
+
+1. **Add `mythra_delegate_targets`** to M3.11's tool list. Without it, an agent can't discover provider IDs,
+   models or billing sources, and T3 needs its equivalent `orchestrator_capabilities` for the same reason.
+   It's read-only, so there's no feature-budget concern.
+2. **Delegation to the other machine** (T3's "linked environment" children). PLAN §1 calls "delegation across
+   machines" table stakes, but no milestone builds it. `delegated_tasks` can take a `remote_engine_id`
+   column later without a redesign. **Decision needed:** add it after M6, or list it as cut in the release
+   notes.

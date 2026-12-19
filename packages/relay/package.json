@@ -1,0 +1,10 @@
+{
+  "name": "@mythra/relay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Agent Relay detection plus skills/instructions resolution.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

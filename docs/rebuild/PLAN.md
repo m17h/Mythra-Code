@@ -483,17 +483,17 @@ Finish each milestone's demo before starting the next milestone.
 Deliverable: the repo builds, `pnpm check` passes, the specs and quirk registries exist, and the go/no-go
 for the TypeScript engine is recorded.
 
-- [ ] M0.1 Monorepo skeleton: pnpm, TS strict, Biome, Vitest, boundary and size checks, `pnpm check`. Rename branch to `main`.
-- [ ] M0.2 New `AGENTS.md` + `CLAUDE.md`, docs layout, glossary, `docs/decisions/` seeded from this plan.
+- [x] M0.1 Monorepo skeleton: pnpm, TS strict, Biome, Vitest, boundary and size checks, `pnpm check`. Rename branch to `main`.
+- [x] M0.2 New `AGENTS.md` + `CLAUDE.md`, docs layout, glossary, `docs/decisions/` seeded from this plan.
 - [ ] M0.3 [P] `docs/spec/product.md`: tasks, attempts, done criteria, receipts, Desk, the acceptance demo, the cut list.
 - [ ] M0.4 [P] `docs/spec/protocol.md` + `packages/protocol` schemas and wire fixtures for the core entities.
 - [ ] M0.5 [P] `docs/spec/lifecycle.md`: run, request and delivery state machines.
-- [ ] M0.6 [P] Quirk harvest, Claude: old `lib.rs`, `claude_warm.rs`, `provider_auth.rs`, engine docs, plus T3 provider docs.
+- [x] M0.6 [P] Quirk harvest, Claude: old `lib.rs`, `claude_warm.rs`, `provider_auth.rs`, engine docs, plus T3 provider docs.
 - [ ] M0.7 [P] Quirk harvest, Codex, platform and Git: old `codexEvents.ts`, `engine/codex*`, `turnDispatch.ts`, `queueRecovery.ts`, process launch, worktree and checkpoint code.
 - [ ] M0.8 [P] (PC) Spike: Node 24 sidecar in a Tauri shell, started detached and surviving the window closing, with `engine.json`, `/health` and `mythra-spawn` Job Objects. Measure cold start (target under 1 s) and `node:sqlite` on Node 24.
 - [ ] M0.9 [P] (Mac) Spike: a signed sidecar with the minimum entitlements, notarized, launching on Apple silicon without a system Node.
 - [ ] M0.10 Spike: an Agent SDK session against the installed `claude`, plus a `codex app-server` handshake, from the packaged engine. Write the go/no-go in `docs/decisions/0001-engine-stack.md`.
-- [ ] M0.11 [P] T3 Code audit against the current release: list what it does now that 2.0 must match or deliberately skip.
+- [x] M0.11 [P] T3 Code audit against the current release: list what it does now that 2.0 must match or deliberately skip.
 - [ ] M0.12 [P] Design exploration: 3–4 distinct directions as clickable prototypes (new thread, running thread, Desk, Receipt, Run). Morgan picks one.
 - [ ] M0.13 Write the chosen direction down in `docs/design/`: tokens, primitives, rules. Needs M0.12.
 
@@ -542,7 +542,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [ ] M3.5 [P] `/mcp` agent tools: `mythra_report` with per-run tokens, plus Run start/stop/read and the checks tools (approval unless full access), wired into both providers.
 - [ ] M3.9 [P] "Find run command": a model inspects the project and suggests Run/Before-each-run commands without launching anything.
 - [ ] M3.10 [P] Voice input: dictation into the composer via the user's OpenAI or OpenRouter key (stored in the OS keychain), with push-to-talk and a visible recording state.
-- [ ] M3.11 Managed sub-agents, engine side: a `mythra_delegate` / `mythra_task_status` / `mythra_task_cancel` / `mythra_thread_send` / `mythra_thread_read` tool surface over `/mcp`; child threads linked to the parent; shared or worktree isolation; any provider and model; inherited permission ceiling; cascading Stop; results delivered back to the parent turn.
+- [ ] M3.11 Managed sub-agents, engine side: the tool surface in `docs/spec/subagents.md` over `/mcp` (`mythra_delegate`, `mythra_delegate_targets`, `mythra_task_status`, `mythra_task_cancel`, `mythra_thread_send`, `mythra_thread_read`); child threads linked to the parent; shared or worktree isolation; any provider and model; inherited permission ceiling; cascading Stop; results delivered back to the parent turn.
 - [ ] M3.12 [P] Managed sub-agents, UI: child threads nested under the parent, a live roster in the parent thread, opening and steering a child, cost source shown before a paid launch.
 - [ ] M3.13 [P] Optional terminal panel (xterm + node-pty in the engine) in the thread's checkout, with clickable URLs and file paths; the same link detection in Run output.
 - [ ] M3.14 [P] Usage panel: provider-reported usage and limits, plus a pricing table and estimated cost per provider, model, project and thread.
@@ -580,7 +580,8 @@ Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals
 - [ ] M6.3 [P] Multiple machines in the desktop UI: sidebar and Desk grouped by machine, no silent fallback to the local machine.
 - [ ] M6.4 [P] Responsive phone view: Desk, Receipt, Approvals.
 - [ ] M6.5 Two clients answering one approval while one reconnects; a dropped tunnel; revocation of queued work.
-- [ ] M6.6 Acceptance demo across machines.
+- [ ] M6.6 [P] Delegation to the other machine: `mythra_delegate` targets a paired host, and the child runs on that machine's engine.
+- [ ] M6.7 Acceptance demo across machines.
 
 ### M7 · Release 2.0
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.

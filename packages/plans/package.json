@@ -1,0 +1,10 @@
+{
+  "name": "@mythra/plans",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Markdown plan parser, item identity and tick-after-land.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

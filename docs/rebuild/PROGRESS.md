@@ -1,0 +1,56 @@
+# Build progress (Alpha 1 run)
+
+This is the coordinator's log of the waves of agents building Alpha 1. Plan items are ticked in
+[PLAN.md](PLAN.md); this file records how the work was run.
+
+## How waves work
+
+- **Who writes what:** the coordinator (the main thread) starts agents and merges their work. Agents
+  never commit; the coordinator commits after each wave.
+- **Shared checkout:** used only when agents write separate files. Parallel code changes get their own
+  worktrees, and the coordinator merges them into `main`, then removes each worktree and its branch.
+- **Build hygiene:** every cargo and tauri command uses the shared target dir,
+  `%LOCALAPPDATA%\mythra-dev\cargo-target`. Spikes live in `%LOCALAPPDATA%\mythra-dev\spikes` and are
+  deleted when done.
+
+## Repo
+
+- **Commit identity:** `Morgan Germani <75085279+m17h@users.noreply.github.com>`, the same as 1.x.
+- **`origin`:** `https://github.com/m17h/Mythra-Code.git`, fetched. `origin/main` is 1.37.3, with unrelated
+  history.
+- **Pushing is blocked on purpose:** the push URL is `PUSH_DISABLED_until_Morgan_says_so`. Only when
+  Morgan says so, run `git remote set-url --push origin https://github.com/m17h/Mythra-Code.git`, then
+  follow M7.9.
+
+## Wave 1: foundations (started 2026-12-19)
+
+| Item | Agent | Output |
+|---|---|---|
+| M0.1–M0.2 skeleton, AGENTS.md | Opus | repo root, packages/*, apps/* |
+| M0.8 + M0.10 engine stack spike | Opus | docs/decisions/0001-engine-stack.md |
+| M0.6 Claude quirk harvest | Opus | docs/providers/claude.md |
+| M0.7 Codex, platform, Git and ACP quirks | Opus | docs/providers/{codex,platform,git,acp}.md |
+| M0.11 T3 audit + sub-agent design | Opus | docs/research/t3-audit.md, docs/spec/subagents.md |
+| M0.3–M0.5 specs | Opus | docs/spec/{product,protocol,lifecycle}.md |
+| M0.12 design exploration | GPT-6.3 Astra | docs/design/explorations/ |
+
+## Next: wave 2 (once wave 1 lands)
+
+- Tauri shell, engine bootstrap and mythra-spawn, following the spike's recipe.
+- Protocol package.
+- Store, lifecycle reducer, provider-kit and the fake provider.
+- Relay package.
+- Git package.
+
+Wave 2 also needs Morgan's pick of a design direction for M0.13.
+
+## Notes for later waves
+
+- **The Claude quirk registry is `docs/providers/claude-code.md`, not `claude.md`.** On Windows, `claude.md`
+  is the same filename as `CLAUDE.md`, so agents would load it as instructions.
+- **CLAUDE-001/003 vs D1 (native settings).** The harvest recommends `settingSources: []`, because an
+  `env` block in a settings file can override billing. D1 keeps native settings. To get both:
+  - build the child environment from scratch, without inherited API-key or cloud overrides;
+  - check billing from the running process's `initialize` (CLAUDE-002) before sending anything;
+  - refuse, and record the send as **never sent**, whenever the billing source doesn't match the selected
+    method.

@@ -1,0 +1,13 @@
+{
+  "name": "@mythra/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Store, migrations, thread actors, lifecycle reducer, tasks/attempts/receipts.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mythra/protocol": "workspace:*"
+  }
+}

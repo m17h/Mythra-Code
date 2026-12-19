@@ -1,0 +1,24 @@
+{
+  "name": "@mythra/engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "mythra-engine: wires the packages, serves HTTP/WebSocket on loopback, owns the engine lifecycle.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@mythra/core": "workspace:*",
+    "@mythra/git": "workspace:*",
+    "@mythra/import-v1": "workspace:*",
+    "@mythra/plans": "workspace:*",
+    "@mythra/protocol": "workspace:*",
+    "@mythra/provider-claude": "workspace:*",
+    "@mythra/provider-codex": "workspace:*",
+    "@mythra/provider-kit": "workspace:*",
+    "@mythra/relay": "workspace:*"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "$comment": "Files allowed past the PLAN.md section 6 size limits. Each entry: \"repo/relative/path.ts\": { \"maxLines\": N, \"reason\": \"why it can't be split\" }. Generated files need no entry. Remove an entry when the file shrinks back under the limit.",
+  "exceptions": {}
+}

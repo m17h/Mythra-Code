@@ -1,0 +1,13 @@
+{
+  "name": "@mythra/client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Engine connection, subscriptions and the client store.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mythra/protocol": "workspace:*"
+  }
+}

@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+# TypeScript 7 (native) has no classic compiler API. dependency-cruiser parses .ts with that API,
+# so it gets its own TypeScript 5.9 while the repo type-checks with 7.x.
+packageExtensions:
+  dependency-cruiser:
+    dependencies:
+      typescript: 5.9.3
