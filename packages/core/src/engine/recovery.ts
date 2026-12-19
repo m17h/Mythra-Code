@@ -1,0 +1,120 @@
+// Engine startup recovery (lifecycle.md §10.4), before the dispatch gate opens:
+// 1. Leases: a held lease whose recorded provider process is verified alive is quarantined (L7);
+//    otherwise it's freed. Never by name or a bare pid (I-E6).
+// 2. Threads: running turns end `interrupted` (engineLost); a send in flight becomes `unresolved`
+//    (delivery unknown, never resent); open requests expire, claimed ones become undelivered;
+//    queue entries are held after an unclean stop (Q11); pending worktrees are set up again.
+import type { Checkout, ThreadId } from "@mythra/protocol";
+import { type QueueEntryState, reduceQueueEntry } from "../lifecycle/queue.ts";
+import { upsertRow } from "../store/sql.ts";
+import type { EngineCore } from "./core.ts";
+import { applyLease, type LeaseRow } from "./leases.ts";
+import { requestEvent } from "./requests.ts";
+import { LIVE_TURN_STATUSES, parseDoc } from "./rows.ts";
+import { clean } from "./support.ts";
+import { turnEvent } from "./turns.ts";
+import { Tx } from "./tx.ts";
+import { setupWorktree } from "./worktree.ts";
+
+const CLEAN_KEY = "cleanShutdown";
+
+export async function markRunning(core: EngineCore, running: boolean): Promise<void> {
+  const tx = new Tx();
+  tx.write(upsertRow("meta", { key: CLEAN_KEY, value: running ? "0" : "1" }, ["key"]));
+  await core.commit(tx);
+}
+
+export async function recover(core: EngineCore): Promise<void> {
+  const { store } = core;
+  const meta = await store.get<{ value: string }>("SELECT value FROM meta WHERE key = ?", [
+    CLEAN_KEY,
+  ]);
+  const cleanShutdown = meta === undefined || meta.value === "1";
+  await markRunning(core, true);
+  const quarantined = await recoverLeases(core);
+  const threads = await store.all<{ id: ThreadId }>(
+    `SELECT thread_id AS id FROM turns WHERE status IN ${LIVE_TURN_STATUSES}
+     UNION SELECT thread_id FROM requests WHERE state IN ('open', 'claimed')
+     UNION SELECT thread_id FROM queue_entries WHERE state IN ('pending', 'dispatching')
+     UNION SELECT id FROM threads WHERE checkout_id IN
+       (SELECT id FROM checkouts WHERE setup = 'pending')`,
+  );
+  for (const { id } of threads) {
+    await recoverThread(core, id, cleanShutdown, quarantined).catch((err) =>
+      core.log(`recovery of thread ${id} failed`, err),
+    );
+  }
+}
+
+async function recoverLeases(core: EngineCore): Promise<Set<string>> {
+  const { store, ports } = core;
+  const quarantined = new Set<string>();
+  const rows = await store.all<LeaseRow>("SELECT * FROM checkout_leases WHERE state = 'held'");
+  for (const row of rows) {
+    const p =
+      row.process_pid !== null && row.process_started_at && row.process_exe
+        ? { pid: row.process_pid, startTime: row.process_started_at, exePath: row.process_exe }
+        : null;
+    const alive = p ? await ports.exec.isAlive(p).catch(() => false) : false;
+    const threadId = row.writer_kind === "turnGroup" ? (row.writer_ref as ThreadId) : null;
+    const checkout = parseDoc<Checkout>(
+      await store.get("SELECT doc FROM checkouts WHERE identity = ? LIMIT 1", [row.identity]),
+    );
+    if (!threadId || !checkout) continue;
+    await core
+      .actor(threadId)
+      .step((s) =>
+        applyLease(
+          s,
+          store,
+          checkout,
+          alive && p
+            ? { type: "recoveredAliveWriter", process: p, threadIds: [threadId] }
+            : { type: "recoveredWriterGone" },
+        ),
+      );
+    if (alive) quarantined.add(row.identity);
+  }
+  return quarantined;
+}
+
+async function recoverThread(
+  core: EngineCore,
+  threadId: ThreadId,
+  cleanShutdown: boolean,
+  quarantined: Set<string>,
+): Promise<void> {
+  const actor = core.actor(threadId);
+  await actor.step(async (s) => {
+    const v = s.view;
+    const c = v.checkout;
+    const hadTurn = v.activeTurn !== null;
+    const t = v.activeTurn;
+    if (t) {
+      const providerAlive = !!c && quarantined.has(c.identity);
+      await turnEvent(s, actor, t, { type: "engineRecovered", providerAlive });
+    }
+    for (const r of [...v.requests]) requestEvent(s, r, { type: "engineRecovered" });
+    for (const q of [...v.queue]) {
+      const state: QueueEntryState = clean({ ...q });
+      const r = reduceQueueEntry(state, {
+        type: "engineRecovered",
+        cleanShutdown,
+        threadHadNonTerminalTurn: hadTurn,
+      });
+      if (r.ok && r.state.state !== q.state) {
+        s.setQueueEntry(clean({ ...q, state: r.state.state, hold: r.state.hold }));
+      }
+    }
+    if (c && quarantined.has(c.identity)) {
+      s.view.thread = {
+        ...s.thread,
+        hold: { reason: "checkoutQuarantined", since: s.at },
+      };
+    }
+    if (c?.kind === "worktree" && c.setup === "pending") {
+      const base = "HEAD";
+      s.tx.afterCommit(() => setupWorktree(core, threadId, c.id, base));
+    }
+  });
+}

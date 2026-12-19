@@ -19,9 +19,10 @@ module.exports = {
     },
     {
       name: "core-never-imports-a-provider",
+      comment: "Core may use the adapter interface (provider-kit), never a concrete adapter.",
       severity: "error",
       from: { path: "^packages/core/" },
-      to: { path: "^packages/provider-" },
+      to: { path: "^packages/provider-(?!kit/)" },
     },
     {
       name: "providers-import-only-kit-and-protocol",

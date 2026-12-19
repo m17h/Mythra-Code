@@ -1,0 +1,132 @@
+// createEngine: opens the store, recovers from the last run (§10.4), then opens the dispatch gate.
+// The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
+import { join } from "node:path";
+import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
+import { upsertRow } from "../store/sql.ts";
+import { openStore, type Store } from "../store/store.ts";
+import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
+import { EngineCore } from "./core.ts";
+import { createGitPort } from "./git-port.ts";
+import type { EnginePorts, ExecPort, FeaturePorts, GitPort, ProviderPort } from "./ports.ts";
+import type { Subscription, SubscriptionSink } from "./publish.ts";
+import { markRunning, recover } from "./recovery.ts";
+import { parseDoc } from "./rows.ts";
+import { unsupportedFeatures } from "./stubs.ts";
+import { realClock, ulidIds } from "./support.ts";
+
+export interface EngineOptions {
+  dataDir: string;
+  providers: ProviderPort;
+  exec: ExecPort;
+  git?: GitPort;
+  clock?: EnginePorts["clock"];
+  ids?: EnginePorts["ids"];
+  notify?: EnginePorts["notify"];
+  features?: Partial<FeaturePorts>;
+  /** Prefix of every watermark; new per engine process. */
+  instanceId?: string;
+  /** Default worktree root when settings don't name one. */
+  worktreeRoot?: string;
+  /** Per-subscription pending bytes before a resnapshot (protocol default 2 MiB). */
+  maxPendingBytes?: number;
+  onError?: (message: string, err?: unknown) => void;
+}
+
+/** A topic's parameters: `{ threadId }`, `{ projectId }`, `{ taskId }`, `{ outputId }` or none. */
+export type TopicParams = Record<string, string>;
+
+const refOf = (topic: TopicName, params: TopicParams = {}) => ({ ...params, topic }) as TopicRef;
+
+export interface Engine {
+  readonly hostId: HostId;
+  readonly store: Store;
+  dispatch(principal: Principal, envelope: Envelope): Promise<DispatchReply>;
+  /**
+   * Registers first, then reads the snapshot; later deltas (or a resnapshot after an overflow)
+   * arrive through `subscription.take()`, announced by `sink.wake()`.
+   */
+  subscribe(
+    topic: TopicName,
+    params: TopicParams,
+    sink: SubscriptionSink,
+  ): Promise<{ subscription: Subscription; snapshot: unknown; watermark: string }>;
+  snapshot(
+    topic: TopicName,
+    params?: TopicParams,
+  ): Promise<{ snapshot: unknown; watermark: string }>;
+  /** Resolves once every actor has drained the work posted so far (tests, shutdown). */
+  settle(): Promise<void>;
+  /** A clean stop: provider sessions close, then the store. */
+  close(): Promise<void>;
+  /** Stops everything at once and writes nothing more: what a crash looks like to the next start. */
+  halt(): Promise<void>;
+}
+
+async function loadHostId(store: Store, ports: EnginePorts): Promise<HostId> {
+  const row = parseDoc<{ hostId: HostId }>(
+    await store.get("SELECT value AS doc FROM meta WHERE key = 'host'"),
+  );
+  if (row) return row.hostId;
+  const hostId = ports.ids.next("HostId");
+  await store.transact({
+    writes: [upsertRow("meta", { key: "host", value: JSON.stringify({ hostId }) }, ["key"])],
+  });
+  return hostId;
+}
+
+export async function createEngine(o: EngineOptions): Promise<Engine> {
+  const clock = o.clock ?? realClock;
+  const ports: EnginePorts = {
+    providers: o.providers,
+    exec: o.exec,
+    git: o.git ?? createGitPort(),
+    clock,
+    ids: o.ids ?? ulidIds(clock),
+    notify: o.notify ?? { notify: () => {} },
+    features: { ...unsupportedFeatures(), ...o.features },
+  };
+  const store = await openStore({
+    dataDir: o.dataDir,
+    ...(o.instanceId === undefined ? {} : { instanceId: o.instanceId }),
+  });
+  const hostId = await loadHostId(store, ports);
+  const core = new EngineCore({
+    store,
+    ports,
+    hostId,
+    worktreeRoot: o.worktreeRoot ?? join(o.dataDir, "worktrees"),
+    ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
+    log: o.onError ?? (() => {}),
+  });
+  core.state = "draining";
+  await recover(core);
+  core.state = "ready";
+
+  let closed = false;
+  return {
+    hostId,
+    store,
+    dispatch: (principal, envelope) => dispatch(core, principal, envelope),
+    subscribe: (topic, params, sink) => core.bus.subscribe(refOf(topic, params), sink),
+    async snapshot(topic, params) {
+      const r = await core.bus.read(refOf(topic, params));
+      return { snapshot: r.snapshot, watermark: r.watermark };
+    },
+    settle: () => core.settle(),
+    async close() {
+      if (closed) return;
+      closed = true;
+      core.state = "draining";
+      await core.settle();
+      await core.halt();
+      await markRunning(core, false).catch(() => {});
+      await store.close();
+    },
+    async halt() {
+      if (closed) return;
+      closed = true;
+      await core.halt();
+      await store.close();
+    },
+  };
+}

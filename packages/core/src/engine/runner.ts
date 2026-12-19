@@ -1,0 +1,315 @@
+// The provider side of a thread actor: the live session, the start of a turn (start snapshot, open
+// or reuse the session, billing check, writeBegin, send), and the event loop. Provider I/O happens
+// here, outside the mailbox; only state transitions enter it, as steps.
+//
+// Delivery (lifecycle.md §3): `writeBegin` (delivery inFlight) commits before the first byte is
+// written. A crash after that leaves the turn inFlight, and recovery marks it unresolved; nothing
+// is ever resent on its own (I-D2).
+import type { ItemId, RequestAnswer, RequestId, TurnId, TurnInput } from "@mythra/protocol";
+import { isProviderError, type NormalizedEvent, type TokenUsage } from "@mythra/provider-kit";
+import { isResolved } from "./binding.ts";
+import type { ActorIo } from "./io.ts";
+import { recordLeaseProcess } from "./leases.ts";
+import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
+import type { OpenedSession } from "./ports.ts";
+import { requestEvent } from "./requests.ts";
+import { snapshot, turnEvent } from "./turns.ts";
+import { loadView, type ThreadStep, type ThreadView } from "./view.ts";
+
+interface LiveSession {
+  key: string;
+  generation: number;
+  opened: OpenedSession;
+  closed: boolean;
+  usage: TokenUsage | null;
+}
+
+export interface RunnerHost {
+  readonly io: ActorIo;
+  readonly threadId: string;
+  step(fn: (s: ThreadStep) => unknown): Promise<unknown>;
+  nextItemId(): ItemId;
+  /** The provider stream of `turnId` ended (or broke); its timers can go. */
+  streamClosed(turnId: TurnId): void;
+  log(message: string, err?: unknown): void;
+}
+
+function workDir(v: ThreadView): string {
+  const c = v.checkout;
+  return c && c.kind !== "conversationOnly" && c.path !== "" ? c.path : v.project.path;
+}
+
+export class Runner implements PipelineHost {
+  readonly #host: RunnerHost;
+  #live: LiveSession | null = null;
+  #halted = false;
+  readonly #beginning = new Set<TurnId>();
+  stream: TurnStream | null = null;
+
+  constructor(host: RunnerHost) {
+    this.#host = host;
+  }
+
+  get io(): ActorIo {
+    return this.#host.io;
+  }
+
+  step(fn: (s: ThreadStep) => unknown): Promise<unknown> {
+    return this.#host.step(fn);
+  }
+
+  nextItemId(): ItemId {
+    return this.#host.nextItemId();
+  }
+
+  usageBase(next: TokenUsage): TokenUsage | null {
+    const live = this.#live;
+    if (!live) return null;
+    const prev = live.usage;
+    live.usage = next;
+    return prev;
+  }
+
+  begin(turnId: TurnId): void {
+    if (this.#beginning.has(turnId) || this.#halted) return;
+    this.#beginning.add(turnId);
+    this.#begin(turnId)
+      .catch((err) => this.#host.log(`turn ${turnId} failed to start`, err))
+      .finally(() => this.#beginning.delete(turnId));
+  }
+
+  interrupt(): void {
+    this.#live?.opened.session.interrupt().catch(() => {});
+  }
+
+  drop(): void {
+    const live = this.#live;
+    this.#live = null;
+    if (!live) return;
+    live.closed = true;
+    live.opened.session.close().catch(() => {});
+  }
+
+  /** Stops all provider I/O without writing anything (engine stop or a simulated crash). */
+  halt(): Promise<void> {
+    this.#halted = true;
+    this.stream?.close();
+    const live = this.#live;
+    this.#live = null;
+    if (!live) return Promise.resolve();
+    live.closed = true;
+    return live.opened.session.close().catch(() => {});
+  }
+
+  async #begin(turnId: TurnId): Promise<void> {
+    const loaded = await loadView(this.io.store, this.#host.threadId);
+    const v = loaded?.view;
+    const t = v?.activeTurn;
+    if (!v || !t || t.id !== turnId || t.status !== "starting" || t.delivery !== "notSent") return;
+    let live: LiveSession;
+    try {
+      live = await this.#session(v);
+    } catch (err) {
+      if (this.#halted) return;
+      await this.#openFailed(turnId, err);
+      return;
+    }
+    const auth = live.opened.session.init.auth;
+    if (auth.billing !== t.binding.billing) {
+      // The running process bills differently from what the user chose: refuse before any byte.
+      await this.step(async (s) => {
+        const cur = s.view.activeTurn;
+        if (cur?.id === turnId) {
+          await turnEvent(s, this.io, cur, { type: "billingRefused", kind: "billingRefused" });
+        }
+      });
+      return;
+    }
+    const go = (await this.step((s) => this.#writeBegin(s, turnId, live))) === true;
+    if (!go) return;
+    await this.#send(turnId, t.input, t.binding.effort, live);
+  }
+
+  async #writeBegin(s: ThreadStep, turnId: TurnId, live: LiveSession): Promise<boolean> {
+    const t = s.view.activeTurn;
+    // A Stop while the session opened cancelled the turn (T7): nothing is sent.
+    if (!t || t.id !== turnId || t.status !== "starting" || t.delivery !== "notSent") return false;
+    const startSnapshotId = await snapshot(s, this.io, "turnStart");
+    const sessionId = live.opened.session.init.sessionId;
+    s.view.thread = {
+      ...s.thread,
+      providerSession: { sessionId, runtimeGeneration: live.generation },
+    };
+    const base = {
+      ...t,
+      runtime: { generation: live.generation, sessionId },
+      ...(startSnapshotId ? { startSnapshotId } : {}),
+    };
+    const next = await turnEvent(s, this.io, base, { type: "writeBegin" });
+    if (next?.delivery !== "inFlight") return false;
+    const c = s.view.checkout;
+    const p = live.opened.process;
+    if (p && c && c.kind !== "conversationOnly" && isResolved(c)) {
+      recordLeaseProcess(s, c.identity, p);
+    }
+    return true;
+  }
+
+  async #send(
+    turnId: TurnId,
+    input: TurnInput,
+    effort: string | null,
+    live: LiveSession,
+  ): Promise<void> {
+    const stream = new TurnStream(turnId, live.generation);
+    this.stream = stream;
+    try {
+      let events: AsyncIterator<NormalizedEvent>;
+      try {
+        events = live.opened.session
+          .send({
+            text: input.text,
+            ...(input.attachments ? { attachments: input.attachments } : {}),
+            ...(input.skills ? { skills: input.skills } : {}),
+            effort,
+          })
+          [Symbol.asyncIterator]();
+      } catch (err) {
+        await this.#sendFailed(stream, err, false);
+        return;
+      }
+      let seen = false;
+      try {
+        while (!stream.ended) {
+          const r = await events.next();
+          if (r.done) break;
+          seen = true;
+          await handleEvent(this, stream, r.value);
+        }
+      } catch (err) {
+        if (!this.#halted) await this.#sendFailed(stream, err, seen);
+        return;
+      }
+      if (!stream.ended && !this.#halted) await streamBroken(this, stream);
+    } finally {
+      stream.close();
+      if (this.stream === stream) this.stream = null;
+      this.#host.streamClosed(turnId);
+    }
+  }
+
+  /** `busy` proves nothing was written (provider-kit contract); anything else is a broken pipe. */
+  async #sendFailed(stream: TurnStream, err: unknown, seen: boolean): Promise<void> {
+    if (!seen && isProviderError(err, "busy")) {
+      stream.ended = true;
+      await this.step(async (s) => {
+        const t = s.view.activeTurn;
+        if (t?.id !== stream.turnId) return;
+        await turnEvent(
+          s,
+          this.io,
+          t,
+          {
+            type: "startRejected",
+            generation: stream.generation,
+            errorKind: "protocol",
+            provesNotAccepted: true,
+          },
+          { failure: { kind: "protocol", message: "The provider was busy; nothing was sent." } },
+        );
+      });
+      return;
+    }
+    await streamBroken(this, stream);
+  }
+
+  async #openFailed(turnId: TurnId, err: unknown): Promise<void> {
+    const message = err instanceof Error ? err.message : String(err);
+    await this.step(async (s) => {
+      const t = s.view.activeTurn;
+      if (t?.id !== turnId) return;
+      if (isProviderError(err, "billingAmbiguous") || isProviderError(err, "signedOut")) {
+        const kind = isProviderError(err, "signedOut") ? "auth" : "billingRefused";
+        await turnEvent(
+          s,
+          this.io,
+          t,
+          { type: "billingRefused", kind },
+          {
+            failure: { kind, message },
+          },
+        );
+        return;
+      }
+      // Nothing was written: the turn fails without a delivery question.
+      const event = { type: "processExited", generation: t.runtime.generation } as const;
+      await turnEvent(s, this.io, t, event, { failure: { kind: "crash", message } });
+    });
+  }
+
+  /** Reuses the live session when the binding and folder match; otherwise opens (or resumes). */
+  async #session(v: ThreadView): Promise<LiveSession> {
+    const b = v.thread.binding;
+    const cwd = workDir(v);
+    const key = JSON.stringify([b.provider, b.model, b.effort, b.permissionMode, cwd]);
+    const cur = this.#live;
+    if (cur && !cur.closed && cur.key === key) return cur;
+    this.drop();
+    const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
+    const holder: { live: LiveSession | null } = { live: null };
+    const resume = v.thread.providerSession?.sessionId;
+    const opened = await this.io.ports.providers.open({
+      threadId: v.thread.id,
+      provider: b.provider,
+      model: b.model,
+      effort: b.effort,
+      permissionMode: b.permissionMode,
+      cwd,
+      ...(resume ? { resumeSessionId: resume } : {}),
+      onSessionEvent: (e) => {
+        if (e.type === "exited" && holder.live) holder.live.closed = true;
+      },
+    });
+    if (this.#halted) {
+      await opened.session.close().catch(() => {});
+      throw new Error("engine halted");
+    }
+    const live: LiveSession = { key, generation, opened, closed: false, usage: null };
+    holder.live = live;
+    this.#live = live;
+    return live;
+  }
+
+  /** Delivers a claimed answer once; the outcome is recorded either way, never retried (R6/R7). */
+  async respond(requestId: RequestId, answer: RequestAnswer): Promise<void> {
+    const native = this.stream?.nativeRequests.get(requestId);
+    const live = this.#live;
+    let ok = false;
+    if (native && live && !live.closed) {
+      try {
+        await live.opened.session.respond(native, answer);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    }
+    if (this.#halted) return;
+    await this.step((s) => {
+      const r = s.view.requests.find((x) => x.id === requestId);
+      if (r) requestEvent(s, r, { type: ok ? "respondSucceeded" : "respondFailed" });
+    });
+  }
+
+  /** Steers the running turn (a write RPC: sent once, never retried). */
+  async steer(input: TurnInput): Promise<boolean> {
+    const live = this.#live;
+    const steer = live?.opened.session.steer;
+    if (!live || live.closed || !steer) return false;
+    try {
+      const r = await steer.call(live.opened.session, { text: input.text });
+      return r.accepted;
+    } catch {
+      return false;
+    }
+  }
+}

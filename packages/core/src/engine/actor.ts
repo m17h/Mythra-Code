@@ -1,0 +1,252 @@
+// A thread actor: one serialized mailbox per thread. Every change to a thread (a command, a
+// provider event, a timer, a lease wake-up) is a step that reads the thread from one consistent
+// snapshot, runs the lifecycle reducers, and commits one transaction. Effects with I/O run after
+// the commit, through the runner.
+import type {
+  HostId,
+  ItemId,
+  Principal,
+  RequestAnswer,
+  RequestId,
+  ThreadId,
+  TurnId,
+  TurnInput,
+} from "@mythra/protocol";
+import type { TimerName } from "../lifecycle/types.ts";
+import { GuardFailed } from "../store/errors.ts";
+import type { Store, TransactionResult } from "../store/store.ts";
+import { isResolved } from "./binding.ts";
+import { notFound } from "./errors.ts";
+import type { ActorIo } from "./io.ts";
+import { applyLease } from "./leases.ts";
+import type { EnginePorts } from "./ports.ts";
+import { Runner } from "./runner.ts";
+import { iso, Mailbox } from "./support.ts";
+import { turnEvent } from "./turns.ts";
+import type { Tx } from "./tx.ts";
+import { loadView, ThreadStep } from "./view.ts";
+
+/** The command a step answers; its receipt commits with the step. */
+export interface CommandMeta {
+  principal: Principal;
+  id: string;
+  method: string;
+  args: unknown;
+  expectRev?: number;
+}
+
+export interface StepResult<T> {
+  value: T;
+  tx: Tx;
+  commit: TransactionResult;
+}
+
+/** What an actor needs from the engine. */
+export interface ActorHost {
+  readonly store: Store;
+  readonly ports: EnginePorts;
+  readonly hostId: HostId;
+  /** Commits, then publishes and runs the hooks (never for a duplicate). */
+  commit(tx: Tx, cmd?: CommandMeta): Promise<TransactionResult>;
+  gateOpen(): boolean;
+  waitForLease(identity: string, threadId: ThreadId): void;
+  wakeLeaseWaiters(identity: string): void;
+  log(message: string, err?: unknown): void;
+}
+
+const MAX_ATTEMPTS = 3;
+
+export class ThreadActor implements ActorIo {
+  readonly threadId: ThreadId;
+  readonly runner: Runner;
+  readonly #host: ActorHost;
+  readonly #mailbox = new Mailbox();
+  readonly #timers = new Map<TurnId, Set<() => void>>();
+
+  constructor(host: ActorHost, threadId: ThreadId) {
+    this.#host = host;
+    this.threadId = threadId;
+    this.runner = new Runner({
+      io: this,
+      threadId,
+      step: (fn) => this.step(fn).then((r) => r.value),
+      nextItemId: () => this.nextItemId(),
+      streamClosed: (turnId) => this.#cancelTimers(turnId),
+      log: (m, e) => host.log(m, e),
+    });
+  }
+
+  get store(): Store {
+    return this.#host.store;
+  }
+
+  get ports(): EnginePorts {
+    return this.#host.ports;
+  }
+
+  nextItemId(): ItemId {
+    return this.ports.ids.next("ItemId");
+  }
+
+  /**
+   * Runs `fn` as one step. Buffered stream text is flushed into it first. A lost revision race
+   * (GuardFailed) re-runs the step on a fresh read; `fn` must not do I/O it can't repeat.
+   */
+  step<T>(fn: (s: ThreadStep) => T | Promise<T>, cmd?: CommandMeta): Promise<StepResult<T>> {
+    return this.#mailbox.run(async () => {
+      const stream = this.runner.stream;
+      const taken = stream?.take() ?? null;
+      try {
+        for (let attempt = 1; ; attempt++) {
+          const loaded = await loadView(this.store, this.threadId);
+          if (!loaded) throw notFound("thread", this.threadId);
+          const ids = this.ports.ids;
+          const env = { hostId: this.#host.hostId, next: ids.next.bind(ids) };
+          const s = new ThreadStep(loaded, env, iso(this.ports.clock.now()));
+          if (stream) {
+            stream.seed(s);
+            if (taken) stream.flushInto(s, taken);
+          }
+          try {
+            const value = await fn(s);
+            const tx = s.finish();
+            const commit = await this.#host.commit(tx, cmd);
+            if (commit.duplicate) {
+              if (stream && taken) stream.restore(taken);
+            } else if (stream) {
+              stream.committed(s);
+            }
+            return { value, tx, commit };
+          } catch (err) {
+            if (err instanceof GuardFailed && attempt < MAX_ATTEMPTS) continue;
+            throw err;
+          }
+        }
+      } catch (err) {
+        if (stream && taken) stream.restore(taken);
+        throw err;
+      }
+    });
+  }
+
+  /** Waits for everything posted so far. */
+  idle(): Promise<void> {
+    return this.#mailbox.idle();
+  }
+
+  // ── ActorIo ─────────────────────────────────────────────────────────────────────────────────
+
+  gateOpen(): boolean {
+    return this.#host.gateOpen();
+  }
+
+  kick(): void {
+    this.#post((s) => this.#kick(s));
+  }
+
+  begin(turnId: TurnId): void {
+    this.runner.begin(turnId);
+  }
+
+  interrupt(): void {
+    this.runner.interrupt();
+  }
+
+  dropSession(): void {
+    this.runner.drop();
+  }
+
+  armTimer(turnId: TurnId, timer: TimerName, ms: number): void {
+    if (timer !== "T_startAck" && timer !== "T_stopGrace") return;
+    let set = this.#timers.get(turnId);
+    if (!set) {
+      set = new Set();
+      this.#timers.set(turnId, set);
+    }
+    const cancel = this.ports.clock.setTimer(ms, () => {
+      set.delete(cancel);
+      this.#post(async (s) => {
+        const t = s.view.activeTurn;
+        if (t?.id === turnId) await turnEvent(s, this, t, { type: "timer", name: timer });
+      });
+    });
+    set.add(cancel);
+  }
+
+  /** The turn's provider stream is over: its start and stop timers have nothing left to guard. */
+  #cancelTimers(turnId: TurnId): void {
+    for (const cancel of this.#timers.get(turnId) ?? []) cancel();
+    this.#timers.delete(turnId);
+  }
+
+  respond(requestId: RequestId, answer: RequestAnswer): void {
+    this.runner
+      .respond(requestId, answer)
+      .catch((err) => this.#host.log(`respond to ${requestId} failed`, err));
+  }
+
+  waitForLease(identity: string): void {
+    this.#host.waitForLease(identity, this.threadId);
+  }
+
+  wakeLeaseWaiters(identity: string): void {
+    this.#host.wakeLeaseWaiters(identity);
+  }
+
+  /** Sends a steer once; a refusal shows as a notice (the input is not queued silently). */
+  steer(input: TurnInput): void {
+    this.runner.steer(input).then(
+      (accepted) => {
+        if (accepted) return;
+        this.#post((s) => {
+          s.addItem({
+            type: "notice",
+            turnId: s.view.activeTurn?.id ?? null,
+            notice: "info",
+            text: "The provider didn't take the steer. Send it again as a new message.",
+          });
+        });
+      },
+      (err) => this.#host.log("steer failed", err),
+    );
+  }
+
+  /** Stops timers and provider I/O without writing anything more. */
+  async halt(): Promise<void> {
+    this.#mailbox.halt();
+    for (const turnId of [...this.#timers.keys()]) this.#cancelTimers(turnId);
+    await this.runner.halt();
+  }
+
+  #post(fn: (s: ThreadStep) => unknown): void {
+    this.step(fn).catch((err) => this.#host.log(`thread ${this.threadId} step failed`, err));
+  }
+
+  /** T2/T3: report which resources are ready; the lease is taken here (L1/L2) or waited for (L6). */
+  async #kick(s: ThreadStep): Promise<void> {
+    const t = s.view.activeTurn;
+    if (t?.status !== "queued" || s.thread.hold) return;
+    const c = s.view.checkout;
+    let leaseHeld = true;
+    if (c && c.kind !== "conversationOnly") {
+      if (!isResolved(c)) {
+        leaseHeld = false; // the worktree is still being created; setup kicks again
+      } else {
+        const holder = { kind: "turn" as const, turnId: t.id, groupThreadId: s.thread.id };
+        const own = { threadId: s.thread.id, turnId: t.id };
+        const r = await applyLease(s, this.store, c, { type: "acquire", holder }, own);
+        if (r.effects.some((e) => e.type === "requesterWaits")) {
+          leaseHeld = false;
+          s.tx.afterCommit(() => this.waitForLease(c.identity));
+        }
+      }
+    }
+    const info = this.ports.providers.info(t.binding.provider);
+    await turnEvent(s, this, t, {
+      type: "resources",
+      leaseHeld,
+      providerReady: info?.status === "ready",
+      dispatchGateOpen: this.gateOpen(),
+    });
+  }
+}

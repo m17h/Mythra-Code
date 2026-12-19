@@ -1,0 +1,178 @@
+// The command bus (protocol.md §4): `dispatch(principal, envelope)` checks the method, the scope and
+// the params against the protocol registry, routes the command to its handler, and answers with a
+// CommandResult. A retry with the same cmd.id gets the stored receipt, applied or rejected, and
+// nothing runs again. Errors map to protocol error codes.
+import {
+  type CommandName,
+  isMethod,
+  methodSpec,
+  type Principal,
+  parseParams,
+  type QueryName,
+  type RpcError,
+  requiredScope,
+} from "@mythra/protocol";
+import { commandPayloadHash } from "../store/hash.ts";
+import type { TransactionResult } from "../store/store.ts";
+import type { CommandMeta } from "./actor.ts";
+import type { AppliedReceipt, EngineCore } from "./core.ts";
+import { EngineError, type StoredRefusal, toEngineError, unsupported } from "./errors.ts";
+import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts";
+import { projectHandlers } from "./handlers/projects.ts";
+import { threadHandlers } from "./handlers/threads.ts";
+import { turnHandlers } from "./handlers/turns.ts";
+import { runQuery } from "./queries.ts";
+import { featureFor } from "./routes.ts";
+import { iso } from "./support.ts";
+
+export interface Envelope {
+  method: string;
+  params?: unknown;
+}
+
+export type DispatchReply = { ok: true; result: unknown } | { ok: false; error: RpcError };
+
+const HANDLERS: HandlerTable = { ...projectHandlers, ...threadHandlers, ...turnHandlers };
+
+export async function dispatch(
+  core: EngineCore,
+  principal: Principal,
+  envelope: Envelope,
+): Promise<DispatchReply> {
+  try {
+    return { ok: true, result: await call(core, principal, envelope) };
+  } catch (err) {
+    const e = toEngineError(err);
+    if (e.code === "INTERNAL") core.log(`${envelope.method} failed`, err);
+    return { ok: false, error: e.toRpc() };
+  }
+}
+
+async function call(core: EngineCore, principal: Principal, envelope: Envelope): Promise<unknown> {
+  const method = envelope.method;
+  if (!isMethod(method)) throw new EngineError("METHOD_NOT_FOUND", `unknown method ${method}`);
+  const scope = requiredScope(method);
+  if (!principal.scopes.includes(scope)) {
+    throw new EngineError("FORBIDDEN", `${method} needs the ${scope} scope`);
+  }
+  const spec = methodSpec(method);
+  if (spec.kind === "query") {
+    return runQuery(core, method as QueryName, parseParams(method, envelope.params ?? {}));
+  }
+  if (spec.kind !== "command") throw unsupported(`${method} over dispatch`);
+  if (core.state !== "ready") {
+    throw new EngineError("ENGINE_DRAINING", "the engine is stopping", { retryable: true });
+  }
+  const { cmd, args } = parseParams(method, envelope.params) as {
+    cmd: { id: string; expectRev?: number };
+    args: unknown;
+  };
+  if (spec.expectRev === "req" && cmd.expectRev === undefined) {
+    throw new EngineError("INVALID_PARAMS", `${method} needs cmd.expectRev`);
+  }
+  const meta: CommandMeta = {
+    principal,
+    id: cmd.id,
+    method,
+    args,
+    ...(cmd.expectRev === undefined ? {} : { expectRev: cmd.expectRev }),
+  };
+  const prior = await priorReceipt(core, meta);
+  if (prior !== null) return prior;
+  try {
+    const handled = await route(core, meta, method as CommandName, args);
+    return reply(meta, handled);
+  } catch (err) {
+    const e = toEngineError(err);
+    if (!e.decision) throw e;
+    // A domain refusal is a decision: store it, so a retry gets the same answer (§4.1).
+    const r = await core.store.transact({
+      command: commandInput(meta),
+      outcome: "rejected",
+      result: e.toStored(),
+      at: iso(core.ports.clock.now()),
+    });
+    if (r.duplicate) return fromReceipt(meta, r.outcome, r.result, r.appliedAt, r.watermark);
+    throw e;
+  }
+}
+
+function route(
+  core: EngineCore,
+  meta: CommandMeta,
+  method: CommandName,
+  args: unknown,
+): Promise<Handled> {
+  const ctx = { core, cmd: meta, expectRev: meta.expectRev };
+  const handler = HANDLERS[method];
+  if (handler) return handler(ctx, args);
+  const feature = featureFor(method);
+  const port = feature ? core.ports.features[feature] : null;
+  const command = port?.command;
+  if (!port || !command) throw unsupported(method);
+  return onGlobal(ctx, async (tx, at) => {
+    const call = {
+      principal: meta.principal,
+      method,
+      args,
+      expectRev: meta.expectRev,
+      commandId: meta.id,
+      at,
+    };
+    tx.result = (await command.call(port, call, tx)) ?? {};
+  });
+}
+
+function commandInput(meta: CommandMeta) {
+  return {
+    principal: meta.principal.id,
+    id: meta.id,
+    method: meta.method,
+    args: meta.args,
+    ...(meta.expectRev === undefined ? {} : { expectRev: meta.expectRev }),
+  };
+}
+
+function reply(meta: CommandMeta, h: Handled): unknown {
+  const c: TransactionResult = h.commit;
+  if (c.duplicate) return fromReceipt(meta, c.outcome, c.result, c.appliedAt, c.watermark);
+  return {
+    commandId: meta.id,
+    duplicate: false,
+    appliedAt: c.appliedAt,
+    watermark: c.watermark,
+    revs: h.tx.revs,
+    result: h.tx.result,
+  };
+}
+
+function fromReceipt(
+  meta: CommandMeta,
+  outcome: "applied" | "rejected",
+  stored: unknown,
+  appliedAt: string,
+  watermark: string,
+): unknown {
+  if (outcome === "rejected") throw EngineError.fromStored(stored as StoredRefusal);
+  const r = stored as AppliedReceipt;
+  return { commandId: meta.id, duplicate: true, appliedAt, watermark, revs: r.revs, result: r.r };
+}
+
+/** The stored receipt for (principal, cmd.id), checked before any handler work (§4.1). */
+async function priorReceipt(core: EngineCore, meta: CommandMeta): Promise<unknown | null> {
+  const row = await core.store.get<{
+    outcome: "applied" | "rejected";
+    result: string;
+    payload_hash: string;
+    applied_at: string;
+  }>(
+    "SELECT outcome, result, payload_hash, applied_at FROM command_receipts WHERE principal = ? AND command_id = ?",
+    [meta.principal.id, meta.id],
+  );
+  if (!row) return null;
+  if (row.payload_hash !== commandPayloadHash(meta.method, meta.args, meta.expectRev)) {
+    throw new EngineError("COMMAND_ID_REUSED", `command ${meta.id} was used for another command`);
+  }
+  const watermark = await core.store.watermark();
+  return fromReceipt(meta, row.outcome, JSON.parse(row.result), row.applied_at, watermark);
+}

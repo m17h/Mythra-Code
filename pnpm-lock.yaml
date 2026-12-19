@@ -269,9 +269,15 @@ importers:
 
   packages/core:
     dependencies:
+      '@mythra/git':
+        specifier: workspace:*
+        version: link:../git
       '@mythra/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@mythra/provider-kit':
+        specifier: workspace:*
+        version: link:../provider-kit
 
   packages/git: {}
 
