@@ -18,6 +18,8 @@
     "quirks": "node scripts/check-quirks.mjs",
     "dev:web": "pnpm --filter @mythra/web dev",
     "build:web": "pnpm --filter @mythra/web build",
+    "desktop:dev": "pnpm --filter @mythra/desktop dev",
+    "desktop:build": "pnpm --filter @mythra/desktop build",
     "clean": "node scripts/clean.mjs",
     "clean:deep": "node scripts/clean.mjs --deep"
   },

@@ -1,0 +1,90 @@
+//! Where things are: the data root for this build's identity, the sidecars, the shell log.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// Dev builds and betas keep their own data root so they run alongside 1.x and each other
+/// (PLAN.md §4, D8). `MYTHRA_HOME` overrides it, for QA.
+pub fn data_root(identifier: &str, home_dir: &Path) -> PathBuf {
+    if let Some(dir) = std::env::var_os("MYTHRA_HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    let name = match identifier {
+        "com.mythra.code.dev" => "code-dev",
+        "com.mythra.code.beta" => "code-beta",
+        _ => "code",
+    };
+    home_dir.join(".mythra").join(name)
+}
+
+/// The engine's runtime, next to the shell (0001 §2.2). `tauri build` and `tauri dev` copy the
+/// sidecars next to the shell binary with the target triple stripped.
+pub struct Sidecars {
+    pub dir: PathBuf,
+    pub node: PathBuf,
+    pub spawn: PathBuf,
+    pub script: PathBuf,
+}
+
+impl Sidecars {
+    pub fn locate(resource_dir: &Path) -> Result<Sidecars, String> {
+        let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+        let dir = exe
+            .parent()
+            .ok_or("the shell binary has no folder")?
+            .to_path_buf();
+        let ext = std::env::consts::EXE_SUFFIX;
+        Ok(Sidecars {
+            node: dir.join(format!("mythra-node{ext}")),
+            spawn: dir.join(format!("mythra-spawn{ext}")),
+            script: resource_dir.join("engine").join("engine.mjs"),
+            dir,
+        })
+    }
+}
+
+/// One line in `<home>/logs/shell.log`. Never secrets or tickets. Truncated past 1 MB.
+pub fn log_line(home: &Path, msg: &str) {
+    let dir = home.join("logs");
+    let file = dir.join("shell.log");
+    let _ = std::fs::create_dir_all(&dir);
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() > 1024 * 1024) {
+        let _ = std::fs::rename(&file, dir.join("shell.log.1"));
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)
+    {
+        let _ = writeln!(f, "{now} [{}] {msg}", std::process::id());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_identity_gets_its_own_data_root() {
+        if std::env::var_os("MYTHRA_HOME").is_some() {
+            return;
+        }
+        let home = Path::new("H");
+        assert_eq!(
+            data_root("com.mythra.code.dev", home),
+            home.join(".mythra").join("code-dev")
+        );
+        assert_eq!(
+            data_root("com.mythra.code.beta", home),
+            home.join(".mythra").join("code-beta")
+        );
+        assert_eq!(
+            data_root("com.kiwi.harness", home),
+            home.join(".mythra").join("code")
+        );
+    }
+}
