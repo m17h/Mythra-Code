@@ -11,6 +11,8 @@
 //   active      the behaviour is real; 2.x code must handle it
 //   unverified  not yet confirmed on current versions
 //   obsolete    no longer happens or no longer applies ("retired" means the same); never cite it
+//   deferred    real, but handled by a later plan item named in the entry; citing it is optional
+//               and an enforced registry doesn't require it
 // A missing or unknown status is a warning and counts as unverified.
 //
 // Code cites a quirk in a comment: `// quirk: CODEX-001` (several: `// quirk: CODEX-001, GIT-003`).
@@ -37,6 +39,7 @@ const STATUS_ALIASES = {
   unverified: "unverified",
   obsolete: "obsolete",
   retired: "obsolete",
+  deferred: "deferred",
 };
 const SELF = /^scripts\/check-quirks(?:\.test)?\.mjs$/;
 
@@ -113,7 +116,7 @@ export function parseQuirkDocs(docs) {
     else {
       warnings.push(
         `${id} (${q.file}:${q.line}) has ${written ? `status "${written}"` : "no status"}; ` +
-          "use active, unverified or obsolete",
+          "use active, unverified, deferred or obsolete",
       );
     }
   }

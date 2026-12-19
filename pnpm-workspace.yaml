@@ -8,3 +8,8 @@ packageExtensions:
   dependency-cruiser:
     dependencies:
       typescript: 5.9.3
+
+# The Agent SDK's optional platform packages each carry a bundled `claude` (~300 MB). Mythra always
+# passes `pathToClaudeCodeExecutable` (the user's install), so they're never used (decisions/0001).
+ignoredOptionalDependencies:
+  - "@anthropic-ai/claude-agent-sdk-*"

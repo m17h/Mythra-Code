@@ -1,7 +1,10 @@
-import { packageName as protocol } from "@mythra/protocol";
-import { packageName as providerKit } from "@mythra/provider-kit";
+// @mythra/provider-claude: the Claude adapter over the official Agent SDK (M3.1–M3.4).
+export { type ClaudeAdapterOptions, claudeCapabilities, createClaudeAdapter } from "./adapter.ts";
+export { type BillingCheck, type ClaudeBilling, checkBilling } from "./billing.ts";
+export { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";
+export { buildClaudeEnv, withClaudeEnv } from "./env.ts";
+export { checkToolDescription, mythraMcpServer, TOOL_DESCRIPTION_BUDGET } from "./mcp.ts";
+export { CLAUDE_PERMISSION_MODES } from "./permissions.ts";
+export { MIN_CLAUDE_VERSION } from "./version.ts";
 
-/** Placeholder until this package's first plan item lands. */
 export const packageName = "@mythra/provider-claude";
-
-export const dependsOn: readonly string[] = [providerKit, protocol];
