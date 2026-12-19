@@ -152,10 +152,14 @@ export async function answerInStep(
   const request =
     step.view.requests.find((r) => r.id === requestId) ?? (await loadRequest(io.store, requestId));
   if (!request || request.threadId !== step.thread.id) throw notFound("request", requestId);
+  // Engine-answered requests (child launches) aren't tied to a provider session's generation.
+  const engineAnswered = request.kind === "childLaunch";
   const r = reduceRequest(requestState(request), {
     type: "answer",
     expectRev,
-    currentGeneration: step.thread.providerSession?.runtimeGeneration ?? request.runtimeGeneration,
+    currentGeneration: engineAnswered
+      ? request.runtimeGeneration
+      : (step.thread.providerSession?.runtimeGeneration ?? request.runtimeGeneration),
     by: principal.id,
     at: step.at,
     answer,

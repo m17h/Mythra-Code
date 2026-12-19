@@ -22,6 +22,7 @@ import {
   type TopicRef,
   type Turn,
 } from "@mythra/protocol";
+import { fromRow, toChildTask } from "../delegation/tasks.ts";
 import { parseWatermark } from "../store/hash.ts";
 import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
@@ -197,6 +198,16 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
               ORDER BY coalesce(started_at, ''), id`,
       params: [id, id],
     },
+    // Managed sub-agents (subagents.md §3.1): this thread's tasks, and the task that made it.
+    {
+      sql: "SELECT * FROM delegated_tasks WHERE parent_thread_id = ? ORDER BY created_at, id",
+      params: t,
+    },
+    {
+      sql: `SELECT * FROM delegated_tasks WHERE child_thread_id = ?
+              ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      params: t,
+    },
   ]);
   const thread = parseDoc<Thread>(results[0]?.[0]);
   if (!thread) throw notFound("thread", id);
@@ -214,8 +225,8 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
     checkout,
     latestReceipt: null,
     checkRuns: parseDocs<CheckRun>(results[9] ?? []),
-    children: [],
-    parent: null,
+    children: (results[10] ?? []).map((r) => toChildTask(fromRow(r))),
+    parent: results[11]?.[0] ? toChildTask(fromRow(results[11][0])) : null,
     runSessions: parseDocs<RunSession>(results[7] ?? []),
     terminals: parseDocs<TerminalSession>(results[8] ?? []),
   };

@@ -99,7 +99,27 @@ export async function turnEvent(
   }
   const next = mergeTurn(turn, r.state, step.at, opts.failure);
   if (JSON.stringify(next) !== JSON.stringify(turn)) step.setTurn(next);
-  return applyEffects(step, io, next, r.effects);
+  const after = await applyEffects(step, io, next, r.effects);
+  if (after.status !== turn.status || after.delivery !== turn.delivery) {
+    announceChange(step, io, after);
+  }
+  return after;
+}
+
+/** Delegation follows child turns (task status) and wake runs (acceptance), after commit. */
+function announceChange(step: ThreadStep, io: ActorIo, t: Turn): void {
+  const hook = io.ports.features.delegation.turnChanged;
+  if (!hook) return;
+  const e = {
+    threadId: t.threadId,
+    turnId: t.id,
+    origin: t.origin,
+    status: t.status,
+    delivery: t.delivery,
+    isChild: step.thread.lineage.kind === "child",
+    generation: t.runtime.generation,
+  };
+  step.tx.afterCommit(() => hook.call(io.ports.features.delegation, e));
 }
 
 async function applyEffects(
@@ -171,7 +191,11 @@ async function applyEffects(
         await settleItems(step, io, cur);
         break;
       case "expireOpenRequests":
-        for (const r of step.view.requests.filter((x) => x.turnId === cur.id)) {
+        // A child-launch approval outlives the run that asked: the parent usually ends its turn
+        // while Morgan decides (subagents.md §5.4). Delegation expires it when the launch ends.
+        for (const r of step.view.requests.filter(
+          (x) => x.turnId === cur.id && x.kind !== "childLaunch",
+        )) {
           requestEvent(step, r, { type: "turnEnded" });
         }
         break;

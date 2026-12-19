@@ -2,6 +2,8 @@
 // The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
 import { join } from "node:path";
 import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
+import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
+import { Delegation } from "../delegation/service.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
@@ -23,6 +25,10 @@ export interface EngineOptions {
   ids?: EnginePorts["ids"];
   notify?: EnginePorts["notify"];
   features?: Partial<FeaturePorts>;
+  /** Hands each provider session its `/mcp` server and instructions (subagents.md §2.2). */
+  agentTools?: EnginePorts["agentTools"];
+  /** Per-project sub-agent limits (`.mythra/config.json`, M3.18). */
+  agentConfig?: EnginePorts["agentConfig"];
   /** Prefix of every watermark; new per engine process. */
   instanceId?: string;
   /** Default worktree root when settings don't name one. */
@@ -40,6 +46,8 @@ const refOf = (topic: TopicName, params: TopicParams = {}) => ({ ...params, topi
 export interface Engine {
   readonly hostId: HostId;
   readonly store: Store;
+  /** The engine side of the `/mcp` agent tools; the endpoint authenticates the caller first. */
+  readonly agent: AgentApi;
   dispatch(principal: Principal, envelope: Envelope): Promise<DispatchReply>;
   /**
    * Registers first, then reads the snapshot; later deltas (or a resnapshot after an overflow)
@@ -84,6 +92,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     ids: o.ids ?? ulidIds(clock),
     notify: o.notify ?? { notify: () => {} },
     features: { ...unsupportedFeatures(), ...o.features },
+    ...(o.agentTools ? { agentTools: o.agentTools } : {}),
+    ...(o.agentConfig ? { agentConfig: o.agentConfig } : {}),
   };
   const store = await openStore({
     dataDir: o.dataDir,
@@ -98,10 +108,13 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
     log: o.onError ?? (() => {}),
   });
+  const delegation = new Delegation(core);
+  if (!o.features?.delegation) ports.features.delegation = delegation;
   core.state = "draining";
   await recover(core);
   const host = core.featureHost();
   for (const port of core.featurePorts()) await port.attach?.(host);
+  await delegation.recover();
   core.state = "ready";
   const closeFeatures = () =>
     Promise.all(
@@ -112,6 +125,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   return {
     hostId,
     store,
+    agent: createAgentApi(delegation),
     dispatch: (principal, envelope) => dispatch(core, principal, envelope),
     subscribe: (topic, params, sink) => core.bus.subscribe(refOf(topic, params), sink),
     async snapshot(topic, params) {

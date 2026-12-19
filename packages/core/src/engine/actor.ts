@@ -12,6 +12,7 @@ import type {
   TurnId,
   TurnInput,
 } from "@mythra/protocol";
+import { leaseGroupOf } from "../delegation/lease-group.ts";
 import type { TimerName } from "../lifecycle/types.ts";
 import { GuardFailed } from "../store/errors.ts";
 import type { Store, TransactionResult } from "../store/store.ts";
@@ -232,7 +233,11 @@ export class ThreadActor implements ActorIo {
       if (!isResolved(c)) {
         leaseHeld = false; // the worktree is still being created; setup kicks again
       } else {
-        const holder = { kind: "turn" as const, turnId: t.id, groupThreadId: s.thread.id };
+        const groupThreadId =
+          s.thread.lineage.kind === "child"
+            ? await leaseGroupOf(this.store, s.thread.id)
+            : s.thread.id;
+        const holder = { kind: "turn" as const, turnId: t.id, groupThreadId };
         const own = { threadId: s.thread.id, turnId: t.id };
         const r = await applyLease(s, this.store, c, { type: "acquire", holder }, own);
         if (r.effects.some((e) => e.type === "requesterWaits")) {

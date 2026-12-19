@@ -10,6 +10,7 @@ import {
   isGitError,
   locateRepo,
   resolveRealPath,
+  restoreSnapshot,
 } from "@mythra/git";
 import type { GitPort } from "./ports.ts";
 
@@ -33,6 +34,21 @@ export function createGitPort(git: Git = createGit()): GitPort {
         path: wt.path,
         branch: wt.branch.replace(/^refs\/heads\//, ""),
         baseCommit: wt.base,
+      };
+    },
+    async forkWorktree(o) {
+      const snap = await captureSnapshot(git, o.from, { scope: "delegation" });
+      const wt = await restoreSnapshot(git, {
+        repo: o.repo,
+        snapshot: snap,
+        root: o.root,
+        slug: o.slug,
+      });
+      return {
+        path: wt.path,
+        branch: wt.branch.replace(/^refs\/heads\//, ""),
+        baseCommit: wt.base,
+        snapshotRef: snap.ref,
       };
     },
     async snapshot(p, scope) {

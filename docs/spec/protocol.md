@@ -94,7 +94,12 @@ interface HelloResult {
   limits: { maxInboundFrame: number; maxSubscriptions: number /* 64 */; maxOutboundBuffer: number };
   serverTime: Iso;
 }
-type Principal = { id: string /* "local:<hostId>" | "device:<deviceId>" */; kind: "local" | "device"; scopes: Scope[] };
+type Principal = {
+  id: string /* "local:<hostId>" | "device:<deviceId>" | "agent:<threadId>" */;
+  kind: "local" | "device" | "agent";
+  scopes: Scope[];
+  agent?: { threadId: ThreadId; turnId: TurnId };   // set for kind "agent" only
+};
 type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal has all five
 type EngineCapability =
   | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
@@ -900,4 +905,9 @@ layer's `roles.main`; an explicit personal value wins.
 - **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
   unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
 - **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the
-  local principal has.
+  local principal has among connections.
+- **The `agent` principal** is never a connection's principal. The engine uses it when an agent's `/mcp`
+  tool call goes through the command bus (`mythra_run_*`, `mythra_checks_*`): `agent:<threadId>`, scopes
+  `view`, `host` and `stop` (never `answer` or `send`), and `agent: { threadId, turnId }` naming the run
+  that made the call. Only those fixed tool handlers build it, so it never reaches Keep, Land, settings or
+  credentials. Features use `kind === "agent"` to apply agent rules, such as the Run approval above.

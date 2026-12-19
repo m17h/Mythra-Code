@@ -263,6 +263,15 @@ export const McpErrorCode = z.enum([
   "spending_limit",
   "disk_budget",
   "disk_full",
+  /** No such task, thread or Run session for this caller. */
+  "not_found",
+  /** The target can't take this now (e.g. a steer to an idle thread). */
+  "invalid_state",
+  /** The provider or engine build doesn't offer this. */
+  "unsupported",
+  /** Refused by an engine rule not listed above; `message` says which. */
+  "refused",
+  "internal",
 ]);
 export type McpErrorCode = z.infer<typeof McpErrorCode>;
 
@@ -323,3 +332,16 @@ export function billingToMcp(billing: Billing): z.infer<typeof McpBillingSource>
 export function childStatusToMcp(status: ChildTaskStatus): McpTaskStatus {
   return McpTaskStatus.parse(status.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`));
 }
+
+// ── parsed inputs (defaults applied) ─────────────────────────────────────────
+
+export type DelegateArgs = z.output<typeof DelegateInput>;
+export type DelegateTargetsArgs = z.output<typeof DelegateTargetsInput>;
+export type DelegateTargets = z.infer<typeof DelegateTargetsResult>;
+export type TaskStatusArgs = z.output<typeof TaskStatusInput>;
+export type TaskCancelArgs = z.output<typeof TaskCancelInput>;
+export type TaskCancelOutcome = z.infer<typeof TaskCancelResult>;
+export type ThreadSendArgs = z.output<typeof ThreadSendInput>;
+export type ThreadSendOutcome = z.infer<typeof ThreadSendResult>;
+export type ThreadReadArgs = z.output<typeof ThreadReadInput>;
+export type ThreadReadOutcome = z.infer<typeof ThreadReadResult>;

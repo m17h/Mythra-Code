@@ -12,11 +12,14 @@ export function slugFor(threadId: string): string {
   return threadId.slice(threadId.indexOf("_") + 1).toLowerCase();
 }
 
+/** A commit-ish, or `snapshotOf`: a folder whose current snapshot the worktree starts from. */
+export type WorktreeBase = string | { snapshotOf: string };
+
 export async function setupWorktree(
   core: EngineCore,
   threadId: ThreadId,
   checkoutId: CheckoutId,
-  base: string,
+  base: WorktreeBase,
 ): Promise<void> {
   const actor = core.actor(threadId);
   try {
@@ -27,12 +30,13 @@ export async function setupWorktree(
     if (!project) return;
     const { settings } = await loadSettings(core.store, core.worktreeRoot);
     const { git } = core.ports;
-    const wt = await git.createWorktree({
-      repo: project.path,
-      root: settings.worktrees.root,
-      slug: slugFor(threadId),
-      base,
-    });
+    const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
+    const wt =
+      typeof base === "string"
+        ? await git.createWorktree({ ...where, base })
+        : git.forkWorktree
+          ? await git.forkWorktree({ ...where, from: base.snapshotOf })
+          : await Promise.reject(new Error("this engine can't fork a worktree from a snapshot"));
     const identity = await git.realPath(wt.path);
     await actor.step(async (s) => {
       const c = s.view.checkout;

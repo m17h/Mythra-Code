@@ -1,0 +1,349 @@
+// `/mcp` end to end: a real engine, the scripted fake provider as parent (codex) and child
+// (claude), and the official MCP SDK client as the agent. No paid calls.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ChildTask, Item } from "@mythra/protocol";
+import { checkToolDescription } from "@mythra/provider-claude";
+import type { FakeScript } from "@mythra/provider-kit";
+import { afterEach, describe, expect, it } from "vitest";
+import { agentInstructions, TOOL_DESCRIPTIONS } from "./descriptions.ts";
+import { call, McpFixture, until } from "./testing.ts";
+
+const blocking: FakeScript = {
+  turns: [{ steps: [{ op: "waitSteer" }, { op: "end", status: "completed" }] }],
+};
+const quickChild: FakeScript = {
+  permissionModes: [
+    { id: "plan", label: "Read only", level: "readOnly" },
+    { id: "ask", label: "Ask", level: "ask" },
+  ],
+  turns: [
+    {
+      steps: [
+        { op: "text", text: "child found 3 bugs" },
+        { op: "end", status: "completed" },
+      ],
+    },
+  ],
+};
+
+let f: McpFixture | null = null;
+afterEach(async () => {
+  await f?.close();
+  f = null;
+});
+
+const childrenOf = async (fx: McpFixture, threadId: string): Promise<ChildTask[]> =>
+  (await fx.thread(threadId)).children;
+
+describe("/mcp managed sub-agents", () => {
+  it("delegates, runs the child, and wakes the running parent with the result", async () => {
+    f = await McpFixture.start({ parent: blocking, child: quickChild });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+
+    const tools = (await agent.listTools()).tools.map((t) => t.name);
+    expect(tools).toContain("mythra_delegate");
+    expect(tools).toContain("mythra_report");
+
+    const report = await call(agent, "mythra_report", { summary: "started a reviewer" });
+    expect(report.isError).toBe(false);
+
+    const d = await call<{ taskId: string; childThreadId: string }>(agent, "mythra_delegate", {
+      task: "Review notes.txt",
+      target: { providerId: "claude" },
+      access: "read-only",
+    });
+    expect(d.isError).toBe(false);
+    expect(d.body.taskId).toMatch(/^dlg_/);
+
+    // The child's result is steered into the parent's running turn, which then completes.
+    await until(async () =>
+      (await f?.thread(parent.threadId))?.turns.find((t) => t.status === "completed"),
+    );
+    const items = (await f.thread(parent.threadId)).items as Item[];
+    const wake = items.find((i) => i.type === "user" && i.origin === "childWake");
+    expect(wake && "text" in wake ? wake.text : "").toContain("child found 3 bugs");
+    expect(items.some((i) => i.type === "report")).toBe(true);
+
+    const [task] = await childrenOf(f, parent.threadId);
+    expect(task).toMatchObject({ status: "completed", delivery: "delivered" });
+    expect((await f.thread(d.body.childThreadId)).parent?.id).toBe(d.body.taskId);
+    // One delegate call opened exactly one child session.
+    expect(f.childServers).toHaveLength(1);
+  });
+
+  it("returns the result to a waiting call, which acknowledges it (no wake)", async () => {
+    f = await McpFixture.start({ parent: blocking, child: quickChild });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const d = await call<{ status: string; result: { summary: string } }>(
+      agent,
+      "mythra_delegate",
+      {
+        task: "Review notes.txt",
+        target: { providerId: "claude" },
+        mode: "wait",
+      },
+    );
+    expect(d.body).toMatchObject({
+      status: "completed",
+      result: { summary: "child found 3 bugs" },
+    });
+    const fx = f;
+    const [task] = await until(async () => {
+      const c = await childrenOf(fx, parent.threadId);
+      return c[0]?.delivery === "acknowledged" ? c : null;
+    });
+    expect(task?.status).toBe("completed");
+    // The parent's turn is still waiting: nothing was steered into it.
+    expect((await f.thread(parent.threadId)).turns.at(-1)?.status).toBe("running");
+  });
+
+  it("starts a new parent run when a result arrives while the parent is idle", async () => {
+    f = await McpFixture.start({ parent: blocking, child: blocking });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const d = await call<{ childThreadId: string }>(agent, "mythra_delegate", {
+      task: "Long job",
+      target: { providerId: "claude" },
+    });
+    const fx = f;
+    const steer = async (threadId: string, text: string) => {
+      const turn = await until(async () =>
+        (await fx.thread(threadId)).turns.find((t) => t.status === "running"),
+      );
+      await fx.ok("turn.steer", { threadId, turnId: turn.id, input: { text } });
+    };
+    // The parent ends its turn first; then the child finishes.
+    await steer(parent.threadId, "wrap up");
+    await until(async () =>
+      (await fx.thread(parent.threadId)).turns.every((t) => t.status === "completed"),
+    );
+    await steer(d.body.childThreadId, "finish");
+    const wakeTurn = await until(async () =>
+      (await fx.thread(parent.threadId)).turns.find(
+        (t) => t.origin === "childWake" && t.status === "completed",
+      ),
+    );
+    expect(wakeTurn).toBeTruthy();
+    expect((await childrenOf(f, parent.threadId))[0]?.delivery).toBe("delivered");
+  });
+
+  it("asks Morgan before a paid launch and starts the child only once approved", async () => {
+    const paid: FakeScript = {
+      ...quickChild,
+      session: { billing: "apiKey", authLabel: "API key" },
+    };
+    f = await McpFixture.start({ parent: blocking, child: paid });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const d = await call<{ taskId: string; status: string }>(agent, "mythra_delegate", {
+      task: "Review notes.txt",
+      target: { providerId: "claude" },
+    });
+    expect(d.body.status).toBe("awaiting_launch_approval");
+    expect(f.childServers).toHaveLength(0);
+    const fx = f;
+    const req = await until(async () =>
+      (await fx.thread(parent.threadId)).requests.find(
+        (r) => r.kind === "childLaunch" && r.state === "open",
+      ),
+    );
+    await f.ok(
+      "request.answer",
+      { requestId: req.id, answer: { kind: "childLaunch", approve: true } },
+      req.rev,
+    );
+    await until(async () => (await childrenOf(fx, parent.threadId))[0]?.status === "completed");
+    expect(f.childServers).toHaveLength(1);
+  });
+
+  it("gives a worktree child its own checkout with the parent's uncommitted edits", async () => {
+    f = await McpFixture.start({ parent: blocking, child: quickChild, git: true });
+    writeFileSync(join(f.projectDir, "notes.txt"), "edited, not committed\n");
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const d = await call<{ childThreadId: string; checkoutPath: string; isolation: string }>(
+      agent,
+      "mythra_delegate",
+      { task: "Fix notes.txt", target: { providerId: "claude" }, isolation: "worktree" },
+    );
+    expect(d.isError).toBe(false);
+    const fx = f;
+    await until(async () => (await childrenOf(fx, parent.threadId))[0]?.status === "completed");
+    const checkout = (await f.thread(d.body.childThreadId)).checkout;
+    expect(checkout).toMatchObject({ kind: "worktree", setup: "done" });
+    const path = (checkout as { path: string }).path;
+    expect(path).not.toBe(f.projectDir);
+    // Line endings follow the machine's Git settings (autocrlf).
+    expect(readFileSync(join(path, "notes.txt"), "utf8").trimEnd()).toBe("edited, not committed");
+  });
+
+  it("lists targets, steers a child with thread_send and reads its messages", async () => {
+    f = await McpFixture.start({ parent: blocking, child: blocking });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const targets = await call<{ providers: { providerId: string }[]; yourCeiling: string }>(
+      agent,
+      "mythra_delegate_targets",
+    );
+    expect(targets.body.providers.map((p) => p.providerId)).toContain("claude");
+    expect(targets.body.yourCeiling).toBe("ask");
+    const d = await call<{ taskId: string; childThreadId: string }>(agent, "mythra_delegate", {
+      task: "Long job",
+      target: { providerId: "claude" },
+    });
+    const fx = f;
+    await until(async () => (await childrenOf(fx, parent.threadId))[0]?.status === "running");
+    const sent = await call<{ delivery: string }>(agent, "mythra_thread_send", {
+      threadId: d.body.childThreadId,
+      message: "finish now",
+      mode: "steer",
+    });
+    expect(sent.body.delivery).toBe("steered");
+    await until(async () => (await childrenOf(fx, parent.threadId))[0]?.status === "completed");
+    const read = await call<{ items: { type: string; text?: string }[] }>(
+      agent,
+      "mythra_thread_read",
+      {
+        threadId: d.body.childThreadId,
+      },
+    );
+    const texts = read.body.items.map((i) => i.text);
+    expect(texts).toContain("Long job");
+    expect(texts).toContain("finish now");
+  });
+
+  it("cancels one child and cascades the parent's Stop to the rest", async () => {
+    f = await McpFixture.start({ parent: blocking, child: blocking });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const a = await call<{ taskId: string }>(agent, "mythra_delegate", {
+      task: "A",
+      target: { providerId: "claude" },
+    });
+    const b = await call<{ taskId: string }>(agent, "mythra_delegate", {
+      task: "B",
+      target: { providerId: "claude" },
+    });
+    const fx = f;
+    await until(async () =>
+      (await childrenOf(fx, parent.threadId)).every((t) => t.status === "running"),
+    );
+
+    const cancel = await call<{ status: string }>(agent, "mythra_task_cancel", {
+      taskId: a.body.taskId,
+    });
+    expect(cancel.isError).toBe(false);
+    await until(async () =>
+      (await childrenOf(fx, parent.threadId)).find(
+        (t) => t.id === a.body.taskId && t.status === "cancelled",
+      ),
+    );
+
+    await f.ok("turn.stop", { threadId: parent.threadId });
+    // §5.3: the parent's Stop walks the tree; the cancelling parent gets no wake for either.
+    const b2 = await until(async () =>
+      (await childrenOf(fx, parent.threadId)).find(
+        (t) => t.id === b.body.taskId && t.status === "interrupted",
+      ),
+    );
+    expect(b2).toMatchObject({ stopCause: "cascade", delivery: "disposed" });
+
+    // The parent's run is over: its credential can no longer start work.
+    const late = await call<{ code: string }>(agent, "mythra_delegate", {
+      task: "C",
+      target: { providerId: "claude" },
+    });
+    expect(late).toMatchObject({ isError: true, body: { code: "parent_not_active" } });
+  });
+
+  it("after a crash, ends live children interrupted and holds their results (I-C5)", async () => {
+    f = await McpFixture.start({ parent: blocking, child: blocking });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    await call(agent, "mythra_delegate", { task: "Long job", target: { providerId: "claude" } });
+    const fx = f;
+    await until(async () => (await childrenOf(fx, parent.threadId))[0]?.status === "running");
+    await f.crashAndRestart();
+    const [task] = await childrenOf(f, parent.threadId);
+    expect(task?.status).toBe("interrupted");
+    // Nothing is replayed silently: no new parent run starts on its own, and no child session opens.
+    await f.engine.settle();
+    const turns = (await f.thread(parent.threadId)).turns;
+    expect(turns.some((t) => t.origin === "childWake")).toBe(false);
+    expect(f.childServers).toHaveLength(1);
+    expect(f.endpoint.tokens.size).toBe(0);
+  });
+
+  it("enforces depth and fan-out limits, idempotency, and per-session tokens", async () => {
+    f = await McpFixture.start({
+      parent: blocking,
+      child: blocking,
+      limits: { maxDepth: 1, maxActiveChildren: 1 },
+    });
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    const args = { task: "A", target: { providerId: "claude" }, clientRequestId: "req-1" };
+    const first = await call<{ taskId: string }>(agent, "mythra_delegate", args);
+    const again = await call<{ taskId: string }>(agent, "mythra_delegate", args);
+    expect(again.body.taskId).toBe(first.body.taskId);
+    const conflict = await call<{ code: string }>(agent, "mythra_delegate", { ...args, task: "B" });
+    expect(conflict.body.code).toBe("idempotency_conflict");
+    const fanout = await call<{ code: string }>(agent, "mythra_delegate", {
+      task: "B",
+      target: { providerId: "claude" },
+    });
+    expect(fanout.body.code).toBe("fanout_limit");
+
+    // The child sits at the maximum depth: no delegation tools, and a direct call is refused.
+    const childServer = await until(() => f?.childServers[0]);
+    const child = await f.client(childServer);
+    expect((await child.listTools()).tools.map((t) => t.name)).not.toContain("mythra_delegate");
+    const deep = await call<{ code: string }>(child, "mythra_delegate", { task: "C" });
+    expect(deep.body.code).toBe("depth_limit");
+    // Another session's credential can't see the parent's task.
+    const foreign = await call<{ code: string }>(child, "mythra_task_status", {
+      taskId: first.body.taskId,
+    });
+    expect(foreign.body.code).toBe("not_found");
+    // Run goes through the engine's commands as the agent; this engine has no Run feature yet.
+    const run = await call<{ code: string }>(agent, "mythra_run_start");
+    expect(run.body.code).toBe("unsupported");
+
+    // A token that was never minted, or no token at all, gets 401 before any MCP method runs.
+    await expect(
+      f.client({ url: parent.server.url, headers: { Authorization: "Bearer nope" } }),
+    ).rejects.toThrow();
+    await expect(f.client({ url: parent.server.url, headers: {} })).rejects.toThrow();
+  });
+
+  it("revokes a session's token when the session closes", async () => {
+    f = await McpFixture.start({ parent: blocking, child: quickChild });
+    const parent = await f.parentRunning();
+    expect(f.endpoint.tokens.size).toBe(1);
+    await f.engine.close();
+    expect(f.endpoint.tokens.size).toBe(0);
+    await expect(f.client(parent.server)).rejects.toThrow();
+  });
+});
+
+describe("/mcp tool definitions", () => {
+  it("keep every description inside Claude's budget", () => {
+    // quirk: CLAUDE-065
+    for (const [name, text] of Object.entries(TOOL_DESCRIPTIONS)) checkToolDescription(name, text);
+  });
+
+  it("keep the instructions block under 2 KB at every depth", () => {
+    for (const p of [
+      { depth: 0, maxDepth: 2, canDelegate: true },
+      { depth: 2, maxDepth: 2, canDelegate: false },
+    ]) {
+      expect(Buffer.byteLength(agentInstructions(p))).toBeLessThan(2048);
+    }
+    expect(agentInstructions({ depth: 1, maxDepth: 2, canDelegate: true })).toContain(
+      "depth 1 of 2",
+    );
+  });
+});

@@ -173,3 +173,42 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     (the usage topic's `limits` is empty), a `TokenUsage` cache-write field, the shared lease for Run
     and terminals (S1), a live Run count for idle exit (I-S5), and a push for agent-config changes
     (there's no topic; the UI re-queries, and every query and session open reads the files fresh).
+- **Managed sub-agents and `/mcp` (M3.11, M3.5):** core's `delegation/` implements the engine side;
+  `apps/engine/src/mcp/` is the endpoint. Tested end to end with the fake provider (codex parent,
+  claude child) and the official MCP SDK client; no live provider check yet. Wiring for `compose.ts`:
+
+  ```ts
+  import { createMcpEndpoint, projectAgentConfig } from "./mcp/index.ts";
+  const mcp = createMcpEndpoint({
+    url: () => `http://127.0.0.1:${http.port()}/mcp`, // lazy: read when a session opens
+    version: o.version,
+    log: o.log,
+  });
+  const engine = await core.createEngine({ ...,
+    agentTools: mcp.agentTools, agentConfig: projectAgentConfig() });
+  mcp.attach(engine);
+  // extraRoutes: { "/mcp": mcp.route }   (auth "none": it checks its own tokens; every method)
+  ```
+
+  - `createEngine` installs core's `Delegation` as `features.delegation` itself (the `child.*` commands
+    and the turn hooks), unless one is passed. Don't pass one. Advertise `subagents` once `/mcp` is
+    mounted: `capabilitiesOf(features)` won't see it.
+  - Sessions opened before `attach` or before the port is known get no tools. Each session's token is
+    revoked when the session closes; only `sha256(token)` is kept, in memory.
+  - **Run and checks features:** the tools dispatch `runSession.start/stop`, `output.read`, `checks.run`
+    and `checkRun.get` with an `agent` principal (`kind: "agent"`, scopes view/host/stop,
+    `agent: { threadId, turnId }`; protocol.md). The Run feature must apply S2 approval when
+    `principal.kind === "agent"`. `mythra_run_*` reads `runSessions` from the thread snapshot and the
+    `output` topic, so the Run item must fill both. Until it lands, the tools answer `unsupported`.
+  - Merge hot spots: `engine.ts`, `engine/index.ts`, `snapshots.ts` (now fills `children` and `parent`)
+    and `apps/engine/package.json` also change on the WS and feature-port branches.
+  - Deviations from subagents.md: the tool handlers live in `delegation/agent.ts` and
+    `apps/engine/src/mcp/tools.ts`, not one file per tool. A wake for a parent that's running but not
+    steerable is delivered as a new run after its turn ends, not at the head of its queue. `blocked` is
+    derived in the task view, not stored. `access: "inherit"` with no supported mode at or below the
+    parent's fails `access_unsupported` instead of falling back to `ask` (I-C1).
+  - Not built yet: the Stop preface for the parent's next run (§5.3 step 4), the launch pacer and
+    engine-wide active-run cap, spending limits and the disk-budget codes (M3.15), holding a cancelled
+    child's queue, revoking tokens on archive (calls still fail: no active run), and Codex Code Mode's
+    nested blocking calls (CODEX-MCP-NESTED). CLAUDE-044 (resumed session's MCP not connected on the
+    first request) still needs its live spike. No opt-in live smoke script: it needs `compose.ts`.

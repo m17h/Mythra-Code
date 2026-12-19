@@ -71,6 +71,7 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         env: o.env,
         launcher: o.launcher,
         onSessionEvent: req.onSessionEvent,
+        ...(req.mcpServers?.length ? { mcpServers: req.mcpServers } : {}),
         ...(req.instructions?.length ? { instructions: req.instructions } : {}),
         ...(req.skillRoots?.length ? { skillRoots: req.skillRoots } : {}),
       };
