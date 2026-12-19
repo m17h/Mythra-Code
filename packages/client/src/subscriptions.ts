@@ -1,0 +1,309 @@
+// Topic subscriptions (protocol.md §3): reference-counted per topic, opened with the last watermark
+// on every (re)connect, ordered deltas by `n`, and a fresh snapshot on a gap or a `sub.resnapshot`.
+import { EngineNotice, type TopicRef } from "@mythra/protocol";
+import type { Connection, Outcome } from "./connection.ts";
+import { type NormalizedSnapshot, normalizeSnapshot, parseOp, topicKey } from "./normalize.ts";
+import type { Store, TopicPhase, Tx } from "./store.ts";
+import { type ClientLogger, type Lenient, type OnceLog, tolerantParse } from "./tolerant.ts";
+
+export interface TopicSubscription {
+  /** The topic key; also the key of its status in `state.topics`. */
+  readonly key: string;
+  /** Drops this consumer's reference. Safe to call more than once. */
+  unsubscribe(): void;
+}
+
+interface Sub {
+  key: string;
+  ref: TopicRef;
+  refs: number;
+  /** The engine's id for the current connection's subscription; null while (re)opening. */
+  subId: string | null;
+  watermark: string | null;
+  /** The last applied batch `n`; null accepts any next `n` (after an engine resnapshot). */
+  lastN: number | null;
+  /** Bumped per open, so a late answer to an older open is ignored. */
+  openToken: number;
+  /** Open without `since` (after a gap). */
+  forceSnapshot: boolean;
+  /** The engine closed it (`sub.closed`); not reopened on reconnect. */
+  engineClosed: boolean;
+  closeTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface DeltaBatchLike {
+  subId: string;
+  n: number;
+  watermark: string;
+  ops: unknown[];
+}
+
+const noop = () => {};
+
+export class Subscriptions {
+  private readonly byKey = new Map<string, Sub>();
+  private readonly bySubId = new Map<string, Sub>();
+
+  private readonly conn: Connection;
+  private readonly store: Store;
+  private readonly log: OnceLog;
+  private readonly logger: ClientLogger;
+  private readonly graceMs: number;
+
+  constructor(conn: Connection, store: Store, log: OnceLog, logger: ClientLogger, graceMs: number) {
+    this.conn = conn;
+    this.store = store;
+    this.log = log;
+    this.logger = logger;
+    this.graceMs = graceMs;
+  }
+
+  has(key: string): boolean {
+    return this.byKey.has(key);
+  }
+
+  acquire(ref: TopicRef): TopicSubscription {
+    const key = topicKey(ref);
+    let sub = this.byKey.get(key);
+    if (sub) {
+      sub.refs++;
+      if (sub.closeTimer) clearTimeout(sub.closeTimer);
+      sub.closeTimer = null;
+    } else {
+      sub = {
+        key,
+        ref,
+        refs: 1,
+        subId: null,
+        watermark: null,
+        lastN: null,
+        openToken: 0,
+        forceSnapshot: false,
+        engineClosed: false,
+        closeTimer: null,
+      };
+      this.byKey.set(key, sub);
+      this.setPhase(sub, "opening");
+      if (this.conn.current.phase === "ready") this.open(sub);
+    }
+    const held = sub;
+    let released = false;
+    return {
+      key,
+      unsubscribe: () => {
+        if (released) return;
+        released = true;
+        this.release(held);
+      },
+    };
+  }
+
+  onReady(): void {
+    for (const sub of this.byKey.values()) {
+      if (!sub.engineClosed) this.open(sub);
+    }
+  }
+
+  onDisconnected(): void {
+    this.bySubId.clear();
+    this.store.update((tx) => {
+      for (const sub of this.byKey.values()) {
+        sub.subId = null;
+        sub.openToken++;
+        if (!sub.engineClosed) tx.setTopic(sub.key, { ref: sub.ref, phase: "stale" });
+      }
+    });
+  }
+
+  onNotification(method: string, params: unknown): void {
+    switch (method) {
+      case "sub.delta":
+        this.onDelta(params as DeltaBatchLike);
+        break;
+      case "sub.resnapshot":
+        this.onResnapshot(params as { subId?: unknown; snapshot?: unknown; watermark?: unknown });
+        break;
+      case "sub.closed":
+        this.onClosed(params as { subId?: unknown; reason?: unknown });
+        break;
+      case "engine.notice": {
+        const p = tolerantParse<Lenient<EngineNotice>>(EngineNotice, params, "notice", this.log);
+        if (p.ok) this.store.update((tx) => tx.setNotice(p.value));
+        break;
+      }
+      default:
+        this.log.warnOnce(`notify|${method}`, `mythra client: ignoring notification ${method}`);
+    }
+  }
+
+  private release(sub: Sub): void {
+    sub.refs--;
+    if (sub.refs > 0) return;
+    if (this.graceMs <= 0) {
+      this.dispose(sub);
+      return;
+    }
+    sub.closeTimer = setTimeout(() => this.dispose(sub), this.graceMs);
+  }
+
+  private dispose(sub: Sub): void {
+    if (sub.refs > 0 || this.byKey.get(sub.key) !== sub) return;
+    sub.closeTimer = null;
+    sub.openToken++;
+    this.byKey.delete(sub.key);
+    if (sub.subId) {
+      this.bySubId.delete(sub.subId);
+      this.conn.send("sub.close", { subId: sub.subId }, noop);
+    }
+    this.store.update((tx) => {
+      tx.releaseAll(sub.key);
+      tx.setTopic(sub.key, null);
+      const params = sub.ref as { threadId?: string; outputId?: string };
+      if (sub.ref.topic === "thread") tx.setPaging(String(params.threadId), null);
+      if (sub.ref.topic === "output") tx.setOutput(String(params.outputId), null);
+    });
+  }
+
+  private open(sub: Sub): void {
+    const token = ++sub.openToken;
+    const since = sub.watermark && !sub.forceSnapshot ? { since: sub.watermark } : {};
+    this.conn.send("sub.open", { topic: sub.ref, ...since }, (o) => this.onOpened(sub, token, o));
+  }
+
+  private onOpened(sub: Sub, token: number, o: Outcome): void {
+    const current = token === sub.openToken && this.byKey.get(sub.key) === sub;
+    const r = (o.ok ? o.result : null) as {
+      subId?: unknown;
+      mode?: unknown;
+      snapshot?: unknown;
+      deltas?: unknown;
+      watermark?: unknown;
+    } | null;
+    if (!current) {
+      if (r && typeof r.subId === "string") this.conn.send("sub.close", { subId: r.subId }, noop);
+      return;
+    }
+    if (!o.ok) {
+      // DISCONNECTED: onReady opens it again.
+      if (o.error.code !== "DISCONNECTED") this.setPhase(sub, "error", o.error.code);
+      return;
+    }
+    if (!r || typeof r.subId !== "string" || typeof r.watermark !== "string") {
+      this.logger.warn("mythra client: unreadable sub.open result", r);
+      this.setPhase(sub, "error", "BAD_RESPONSE");
+      return;
+    }
+    const subId = r.subId;
+    const watermark = r.watermark;
+    let ok = true;
+    let lastN = 0;
+    this.store.update((tx) => {
+      if (r.mode === "catchUp" && Array.isArray(r.deltas)) {
+        for (const batch of r.deltas as DeltaBatchLike[]) {
+          this.applyOps(tx, sub, batch.ops);
+          lastN = batch.n;
+        }
+      } else {
+        ok = this.applySnapshot(tx, sub, r.snapshot);
+      }
+      tx.setTopic(sub.key, ok ? { ref: sub.ref, phase: "live" } : errorStatus(sub));
+    });
+    if (!ok) {
+      // Keep the last good data; the topic shows `error` until the next reconnect or resubscribe.
+      this.conn.send("sub.close", { subId }, noop);
+      return;
+    }
+    sub.subId = subId;
+    this.bySubId.set(subId, sub);
+    sub.forceSnapshot = false;
+    sub.watermark = watermark;
+    sub.lastN = lastN;
+  }
+
+  private onDelta(batch: DeltaBatchLike): void {
+    const sub = typeof batch?.subId === "string" ? this.bySubId.get(batch.subId) : undefined;
+    if (!sub || typeof batch.n !== "number" || !Array.isArray(batch.ops)) return;
+    if (sub.lastN !== null && batch.n <= sub.lastN) return; // already applied
+    if (sub.lastN !== null && batch.n !== sub.lastN + 1) {
+      this.logger.warn(
+        `mythra client: delta gap on ${sub.key} (expected ${sub.lastN + 1}, got ${batch.n}); resnapshotting`,
+      );
+      this.resnapshot(sub);
+      return;
+    }
+    this.store.update((tx) => this.applyOps(tx, sub, batch.ops));
+    sub.lastN = batch.n;
+    if (typeof batch.watermark === "string") sub.watermark = batch.watermark;
+  }
+
+  /** Our own resnapshot after a gap: drop this engine subscription and open a fresh snapshot. */
+  private resnapshot(sub: Sub): void {
+    if (sub.subId) {
+      this.bySubId.delete(sub.subId);
+      this.conn.send("sub.close", { subId: sub.subId }, noop);
+    }
+    sub.subId = null;
+    sub.forceSnapshot = true;
+    this.open(sub);
+  }
+
+  private onResnapshot(p: { subId?: unknown; snapshot?: unknown; watermark?: unknown }): void {
+    const sub = typeof p?.subId === "string" ? this.bySubId.get(p.subId) : undefined;
+    if (!sub) return;
+    let ok = true;
+    this.store.update((tx) => {
+      ok = this.applySnapshot(tx, sub, p.snapshot);
+      tx.setTopic(sub.key, ok ? { ref: sub.ref, phase: "live" } : errorStatus(sub));
+    });
+    if (!ok) return;
+    if (typeof p.watermark === "string") sub.watermark = p.watermark;
+    sub.lastN = null;
+  }
+
+  private onClosed(p: { subId?: unknown; reason?: unknown }): void {
+    const sub = typeof p?.subId === "string" ? this.bySubId.get(p.subId) : undefined;
+    if (!sub) return;
+    this.bySubId.delete(sub.subId as string);
+    sub.subId = null;
+    sub.engineClosed = true;
+    this.store.update((tx) => {
+      tx.releaseAll(sub.key);
+      tx.setTopic(sub.key, { ref: sub.ref, phase: "closed", reason: String(p.reason) });
+    });
+  }
+
+  private applySnapshot(tx: Tx, sub: Sub, raw: unknown): boolean {
+    const n: NormalizedSnapshot | null = normalizeSnapshot(sub.ref, raw, this.log, (issues) =>
+      this.logger.warn(`mythra client: unreadable snapshot for ${sub.key}`, issues),
+    );
+    if (!n) return false;
+    tx.replaceHolder(sub.key, n.entries);
+    if (n.paging)
+      tx.setPaging(n.paging.threadId, { hasMore: n.paging.hasMore, loadingOlder: false });
+    if (n.output) tx.setOutput(n.output.outputId, n.output.buffer);
+    return true;
+  }
+
+  private applyOps(tx: Tx, sub: Sub, ops: unknown): void {
+    if (!Array.isArray(ops)) return;
+    const warn = (m: string, d?: unknown) => this.logger.warn(m, d);
+    for (const raw of ops) {
+      const op = parseOp(raw, this.log, warn);
+      if (!op) continue;
+      if (op.op === "upsert") tx.upsert(sub.key, op.type, op.id, op.value);
+      else if (op.op === "remove") tx.release(sub.key, op.type, op.id);
+      else if (op.op === "text") tx.appendText(op.itemId, op.append);
+      else tx.appendOutput(op.outputId, op.offset, op.data);
+    }
+  }
+
+  private setPhase(sub: Sub, phase: TopicPhase, reason?: string): void {
+    this.store.update((tx) =>
+      tx.setTopic(sub.key, { ref: sub.ref, phase, ...(reason ? { reason } : {}) }),
+    );
+  }
+}
+
+function errorStatus(sub: Sub) {
+  return { ref: sub.ref, phase: "error" as const, reason: "unreadable snapshot" };
+}

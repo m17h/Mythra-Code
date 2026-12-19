@@ -5,7 +5,8 @@
   "description": "Engine connection, subscriptions and the client store.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./test-support": "./test-support/index.ts"
   },
   "dependencies": {
     "@mythra/protocol": "workspace:*"
