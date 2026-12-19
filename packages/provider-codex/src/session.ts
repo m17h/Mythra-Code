@@ -171,7 +171,10 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   }
 
   async close(): Promise<void> {
-    if (this.#closed) return;
+    if (this.#closed) {
+      await this.#recorder?.close(); // the app-server may have exited first; wait for the flush
+      return;
+    }
     this.#closed = true;
     const turn = this.#turn;
     const turnId = this.parser.turnId;

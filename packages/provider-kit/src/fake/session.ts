@@ -148,7 +148,11 @@ export class FakeSession implements ProviderSession {
   }
 
   async close(): Promise<void> {
-    if (this.#closed) return;
+    if (this.#closed) {
+      // The process may have exited first; still wait for the recording to reach disk.
+      await this.#o.recorder?.close();
+      return;
+    }
     this.#closed = true;
     this.#deliver({ turn: this.#o.parser.guard.abandon("sessionClosed", "closed"), outside: [] });
     const { proc } = this.#o;

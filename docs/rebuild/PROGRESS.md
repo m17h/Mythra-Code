@@ -79,3 +79,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - The Codex adapter must subtract cached tokens from input before reporting usage.
   - `TokenUsage` has no cache-write field yet; add it in protocol when the Claude adapter reports it.
   - Long-context price tiers aren't modelled.
+- **Codex adapter (M2.1, M2.2, merged):** M2.3 stays open until the "large Windows login" fixture is
+  recorded. CODEX-048: running a command makes Codex itself write
+  `[projects.'<cwd>'] trust_level="trusted"` into the user's `~/.codex/config.toml`. We only detect it
+  and report a diagnostic. Whether shared mode should revert that write is Morgan's call (asked).
+- **Recorder flush race (fixed at merge):** `recorder.close()` returned an already-resolved promise
+  on the second call, so a session closed after its process exited could return before the
+  recording reached disk (the `replay.test.ts` flake). `close()` now shares one promise, and the
+  fake and Codex sessions await it even when already closed.

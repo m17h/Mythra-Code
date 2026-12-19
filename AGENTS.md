@@ -54,7 +54,8 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
   the symptom, the handling, the fixture that proves it, the last versions where it passed, and a
   removal condition. A newly found quirk gets an entry and a fixture in the same change as the fix.
 - **Code that handles a quirk cites it:** `// quirk: CODEX-001`. `pnpm check` fails if a citation
-  names a missing or obsolete quirk. Statuses are `active`, `unverified` and `obsolete`.
+  names a missing or obsolete quirk. Statuses are `active`, `unverified`, `deferred` (real, but the
+  feature it affects isn't used yet, so no citation is required) and `obsolete`.
 - **Enforcement starts with the adapter.** When the plan item that lands a provider's adapter is done,
   add a line `Citations: enforced` to that provider's registry. From then on, every `active` quirk in
   it must be cited somewhere in code, or `pnpm check` fails.

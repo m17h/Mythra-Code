@@ -107,18 +107,19 @@ export function createFileRecorder(options: RecorderOptions): FrameRecorder {
     ...(options.versions === undefined ? {} : { versions: options.versions }),
   };
   out.write(`${JSON.stringify(header)}\n`);
-  let closed = false;
+  // One shared promise: a second close() must still wait for the flush, or a caller that closes
+  // after the process already exited would read a half-written file.
+  let closing: Promise<void> | null = null;
   return {
     path: options.path,
     record(dir, data) {
-      if (closed) return;
+      if (closing) return;
       const t = Math.round(performance.now() - started);
       out.write(`${JSON.stringify({ t, dir, data: scrubSecrets(data, options.scrub) })}\n`);
     },
     close() {
-      if (closed) return Promise.resolve();
-      closed = true;
-      return new Promise<void>((resolve) => out.end(resolve));
+      closing ??= new Promise<void>((resolve) => out.end(resolve));
+      return closing;
     },
   };
 }
