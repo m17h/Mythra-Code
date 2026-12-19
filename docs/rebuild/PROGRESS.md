@@ -253,3 +253,55 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   runSessions, terminal, voice, usage, relay and checks; `/mcp` without a token is 401; drain(stop)
   exits 0. `checks` is advertised because the shared feature port has the key, though `checks.*`
   still answers CAPABILITY_UNSUPPORTED until the checks item lands.
+- **M1.9 kill-and-reopen (PC) and the first live run of the composed engine:** the PC box is ticked;
+  the Mac part stays open.
+  - **Automated, in `pnpm check`:** `apps/engine/src/kill-reopen.test.ts`, about 4 s. One real engine
+    process (`src/testing/fake-engine.ts`: the composed engine with the fake provider in both slots,
+    through mythra-spawn) holds a turn with a running tool and an open approval, a queued message, a
+    draft, a send still waiting for its start reply, and a Run session. The test kills it by the
+    PID it spawned and starts it again on the same home. It checks: every recorded descendant is
+    gone (PID plus creation time), and the same client reconnects and resnapshots. It also checks
+    `interrupted`/`engineLost`, the tool `cancelled`, a late answer refused `REQUEST_EXPIRED`, the
+    queued message `held(engineRestart)`, the draft kept, `unresolved`/`delivery unknown` with a
+    `deliveryUnknown` hold, the Run session `lost`, and no open or send by the new process until the
+    user releases the message (then exactly one). A second, in-process test kills the *window*
+    mid-approval: the reopened client answers once, a re-send gets the receipt, and another answer
+    gets `REQUEST_ALREADY_CLAIMED`. The process test needs a current mythra-spawn build and skips
+    without one. `findSpawnHelper` (`src/testing/engine-process.ts`) trusts the sources' last commit
+    time when Git shows them unchanged, because a fresh worktree's checkout times make every build
+    look stale. `packages/exec`'s job-spawner test still compares file times, so it skips in fresh
+    worktrees.
+  - **Live, opt-in: `pnpm live:smoke --paid [step ...]`** (`apps/engine/src/live/`). It runs
+    `node src/main.ts` on a temporary `MYTHRA_HOME` with the real adapters and drives it with
+    `@mythra/client`. The models are Haiku (`low`) and gpt-6-luna (`low`). Steps: `claudePlain`,
+    `codexPlain`, `claudeApproval`, `codexApproval`, `claudeStop`, `codexStop`, `steerAndQueue`,
+    `runSession`, `delegateToCodex`, `killMidTurn`, `killMidApproval`, `killMidRun`. All 12 passed on
+    2026-12-19 (Claude Code 2.1.346, Codex 0.177.1), in about 80 s. Timings: the engine was ready in
+    about 1 s from source, provider detection took about 1.5 s, and kill → restart → resnapshot
+    took about 3 s. Stop ended the turn in about 370 ms on both providers. A Claude parent
+    delegated to a Codex child and got the result back. Releasing the held message after a crash
+    resumed the Claude session and completed. All turns were billed to the subscriptions; the API
+    price would be roughly $0.20–0.30 for the whole day's runs.
+  - **Bugs found and fixed:**
+    - `queue.release` after an interrupted or failed turn never dispatched. Q8 put the interrupted
+      turn into `requires`, so Q6 held the entry again on every release, and nothing queued before
+      a crash could ever be sent. Q8 now follows only a turn still active (lifecycle.md updated;
+      reducer and invariant tests).
+    - Sends in the ~1.5 s after start-up answered `PROVIDER_UNAVAILABLE` ("not installed") while
+      detection ran, which a reopened app sending a kept draft would hit. Commands that capture a
+      binding now wait for the first detection (`ProviderPort.whenDetected`, at most 30 s).
+    - Codex Stop left the running command alive (CODEX-051, new). Codex keeps it as a background
+      terminal, still writing in the checkout after the lease is freed. A stopped turn now
+      terminates the background terminals its own commands started before it reports `turn.ended`.
+    - Claude's auth fingerprint held the account email and organization in clear text. That
+      fingerprint is in every persisted binding and goes to every client. It's now a hash, as
+      Codex's is and as protocol.md says.
+  - **Open, not fixed:**
+    - Claude Code runs read-only commands (`echo`) without asking even in "Ask" (`default`) mode.
+      This is Claude's own permission behavior, so the smoke uses `node -e`. If the UI's "Ask" label
+      should mention it, it needs a registry entry.
+    - The engine never fills `Turn.usage` (or `Receipt.usage`); usage reaches only the usage port.
+    - A thread snapshot carries only open and claimed requests, so after a reconnect a transcript
+      `request` item can't show how its request ended (answered, expired). It's per spec, but the
+      approval card's history needs it, so it's a UI question.
+    - Detection runs the providers one after the other.

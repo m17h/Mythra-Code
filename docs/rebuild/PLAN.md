@@ -543,6 +543,9 @@ answered exactly once, and an engine crash after dispatch shows "delivery unknow
 - [x] M1.7 Engine lifecycle: lock, attach-or-start, idle exit, drain, crash recovery to `interrupted` or `delivery unknown`.
 - [x] M1.8 [P] Minimal web client: paged transcript, persistent draft in the engine, approval card.
 - [ ] M1.9 Kill-and-reopen tests on both OSes, (PC) then (Mac).
+  - [x] (PC) `apps/engine/src/kill-reopen.test.ts` kills a real engine process (fake providers through
+    `mythra-spawn`) and checks recovery; the paid live version is `pnpm live:smoke --paid`.
+  - [ ] (Mac) The same test on macOS, once `mythra-spawn` builds there.
 
 ### M2 · First usable build: Codex on Windows
 Deliverable: Morgan can do real work in it. That means a real Codex edit in a managed worktree, with a

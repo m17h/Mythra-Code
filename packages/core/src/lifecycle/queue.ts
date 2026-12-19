@@ -49,7 +49,8 @@ export type QueueEvent =
       readonly type: "release";
       readonly expectRev: number;
       readonly currentBinding: Binding;
-      readonly latestTerminalTurnId: TurnId | null;
+      /** The thread's non-terminal turn, if any: the released entry still waits for it to complete. */
+      readonly activeTurnId: TurnId | null;
     }
   | { readonly type: "allowOnce"; readonly expectRev: number }
   | { readonly type: "remove"; readonly expectRev: number }
@@ -137,14 +138,16 @@ export function reduceQueueEntry(s: QueueEntryState, e: QueueEvent): QueueStep {
     }
 
     case "release": {
-      // Q8: rebinding is the only way past a context change (I-Q1).
+      // Q8: rebinding is the only way past a context change (I-Q1). Releasing also accepts how the
+      // turns that already ended came out, so the entry follows only a turn still active: after an
+      // interrupted or failed turn, Q6 would otherwise hold it again on every release.
       if (s.state !== "held") return bad();
       const { hold: _, ...rest } = s;
       return ok({
         ...rest,
         state: "pending",
         binding: e.currentBinding,
-        requires: { afterTurnId: e.latestTerminalTurnId, status: "completed" },
+        requires: { afterTurnId: e.activeTurnId, status: "completed" },
       });
     }
 

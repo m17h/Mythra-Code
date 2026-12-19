@@ -35,29 +35,39 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
   });
   const entries = () =>
     Object.entries(o.adapters).filter((e): e is [ProviderId, ProviderAdapter] => !!e[1]);
+  // The first full detection; later refreshes keep the last result visible while they run.
+  let first: Promise<void> | null = null;
+
+  async function detect(only?: ProviderId): Promise<void> {
+    for (const [id, adapter] of entries()) {
+      if (only && only !== id) continue;
+      const d = await adapter.detect(ctx());
+      const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
+      const models = d.status === "ready" ? await adapter.models(ctx()) : [];
+      const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
+      infos.set(id, {
+        id,
+        status: d.status,
+        ...(d.version === undefined ? {} : { version: d.version }),
+        minVersion: o.minVersion?.[id] ?? "0.0.0",
+        ...(d.binaryPath === undefined ? {} : { binaryPath: d.binaryPath }),
+        auth,
+        isolated: false,
+        capabilities: toProtocolCapabilities(adapter.capabilities(model, auth)),
+        ...(d.error === undefined ? {} : { error: d.error }),
+      });
+    }
+  }
 
   return {
     info: (provider) => infos.get(provider) ?? null,
 
-    async refresh(only) {
-      for (const [id, adapter] of entries()) {
-        if (only && only !== id) continue;
-        const d = await adapter.detect(ctx());
-        const auth = d.auth ?? { billing: "unknown" as const, label: "Unknown", fingerprint: "" };
-        const models = d.status === "ready" ? await adapter.models(ctx()) : [];
-        const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
-        infos.set(id, {
-          id,
-          status: d.status,
-          ...(d.version === undefined ? {} : { version: d.version }),
-          minVersion: o.minVersion?.[id] ?? "0.0.0",
-          ...(d.binaryPath === undefined ? {} : { binaryPath: d.binaryPath }),
-          auth,
-          isolated: false,
-          capabilities: toProtocolCapabilities(adapter.capabilities(model, auth)),
-          ...(d.error === undefined ? {} : { error: d.error }),
-        });
-      }
+    whenDetected: () => first ?? Promise.resolve(),
+
+    refresh(only) {
+      const run = detect(only);
+      if (!only && !first) first = run.catch(() => {});
+      return run;
     },
 
     async open(req) {

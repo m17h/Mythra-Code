@@ -16,6 +16,7 @@
     "boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
     "size": "node scripts/check-size.mjs",
     "quirks": "node scripts/check-quirks.mjs",
+    "live:smoke": "node apps/engine/src/live/smoke.ts",
     "dev:web": "pnpm --filter @mythra/web dev",
     "build:web": "pnpm --filter @mythra/web build",
     "desktop:dev": "pnpm --filter @mythra/desktop dev",

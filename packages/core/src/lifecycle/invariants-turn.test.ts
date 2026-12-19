@@ -256,8 +256,9 @@ const queueEvents = (s: QueueEntryState): QueueEvent[] => [
     type: "release",
     expectRev: s.rev,
     currentBinding: other,
-    latestTerminalTurnId: makeId("TurnId", "t9"),
+    activeTurnId: makeId("TurnId", "t9"),
   },
+  { type: "release", expectRev: s.rev, currentBinding: other, activeTurnId: null },
   { type: "allowOnce", expectRev: s.rev },
   { type: "remove", expectRev: s.rev },
   { type: "engineRecovered", cleanShutdown: false, threadHadNonTerminalTurn: true },
@@ -289,7 +290,8 @@ describe("queue invariants over every reachable state", () => {
     for (const e of dispatched) {
       if (e.event.type !== "revalidated") throw new Error("dispatched without revalidation");
       expect(bindingDiff(e.from.binding, e.event.currentBinding)).toBeNull();
-      expect(e.event.priorTurnStatus).toBe("completed");
+      // A released entry follows no ended turn: the release accepted how those came out (Q8).
+      if (e.from.requires.afterTurnId !== null) expect(e.event.priorTurnStatus).toBe("completed");
     }
   });
 

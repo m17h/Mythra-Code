@@ -17,6 +17,7 @@ let active: {
 } | null = null;
 let waiter: (() => void) | null = null;
 const responses = new Set<string>();
+const terminals = [...(script.backgroundTerminals ?? [])];
 
 const write = (frame: unknown): undefined => {
   process.stdout.write(`${JSON.stringify(frame)}\n`);
@@ -144,6 +145,16 @@ function handle(msg: Record<string, unknown>): undefined {
         wake();
       }
       return;
+    case "thread/backgroundTerminals/list":
+      return reply({
+        data: terminals.map((t) => ({ command: "cmd", cwd: "C:\\fake", ...t })),
+        nextCursor: null,
+      });
+    case "thread/backgroundTerminals/terminate": {
+      const at = terminals.findIndex((t) => t.processId === params.processId);
+      if (at >= 0) terminals.splice(at, 1);
+      return reply({ terminated: at >= 0 });
+    }
     case "turn/steer":
       if (!active || params.expectedTurnId !== active.turn.id)
         return fail("expected turn id does not match the active turn");

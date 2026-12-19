@@ -65,7 +65,20 @@ describe("engine lifecycle", () => {
       reason: "deliveryUnknown",
     });
     await second.composed.engine.settle();
-    expect(second.counts).toEqual({ opens: 0, sends: 0 });
+    expect(second.counts).toEqual({ opens: 0, sends: 0, responds: 0 });
+  });
+
+  // Found live (M1.9): the port opens before detection ends, and a send in that window answered
+  // PROVIDER_UNAVAILABLE for an installed provider (a reopened app sending a kept draft at once).
+  it("a send right after start-up waits for provider detection instead of failing", async () => {
+    const e = await start({
+      script: { turns: [turn().text("hi").end()] },
+      detectDelayMs: 300,
+      detectWaitMs: 0,
+    });
+    expect(e.composed.providers.info("codex")).toBeNull();
+    const { threadId, turnId } = await threadWithTurn(e);
+    await until(async () => (await turnOf(e, threadId, turnId))?.status === "completed");
   });
 
   it("drain(wait) lets the running turn finish, refuses new work, then stops", async () => {

@@ -43,6 +43,8 @@ export interface FakeServerScript {
   modelProvider?: string;
   /** Every method received is appended here, one per line. */
   logPath?: string;
+  /** What `thread/backgroundTerminals/list` reports; `terminate` removes one. quirk: CODEX-051 */
+  backgroundTerminals?: { itemId: string; processId: string; command?: string }[];
   /** Exit (code 3) this long after starting. */
   exitAfterMs?: number;
   /** Exit when this method arrives, once per `crashOnceFile`. */

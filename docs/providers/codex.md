@@ -735,3 +735,25 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: 0.177.1
 - Removal condition: Codex reports uncached input on its own.
 - Source: `packages/provider-codex/src/items.ts` (`usageEvent`); PROGRESS.md "Voice and usage" follow-up.
+
+### CODEX-051 — A stopped turn leaves its running command alive as a background terminal
+- Status: active
+- Seen in: Codex app-server 0.177.1 on Windows, in the M1.9 live smoke (`pnpm live:smoke codexStop`):
+  `turn/interrupt` ends the turn (`turn/completed` `interrupted`, 365 ms), but the `powershell.exe`
+  and `PING.EXE` it was running stayed alive under `codex.exe` for the whole 40 s ping, in `full`
+  and in `auto` (workspace-write, `codex-command-runner`) alike. Codex keeps unified-exec processes
+  as background terminals on purpose (its TUI ends them with `/clean`).
+- Symptom: After Stop, the agent's command keeps running and writing in the checkout while Mythra
+  has already ended the turn and freed the writer lease, so a check, a hand-off or the next turn
+  can start under it (against I-K3 and I-L2).
+- Handling: The session remembers the command items each turn starts. When a turn Mythra
+  interrupted ends, it calls the experimental `thread/backgroundTerminals/list` and
+  `thread/backgroundTerminals/terminate` for the processes those items started (by `itemId`),
+  leaving terminals from earlier turns alone, and only then reports `turn.ended`. Bounded at 5 s,
+  under the engine's 10 s stop grace; a failure becomes a warning diagnostic, never a retry.
+- Proof: "a Stop ends the turn only after the commands it left running are terminated" in
+  `packages/provider-codex/src/session.test.ts` (fake app-server with two background terminals, one
+  from an earlier turn); live, `pnpm live:smoke codexStop` checks the `PING.EXE` it recorded is gone.
+- Last known versions: 0.177.1
+- Removal condition: Codex ends a turn's commands when the turn is interrupted.
+- Source: `packages/provider-codex/src/terminals.ts`, `session.ts` (`#endAfterCleanup`).

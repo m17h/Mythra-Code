@@ -50,6 +50,40 @@ const WHILE_DRAINING: ReadonlySet<string> = new Set([
   "engine.drain",
 ]);
 
+/** Commands that capture a binding (`resolveBinding`), so they need the providers detected. */
+const CAPTURES_BINDING: ReadonlySet<string> = new Set([
+  "thread.create",
+  "thread.update",
+  "turn.send",
+  "turn.resolve",
+  "queue.release",
+  "handoff.start",
+  "attempt.tryAnother",
+  "attempt.requestChanges",
+]);
+
+/** How long such a command waits for the first detection before it answers as before. */
+export const DETECT_WAIT_MS = 30_000;
+
+/**
+ * The port opens before provider detection ends (start-up stays under a second), so a send right
+ * after a start (a reopened app, a draft sent at once) waits for detection rather than answering
+ * PROVIDER_UNAVAILABLE for a provider that is installed. Found in the M1.9 live smoke.
+ */
+async function untilDetected(core: EngineCore): Promise<void> {
+  const detected = core.ports.providers.whenDetected?.();
+  if (!detected) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    detected,
+    new Promise<void>((r) => {
+      timer = setTimeout(r, DETECT_WAIT_MS);
+      timer.unref?.();
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 export async function dispatch(
   core: EngineCore,
   principal: Principal,
@@ -104,6 +138,7 @@ async function call(core: EngineCore, principal: Principal, envelope: Envelope):
   };
   const prior = await priorReceipt(core, meta);
   if (prior !== null) return prior;
+  if (CAPTURES_BINDING.has(method)) await untilDetected(core);
   try {
     const handled = await route(core, meta, method as CommandName, args);
     return reply(meta, handled);
