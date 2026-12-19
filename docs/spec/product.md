@@ -1,0 +1,476 @@
+# Product spec (M0.3)
+
+Source of truth: [`docs/rebuild/PLAN.md`](../rebuild/PLAN.md). Where this spec and the plan disagree, the plan
+wins; fix this file. Wire shapes live in [`protocol.md`](protocol.md), state machines in
+[`lifecycle.md`](lifecycle.md), sub-agent tools in [`subagents.md`](subagents.md).
+
+This spec says **what the user sees and does, and which states exist**. It says nothing about layout,
+colour or component choice; that comes from the design direction in `docs/design/`. "Shows" below means
+"the information is available on that surface", not a visual decision.
+
+Tags: **[A1]** in Alpha 1 · **[M4]** evidence layer, after Alpha 1 · **[M5]** plans · **[M6]** other machine
+and phone.
+
+---
+
+## 1. Glossary
+
+| Product term | Meaning | Wire name |
+| --- | --- | --- |
+| Project | A folder on one host. Git or not. | `Project` |
+| Task | A request plus pinned done criteria, anchored to a base snapshot. Owns ≥1 attempt. | `Task` |
+| Attempt | One line of work on a task: one provider conversation, one checkout. Shown to the user as a **thread**. | `Thread` |
+| Run | One send to an agent, from submit to terminal state. | `Turn` (to avoid clashing with the Run button) |
+| Receipt | Evidence record produced when a run ends. | `Receipt` |
+| Check | An approved command Mythra runs itself. | `CheckDefinition` / `CheckRun` |
+| Done criterion | A pinned sentence, command or manual check. | `Criterion` |
+| Desk | Home: the queue of what needs the user, across hosts. | `DeskEntry` |
+| Run button / Run session | The project's saved run command, executing in a checkout. | `RunSession` |
+| Child | A managed sub-agent: a linked task + thread started by a parent run. | `ChildTask` |
+| Host | One machine's engine. Every entity lives on exactly one host. | `hostId` |
+
+An ordinary chat **is** a task with one attempt and no criteria. The user never has to think about tasks
+until they pin a criterion or try another approach.
+
+---
+
+## 2. Concepts
+
+### 2.1 Project [A1]
+
+**Sees:** name, path, host, Git or not, trust state, default provider/model, Run config, approved checks,
+managed worktrees with disk use. Sidebar groups threads by project (and by host in M6).
+
+**Does:** add a folder; rename; trust/untrust; set the worktree setup command ("Before each worktree");
+set Run commands; approve checks; remove (data kept, hidden).
+
+| State | Meaning | Allowed |
+| --- | --- | --- |
+| `untrusted` | Added, not trusted. | Conversation and agent turns. **No** setup commands, checks or Run. |
+| `trusted` | User confirmed they trust code in this folder. | Everything. |
+| `missing` | Path no longer exists. | Read history; relink path; remove. |
+| `removed` | Hidden from sidebar. | Restore. |
+
+Rules:
+- Non-Git folders get conversation only: no worktrees, snapshots, diffs, checks against trees, Keep or
+  rollback. The UI says so once per project.
+- Trust is per project per host and never copied from 1.x.
+
+### 2.2 Task [A1 implicit, M4 explicit]
+
+**Sees:** title (from first message, editable), the original request, pinned criteria, all attempts with
+their latest Receipt, and the task's overall state.
+
+**Does:** rename; pin/edit/remove criteria [M4]; try another approach [M4]; archive.
+
+| State | Derived from |
+| --- | --- |
+| `open` | ≥1 attempt not kept, discarded or archived. |
+| `kept` | An attempt was kept (siblings stay as they are). |
+| `abandoned` | Every attempt discarded. |
+| `archived` | User archived it. |
+
+The **base** is the snapshot the first attempt started from: commit + tree hash, shown as a short hash and
+branch name. Every sibling attempt starts from the same base.
+
+### 2.3 Done criteria [M4]
+
+**Sees:** a short list on the task, each with its status per attempt and the evidence behind it.
+
+**Does:** pin from any message (user or agent text selection, a command shown in the Work log, or typed);
+edit (creates a new version); remove; sign off a manual or statement criterion; override a failed command
+criterion with a reason.
+
+| Kind | Example | Satisfied only by |
+| --- | --- | --- |
+| `statement` | "One provider call after reload" | User sign-off, bound to a tree |
+| `command` | `pnpm test -- dedupe` | A passing CheckRun on the current tree (creates/links a check) |
+| `manual` | "Open settings, toggle dark mode, no flash" | User sign-off, bound to a tree |
+
+Per-attempt evaluation status:
+
+| Status | Meaning | Displays as pass? |
+| --- | --- | --- |
+| `unverified` | No evidence yet. | No |
+| `passed` | Check passed on this exact tree. | Yes |
+| `failed` | Check failed on this exact tree. | No |
+| `signedOff` | User signed off on this exact tree. | Yes (marked "signed off") |
+| `overridden` | User overrode a failure, with a reason. | **Never.** Shows as override. |
+| `stale` | Evidence exists for an older tree or criterion version. | No; history kept |
+| `claimed` | Only the agent's `mythra_report` says so. | **Never.** Shown under "Agent says". |
+
+Rules: criteria are versioned; every attempt inherits the current version; agent claims never change a
+status; there is no form before the first prompt.
+
+### 2.4 Attempt (thread) [A1]
+
+**Sees:** provider, model, effort, permission mode, auth/billing source, checkout (path, branch, base),
+timeline, Work log, queue, open requests, children, Run session, terminal, latest Receipt. Label `A`, `B`
+… within a task; a handoff continuation is `A2`.
+
+**Does:** send, steer, queue, stop; change model/effort/permission for the next send; hand off; keep;
+discard; archive; open in editor/terminal.
+
+Lifecycle states (persisted):
+
+| `state` | Meaning |
+| --- | --- |
+| `open` | Accepts sends. |
+| `handedOff` | Continued as another attempt in the same checkout; read-only. |
+| `archived` | Hidden; read-only until unarchived. |
+
+Review states:
+
+| `review` | Set by |
+| --- | --- |
+| `unreviewed` | A new Receipt was produced. |
+| `reviewed` | User marked reviewed (opening a Receipt **never** does this). |
+| `kept` | Keep. |
+| `discarded` | Discard. |
+
+Activity (derived, what the sidebar and Desk show): `idle`, `queued`, `starting`, `running`, `stopping`,
+`waitingOnYou` (open request), `held` (queue or dispatch hold needs a decision), `unresolved` (delivery
+unknown), `checking` (post-run checks running), `waitingChildren` (run ended, children still active).
+
+Checkout kinds: **managed worktree** (default for every attempt in a Git project, branch
+`mythra/<task-slug>-<label>`, pinned to the displayed base commit), **project folder** (shared; one writer
+at a time), **conversation only** (non-Git).
+
+### 2.5 Run (turn) [A1]
+
+**Sees:** a condensed one-line summary per run (status, duration, files touched, commands run), expandable
+into the Work log (commands with output, edits, reads, searches, tool calls, sub-agent activity). Streaming
+text and reasoning. Each run's status as the engine reports it; never inferred from timers.
+
+**Does:**
+- **Send** (idle thread → starts now; busy thread → joins the queue).
+- **Steer** (adds input to the running run; only when the provider's capability says so).
+- **Queue**: see, edit, reorder, remove queued sends; release a held entry.
+- **Stop**: works at any moment, including during startup (latched).
+- **Answer** approvals and questions (each can be answered once; a second answer is told who won).
+- **Resolve** a run whose delivery is unknown: Retry (new run), "It arrived" (mark delivered), or Discard.
+
+| Status | User sees | Next |
+| --- | --- | --- |
+| `queued` | Waiting (for checkout, provider, or gate — reason shown) | starting, cancelled |
+| `starting` | Starting | running, completed, failed, unresolved, cancelled |
+| `running` | Working | stopping, completed, failed, interrupted |
+| `stopping` | Stopping | interrupted, completed |
+| `completed` | Done | — |
+| `failed` | Failed, with a kind: usage limit, auth, billing refused, crash, protocol, timeout | — |
+| `interrupted` | Stopped (by user, or the engine lost the process) | — |
+| `cancelled` | Never sent | — |
+| `unresolved` | **Delivery unknown.** Dependent queue frozen. Retry choice shown. | abandoned, interrupted, completed, cancelled (engine proved it never arrived) |
+| `abandoned` | User discarded or retried an unresolved run | — |
+
+Delivery (shown on any run that isn't plainly done): **never sent**, **accepted**, **delivery unknown**.
+Nothing is ever resent without the user choosing Retry.
+
+Queue entries are bound to the context they were queued in (provider account, model, effort, permission
+mode, checkout, Isolated switch) and to the previous run completing. If anything differs at dispatch, the
+entry is **held** with the difference shown; the user releases it (adopting the current context), edits it
+or removes it.
+
+Requests:
+
+| Kind | Example | Answers |
+| --- | --- | --- |
+| `approval` | Run `rm -rf build`; write outside checkout; network | Provider-native options (allow once / for session / deny, with optional feedback) |
+| `question` | Agent asks the user to choose | Options and/or free text |
+| `childLaunch` | Parent wants a paid child (API-key or unknown billing) | Approve / reject (shows cost source, scope, checkout) |
+| `runControl` | Agent wants to start/stop Run | Approve / reject (once, or for this thread) |
+
+Unknown provider request types are denied automatically and shown as "denied: unsupported request".
+
+### 2.6 Receipt [A1 basic, M4 full]
+
+Produced whenever a run ends (`completed`, `interrupted`, `failed`) in a Git checkout; one current Receipt
+per attempt, older ones kept as history.
+
+| Section | A1 | M4 |
+| --- | --- | --- |
+| Outcome line (status, duration, provider/model, cost estimate) | ✓ | |
+| Files changed + diff stats (cumulative vs base; per-run interval on demand) | ✓ | |
+| Checks: name, result, exit code, duration, tree hash, link to output | ✓ | |
+| Risk flags | ✓ | |
+| Agent's report (`mythra_report`), **visibly separate** under "Agent says" | ✓ | |
+| Tree hash the receipt is bound to | ✓ | |
+| Freshness (`current` / `stale` with reason) | | ✓ |
+| Criteria with per-attempt status | | ✓ |
+| Base vs attempt for reproduction checks ("Base failed · A passed · B passed, test removed") | | ✓ |
+| Side-by-side attempts, findings pinned to diff lines, inline comments | | ✓ |
+
+Risk flags (each links to the files that triggered it): `testsDeleted`, `testsModified`, `testsSkipped`
+(skip/only/ignore markers added), `dependencyChanged`, `lockfileChanged`, `ciChanged`,
+`secretFileTouched`, `checkInputChanged` (a file a check's definition depends on, e.g. `package.json`
+scripts), `largeDiff` (>1,000 changed lines or >50 files), `binaryChanged`, `outsideCheckoutWrite`
+(reported by the provider).
+
+Actions from a Receipt: **Keep**, **Request changes** [M4], **Try another approach** [M4], **Hand off**,
+**Discard**, **Mark reviewed**.
+
+Checks are labelled as **observations made on this host**. The Receipt says plainly that a full-access agent
+could have influenced them.
+
+### 2.7 Checks and staleness [A1 checks, M4 staleness]
+
+**Sees:** per project, the approved check list (name, command, cwd, kind, timeout, state). Per attempt,
+check results bound to tree hashes.
+
+**Does:** accept suggested checks (from `package.json`, `Cargo.toml`, `pyproject.toml`, `Makefile`,
+`justfile`…), edit, remove, re-approve, run manually, cancel.
+
+Definition states: `approved`, `needsReapproval` (its command or an input file it depends on changed),
+`disabled`. Only `approved` checks run.
+
+Check kinds: `candidate` (runs in the attempt's own worktree after the agent stops, with snapshots
+before/after to detect mutation) and `reproduction` [M4] (also runs against the base in a disposable tree;
+scripts pinned by digest; an attempt that edits a pinned file gets a flag and the result needs review).
+
+Check run results: `passed`, `failed`, `errored` (could not start, missing toolchain), `timedOut`,
+`cancelled` (e.g. superseded by a new run). Plus `mutated` when the tree changed during the check.
+
+Staleness [M4]: a result is **current** only while the attempt's tree hash, the check definition version
+and (for criteria) the criterion version all still match. Edit a file and the affected verdict turns stale
+within a second. History is kept. Reverting the tree to the exact checked hash makes it current again
+(content-addressed). Overrides go stale the same way.
+
+### 2.8 Desk [A1 basic, M4 full]
+
+Home screen: one list of what needs the user, across hosts (M6), in four buckets, oldest first within
+each:
+
+| Bucket | Entry kinds |
+| --- | --- |
+| 1 · Needs you | `question`, `approval`, `childLaunch`, `runControl`, `deliveryUnknown`, `queueHeld`, `checkoutQuarantined`, `spendingLimit`, `providerSignedOut`, `childResultsHeld` |
+| 2 · Failed checks | Attempts whose current receipt has a failed/errored check |
+| 3 · Ready to review | Attempts with an `unreviewed` receipt |
+| 4 · Running | Attempts with an active run, children nested under their parent |
+
+**Does:** `j`/`k` move, `Enter` opens the entry's primary surface (request card, receipt, thread). Answering
+or acting advances to the next entry. Opening never accepts anything.
+
+A1: buckets and keyboard flow with Keep/Discard/Hand off from the Receipt. M4: full ordering rules, disk
+budget line, rate-limit headroom shown before any extra paid run.
+
+### 2.9 Keep [A1]
+
+Records the choice and makes a **reviewed commit on the attempt branch** with the exact tree the receipt
+was bound to. Edits made after the receipt stay as uncommitted changes. Siblings are untouched. No merge,
+push or deletion.
+
+States: `available` → `committing` → `kept` | `failed` (reason shown: e.g. hooks failed, HEAD moved in a
+shared folder). Keeping a stale receipt [M4] requires an explicit "keep anyway"; the attempt records
+`keptStale`.
+
+### 2.10 Land [M4.8, not in A1]
+
+From a kept attempt: **squash into base**, **merge into base**, or **push and open a PR via `gh`**. Shows the
+patch and target first. States: `preview` → `landing` → `landed` | `conflict` (aborted, base untouched) |
+`failed`. With Plans (M5), ticks the plan item on the base after landing.
+
+### 2.11 Try another approach [M4.3]
+
+Starts a sibling attempt **at the original base**, with the same request and the current criteria, on any
+provider/model, in a new worktree — even after the first attempt finished. The sibling does not see the
+first attempt's transcript. Rate-limit headroom shown before a paid dispatch.
+
+### 2.12 Hand off [A1]
+
+Continue an attempt on another provider (or model) with a **deterministic, editable briefing** built from
+the database, never a model summary: the request, criteria, files changed vs base, checks and their
+results, the last agent report, open questions, user-selected excerpts, and the source snapshot identity.
+
+**Does:** open Hand off from a Receipt or thread; pick target provider/model/permission; edit the briefing;
+pick checkout: **same checkout** (default; source becomes `handedOff`) or **new worktree from the
+snapshot** (source stays open); send.
+
+| State | Meaning |
+| --- | --- |
+| `drafting` | Briefing generated, editable. |
+| `refused` | Source changed since the briefing (tree hash or a new run): "Source changed — regenerate". |
+| `started` | New attempt `A2` created with the briefing as its first run. |
+
+### 2.13 Managed sub-agents [A1]
+
+A running agent can start **children** on any provider/model via Mythra's tools (details:
+[`subagents.md`](subagents.md)).
+
+**Sees:** in the parent thread, a live roster (title, provider/model, isolation, access, billing badge,
+status); children nested under the parent in the sidebar and Desk; each child's own thread, openable and
+steerable like any other, with a "Delegated by *parent*" banner. Child results reach the parent as tool
+results (when it waits) or as a **wake**: a compact "2 children finished" message that steers the running
+parent or starts its next run. A wake is an ordinary send (queue binding, spending limits, delivery states).
+A child's approvals and questions show on the Desk and in the parent's timeline; only the user answers them.
+
+**Does:** approve/reject a paid launch ("Approve all from this run" too), open a child, steer or message it,
+stop it (stops its subtree), and after an engine restart **Deliver** or **Dismiss** held child results.
+
+| Child status | Meaning |
+| --- | --- |
+| `awaitingLaunchApproval` | Paid (API-key or unknown billing) launch under the default `confirm` policy. Shows provider/model, billing label, price hint, budget headroom, isolation, checkout, access, depth, task preview. |
+| `queued` → `starting` → `running` | Normal run states of the child. |
+| `blocked` | Child waits on an approval or question for the user. |
+| `waitingChildren` | Child's own run ended; its own children are still active. |
+| `completed` / `failed` / `interrupted` / `cancelled` | Terminal; a follow-up creates a new task on the same child thread. |
+| `launchDenied` | Rejected or refused (ambiguous billing, spending limit, limits). |
+
+Rules: Stop on the parent cascades to the whole subtree; children inherit the parent's permission ceiling
+(never more access); subscription launches start immediately with a non-blocking notice; isolation is
+`shared` (parent's checkout, inside the parent's writer lease group) or `worktree` (own managed worktree from
+the parent's current snapshot); archiving a parent with active descendants is refused (offers "Stop children
+and archive"); after an engine restart no wake starts a run by itself. Full rules: `subagents.md`.
+
+### 2.14 Run button [A1]
+
+**Sees:** per project, the saved **Run** command and optional **Before each run** command; a Run panel per
+checkout with live output (clickable links), status, exit code, and who started it (user or agent).
+
+**Does:** Run / Stop / Restart; edit commands; **Find run command** (a model inspects the project read-only
+and suggests both commands with a reason; the user accepts or edits; finding never launches or installs
+anything).
+
+| Run session state | Meaning |
+| --- | --- |
+| `awaitingApproval` | Agent asked to start and thread lacks full access. |
+| `preparing` | "Before each run" executing. |
+| `running` | Run command executing. |
+| `stopping` | Stop sent; escalates to killing the process tree. |
+| `exited` | Ended with an exit code. |
+| `failed` | Setup failed, or the command could not start. |
+| `lost` | The engine stopped while it ran. |
+
+Runs in the thread's checkout (worktrees included); at most one active Run session per checkout; survives
+the window closing; requires a trusted project. Agents can start, stop and read Run through tools, needing
+approval (`runControl`) unless the thread has full access.
+
+Find run command states: `idle` → `finding` (shows provider/model and cost source) → `suggested` | `failed`.
+
+### 2.15 Optional terminal [A1]
+
+Off until the user opens it. An xterm panel running the user's shell in the thread's checkout. Several per
+thread allowed. URLs (`http://localhost:5173`) open in the browser; file paths (`src/a.ts:12:4`) open in the
+user's editor. The same link detection applies to Run output and Work log command output.
+
+States: `opening` → `open` → `exited` (shell exited, code shown) | `closed`. Survives window close; does not
+survive engine exit.
+
+Agents keep their own shells (Claude Code, Codex run commands themselves); those commands and outputs show
+in the Work log, not in this panel.
+
+### 2.16 Voice [A1]
+
+Dictation into the composer using the user's own OpenAI or OpenRouter key (stored in the OS keychain; the
+only secret Mythra stores; set only from the host UI).
+
+**Does:** push-to-talk (hold) or toggle; the transcript is inserted at the cursor; **never auto-sends**.
+
+States: `unavailable` (no key: shows setup) → `idle` → `recording` (always visibly indicated, elapsed time)
+→ `transcribing` → `idle` (text inserted) | `error` (message; audio discarded). Max 5 minutes per
+recording. Audio is not stored.
+
+### 2.17 Usage and spending limits [A1]
+
+**Usage panel sees:** per provider, model, project and thread, over today / 7 days / 30 days / this month:
+input, output and cached tokens, runs, and **estimated cost** from a maintained pricing table (dated; an
+unknown model shows "unknown", never $0). Subscription billing shows the provider-reported limits (e.g.
+window usage and reset time) instead of dollars. Each row shows its billing source.
+
+**Spending limits:** off by default, only for API-key billing. Budgets: daily, monthly, per-thread.
+
+| Budget state | Effect |
+| --- | --- |
+| `off` | Nothing. |
+| `ok` | Nothing. |
+| `warning` (≥80%) | One notice per budget per period on the Desk and as a notification. |
+| `reached` (≥100%) | New paid runs and paid child launches are **paused**: queued with hold `spendingLimit`. Running runs finish. |
+
+**Does:** set/clear budgets; raise a limit; **Allow once** for a single held run (recorded).
+
+### 2.18 What this agent sees (Agent Relay) [A1]
+
+Per thread (or per project + provider before the first send), lists exactly what the provider will load:
+
+- instruction files (global, project, local), each with path, origin (`native` = provider loads it,
+  `injected` = Mythra supplies it), size and digest;
+- skills: name, description, path, origin (Relay library, user folder, project, built-in), invocation mode
+  (`auto`/`manual`), and whether this provider sees it natively, via injection, or not at all;
+- duplicates and conflicts (a skill visible twice is an error state, not a warning to ignore);
+- Relay status, each part separately: **configured**, **helper present**, **skills deployed (count)**,
+  **last known sync**;
+- the provider's **Isolated** switch.
+
+**Does:** toggle Isolated per provider; **Sync now** (runs the Relay helper only on click, shows its
+report); dismiss the one-time Relay hint when Relay is absent. Mythra never writes to the Relay library or
+skill folders.
+
+---
+
+## 3. Alpha 1 scope
+
+Windows only, installed as `com.mythra.code.beta` next to 1.x.
+
+| In Alpha 1 | Not in Alpha 1 |
+| --- | --- |
+| Engine out of process; survives window close; idle exit; drain; crash recovery | macOS (M0.9, M1.9 Mac, M3.8) |
+| Codex and Claude: streaming, approvals, questions, Stop, steer, queue, resume | Done criteria (M4.1) and staleness (M4.2) |
+| Projects, trust, managed worktrees, shared folder lease | Try another approach (M4.3) |
+| Snapshots, cumulative and per-run diffs | Reproduction checks (M4.4) |
+| Checks: suggest, approve, run after stop, record against tree hash, detect mutation | Full Receipt and full Desk (M4.5–4.6) |
+| Basic Receipt and Desk; Keep (reviewed commit); Discard; Mark reviewed | Second opinion (M4.7), Land (M4.8) |
+| Hand off with editable briefing and stale-source refusal | Plans (M5) |
+| Managed sub-agents across providers, roster, cascade stop | Other machine, phone, pairing (M6) |
+| Run button, Find run command, Run panel with clickable links | 1.x import (M7.1) |
+| Optional terminal with clickable links | Automations and schedules (after 2.0) |
+| Voice dictation | Cursor/ACP (2.1) |
+| Agent Relay detection, Isolated switch, What this agent sees, Sync now | |
+| Usage panel with estimated cost; spending limits | |
+| `/mcp` tools: `mythra_report`, Run control, checks, sub-agent tools | |
+| Tray counts, notifications, open in editor/terminal | |
+| The new UI from the chosen design direction | |
+
+Wire shapes for M4 features are already defined in `protocol.md` so that Alpha 1's schema needs no breaking
+migration; their commands return `CAPABILITY_UNSUPPORTED` until built.
+
+**Alpha 1 done means** this script works on the PC:
+
+1. Add a Git project, trust it, accept a suggested check.
+2. New thread on Codex in a managed worktree; the agent asks for an approval; answer it; it edits files.
+3. Close the window mid-run; reopen; the run is still streaming; the queued follow-up waits, then runs.
+4. The run ends; the check runs by itself; the Receipt shows files, diff, check result with tree hash, risk
+   flags, and the agent's report separately.
+5. Hand off to Claude with an edited briefing; Claude's run asks it to have two child agents (one Opus, one
+   GPT) review the diff; approve any paid launch; Stop the parent and watch both children stop.
+6. Press Run; click `http://localhost:<port>` in the output; it opens in the browser.
+7. Dictate a message; open the terminal; click a file path; it opens in the editor.
+8. Keep the attempt: a commit exists on `mythra/<slug>-A`, base branch untouched.
+9. Usage shows both providers with estimated cost; "What this agent sees" lists each skill exactly once.
+10. Kill the engine process during a send: on restart the run shows **delivery unknown** and nothing is
+    resent until the user picks Retry.
+
+---
+
+## 4. Acceptance demo (judges 2.0; run at M4.9 and M6.6)
+
+**Setup:** a repo with a known bug and a test that reproduces it. Pin criteria: the reproduction command and
+one statement criterion.
+
+| Step | Action | Pass condition |
+| --- | --- | --- |
+| 1 | Start attempt A (Codex). Try another approach → attempt B (Claude), same base. | Both running; Desk bucket 4 shows both under one task. |
+| 2 | Close the app with both running. | Engine keeps both running. |
+| 3 | Open the app on the **other computer** (M6; on one machine for M4.9). | Desk shows both attempts' current state within 5 s of connect. |
+| 4 | Without opening either transcript, explain in **under 60 s**: which attempt fixed the bug, which one changed a test, what is still unverified. | Answerable from Desk + Receipts alone: reproduction result "Base failed · A passed · B passed, test removed"; `testsModified`/`testsDeleted` flag on B; statement criterion `unverified` on both. |
+| 5 | Edit a file in attempt A's worktree. | A's command-criterion verdict and check results turn `stale` within 1 s; history still visible. |
+| 6 | Repeat steps 1–4 in T3 Code. | Record time, mistakes and missing evidence for both apps in `docs/decisions/`. |
+
+---
+
+## 5. Not planned (summary)
+
+See PLAN §1 "Not planned" for the authoritative list: no editor/file browser; no crews or workflow
+language; OpenRouter/LM Studio/custom endpoints only via the user's own Codex config; providers own sign-in
+(Mythra refuses ambiguous billing); no automatic second opinions, no Race at dispatch, no hidden provider
+names; no theme editor, language servers, spell check, preference learning, i18n, telemetry, Linux, Intel
+Macs, home-made LAN discovery or pairing crypto, or native mobile app. Adding anything outside the plan
+needs a deferral or Morgan's sign-off in `docs/decisions/`.

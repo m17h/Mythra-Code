@@ -325,6 +325,12 @@ and the UI says so honestly.
 - **What this agent sees:** a per-thread panel listing the instruction files and skills each provider will
   load, where each came from, and Relay's status. **Sync now** runs the Relay helper only when Morgan clicks
   it, never automatically.
+- **Mythra follows folder changes live** (Morgan, 2026-12-19).
+  - It watches Relay's `settings.json` and `state.json`. When the user moves the library or a skills folder,
+    or turns an agent on or off, Mythra resolves the folders again straight away.
+  - New sessions get the new folders, and running sessions get them on their next turn.
+  - If a configured skills folder isn't one that a provider scans natively, Mythra gives that provider a
+    skills index with absolute paths, so agents always know where to look.
 - **Mythra only reads Relay.** It never writes to the Relay library or the skill folders.
 - **Without Relay,** the same discovery runs on the standard folders. Settings shows one hint about Agent
   Relay that can be dismissed.
@@ -485,9 +491,9 @@ for the TypeScript engine is recorded.
 
 - [x] M0.1 Monorepo skeleton: pnpm, TS strict, Biome, Vitest, boundary and size checks, `pnpm check`. Rename branch to `main`.
 - [x] M0.2 New `AGENTS.md` + `CLAUDE.md`, docs layout, glossary, `docs/decisions/` seeded from this plan.
-- [ ] M0.3 [P] `docs/spec/product.md`: tasks, attempts, done criteria, receipts, Desk, the acceptance demo, the cut list.
-- [ ] M0.4 [P] `docs/spec/protocol.md` + `packages/protocol` schemas and wire fixtures for the core entities.
-- [ ] M0.5 [P] `docs/spec/lifecycle.md`: run, request and delivery state machines.
+- [x] M0.3 [P] `docs/spec/product.md`: tasks, attempts, done criteria, receipts, Desk, the acceptance demo, the cut list.
+- [x] M0.4 [P] `docs/spec/protocol.md` + `packages/protocol` schemas and wire fixtures for the core entities.
+- [x] M0.5 [P] `docs/spec/lifecycle.md`: run, request and delivery state machines.
 - [x] M0.6 [P] Quirk harvest, Claude: old `lib.rs`, `claude_warm.rs`, `provider_auth.rs`, engine docs, plus T3 provider docs.
 - [x] M0.7 [P] Quirk harvest, Codex, platform and Git: old `codexEvents.ts`, `engine/codex*`, `turnDispatch.ts`, `queueRecovery.ts`, process launch, worktree and checkpoint code.
 - [ ] M0.8 [P] (PC) Spike: Node 24 sidecar in a Tauri shell, started detached and surviving the window closing, with `engine.json`, `/health` and `mythra-spawn` Job Objects. Measure cold start (target under 1 s) and `node:sqlite` on Node 24.

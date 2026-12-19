@@ -143,7 +143,7 @@ Starts one child agent. The child sees only `task`, not the parent's history.
 The result is a **TaskView**:
 ```json
 {
-  "taskId": "tsk_…", "childThreadId": "thr_…", "link": "mythra://thread/thr_…",
+  "taskId": "dlg_…", "childThreadId": "thr_…", "link": "mythra://thread/thr_…",
   "title": "Review auth changes", "role": "review",
   "status": "awaiting_launch_approval|queued|starting|running|waiting_children|blocked|completed|failed|cancelled|interrupted|launch_denied",
   "target": { "providerId": "codex", "model": "gpt-6.3", "executedModel": "gpt-6.3-2026-11" },
@@ -292,7 +292,7 @@ Mythra beats T3: a child's result comes with checks the engine ran itself.
 
 | column | type | notes |
 | --- | --- | --- |
-| `id` | TEXT PK | `tsk_` + `hash(command_id)`: deterministic |
+| `id` | TEXT PK | `dlg_` + `hash(command_id)`: deterministic |
 | `command_id` | TEXT UNIQUE | `hash(credentialId, clientRequestId ?? toolCallId, 'delegate')` |
 | `parent_thread_id`, `parent_run_id` | TEXT NOT NULL | the run that called the tool |
 | `child_thread_id` | TEXT NOT NULL | for a follow-up, the same child thread |
@@ -408,10 +408,10 @@ Each provider gets the wake differently:
 
 ```
 <mythra_delegated_results>
-Delegated task tsk_a1 "Review auth changes" [completed] in child thread thr_9 (codex · gpt-6.3, read-only):
+Delegated task dlg_a1 "Review auth changes" [completed] in child thread thr_9 (codex · gpt-6.3, read-only):
 <summary text, or the report rendered as Summary / Verified / Risks / Follow-ups>
 
-Delegated task tsk_b2 "Write tests" [failed]: result too long to inline. Call mythra_task_status {"taskId":"tsk_b2"}.
+Delegated task dlg_b2 "Write tests" [failed]: result too long to inline. Call mythra_task_status {"taskId":"dlg_b2"}.
 </mythra_delegated_results>
 ```
 
@@ -434,7 +434,7 @@ Results are added in completion order while they fit in 16,000 bytes. The rest g
   - on the Desk under "questions and approvals".
   Only Morgan can answer it.
 - **Questions.** A child's question blocks that child. The parent gets a one-line wake ("Delegated task
-  tsk_b2 is blocked on a question for Morgan"), so it doesn't wait forever.
+  dlg_b2 is blocked on a question for Morgan"), so it doesn't wait forever.
   - That wake uses the same mechanism but **doesn't claim** the task. It's an informational message with
     `kind = delegated_notice` and isn't counted as result delivery.
   - The parent agent can't answer questions or approvals in 2.0 (§1). It can cancel the task and send a
@@ -466,7 +466,7 @@ Results are added in completion order while they fit in 16,000 bytes. The rest g
   its shared children are members. That allows concurrent writes the parent coordinated itself. Any run
   outside the group is still refused. The lease check uses the resolved path, as PLAN requires.
 - Snapshots taken at the parent's turn boundaries include the children's edits. The Receipt marks these
-  diffs "includes edits by children: tsk_…". It can't attribute individual lines, and doesn't pretend to.
+  diffs "includes edits by children: dlg_…". It can't attribute individual lines, and doesn't pretend to.
 
 **`worktree`:**
 - A managed worktree is created through `packages/git`, using PLAN §2's setup-command contract, short
@@ -527,8 +527,8 @@ The ladder, narrowest first: `read-only` 0 < `ask` 1 < `auto-edits` 2 < `full` 3
    `stop_cause = cascade` (or `user_stop` for the node that was pressed). Pending launches become
    `launch_denied`.
 3. The stop effects go on the **control lane**, so a hung provider call can't delay them (PLAN §2).
-4. The parent's next run gets a short engine preface: "Your Stop interrupted: tsk_a1 (Review auth),
-   tsk_b2 (Write tests). Their partial results are readable with mythra_task_status." Then the parent knows
+4. The parent's next run gets a short engine preface: "Your Stop interrupted: dlg_a1 (Review auth),
+   dlg_b2 (Write tests). Their partial results are readable with mythra_task_status." Then the parent knows
    what happened without a wake.
 
 **Stop on a child** (Morgan pressing Stop inside the child thread) stops that child's subtree. The parent

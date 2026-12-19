@@ -1,0 +1,459 @@
+# Lifecycle spec (M0.5)
+
+Source of truth: [`docs/rebuild/PLAN.md`](../rebuild/PLAN.md). Wire shapes: [`protocol.md`](protocol.md).
+Product meaning: [`product.md`](product.md).
+
+## 1. Conventions
+
+- Every machine here is implemented in **one pure reducer** in `packages/core`:
+  `reduce(state, event) → {state, effects[]}`. Table tests in this file's format are the reducer's tests.
+- **Events** are: commands (after validation), normalized provider events, process events (spawn, exit),
+  Git/check results, and **named timers** listed in the tables. Nothing else. The UI never infers state from
+  time; the engine's timers are explicit events with fixed durations.
+- **Effects** run **after commit**. An effect that does I/O first persists its intent (part of the same
+  transaction as the transition that emits it). Write effects are never retried blindly; only reads are.
+- Columns: **From · Event · Guard · To · Effects**. `*` = any non-terminal state. Terminal states are
+  absorbing unless a row says otherwise.
+- **Runtime generation** = a counter bumped each time a provider session process is (re)started for a thread.
+  Events carry `(generation, sessionId, providerTurnId)`; an event whose generation is not current is
+  recorded as a diagnostic and otherwise dropped.
+
+Timers (defaults; settings may not lower them below these):
+
+| Timer | Duration | Used by |
+| --- | --- | --- |
+| `T_startAck` | 120 s | Turn `starting` waiting for the provider's start reply |
+| `T_stopGrace` | 10 s | Turn `stopping` before forcing |
+| `T_runStopGrace` | 5 s | Run session `stopping` before killing the job |
+| `T_checkTimeout` | per check, default 600 s | Check run |
+| `T_treeDebounce` | 300 ms | Tree hash recomputation after file events |
+| `T_idle` | 10 min | Engine idle exit |
+| `T_quarantinePoll` | 5 s | Checkout quarantine re-check |
+| `T_ticket` | 60 s | Client ticket validity |
+
+---
+
+## 2. Turn (a "run" in product terms)
+
+States: `queued → starting → running → stopping → {completed, failed, interrupted, cancelled}`, plus
+`unresolved` (delivery unknown, parked) → `abandoned`.
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| T1 | — | `turn.send` / queue dispatch (Q3) / handoff / retry | thread `open`, no active turn, no hold, empty queue (or this is Q4), paid gate open for `apiKey` billing | `queued` | `thread.activeTurnId = id`; `delivery = notSent`; enqueue resource acquisition |
+| T2 | `queued` | resources ready | lease acquired (L1/L2), provider session ready, dispatch gate open (§4.3) | `starting` | **persist** start intent + new `startSnapshot`; open/resume provider session if needed; begin billing check |
+| T3 | `queued` | resources not ready | — | `queued` | set `waitingFor` (`lease`/`provider`/`dispatchGate`) |
+| T4 | `queued` | `turn.stop` / thread archived | — | `cancelled` | release lease; `delivery` stays `notSent` |
+| T5 | `starting` | billing/auth check fails (e.g. `BILLING_AMBIGUOUS`) | `delivery = notSent` | `failed` (`billingRefused`/`auth`) | release lease; no user content was sent |
+| T6 | `starting` | `send.writeBegin` (internal, persisted **before** writing bytes) | — | `starting` | `delivery = inFlight`; arm `T_startAck` |
+| T7 | `starting` | `turn.stop` | `delivery = notSent` | `cancelled` | release lease; never sent |
+| T8 | `starting` | `turn.stop` | `delivery = inFlight` | `starting` | `stopRequested = true` (**latched**) |
+| T9 | `starting` | provider start ack / `turn.started` | `!stopRequested` | `running` | `delivery = accepted`; record `providerTurnId` |
+| T10 | `starting` | provider start ack / `turn.started` | `stopRequested` | `stopping` | `delivery = accepted`; send interrupt; arm `T_stopGrace` |
+| T11 | `starting` | provider `turn.ended(status)` **before** start ack | — | `completed`/`failed`/`interrupted` per status | `delivery = accepted` (completion proves receipt); terminal effects (§2.1) |
+| T12 | `starting` | start RPC returns a definite error | `delivery = inFlight` | `failed` (`protocol`/`usageLimit`/…) | `delivery = notSent` only if the provider error proves non-acceptance (per quirk registry); else `unknown` → go T13 instead |
+| T13 | `starting` | `T_startAck` fires, or transport breaks | `delivery = inFlight` | `unresolved` | `delivery = unknown`; thread hold `deliveryUnknown`; Desk entry |
+| T14 | `running` | `turn.stop` | — | `stopping` | send interrupt; arm `T_stopGrace`; cascade stop to descendants (C8) |
+| T15 | `running` | `turn.ended(completed)` | — | `completed` | terminal effects |
+| T16 | `running` | `turn.ended(failed, kind)` | — | `failed` | terminal effects; `error.kind` from provider classification |
+| T17 | `running` | `turn.ended(interrupted)` | — | `interrupted` (`providerError`) | terminal effects |
+| T18 | `running` | provider process exited | — | `failed` (`crash`, `processExited`) | terminal effects; generation++ on next start |
+| T19 | `stopping` | `turn.ended(interrupted)` | — | `interrupted` (`userStop`/`parentStop`) | terminal effects |
+| T20 | `stopping` | `turn.ended(completed)` | — | `completed` | terminal effects (finished before the interrupt landed) |
+| T21 | `stopping` | `T_stopGrace` fires | — | `interrupted` (`forcedStop`) | close session: kill provider job (whole tree); generation++; terminal effects |
+| T22 | `stopping` | `turn.stop` again | — | `stopping` | no-op |
+| T23 | `unresolved` | reconciliation evidence: provider reports a turn matching `(generation, sessionId, providerTurnId or input digest)` | — | `completed`/`interrupted` per evidence | `delivery = accepted`; `endReason = reconciled`; clear hold |
+| T24 | `unresolved` | reconciliation proves absence (provider history shows no such turn) | — | `cancelled` | `delivery = notSent`; hold stays until the user releases (nothing auto-resent) |
+| T25 | `unresolved` | `turn.resolve(retry)` | — | `abandoned` | create new turn (`origin = retry`, `retryOf`) via T1; clear hold |
+| T26 | `unresolved` | `turn.resolve(markDelivered)` | — | `interrupted` (`resolvedByUser`) | `delivery = accepted`; clear hold; build receipt |
+| T27 | `unresolved` | `turn.resolve(discard)` | — | `abandoned` | clear hold |
+| T28 | `*` except `unresolved` | engine recovery (§10.4) | per §10.4 | per §10.4 | — |
+
+### 2.1 Terminal effects (in order, same transaction unless I/O)
+
+1. Settle every open item of the turn: running tools → `cancelled`, streaming text → `streaming = false`.
+2. Expire every open request of the turn (R5).
+3. Capture `endSnapshot` (Git checkouts).
+4. If the thread is a child: advance its child task (C6/C7).
+5. Leave the writer group (L3); the lease frees when no member of the group is active.
+6. Build a `Receipt` for `completed`/`interrupted`/`failed` when the checkout is Git and the turn was accepted.
+7. Trigger post-run checks (K1) when the tree differs from the last checked tree.
+8. `thread.activeTurnId = null`; dispatch the next queue entry (Q3).
+
+### 2.2 Invariants
+
+- **I-T1** At most one turn per thread is in `{queued, starting, running, stopping, unresolved}`.
+- **I-T2** A turn whose `delivery ≠ notSent` is never sent again. A retry is a new turn with a new id, created
+  only by `turn.resolve(retry)`.
+- **I-T3** `starting` is entered only with the writer lease held and the start intent persisted.
+- **I-T4** Stop is never lost: in `starting` it is latched and applied on start ack (T10), or the turn
+  completes first (T11/T20).
+- **I-T5** Every terminal transition runs §2.1 fully; no open tool, request or streaming item survives it.
+- **I-T6** Stop of one turn never interrupts another turn (interrupt is addressed by `providerTurnId`).
+- **I-T7** Completion before the start reply is valid and terminal (T11); a late start reply is ignored.
+- **I-T8** The UI shows `status` and `delivery` exactly as persisted.
+
+---
+
+## 3. Delivery
+
+Delivery is a field of the turn with its own monotonic machine.
+
+| From | Event | To |
+| --- | --- | --- |
+| `notSent` | `send.writeBegin` (persisted before bytes) | `inFlight` |
+| `notSent` | turn cancelled / billing refused | `notSent` (final) |
+| `inFlight` | start ack, `turn.started`, any event for this `providerTurnId`, or completion | `accepted` |
+| `inFlight` | provider error proving non-acceptance (quirk-registered only) | `notSent` |
+| `inFlight` | `T_startAck`, transport break, or engine death | `unknown` |
+| `unknown` | reconciliation evidence of the turn | `accepted` |
+| `unknown` | reconciliation evidence of absence | `notSent` |
+| `unknown` | `turn.resolve(markDelivered)` | `accepted` |
+
+Invariants:
+- **I-D1** Monotonic: `notSent → inFlight → {accepted | unknown}`, `unknown → {accepted | notSent}`. Never
+  `accepted → *`.
+- **I-D2** `unknown` always freezes dependent work: the thread gets hold `deliveryUnknown`; its queue does not
+  dispatch until the turn is resolved.
+- **I-D3** "Never sent / accepted / delivery unknown" are the only user-visible values; `inFlight` is shown as
+  "sending" and never survives an engine restart (it becomes `unknown`).
+- **I-D4** Reconciliation matches on runtime generation, session id and provider turn id (or, where the
+  provider gives no turn id, a digest of the input) — never on timing or silence.
+
+---
+
+## 4. Queue entries and dispatch
+
+### 4.1 Binding
+
+Captured at enqueue: `provider, model, effort, permissionMode, accessLevel, authFingerprint, billing,
+checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: completed}`.
+
+### 4.2 Machine
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| Q1 | — | `turn.send` | thread has active turn, hold, or non-empty queue | `pending` | capture binding; append at end |
+| Q1b | — | `turn.send` | otherwise idle, but billing = `apiKey` and a budget is `reached` | `held` (`spendingLimit`) | capture binding; Desk entry `spendingLimit` |
+| Q2 | `pending`/`held` | `queue.edit` / `queue.move` | expected rev | same | update input / position |
+| Q3 | `pending` | head of queue **and** thread has no active turn **and** no thread hold | — | `dispatching` | revalidate (Q4–Q7) in the same transaction |
+| Q4 | `dispatching` | revalidation passes | binding == current context, `afterTurnId` turn is `completed`, spend gate open or `allowOnce` | `dispatched` | create turn via T1 (`origin = queue`) |
+| Q5 | `dispatching` | context differs | — | `held` (`contextChanged`, with `diff`) | Desk entry `queueHeld` |
+| Q6 | `dispatching` | prior turn not `completed` | — | `held` (`priorTurnNotCompleted`) | Desk entry |
+| Q7 | `dispatching` | billing = `apiKey` and a budget is `reached` | `!allowOnce` | `held` (`spendingLimit`) | Desk entry `spendingLimit` |
+| Q8 | `held` | `queue.release(rebind)` | expected rev | `pending` | binding := thread's current binding; `requires.afterTurnId` := latest terminal turn |
+| Q9 | `held` (`spendingLimit`) | `limits.allowOnce` | expected rev | `pending` | `allowOnce = true` (consumed at Q4) |
+| Q10 | `pending`/`held` | `queue.remove` | expected rev | `removed` | — |
+| Q11 | `pending` | engine recovery after a crash | thread had a turn in `starting`/`running` | `held` (`engineRestart`) | — |
+| Q12 | `pending` | engine start after a **clean drain** | — | `pending` | dispatch resumes normally (revalidated at Q4) |
+
+Thread-level **dispatch hold** (`thread.hold`) blocks Q3 for the whole thread: `deliveryUnknown` (cleared by
+T23–T27), `engineRestart` (cleared by `thread.releaseHold`), `checkoutQuarantined` (cleared by L7/L8),
+`providerUnavailable` (cleared when the provider is `ready` again).
+
+### 4.3 Dispatch gate (engine-wide, auto-resuming)
+
+The gate is closed while the engine is `draining`, the disk is full, or the provider is not `ready`. A closed
+gate keeps turns in `queued` with `waitingFor = dispatchGate`; it never holds or discards anything.
+
+### 4.4 Spending budgets
+
+| From | Event | To | Effects |
+| --- | --- | --- | --- |
+| `off` | `limits.set(limitUsd ≠ null)` | `ok`/`warning`/`reached` by current spend | — |
+| `ok` | spend ≥ 80% | `warning` | one notice per budget per period |
+| `ok`/`warning` | spend ≥ 100% | `reached` | close the paid gate: Q7 holds, child launches need approval with `SPENDING_LIMIT_REACHED` shown |
+| `warning`/`reached` | period rolls over / limit raised | `ok` (or `warning`) | already-held entries stay held until released (Q8/Q9) |
+| any | `limits.set(null)` | `off` | — |
+
+Spend counts only `billing = apiKey` usage. Running turns are never stopped by a budget.
+
+### 4.5 Invariants
+
+- **I-Q1** A queue entry dispatches only with the context it was queued in, or after the user explicitly
+  rebinds it.
+- **I-Q2** A queue entry dispatches only after the turn it follows `completed`.
+- **I-Q3** Held entries never auto-release. Gate waits (§4.3) always auto-resume.
+- **I-Q4** Dispatch is FIFO by `position`; at most one entry per thread is `dispatching`.
+
+---
+
+## 5. Requests (approvals, questions, child launches, Run control)
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| R1 | — | provider `request.approval`/`request.question`, child launch (C2), agent Run control | turn `running`/`stopping` | `open` | flush text first; Desk entry; notification |
+| R2 | — | provider request of an **unknown kind** | — | `expired` (`unsupportedDenied`) | answer the provider with deny (fail closed); visible item |
+| R3 | `open` | `request.answer` | `expectRev` matches **and** `state = open` **and** `runtimeGeneration` current (single compare-and-set in the command's transaction) | `claimed` | store `claim{by, at, answer}`; then respond RPC to provider |
+| R4 | `open`/`claimed`/`answered` | another `request.answer` | — | unchanged | error `REQUEST_ALREADY_CLAIMED` with the winning claim (or `REQUEST_EXPIRED`) |
+| R5 | `open` | owning turn terminal, provider withdrew/resolved it, or runtime generation changed | — | `expired` | Desk entry removed |
+| R6 | `claimed` | provider respond RPC succeeds | — | `answered` | — |
+| R7 | `claimed` | respond RPC fails or the session is gone | — | `undelivered` | **not retried**; turn proceeds to its own outcome; visible notice |
+| R8 | `claimed` | owning turn terminal before respond completes | — | `undelivered` | — |
+
+`childLaunch` and `runControl` requests are answered by the engine itself (no provider RPC): R6 happens in the
+same transaction as R3 and triggers C3/C4 or S2.
+
+Invariants:
+- **I-R1** A request is claimed at most once; the claim and the command receipt commit together.
+- **I-R2** A claimed answer never changes.
+- **I-R3** Requests from an older runtime generation can never be answered (they are `expired`).
+- **I-R4** Unknown permission requests fail closed and are shown, never silently approved.
+- **I-R5** Mythra never fakes a permission mode by auto-answering approvals (except R2's deny).
+
+---
+
+## 6. Checkout leases
+
+A checkout is identified by `identity` = resolved real path (junctions and symlinks followed, case-folded on
+Windows) + volume serial/file id of the root. Two `Checkout` rows with the same identity share one lease.
+
+Holders:
+- **Writer (exclusive):** a **turn group** = the turns of one thread plus the turns of its children with
+  `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`).
+- **Shared (non-exclusive, never block writers):** Run sessions and terminals.
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| L1 | `free` | writer acquire (turn T2, check K2, git op) | — | `held(writer)` | persisted in the acquiring transaction |
+| L2 | `held(turnGroup g)` | member of `g` acquires (next turn, shared child) | — | `held(g)` | member count++ |
+| L3 | `held(turnGroup g)` | member terminal | members > 1 | `held(g)` | member count-- |
+| L4 | `held(writer)` | last member/holder done | — | `free` | wake waiting turns (T3) |
+| L5 | `held(checkRun)` | turn of the same thread wants to dispatch | — | `held(turnGroup)` | cancel check (`superseded`, K8) then hand over |
+| L6 | `held(x)` | different writer acquires | — | unchanged | requester waits (`waitingFor = lease`) or gets `LEASE_BUSY` (git ops, Keep) |
+| L7 | — | engine recovery finds a recorded writer process alive (pid + start time + exe path verified) | — | `quarantined` | thread hold `checkoutQuarantined`; Desk entry; arm `T_quarantinePoll` |
+| L8 | `quarantined` | `T_quarantinePoll`: verified process gone, or `resolveQuarantine(recheck)` confirms gone | — | `free` | clear holds |
+| L9 | `quarantined` | `resolveQuarantine(terminate)` | process still verified | `free` | kill that verified process tree (never by name or unverified PID) |
+| L10 | `held(handoff same)` | `handoff.start(checkout = same)` | source group idle | `held(turnGroup target)` | atomic transfer in one transaction |
+
+Invariants:
+- **I-L1** At most one writer holder per checkout identity at any time.
+- **I-L2** One active turn per thread (I-T1) and one writer group per checkout together mean two threads can
+  never write the same folder at once, through any path alias.
+- **I-L3** The lease is held before any provider I/O for a turn and before any check or Git write.
+- **I-L4** After engine death, a checkout whose writer may still be alive is quarantined until ownership is
+  established; it is never assumed free.
+- **I-L5** Leases are persisted; on a clean start every non-quarantined lease is `free`.
+
+---
+
+## 7. Run sessions (and terminals)
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| S1 | — | `runSession.start` (user) | project trusted, `run` set, no active session on this checkout | `preparing` or `running` (no `beforeEachRun`) | spawn via `mythra-spawn` (Job Object) in checkout; take shared lease |
+| S2 | — | agent tool `run.start` | as S1 | `awaitingApproval` if `accessLevel ≠ full` and no thread grant; else as S1 | `runControl` request (R1) |
+| S3 | `awaitingApproval` | request approved / rejected | — | `preparing`/`running` / (removed, tool gets "rejected") | — |
+| S4 | `preparing` | setup exits 0 | — | `running` | spawn `run` |
+| S5 | `preparing` | setup exits ≠ 0 or fails to spawn | — | `failed` (`setup`) | `run` never starts |
+| S6 | `preparing`/`running` | `runSession.stop` (user, or approved agent stop) | — | `stopping` | send CTRL_BREAK/SIGINT to the group; arm `T_runStopGrace` |
+| S7 | `stopping` | process exits | — | `exited` | release shared lease |
+| S8 | `stopping` | `T_runStopGrace` | — | `exited` (`exitCode` = kill) | close Job Object (kills tree) |
+| S9 | `running` | process exits by itself | — | `exited` | — |
+| S10 | `running` | spawn error | — | `failed` (`spawn`) | — |
+| S11 | `*` | engine stops (drain-stop, crash) | — | `lost` (recorded at next start) | Job Object already killed the tree |
+| S12 | `running`/`preparing` | `runSession.restart` | — | `stopping` → new session `preparing` | new `RunSession` id and output |
+
+Invariants:
+- **I-S1** At most one non-terminal Run session per checkout identity.
+- **I-S2** Run commands execute only in trusted projects, with `cwd` inside the checkout.
+- **I-S3** Finding a run command (`runConfig.find`) never spawns the run or setup command and never installs
+  anything; it is a read-only provider turn.
+- **I-S4** An agent starts or stops Run only with approval, unless its thread binding is `full`.
+- **I-S5** Run sessions survive window close; the engine does not idle-exit while one is running.
+
+**Terminal sessions:** `opening → open → exited(code) | closed`. `terminal.close` → `closed` (kill pty tree).
+Engine stop → `closed`. Shared lease only. A terminal keeps the engine from idle exit while `open`.
+
+---
+
+## 8. Child tasks (managed sub-agents)
+
+[`subagents.md`](subagents.md) §3.4–§5 is authoritative for the delegation reducer (`delegationReducer`), wakes
+and cascade; this section lists only the states and the guarantees other machines rely on. Wire values are
+the camelCase forms in `protocol.md` §5.7.
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| C1 | — | parent tool `mythra_delegate` | parent turn `running`; depth, fan-out and launch limits; billing not ambiguous; no reached budget for a paid target | `awaitingLaunchApproval` (paid + policy `confirm`) or `queued` | access := `resolveChildAccess(parent, requested)`; else `launchDenied` with the reason |
+| C2 | `awaitingLaunchApproval` | `childLaunch` request approved / denied, or parent Stop | — | `queued` / `launchDenied` | — |
+| C3 | `queued` → `starting` → `running` | the child thread's first turn follows §2 (T1–T9) | shared: join parent's writer group (L2); worktree: new worktree from parent snapshot or HEAD | per §2 | — |
+| C4 | `running` | child has an open request | — | `blocked` | Desk + parent-timeline card; informational parent notice for questions |
+| C5 | `blocked` | request settled | — | `running` | — |
+| C6 | `running` | child turn ends, own children still active | — | `waitingChildren` | — |
+| C7 | `running`/`waitingChildren` | child turn terminal and subtree settled | — | `completed`/`failed`/`interrupted` | record result; `delivery = pending` unless acknowledged; plan a **wake** (subagents.md §4) |
+| C8 | non-terminal | `mythra_task_cancel`, `child.cancel`, user Stop on the parent (cascade) or the child | ceiling check on every node (agent paths only) | `cancelled` after the child's turn is terminal | stop latched/interrupt per §2; pending launches → `launchDenied` |
+| C9 | engine recovery | child turn ended by §10.4 | — | `interrupted` (`engineRestart`) | `delivery = pending`; open wakes → `held` |
+
+Wakes are ordinary parent sends: they pass queue revalidation (§4), the paid gate (§4.4) and the delivery
+machine (§3). One open wake per parent thread at a time.
+
+Invariants:
+- **I-C1** A child's access never exceeds its parent's at launch (`resolveChildAccess`); the ceiling holds for
+  the whole subtree.
+- **I-C2** User Stop on a parent cascades depth-first to every active descendant before the parent's turn
+  reaches its terminal state; stop effects use the control lane.
+- **I-C3** No paid launch runs before the user saw its cost source and scope (approval under `confirm`, notice
+  card under `notify`); ambiguous billing never launches.
+- **I-C4** A `shared` child writes only inside its parent's writer group (I-L1 holds).
+- **I-C5** After an engine restart no wake starts a run by itself; held wakes wait for Deliver or Dismiss.
+- **I-C6** Each child is a normal task/thread: every turn, request, lease, check and delivery rule applies.
+- **I-C7** A terminal child task never reopens; a follow-up is a new task on the same child thread.
+
+---
+
+## 9. Check runs and staleness
+
+### 9.1 Check run
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| K1 | — | turn terminal (§2.1 step 7) or `checks.run` | project trusted; definition `approved`; thread's writer group idle (no active turn, no running shared child) | `queued` | one run per approved candidate check |
+| K2 | `queued` | writer lease acquired | — | `preparing` | `checkBefore` snapshot → `tree` |
+| K3 | `preparing` | — | definition input hashes still match | `running` | spawn command (Job Object), arm `T_checkTimeout` |
+| K4 | `preparing` | input hashes changed | — | `cancelled` | definition → `needsReapproval`; Desk notice |
+| K5 | `running` | process exits | — | `verifying` | `checkAfter` snapshot → `treeAfter` |
+| K6 | `verifying` | — | — | `passed` (exit 0) / `failed` (≠ 0) | `mutated = tree ≠ treeAfter`, `mutatedFiles`; release lease; update receipt |
+| K7 | `running` | `T_checkTimeout` | — | `timedOut` | kill job; release lease |
+| K8 | `queued`/`preparing`/`running` | `checks.cancel`, or a turn of the same thread dispatches (L5) | — | `cancelled` (`user`/`superseded`) | kill job; release lease |
+| K9 | `preparing`/`running` | spawn failure, missing tool | — | `errored` | — |
+| K10 | `*` | engine stop | — | `cancelled` (`engineStopped`) | — |
+| K11 [M4] | — | reproduction check on an attempt | base result for `(baseTree, checkVersion)` missing | also queue a `target = base` run | runs in a disposable tree of the base; cached by `(baseTree, checkVersion)` |
+
+### 9.2 Definition
+
+`approved → needsReapproval` when its command/cwd changes (via `checks.save` it becomes a new approved
+version instead) or a file listed in `inputs` changes hash in the project's base. `needsReapproval →
+approved` by `checks.reapprove`. `approved ⇄ disabled` by `checks.setEnabled`.
+
+### 9.3 Freshness [M4]
+
+Freshness is a **pure function**, recomputed on every input change and cached:
+
+```
+freshness(result, attempt) =
+  unknown                         if attempt.liveTree is being recomputed
+  stale[treeChanged]              if attempt.liveTree ≠ result.tree
+  stale[definitionChanged]        if check.version ≠ result.checkVersion or check.state ≠ approved
+  stale[criterionChanged]         if (evaluations) criterion.version ≠ evaluation.criterionVersion
+  stale[baseChanged]              if (reproduction) base result tree ≠ task.base.tree
+  current                         otherwise
+```
+
+`liveTree` is recomputed from a temporary index (tracked + non-ignored untracked files) `T_treeDebounce` after
+the last file event in the checkout, and before any receipt is served.
+
+Invariants:
+- **I-K1** Every check result records tree, command, cwd, toolchain, exit code and bounded output.
+- **I-K2** Only `approved` definitions run; a changed definition or input needs re-approval first.
+- **I-K3** Candidate checks never run while an agent (or a shared child) can write the same checkout.
+- **I-K4** [M4] A result is shown as current only while `freshness = current`; stale results stay in history.
+- **I-K5** [M4] Overrides and sign-offs are bound to a tree and go stale by the same rule; an override never
+  renders as a pass.
+- **I-K6** Agent claims (`mythra_report`) never produce a check result or a criterion status other than
+  `claimed`.
+
+---
+
+## 10. Engine
+
+### 10.1 Engine process
+
+| # | From | Event | Guard | To | Effects |
+| --- | --- | --- | --- | --- | --- |
+| E1 | — | process start | — | `locking` | take OS file lock `~/.mythra/code/engine.lock` (per user + profile) |
+| E2 | `locking` | lock busy | — | exit code `LOCKED` | the shell re-probes `/health` |
+| E3 | `locking` | lock acquired | — | `migrating` | refuse DB with newer schema (exit `SCHEMA_NEWER`); back up DB before any migration; run migrations forward |
+| E4 | `migrating` | done | — | `recovering` | §10.4 |
+| E5 | `recovering` | done | — | `ready` | bind loopback port; write `engine.json` (new `instanceId`, `bootstrapSecret`); `/health` returns `ready` |
+| E6 | `ready` | idle condition holds for `T_idle` | `!keepRunningInBackground` | `stopping` | — |
+| E7 | `ready` | `/admin/drain(wait)` or `engine.drain(wait)` or newer shell | — | `draining` | gate closed (§4.3); `engine.notice(draining)`; running work continues |
+| E8 | `ready` | `drain(stop)` (tray "Stop running work") | — | `draining` | stop all turns (T14), Run sessions (S6), checks (K8) |
+| E9 | `draining` | no turn in `starting/running/stopping`, no running check, no running Run session | — | `stopping` | — |
+| E10 | `stopping` | — | — | exit 0 | close WS with `4009`; flush; remove `engine.json`; release lock (Job Objects kill remaining children) |
+| E11 | `*` | crash | — | (dead) | next start runs §10.4 |
+
+**Idle condition:** zero connected clients **and** no turn in `queued/starting/running/stopping` **and** no
+running check, Run session or open terminal **and** no `open` request on a live turn. Persisted-only
+decisions (an `unresolved` turn, a held queue) do not keep the engine alive; they survive restarts.
+
+### 10.2 Shell bootstrap (attach or start)
+
+| # | Step | Outcome |
+| --- | --- | --- |
+| B1 | Read `engine.json`; `GET /health` | — |
+| B2 | Health ok, same version, `ready` | **attach**: ticket → `hello` |
+| B3 | Health ok, older version | `POST /admin/drain(wait)`; show "Updating engine — waiting for N runs"; wait until the PID from `engine.json` exits **and** its exe path and start time match (verified); then B5 |
+| B4 | Health ok, newer version | show "This window is older than the running engine" and connect only if `hello` negotiates a version; never stop the newer engine |
+| B5 | No health response, or no `engine.json` | spawn the engine detached from the window (no console, own process group, null stdio, redacted rotating log); poll `/health` up to 10 s |
+| B6 | Spawned engine exits `LOCKED` | another start won the race: back to B1 |
+| B7 | Lock held but `/health` never answers within 10 s | show "Engine not responding" with **Restart engine**, which terminates only the verified PID from `engine.json` |
+
+Tray **Quit** asks: **Wait for running work** (`drain(wait)`, then quit shell), **Stop it** (`drain(stop)`),
+**Leave it running** (quit shell only; the engine sets `background` until idle).
+
+### 10.3 Update (2.x → 2.x)
+
+Shell: B3 drain → verified exit → install → relaunch → B5. The installer never kills by image name.
+
+### 10.4 Crash recovery (state `recovering`, one transaction per thread)
+
+| Found in DB | Process check | Becomes |
+| --- | --- | --- |
+| Turn `queued` | — | stays `queued`; thread hold `engineRestart` |
+| Turn `starting`, `delivery = notSent` | — | `queued`; thread hold `engineRestart` |
+| Turn `starting`, `delivery = inFlight` | — | `unresolved`, `delivery = unknown` (T13) |
+| Turn `running`/`stopping` | provider process gone | `interrupted` (`engineLost`); terminal effects; Desk entry |
+| Turn `running`/`stopping` | provider process alive (verified) | `interrupted` (`engineLost`); checkout `quarantined` (L7) |
+| Turn `unresolved` | — | unchanged |
+| Request `open`/`claimed` | — | `expired` / `undelivered` |
+| Queue entry `pending` | thread had a non-terminal turn | `held` (`engineRestart`) |
+| Queue entry `pending` after clean drain | — | `pending` (Q12) |
+| Queue entry `dispatching` | — | `pending` (the transaction never committed a turn) |
+| Check run non-terminal | — | `cancelled` (`engineStopped`) |
+| Run session non-terminal | — | `lost` |
+| Terminal non-terminal | — | `closed` |
+| Child task non-terminal | — | follows its turn's row; ended ones → `interrupted` (C9); open wakes → `held`; `queued`/`awaitingLaunchApproval` stay |
+| Lease `held` | writer not alive | `free` |
+| Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable |
+
+Clean drain marks the DB `cleanShutdown = true`; recovery only applies the `engineRestart` holds when that flag
+is absent.
+
+### 10.5 Invariants
+
+- **I-E1** One engine per user and profile (OS lock); the engine is the only writer of `mythra.db`.
+- **I-E2** Changes are published only after commit; a client never sees an uncommitted state.
+- **I-E3** The engine never listens beyond loopback.
+- **I-E4** Drain never kills running work unless the user chose Stop; idle exit never happens with work
+  running or a live decision pending.
+- **I-E5** Recovery never resends anything: every uncertain send becomes `unresolved`, every unsent one waits
+  behind a visible hold.
+- **I-E6** No process is ever killed by image name or an unverified PID.
+- **I-E7** A full disk closes the dispatch gate and is shown (`engine.notice(diskFull)`); nothing is dropped
+  silently.
+- **I-E8** The engine refuses a database with a newer schema and backs up before every migration.
+
+---
+
+## 11. Thread activity (derived)
+
+`Thread.activity` is computed by the engine (never by clients), first match wins:
+
+| Order | Condition | Activity |
+| --- | --- | --- |
+| 1 | active turn `unresolved` | `unresolved` |
+| 2 | an `open` request on the thread, or a child task `awaitingLaunchApproval` | `waitingOnYou` |
+| 3 | thread hold set, or head queue entry `held` | `held` |
+| 4 | active turn `stopping` | `stopping` |
+| 5 | active turn `running` | `running` |
+| 6 | active turn `starting` | `starting` |
+| 7 | active turn `queued` | `queued` |
+| 8 | a check run of the thread non-terminal | `checking` |
+| 9 | turn ended, delegated children still active | `waitingChildren` |
+| 10 | otherwise | `idle` |
+
+Desk bucket mapping (protocol `DeskEntry.bucket`): 1 ← `unresolved`, `waitingOnYou`, `held`, quarantined
+checkout, reached budget, provider signed out, held child results; 2 ← latest receipt has a `failed`/`errored`/`timedOut` check;
+3 ← `review = unreviewed` and `idle`; 4 ← `starting`, `running`, `stopping`, `queued`, `checking`,
+`waitingChildren`.

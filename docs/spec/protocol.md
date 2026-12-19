@@ -1,0 +1,869 @@
+# Client protocol spec (M0.4)
+
+Source of truth: [`docs/rebuild/PLAN.md`](../rebuild/PLAN.md). Concepts: [`product.md`](product.md). States and
+transitions: [`lifecycle.md`](lifecycle.md). Sub-agent **tool** surface: [`subagents.md`](subagents.md) (this
+file only covers child-thread linkage and topics).
+
+Everything below is written as TypeScript-like types for `packages/protocol` to express in Zod. Conventions:
+
+- `?` = optional field. Unknown fields: receivers **ignore** them. Unknown enum values: clients render a
+  generic fallback; the engine rejects them with `INVALID_PARAMS`.
+- Tags: **[A1]** Alpha 1 · **[M4]** evidence layer · **[M5]** plans · **[M6]** remote. Methods tagged beyond A1
+  exist in the schema from v1 and return `CAPABILITY_UNSUPPORTED` until built.
+- Times are ISO-8601 UTC strings with milliseconds (`Iso`). Sizes are bytes. Hashes are lowercase hex.
+
+---
+
+## 1. Transport and endpoints
+
+The engine listens on **`127.0.0.1:<port>` only** (random free port, written to `engine.json`). It never
+binds another interface. Remote reach (M6) goes through Tailscale Serve or SSH `-L`, which terminate on
+loopback.
+
+| Path | Auth | Purpose |
+| --- | --- | --- |
+| `GET /health` | none | `{app:"mythra-engine", version, protocols:[N-1,N], instanceId, pid, state}` — `state` is the engine lifecycle state. No user data. |
+| `POST /auth/ticket` | `Authorization: Bearer <bootstrapSecret>` | Returns `{ticket, expiresAt}`: single use, 60 s. Called by the shell only. |
+| `POST /admin/drain` | bootstrap secret | `{mode:"wait"\|"stop"}` → `202`. Used by the shell and the updater. |
+| `GET /ws` | ticket or device token in `hello` | The protocol in this document. |
+| `GET /app/*` | none (static) | The web UI build, for the phone/other-machine view. |
+| `/mcp` | per-run token | Agent tools. Not a client protocol; see `subagents.md` and PLAN "Agent tools". |
+
+**`engine.json`** (`~/.mythra/code/engine.json`, readable only by the user):
+
+```ts
+interface EngineJson {
+  pid: number; processStartedAt: Iso; exePath: string; // for PID verification, never kill by name
+  port: number; version: string; protocols: number[]; instanceId: string; // new per engine start
+  bootstrapSecret: string; // 32 random bytes, base64url; the shell keeps it; never sent to a webview
+}
+```
+
+### 1.1 Host and Origin rules (every HTTP request and the WS upgrade)
+
+| Header | Rule | On failure |
+| --- | --- | --- |
+| `Host` | Hostname is exactly `127.0.0.1`, `[::1]` or `localhost` (any port), **or** exactly a hostname registered in `settings.remote.hosts` [M6]. No suffix or wildcard match. | `421`, connection closed |
+| `Origin` absent | Allowed (non-browser clients); token/ticket still required. | — |
+| `Origin` present | Exact string match against: `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`, `http://127.0.0.1:<port>`, `http://localhost:<port>`, origins in `settings.remote.origins` [M6], and `http://localhost:5173` **in dev builds only**. | `403` before upgrade |
+
+Webviews never see `bootstrapSecret`. The shell exchanges it for a ticket (`POST /auth/ticket`) and passes the
+ticket to the webview via a Tauri command. A reconnecting webview asks the shell for a fresh ticket.
+
+### 1.2 Framing
+
+- One JSON-RPC 2.0 object per WebSocket **text** frame. No batches.
+- Max inbound frame 8 MiB (voice audio and image attachments are the only large inbound payloads); max
+  outbound frame 4 MiB (see §3.3).
+- Client → engine: requests (`id` required). Engine → client: responses and notifications (no `id`).
+- The first client message must be `hello`, within 5 s of upgrade; anything else → error `HELLO_REQUIRED` and
+  close `4002`.
+
+WebSocket close codes:
+
+| Code | Meaning |
+| --- | --- |
+| 4001 | Authentication failed or ticket expired/reused |
+| 4002 | No `hello` in time / message before `hello` |
+| 4003 | No common protocol version |
+| 4008 | Slow consumer: outbound buffer over 16 MiB |
+| 4009 | Engine draining or stopping (reconnect after `/health` says `ready`) |
+| 4010 | Device revoked [M6] |
+
+---
+
+## 2. Hello and versioning
+
+`PROTOCOL_VERSION` is an integer `N`. The engine speaks **N and N−1**. Additive changes (new optional fields,
+new methods, new topics, new delta entity types, new enum members) do **not** bump N. Removing or changing
+the meaning of anything does. `packages/protocol` keeps `downgrade/N-1.ts` plus wire fixtures for both
+versions; a test round-trips every fixture through both.
+
+```ts
+// method: "hello"
+interface HelloParams {
+  protocols: number[];                       // versions the client can speak, e.g. [3, 2]
+  client: { kind: "desktop" | "web" | "phone" | "test"; version: string; instanceId: string /* uuid per tab/window */ };
+  auth: { kind: "ticket"; ticket: string } | { kind: "device"; token: string } /* [M6] */;
+}
+interface HelloResult {
+  protocol: number;                          // max(common(client.protocols, [N-1, N]))
+  engine: { version: string; instanceId: string; hostId: HostId; hostName: string; platform: "win32" | "darwin" };
+  principal: Principal;
+  capabilities: EngineCapability[];          // features this engine build implements
+  limits: { maxInboundFrame: number; maxSubscriptions: number /* 64 */; maxOutboundBuffer: number };
+  serverTime: Iso;
+}
+type Principal = { id: string /* "local:<hostId>" | "device:<deviceId>" */; kind: "local" | "device"; scopes: Scope[] };
+type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal has all five
+type EngineCapability =
+  | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
+  | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "land" | "plans" | "pairing";
+```
+
+No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
+An older client shows "Update this device"; it never guesses.
+
+Scopes (M6 device tokens are granted a subset; elevated methods re-confirm on the host): `view` = queries and
+subscriptions; `answer` = `request.answer`; `stop` = `turn.stop`, `child.cancel`, `runSession.stop`; `send` =
+`turn.*`, `queue.*`, `draft.set`, `voice.transcribe`; `host` = everything else (credentials, Keep/Land,
+settings, projects, checks, terminal, host actions). `host` is never granted to a device.
+
+---
+
+## 3. Subscriptions
+
+### 3.1 Model
+
+```ts
+// method: "sub.open"   (query; scope view)
+interface SubOpenParams { topic: TopicRef; since?: Watermark }
+interface SubOpenResult {
+  subId: string;
+  mode: "snapshot" | "catchUp";
+  snapshot?: TopicSnapshot;      // mode = snapshot
+  deltas?: DeltaBatch[];         // mode = catchUp: retained batches after `since`, in order
+  watermark: Watermark;          // position after the snapshot / last catch-up batch
+}
+// method: "sub.close"  params {subId} → {}
+type Watermark = string;        // opaque: "<instanceId>.<changeSeq>"
+```
+
+- **Snapshot + watermark** are read in the **same read transaction**. Every committed command writes ordered
+  change records with a global `changeSeq`; the watermark is the last `changeSeq` included.
+- Deltas are published **only after commit**, in `changeSeq` order, filtered per topic on the engine.
+- **Catch-up:** if `since` has the current `instanceId` and every change after it is still in the in-memory
+  ring (last 10,000 changes or 5 minutes), the engine returns `catchUp`. Otherwise it returns a fresh
+  `snapshot`. A different `instanceId` (engine restarted) always means a snapshot.
+- Streaming text is committed and published in batches about every **50 ms** per thread, and flushed
+  immediately before any request, turn status change or terminal event.
+
+### 3.2 Notifications (engine → client)
+
+```ts
+// "sub.delta"
+interface DeltaBatch { subId: string; n: number /* 1,2,3… per subscription; a gap means resubscribe */; watermark: Watermark; ops: DeltaOp[] }
+// "sub.resnapshot"
+interface Resnapshot { subId: string; reason: "overflow" | "scopeChanged" | "engineRestart" | "schemaChanged"; snapshot: TopicSnapshot; watermark: Watermark }
+// "sub.closed"
+interface SubClosed { subId: string; reason: "notFound" | "forbidden" | "revoked" | "deleted" }
+// "engine.notice"
+interface EngineNotice { kind: "draining" | "stopping" | "diskFull" | "diskOk" | "updateReady"; message: string }
+
+type DeltaOp =
+  | { op: "upsert"; ref: EntityRef; value: unknown /* the full entity, typed by ref.type */ }
+  | { op: "remove"; ref: EntityRef }
+  | { op: "text"; itemId: ItemId; field: "text"; append: string }           // streaming assistant/reasoning text
+  | { op: "output"; outputId: OutputId; offset: number; data: string };     // UTF-8 text, decoded on the engine (no split code points)
+interface EntityRef { type: EntityType; id: string }
+type EntityType =
+  | "engine" | "provider" | "project" | "checkDefinition" | "checkout" | "task" | "criterion" | "criterionEvaluation"
+  | "thread" | "turn" | "queueEntry" | "request" | "item" | "draft" | "receipt" | "checkRun" | "childTask"
+  | "runConfig" | "runFind" | "runSession" | "terminal" | "deskEntry" | "usageSummary" | "budget" | "providerLimit"
+  | "settings" | "relayStatus";
+```
+
+The client applies ops in order. `upsert` replaces the whole entity (entities are small; large content lives in
+items, outputs and blobs).
+
+### 3.3 Backpressure and size
+
+- Each connection has an outbound buffer. If one subscription's pending deltas exceed 2 MiB, the engine drops
+  them and sends one `sub.resnapshot{reason:"overflow"}` once the socket drains. If the whole connection exceeds
+  16 MiB, it closes with `4008`.
+- Snapshots stay under the 4 MiB frame by design: thread snapshots carry only the last 100 items
+  (`thread.items` pages the rest), outputs only a 256 KiB tail (`output.read` pages the rest), and item text over
+  64 KiB is cut to a head with a `BlobRef` for the rest. A snapshot that still exceeds 4 MiB is an engine bug
+  (`INTERNAL`), not a chunking case.
+- Max 64 open subscriptions per connection (`SUBSCRIPTION_LIMIT`).
+
+### 3.4 Topics
+
+```ts
+type TopicRef =
+  | { topic: "engine" }                              // [A1]
+  | { topic: "providers" }                           // [A1]
+  | { topic: "projects" }                            // [A1]
+  | { topic: "project"; projectId: ProjectId }       // [A1]
+  | { topic: "desk" }                                // [A1]
+  | { topic: "task"; taskId: TaskId }                // [A1]
+  | { topic: "thread"; threadId: ThreadId }          // [A1]
+  | { topic: "output"; outputId: OutputId }          // [A1]
+  | { topic: "usage" }                               // [A1]
+  | { topic: "settings" }                            // [A1]
+  | { topic: "relay" };                              // [A1]
+```
+
+| Topic | Snapshot | Entity types in deltas |
+| --- | --- | --- |
+| `engine` | `{engine: EngineStatus}` | `engine` |
+| `providers` | `{providers: ProviderInfo[]}` | `provider` |
+| `projects` | `{projects: Project[]}` | `project` |
+| `project` | `{project, checks: CheckDefinition[], checkouts: Checkout[], runConfig: RunConfig, runFind: RunFind \| null}` | `project`, `checkDefinition`, `checkout`, `runConfig`, `runFind` |
+| `desk` | `{entries: DeskEntry[]}` (all four buckets, ordered) | `deskEntry` |
+| `task` | `{task, criteria: Criterion[], evaluations: CriterionEvaluation[], threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* referenced by those receipts */}` | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
+| `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `runSession`, `terminal`, `checkout` + `text` ops |
+| `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
+| `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[]}` | `usageSummary`, `budget`, `providerLimit` |
+| `settings` | `{settings: Settings}` | `settings` |
+| `relay` | `{status: RelayStatus}` | `relayStatus` |
+
+```ts
+interface ThreadSnapshot {
+  thread: Thread;
+  turns: Turn[];                       // non-terminal turns + last 20 terminal
+  queue: QueueEntry[];                 // ordered
+  requests: Request[];                 // state open | claimed
+  items: Item[];                       // last 100 by seq
+  itemsHasMore: boolean;
+  draft: Draft | null;
+  checkout: Checkout | null;
+  latestReceipt: Receipt | null;
+  checkRuns: CheckRun[];               // for latestReceipt + running
+  children: ChildTask[];               // children launched from this thread (linkage below)
+  parent: ChildTask | null;            // set when this thread is a child
+  runSessions: RunSession[];           // for this thread's checkout, active + last ended
+  terminals: TerminalSession[];        // open ones for this thread
+}
+```
+
+---
+
+## 4. Commands and queries
+
+### 4.1 Envelope
+
+Every command is a JSON-RPC request whose `params` are:
+
+```ts
+interface CommandParams<A> {
+  cmd: { id: Uuid /* client-generated, v4 or v7 */; expectRev?: number /* revision of the command's target aggregate */ };
+  args: A;
+}
+interface CommandResult<R> {
+  commandId: Uuid;
+  duplicate: boolean;        // true = this is the stored receipt of an earlier identical command
+  appliedAt: Iso;
+  watermark: Watermark;      // changes from this command are visible at/after this watermark
+  revs: Record<string /* "type:id" */, number>;  // new revisions of aggregates it changed
+  result: R;
+}
+```
+
+**Idempotency.** The engine stores a **command receipt** keyed by `(principal.id, cmd.id)` with
+`payloadHash = sha256(canonicalJson({method, args, expectRev}))` in the same transaction as the domain change.
+
+| Situation | Response |
+| --- | --- |
+| New `cmd.id` | Execute; store receipt (applied **or** domain-rejected outcome). |
+| Same `cmd.id`, same `payloadHash` | Return stored outcome, `duplicate: true`. No re-execution. |
+| Same `cmd.id`, different `payloadHash` | Error `COMMAND_ID_REUSED`. |
+| Failure before a decision (auth, parse, schema, `ENGINE_DRAINING`, `DISK_FULL`, `INTERNAL` before commit) | Error; **no** receipt stored; safe to retry with the same `cmd.id`. |
+
+Receipts are kept 7 days. Identity comes from the connection's principal, never from `args`.
+
+**Expected revision.** Every aggregate (`project`, `checkDefinition`, `checkout`, `task`, `criterion`,
+`thread`, `queueEntry`, `request`, `settings`, `childTask`, `runSession`) has `rev: number`, incremented on each
+committed change to its own fields (not on item text). The command table marks `expectRev` as **req**
+(required), **opt** or **—**. Mismatch → `REVISION_CONFLICT` with `details: {current}`.
+
+**Effects.** A command commits intent and returns; provider, Git and process I/O happen after commit and show
+up through topics. A command result never waits for an agent.
+
+**Retries.** Clients retry only: queries; commands that failed without a receipt; and commands re-sent with
+the **same** `cmd.id` after a lost response. Never with a new `cmd.id` for the same intent.
+
+**Stream commands.** `terminal.input` and `terminal.resize` use plain params (no `cmd`), no receipt, no
+revision; ordered per connection; dropped silently if the terminal is gone.
+
+**Queries** use plain params, are side-effect free, and are safe to retry.
+
+### 4.2 Errors
+
+```ts
+interface RpcError { code: number; message: string; data: { code: ErrorCode; retryable: boolean; details?: unknown } }
+```
+
+| `code` | `data.code` | When |
+| --- | --- | --- |
+| -32700 | `PARSE_ERROR` | Not JSON |
+| -32600 | `INVALID_REQUEST` | Not JSON-RPC 2.0 |
+| -32601 | `METHOD_NOT_FOUND` | Unknown method |
+| -32602 | `INVALID_PARAMS` | Schema validation failed (`details`: Zod issues) |
+| -32603 | `INTERNAL` | Bug; retryable if no receipt |
+| 1001 | `HELLO_REQUIRED` | Message before `hello` |
+| 1002 | `UNAUTHENTICATED` | Bad/expired ticket or token |
+| 1003 | `FORBIDDEN` | Principal lacks the scope |
+| 1004 | `PROTOCOL_UNSUPPORTED` | No common version |
+| 1005 | `SUBSCRIPTION_LIMIT` | >64 subscriptions |
+| 1006 | `RATE_LIMITED` | >200 requests/s per connection |
+| 2001 | `NOT_FOUND` | Entity id unknown on this host |
+| 2002 | `REVISION_CONFLICT` | `expectRev` stale |
+| 2003 | `COMMAND_ID_REUSED` | Same id, different payload |
+| 2004 | `INVALID_STATE` | Transition not allowed (`details: {state}`) |
+| 2005 | `CAPABILITY_UNSUPPORTED` | Provider or engine lacks the capability |
+| 2006 | `TOO_LARGE` | Payload or result over limit |
+| 3001 | `REQUEST_ALREADY_CLAIMED` | `details: {claimedBy, at, answerSummary}` |
+| 3002 | `REQUEST_EXPIRED` | Turn ended or runtime generation changed |
+| 3003 | `THREAD_BUSY` | e.g. Keep while a turn or check is running |
+| 3004 | `LEASE_BUSY` | Checkout held by another writer group (`details: {holder}`) |
+| 3005 | `CHECKOUT_QUARANTINED` | Owner unknown after engine death |
+| 3006 | `STALE_EVIDENCE` | Keep on a stale receipt without `acceptStale` [M4] |
+| 3007 | `STALE_SOURCE` | Handoff source changed since preview |
+| 3008 | `PROJECT_UNTRUSTED` | Checks/Run/setup in an untrusted project |
+| 3009 | `NOT_GIT` | Git-only action in a non-Git project |
+| 3010 | `GIT_FAILED` | Git command failed (`details: {command, stderrTail}`) |
+| 4001 | `PROVIDER_UNAVAILABLE` | Not installed, too old, or crashed at startup |
+| 4002 | `PROVIDER_AUTH` | Signed out |
+| 4003 | `BILLING_AMBIGUOUS` | Subscription + overriding API key source; refused |
+| 4004 | `SPENDING_LIMIT_REACHED` | Paid action blocked by a reached budget |
+| 4005 | `VOICE_KEY_MISSING` | No voice key in the keychain |
+| 4006 | `UPSTREAM_FAILED` | Voice/pricing upstream error (`retryable` set from HTTP status) |
+| 5001 | `ENGINE_DRAINING` | No new dispatch; retryable after restart |
+| 5002 | `DISK_FULL` | Writes refused; retryable |
+
+### 4.3 Command list
+
+`exp` = `expectRev` on the target (first id in args). `scope` per §2.
+
+```ts
+interface Commands {
+  // ── Projects [A1] ───────────────────────────────────────────── target       exp   scope
+  "project.add":        { args: { path: string; name?: string };                                       // —      —    host
+                          result: { projectId: ProjectId } };
+  "project.update":     { args: { projectId: ProjectId; patch: Partial<Pick<Project,
+                            "name" | "worktreeSetupCommand" | "defaultProvider" | "defaultModel">> };   // project opt  host
+                          result: {} };
+  "project.trust":      { args: { projectId: ProjectId; trusted: boolean }; result: {} };             // project req  host
+  "project.remove":     { args: { projectId: ProjectId }; result: {} };                               // project req  host
+  "project.restore":    { args: { projectId: ProjectId }; result: {} };                               // project req  host
+  "project.relink":     { args: { projectId: ProjectId; path: string }; result: {} };                 // project req  host
+
+  // ── Run config [A1] ──
+  "runConfig.set":      { args: { projectId: ProjectId; run: string | null; beforeEachRun: string | null; cwd?: string /* relative to checkout */ };
+                          result: {} };                                                                // project req  host
+  "runConfig.find":     { args: { projectId: ProjectId; provider: ProviderId; model: string };        // project —    host
+                          result: { runFindId: RunFindId } };
+  "runConfig.dismissSuggestion": { args: { runFindId: RunFindId }; result: {} };                      // —      —    host
+
+  // ── Checks [A1] ──
+  "checks.save":        { args: { projectId: ProjectId; checkId?: CheckId; draft: CheckDraft };       // project/check req* host
+                          result: { checkId: CheckId; version: number } };   // saving = the user's approval; *req when checkId given
+  "checks.reapprove":   { args: { checkId: CheckId }; result: { version: number } };                  // check   req  host
+  "checks.setEnabled":  { args: { checkId: CheckId; enabled: boolean }; result: {} };                 // check   req  host
+  "checks.remove":      { args: { checkId: CheckId }; result: {} };                                   // check   req  host
+  "checks.run":         { args: { threadId: ThreadId; checkIds?: CheckId[] /* default: all approved */ };
+                          result: { checkRunIds: CheckRunId[] } };                                     // thread  —    host
+  "checks.cancel":      { args: { checkRunId: CheckRunId }; result: {} };                             // —       —    stop
+
+  // ── Threads, tasks, drafts [A1] ──
+  "thread.create":      { args: { projectId: ProjectId; binding: BindingInput;
+                            checkout: { kind: "newWorktree"; baseRef?: string /* default: current branch HEAD */ }
+                                    | { kind: "projectFolder" } | { kind: "existing"; checkoutId: CheckoutId };
+                            title?: string; message?: TurnInput };                                     // —      —    send
+                          result: { taskId: TaskId; threadId: ThreadId; turnId: TurnId | null } };
+  "thread.update":      { args: { threadId: ThreadId; title?: string; binding?: Partial<BindingInput> }; // thread opt send
+                          result: {} };                       // binding applies to the next send; queued entries keep theirs
+  "thread.archive":     { args: { threadId: ThreadId; archived: boolean; stopChildren?: boolean }; result: {} }; // thread req send; INVALID_STATE while descendants are active unless stopChildren
+  "thread.releaseHold": { args: { threadId: ThreadId }; result: {} };                                 // thread  req  send
+  "task.update":        { args: { taskId: TaskId; title?: string }; result: {} };                     // task    opt  send
+  "task.archive":       { args: { taskId: TaskId; archived: boolean }; result: {} };                  // task    req  send
+  "draft.set":          { args: { threadId: ThreadId; text: string; attachments: BlobRef[] }; result: { draftRev: number } }; // — — send (last writer wins)
+  "blob.put":           { args: { name: string; mime: string; dataBase64: string /* ≤ 6 MiB decoded */ };    // —      —    send
+                          result: { blob: BlobRef } };       // attachments (images); content-addressed
+
+  // ── Turns and queue [A1] ──
+  "turn.send":          { args: { threadId: ThreadId; input: TurnInput; binding?: Partial<BindingInput> }; // thread opt send
+                          result: { turnId: TurnId } | { queueEntryId: QueueEntryId } };  // idle → turn; busy/held → queue
+  "turn.steer":         { args: { threadId: ThreadId; turnId: TurnId; input: TurnInput }; result: {} }; // turn — send
+  "turn.stop":          { args: { threadId: ThreadId; turnId?: TurnId /* default: active */ }; result: { latched: boolean } }; // — — stop
+  "turn.resolve":       { args: { turnId: TurnId; decision: "retry" | "markDelivered" | "discard" };  // thread req  send
+                          result: { newTurnId?: TurnId } };  // only for status "unresolved"
+  "queue.edit":         { args: { queueEntryId: QueueEntryId; input: TurnInput }; result: {} };       // entry   req  send
+  "queue.move":         { args: { queueEntryId: QueueEntryId; toIndex: number }; result: {} };        // entry   req  send
+  "queue.remove":       { args: { queueEntryId: QueueEntryId }; result: {} };                         // entry   req  send
+  "queue.release":      { args: { queueEntryId: QueueEntryId; rebind: true }; result: {} };           // entry   req  send
+  "limits.allowOnce":   { args: { queueEntryId: QueueEntryId }; result: {} };                         // entry   req  host
+
+  // ── Requests [A1] ──
+  "request.answer":     { args: { requestId: RequestId; answer: RequestAnswer };                      // request req  answer
+                          result: { state: "claimed" } };
+
+  // ── Attempts [A1 unless tagged] ──
+  "attempt.markReviewed": { args: { threadId: ThreadId; receiptId: ReceiptId }; result: {} };         // thread  req  host
+  "attempt.keep":       { args: { threadId: ThreadId; receiptId: ReceiptId; message: string; acceptStale?: boolean /* [M4] */ };
+                          result: { commit: string; branch: string } };                                // thread  req  host
+  "attempt.discard":    { args: { threadId: ThreadId }; result: {} };                                 // thread  req  host
+  "attempt.requestChanges": { args: { threadId: ThreadId; text: string; refs: ReviewRef[] };          // thread  req  send  [M4]
+                          result: { turnId: TurnId } | { queueEntryId: QueueEntryId } };
+  "attempt.tryAnother": { args: { sourceThreadId: ThreadId; binding: BindingInput };                  // task    req  send  [M4]
+                          result: { threadId: ThreadId; turnId: TurnId } };
+  "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string;    // thread  req  send
+                            briefing: string /* edited text */; target: BindingInput; checkout: "same" | "newWorktree" };
+                          result: { threadId: ThreadId; turnId: TurnId } };
+  "land.start":         { args: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string; previewId: string };
+                          result: { landId: string } };                                                // thread  req  host  [M4]
+
+  // ── Criteria [M4] ──
+  "criteria.pin":       { args: { taskId: TaskId; kind: CriterionKind; text: string; sourceItemId?: ItemId; checkId?: CheckId };
+                          result: { criterionId: CriterionId } };                                      // task    req  send
+  "criteria.edit":      { args: { criterionId: CriterionId; text: string; checkId?: CheckId | null }; result: { version: number } }; // criterion req send
+  "criteria.remove":    { args: { criterionId: CriterionId }; result: {} };                           // criterion req send
+  "criteria.signOff":   { args: { criterionId: CriterionId; threadId: ThreadId; tree: string; note?: string };
+                          result: { evaluationId: string } };                                          // criterion req host
+  "criteria.override":  { args: { criterionId: CriterionId; threadId: ThreadId; tree: string; reason: string };
+                          result: { evaluationId: string } };                                          // criterion req host
+  "criteria.revoke":    { args: { evaluationId: string }; result: {} };                               // criterion req host
+
+  // ── Checkouts [A1] ──
+  "checkout.remove":    { args: { checkoutId: CheckoutId; discardUncommitted: boolean };              // checkout req host
+                          result: { freedBytes: number } };  // refuses active leases; refuses unkept work unless discardUncommitted
+  "checkout.resolveQuarantine": { args: { checkoutId: CheckoutId; action: "recheck" | "terminate" };  // checkout req host
+                          result: { state: "free" | "quarantined" } };
+
+  // ── Children (linkage; tools in subagents.md) [A1] ──
+  "child.cancel":       { args: { childTaskId: ChildTaskId }; result: {} };                           // child   opt  stop  (cancels the subtree; subagents.md §5.3)
+
+  // ── Run sessions [A1] ──
+  "runSession.start":   { args: { threadId: ThreadId }; result: { runSessionId: RunSessionId; outputId: OutputId } }; // — — host
+  "runSession.stop":    { args: { runSessionId: RunSessionId }; result: {} };                         // session opt  stop
+  "runSession.restart": { args: { runSessionId: RunSessionId }; result: { runSessionId: RunSessionId; outputId: OutputId } }; // session req host
+
+  // ── Terminal [A1] ──
+  "terminal.open":      { args: { threadId: ThreadId; cols: number; rows: number }; result: { terminalId: TerminalId; outputId: OutputId } }; // — — host
+  "terminal.close":     { args: { terminalId: TerminalId }; result: {} };                             // —      —    host
+  // stream commands (no cmd envelope): "terminal.input" {terminalId, data: string}; "terminal.resize" {terminalId, cols, rows}
+
+  // ── Voice [A1] ──
+  "voice.transcribe":   { args: { audioBase64: string /* ≤ 6 MiB decoded */; mime: "audio/webm" | "audio/ogg" | "audio/wav" | "audio/mp4"; durationMs: number; language?: string };
+                          result: { text: string } };                                                  // —      —    send
+  "voice.setKey":       { args: { provider: "openai" | "openrouter"; key: string }; result: {} };     // —      —    host
+  "voice.clearKey":     { args: {}; result: {} };                                                     // —      —    host
+
+  // ── Usage and limits [A1] ──
+  "limits.set":         { args: { budgets: BudgetInput[] }; result: {} };                             // settings req host
+
+  // ── Settings, providers, relay, engine [A1] ──
+  "settings.update":    { args: { patch: SettingsPatch }; result: {} };                               // settings req host
+  "providers.refresh":  { args: { provider?: ProviderId }; result: {} };                              // —      —    host
+  "relay.syncNow":      { args: {}; result: { exitCode: number; report: string } };                   // —      —    host
+  "relay.dismissHint":  { args: {}; result: {} };                                                     // settings opt host
+  "engine.drain":       { args: { mode: "wait" | "stop" }; result: {} };                              // —      —    host
+  "engine.setBackground": { args: { enabled: boolean }; result: {} };                                 // settings opt host
+
+  // ── Host actions (local principal only) [A1] ──
+  "host.openUrl":       { args: { url: string /* http/https only */ }; result: {} };
+  "host.openInEditor":  { args: { path: string; line?: number; column?: number; checkoutId?: CheckoutId }; result: {} }; // path must resolve inside a known checkout/project, or be absolute and exist
+  "host.openTerminal":  { args: { checkoutId: CheckoutId }; result: {} };                             // launches the user's own terminal app
+}
+```
+
+### 4.4 Query list
+
+```ts
+interface Queries {
+  "sub.open":           { params: SubOpenParams; result: SubOpenResult };
+  "sub.close":          { params: { subId: string }; result: {} };
+  "thread.items":       { params: { threadId: ThreadId; beforeSeq?: number; afterSeq?: number; limit?: number /* ≤200, default 100 */ };
+                          result: { items: Item[]; hasMore: boolean } };
+  "thread.turns":       { params: { threadId: ThreadId; beforeSeq?: number; limit?: number /* ≤100 */ }; result: { turns: Turn[]; hasMore: boolean } };
+  "threads.list":       { params: { projectId?: ProjectId; archived?: boolean; cursor?: string; limit?: number }; result: { threads: Thread[]; cursor?: string } };
+  "diff.summary":       { params: { threadId: ThreadId; scope: DiffScope }; result: DiffSummary };
+  "diff.file":          { params: { threadId: ThreadId; scope: DiffScope; path: string; contextLines?: number /* default 3 */ };
+                          result: FileDiff };                 // ≤ 2 MiB; else truncated: true
+  "receipt.get":        { params: { receiptId: ReceiptId }; result: { receipt: Receipt; checkRuns: CheckRun[] } };
+  "receipt.list":       { params: { threadId: ThreadId; limit?: number }; result: { receipts: Receipt[] } };
+  "checks.suggest":     { params: { projectId: ProjectId }; result: { suggestions: CheckDraft[] } };
+  "checkRun.get":       { params: { checkRunId: CheckRunId }; result: { checkRun: CheckRun } };
+  "output.read":        { params: { outputId: OutputId; offset: number; length: number /* ≤ 1 MiB */ }; result: { data: string; offset: number; eof: boolean } };
+  "blob.read":          { params: { digest: string; offset?: number; length?: number /* ≤ 4 MiB */ }; result: { dataBase64: string; size: number; mime: string } };
+  "checkout.list":      { params: { projectId: ProjectId }; result: { checkouts: Checkout[] } };
+  "handoff.preview":    { params: { sourceThreadId: ThreadId; target: BindingInput; excerptItemIds?: ItemId[] }; result: HandoffPreview };
+  "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
+  "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
+  "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
+  "usage.query":        { params: UsageQuery; result: { rows: UsageRow[]; pricingTableDate: string } };
+  "voice.status":       { params: {}; result: { configured: boolean; provider?: "openai" | "openrouter" } };
+}
+```
+
+---
+
+## 5. Entity types
+
+### 5.1 IDs and primitives
+
+```ts
+// Prefixed ULIDs; opaque to clients. Unique per host; pair with hostId across hosts.
+type HostId = `hst_${string}`;  type ProjectId = `prj_${string}`;  type TaskId = `tsk_${string}`;
+type ThreadId = `thr_${string}`; type TurnId = `trn_${string}`;   type QueueEntryId = `que_${string}`;
+type RequestId = `req_${string}`; type ItemId = `itm_${string}`;  type ReceiptId = `rcp_${string}`;
+type CheckId = `chk_${string}`;  type CheckRunId = `ckr_${string}`; type CheckoutId = `cko_${string}`;
+type SnapshotId = `snp_${string}`; type CriterionId = `crt_${string}`; type ChildTaskId = `dlg_${string}`; /* delegated tasks; see subagents.md §3.2 */
+type RunSessionId = `rns_${string}`; type RunFindId = `rnf_${string}`; type TerminalId = `trm_${string}`;
+type OutputId = `out_${string}`;
+type Uuid = string; type Iso = string;
+type ProviderId = "claude" | "codex";            // "acp:<agent>" in 2.1
+type AccessLevel = "readOnly" | "ask" | "autoEdit" | "full";   // Mythra's ordering of provider modes
+interface BlobRef { digest: string /* sha256 */; size: number; mime: string; name?: string }
+```
+
+### 5.2 Engine, providers, settings
+
+```ts
+interface EngineStatus {
+  hostId: HostId; hostName: string; version: string; instanceId: string; protocol: number;
+  state: "ready" | "draining" | "stopping";               // see lifecycle.md §10
+  background: boolean;                                     // "Keep running in background"
+  dispatch: "open" | "draining" | "diskFull";
+  disk: { dataBytes: number; worktreeBytes: number; snapshotRefBytes?: number; freeBytes: number };
+  clients: number; activeTurns: number; activeRunSessions: number;
+}
+interface ProviderInfo {
+  id: ProviderId; status: "ready" | "notInstalled" | "tooOld" | "signedOut" | "billingAmbiguous" | "error";
+  version?: string; minVersion: string; binaryPath?: string;
+  auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
+}
+interface AuthSource { billing: "subscription" | "apiKey" | "cloud" | "unknown"; label: string /* "ChatGPT Pro", "ANTHROPIC_API_KEY" */; fingerprint: string /* hash; changes when the account changes */ }
+interface Capabilities {
+  steer: boolean; interrupt: boolean; resume: boolean; approvals: boolean; questions: boolean; images: boolean;
+  permissionModes: PermissionMode[]; efforts: string[] | null; mythraTools: boolean; nativeSubagents: boolean;
+  skills: "native" | "injected" | "none";
+}
+interface PermissionMode { id: string /* provider-native */; label: string; level: AccessLevel }
+interface ModelInfo { id: string; provider: ProviderId; label: string; efforts?: string[]; default?: boolean; contextWindow?: number; pricingKey?: string }
+interface Settings {
+  rev: number;
+  providers: Record<ProviderId, { isolated: boolean; defaultModel?: string; defaultEffort?: string; defaultPermissionMode?: string }>;
+  engine: { keepRunningInBackground: boolean; idleExitMinutes: 10 };
+  editor: { command?: string /* default: system association */ };
+  terminal: { shell?: string };
+  voice: { provider?: "openai" | "openrouter"; model?: string; pushToTalkKey?: string };
+  relay: { hintDismissed: boolean };
+  worktrees: { root: string /* short path on Windows, e.g. C:\mw */; diskBudgetBytes?: number };
+  remote: { hosts: string[]; origins: string[] };          // [M6]
+}
+type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
+```
+
+### 5.3 Projects, checkouts, snapshots, checks
+
+```ts
+interface Project {
+  id: ProjectId; rev: number; name: string; path: string; hostId: HostId;
+  kind: "git" | "folder"; state: "ready" | "missing" | "removed"; trusted: boolean;
+  worktreeSetupCommand: string | null; defaultProvider?: ProviderId; defaultModel?: string;
+  createdAt: Iso;
+}
+interface Checkout {
+  id: CheckoutId; rev: number; projectId: ProjectId;
+  kind: "worktree" | "projectFolder" | "conversationOnly";
+  path: string; identity: string;                          // resolved real path + volume/file id; junction-safe
+  branch?: string; baseCommit?: string;
+  lease: CheckoutLease;
+  setup: "none" | "pending" | "running" | "done" | "failed";
+  diskBytes?: number; createdAt: Iso;
+}
+interface CheckoutLease {
+  state: "free" | "held" | "quarantined";
+  writer?: { kind: "turnGroup"; threadId: ThreadId } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "gitOp"; op: "keep" | "handoff" | "remove" | "land" };
+  shared: { runSessions: number; terminals: number };
+  quarantine?: { pid: number; exePath: string; since: Iso };
+}
+interface Snapshot { id: SnapshotId; checkoutId: CheckoutId; head: string; tree: string; capturedAt: Iso; kind: "base" | "turnStart" | "turnEnd" | "checkBefore" | "checkAfter" | "handoff" }
+
+interface CheckDraft { name: string; command: string; cwd?: string /* relative */; kind: "candidate" | "reproduction" /* [M4] */; timeoutSec?: number /* default 600 */; inputs?: string[] /* files whose hash pins the definition, e.g. package.json */ }
+interface CheckDefinition extends CheckDraft {
+  id: CheckId; rev: number; projectId: ProjectId; version: number;
+  state: "approved" | "needsReapproval" | "disabled";
+  inputHashes: Record<string, string>; approvedAt: Iso; approvedBy: string;
+  pinnedFiles?: { path: string; digest: string }[];        // [M4] reproduction scripts
+}
+interface CheckRun {
+  id: CheckRunId; checkId: CheckId; checkVersion: number; threadId: ThreadId; turnId?: TurnId;
+  target: "attempt" | "base";                              // base = reproduction baseline [M4]
+  tree: string; treeAfter?: string;                        // before/after snapshots
+  status: "queued" | "preparing" | "running" | "verifying" | "passed" | "failed" | "errored" | "timedOut" | "cancelled";
+  cancelReason?: "user" | "superseded" | "engineStopped";
+  exitCode?: number; durationMs?: number; mutated?: boolean; mutatedFiles?: string[];
+  command: string; cwd: string; toolchain: Record<string, string> /* e.g. node, pnpm versions */;
+  outputId: OutputId; outputTruncated: boolean;            // bounded: 4 MiB kept
+  freshness?: Freshness;                                   // [M4]
+  startedAt?: Iso; endedAt?: Iso;
+}
+type Freshness = { state: "current" } | { state: "stale"; reasons: ("treeChanged" | "definitionChanged" | "criterionChanged" | "baseChanged")[] } | { state: "unknown" /* tree hash being computed */ };
+```
+
+### 5.4 Tasks, criteria
+
+```ts
+interface Task {
+  id: TaskId; rev: number; projectId: ProjectId; title: string;
+  state: "open" | "kept" | "abandoned" | "archived";
+  baseSnapshotId: SnapshotId | null;                       // null for non-Git
+  request: { itemId: ItemId; text: string };               // the original first message
+  parentChildTaskId?: ChildTaskId;                         // set when this task is a managed child
+  createdAt: Iso;
+}
+type CriterionKind = "statement" | "command" | "manual";   // [M4]
+interface Criterion { id: CriterionId; rev: number; taskId: TaskId; kind: CriterionKind; text: string; version: number; checkId?: CheckId; sourceItemId?: ItemId; removed: boolean }
+interface CriterionEvaluation {                            // [M4]
+  id: string; criterionId: CriterionId; criterionVersion: number; threadId: ThreadId; tree: string;
+  status: "unverified" | "passed" | "failed" | "signedOff" | "overridden" | "claimed";
+  evidence: { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "signOff"; by: string; note?: string } | { kind: "override"; by: string; reason: string } | { kind: "agentReport"; itemId: ItemId } | { kind: "none" };
+  freshness: Freshness; at: Iso;
+}
+```
+
+### 5.5 Threads, turns, queue, requests, items
+
+```ts
+interface BindingInput { provider: ProviderId; model: string; effort?: string | null; permissionMode: string }
+interface Binding extends Required<BindingInput> {
+  accessLevel: AccessLevel; authFingerprint: string; billing: AuthSource["billing"];
+  checkoutId: CheckoutId | null; checkoutIdentity: string | null; isolated: boolean;
+}
+interface Thread {
+  id: ThreadId; rev: number; projectId: ProjectId; taskId: TaskId; label: string /* "A", "B", "A2" */; title: string;
+  binding: Binding;                                        // applies to the next send
+  checkoutId: CheckoutId | null;
+  lineage: { kind: "root" } | { kind: "sibling"; of: ThreadId } | { kind: "handoff"; from: ThreadId; snapshotId: SnapshotId; briefingDigest: string }
+         | { kind: "child"; parentThreadId: ThreadId; childTaskId: ChildTaskId };
+  state: "open" | "handedOff" | "archived";
+  review: "unreviewed" | "reviewed" | "kept" | "discarded"; keptCommit?: string; keptStale?: boolean;
+  activity: ThreadActivity;                                // derived by the engine; lifecycle.md §11
+  hold: DispatchHold | null;
+  activeTurnId: TurnId | null; latestReceiptId: ReceiptId | null;
+  providerSession?: { sessionId: string; runtimeGeneration: number };  // never shown as identity
+  createdAt: Iso; updatedAt: Iso;
+}
+type ThreadActivity = "idle" | "queued" | "starting" | "running" | "stopping" | "waitingOnYou" | "held" | "unresolved" | "checking" | "waitingChildren";
+interface DispatchHold { reason: "deliveryUnknown" | "engineRestart" | "checkoutQuarantined" | "providerUnavailable"; since: Iso; turnId?: TurnId }
+
+interface TurnInput { text: string; attachments?: BlobRef[]; skills?: string[] /* explicit skill references */ }
+type TurnStatus = "queued" | "starting" | "running" | "stopping" | "completed" | "failed" | "interrupted" | "cancelled" | "unresolved" | "abandoned";
+type Delivery = "notSent" | "inFlight" /* internal; shown as "sending" */ | "accepted" | "unknown";
+interface Turn {
+  id: TurnId; rev: number; threadId: ThreadId; seq: number; input: TurnInput; binding: Binding;
+  origin: "user" | "queue" | "handoff" | "requestChanges" | "delegated" /* a child's first send */ | "childWake" | "retry" | "runFind";
+  retryOf?: TurnId; queueEntryId?: QueueEntryId;
+  status: TurnStatus; delivery: Delivery; stopRequested: boolean;
+  waitingFor?: "lease" | "provider" | "dispatchGate";      // only while queued
+  endReason?: "completed" | "userStop" | "parentStop" | "forcedStop" | "providerError" | "processExited" | "engineLost" | "startTimeout" | "resolvedByUser" | "reconciled";
+  error?: { kind: "usageLimit" | "auth" | "billingRefused" | "crash" | "protocol" | "startTimeout" | "unknown"; message: string; retryAt?: Iso };
+  runtime: { generation: number; sessionId?: string; providerTurnId?: string };
+  startSnapshotId?: SnapshotId; endSnapshotId?: SnapshotId; receiptId?: ReceiptId;
+  usage?: UsageAmount; createdAt: Iso; startedAt?: Iso; endedAt?: Iso;
+}
+interface QueueEntry {
+  id: QueueEntryId; rev: number; threadId: ThreadId; position: number; input: TurnInput;
+  binding: Binding;                                        // captured at enqueue
+  requires: { afterTurnId: TurnId | null; status: "completed" };
+  state: "pending" | "held" | "dispatching" | "dispatched" | "removed";
+  hold?: { reason: "contextChanged" | "priorTurnNotCompleted" | "spendingLimit" | "engineRestart"; diff?: Partial<Record<keyof Binding, { queued: unknown; current: unknown }>>; budgetId?: string };
+  allowOnce?: boolean; dispatchedTurnId?: TurnId; createdAt: Iso;
+}
+
+type RequestKind = "approval" | "question" | "childLaunch" | "runControl";
+interface Request {
+  id: RequestId; rev: number; threadId: ThreadId; turnId: TurnId; runtimeGeneration: number;
+  kind: RequestKind; blocking: boolean;
+  state: "open" | "claimed" | "answered" | "undelivered" | "expired";
+  prompt:
+    | { kind: "approval"; action: "command" | "fileChange" | "network" | "mcpTool" | "outsideCheckout" | "other"; title: string; detail?: string; command?: string; cwd?: string; paths?: string[] }
+    | { kind: "question"; questions: { id: string; text: string; options?: { id: string; label: string; description?: string }[]; multiSelect: boolean; allowText: boolean }[] }
+    | { kind: "childLaunch"; childTaskId: ChildTaskId; provider: ProviderId; model: string; effort?: string; billing: AuthSource["billing"]; billingLabel: string; priceHint?: string; budgetHeadroom?: { budgetId: string; remainingUsd: number }[]; isolation: "shared" | "worktree"; checkoutPath: string; access: AccessLevel; depth: number; taskPreview: string /* first 300 chars */ }
+    | { kind: "runControl"; action: "start" | "stop" | "restart"; command?: string };
+  options: { id: string; label: string; kind: "allow" | "allowSession" | "deny" | "other" }[];   // approval only
+  claim?: { by: string; at: Iso; answer: RequestAnswer };
+  expiredReason?: "turnEnded" | "providerWithdrew" | "runtimeChanged" | "unsupportedDenied";
+  createdAt: Iso;
+}
+type RequestAnswer =
+  | { kind: "approval"; optionId: string; feedback?: string }
+  | { kind: "question"; answers: { questionId: string; optionIds: string[]; text?: string }[] }
+  | { kind: "childLaunch"; approve: boolean }
+  | { kind: "runControl"; approve: boolean; remember?: "thread" };
+
+type ToolKind = "command" | "edit" | "read" | "search" | "web" | "mcp" | "subagent" | "mythra" | "other";
+type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number; at: Iso } & (
+  | { type: "user"; text: string; attachments: BlobRef[]; origin: Turn["origin"] }
+  | { type: "assistant"; text: string; streaming: boolean }
+  | { type: "reasoning"; text: string; streaming: boolean }
+  | { type: "tool"; tool: ToolKind; status: "running" | "done" | "failed" | "cancelled"; title: string; summary?: string;
+      command?: { cmd: string; cwd?: string; exitCode?: number }; outputId?: OutputId; paths?: string[]; childTaskId?: ChildTaskId }
+  | { type: "request"; requestId: RequestId }
+  | { type: "report"; report: AgentReport }
+  | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info"; text: string; refs?: EntityRef[] }
+);
+interface Draft { threadId: ThreadId; draftRev: number; text: string; attachments: BlobRef[]; updatedAt: Iso; updatedBy: string }
+```
+
+### 5.6 Receipts, diffs, handoff, land
+
+```ts
+interface Receipt {
+  id: ReceiptId; threadId: ThreadId; taskId: TaskId; turnId: TurnId;
+  outcome: "completed" | "interrupted" | "failed";
+  snapshotId: SnapshotId; tree: string; baseSnapshotId: SnapshotId;
+  stats: { files: number; insertions: number; deletions: number; binary: number };
+  files: { path: string; status: "added" | "modified" | "deleted" | "renamed"; from?: string; insertions: number; deletions: number; binary: boolean }[];
+  checkRunIds: CheckRunId[]; risks: RiskFlag[]; agentReport: AgentReport | null;
+  usage?: UsageAmount; durationMs: number; provider: ProviderId; model: string;
+  freshness?: Freshness;                                   // [M4]
+  createdAt: Iso;
+}
+interface RiskFlag { kind: "testsDeleted" | "testsModified" | "testsSkipped" | "dependencyChanged" | "lockfileChanged" | "ciChanged" | "secretFileTouched" | "checkInputChanged" | "largeDiff" | "binaryChanged" | "outsideCheckoutWrite" | "reproScriptEdited"; paths: string[]; detail?: string }
+interface AgentReport { summary: string; verified: string[]; notVerified: string[]; risks: string[]; followUps: string[] }
+
+type DiffScope = { kind: "cumulative" } | { kind: "turn"; turnId: TurnId } | { kind: "snapshots"; from: SnapshotId; to: SnapshotId } | { kind: "receipt"; receiptId: ReceiptId };
+interface DiffSummary { from: { snapshotId: SnapshotId; tree: string }; to: { snapshotId: SnapshotId | "live"; tree: string }; files: Receipt["files"]; stats: Receipt["stats"] }
+interface FileDiff { path: string; binary: boolean; truncated: boolean; oldMode?: string; newMode?: string;
+  hunks: { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: { t: " " | "+" | "-"; s: string }[] }[] }
+
+interface HandoffPreview {
+  previewId: string; sourceThreadId: ThreadId; sourceSnapshotId: SnapshotId; sourceTree: string;
+  briefing: string; briefingDigest: string;               // deterministic for the same inputs
+  sections: { id: "request" | "criteria" | "changes" | "checks" | "report" | "openQuestions" | "excerpts" | "snapshot"; title: string; included: boolean }[];
+  target: { provider: ProviderId; model: string; billing: AuthSource["billing"]; authLabel: string };
+  context: ContextPreview;                                 // what the target agent will load
+  sameCheckoutAllowed: boolean;                            // false while the source has an active turn or children
+}
+interface LandPreview { previewId: string; mode: "squash" | "merge" | "pr"; target: string; patchStat: Receipt["stats"]; conflicts: boolean; message: string }  // [M4]
+type ReviewRef = { kind: "diffLine"; path: string; line: number; side: "old" | "new"; comment: string } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "criterion"; criterionId: CriterionId };
+```
+
+### 5.7 Children (linkage only)
+
+`subagents.md` §3 owns the semantics (the `delegated_tasks` row, wakes, statuses). The wire entity mirrors that
+row one to one, with camelCase values (`awaiting_launch_approval` ↔ `awaitingLaunchApproval`, etc.).
+
+```ts
+interface ChildTask {                                      // = one delegated_tasks row
+  id: ChildTaskId;                                         // the id agent tools call `taskId`; format owned by subagents.md
+  rev: number;
+  parentThreadId: ThreadId; parentTurnId: TurnId; rootThreadId: ThreadId; depth: number;
+  childThreadId: ThreadId;                                 // a follow-up reuses the same child thread
+  followUpOf?: ChildTaskId;                                // set by mythra_thread_send; a terminal task never reopens
+  title: string; role: "implementation" | "research" | "review" | "test" | "general";
+  provider: ProviderId; model: string; effort?: string; executedModel?: string;
+  isolation: "shared" | "worktree"; base?: { kind: "snapshot" | "head"; ref: string }; checkoutPath: string;
+  access: AccessLevel; ceilingAtLaunch: AccessLevel;
+  billing: { source: AuthSource["billing"]; label: string };
+  launchApproval: "notRequired" | "pending" | "approved" | "denied"; launchRequestId?: RequestId;
+  status: "awaitingLaunchApproval" | "queued" | "starting" | "running" | "waitingChildren" | "blocked"
+        | "completed" | "failed" | "cancelled" | "interrupted" | "launchDenied";
+  stopCause?: "toolCancel" | "userStop" | "cascade" | "parentGone" | "engineRestart" | "launchFailed";
+  result?: { summary: string; source: "report" | "lastMessage" | "failure"; report?: AgentReport; receiptId?: ReceiptId; truncated: boolean };
+  delivery: "none" | "pending" | "claimed" | "delivered" | "acknowledged" | "disposed";
+  usage?: UsageAmount; createdAt: Iso; startedAt?: Iso; endedAt?: Iso;
+}
+```
+
+Linkage rules: a child's `Thread.lineage = {kind:"child"}` and its `Task.parentChildTaskId` point back; the
+parent's `thread` topic carries `childTask` upserts for all its children (direct and deeper, filtered by
+`rootThreadId`); each child thread has its own `thread` topic; the `desk` topic nests child entries under the
+parent via `DeskEntry.parentThreadId`. A **wake** (child results delivered to the parent) is an ordinary parent
+`Turn` or steer with `origin: "childWake"`; held wakes appear as the parent's held `QueueEntry` and as a Desk
+entry `childResultsHeld` with Deliver/Dismiss. Tool names, arguments and wait semantics are in `subagents.md`.
+
+```ts
+// Commands for held wakes [A1]
+"child.deliverHeld": { args: { parentThreadId: ThreadId }; result: { turnId?: TurnId } };   // thread req send
+"child.dismissHeld": { args: { parentThreadId: ThreadId }; result: {} };                    // thread req send
+"child.approveAllFromRun": { args: { parentTurnId: TurnId }; result: { approved: number } }; // —    —   answer
+```
+
+### 5.8 Run sessions, Run find, terminal, outputs
+
+```ts
+interface RunConfig { projectId: ProjectId; run: string | null; beforeEachRun: string | null; cwd?: string; updatedAt?: Iso }
+interface RunFind {
+  id: RunFindId; projectId: ProjectId; provider: ProviderId; model: string; billing: AuthSource["billing"];
+  status: "finding" | "suggested" | "failed" | "dismissed";
+  suggestion?: { run: string; beforeEachRun: string | null; cwd?: string; reason: string; confidence: "low" | "medium" | "high" };
+  error?: string; createdAt: Iso;
+}
+interface RunSession {
+  id: RunSessionId; rev: number; checkoutId: CheckoutId; threadId: ThreadId;
+  startedBy: { kind: "user"; principal: string } | { kind: "agent"; turnId: TurnId };
+  command: string; beforeEachRun: string | null; cwd: string;
+  status: "awaitingApproval" | "preparing" | "running" | "stopping" | "exited" | "failed" | "lost";
+  failedPhase?: "setup" | "spawn"; exitCode?: number; pid?: number;
+  outputId: OutputId; links: DetectedLink[];               // most recent 50 detected
+  startedAt?: Iso; endedAt?: Iso;
+}
+interface TerminalSession { id: TerminalId; threadId: ThreadId; checkoutId: CheckoutId | null; cwd: string; shell: string; cols: number; rows: number; status: "opening" | "open" | "exited" | "closed"; exitCode?: number; outputId: OutputId }
+interface OutputInfo { id: OutputId; source: { kind: "runSession" | "terminal" | "checkRun" | "tool"; id: string }; size: number; retainedFrom: number /* oldest retained offset */; ended: boolean }
+interface DetectedLink { kind: "url" | "file"; text: string; target: string /* url, or absolute path */; line?: number; column?: number; offset: number }
+```
+
+Link detection runs in `packages/client` (shared by every output view) and is mirrored on the engine for
+`RunSession.links` (so agents can read the URL). Activating a link calls `host.openUrl` or `host.openInEditor`.
+File paths are resolved against the output's checkout; a path outside every known checkout/project must be
+absolute and exist.
+
+### 5.9 Usage and limits
+
+```ts
+interface UsageAmount { inputTokens: number; outputTokens: number; cachedInputTokens: number; reasoningTokens?: number; estimatedCostUsd: number | null /* null = unknown price */; billing: AuthSource["billing"] }
+interface UsageQuery { range: "today" | "7d" | "30d" | "month" | { from: Iso; to: Iso }; groupBy: ("provider" | "model" | "project" | "thread" | "day")[]; filter?: { provider?: ProviderId; projectId?: ProjectId; threadId?: ThreadId } }
+interface UsageRow { keys: Partial<Record<"provider" | "model" | "project" | "thread" | "day", string>>; amount: UsageAmount; turns: number }
+interface UsageSummary { today: UsageAmount; month: UsageAmount; byProvider: Record<ProviderId, UsageAmount>; pricingTableDate: string }
+interface ProviderLimit { provider: ProviderId; window: string /* "5h", "weekly" */; usedPercent: number | null; resetsAt?: Iso; source: "provider" }
+interface BudgetInput { id?: string; scope: "daily" | "monthly" | "thread"; threadId?: ThreadId; limitUsd: number | null /* null = off */ }
+interface Budget extends BudgetInput { id: string; spentUsd: number; state: "off" | "ok" | "warning" | "reached"; periodStart: Iso; periodEnd?: Iso }
+```
+
+Spending applies only to `billing: "apiKey"` usage. `warning` at ≥80%, `reached` at ≥100% (lifecycle.md §4).
+
+### 5.10 Desk, relay
+
+```ts
+interface DeskEntry {
+  id: string; hostId: HostId; bucket: 1 | 2 | 3 | 4;       // needsYou, failedChecks, readyToReview, running
+  kind: "question" | "approval" | "childLaunch" | "runControl" | "deliveryUnknown" | "queueHeld" | "checkoutQuarantined"
+      | "spendingLimit" | "providerSignedOut" | "childResultsHeld" | "checksFailed" | "readyToReview" | "running";
+  projectId: ProjectId; taskId?: TaskId; threadId?: ThreadId; parentThreadId?: ThreadId;
+  title: string; detail: string; since: Iso;               // ordering: bucket, then since ascending
+  refs: { requestId?: RequestId; receiptId?: ReceiptId; turnId?: TurnId; queueEntryId?: QueueEntryId; checkoutId?: CheckoutId; budgetId?: string };
+}
+interface RelayStatus {
+  configured: boolean; helperPresent: boolean; deployedSkills: number; lastSync: { at: Iso; source: "state.json" | "syncNow" } | null;
+  libraryPath?: string; defaultInvocation?: string; manualMode?: string;
+  agents: Record<ProviderId, { enabled: boolean; skillsDir?: string; globalFilePath?: string }>;
+  errors: string[];
+}
+interface ContextPreview {
+  provider: ProviderId; isolated: boolean;
+  layers: { kind: "globalInstructions" | "projectInstructions" | "localInstructions" | "injected"; path: string; origin: "native" | "injected"; bytes: number; digest: string; truncated: boolean }[];
+  skills: { name: string; description: string; path: string; realPath: string; origin: "relay" | "user" | "project" | "builtin"; invocation: "auto" | "manual"; visibility: "native" | "injected" | "hidden"; duplicateOf?: string }[];
+  injectedBytes: number;                                   // caps: 128 KiB per file, 256 KiB total
+  problems: { kind: "duplicate" | "nameConflict" | "unreadable" | "overCap"; detail: string }[];
+}
+```
+
+---
+
+## 6. Behaviour notes that affect the wire
+
+- **`turn.send` on an idle thread** creates a `Turn` in `queued`; on a thread with an active turn, a hold, or a
+  non-empty queue it creates a `QueueEntry`. Both capture the `Binding` at that moment.
+- **Paid sends while a budget is `reached`** (even on an idle thread) succeed as a `QueueEntry` in
+  `held{reason:"spendingLimit"}`; they are not errors. `SPENDING_LIMIT_REACHED` is returned only by
+  `runConfig.find` on API-key billing and in tool errors to agents (e.g. a rejected paid child launch).
+- **`turn.stop`** always succeeds on a non-terminal turn; `latched: true` means the turn was still `starting` and
+  the interrupt is sent as soon as the provider acknowledges the start.
+- **`request.answer`** is the single atomic claim. The winner gets `{state:"claimed"}`; everyone else gets
+  `REQUEST_ALREADY_CLAIMED` (or `REQUEST_EXPIRED`). Delivery to the provider is reported by the request's
+  `answered` / `undelivered` state.
+- **`attempt.keep`** commits the receipt's `tree`, not the live worktree. Requires no active turn, no running
+  check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise). In a project-folder checkout it
+  also requires `HEAD == receipt snapshot head` (`INVALID_STATE` otherwise).
+- **`handoff.start`** re-derives the source tree; if it differs from `sourceTree`, or the source has run since
+  `previewId`, → `STALE_SOURCE`. `checkout:"same"` transfers the writer lease atomically and sets the source
+  thread `handedOff`.
+- **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
+  unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
+- **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the
+  local principal has.

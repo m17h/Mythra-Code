@@ -54,3 +54,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - check billing from the running process's `initialize` (CLAUDE-002) before sending anything;
   - refuse, and record the send as **never sent**, whenever the billing source doesn't match the selected
     method.
+- **Codex in shared mode (D1, the user's own `CODEX_HOME`).** These rules come from CODEX-003 and
+  CODEX-005:
+  - Never sign in with an API key and never sign out. Either one would change the user's terminal Codex and
+    Codex Desktop.
+  - Check the account before every billed request.
+  - Never write to the user's `config.toml`. Overrides go only into each thread's start config.
+  - API-key billing for Codex is available only with the Isolated switch on.
