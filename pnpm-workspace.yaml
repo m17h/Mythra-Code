@@ -8,3 +8,8 @@ packageExtensions:
   dependency-cruiser:
     dependencies:
       typescript: 5.9.3
+
+# esbuild's postinstall only verifies its platform binary; the binary itself comes from the
+# optional @esbuild/<platform> package, so no install script needs to run.
+allowBuilds:
+  esbuild: false

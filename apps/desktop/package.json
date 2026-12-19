@@ -1,0 +1,16 @@
+{
+  "name": "@mythra/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Tauri 2 shell, mythra-spawn, and the packaging that stages Node and the engine bundle.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/desktop.mjs dev",
+    "build": "node scripts/desktop.mjs build",
+    "stage": "node scripts/desktop.mjs stage"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "esbuild": "0.28.2"
+  }
+}
