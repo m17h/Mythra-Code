@@ -1,0 +1,257 @@
+// Session, runtime and supervisor behaviour against the fake app-server, for the codex.md cases
+// that need a live process: delivery unknown, billing checks, injection, restarts.
+import { existsSync, readFileSync } from "node:fs";
+import {
+  isProviderError,
+  type ProviderSession,
+  type SessionEvent,
+  TurnReader,
+} from "@mythra/provider-kit";
+import { afterAll, describe, expect, it } from "vitest";
+import { isDeliveryUnknown } from "./connection.ts";
+import {
+  delta,
+  FakeCodex,
+  type FakeServerScript,
+  fakeOpenOptions,
+  note,
+  started,
+} from "./testing/fake-script.ts";
+
+const fake = new FakeCodex();
+afterAll(() => fake.cleanup());
+
+let logs = 0;
+function logged(script: FakeServerScript): {
+  script: FakeServerScript;
+  methods: () => string[];
+  lines: () => string[];
+} {
+  const path = fake.path(`log-${++logs}.txt`);
+  const lines = () => (existsSync(path) ? readFileSync(path, "utf8").trim().split("\n") : []);
+  return {
+    script: { ...script, logPath: path },
+    lines,
+    methods: () => lines().map((l) => l.split(" ")[0] ?? ""),
+  };
+}
+const hold = (id: string) => ({
+  id,
+  steps: [{ reply: true as const }, started(id), { awaitInterrupt: true as const }],
+});
+
+describe("codex sessions", () => {
+  // quirk: CODEX-001
+  it("a turn in flight when Codex dies is never resent; a lost read is retried once", async () => {
+    const log = logged({
+      turns: [{ id: "u1", steps: [started("u1"), delta("u1", "m", "hi"), { exit: 9 }] }],
+    });
+    const a = fake.adapter(log.script);
+    const s = await a.open(fakeOpenOptions());
+    const end = (await new TurnReader(s.send({ text: "go" })).finish(5_000)).at(-1);
+    expect(end).toMatchObject({
+      status: "failed",
+      cause: "processExited",
+      error: { kind: "crash" },
+    });
+    expect(end).not.toHaveProperty("notAccepted");
+    expect(log.methods().filter((m) => m === "turn/start")).toHaveLength(1);
+
+    const crash = logged({
+      turns: [],
+      crashOnMethod: "model/list",
+      crashOnceFile: fake.path("crashed-once"),
+    });
+    const models = await fake.adapter(crash.script).models({
+      env: process.env,
+      platform: process.platform,
+      homeDir: "",
+      launcher: fakeOpenOptions().launcher,
+    });
+    expect(models.map((m) => m.id)).toEqual(["fake-codex"]);
+    expect(crash.methods().filter((m) => m === "model/list")).toHaveLength(2);
+  });
+
+  // quirk: CODEX-003
+  it("shared mode refuses an API-key account before thread/start, and never signs in or out", async () => {
+    const log = logged({
+      turns: [],
+      account: { account: { type: "apiKey" }, requiresOpenaiAuth: true },
+    });
+    const err = await fake
+      .adapter(log.script)
+      .open(fakeOpenOptions())
+      .catch((e: unknown) => e);
+    expect(isProviderError(err, "billingAmbiguous")).toBe(true);
+    expect(log.methods()).not.toContain("thread/start");
+
+    const ok = logged({ turns: [] });
+    const a = fake.adapter(ok.script);
+    const s = await a.open(fakeOpenOptions());
+    const rt = a.supervisor.runtimes(
+      await a.profileKey(fakeOpenOptions().env, fakeOpenOptions().launcher),
+    )[0];
+    for (const m of ["account/logout", "config/value/write"]) {
+      await expect(rt?.request(m, {})).rejects.toMatchObject({ code: "unsupported" });
+    }
+    await s.close();
+    expect(ok.methods().some((m) => /login|logout|config\//.test(m))).toBe(false);
+  });
+
+  // quirk: CODEX-005, CODEX-006, CODEX-007, CODEX-021, CODEX-032, CODEX-037
+  it("puts every setting in the thread and turn params; MCP is injected per thread", async () => {
+    const log = logged({ turns: [{ id: "u1", steps: [{ complete: "completed" }] }] });
+    const s = await fake.adapter(log.script).open(
+      fakeOpenOptions({
+        mcpServers: [
+          {
+            name: "mythra",
+            url: "http://127.0.0.1:9/mcp",
+            headers: { Authorization: "Bearer tok-123" },
+          },
+        ],
+      }),
+    );
+    await new TurnReader(s.send({ text: "hi" })).finish(5_000);
+    await s.close();
+    const params = (m: string) =>
+      JSON.parse(
+        log
+          .lines()
+          .find((l) => l.startsWith(`${m} `))
+          ?.slice(m.length + 1) ?? "null",
+      );
+    expect(params("initialize").capabilities).toMatchObject({ experimentalApi: true });
+    expect(params("thread/start")).toMatchObject({
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
+      config: {
+        agents: { enabled: false },
+        features: { multi_agent_v2: false },
+        mcp_servers: {
+          mythra: {
+            url: "http://127.0.0.1:9/mcp",
+            http_headers: { Authorization: "Bearer tok-123" },
+            tool_timeout_sec: 3900,
+          },
+        },
+      },
+    });
+    expect(params("turn/start")).toMatchObject({
+      model: "fake-codex",
+      effort: "low",
+      sandboxPolicy: { type: "workspaceWrite" },
+    });
+  });
+
+  // quirk: CODEX-010
+  it("refuses an answer to a request Codex already resolved, without writing it", async () => {
+    const req = {
+      id: 0,
+      method: "item/fileChange/requestApproval",
+      params: { threadId: "thr-fake-1", turnId: "u1", itemId: "f" },
+    };
+    const log = logged({
+      turns: [
+        {
+          id: "u1",
+          steps: [
+            started("u1"),
+            { out: req },
+            note("serverRequest/resolved", { requestId: 0 }),
+            { awaitInterrupt: true },
+          ],
+        },
+      ],
+    });
+    const s = await fake.adapter(log.script).open(fakeOpenOptions());
+    const r = new TurnReader(s.send({ text: "edit" }));
+    const opened = await r.waitFor("request.opened", 5_000);
+    await r.waitFor("request.withdrawn", 5_000);
+    await expect(
+      s.respond(opened.requestId, { kind: "approval", optionId: "accept" }),
+    ).rejects.toMatchObject({ code: "unknownRequest" });
+    await s.interrupt();
+    await r.finish(5_000);
+    await s.close();
+    expect(log.methods().filter((m) => m.startsWith("response:"))).toEqual([]);
+  });
+
+  // quirk: CODEX-017
+  it("refuses malformed text before any I/O", async () => {
+    const log = logged({ turns: [] });
+    const s = await fake.adapter(log.script).open(fakeOpenOptions());
+    expect(() => s.send({ text: "bad \uD800 surrogate" })).toThrow(/malformed/);
+    await s.close();
+    expect(log.methods()).not.toContain("turn/start");
+  });
+
+  // quirk: CODEX-026
+  it("keeps config warnings out of the transcript and in runtime health", async () => {
+    const warning = {
+      out: {
+        method: "configWarning",
+        params: { summary: "[features].multi_agent is deprecated", details: null },
+      },
+    };
+    const a = fake.adapter({
+      turns: [{ id: "u1", steps: [started("u1"), warning, { complete: "completed" }] }],
+    });
+    const s = await a.open(fakeOpenOptions());
+    const events = await new TurnReader(s.send({ text: "hi" })).finish(5_000);
+    expect(events.some((e) => e.type === "diagnostic")).toBe(false);
+    const rt = a.supervisor.runtimes(
+      await a.profileKey(fakeOpenOptions().env, fakeOpenOptions().launcher),
+    )[0];
+    expect(rt?.health.configWarnings).toEqual(["[features].multi_agent is deprecated"]);
+    await s.close();
+  });
+
+  // quirk: CODEX-024, CODEX-039
+  it("takes billing from the thread's native provider, and won't resume a thread running elsewhere", async () => {
+    const s = await fake
+      .adapter({ turns: [], modelProvider: "my-proxy" })
+      .resume("thr-fake-1", fakeOpenOptions());
+    expect(s.init.auth).toMatchObject({ billing: "unknown" });
+    await s.close();
+    const missing = await fake
+      .adapter({ turns: [] })
+      .resume("thr-nope", fakeOpenOptions())
+      .catch((e: unknown) => e);
+    expect(isProviderError(missing, "resumeFailed")).toBe(true);
+  });
+
+  // quirk: CODEX-011
+  it("resumes a thread loaded with other bindings in a process of its own", async () => {
+    const log = logged({ turns: [hold("u1")] });
+    const a = fake.adapter(log.script);
+    const first: ProviderSession = await a.open(fakeOpenOptions());
+    const other = await a.resume(
+      first.init.sessionId,
+      fakeOpenOptions({ instructions: ["new layer"] }),
+    );
+    expect(log.methods().filter((m) => m === "initialize")).toHaveLength(2);
+    await Promise.all([first.close(), other.close()]);
+  });
+
+  // quirk: CODEX-042, CODEX-043
+  it("restarts a crashed runtime once, then pauses; refreshes only when idle", async () => {
+    const a = fake.adapter(
+      { turns: [hold("u1")], exitAfterMs: 400 },
+      { supervisorOptions: { idleMs: 60_000, restartGraceMs: 20, closeGraceMs: 300 } },
+    );
+    const o = fakeOpenOptions();
+    const key = await a.profileKey(o.env, o.launcher);
+    const events: SessionEvent[] = [];
+    const s1 = await a.open({ ...o, onSessionEvent: (e) => events.push(e) });
+    expect(await a.supervisor.restartWhenIdle(key)).toBe("busy");
+    await new TurnReader(s1.send({ text: "x" })).finish(5_000);
+    expect(events.some((e) => e.type === "exited")).toBe(true);
+    const s2 = await a.open(o);
+    await new TurnReader(s2.send({ text: "y" })).finish(5_000);
+    const again = await a.open(o).catch((e: unknown) => e);
+    expect(a.supervisor.status(key)).toBe("paused");
+    expect(isProviderError(again, "closed")).toBe(true);
+    expect(isDeliveryUnknown(again)).toBe(false);
+  });
+});

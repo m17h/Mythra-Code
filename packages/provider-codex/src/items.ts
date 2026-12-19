@@ -1,0 +1,201 @@
+// Codex thread items to normalized tool events. Messages and reasoning are text, handled by the
+// parser; every other item that does something becomes a tool.
+import type { EventOf, NormalizedEvent, TurnFailure } from "@mythra/provider-kit";
+import { isObject, type JsonObject, str } from "./wire.ts";
+
+type ToolStarted = EventOf<"tool.started">;
+type ToolCompleted = EventOf<"tool.completed">;
+
+const TEXT_ITEMS = new Set(["agentMessage", "reasoning", "userMessage", "hookPrompt", "plan"]);
+const SILENT_ITEMS = new Set([
+  "enteredReviewMode",
+  "exitedReviewMode",
+  "contextCompaction",
+  "functionCallOutput",
+]);
+
+export function isToolItem(item: JsonObject): boolean {
+  const type = str(item.type) ?? "";
+  return !TEXT_ITEMS.has(type) && !SILENT_ITEMS.has(type);
+}
+
+const firstLine = (s: string, max = 120) => {
+  const line = s.split(/\r?\n/)[0] ?? "";
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+};
+
+function changedPaths(item: JsonObject): string[] {
+  return Array.isArray(item.changes)
+    ? item.changes.flatMap((c) => (isObject(c) && typeof c.path === "string" ? [c.path] : []))
+    : [];
+}
+
+/** What the agent asked to run, without the shell wrapper Codex adds (from `commandActions`). */
+export function displayCommand(o: JsonObject): string {
+  const actions = Array.isArray(o.commandActions) ? o.commandActions.filter(isObject) : [];
+  const inner = actions.map((a) => str(a.command)).filter((c): c is string => !!c);
+  return inner.length > 0 ? inner.join(" && ") : (str(o.command) ?? "");
+}
+
+/** `tool.started` for a tool item. */
+export function toolStarted(item: JsonObject): ToolStarted {
+  const itemId = str(item.id) ?? "item";
+  const type = str(item.type) ?? "unknown";
+  switch (type) {
+    case "commandExecution": {
+      const cmd = str(item.command) ?? "";
+      const actions = Array.isArray(item.commandActions) ? item.commandActions : [];
+      const kinds = new Set(actions.map((a) => (isObject(a) ? str(a.type) : undefined)));
+      const tool =
+        kinds.size === 1 && (kinds.has("read") || kinds.has("listFiles"))
+          ? "read"
+          : kinds.size === 1 && kinds.has("search")
+            ? "search"
+            : "command";
+      const cwd = str(item.cwd);
+      return {
+        type: "tool.started",
+        itemId,
+        tool,
+        title: firstLine(displayCommand(item)) || "Command",
+        command: cwd === undefined ? { cmd } : { cmd, cwd },
+      };
+    }
+    case "fileChange": {
+      const paths = changedPaths(item);
+      const title = paths.length === 1 ? `Edit ${paths[0]}` : `Edit ${paths.length} files`;
+      return { type: "tool.started", itemId, tool: "edit", title, paths };
+    }
+    case "mcpToolCall": {
+      const server = str(item.server) ?? "mcp";
+      const tool = str(item.tool) ?? "tool";
+      return {
+        type: "tool.started",
+        itemId,
+        tool: server === "mythra" ? "mythra" : "mcp",
+        title: `${server}: ${tool}`,
+        mcp: { server, tool },
+      };
+    }
+    case "webSearch":
+      return { type: "tool.started", itemId, tool: "web", title: str(item.query) ?? "Web search" };
+    case "imageView":
+      return {
+        type: "tool.started",
+        itemId,
+        tool: "read",
+        title: `View ${str(item.path) ?? "image"}`,
+      };
+    case "collabAgentToolCall":
+    case "subAgentActivity":
+      return {
+        type: "tool.started",
+        itemId,
+        tool: "subagent",
+        title: "Codex sub-agent",
+        subagent: { description: firstLine(str(item.prompt) ?? "Codex sub-agent") },
+      };
+    case "dynamicToolCall":
+      return { type: "tool.started", itemId, tool: "other", title: str(item.tool) ?? "Tool" };
+    default:
+      return { type: "tool.started", itemId, tool: "other", title: type };
+  }
+}
+
+/** `tool.completed` for a finished tool item. */
+export function toolCompleted(item: JsonObject): ToolCompleted {
+  const itemId = str(item.id) ?? "item";
+  const status = str(item.status) ?? "completed";
+  const mapped: ToolCompleted["status"] =
+    status === "failed" ? "failed" : status === "declined" ? "cancelled" : "done";
+  const out: ToolCompleted = { type: "tool.completed", itemId, status: mapped };
+  if (typeof item.exitCode === "number" && Number.isInteger(item.exitCode)) {
+    out.exitCode = item.exitCode;
+    if (item.exitCode !== 0 && mapped === "done") out.status = "failed";
+  }
+  if (isObject(item.error) && typeof item.error.message === "string") {
+    out.summary = firstLine(item.error.message, 300);
+  }
+  return out;
+}
+
+/** Text of a finished reasoning item: its summary parts. */
+export function reasoningSummary(item: JsonObject): string {
+  return Array.isArray(item.summary)
+    ? item.summary.filter((s) => typeof s === "string").join("\n\n")
+    : "";
+}
+
+/** Classifies a failed turn's error. */
+export function turnFailure(error: unknown, fallback: string): TurnFailure {
+  const e = isObject(error) ? error : {};
+  const message = str(e.message) ?? fallback;
+  const info = e.codexErrorInfo;
+  const code = typeof info === "string" ? info : isObject(info) ? (Object.keys(info)[0] ?? "") : "";
+  const kind: TurnFailure["kind"] = /usageLimit|SpendLimit|sessionBudget|rateLimitExceeded/.test(
+    code,
+  )
+    ? "usageLimit"
+    : code === "unauthorized"
+      ? "auth"
+      : "unknown";
+  return { kind, message };
+}
+
+/**
+ * A failed `thread/start` caused by the user's own Codex config (a reserved provider id such as
+ * `openai` defined again fails the whole load) is reported as their config's error, not Mythra's.
+ * quirk: CODEX-025
+ */
+export function describeStartFailure(message: string): string {
+  return /config|toml|model_providers|reserved/i.test(message)
+    ? `Codex couldn't load your config.toml: ${message}`
+    : message;
+}
+
+/** `turn.ended` for a `turn/completed` turn object. */
+export function turnEnded(t: JsonObject, lastError: string | null): NormalizedEvent {
+  const status = str(t.status);
+  if (status === "completed") return { type: "turn.ended", status: "completed" };
+  if (status === "interrupted") return { type: "turn.ended", status: "interrupted" };
+  return {
+    type: "turn.ended",
+    status: "failed",
+    error: turnFailure(t.error, lastError ?? "The Codex turn failed."),
+  };
+}
+
+export function planUpdated(p: JsonObject): EventOf<"plan.updated"> {
+  const steps = (Array.isArray(p.plan) ? p.plan.filter(isObject) : []).map((s) => ({
+    text: str(s.step) ?? "",
+    status:
+      s.status === "completed"
+        ? ("completed" as const)
+        : s.status === "inProgress"
+          ? ("inProgress" as const)
+          : ("pending" as const),
+  }));
+  const explanation = str(p.explanation);
+  return { type: "plan.updated", steps, ...(explanation ? { explanation } : {}) };
+}
+
+/**
+ * Usage from `thread/tokenUsage/updated`: `total` is cumulative billing (the engine subtracts the
+ * previous total); `last` is only the latest request's context. quirk: CODEX-018
+ */
+export function usageEvent(p: JsonObject): EventOf<"usage"> {
+  const u = isObject(p.tokenUsage) ? p.tokenUsage : {};
+  const total = isObject(u.total) ? u.total : {};
+  const n = (v: unknown) => (typeof v === "number" && v >= 0 ? Math.round(v) : 0);
+  return {
+    type: "usage",
+    usage: {
+      inputTokens: n(total.inputTokens),
+      outputTokens: n(total.outputTokens),
+      cachedInputTokens: n(total.cachedInputTokens),
+      reasoningTokens: n(total.reasoningOutputTokens),
+      costUsdHint: null,
+      scope: "cumulative",
+    },
+  };
+}

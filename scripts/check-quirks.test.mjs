@@ -16,6 +16,8 @@ describe("parseQuirkDocs", () => {
           "- Status: obsolete-with-sdk",
           "### CODEX-003: newer CLI",
           "- Status: unverified",
+          "### CODEX-004 unused feature",
+          "- Status: deferred (not used yet)",
           "## Notes",
           "- Status: active",
         ].join("\r\n"),
@@ -26,6 +28,7 @@ describe("parseQuirkDocs", () => {
     expect(quirks.get("CODEX-001")).toMatchObject({ status: "active", line: 2, enforced: false });
     expect(quirks.get("CODEX-002")?.status).toBe("obsolete");
     expect(quirks.get("CODEX-003")?.status).toBe("unverified");
+    expect(quirks.get("CODEX-004")?.status).toBe("deferred");
   });
 
   it("reads table rows, using the Status column when there is one", () => {
@@ -71,12 +74,13 @@ describe("citations", () => {
     ]);
   });
 
-  it("fails on unknown and obsolete citations, and on uncited active quirks once enforced", () => {
+  it("fails on unknown and obsolete citations, and on uncited active (not deferred) quirks once enforced", () => {
     const q = (status, enforced) => ({ file: "f.md", line: 1, status, enforced });
     const quirks = new Map([
       ["A-001", q("active", true)],
       ["A-002", q("obsolete", true)],
       ["A-003", q("unverified", true)],
+      ["A-004", q("deferred", true)],
       ["B-001", q("active", false)],
     ]);
     const errors = evaluate(quirks, [

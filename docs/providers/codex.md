@@ -16,6 +16,9 @@ Sources:
 
 Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 
+Citations: enforced (since M2.1-M2.3 landed `packages/provider-codex`). A `deferred` status means the
+adapter doesn't use the feature the quirk is about yet; the entry says what brings it back.
+
 ---
 
 ### CODEX-001 — Connection loss leaves every in-flight write in "delivery unknown"
@@ -49,7 +52,8 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
   the reply or `turn/started`.
 - Proof: replay fixture with the order `turn/started`, `item/agentMessage/delta`, `thread/status/changed
   idle`, `turn/completed`, then the `turn/start` reply. The run ends once, as completed, with full text.
-- Last known versions: Codex 0.172 (1.x), T3 against current Codex
+- Last known versions: Codex 0.177.1 (fixture `plain.jsonl`: `idle` arrives before `turn/completed`),
+  0.172 (1.x), T3 against current Codex
 - Removal condition: Never; ordering isn't guaranteed by the protocol.
 - Source: 1.x commit `3c42f2a` (#362) body: "Codex can report a run idle before its turn/completed
   event"; src/lib/engine/turnDispatch.ts:29, :43-53; lib.rs:975 ("The RPC reply and the started event can
@@ -324,7 +328,7 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 - Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:349-352, :9629
 
 ### CODEX-022 — Interrupt is answered before the turn ends; Codex may start turns on its own
-- Status: unverified
+- Status: active
 - Seen in: T3; partly 1.x
 - Symptom: `turn/interrupt` returns before the turn actually ends. Codex can add a turn start to a turn
   that still runs, and can accept an interrupted `turn/start` whose `turn/started` arrives late. It can
@@ -332,8 +336,10 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 - Handling: Stop is `stopping` until `turn/completed` (status `interrupted`) arrives. Track "orphan" turns
   no run owns. If a turn ended `interrupted` while its prompt was pending, check whether the prompt was
   recorded before claiming delivery.
-- Proof: replay fixture interrupt → reply → late deltas → `turn/completed interrupted`.
-- Last known versions: T3 against current Codex
+- Proof: replay fixture interrupt → reply → late deltas → `turn/completed interrupted`
+  (`interrupt.jsonl`: the reply arrives, then `idle`, then `turn/completed interrupted`, and the
+  running command never gets `item/completed`).
+- Last known versions: Codex 0.177.1; T3 against current Codex
 - Removal condition: Never.
 - Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:2879-2881, :8735, :9231; 1.x
   src/lib/codexEvents.ts:615-620
@@ -486,7 +492,8 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 - Source: lib.rs:194-237
 
 ### CODEX-034 — `command/exec` on Windows escapes embedded quotes before `cmd.exe` sees them
-- Status: active (only if 2.0 uses `command/exec`)
+- Status: deferred (the adapter never sends `command/exec`; checks run through `mythra-spawn`.
+  Reactivate if any code starts using `command/exec`.)
 - Seen in: 1.x (`5e3da90`)
 - Symptom: Codex's Windows process launcher escapes quotes in an argv element, so
   `cmd /d /s /c 'cd "folder with spaces" && …'` reaches cmd with `\"`. `cd` fails, or quoted setup falsely
@@ -500,7 +507,8 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 - Source: src/lib/shellCommand.ts:34-56; commit `5e3da90`
 
 ### CODEX-035 — Delta floods: coalesce, but flush the first assistant delta at once
-- Status: active
+- Status: deferred (the adapter yields one event per delta, in order; the engine's ~50 ms text
+  batching for the timeline (M2.8) owns coalescing. Reactivate if the adapter starts batching.)
 - Seen in: 1.x
 - Symptom: Deltas arrive hundreds per second; app-server lines often exceed 8 KiB (diffs, command
   output). Per-line delivery stalls the UI; batching delays the first token. A ready stream can starve a
@@ -515,13 +523,13 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 - Source: lib.rs:10296-10350, :10487-10556, :10811-10862
 
 ### CODEX-036 — Text streams open with an empty item before the first delta
-- Status: unverified
+- Status: active
 - Seen in: T3
 - Symptom: Codex opens text streams with an empty item before any delta. A UI that renders on item start
   shows an empty bubble.
 - Handling: Don't materialise an assistant row until it has text.
-- Proof: replay fixture with empty `item/started` then deltas.
-- Last known versions: T3 against current Codex
+- Proof: replay fixture with empty `item/started` then deltas (`plain.jsonl`).
+- Last known versions: Codex 0.177.1; T3 against current Codex
 - Removal condition: Never.
 - Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:6525
 
@@ -534,8 +542,8 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
   `initialized` notification. 1.x also sent `requestAttestation: false` and
   `mcpServerOpenaiFormElicitation: true`. Generate TS bindings from the installed binary
   (`codex app-server generate-ts`) and record the version they came from.
-- Proof: handshake test against the real 0.177.1 binary in M0.10.
-- Last known versions: Codex 0.172
+- Proof: handshake test against the real 0.177.1 binary in M0.10; the recorded fixtures in M2.3.
+- Last known versions: Codex 0.177.1
 - Removal condition: The methods 2.0 uses become stable.
 - Source: lib.rs:10281-10294, lib.rs:10946-10956
 
@@ -622,7 +630,8 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 - Source: src/lib/codex.ts:181-226; lib.rs:12086-12120; lib.rs:909-920
 
 ### CODEX-044 — Skill roots must be confirmed on the process that dispatches the turn
-- Status: active (if 2.0 uses `skills/extraRoots/set`)
+- Status: deferred (the adapter doesn't send `skills/extraRoots/set`; Codex discovers skills in
+  `CODEX_HOME`. Reactivate with relay's injected skill layer, `OpenOptions.skillRoots`.)
 - Seen in: 1.x
 - Symptom: `skills/extraRoots/set` sent to one app-server instance; the turn then dispatched to a
   replacement after a crash, without the roots.
@@ -669,3 +678,24 @@ Code that handles one of these cites it as `// quirk: CODEX-NNN`.
 - Last known versions: T3 against current Codex
 - Removal condition: Never.
 - Source: T3 provider/CodexProvider.ts:658
+
+### CODEX-048 — Codex writes project trust into the user's config.toml when a turn runs a command
+- Status: active (new under the shared-home default)
+- Seen in: 2.0 recording on the PC (M2.3), Windows
+- Symptom: After a turn that ran a shell command in a folder Codex hadn't seen, `~/.codex/config.toml`
+  gained `[projects.'<cwd, lower-cased>'] trust_level = "trusted"`. It happened with
+  `danger-full-access` + `never` and with `workspace-write` + `untrusted` (after an accepted
+  approval). A turn with no command (`read-only`) and `thread/start` alone (five sandbox and approval
+  combinations, one with a per-thread `config.projects` override) left the file alone. Codex writes
+  it, not Mythra, but it breaks CODEX-005's "config.toml stays byte-identical" in shared mode, and
+  every managed worktree would add an entry.
+- Handling: Mythra still never writes the file. In shared mode the session stamps config.toml (size
+  and mtime) before each turn and reports a diagnostic when Codex changed it. Still open: whether a
+  per-thread override or a flag stops the write, and whether entries for Mythra's own worktrees are
+  acceptable to Morgan or need a cleanup step.
+- Proof: `approval.jsonl` and `interrupt.jsonl` were recorded while the file gained the entry (removed
+  by hand afterwards); unit test of the stamp in `packages/provider-codex/src/units.test.ts`.
+- Last known versions: Codex 0.177.1
+- Removal condition: Codex stops persisting trust on its own, or a per-thread setting prevents it and
+  a recorded turn proves config.toml unchanged.
+- Source: `packages/provider-codex/scripts/record-fixtures.ts`, run on 2026-12-19

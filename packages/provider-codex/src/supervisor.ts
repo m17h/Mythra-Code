@@ -1,0 +1,260 @@
+// Keeps app-server processes: one per compatible profile, shared by its sessions, restarted after
+// a crash under a strict policy, and never used to replay a write.
+import { ProviderError } from "@mythra/provider-kit";
+import { RetryableReadError } from "./connection.ts";
+import { CodexRuntime, type RuntimeProfile } from "./runtime.ts";
+import type { JsonObject } from "./wire.ts";
+
+export interface SupervisorOptions {
+  /** How long an unused runtime stays up for the next read or session. Default 10 s. */
+  idleMs?: number;
+  /** Wait after a crash before starting a replacement. Default 1.5 s. */
+  restartGraceMs?: number;
+  /** A replacement that dies within this window pauses the profile. Default 60 s. */
+  crashWindowMs?: number;
+  closeGraceMs?: number;
+  /** For tests: how runtimes are made. */
+  create?: (profile: RuntimeProfile) => CodexRuntime;
+}
+
+export interface Lease {
+  readonly runtime: CodexRuntime;
+  release(): void;
+}
+
+interface Entry {
+  runtime: CodexRuntime | null;
+  starting: Promise<CodexRuntime> | null;
+  refs: number;
+  idle: NodeJS.Timeout | undefined;
+  /** When the last unexpected exit happened, and whether the dead one was itself a restart. */
+  crashedAt: number | null;
+  restart: boolean;
+  paused: string | null;
+}
+
+export type SupervisorStatus = "idle" | "running" | "paused";
+
+export class CodexSupervisor {
+  readonly #o: {
+    idleMs: number;
+    restartGraceMs: number;
+    crashWindowMs: number;
+    closeGraceMs: number;
+    create: ((profile: RuntimeProfile) => CodexRuntime) | undefined;
+  };
+  readonly #entries = new Map<string, Entry>();
+  /** Runtimes made for one session only (a thread loaded elsewhere with other bindings). */
+  readonly #dedicated = new Set<CodexRuntime>();
+  /** Shutdowns in progress, so dispose() waits for every process to be gone. */
+  readonly #stopping = new Set<Promise<void>>();
+
+  constructor(o: SupervisorOptions = {}) {
+    this.#o = {
+      idleMs: o.idleMs ?? 10_000,
+      restartGraceMs: o.restartGraceMs ?? 1_500,
+      crashWindowMs: o.crashWindowMs ?? 60_000,
+      closeGraceMs: o.closeGraceMs ?? 2_000,
+      create: o.create,
+    };
+  }
+
+  status(key: string): SupervisorStatus {
+    const e = this.#entries.get(key);
+    if (e?.paused) return "paused";
+    return e?.runtime?.alive ? "running" : "idle";
+  }
+
+  pausedReason(key: string): string | null {
+    return this.#entries.get(key)?.paused ?? null;
+  }
+
+  /** Clears a pause after the user fixed or acknowledged the problem. */
+  unpause(key: string): void {
+    const e = this.#entries.get(key);
+    if (e) {
+      e.paused = null;
+      e.restart = false;
+      e.crashedAt = null;
+    }
+  }
+
+  /** The shared runtime for a profile (started if needed), or a dedicated one with `fresh`. */
+  async acquire(profile: RuntimeProfile, options: { fresh?: boolean } = {}): Promise<Lease> {
+    if (options.fresh) {
+      const rt = await this.#spawn(profile);
+      this.#dedicated.add(rt);
+      let released = false;
+      return {
+        runtime: rt,
+        release: () => {
+          if (released) return;
+          released = true;
+          this.#dedicated.delete(rt);
+          this.#stop(rt);
+        },
+      };
+    }
+    const e = this.#entry(profile.key);
+    e.refs++;
+    clearTimeout(e.idle);
+    try {
+      const rt = await this.#shared(profile, e);
+      let released = false;
+      return {
+        runtime: rt,
+        release: () => {
+          if (released) return;
+          released = true;
+          this.#release(e, rt);
+        },
+      };
+    } catch (err) {
+      e.refs--;
+      throw err;
+    }
+  }
+
+  /** The shared runtimes of a profile that currently exist (for loaded-thread checks). */
+  runtimes(key: string): CodexRuntime[] {
+    const rt = this.#entries.get(key)?.runtime;
+    return rt?.alive ? [rt] : [];
+  }
+
+  /**
+   * A safe read. If its process dies before replying, it's sent once more on the replacement;
+   * nothing else is ever resent. quirk: CODEX-001
+   */
+  async read<T>(profile: RuntimeProfile, method: string, params: JsonObject): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const lease = await this.acquire(profile);
+      try {
+        return await lease.runtime.request<T>(method, params);
+      } catch (err) {
+        if (!(err instanceof RetryableReadError) || attempt > 0) throw err;
+      } finally {
+        lease.release();
+      }
+    }
+  }
+
+  /**
+   * Restarts an idle profile so Codex reloads its catalog. Refused while anything uses it; the
+   * reservation is checked again after stopping, since a read can slip in. quirk: CODEX-043
+   */
+  async restartWhenIdle(key: string): Promise<"restarted" | "busy"> {
+    const e = this.#entries.get(key);
+    if (!e?.runtime) return "restarted";
+    if (e.refs > 0 || e.starting) return "busy";
+    const rt = e.runtime;
+    e.runtime = null;
+    clearTimeout(e.idle);
+    await rt.shutdown(this.#o.closeGraceMs);
+    return e.refs > 0 ? "busy" : "restarted";
+  }
+
+  async dispose(): Promise<void> {
+    const all = [...this.#dedicated];
+    for (const e of this.#entries.values()) {
+      clearTimeout(e.idle);
+      if (e.runtime) all.push(e.runtime);
+      e.runtime = null;
+    }
+    this.#dedicated.clear();
+    for (const rt of all) this.#stop(rt);
+    await Promise.all([...this.#stopping]);
+  }
+
+  #stop(rt: CodexRuntime): void {
+    const p = rt.shutdown(this.#o.closeGraceMs).finally(() => this.#stopping.delete(p));
+    this.#stopping.add(p);
+  }
+
+  #entry(key: string): Entry {
+    let e = this.#entries.get(key);
+    if (!e) {
+      e = {
+        runtime: null,
+        starting: null,
+        refs: 0,
+        idle: undefined,
+        crashedAt: null,
+        restart: false,
+        paused: null,
+      };
+      this.#entries.set(key, e);
+    }
+    return e;
+  }
+
+  async #shared(profile: RuntimeProfile, e: Entry): Promise<CodexRuntime> {
+    if (e.runtime?.alive) return e.runtime;
+    if (e.starting) return e.starting;
+    if (e.paused) throw new ProviderError("closed", e.paused);
+    e.starting = (async () => {
+      const isRestart = e.crashedAt !== null;
+      if (e.crashedAt !== null) {
+        // The old process is confirmed gone (its exit fired); give its tree a moment.
+        const wait = e.crashedAt + this.#o.restartGraceMs - Date.now();
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      }
+      const rt = await this.#spawn(profile);
+      e.restart = isRestart;
+      e.crashedAt = null;
+      rt.onExit(() => this.#onExit(e, rt));
+      e.runtime = rt;
+      return rt;
+    })();
+    try {
+      return await e.starting;
+    } finally {
+      e.starting = null;
+    }
+  }
+
+  async #spawn(profile: RuntimeProfile): Promise<CodexRuntime> {
+    const rt = this.#o.create ? this.#o.create(profile) : new CodexRuntime(profile);
+    try {
+      await rt.start();
+      return rt;
+    } catch (err) {
+      void rt.shutdown(this.#o.closeGraceMs);
+      throw err instanceof ProviderError
+        ? err
+        : new ProviderError("startTimeout", `Codex didn't start: ${String(err)}`);
+    }
+  }
+
+  /**
+   * After a crash, restart once after a short grace; a replacement that dies again within a
+   * minute pauses the profile instead of looping. Nothing is replayed. quirk: CODEX-042
+   */
+  #onExit(e: Entry, rt: CodexRuntime): void {
+    if (e.runtime === rt) e.runtime = null;
+    if (rt.stopping) return;
+    const now = Date.now();
+    if (e.restart && now - rt.startedAt < this.#o.crashWindowMs) {
+      e.paused =
+        "Codex exited again within a minute of a restart, so Mythra stopped restarting it.";
+      return;
+    }
+    e.crashedAt = now;
+    e.restart = false;
+  }
+
+  #release(e: Entry, rt: CodexRuntime): void {
+    e.refs = Math.max(0, e.refs - 1);
+    if (e.refs > 0 || e.runtime !== rt) return;
+    clearTimeout(e.idle);
+    const stop = () => {
+      if (e.refs > 0 || e.runtime !== rt) return;
+      e.runtime = null;
+      this.#stop(rt);
+    };
+    if (this.#o.idleMs <= 0) stop();
+    else {
+      e.idle = setTimeout(stop, this.#o.idleMs);
+      e.idle.unref();
+    }
+  }
+}

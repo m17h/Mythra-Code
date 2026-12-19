@@ -550,8 +550,8 @@ streaming timeline, approvals, Stop, a queue, reattaching after the window close
 a basic Desk and Receipt, and native Relay loading. **From here on, Mythra is built with Mythra wherever
 practical.**
 
-- [ ] M2.1 [P] Codex detect, version, auth source, `model/list`, rate limits, and app-server supervision without blind write retries.
-- [ ] M2.2 Codex thread start/resume, turns, item normalization, approvals, interrupt, steer.
+- [x] M2.1 [P] Codex detect, version, auth source, `model/list`, rate limits, and app-server supervision without blind write retries.
+- [x] M2.2 Codex thread start/resume, turns, item normalization, approvals, interrupt, steer.
 - [ ] M2.3 (PC) Record and scrub Codex replay fixtures, including the large Windows login. Pass the contract suite.
 - [ ] M2.4 [P] Projects, trust, worktree create/list/remove (setup command, short paths), and the shared-folder writer lease.
 - [x] M2.5 [P] Snapshots via a temporary index and private refs; per-turn and cumulative diffs; untracked and binary files.
