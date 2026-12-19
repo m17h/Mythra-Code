@@ -55,7 +55,7 @@ fn die(msg: &str) -> ! {
 /// the parent dying) the handle closes and Windows kills the whole tree, including descendants that
 /// still hold the program's stdout open.
 /// quirk: PLATFORM-001
-pub fn run_contained(parent_pid: Option<u32>, cmd: &[OsString]) -> ! {
+pub fn run_contained(parent_pid: Option<u32>, raw_args: bool, cmd: &[OsString]) -> ! {
     unsafe {
         // Open the parent now, while it's certainly alive (it is waiting on us), so a recycled PID
         // can never be mistaken for it later.
@@ -94,7 +94,7 @@ pub fn run_contained(parent_pid: Option<u32>, cmd: &[OsString]) -> ! {
             die("AssignProcessToJobObject(self)")
         }
 
-        let mut child = match Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
+        let mut child = match command(raw_args, cmd).spawn() {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("mythra-spawn: spawn {:?}: {e}", cmd[0]);
@@ -112,6 +112,22 @@ pub fn run_contained(parent_pid: Option<u32>, cmd: &[OsString]) -> ! {
         }
         exit(75) // the parent (the engine) died: exiting closes the job and kills the tree
     }
+}
+
+/// The program with its arguments. With `raw_args` each argument is appended to lpCommandLine
+/// as-is (one space before each), so `cmd.exe /d /s /c "<line>"` reaches cmd's own parser exactly as
+/// the user typed it; the usual MSVC quoting would turn the outer quotes into `\"`, which cmd keeps.
+/// quirk: PLATFORM-008
+fn command(raw_args: bool, cmd: &[OsString]) -> Command {
+    let mut c = Command::new(&cmd[0]);
+    if raw_args {
+        for a in &cmd[1..] {
+            c.raw_arg(a);
+        }
+    } else {
+        c.args(&cmd[1..]);
+    }
+    c
 }
 
 /// The engine trampoline (0001 §2.4).

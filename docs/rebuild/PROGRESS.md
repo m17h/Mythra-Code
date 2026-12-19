@@ -67,10 +67,12 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - a "Restart engine" action for an engine that stops responding is not built yet.
 - **Testing the shell from an agent terminal:** the shell runs inside a job that forbids breakaway, so the
   engine dies with that job. Test launches from Explorer.
-- **`mythra-spawn` and `--raw-args`:** exec's job spawner passes `--raw-args` for verbatim cmd.exe lines,
-  but `mythra-spawn` doesn't support that flag yet. The engine integration must either add `--raw-args`
-  to mythra-spawn or avoid verbatim lines. Every other part of the CLI matches: `run --parent-pid <pid> --
-  prog args`.
+- **`mythra-spawn` and `--raw-args` (done):** `mythra-spawn run [--parent-pid <pid>] --raw-args -- prog
+  args` puts each argument into the child's command line as-is (Rust `raw_arg`), so exec's
+  `cmd.exe /d /s /c "<line>"` reaches cmd verbatim (PLATFORM-008). Windows-only: elsewhere the flag is a
+  usage error (exit 64), since exec runs shell lines there as `$SHELL -lc <line>` without it.
+  `packages/exec/src/job-spawner.test.ts` proves it end to end with the built helper and skips when
+  no current build is in the shared Cargo target.
 - **Voice and usage (backends for M3.10, M3.14, M3.15, merged):** `packages/voice` and `packages/usage`
   are done; the items stay open until the UI ships. Follow-ups for the engine wiring:
   - `@napi-rs/keyring` has a `.node` binary that esbuild can't bundle. `desktop.mjs` must mark it

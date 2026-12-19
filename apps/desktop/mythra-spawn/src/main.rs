@@ -4,10 +4,14 @@
 //!       Trampoline for the ENGINE. Starts <program> with a hidden console, its own process group
 //!       and (when allowed) outside any job, prints "<pid> breakaway|no-breakaway" and exits at
 //!       once, so "End process tree" on the shell can't reach the engine.
-//!   mythra-spawn [run] [--parent-pid <pid>] -- <program> [args...]
+//!   mythra-spawn [run] [--parent-pid <pid>] [--raw-args] -- <program> [args...]
 //!       For PROVIDERS. Runs <program> and every descendant in a kill-on-close Job Object (a
 //!       process group on macOS). The tree dies when <program> exits, when this helper is killed,
 //!       or when the parent PID dies. stdio is inherited.
+//!       --raw-args (Windows only): [args...] go into the child's command line exactly as given,
+//!       joined by single spaces and never re-quoted, for `cmd.exe /d /s /c "<line>"`. Elsewhere
+//!       it is a usage error (exit 64): POSIX has no command line to keep verbatim, and exec runs
+//!       shell lines there as `$SHELL -lc <line>`, plain argv.
 //!   mythra-spawn --secure-dir <path>
 //!       Gives <path> a protected DACL: SYSTEM and the current user only (mode 0700 elsewhere).
 //!
@@ -27,7 +31,7 @@ use std::ffi::OsString;
 use std::process::exit;
 
 const USAGE: &str = "usage: mythra-spawn --detach -- program [args...]\n       \
-    mythra-spawn [run] [--parent-pid PID] -- program [args...]\n       \
+    mythra-spawn [run] [--parent-pid PID] [--raw-args] -- program [args...]\n       \
     mythra-spawn --secure-dir PATH";
 
 #[derive(Debug, PartialEq)]
@@ -35,6 +39,8 @@ enum Mode {
     Detach(Vec<OsString>),
     Run {
         parent_pid: Option<u32>,
+        /// Pass the program's arguments to the OS verbatim (Windows), see `--raw-args`.
+        raw_args: bool,
         cmd: Vec<OsString>,
     },
     SecureDir(OsString),
@@ -44,11 +50,13 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
     let mut it = args.into_iter();
     let mut detach = false;
     let mut parent_pid = None;
+    let mut raw_args = false;
     let mut cmd = Vec::new();
     while let Some(a) = it.next() {
         match a.to_str() {
-            Some("run") if !detach && parent_pid.is_none() => {}
+            Some("run") if !detach && parent_pid.is_none() && !raw_args => {}
             Some("--detach") => detach = true,
+            Some("--raw-args") => raw_args = true,
             Some("--parent-pid") => {
                 let v = it.next().and_then(|v| v.to_str()?.parse().ok());
                 parent_pid = Some(v.ok_or("--parent-pid needs a number")?);
@@ -74,10 +82,20 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
     if detach && parent_pid.is_some() {
         return Err("--detach and --parent-pid don't combine".into());
     }
+    if detach && raw_args {
+        return Err("--detach and --raw-args don't combine".into());
+    }
+    if raw_args && !cfg!(windows) {
+        return Err("--raw-args is Windows-only; pass the program's argv instead".into());
+    }
     Ok(if detach {
         Mode::Detach(cmd)
     } else {
-        Mode::Run { parent_pid, cmd }
+        Mode::Run {
+            parent_pid,
+            raw_args,
+            cmd,
+        }
     })
 }
 
@@ -91,7 +109,11 @@ fn main() {
     };
     match mode {
         Mode::Detach(cmd) => os::detach_and_exit(&cmd),
-        Mode::Run { parent_pid, cmd } => os::run_contained(parent_pid, &cmd),
+        Mode::Run {
+            parent_pid,
+            raw_args,
+            cmd,
+        } => os::run_contained(parent_pid, raw_args, &cmd),
         Mode::SecureDir(dir) => match os::secure_dir(&dir) {
             Ok(()) => exit(0),
             Err(e) => {
@@ -120,6 +142,7 @@ mod tests {
             p(&["run", "--parent-pid", "42", "--", "claude", "--x"]),
             Ok(Mode::Run {
                 parent_pid: Some(42),
+                raw_args: false,
                 cmd: vec!["claude".into(), "--x".into()]
             })
         );
@@ -127,6 +150,7 @@ mod tests {
             p(&["--", "codex"]),
             Ok(Mode::Run {
                 parent_pid: None,
+                raw_args: false,
                 cmd: vec!["codex".into()]
             })
         );
@@ -139,6 +163,7 @@ mod tests {
             p(&["--", "a", "--detach"]),
             Ok(Mode::Run {
                 parent_pid: None,
+                raw_args: false,
                 cmd: vec!["a".into(), "--detach".into()]
             })
         );
@@ -151,5 +176,41 @@ mod tests {
         assert!(p(&["--parent-pid", "x", "--", "a"]).is_err());
         assert!(p(&["--detach", "--parent-pid", "1", "--", "a"]).is_err());
         assert!(p(&["--bogus", "--", "a"]).is_err());
+        assert!(p(&["--detach", "--raw-args", "--", "a"]).is_err());
+    }
+
+    /// The exact shape packages/exec's job spawner sends for a user-typed cmd.exe line.
+    #[test]
+    fn parses_raw_args_from_exec() {
+        let r = p(&[
+            "run",
+            "--parent-pid",
+            "7",
+            "--raw-args",
+            "--",
+            "cmd.exe",
+            "/d",
+            "/s",
+            "/c",
+            "\"a && b\"",
+        ]);
+        if cfg!(windows) {
+            assert_eq!(
+                r,
+                Ok(Mode::Run {
+                    parent_pid: Some(7),
+                    raw_args: true,
+                    cmd: vec![
+                        "cmd.exe".into(),
+                        "/d".into(),
+                        "/s".into(),
+                        "/c".into(),
+                        "\"a && b\"".into()
+                    ]
+                })
+            );
+        } else {
+            assert!(r.is_err());
+        }
     }
 }
