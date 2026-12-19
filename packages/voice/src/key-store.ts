@@ -1,0 +1,111 @@
+// Where the voice API key lives: the OS credential store (Windows Credential Manager, macOS
+// Keychain, Secret Service on Linux) through @napi-rs/keyring. It is the one secret Mythra stores.
+// The native module is imported lazily, so an engine whose bundle lacks it still starts and only
+// voice reports `keychain` errors.
+import { VoiceError } from "./errors.ts";
+
+export type VoiceProvider = "openai" | "openrouter";
+
+/** Raw access to one credential. Only this package reads it; nothing here hands it to the UI. */
+export interface SecretBackend {
+  read(): Promise<string | null>;
+  write(value: string): Promise<void>;
+  /** True if something was deleted. */
+  remove(): Promise<boolean>;
+}
+
+export interface KeyringOptions {
+  /** Credential target/service name. Give each app identity its own (dev, beta, release). */
+  readonly service: string;
+  readonly account?: string;
+}
+
+export const DEFAULT_ACCOUNT = "voice-api-key";
+
+interface KeyringEntry {
+  getPassword(): Promise<string | null>;
+  setPassword(password: string): Promise<void>;
+  deleteCredential(): Promise<boolean>;
+}
+
+/** The OS credential store. */
+export function keyringBackend(opts: KeyringOptions): SecretBackend {
+  let entry: Promise<KeyringEntry> | undefined;
+  const open = (): Promise<KeyringEntry> => {
+    entry ??= import("@napi-rs/keyring").then(
+      (m) => new m.AsyncEntry(opts.service, opts.account ?? DEFAULT_ACCOUNT),
+    );
+    entry.catch(() => {
+      entry = undefined; // let a later call try again
+    });
+    return entry;
+  };
+  const guard = async <T>(what: string, fn: (e: KeyringEntry) => Promise<T>): Promise<T> => {
+    try {
+      return await fn(await open());
+    } catch (err) {
+      // The native error text names the service, never the secret; keep only its first line.
+      const reason = err instanceof Error ? (err.message.split("\n")[0] ?? "") : "unknown error";
+      throw new VoiceError("keychain", `Credential store ${what} failed: ${reason}`);
+    }
+  };
+  return {
+    read: () => guard("read", (e) => e.getPassword()),
+    write: (value) => guard("write", (e) => e.setPassword(value)),
+    remove: () => guard("delete", (e) => e.deleteCredential()),
+  };
+}
+
+/** In-memory backend for tests and for platforms without a credential store. */
+export function memoryBackend(initial: string | null = null): SecretBackend {
+  let value = initial;
+  return {
+    read: async () => value,
+    write: async (v) => {
+      value = v;
+    },
+    remove: async () => {
+      const had = value !== null;
+      value = null;
+      return had;
+    },
+  };
+}
+
+export interface StoredKey {
+  readonly provider: VoiceProvider;
+  readonly key: string;
+}
+
+const MAX_KEY_LENGTH = 512;
+
+/** Reject obviously wrong input before it reaches the credential store. */
+export function validateKey(provider: string, key: string): StoredKey {
+  if (provider !== "openai" && provider !== "openrouter") {
+    throw new VoiceError("badRequest", `Unknown voice provider: ${provider}`);
+  }
+  const trimmed = key.trim();
+  if (trimmed.length === 0) throw new VoiceError("badRequest", "The API key is empty");
+  if (trimmed.length > MAX_KEY_LENGTH)
+    throw new VoiceError("badRequest", "The API key is too long");
+  if (/\s/.test(trimmed)) throw new VoiceError("badRequest", "The API key contains whitespace");
+  return { provider, key: trimmed };
+}
+
+/** The stored form is a small JSON document, so the provider travels with the key. */
+export function encodeStored(k: StoredKey): string {
+  return JSON.stringify({ v: 1, provider: k.provider, key: k.key });
+}
+
+/** Null when nothing usable is stored (absent, or written by something else). */
+export function decodeStored(raw: string | null): StoredKey | null {
+  if (raw === null) return null;
+  try {
+    const doc = JSON.parse(raw) as { v?: unknown; provider?: unknown; key?: unknown };
+    if (doc.v !== 1 || typeof doc.key !== "string" || doc.key.length === 0) return null;
+    if (doc.provider !== "openai" && doc.provider !== "openrouter") return null;
+    return { provider: doc.provider, key: doc.key };
+  } catch {
+    return null;
+  }
+}
