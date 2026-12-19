@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-mode="light" data-theme="mythra" data-accent="orange" data-density="default">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mythra Code · prototype, round 2 (Opus)</title>
+<script>
+  /* Resolve appearance before the first paint, so dark mode never flashes white.
+     Order: URL (?mode=dark&accent=blue…), then saved settings, then the OS. */
+  (function () {
+    var r = document.documentElement, a = {};
+    try { a = JSON.parse(localStorage.getItem("mythra-appearance") || "{}"); } catch (e) {}
+    var q = new URLSearchParams(location.search + "&" + (location.hash.split("?")[1] || ""));
+    var mode = q.get("mode") || a.modeSetting || "system";
+    if (mode === "system") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    r.dataset.mode = mode;
+    r.dataset.theme = q.get("theme") || a.theme || "mythra";
+    r.dataset.accent = ["orange", "amber", "teal", "blue", "violet", "magenta", "graphite"].includes(q.get("accent") || a.accent) ? (q.get("accent") || a.accent) : "orange";
+    r.dataset.density = q.get("density") || a.density || "default";
+  })();
+</script>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="icons.js"></script>
+<script src="data.js"></script>
+<script src="views.js"></script>
+<script src="pages.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
