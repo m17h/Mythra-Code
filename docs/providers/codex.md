@@ -699,3 +699,22 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Removal condition: Codex stops persisting trust on its own, or a per-thread setting prevents it and
   a recorded turn proves config.toml unchanged.
 - Source: `packages/provider-codex/scripts/record-fixtures.ts`, run on 2026-12-19
+
+### CODEX-049 — Codex reads AGENTS.md from the repo root to the working folder only, capped at 32 KiB
+- Status: unverified (Codex docs and its default config; not yet recorded on 0.177.1)
+- Seen in: Codex docs ("AGENTS.md"), `project_doc_max_bytes` default
+- Symptom: At startup Codex reads `AGENTS.override.md`, else `AGENTS.md`, in each folder from the repo
+  root down to the working folder, and joins them. Text past `project_doc_max_bytes` (32 KiB by default)
+  is dropped without a warning. Files in folders below the working folder aren't loaded; Codex's base
+  prompt tells the model to obey any AGENTS.md whose folder contains a file it touches, so it reads
+  those itself. Codex never reads CLAUDE.md (unless the user lists it in
+  `project_doc_fallback_filenames`), and doesn't expand `@path` imports.
+- Handling: The instructions view marks root and ancestor files `startup`, a shadowed AGENTS.md
+  `shadowed`, nested ones `onDemand`, CLAUDE.md `no`, and reports `codexDocOverCap` past 32 KiB. Linking
+  keeps the shared text in AGENTS.md, so Codex never depends on an import.
+- Proof: `packages/project-config/src/files.test.ts` ("shows AGENTS.md as imported" checks the loads);
+  still needed: a recorded turn with a 40 KiB AGENTS.md whose last line holds a marker the model can't
+  quote.
+- Last known versions: n/a (docs only).
+- Removal condition: Codex changes its discovery or default cap.
+- Source: `packages/project-config/src/instructions.ts`; Codex docs, "Custom instructions with AGENTS.md".
