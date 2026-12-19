@@ -1,6 +1,22 @@
-import { packageName as protocol } from "@mythra/protocol";
+// @mythra/provider-kit: the provider adapter interface, normalized events, process utilities, the
+// recorder and replay harness, the adapter contract suite, and the scripted fake provider.
+export * from "./adapter.ts";
+export * from "./capabilities.ts";
+export * from "./contract/reader.ts";
+export * from "./contract/suite.ts";
+export * from "./events.ts";
+export * from "./fake/adapter.ts";
+export * from "./fake/parser.ts";
+export * from "./fake/scenarios.ts";
+export * from "./fake/script.ts";
+export * from "./process/env.ts";
+export * from "./process/lines.ts";
+export * from "./process/path.ts";
+export * from "./process/spawn.ts";
+export * from "./queue.ts";
+export * from "./recorder.ts";
+export * from "./replay.ts";
+export * from "./requests.ts";
+export * from "./turn-guard.ts";
 
-/** Placeholder until this package's first plan item lands. */
 export const packageName = "@mythra/provider-kit";
-
-export const dependsOn: readonly string[] = [protocol];

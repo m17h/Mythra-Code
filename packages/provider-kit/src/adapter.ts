@@ -1,0 +1,144 @@
+// The provider adapter interface (PLAN.md §2 "Provider layer"). One adapter per provider; one
+// session per live provider conversation. The engine owns persistence, leases, timers and the
+// lifecycle reducer; an adapter only translates between a provider and NormalizedEvents.
+import type { AuthSource, BlobRef, ProviderInfo } from "@mythra/protocol";
+import type { AdapterCapabilities } from "./capabilities.ts";
+import type { NormalizedEvent, ProviderAnswer } from "./events.ts";
+import type { ProcessLauncher } from "./process/spawn.ts";
+import type { FrameRecorder } from "./recorder.ts";
+
+export { isProviderError, ProviderError, type ProviderErrorCode } from "./errors.ts";
+
+// ── Detection and catalog ──────────────────────────────────────────────────────────────────────
+
+export interface DetectContext {
+  /** The engine's environment; adapters read it, never mutate it. */
+  env: Readonly<Record<string, string | undefined>>;
+  platform: NodeJS.Platform;
+  homeDir: string;
+  launcher: ProcessLauncher;
+  signal?: AbortSignal;
+}
+
+/**
+ * Passive detection: find the binary, read its version and auth source. It must never start MCP
+ * servers, hooks, plugins or a model request (CLAUDE-063 is the Claude case).
+ */
+export interface DetectResult {
+  status: ProviderInfo["status"];
+  version?: string;
+  binaryPath?: string;
+  auth?: AuthSource;
+  error?: string;
+}
+
+/** A model as the provider lists it. The engine adds the provider id to build protocol ModelInfo. */
+export interface ProviderModel {
+  id: string;
+  label: string;
+  efforts?: string[];
+  default?: boolean;
+  contextWindow?: number;
+  pricingKey?: string;
+}
+
+// ── Sessions ───────────────────────────────────────────────────────────────────────────────────
+
+export interface McpServerConfig {
+  name: string;
+  url: string;
+  /** Secret headers (the per-session bearer token). Never logged, recorded or put on argv. */
+  headers: Record<string, string>;
+  toolTimeoutSec?: number;
+  /** Tools to load eagerly rather than deferred. */
+  alwaysLoad?: string[];
+}
+
+export interface OpenOptions {
+  cwd: string;
+  model: string;
+  effort?: string | null;
+  /** A provider-native permission mode id from `capabilities().permissionModes`. */
+  permissionMode: string;
+  /** The child environment, already built (see `buildProviderEnv`). */
+  env: Record<string, string>;
+  launcher: ProcessLauncher;
+  /** Injected per `capabilities().mcp.injection`. */
+  mcpServers?: McpServerConfig[];
+  /** Appended per `capabilities().instructions`; each block within `maxBlockBytes`. */
+  instructions?: string[];
+  /** Skill folders the provider doesn't discover itself (relay's injected layer). */
+  skillRoots?: string[];
+  /** Set when MYTHRA_RECORD=1: every raw frame in and out, scrubbed. */
+  recorder?: FrameRecorder | null;
+  /** Events outside any turn: process exit, account changes, work the provider starts itself. */
+  onSessionEvent?: (e: SessionEvent) => void;
+  signal?: AbortSignal;
+}
+
+export type SessionEvent =
+  | { type: "exited"; code: number | null; signal: string | null; stderrTail: string }
+  | { type: "accountChanged"; auth: AuthSource }
+  /** Provider work no `send()` asked for (CLAUDE-019, CODEX-022); never attributed to a turn. */
+  | { type: "unsolicited"; event: NormalizedEvent }
+  | { type: "diagnostic"; message: string };
+
+/**
+ * What the running provider reported when the session opened, read before any user content. The
+ * engine refuses to send if `auth.billing` doesn't match the thread's binding.
+ */
+export interface SessionInit {
+  /** Provider-native session/thread id, used only for resume, never as identity. */
+  sessionId: string;
+  model: string;
+  /** Version of the running process, which may differ from the file on disk. */
+  version: string;
+  auth: AuthSource;
+  capabilities: AdapterCapabilities;
+}
+
+export interface TurnSend {
+  text: string;
+  attachments?: BlobRef[];
+  /** Explicit skill references from the composer. */
+  skills?: string[];
+  effort?: string | null;
+  /** Engine-authored (a sub-agent wake, subagents.md §4.3) rather than typed by the user. */
+  origin?: "user" | "engine";
+}
+
+export type SteerResult =
+  | { accepted: true; steerId: string }
+  | { accepted: false; reason: "notRunning" | "turnMismatch" | "unsupported" };
+
+export interface ProviderSession {
+  readonly init: SessionInit;
+  /**
+   * Starts a turn and returns its events. The input is written before this returns, so the engine
+   * must persist `send.writeBegin` before calling. Throws `ProviderError("busy")` without writing
+   * anything if a turn is running. The stream always ends with exactly one `turn.ended`.
+   */
+  send(input: TurnSend): AsyncIterable<NormalizedEvent>;
+  /** Present when `init.capabilities.steer.supported`. Resolves once the provider confirms. */
+  steer?(input: TurnSend): Promise<SteerResult>;
+  /** Asks the running turn to stop; the stream then ends with `turn.ended`. No-op when idle. */
+  interrupt(): Promise<void>;
+  /** Answers an open request once. Rejects with `unknownRequest` or `alreadyAnswered`. */
+  respond(requestId: string, answer: ProviderAnswer): Promise<void>;
+  /**
+   * Ends the session and its whole process tree (graceful, then forced). A running turn's stream
+   * ends with `turn.ended { status: "interrupted", cause: "sessionClosed" }`.
+   */
+  close(): Promise<void>;
+}
+
+export interface ProviderAdapter {
+  /** Stable adapter id, e.g. `claude`, `codex`, `fake`. */
+  readonly id: string;
+  detect(ctx: DetectContext): Promise<DetectResult>;
+  models(ctx: DetectContext): Promise<ProviderModel[]>;
+  capabilities(model: string, account: AuthSource): AdapterCapabilities;
+  open(options: OpenOptions): Promise<ProviderSession>;
+  /** Rejects with `resumeFailed` when the provider no longer has the session. */
+  resume(sessionId: string, options: OpenOptions): Promise<ProviderSession>;
+}

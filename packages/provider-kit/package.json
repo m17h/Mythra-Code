@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@mythra/protocol": "workspace:*"
+    "@mythra/protocol": "workspace:*",
+    "zod": "4.6.7"
   }
 }
