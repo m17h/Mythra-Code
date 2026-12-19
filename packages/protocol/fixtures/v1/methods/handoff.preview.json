@@ -1,0 +1,64 @@
+{
+  "params": {
+    "sourceThreadId": "thr_01JFX0THREAD0000000000001",
+    "target": {
+      "provider": "codex",
+      "model": "gpt-6.3",
+      "permissionMode": "auto"
+    }
+  },
+  "result": {
+    "previewId": "hpv_1",
+    "sourceThreadId": "thr_01JFX0THREAD0000000000001",
+    "sourceSnapshotId": "snp_01JFX0SNAP00000000000001",
+    "sourceTree": "23503d7adb268576bc8892fd4a05bec88840903a",
+    "briefing": "## Request\nFix the login redirect…",
+    "briefingDigest": "714e51bab9a4176cef278e85dccf1de3acfa2ff12c24d9dae9fbad5926f35205",
+    "sections": [
+      {
+        "id": "request",
+        "title": "Request",
+        "included": true
+      },
+      {
+        "id": "changes",
+        "title": "Changes",
+        "included": true
+      }
+    ],
+    "target": {
+      "provider": "codex",
+      "model": "gpt-6.3",
+      "billing": "subscription",
+      "authLabel": "ChatGPT Pro"
+    },
+    "context": {
+      "provider": "codex",
+      "isolated": false,
+      "layers": [
+        {
+          "kind": "projectInstructions",
+          "path": "C:\\Users\\morgan\\code\\mythra-code\\CLAUDE.md",
+          "origin": "native",
+          "bytes": 412,
+          "digest": "6ebdb617a8104a7756d0cf36578ab01103dc9f07e4dc6feb751296b9c402faf7",
+          "truncated": false
+        }
+      ],
+      "skills": [
+        {
+          "name": "run",
+          "description": "Launch the app",
+          "path": "C:\\Users\\morgan\\.claude\\skills\\run",
+          "realPath": "C:\\Users\\morgan\\agent-relay\\run",
+          "origin": "relay",
+          "invocation": "auto",
+          "visibility": "native"
+        }
+      ],
+      "injectedBytes": 0,
+      "problems": []
+    },
+    "sameCheckoutAllowed": false
+  }
+}

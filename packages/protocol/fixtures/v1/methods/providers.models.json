@@ -1,0 +1,17 @@
+{
+  "params": {
+    "provider": "claude"
+  },
+  "result": {
+    "models": [
+      {
+        "id": "claude-opus-5-5",
+        "provider": "claude",
+        "label": "Opus 5.5",
+        "efforts": ["low", "medium", "high"],
+        "default": true,
+        "contextWindow": 1000000
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "ref": {
+    "topic": "relay"
+  },
+  "snapshot": {
+    "status": {
+      "configured": true,
+      "helperPresent": true,
+      "deployedSkills": 12,
+      "lastSync": {
+        "at": "2026-12-19T10:00:00.000Z",
+        "source": "state.json"
+      },
+      "libraryPath": "C:\\Users\\morgan\\agent-relay",
+      "agents": {
+        "claude": {
+          "enabled": true,
+          "skillsDir": "C:\\Users\\morgan\\.claude\\skills"
+        },
+        "codex": {
+          "enabled": true
+        }
+      },
+      "errors": []
+    }
+  },
+  "deltas": [
+    {
+      "subId": "sub_r",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "relayStatus",
+            "id": "hst_01JFX0H0ST000000000000000A"
+          },
+          "value": {
+            "configured": true,
+            "helperPresent": true,
+            "deployedSkills": 13,
+            "lastSync": {
+              "at": "2026-12-19T10:00:00.000Z",
+              "source": "state.json"
+            },
+            "libraryPath": "C:\\Users\\morgan\\agent-relay",
+            "agents": {
+              "claude": {
+                "enabled": true,
+                "skillsDir": "C:\\Users\\morgan\\.claude\\skills"
+              },
+              "codex": {
+                "enabled": true
+              }
+            },
+            "errors": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "scope": {
+      "kind": "receipt",
+      "receiptId": "rcp_01JFX0RECE1PT00000000001"
+    },
+    "path": "src/auth/callback.ts"
+  },
+  "result": {
+    "path": "src/auth/callback.ts",
+    "binary": false,
+    "truncated": false,
+    "hunks": [
+      {
+        "oldStart": 40,
+        "oldLines": 3,
+        "newStart": 40,
+        "newLines": 4,
+        "lines": [
+          {
+            "t": " ",
+            "s": "  const session = await load();"
+          },
+          {
+            "t": "-",
+            "s": "  return redirect(next);"
+          },
+          {
+            "t": "+",
+            "s": "  const target = next ?? \"/home\";"
+          },
+          {
+            "t": "+",
+            "s": "  return redirect(target);"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "beforeSeq": 3,
+    "limit": 100
+  },
+  "result": {
+    "items": [
+      {
+        "id": "itm_01JFX0ITEM00000000000001",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "seq": 1,
+        "at": "2026-12-19T10:01:00.000Z",
+        "type": "user",
+        "text": "The login page redirects to /undefined after sign-in. Fix it.",
+        "attachments": [
+          {
+            "digest": "979380f5b4f4215c1e7c22e6aa43ac2f39f86fd11ac671054b4bb40af6c4f16b",
+            "size": 48213,
+            "mime": "image/png",
+            "name": "screenshot.png"
+          }
+        ],
+        "origin": "user"
+      },
+      {
+        "id": "itm_01JFX0ITEM00000000000002",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "seq": 2,
+        "at": "2026-12-19T10:02:00.000Z",
+        "type": "assistant",
+        "text": "Looking at the auth callback",
+        "streaming": true
+      }
+    ],
+    "hasMore": false
+  }
+}

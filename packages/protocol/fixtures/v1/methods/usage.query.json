@@ -1,0 +1,26 @@
+{
+  "params": {
+    "range": "7d",
+    "groupBy": ["provider", "day"]
+  },
+  "result": {
+    "rows": [
+      {
+        "keys": {
+          "provider": "claude",
+          "day": "2026-12-19"
+        },
+        "amount": {
+          "inputTokens": 12000,
+          "outputTokens": 2400,
+          "cachedInputTokens": 8000,
+          "reasoningTokens": 600,
+          "estimatedCostUsd": null,
+          "billing": "subscription"
+        },
+        "turns": 14
+      }
+    ],
+    "pricingTableDate": "2026-12-01"
+  }
+}

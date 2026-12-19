@@ -1,0 +1,28 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7061-8a5b-3c9d2e1f0a4b",
+      "expectRev": 4
+    },
+    "args": {
+      "budgets": [
+        {
+          "scope": "daily",
+          "limitUsd": 20
+        },
+        {
+          "scope": "monthly",
+          "limitUsd": null
+        }
+      ]
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7061-8a5b-3c9d2e1f0a4b",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:07:00.000Z",
+    "watermark": "inst-7f3a.1042",
+    "revs": {},
+    "result": {}
+  }
+}

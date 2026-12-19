@@ -1,0 +1,109 @@
+{
+  "ref": {
+    "topic": "providers"
+  },
+  "snapshot": {
+    "providers": [
+      {
+        "id": "codex",
+        "status": "ready",
+        "version": "0.140.0",
+        "minVersion": "0.120.0",
+        "binaryPath": "C:\\Users\\morgan\\AppData\\Roaming\\npm\\codex.cmd",
+        "auth": {
+          "billing": "subscription",
+          "label": "ChatGPT Pro",
+          "fingerprint": "def0b17f603285ef"
+        },
+        "isolated": false,
+        "capabilities": {
+          "steer": true,
+          "interrupt": true,
+          "resume": true,
+          "approvals": true,
+          "questions": true,
+          "images": true,
+          "permissionModes": [
+            {
+              "id": "read-only",
+              "label": "Read only",
+              "level": "readOnly"
+            },
+            {
+              "id": "auto",
+              "label": "Auto edits",
+              "level": "autoEdit"
+            },
+            {
+              "id": "full-access",
+              "label": "Full access",
+              "level": "full"
+            }
+          ],
+          "efforts": ["low", "medium", "high"],
+          "mythraTools": true,
+          "nativeSubagents": true,
+          "skills": "native"
+        }
+      }
+    ]
+  },
+  "deltas": [
+    {
+      "subId": "sub_p",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "provider",
+            "id": "codex"
+          },
+          "value": {
+            "id": "codex",
+            "status": "signedOut",
+            "version": "0.140.0",
+            "minVersion": "0.120.0",
+            "binaryPath": "C:\\Users\\morgan\\AppData\\Roaming\\npm\\codex.cmd",
+            "auth": {
+              "billing": "subscription",
+              "label": "ChatGPT Pro",
+              "fingerprint": "def0b17f603285ef"
+            },
+            "isolated": false,
+            "capabilities": {
+              "steer": true,
+              "interrupt": true,
+              "resume": true,
+              "approvals": true,
+              "questions": true,
+              "images": true,
+              "permissionModes": [
+                {
+                  "id": "read-only",
+                  "label": "Read only",
+                  "level": "readOnly"
+                },
+                {
+                  "id": "auto",
+                  "label": "Auto edits",
+                  "level": "autoEdit"
+                },
+                {
+                  "id": "full-access",
+                  "label": "Full access",
+                  "level": "full"
+                }
+              ],
+              "efforts": ["low", "medium", "high"],
+              "mythraTools": true,
+              "nativeSubagents": true,
+              "skills": "native"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

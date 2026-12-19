@@ -1,0 +1,47 @@
+{
+  "params": {
+    "protocols": [1],
+    "client": {
+      "kind": "desktop",
+      "version": "2.0.0-alpha.1",
+      "instanceId": "3f1c2b7a-9d4e-4a51-8c3b-2e1f0a9b8c7d"
+    },
+    "auth": {
+      "kind": "ticket",
+      "ticket": "tkt_q8Zr2mN4"
+    }
+  },
+  "result": {
+    "protocol": 1,
+    "engine": {
+      "version": "2.0.0-alpha.1",
+      "instanceId": "inst-7f3a",
+      "hostId": "hst_01JFX0H0ST000000000000000A",
+      "hostName": "DESKTOP-MORGAN",
+      "platform": "win32"
+    },
+    "principal": {
+      "id": "local:hst_01JFX0H0ST000000000000000A",
+      "kind": "local",
+      "scopes": ["view", "answer", "stop", "send", "host"]
+    },
+    "capabilities": [
+      "subagents",
+      "runSessions",
+      "runFind",
+      "terminal",
+      "voice",
+      "usage",
+      "spendingLimits",
+      "relay",
+      "handoff",
+      "checks"
+    ],
+    "limits": {
+      "maxInboundFrame": 8388608,
+      "maxSubscriptions": 64,
+      "maxOutboundBuffer": 16777216
+    },
+    "serverTime": "2026-12-19T10:00:00.000Z"
+  }
+}

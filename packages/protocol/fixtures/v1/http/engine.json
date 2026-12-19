@@ -1,0 +1,10 @@
+{
+  "pid": 18000,
+  "processStartedAt": "2026-12-19T10:00:00.000Z",
+  "exePath": "C:\\Users\\morgan\\AppData\\Local\\Programs\\Mythra Code\\mythra-engine.exe",
+  "port": 51234,
+  "version": "2.0.0-alpha.1",
+  "protocols": [1],
+  "instanceId": "inst-7f3a",
+  "bootstrapSecret": "q3Jx0fWlYV5fM2bU7oQe1k9sT4zA8cN6rD2hG5jL0pE"
+}

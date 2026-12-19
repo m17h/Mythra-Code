@@ -1,0 +1,89 @@
+{
+  "ref": {
+    "topic": "settings"
+  },
+  "snapshot": {
+    "settings": {
+      "rev": 4,
+      "providers": {
+        "claude": {
+          "isolated": false,
+          "defaultModel": "claude-opus-5-5"
+        },
+        "codex": {
+          "isolated": true
+        }
+      },
+      "engine": {
+        "keepRunningInBackground": false,
+        "idleExitMinutes": 10
+      },
+      "editor": {},
+      "terminal": {
+        "shell": "pwsh.exe"
+      },
+      "voice": {
+        "provider": "openai"
+      },
+      "relay": {
+        "hintDismissed": false
+      },
+      "worktrees": {
+        "root": "C:\\mw"
+      },
+      "remote": {
+        "hosts": [],
+        "origins": []
+      }
+    }
+  },
+  "deltas": [
+    {
+      "subId": "sub_s",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "settings",
+            "id": "hst_01JFX0H0ST000000000000000A"
+          },
+          "value": {
+            "rev": 5,
+            "providers": {
+              "claude": {
+                "isolated": false,
+                "defaultModel": "claude-opus-5-5"
+              },
+              "codex": {
+                "isolated": true
+              }
+            },
+            "engine": {
+              "keepRunningInBackground": true,
+              "idleExitMinutes": 10
+            },
+            "editor": {},
+            "terminal": {
+              "shell": "pwsh.exe"
+            },
+            "voice": {
+              "provider": "openai"
+            },
+            "relay": {
+              "hintDismissed": false
+            },
+            "worktrees": {
+              "root": "C:\\mw"
+            },
+            "remote": {
+              "hosts": [],
+              "origins": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

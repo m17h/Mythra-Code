@@ -1,0 +1,30 @@
+{
+  "input": {
+    "threadId": "thr_01JFX0THREADCH1LD0000001",
+    "limit": 5
+  },
+  "result": {
+    "thread": {
+      "id": "thr_01JFX0THREADCH1LD0000001",
+      "title": "Review auth changes",
+      "status": "idle",
+      "providerId": "codex",
+      "model": "gpt-6.3",
+      "parentThreadId": "thr_01JFX0THREAD0000000000001",
+      "depth": 1
+    },
+    "items": [
+      {
+        "position": 3,
+        "itemId": "itm_01JFX0ITEM00000000000002",
+        "role": "assistant",
+        "type": "assistant",
+        "text": "No issues found.",
+        "truncated": false
+      }
+    ],
+    "nextPosition": null,
+    "earlierPosition": 2,
+    "hasMore": true
+  }
+}

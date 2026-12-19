@@ -1,0 +1,174 @@
+// Commands: threads, tasks, drafts, blobs, turns, queue, requests and children (protocol.md §4.3,
+// §5.7).
+import { z } from "zod";
+import { BindingInput, RequestAnswer, TurnInput } from "../entities/index.ts";
+import {
+  CheckoutId,
+  ChildTaskId,
+  ProjectId,
+  QueueEntryId,
+  RequestId,
+  TaskId,
+  ThreadId,
+  TurnId,
+} from "../ids.ts";
+import { BlobRef, Count, Empty } from "../primitives.ts";
+import { base64Max, command, MiB, none, opt, req } from "./define.ts";
+
+const TurnOrQueued = z.union([
+  z.object({ turnId: TurnId }),
+  z.object({ queueEntryId: QueueEntryId }),
+]);
+
+export const ThreadCheckoutChoice = z.discriminatedUnion("kind", [
+  /** `baseRef` default: the current branch HEAD. */
+  z.object({ kind: z.literal("newWorktree"), baseRef: z.string().optional() }),
+  z.object({ kind: z.literal("projectFolder") }),
+  z.object({ kind: z.literal("existing"), checkoutId: CheckoutId }),
+]);
+
+export const threadCommands = {
+  "thread.create": command(
+    "send",
+    none,
+    z.object({
+      projectId: ProjectId,
+      binding: BindingInput,
+      checkout: ThreadCheckoutChoice,
+      title: z.string().optional(),
+      message: TurnInput.optional(),
+    }),
+    z.object({ taskId: TaskId, threadId: ThreadId, turnId: TurnId.nullable() }),
+  ),
+  /** `binding` applies to the next send; queued entries keep theirs. */
+  "thread.update": command(
+    "send",
+    opt("thread"),
+    z.object({
+      threadId: ThreadId,
+      title: z.string().optional(),
+      binding: BindingInput.partial().optional(),
+    }),
+    Empty,
+  ),
+  /** INVALID_STATE while descendants are active, unless `stopChildren`. */
+  "thread.archive": command(
+    "send",
+    req("thread"),
+    z.object({ threadId: ThreadId, archived: z.boolean(), stopChildren: z.boolean().optional() }),
+    Empty,
+  ),
+  "thread.releaseHold": command("send", req("thread"), z.object({ threadId: ThreadId }), Empty),
+  "task.update": command(
+    "send",
+    opt("task"),
+    z.object({ taskId: TaskId, title: z.string().optional() }),
+    Empty,
+  ),
+  "task.archive": command(
+    "send",
+    req("task"),
+    z.object({ taskId: TaskId, archived: z.boolean() }),
+    Empty,
+  ),
+  /** Last writer wins. */
+  "draft.set": command(
+    "send",
+    none,
+    z.object({ threadId: ThreadId, text: z.string(), attachments: z.array(BlobRef) }),
+    z.object({ draftRev: Count }),
+  ),
+  /** Attachments (images); content-addressed. */
+  "blob.put": command(
+    "send",
+    none,
+    z.object({ name: z.string().min(1), mime: z.string().min(1), dataBase64: base64Max(6 * MiB) }),
+    z.object({ blob: BlobRef }),
+  ),
+
+  /** Idle → turn; busy or held → queue entry. */
+  "turn.send": command(
+    "send",
+    opt("thread"),
+    z.object({ threadId: ThreadId, input: TurnInput, binding: BindingInput.partial().optional() }),
+    TurnOrQueued,
+  ),
+  "turn.steer": command(
+    "send",
+    none,
+    z.object({ threadId: ThreadId, turnId: TurnId, input: TurnInput }),
+    Empty,
+  ),
+  /** `turnId` default: the active turn. `latched` = the turn was still starting. */
+  "turn.stop": command(
+    "stop",
+    none,
+    z.object({ threadId: ThreadId, turnId: TurnId.optional() }),
+    z.object({ latched: z.boolean() }),
+  ),
+  /** Only for status `unresolved`. */
+  "turn.resolve": command(
+    "send",
+    req("thread"),
+    z.object({ turnId: TurnId, decision: z.enum(["retry", "markDelivered", "discard"]) }),
+    z.object({ newTurnId: TurnId.optional() }),
+  ),
+  "queue.edit": command(
+    "send",
+    req("queueEntry"),
+    z.object({ queueEntryId: QueueEntryId, input: TurnInput }),
+    Empty,
+  ),
+  "queue.move": command(
+    "send",
+    req("queueEntry"),
+    z.object({ queueEntryId: QueueEntryId, toIndex: Count }),
+    Empty,
+  ),
+  "queue.remove": command(
+    "send",
+    req("queueEntry"),
+    z.object({ queueEntryId: QueueEntryId }),
+    Empty,
+  ),
+  "queue.release": command(
+    "send",
+    req("queueEntry"),
+    z.object({ queueEntryId: QueueEntryId, rebind: z.literal(true) }),
+    Empty,
+  ),
+  "limits.allowOnce": command(
+    "host",
+    req("queueEntry"),
+    z.object({ queueEntryId: QueueEntryId }),
+    Empty,
+  ),
+
+  "request.answer": command(
+    "answer",
+    req("request"),
+    z.object({ requestId: RequestId, answer: RequestAnswer }),
+    z.object({ state: z.literal("claimed") }),
+  ),
+
+  /** Cancels the subtree (subagents.md §5.3). */
+  "child.cancel": command("stop", opt("childTask"), z.object({ childTaskId: ChildTaskId }), Empty),
+  "child.deliverHeld": command(
+    "send",
+    req("thread"),
+    z.object({ parentThreadId: ThreadId }),
+    z.object({ turnId: TurnId.optional() }),
+  ),
+  "child.dismissHeld": command(
+    "send",
+    req("thread"),
+    z.object({ parentThreadId: ThreadId }),
+    Empty,
+  ),
+  "child.approveAllFromRun": command(
+    "answer",
+    none,
+    z.object({ parentTurnId: TurnId }),
+    z.object({ approved: Count }),
+  ),
+} as const;

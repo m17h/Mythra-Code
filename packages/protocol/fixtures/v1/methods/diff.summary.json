@@ -1,0 +1,40 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "scope": {
+      "kind": "cumulative"
+    }
+  },
+  "result": {
+    "from": {
+      "snapshotId": "snp_01JFX0SNAP00000000000000",
+      "tree": "5b09f03c408608a80c9cfc97b7fcb555f5972538"
+    },
+    "to": {
+      "snapshotId": "live",
+      "tree": "23503d7adb268576bc8892fd4a05bec88840903a"
+    },
+    "files": [
+      {
+        "path": "src/auth/callback.ts",
+        "status": "modified",
+        "insertions": 9,
+        "deletions": 3,
+        "binary": false
+      },
+      {
+        "path": "src/auth/callback.test.ts",
+        "status": "added",
+        "insertions": 5,
+        "deletions": 0,
+        "binary": false
+      }
+    ],
+    "stats": {
+      "files": 2,
+      "insertions": 14,
+      "deletions": 3,
+      "binary": 0
+    }
+  }
+}

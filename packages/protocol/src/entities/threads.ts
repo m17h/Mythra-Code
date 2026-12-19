@@ -1,0 +1,257 @@
+// Threads, turns and queue entries (protocol.md §5.5, lifecycle.md §2–§4).
+import { z } from "zod";
+import {
+  CheckoutId,
+  ChildTaskId,
+  ProjectId,
+  QueueEntryId,
+  ReceiptId,
+  SnapshotId,
+  TaskId,
+  ThreadId,
+  TurnId,
+} from "../ids.ts";
+import {
+  AccessLevel,
+  Billing,
+  BlobRef,
+  Count,
+  GitOid,
+  Iso,
+  ProviderId,
+  Rev,
+  Sha256Hex,
+} from "../primitives.ts";
+import { UsageAmount } from "./usage.ts";
+
+export const BindingInput = z.object({
+  provider: ProviderId,
+  model: z.string().min(1),
+  effort: z.string().nullable().optional(),
+  /** Provider-native permission mode id. */
+  permissionMode: z.string().min(1),
+});
+export type BindingInput = z.infer<typeof BindingInput>;
+
+/** `Required<BindingInput>` plus what the engine resolves at capture time. */
+export const Binding = BindingInput.required().extend({
+  accessLevel: AccessLevel,
+  authFingerprint: z.string(),
+  billing: Billing,
+  checkoutId: CheckoutId.nullable(),
+  checkoutIdentity: z.string().nullable(),
+  isolated: z.boolean(),
+});
+export type Binding = z.infer<typeof Binding>;
+
+export const BINDING_KEYS = [
+  "provider",
+  "model",
+  "effort",
+  "permissionMode",
+  "accessLevel",
+  "authFingerprint",
+  "billing",
+  "checkoutId",
+  "checkoutIdentity",
+  "isolated",
+] as const satisfies readonly (keyof Binding)[];
+
+export const ThreadActivity = z.enum([
+  "idle",
+  "queued",
+  "starting",
+  "running",
+  "stopping",
+  "waitingOnYou",
+  "held",
+  "unresolved",
+  "checking",
+  "waitingChildren",
+]);
+export type ThreadActivity = z.infer<typeof ThreadActivity>;
+
+export const DispatchHold = z.object({
+  reason: z.enum([
+    "deliveryUnknown",
+    "engineRestart",
+    "checkoutQuarantined",
+    "providerUnavailable",
+  ]),
+  since: Iso,
+  turnId: TurnId.optional(),
+});
+export type DispatchHold = z.infer<typeof DispatchHold>;
+
+export const ThreadLineage = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("root") }),
+  z.object({ kind: z.literal("sibling"), of: ThreadId }),
+  z.object({
+    kind: z.literal("handoff"),
+    from: ThreadId,
+    snapshotId: SnapshotId,
+    briefingDigest: Sha256Hex,
+  }),
+  z.object({ kind: z.literal("child"), parentThreadId: ThreadId, childTaskId: ChildTaskId }),
+]);
+export type ThreadLineage = z.infer<typeof ThreadLineage>;
+
+export const Thread = z.object({
+  id: ThreadId,
+  rev: Rev,
+  projectId: ProjectId,
+  taskId: TaskId,
+  /** "A", "B", "A2". */
+  label: z.string(),
+  title: z.string(),
+  /** Applies to the next send. */
+  binding: Binding,
+  checkoutId: CheckoutId.nullable(),
+  lineage: ThreadLineage,
+  state: z.enum(["open", "handedOff", "archived"]),
+  review: z.enum(["unreviewed", "reviewed", "kept", "discarded"]),
+  keptCommit: GitOid.optional(),
+  keptStale: z.boolean().optional(),
+  /** Derived by the engine (lifecycle.md §11); clients never compute it. */
+  activity: ThreadActivity,
+  hold: DispatchHold.nullable(),
+  activeTurnId: TurnId.nullable(),
+  latestReceiptId: ReceiptId.nullable(),
+  /** Never shown as identity. */
+  providerSession: z.object({ sessionId: z.string(), runtimeGeneration: Count }).optional(),
+  createdAt: Iso,
+  updatedAt: Iso,
+});
+export type Thread = z.infer<typeof Thread>;
+
+export const TurnInput = z.object({
+  text: z.string(),
+  attachments: z.array(BlobRef).optional(),
+  /** Explicit skill references. */
+  skills: z.array(z.string()).optional(),
+});
+export type TurnInput = z.infer<typeof TurnInput>;
+
+export const TurnStatus = z.enum([
+  "queued",
+  "starting",
+  "running",
+  "stopping",
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+  "unresolved",
+  "abandoned",
+]);
+export type TurnStatus = z.infer<typeof TurnStatus>;
+
+/** `inFlight` is internal and shown as "sending" (lifecycle.md §3). */
+export const Delivery = z.enum(["notSent", "inFlight", "accepted", "unknown"]);
+export type Delivery = z.infer<typeof Delivery>;
+
+export const TurnOrigin = z.enum([
+  "user",
+  "queue",
+  "handoff",
+  "requestChanges",
+  "delegated",
+  "childWake",
+  "retry",
+  "runFind",
+]);
+export type TurnOrigin = z.infer<typeof TurnOrigin>;
+
+export const TurnEndReason = z.enum([
+  "completed",
+  "userStop",
+  "parentStop",
+  "forcedStop",
+  "providerError",
+  "processExited",
+  "engineLost",
+  "startTimeout",
+  "resolvedByUser",
+  "reconciled",
+]);
+
+export const TurnError = z.object({
+  kind: z.enum([
+    "usageLimit",
+    "auth",
+    "billingRefused",
+    "crash",
+    "protocol",
+    "startTimeout",
+    "unknown",
+  ]),
+  message: z.string(),
+  retryAt: Iso.optional(),
+});
+
+export const Turn = z.object({
+  id: TurnId,
+  rev: Rev,
+  threadId: ThreadId,
+  seq: Count,
+  input: TurnInput,
+  binding: Binding,
+  origin: TurnOrigin,
+  retryOf: TurnId.optional(),
+  queueEntryId: QueueEntryId.optional(),
+  status: TurnStatus,
+  delivery: Delivery,
+  stopRequested: z.boolean(),
+  /** Only while queued. */
+  waitingFor: z.enum(["lease", "provider", "dispatchGate"]).optional(),
+  endReason: TurnEndReason.optional(),
+  error: TurnError.optional(),
+  runtime: z.object({
+    generation: Count,
+    sessionId: z.string().optional(),
+    providerTurnId: z.string().optional(),
+  }),
+  startSnapshotId: SnapshotId.optional(),
+  endSnapshotId: SnapshotId.optional(),
+  receiptId: ReceiptId.optional(),
+  usage: UsageAmount.optional(),
+  createdAt: Iso,
+  startedAt: Iso.optional(),
+  endedAt: Iso.optional(),
+});
+export type Turn = z.infer<typeof Turn>;
+
+export const QueueHoldReason = z.enum([
+  "contextChanged",
+  "priorTurnNotCompleted",
+  "spendingLimit",
+  "engineRestart",
+]);
+
+export const QueueEntry = z.object({
+  id: QueueEntryId,
+  rev: Rev,
+  threadId: ThreadId,
+  position: Count,
+  input: TurnInput,
+  /** Captured at enqueue. */
+  binding: Binding,
+  requires: z.object({ afterTurnId: TurnId.nullable(), status: z.literal("completed") }),
+  state: z.enum(["pending", "held", "dispatching", "dispatched", "removed"]),
+  hold: z
+    .object({
+      reason: QueueHoldReason,
+      diff: z
+        .partialRecord(
+          z.enum(BINDING_KEYS),
+          z.object({ queued: z.unknown(), current: z.unknown() }),
+        )
+        .optional(),
+      budgetId: z.string().optional(),
+    })
+    .optional(),
+  allowOnce: z.boolean().optional(),
+  dispatchedTurnId: TurnId.optional(),
+  createdAt: Iso,
+});
+export type QueueEntry = z.infer<typeof QueueEntry>;

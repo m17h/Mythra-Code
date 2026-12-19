@@ -1,0 +1,51 @@
+{
+  "ref": {
+    "topic": "projects"
+  },
+  "snapshot": {
+    "projects": [
+      {
+        "id": "prj_01JFX0PR0JECT0000000000001",
+        "rev": 3,
+        "name": "mythra-code",
+        "path": "C:\\Users\\morgan\\code\\mythra-code",
+        "hostId": "hst_01JFX0H0ST000000000000000A",
+        "kind": "git",
+        "state": "ready",
+        "trusted": true,
+        "worktreeSetupCommand": "pnpm install",
+        "defaultProvider": "claude",
+        "createdAt": "2026-12-19T10:00:00.000Z"
+      }
+    ]
+  },
+  "deltas": [
+    {
+      "subId": "sub_ps",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "project",
+            "id": "prj_01JFX0PR0JECT0000000000001"
+          },
+          "value": {
+            "id": "prj_01JFX0PR0JECT0000000000001",
+            "rev": 4,
+            "name": "mythra-code",
+            "path": "C:\\Users\\morgan\\code\\mythra-code",
+            "hostId": "hst_01JFX0H0ST000000000000000A",
+            "kind": "git",
+            "state": "ready",
+            "trusted": false,
+            "worktreeSetupCommand": "pnpm install",
+            "defaultProvider": "claude",
+            "createdAt": "2026-12-19T10:00:00.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}

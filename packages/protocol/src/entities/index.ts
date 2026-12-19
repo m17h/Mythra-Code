@@ -1,0 +1,62 @@
+// Entity schemas, and the registry that types `upsert` delta values by `ref.type` (protocol.md §3.2).
+import type { z } from "zod";
+import type { EntityType } from "../primitives.ts";
+import { ChildTask } from "./children.ts";
+import { DeskEntry, RelayStatus } from "./desk.ts";
+import { EngineStatus, ProviderInfo, Settings } from "./engine.ts";
+import { CheckDefinition, Checkout, CheckRun, Project } from "./projects.ts";
+import { Receipt } from "./receipts.ts";
+import { Draft, Item, Request } from "./requests.ts";
+import { RunConfig, RunFind, RunSession, TerminalSession } from "./run.ts";
+import { Criterion, CriterionEvaluation, Task } from "./tasks.ts";
+import { QueueEntry, Thread, Turn } from "./threads.ts";
+import { Budget, ProviderLimit, UsageSummary } from "./usage.ts";
+
+export * from "./children.ts";
+export * from "./desk.ts";
+export * from "./engine.ts";
+export * from "./projects.ts";
+export * from "./receipts.ts";
+export * from "./requests.ts";
+export * from "./run.ts";
+export * from "./tasks.ts";
+export * from "./threads.ts";
+export * from "./usage.ts";
+
+/**
+ * The full entity carried by `{op:"upsert", ref:{type}}`. `ref.id` is the entity's own `id`, except for
+ * entities without one (see NOTES.md): `engine` → hostId, `runConfig` → projectId, `draft` → threadId,
+ * `providerLimit` → `<provider>:<window>`, and the singletons `settings`, `usageSummary`, `relayStatus`
+ * → hostId.
+ */
+export const ENTITY_SCHEMAS = {
+  engine: EngineStatus,
+  provider: ProviderInfo,
+  project: Project,
+  checkDefinition: CheckDefinition,
+  checkout: Checkout,
+  task: Task,
+  criterion: Criterion,
+  criterionEvaluation: CriterionEvaluation,
+  thread: Thread,
+  turn: Turn,
+  queueEntry: QueueEntry,
+  request: Request,
+  item: Item,
+  draft: Draft,
+  receipt: Receipt,
+  checkRun: CheckRun,
+  childTask: ChildTask,
+  runConfig: RunConfig,
+  runFind: RunFind,
+  runSession: RunSession,
+  terminal: TerminalSession,
+  deskEntry: DeskEntry,
+  usageSummary: UsageSummary,
+  budget: Budget,
+  providerLimit: ProviderLimit,
+  settings: Settings,
+  relayStatus: RelayStatus,
+} as const satisfies Record<EntityType, z.ZodType>;
+
+export type EntityMap = { [K in EntityType]: z.infer<(typeof ENTITY_SCHEMAS)[K]> };

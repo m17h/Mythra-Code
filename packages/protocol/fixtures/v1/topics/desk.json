@@ -1,0 +1,41 @@
+{
+  "ref": {
+    "topic": "desk"
+  },
+  "snapshot": {
+    "entries": [
+      {
+        "id": "desk:req_01JFX0REQVEST00000000001",
+        "hostId": "hst_01JFX0H0ST000000000000000A",
+        "bucket": 1,
+        "kind": "approval",
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "taskId": "tsk_01JFX0TASK00000000000000A1",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "title": "Run pnpm install",
+        "detail": "Fix the login redirect · A",
+        "since": "2026-12-19T10:02:00.000Z",
+        "refs": {
+          "requestId": "req_01JFX0REQVEST00000000001",
+          "turnId": "trn_01JFX0TVRN00000000000001"
+        }
+      }
+    ]
+  },
+  "deltas": [
+    {
+      "subId": "sub_d",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "remove",
+          "ref": {
+            "type": "deskEntry",
+            "id": "desk:req_01JFX0REQVEST00000000001"
+          }
+        }
+      ]
+    }
+  ]
+}

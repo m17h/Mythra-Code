@@ -1,0 +1,24 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7051-8a5b-3c9d2e1f0a4b",
+      "expectRev": 2
+    },
+    "args": {
+      "criterionId": "crt_01JFX0CR1TER10N000000001",
+      "threadId": "thr_01JFX0THREAD0000000000001",
+      "tree": "23503d7adb268576bc8892fd4a05bec88840903a",
+      "reason": "Flaky upstream"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7051-8a5b-3c9d2e1f0a4b",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:07:00.000Z",
+    "watermark": "inst-7f3a.1042",
+    "revs": {},
+    "result": {
+      "evaluationId": "eval_03"
+    }
+  }
+}

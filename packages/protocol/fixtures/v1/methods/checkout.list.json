@@ -1,0 +1,33 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001"
+  },
+  "result": {
+    "checkouts": [
+      {
+        "id": "cko_01JFX0CHECK0VT000000001",
+        "rev": 2,
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "kind": "worktree",
+        "path": "C:\\mw\\ab12",
+        "identity": "c:\\mw\\ab12|vol:1a2b3c4d|fid:0x0001000000002a3f",
+        "branch": "mythra/fix-login",
+        "baseCommit": "1a954628a960aaef81d7b2d4521929579f3541e6",
+        "lease": {
+          "state": "held",
+          "writer": {
+            "kind": "turnGroup",
+            "threadId": "thr_01JFX0THREAD0000000000001"
+          },
+          "shared": {
+            "runSessions": 0,
+            "terminals": 1
+          }
+        },
+        "setup": "done",
+        "diskBytes": 734003200,
+        "createdAt": "2026-12-19T10:00:00.000Z"
+      }
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "input": {
+    "task": "Review the auth changes in src/auth for security issues. Report findings with mythra_report.",
+    "title": "Review auth changes",
+    "role": "review",
+    "target": {
+      "providerId": "codex",
+      "model": "gpt-6.3"
+    },
+    "isolation": "worktree",
+    "access": "read-only",
+    "clientRequestId": "review-auth-1"
+  },
+  "result": {
+    "taskId": "dlg_f41e12c4bef4365ac2e547924d419fad",
+    "childThreadId": "thr_01JFX0THREADCH1LD0000001",
+    "link": "mythra://thread/thr_01JFX0THREADCH1LD0000001",
+    "title": "Review auth changes",
+    "role": "review",
+    "status": "running",
+    "target": {
+      "providerId": "codex",
+      "model": "gpt-6.3",
+      "executedModel": "gpt-6.3-2026-11"
+    },
+    "isolation": "worktree",
+    "checkoutPath": "C:/m/wt/ab12",
+    "baseSnapshot": "refs/mythra/snap/ab12",
+    "access": "read-only",
+    "billing": {
+      "source": "api_key",
+      "label": "OPENAI_API_KEY"
+    },
+    "pending": {
+      "question": false,
+      "approval": false
+    },
+    "result": null,
+    "waitTimedOut": false,
+    "next": "Completion wakes this thread. Do not poll. Continue other work; end your turn when none is left."
+  }
+}

@@ -5,6 +5,10 @@
   "description": "Zod schemas, PROTOCOL_VERSION and wire fixtures shared by the engine and every client.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./mcp": "./src/mcp/index.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
   }
 }
