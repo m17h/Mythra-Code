@@ -34,6 +34,21 @@ export type DispatchReply = { ok: true; result: unknown } | { ok: false; error: 
 
 const HANDLERS: HandlerTable = { ...projectHandlers, ...threadHandlers, ...turnHandlers };
 
+/**
+ * While draining (lifecycle.md E7) no new work starts, but running work must still be able to end:
+ * answers, stops and cancels go through, and `engine.drain` can upgrade wait to stop.
+ */
+const WHILE_DRAINING: ReadonlySet<string> = new Set([
+  "request.answer",
+  "turn.stop",
+  "child.cancel",
+  "runSession.stop",
+  "checks.cancel",
+  "terminal.close",
+  "draft.set",
+  "engine.drain",
+]);
+
 export async function dispatch(
   core: EngineCore,
   principal: Principal,
@@ -60,7 +75,7 @@ async function call(core: EngineCore, principal: Principal, envelope: Envelope):
     return runQuery(core, method as QueryName, parseParams(method, envelope.params ?? {}));
   }
   if (spec.kind !== "command") throw unsupported(`${method} over dispatch`);
-  if (core.state !== "ready") {
+  if (core.state === "stopped" || (core.state === "draining" && !WHILE_DRAINING.has(method))) {
     throw new EngineError("ENGINE_DRAINING", "the engine is stopping", { retryable: true });
   }
   const { cmd, args } = parseParams(method, envelope.params) as {

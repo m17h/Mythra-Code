@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@mythra/core": "workspace:*",
+    "@mythra/exec": "workspace:*",
     "@mythra/git": "workspace:*",
     "@mythra/import-v1": "workspace:*",
     "@mythra/plans": "workspace:*",
@@ -20,5 +21,8 @@
     "@mythra/provider-codex": "workspace:*",
     "@mythra/provider-kit": "workspace:*",
     "@mythra/relay": "workspace:*"
+  },
+  "devDependencies": {
+    "@mythra/client": "workspace:*"
   }
 }

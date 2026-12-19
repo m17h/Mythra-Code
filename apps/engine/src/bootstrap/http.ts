@@ -1,6 +1,6 @@
 // The engine's loopback HTTP server (protocol.md §1). This layer owns the listener, the Host/Origin
-// rules and bootstrap-secret auth. The WebSocket server is added on the same `http.Server` later:
-// it listens for `upgrade`, calls `checkHostAndOrigin`, and redeems a ticket in `hello`.
+// rules and bootstrap-secret auth. The WebSocket server (ws/server.ts) listens for `upgrade` on the
+// same `http.Server`, calls `checkHostAndOrigin`, and redeems a ticket in `hello`.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
@@ -9,6 +9,7 @@ export type Handler = (req: IncomingMessage, res: ServerResponse) => void | Prom
 
 export interface EngineHttpServer {
   readonly server: Server;
+  /** `method` "*" matches any method on `path` (an exact method route wins). */
   route(method: string, path: string, auth: Auth, handler: Handler): void;
   /** Binds 127.0.0.1 on a random free port (never another interface: I-E3). */
   listen(): Promise<number>;
@@ -53,7 +54,7 @@ export function createEngineHttpServer(options: HttpOptions): EngineHttpServer {
     if (denied === 403) return sendJson(res, 403, { error: "FORBIDDEN_ORIGIN" });
 
     const path = (req.url ?? "/").split("?")[0];
-    const route = routes.get(`${req.method} ${path}`);
+    const route = routes.get(`${req.method} ${path}`) ?? routes.get(`* ${path}`);
     if (!route) return sendJson(res, 404, { error: "NOT_FOUND" });
     if (route.auth === "bootstrap" && !bearerMatches(req, secretHash)) {
       return sendJson(res, 401, { error: "UNAUTHORIZED" });

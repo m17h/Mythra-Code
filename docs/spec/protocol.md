@@ -24,7 +24,8 @@ loopback.
 | --- | --- | --- |
 | `GET /health` | none | `{app:"mythra-engine", version, protocols:[N-1,N], instanceId, pid, state}` — `state` is the engine lifecycle state. No user data. |
 | `POST /auth/ticket` | `Authorization: Bearer <bootstrapSecret>` | Returns `{ticket, expiresAt}`: single use, 60 s. Called by the shell only. |
-| `POST /admin/drain` | bootstrap secret | `{mode:"wait"\|"stop"}` → `202`. Used by the shell and the updater. |
+| `GET /admin/status` | bootstrap secret | `{state, activeWork}`: the lifecycle state and how many turns, checks and Run sessions are running. The shell's tray Quit asks before it offers to wait or stop. |
+| `POST /admin/drain` | bootstrap secret | `{mode:"wait"\|"stop"}` → `202 {state}`. Used by the shell and the updater. A second call can upgrade `wait` to `stop`. |
 | `GET /ws` | ticket or device token in `hello` | The protocol in this document. |
 | `GET /app/*` | none (static) | The web UI build, for the phone/other-machine view. |
 | `/mcp` | per-run token | Agent tools. Not a client protocol; see `subagents.md` and PLAN "Agent tools". |

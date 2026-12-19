@@ -62,7 +62,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - Never write to the user's `config.toml`. Overrides go only into each thread's start config.
   - API-key billing for Codex is available only with the Isolated switch on.
 - **Spec follow-ups from the shell:**
-  - add `GET /admin/status` → `{state, activeWork}` to protocol.md;
+  - add `GET /admin/status` → `{state, activeWork}` to protocol.md (done with M1.7);
   - the singleton lock is a named pipe plus `bootstrap.lock`, not `engine.lock`;
   - a "Restart engine" action for an engine that stops responding is not built yet.
 - **Testing the shell from an agent terminal:** the shell runs inside a job that forbids breakaway, so the
@@ -75,9 +75,9 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   no current build is in the shared Cargo target.
 - **Voice and usage (backends for M3.10, M3.14, M3.15, merged):** `packages/voice` and `packages/usage`
   are done; the items stay open until the UI ships. Follow-ups for the engine wiring:
-  - `@napi-rs/keyring` has a `.node` binary that esbuild can't bundle. `desktop.mjs` must mark it
-    external and copy it plus `keyring-win32-x64-msvc` into `binaries/engine/node_modules`
-    (see `packages/voice/README.md`).
+  - `@napi-rs/keyring` has a `.node` binary that esbuild can't bundle. Done with M1.5: `desktop.mjs`
+    marks it (and node-pty) external and copies both into `binaries/engine/node_modules`. Signing
+    the `.node` files waits for D6.
   - The Codex adapter must subtract cached tokens from input before reporting usage.
   - `TokenUsage` has no cache-write field yet; add it in protocol when the Claude adapter reports it.
   - Long-context price tiers aren't modelled.
@@ -126,3 +126,37 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   `Project.defaultProvider/defaultModel` overlap `roles.main`: treat them as the personal layer's
   `roles.main` or retire them. Read the config from the project folder, not from a worktree.
   CLAUDE-069, CLAUDE-070 and CODEX-049 are `unverified` until a live check (named in each entry).
+- **Engine process (M1.5 WebSocket server, M1.7 lifecycle, composition):** `apps/engine` now runs
+  the real engine. How to plug in what other items build:
+  - `startComposedEngine(options)` in `apps/engine/src/compose.ts` builds everything: the
+    bootstrap, `core.createEngine` with the Claude and Codex adapters (through
+    `createAdapterProviderPort` and a `createProcessLauncher` on mythra-spawn), the Git port (core's
+    default `createGitPort()`), the ExecPort (`exec-port.ts`), the WebSocket server on `/ws` and
+    the lifecycle. `main.ts` only resolves paths, the log and the helper, then calls it.
+  - **Features:** pass `features: Partial<FeaturePorts>`, or a factory
+    `(ctx: {paths, log, providers, spawner, launcher}) => Partial<FeaturePorts>` for ports that start
+    processes. They are merged after the built-in
+    `engineControl` port (`engine.drain`, `providers.refresh`), so a feature can replace it.
+    `hello.capabilities` is derived from which ports are present (delegation → `subagents`,
+    runSessions, terminal, voice, usage, relay, handoff, checks), unless `capabilities` is given.
+    `ctx.spawner` is a Job Object spawner on mythra-spawn (the plain Node spawner when run from
+    source without the helper); `ctx.launcher` is the provider launcher.
+  - **`/mcp` and other endpoints:** `extraRoutes: { "/mcp": { auth: "none", handler } }`. Routes
+    match any method, Host and Origin are checked first, and `auth: "bootstrap"` requires the
+    bootstrap secret. The handler gets the raw `IncomingMessage`/`ServerResponse`.
+  - **Lifecycle:** recovery (E4) runs in `createEngine` before the port opens. Idle exit needs no
+    clients, `engine.keepRunningInBackground` off, nothing running, queued or waiting on a live
+    request, and no committed change for 10 minutes. `drain(wait)` lets turns, checks and Run sessions
+    end; after 60 minutes it escalates to `stop`, and `stop` exits 30 s after the stops went out
+    whatever is left (the Job Objects end the trees). While draining, core accepts only
+    `request.answer`, `turn.stop`, `child.cancel`, `runSession.stop`, `checks.cancel`,
+    `terminal.close`, `draft.set` and `engine.drain`; everything else gets `ENGINE_DRAINING`.
+  - **Known gaps:** `sub.open` ignores `since` and always answers with a snapshot (the publish bus
+    keeps no catch-up ring); the `engine` topic isn't served by core yet; the `providers` topic
+    isn't republished after detection finishes; `engine.setBackground` returns
+    `CAPABILITY_UNSUPPORTED` (use `settings.update` on `engine.keepRunningInBackground`);
+    `ExecPort.killTree` refuses, because a verified kill needs mythra-spawn's job; Claude billing and
+    Codex's Isolated switch aren't read from settings yet (Claude subscription, Codex shared mode). A
+    long-running Run session holds a `drain(wait)` until the limit.
+  - **Detached survival** (the engine outliving the shell) can't be tested from an agent terminal,
+    whose job forbids breakaway. Test it from Explorer.

@@ -1,0 +1,246 @@
+// Composes the real engine process: the bootstrap (lock, state folder, loopback HTTP, engine.json),
+// the engine over real ports (Claude and Codex adapters, Git, process verification, everything
+// started through mythra-spawn), the WebSocket server and the lifecycle (idle exit, drain).
+// Features other plan items build plug in through `features`; extra endpoints such as `/mcp`
+// through `extraRoutes`.
+import { hostname } from "node:os";
+import type { Duplex } from "node:stream";
+import { engine as core } from "@mythra/core";
+import { createJobSpawner, createNodeSpawner, type Spawner } from "@mythra/exec";
+import type { EngineCapability, ProviderId } from "@mythra/protocol";
+import { createClaudeAdapter, MIN_CLAUDE_VERSION } from "@mythra/provider-claude";
+import { createCodexAdapter, MIN_CODEX_VERSION } from "@mythra/provider-codex";
+import {
+  buildProviderEnv,
+  createProcessLauncher,
+  type ProcessLauncher,
+  type ProviderAdapter,
+} from "@mythra/provider-kit";
+import {
+  type Auth,
+  type EnginePaths,
+  type Handler,
+  type Log,
+  type RunningEngine,
+  type SecureDir,
+  type Shutdown,
+  startEngine,
+} from "./bootstrap/index.ts";
+import { engineControl } from "./engine-control.ts";
+import { createExecPort } from "./exec-port.ts";
+import { createLifecycle, type Lifecycle, type LifecycleTimings } from "./lifecycle.ts";
+import { attachWsServer, type WsServer } from "./ws/server.ts";
+import type { Versions, WsLimits } from "./ws/types.ts";
+
+type FeaturePorts = core.FeaturePorts;
+
+/** An extra endpoint on the loopback server, any method. Host and Origin are checked first. */
+export interface ExtraRoute {
+  /** "none" for routes that check their own credentials (e.g. `/mcp` with its per-run token). */
+  auth: Auth;
+  handler: Handler;
+}
+
+export interface ComposeOptions {
+  paths: EnginePaths;
+  version: string;
+  dev: boolean;
+  secureDir: SecureDir;
+  shutdown: Shutdown;
+  log: Log;
+  /** `mythra-spawn`: provider trees, Run, checks and terminals start inside its Job Object. */
+  spawnHelper: string | null;
+  /**
+   * Feature ports from other plan items (checks, receipts, Run, terminal, delegation, ...), or a
+   * factory for ports that start processes through this engine's spawner or launcher.
+   */
+  features?: Partial<FeaturePorts> | ((ctx: FeatureContext) => Partial<FeaturePorts>);
+  /** Extra endpoints keyed by exact path, e.g. `{ "/mcp": { auth: "none", handler } }`. */
+  extraRoutes?: Readonly<Record<string, ExtraRoute>>;
+  /** What `hello` advertises; by default derived from the features passed in. */
+  capabilities?: EngineCapability[];
+  /** The DB worker entry when bundled (`db-worker.mjs` next to `engine.mjs`). */
+  storeWorkerUrl?: URL;
+  /** How long start-up may wait for provider detection before the port opens (default 0). */
+  detectWaitMs?: number;
+  // Test seams.
+  adapters?: Partial<Record<ProviderId, ProviderAdapter>>;
+  timings?: Partial<LifecycleTimings>;
+  ws?: { limits?: Partial<WsLimits>; versions?: Versions; onSocket?: (socket: Duplex) => void };
+  maxPendingBytes?: number;
+}
+
+/** What a feature factory gets; everything is built before the engine itself. */
+export interface FeatureContext {
+  paths: EnginePaths;
+  log: Log;
+  providers: core.AdapterProviderPort;
+  spawner: Spawner;
+  launcher: ProcessLauncher;
+}
+
+export interface ComposedEngine {
+  running: RunningEngine;
+  engine: core.Engine;
+  providers: core.AdapterProviderPort;
+  ws: WsServer;
+  lifecycle: Lifecycle;
+  /** For the features that start processes (Run, checks, terminal): through mythra-spawn. */
+  spawner: Spawner;
+  launcher: ProcessLauncher;
+}
+
+export type ComposeResult =
+  | { kind: "locked"; ownerPid: number | null }
+  | { kind: "ready"; readyMs: number; composed: ComposedEngine };
+
+const CAPABILITIES: Partial<Record<keyof FeaturePorts, EngineCapability[]>> = {
+  delegation: ["subagents"],
+  runSessions: ["runSessions"],
+  terminal: ["terminal"],
+  voice: ["voice"],
+  usage: ["usage"],
+  relay: ["relay"],
+  handoff: ["handoff"],
+  checks: ["checks"],
+};
+
+function capabilitiesOf(features: Partial<FeaturePorts>): EngineCapability[] {
+  return Object.entries(CAPABILITIES).flatMap(([name, caps]) =>
+    features[name as keyof FeaturePorts] ? (caps ?? []) : [],
+  );
+}
+
+function realAdapters(version: string): Partial<Record<ProviderId, ProviderAdapter>> {
+  // Billing and the Isolated switch come from settings once the settings UI exists; until then
+  // both providers run on the user's own setup (D1): Claude subscription, Codex shared mode.
+  return {
+    claude: createClaudeAdapter({ billing: () => "subscription" }),
+    codex: createCodexAdapter({ mode: "shared", clientVersion: version }),
+  };
+}
+
+export async function startComposedEngine(o: ComposeOptions): Promise<ComposeResult> {
+  const launcher = createProcessLauncher({ helperPath: o.spawnHelper });
+  const spawner = o.spawnHelper ? createJobSpawner({ binary: o.spawnHelper }) : createNodeSpawner();
+  const adapters = o.adapters ?? realAdapters(o.version);
+  const providers = core.createAdapterProviderPort({
+    adapters,
+    launcher,
+    env: buildProviderEnv({ parent: process.env }),
+    minVersion: { claude: MIN_CLAUDE_VERSION, codex: MIN_CODEX_VERSION },
+  });
+  let parts: Omit<ComposedEngine, "running" | "providers" | "spawner" | "launcher"> | null = null;
+
+  const result = await startEngine({
+    paths: o.paths,
+    version: o.version,
+    dev: o.dev,
+    secureDir: o.secureDir,
+    shutdown: o.shutdown,
+    log: o.log,
+    async prepare({ http, tickets, instanceId }) {
+      let lifecycle: Lifecycle | null = null;
+      const features = {
+        engineControl: engineControl({
+          drain: (mode) => lifecycle?.drain(mode),
+          refresh: async (provider) => {
+            await providers.refresh(provider);
+            await engine.providersChanged();
+          },
+        }),
+        ...(typeof o.features === "function"
+          ? o.features({ paths: o.paths, log: o.log, providers, spawner, launcher })
+          : o.features),
+      };
+      // E3–E4: open (and migrate) the store, then recover in-flight work, before the port opens.
+      const engine = await core.createEngine({
+        dataDir: o.paths.home,
+        providers,
+        exec: createExecPort(),
+        features,
+        instanceId,
+        ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
+        ...(o.storeWorkerUrl ? { storeWorkerUrl: o.storeWorkerUrl } : {}),
+        onError: (message, err) => o.log(`engine: ${message}: ${(err as Error)?.stack ?? err}`),
+      });
+      o.shutdown.onShutdown(async () => {
+        await engine.close();
+        for (const a of Object.values(adapters)) {
+          await (a as { dispose?: () => Promise<void> }).dispose?.();
+        }
+      });
+
+      const ws = attachWsServer({
+        http,
+        engine,
+        redeemTicket: (t) => tickets.redeem(t),
+        hello: {
+          version: o.version,
+          instanceId,
+          hostId: engine.hostId,
+          hostName: hostname(),
+          platform: process.platform === "darwin" ? "darwin" : "win32",
+          capabilities: o.capabilities ?? capabilitiesOf(features),
+        },
+        ...(o.ws?.versions ? { versions: o.ws.versions } : {}),
+        ...(o.ws?.limits ? { limits: o.ws.limits } : {}),
+        ...(o.ws?.onSocket ? { onSocket: o.ws.onSocket } : {}),
+        accepting: () => !o.shutdown.started && lifecycle?.state !== "stopping",
+        log: o.log,
+      });
+      // E10: clients hear `stopping` and get 4009 before the store closes (hooks run newest first).
+      o.shutdown.onShutdown(async () => {
+        ws.notice({ kind: "stopping", message: "The engine is stopping." });
+        await ws.closeAll();
+      });
+      for (const [path, route] of Object.entries(o.extraRoutes ?? {})) {
+        http.route("*", path, route.auth, route.handler);
+      }
+
+      lifecycle = createLifecycle({
+        engine,
+        clients: () => ws.clients(),
+        notice: (n) => ws.notice(n),
+        exit: (reason) => o.shutdown.shutdown(reason),
+        log: o.log,
+        ...(o.timings ? { timings: o.timings } : {}),
+      });
+      lifecycle.start();
+      parts = { engine, ws, lifecycle };
+
+      // Detection spawns the providers' CLIs (seconds for Codex), so the port opens without waiting
+      // (cold start under 1 s): the providers topic and turns queued on a provider hear it finish.
+      const detected = providers
+        .refresh()
+        .then(() => engine.providersChanged())
+        .catch((e) => o.log(`provider detection failed: ${(e as Error).message}`));
+      const wait = o.detectWaitMs ?? 0;
+      if (wait > 0) await Promise.race([detected, new Promise((r) => setTimeout(r, wait).unref())]);
+
+      const lc = lifecycle;
+      return {
+        state: () => (o.shutdown.started ? "stopping" : lc.state),
+        status: () => lc.status(),
+        drain: (mode) => lc.drain(mode),
+        ticketIssued: () => lc.touch(),
+      };
+    },
+  });
+  if (result.kind === "locked") return result;
+  if (!parts) throw new Error("the engine was not prepared");
+  const { engine, ws, lifecycle } = parts as NonNullable<typeof parts>;
+  return {
+    kind: "ready",
+    readyMs: result.readyMs,
+    composed: {
+      running: result.engine,
+      engine,
+      providers,
+      ws,
+      lifecycle,
+      spawner,
+      launcher,
+    },
+  };
+}

@@ -1,9 +1,11 @@
-// Engine start-up, lifecycle.md §10.1 E1 → E5 (migrations and recovery arrive with the store):
-// take the singleton lock, secure the state folder, listen on loopback, publish `engine.json`.
-// Shutdown hooks undo it in reverse: stop listening, remove `engine.json`, release the lock.
+// Engine start-up, lifecycle.md §10.1 E1 → E5: take the singleton lock, secure the state folder,
+// let `prepare` open the store and recover (E3–E4), then listen on loopback and publish
+// `engine.json`. Shutdown hooks undo it in reverse; whatever `prepare` registers runs first, so the
+// WebSocket clients and the store are closed before the listener and the lock.
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import {
+  type AdminStatus,
   type DrainRequest,
   DrainRequest as DrainRequestSchema,
   type EngineJson,
@@ -25,6 +27,23 @@ type EngineState = HealthResponse["state"];
 export const EXIT_LOCKED = 3;
 export const EXIT_START_FAILED = 4;
 
+export interface PrepareContext {
+  http: EngineHttpServer;
+  tickets: TicketStore;
+  /** New per start: in `engine.json`, `/health`, and the prefix of every watermark. */
+  instanceId: string;
+}
+
+/** What the admin endpoints talk to once the engine exists. */
+export interface Prepared {
+  state(): EngineState;
+  status(): Promise<AdminStatus>;
+  /** E7/E8: starts a drain; the engine exits when it ends. */
+  drain(mode: DrainRequest["mode"]): void;
+  /** A ticket was issued (a client is about to connect). */
+  ticketIssued?(): void;
+}
+
 export interface StartOptions {
   paths: EnginePaths;
   version: string;
@@ -32,10 +51,12 @@ export interface StartOptions {
   secureDir: SecureDir;
   shutdown: Shutdown;
   log: Log;
-  /** Running work that makes a tray Quit ask first. The thread actors supply it later. */
-  activeWork?: () => number;
-  /** Drain running work (E7/E8). Resolves when nothing is running. Default: nothing to drain. */
-  drain?: (mode: DrainRequest["mode"]) => Promise<void>;
+  /**
+   * Runs after the lock and the state folder, before the port opens: open the store, recover,
+   * register routes and the WebSocket server on `http`, and register shutdown hooks.
+   * Without it (bootstrap tests) there is no work: a drain stops the engine at once.
+   */
+  prepare?(ctx: PrepareContext): Promise<Prepared>;
 }
 
 export interface RunningEngine {
@@ -48,6 +69,20 @@ export interface RunningEngine {
 export type StartResult =
   | { kind: "locked"; ownerPid: number | null }
   | { kind: "ready"; engine: RunningEngine; readyMs: number };
+
+/** No engine behind the bootstrap: nothing runs, so a drain is an immediate stop. */
+function bare(shutdown: Shutdown): Prepared {
+  let state: EngineState = "ready";
+  return {
+    state: () => state,
+    status: async () => ({ state, activeWork: 0 }),
+    drain(mode) {
+      if (state !== "ready") return;
+      state = "stopping";
+      void shutdown.shutdown(`drain(${mode})`);
+    },
+  };
+}
 
 export async function startEngine(options: StartOptions): Promise<StartResult> {
   const started = performance.now();
@@ -67,11 +102,13 @@ export async function startEngine(options: StartOptions): Promise<StartResult> {
   if (!lock.ok) return { kind: "locked", ownerPid: lock.ownerPid };
   shutdown.onShutdown(() => lock.release());
 
-  let state: EngineState = "ready";
   const instanceId = randomUUID();
   const bootstrapSecret = randomBytes(32).toString("base64url");
   const tickets = createTicketStore();
   const http = createEngineHttpServer({ bootstrapSecret, dev: options.dev, log });
+  let prepared: Prepared = bare(shutdown);
+  let stopping = false;
+  const state = (): EngineState => (stopping ? "stopping" : prepared.state());
 
   http.route("GET", "/health", "none", (_req, res) => {
     const body: HealthResponse = {
@@ -80,40 +117,38 @@ export async function startEngine(options: StartOptions): Promise<StartResult> {
       protocols: [...SUPPORTED_PROTOCOLS],
       instanceId,
       pid: process.pid,
-      state,
+      state: state(),
     };
     sendJson(res, 200, body);
   });
   http.route("POST", "/auth/ticket", "bootstrap", (_req, res) => {
-    if (state !== "ready") return sendJson(res, 503, { error: "ENGINE_DRAINING", state });
+    const now = state();
+    if (now !== "ready") return sendJson(res, 503, { error: "ENGINE_DRAINING", state: now });
+    prepared.ticketIssued?.();
     sendJson(res, 200, tickets.issue());
   });
-  // Not in protocol.md yet: what the shell needs to decide whether tray Quit asks first.
-  http.route("GET", "/admin/status", "bootstrap", (_req, res) => {
-    sendJson(res, 200, { state, activeWork: options.activeWork?.() ?? 0 });
+  http.route("GET", "/admin/status", "bootstrap", async (_req, res) => {
+    const status = stopping ? { state: state(), activeWork: 0 } : await prepared.status();
+    sendJson(res, 200, status);
   });
   http.route("POST", "/admin/drain", "bootstrap", async (req, res) => {
     const parsed = DrainRequestSchema.safeParse(await readJson(req));
     if (!parsed.success) return sendJson(res, 400, { error: "INVALID_PARAMS" });
-    sendJson(res, 202, { state: state === "ready" ? "draining" : state });
-    if (state !== "ready") return;
-    state = "draining";
-    log(`drain(${parsed.data.mode}) requested`);
-    void Promise.resolve(options.drain?.(parsed.data.mode))
-      .catch((e) => log(`drain failed: ${(e as Error).message}`))
-      .finally(() => {
-        state = "stopping";
-        void shutdown.shutdown(`drain(${parsed.data.mode})`);
-      });
+    if (!stopping) prepared.drain(parsed.data.mode);
+    sendJson(res, 202, { state: state() });
+  });
+
+  // Registered before `prepare`, so it runs after prepare's hooks (newest first).
+  shutdown.onShutdown(async () => {
+    stopping = true;
+    removeEngineJsonIfOurs(paths.engineJson, instanceId);
+    await http.close();
   });
 
   try {
-    const [, port] = await Promise.all([options.secureDir(paths.home), http.listen()]);
-    shutdown.onShutdown(async () => {
-      state = "stopping";
-      removeEngineJsonIfOurs(paths.engineJson, instanceId);
-      await http.close();
-    });
+    await options.secureDir(paths.home);
+    if (options.prepare) prepared = await options.prepare({ http, tickets, instanceId });
+    const port = await http.listen();
     const info: EngineJson = {
       pid: process.pid,
       processStartedAt: new Date(performance.timeOrigin).toISOString(),
@@ -128,7 +163,7 @@ export async function startEngine(options: StartOptions): Promise<StartResult> {
     published = info;
     const readyMs = Math.round((performance.now() - started) * 10) / 10;
     log(`ready on 127.0.0.1:${port}, version ${options.version}, ${readyMs} ms`);
-    return { kind: "ready", engine: { http, tickets, info, state: () => state }, readyMs };
+    return { kind: "ready", engine: { http, tickets, info, state }, readyMs };
   } catch (e) {
     await http.close().catch(() => {});
     await lock.release();

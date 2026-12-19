@@ -79,10 +79,6 @@ root, for QA. Icons come from `legacy/brand/icons` (referenced, not copied).
 
 ## Gaps against the specs (for the protocol/lifecycle owners)
 
-- **`GET /admin/status`** (bootstrap secret) → `{state, activeWork}` is not in protocol.md §1 yet.
-  The shell needs it to decide whether tray Quit must ask. `activeWork` is 0 until the thread
-  actors exist.
-  - QA hook until then: an engine started with `MYTHRA_QA_ACTIVE_WORK=<n>` reports `n`.
 - Paths differ from the specs in two places:
   - lifecycle.md E1 names `~/.mythra/code/engine.lock`. Here the engine holds a named pipe and the
     shell holds `bootstrap.lock`, per 0001 §2.6, which postdates it.
@@ -107,7 +103,7 @@ It was installed with `/S` and launched through Explorer, the way a user launche
 | Reopen | ✔ "attached to engine pid … in 3.8 ms", same `instanceId`, one `mythra-node.exe`. |
 | Second launch while open | ✔ Still one shell process; the window is focused. |
 | "End process tree" (`taskkill /PID <shell> /T /F`) | ✔ It killed the shell and its WebView2 children. The engine survived and stayed `ready`. |
-| Tray → Quit with work running (`MYTHRA_QA_ACTIVE_WORK=2`) | ✔ Prompt: "2 runs are still working." with Wait for running work / Stop it / Leave it running. **Escape** gave "Leave it running": the shell quit and the engine stayed. **Stop it**: the shell quit, then `drain(stop)` made the engine exit and remove `engine.json`. |
+| Tray → Quit with work running (`MYTHRA_QA_ACTIVE_WORK=2`, a QA hook since replaced by real counts from `/admin/status`) | ✔ Prompt: "2 runs are still working." with Wait for running work / Stop it / Leave it running. **Escape** gave "Leave it running": the shell quit and the engine stayed. **Stop it**: the shell quit, then `drain(stop)` made the engine exit and remove `engine.json`. |
 | `engine_connection` from the real webview (via WebView2 DevTools) | ✔ Page `http://tauri.localhost/` (built `apps/web`). Two calls gave two distinct 43-character tickets with `wsUrl ws://127.0.0.1:<port>/ws`; the bootstrap secret was absent. |
 | Job Object (`mythra-spawn -- node …` spawning a `detached: true` grandchild) | ✔ Killing the helper killed the grandchild too. |
 | `pnpm desktop:dev` | ✔ Vite on :5173, a debug shell titled "Mythra Code Dev" and an engine in `~/.mythra/code-dev` (ready in 26 ms). `/health` accepts the `http://localhost:5173` Origin, which only dev builds allow. Started from an agent terminal, the shell sat in a job that forbids breakaway and logged the 0001 §2.4 warning. Launches from Explorer or the Start menu aren't in a job. |

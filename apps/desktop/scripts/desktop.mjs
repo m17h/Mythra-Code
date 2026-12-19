@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  cpSync,
   createReadStream,
   createWriteStream,
   existsSync,
@@ -137,7 +138,11 @@ async function bundleEngine(dev) {
   const version = tauriConf().version;
   await build({
     absWorkingDir: repoRoot,
-    entryPoints: { engine: join(repoRoot, "apps", "engine", "src", "main.ts") },
+    entryPoints: {
+      engine: join(repoRoot, "apps", "engine", "src", "main.ts"),
+      // The store's SQLite worker runs as its own file; main.ts points the store at it.
+      "db-worker": join(repoRoot, "packages", "core", "src", "store", "worker.ts"),
+    },
     outdir: out,
     bundle: true,
     splitting: true,
@@ -155,9 +160,53 @@ async function bundleEngine(dev) {
       __MYTHRA_ENGINE_VERSION__: JSON.stringify(version),
       __MYTHRA_DEV_BUILD__: String(dev),
     },
+    // Native modules esbuild can't inline; stageNative copies them next to engine.mjs.
+    external: NATIVE.map((n) => n.name),
     logLevel: "warning",
   });
+  stageNative(join(out, "node_modules"));
   console.log(`engine ${version}${dev ? " (dev)" : ""} bundled into ${out}`);
+}
+
+// Packages the engine loads at runtime with a `.node` binary (packages/voice/README.md for the
+// keyring; packages/exec/src/terminal.ts loads node-pty). `from` is the workspace package that
+// depends on it; `platform` lists the per-platform packages resolved next to it.
+const NATIVE = [
+  {
+    name: "@napi-rs/keyring",
+    from: "packages/voice",
+    platform: ["@napi-rs/keyring-win32-x64-msvc"],
+  },
+  { name: "node-pty", from: "packages/exec", platform: [] },
+];
+
+function packageDir(name, fromDir) {
+  const req = createRequire(join(fromDir, "package.json"));
+  return dirname(req.resolve(`${name}/package.json`));
+}
+
+function stageNative(modules) {
+  const keep = (src) => {
+    const base = src.replaceAll("\\", "/");
+    if (/\.(pdb|map)$|\.test\.js$/.test(base)) return false;
+    // node-pty: only the runtime (lib/ and this platform's prebuilds), no sources or build scripts.
+    if (/\/node-pty\/(src|deps|third_party|scripts|typings)(\/|$)|\/binding\.gyp$/.test(base))
+      return false;
+    const pre = base.match(/\/prebuilds\/([^/]+)/);
+    return !pre || pre[1] === `${process.platform}-${process.arch}`;
+  };
+  for (const mod of NATIVE) {
+    const dir = packageDir(mod.name, join(repoRoot, mod.from));
+    cpSync(dir, join(modules, mod.name), { recursive: true, filter: keep, dereference: true });
+    for (const plat of mod.platform) {
+      if (!plat.includes(`${process.platform}-${process.arch}`)) continue;
+      cpSync(packageDir(plat, dir), join(modules, plat), {
+        recursive: true,
+        filter: keep,
+        dereference: true,
+      });
+    }
+  }
 }
 
 async function stage(dev) {

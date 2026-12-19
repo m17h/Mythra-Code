@@ -217,6 +217,9 @@ importers:
       '@mythra/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mythra/exec':
+        specifier: workspace:*
+        version: link:../../packages/exec
       '@mythra/git':
         specifier: workspace:*
         version: link:../../packages/git
@@ -241,6 +244,10 @@ importers:
       '@mythra/relay':
         specifier: workspace:*
         version: link:../../packages/relay
+    devDependencies:
+      '@mythra/client':
+        specifier: workspace:*
+        version: link:../../packages/client
 
   apps/web:
     dependencies:
