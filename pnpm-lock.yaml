@@ -226,6 +226,9 @@ importers:
       '@mythra/plans':
         specifier: workspace:*
         version: link:../../packages/plans
+      '@mythra/project-config':
+        specifier: workspace:*
+        version: link:../../packages/project-config
       '@mythra/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -241,6 +244,10 @@ importers:
       '@mythra/relay':
         specifier: workspace:*
         version: link:../../packages/relay
+    devDependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.3
+        version: 1.32.3(supports-color@7.2.0)(zod@4.6.7)
 
   apps/web:
     dependencies:

@@ -1,0 +1,335 @@
+// The engine's managed sub-agents (subagents.md, PLAN M3.11): the DelegationPort the turn machine
+// calls, the `child.*` commands the UI sends, and the lane that serializes every task and wake
+// write. Hooks arrive after commit and post work to the lane; provider I/O (a steer) happens off
+// the lane, and its outcome comes back as another lane task.
+import type { Request, RequestAnswer, RequestId, ThreadId, TurnId } from "@mythra/protocol";
+import type { EngineCore } from "../engine/core.ts";
+import { EngineError, notFound } from "../engine/errors.ts";
+import type {
+  CommandCall,
+  DelegationPort,
+  TurnChangedEvent,
+  TurnEndedEvent,
+} from "../engine/ports.ts";
+import { answerInStep } from "../engine/requests.ts";
+import { parseDocs } from "../engine/rows.ts";
+import { Tx } from "../engine/tx.ts";
+import { isChildTerminal } from "../lifecycle/child-task.ts";
+import { updateRows } from "../store/sql.ts";
+import { commit, type DelegationCtx, ToolError } from "./context.ts";
+import {
+  acknowledge,
+  applyTaskEvents,
+  cancelTask,
+  type FollowUps,
+  onChildTurn,
+  onStop,
+} from "./settle.ts";
+import { loadTask, loadTasks, type TaskRecord, updateTask } from "./tasks.ts";
+import {
+  dropFromWake,
+  onParentTurn,
+  plan,
+  type Route,
+  route,
+  settleWake,
+  startWakeRun,
+  type WakeRow,
+} from "./wakes.ts";
+
+export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
+  readonly core: EngineCore;
+  readonly #waiters = new Map<string, Set<() => void>>();
+  /** While the engine recovers, every wake is planned held (I-C5). */
+  #recovering = true;
+
+  constructor(core: EngineCore) {
+    this.core = core;
+  }
+
+  // ── lane ────────────────────────────────────────────────────────────────────────────────────
+
+  /** Runs `fn` on the global lane; failures are logged, never retried. */
+  post(what: string, fn: () => Promise<unknown>): void {
+    this.core.global.run(fn).catch((err) => {
+      if ((err as Error)?.name !== "Halted") this.core.log(`delegation: ${what} failed`, err);
+    });
+  }
+
+  lane<T>(fn: () => Promise<T>): Promise<T> {
+    return this.core.global.run(fn);
+  }
+
+  changed(taskIds: readonly string[]): void {
+    for (const id of taskIds) for (const w of this.#waiters.get(id) ?? []) w();
+  }
+
+  /** Resolves when the task's row changes, after `ms`, or on abort; never throws. */
+  waitChange(taskId: string, ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((done) => {
+      const set = this.#waiters.get(taskId) ?? new Set();
+      this.#waiters.set(taskId, set);
+      const finish = () => {
+        set.delete(finish);
+        if (set.size === 0) this.#waiters.delete(taskId);
+        cancel();
+        signal?.removeEventListener("abort", finish);
+        done();
+      };
+      const cancel = this.core.ports.clock.setTimer(ms, finish);
+      set.add(finish);
+      signal?.addEventListener("abort", finish, { once: true });
+      if (signal?.aborted) finish();
+    });
+  }
+
+  // ── follow-ups (called on the lane; they queue behind the current lane task) ───────────────
+
+  planWake(parentThreadId: string, held: boolean): void {
+    const asHeld = held || this.#recovering;
+    this.post("plan wake", async () => {
+      const id = await plan(this, parentThreadId, asHeld);
+      if (id) this.deliver(id);
+    });
+  }
+
+  deliver(wakeId: string): void {
+    this.post("deliver wake", async () => this.#dispatch(await route(this, wakeId)));
+  }
+
+  async ackWake(wakeId: string, taskId: string): Promise<void> {
+    await dropFromWake(this, wakeId, taskId);
+    const w = await this.core.store.get<WakeRow>("SELECT * FROM parent_wakes WHERE id = ?", [
+      wakeId,
+    ]);
+    if (w?.state === "superseded") this.planWake(w.parent_thread_id, false);
+  }
+
+  async #dispatch(r: Route): Promise<void> {
+    if (r.kind === "newRun") {
+      const turnId = await startWakeRun(this, r.wake, r.text);
+      if (turnId) await settleWake(this, r.wake.id, "dispatched", turnId);
+      return;
+    }
+    if (r.kind === "steer") void this.#steer(r);
+  }
+
+  /** The steer is provider I/O: off the lane. Its outcome is recorded on the lane. */
+  async #steer(r: Extract<Route, { kind: "steer" }>): Promise<void> {
+    const actor = this.core.actor(r.wake.parent_thread_id as ThreadId);
+    let accepted = false;
+    try {
+      const placed = await actor.step((s) => {
+        const t = s.view.activeTurn;
+        if (t?.id !== r.turnId || t.status !== "running") return false;
+        s.addItem({
+          type: "user",
+          turnId: t.id,
+          text: r.text,
+          attachments: [],
+          origin: "childWake",
+        });
+        return true;
+      });
+      if (placed.value) accepted = await actor.runner.steer({ text: r.text });
+    } catch (err) {
+      this.core.log("delegation: wake steer failed", err);
+    }
+    this.post("steer outcome", async () => {
+      if (accepted) {
+        await settleWake(this, r.wake.id, "accepted");
+        this.planWake(r.wake.parent_thread_id, false);
+      } else if (await settleWake(this, r.wake.id, "back")) {
+        // Back to planned: delivered as a new run once the parent's turn ends (or now, if it has).
+        this.deliver(r.wake.id);
+      }
+    });
+  }
+
+  // ── DelegationPort ──────────────────────────────────────────────────────────────────────────
+
+  turnChanged(e: TurnChangedEvent): void {
+    this.post("turn changed", async () => {
+      if (e.isChild) await onChildTurn(this, this, e);
+      const w = await onParentTurn(this, e);
+      if (w.accept && (await settleWake(this, w.accept, "accepted"))) {
+        this.planWake(e.threadId, false);
+      }
+      if (w.unknown) await settleWake(this, w.unknown, "deliveryUnknown");
+      if (w.held) await settleWake(this, w.held, "held");
+      if (w.deliver) this.deliver(w.deliver);
+    });
+  }
+
+  childTurnEnded(_e: TurnEndedEvent): void {
+    // `turnChanged` carries the terminal status too; nothing more to do here.
+  }
+
+  cascadeStop(e: { threadId: ThreadId; turnId: TurnId }): void {
+    this.post("cascade stop", () => onStop(this, this, e.threadId));
+  }
+
+  launchAnswered(e: { requestId: RequestId; answer: RequestAnswer }): void {
+    if (e.answer.kind !== "childLaunch") return;
+    const approved = e.answer.approve;
+    this.post("launch answer", async () => {
+      const [task] = await loadTasks(this.core.store, "launch_request_id = ?", [e.requestId]);
+      if (task) await applyTaskEvents(this, this, task, [{ type: "launchDecision", approved }]);
+    });
+  }
+
+  /** `child.*` commands. They run on the global lane already (the bus's `onGlobal`). */
+  async command(call: CommandCall, _tx: Tx): Promise<unknown> {
+    const a = call.args as Record<string, string>;
+    switch (call.method) {
+      case "child.cancel": {
+        const task = await loadTask(this.core.store, a.childTaskId ?? "");
+        if (!task) throw notFound("childTask", a.childTaskId ?? "");
+        // Morgan's Stop: no ceiling check, and the parent is woken with the outcome (§5.3).
+        await cancelTask(this, this, task, "userStop");
+        return {};
+      }
+      case "child.approveAllFromRun":
+        return { approved: await this.#approveAll(call, a.parentTurnId as TurnId) };
+      case "child.deliverHeld":
+        return this.#held(a.parentThreadId ?? "", "deliver");
+      case "child.dismissHeld":
+        return this.#held(a.parentThreadId ?? "", "dismiss");
+      default:
+        throw new EngineError("CAPABILITY_UNSUPPORTED", `${call.method} isn't supported`);
+    }
+  }
+
+  async #approveAll(call: CommandCall, parentTurnId: TurnId): Promise<number> {
+    const reqs = parseDocs<Request>(
+      await this.core.store.all(
+        "SELECT doc FROM requests WHERE turn_id = ? AND kind = 'childLaunch' AND state = 'open'",
+        [parentTurnId],
+      ),
+    );
+    let n = 0;
+    for (const r of reqs) {
+      const actor = this.core.actor(r.threadId);
+      await actor.step((s) =>
+        answerInStep(s, actor, call.principal, r.id, r.rev, { kind: "childLaunch", approve: true }),
+      );
+      n++;
+    }
+    return n;
+  }
+
+  async #held(parentThreadId: string, action: "deliver" | "dismiss"): Promise<{ turnId?: TurnId }> {
+    const w = await this.core.store.get<WakeRow>(
+      "SELECT * FROM parent_wakes WHERE parent_thread_id = ? AND state = 'held' ORDER BY generation DESC LIMIT 1",
+      [parentThreadId],
+    );
+    if (!w) throw new EngineError("INVALID_STATE", "there are no held child results");
+    const at = new Date(this.core.ports.clock.now()).toISOString();
+    const tx = new Tx();
+    const tasks = await loadTasks(this.core.store, "wake_id = ?", [w.id]);
+    if (action === "dismiss") {
+      tx.write(
+        updateRows(
+          "parent_wakes",
+          { state: "superseded", updated_at: at },
+          { id: w.id, state: "held" },
+          1,
+        ),
+      );
+      for (const t of tasks) updateTask(tx, t, { ...t, delivery: "disposed" });
+      await commit(this, tx);
+      return {};
+    }
+    tx.write(
+      updateRows(
+        "parent_wakes",
+        { state: "planned", updated_at: at },
+        { id: w.id, state: "held" },
+        1,
+      ),
+    );
+    await commit(this, tx);
+    const r = await route(this, w.id);
+    if (r.kind === "newRun") {
+      const turnId = await startWakeRun(this, r.wake, r.text);
+      if (turnId) {
+        await settleWake(this, r.wake.id, "dispatched", turnId);
+        return { turnId };
+      }
+    } else await this.#dispatch(r);
+    return {};
+  }
+
+  // ── engine restart (subagents.md §4.6, I-C5) ────────────────────────────────────────────────
+
+  /** Children whose turn died with the engine end `interrupted`; open wakes are held. */
+  async recover(): Promise<void> {
+    await this.lane(async () => {
+      const live = await loadTasks(
+        this.core.store,
+        "status IN ('starting', 'running', 'blocked') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = child_thread_id AND t.status IN ('queued', 'starting', 'running', 'stopping'))",
+        [],
+      );
+      for (const t of live) {
+        await applyTaskEvents(this, this, t, [{ type: "engineRecovered", turnEnded: true }]);
+      }
+      const at = new Date(this.core.ports.clock.now()).toISOString();
+      const tx = new Tx();
+      tx.write(updateRows("parent_wakes", { state: "held", updated_at: at }, { state: "planned" }));
+      tx.write(
+        updateRows(
+          "parent_wakes",
+          { state: "delivery_unknown", updated_at: at },
+          { state: "dispatched" },
+        ),
+      );
+      await this.core.commit(tx);
+    });
+    // Wakes planned by recovery's own follow-ups are already queued behind the pass above.
+    await this.core.global.idle();
+    this.#recovering = false;
+  }
+
+  // ── helpers the agent tools use ─────────────────────────────────────────────────────────────
+
+  /** Reads a task the caller started; anything else is outside its subtree (F20). */
+  async ownTask(parentThreadId: string, taskId: string): Promise<TaskRecord> {
+    const t = await loadTask(this.core.store, taskId);
+    if (!t || t.parentThreadId !== parentThreadId) {
+      throw new ToolError("not_found", `No task ${taskId} was started by this thread.`);
+    }
+    return t;
+  }
+
+  /** Sets the wake policy while a blocking wait is active (§4.4), then restores it and replans. */
+  async withWait<T>(task: TaskRecord, fn: () => Promise<T>): Promise<T> {
+    await this.lane(async () => {
+      const cur = await loadTask(this.core.store, task.id);
+      if (cur && cur.wakePolicy !== "whenIdle" && !isChildTerminal(cur.status)) {
+        const tx = new Tx();
+        updateTask(tx, cur, { ...cur, wakePolicy: "whenIdle" });
+        await commit(this, tx);
+      }
+    });
+    try {
+      return await fn();
+    } finally {
+      // Runs even when the MCP request was aborted (HTTP disconnect or Stop).
+      this.post("end wait", async () => {
+        const cur = await loadTask(this.core.store, task.id);
+        if (!cur || cur.wakePolicy === "always") return;
+        const tx = new Tx();
+        updateTask(tx, cur, { ...cur, wakePolicy: "always" });
+        await commit(this, tx);
+        if (cur.delivery === "pending") this.planWake(cur.parentThreadId, false);
+      });
+    }
+  }
+
+  acknowledge(task: TaskRecord): Promise<TaskRecord> {
+    return this.lane(async () => {
+      const cur = (await loadTask(this.core.store, task.id)) ?? task;
+      return acknowledge(this, this, cur);
+    });
+  }
+}

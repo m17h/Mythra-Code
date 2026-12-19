@@ -15,6 +15,7 @@ import {
   type TopicRef,
   type Turn,
 } from "@mythra/protocol";
+import { fromRow, toChildTask } from "../delegation/tasks.ts";
 import { parseWatermark } from "../store/hash.ts";
 import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
@@ -140,6 +141,16 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
       sql: "SELECT doc FROM checkouts WHERE id = (SELECT checkout_id FROM threads WHERE id = ?)",
       params: t,
     },
+    // Managed sub-agents (subagents.md §3.1): this thread's tasks, and the task that made it.
+    {
+      sql: "SELECT * FROM delegated_tasks WHERE parent_thread_id = ? ORDER BY created_at, id",
+      params: t,
+    },
+    {
+      sql: `SELECT * FROM delegated_tasks WHERE child_thread_id = ?
+              ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      params: t,
+    },
   ]);
   const thread = parseDoc<Thread>(results[0]?.[0]);
   if (!thread) throw notFound("thread", id);
@@ -157,8 +168,8 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
     checkout,
     latestReceipt: null,
     checkRuns: [],
-    children: [],
-    parent: null,
+    children: (results[7] ?? []).map((r) => toChildTask(fromRow(r))),
+    parent: results[8]?.[0] ? toChildTask(fromRow(results[8][0])) : null,
     runSessions: [],
     terminals: [],
   };

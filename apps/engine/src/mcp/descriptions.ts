@@ -1,0 +1,87 @@
+// What each `/mcp` tool tells the model, and the instructions block every agent holding the tools
+// gets (subagents.md §2.4). Descriptions stay well under Claude Code's truncation limit; a test
+// checks every one against the budget (quirk: CLAUDE-065).
+import type { AgentToolName } from "@mythra/protocol/mcp";
+
+export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
+  mythra_delegate_targets:
+    "List the providers and models you can delegate to, your limits (depth, active children, " +
+    "launches this run) and your access ceiling. Call once before your first mythra_delegate.",
+  mythra_delegate:
+    "Start a managed sub-agent: a child thread Morgan can open and steer, on any provider or " +
+    "model from mythra_delegate_targets, optionally in its own worktree. The child sees only " +
+    "`task`, so include the goal, files, constraints, what done means and how to report. " +
+    "Default mode is async: keep working and end your turn when nothing is left; the result " +
+    "wakes you. Use mode:'wait' only when this turn needs the result now. Set clientRequestId " +
+    "and reuse it to retry the same call; without it, two calls start two children.",
+  mythra_task_status:
+    "Read a delegated task's status and result. waitMs blocks (up to 45 s) until it finishes, " +
+    "asks a question or needs approval. Don't poll: completion wakes you anyway.",
+  mythra_task_cancel:
+    "Stop a delegated task and its descendants. The child keeps its thread and checkout.",
+  mythra_thread_send:
+    "Send a message to one of your children (or their descendants). auto: start a follow-up if " +
+    "it's idle, steer if it's running and steerable, otherwise queue.",
+  mythra_thread_read:
+    "Read a child thread's messages, newest last, paged by item sequence. Reading the final " +
+    "message of a finished child acknowledges its task.",
+  mythra_report:
+    "Record your final report for this run: a short summary, what you verified and how, what " +
+    "you couldn't verify, risks and follow-ups. Call it once when your work is done, before " +
+    "your final message.",
+  mythra_run_start:
+    "Start this thread's Run command (the project's dev server or app). Without full access, " +
+    "Morgan approves it in Mythra first and the status says so.",
+  mythra_run_stop: "Stop this thread's Run.",
+  mythra_run_read:
+    "Read the Run's output (newest bytes by default), its status, exit code and detected links.",
+  mythra_checks_run:
+    "Run the project's approved checks (tests, lint, build) against this thread's checkout. " +
+    "Returns check run ids for mythra_checks_status.",
+  mythra_checks_status: "Read check runs' status, exit code and the tail of their output.",
+};
+
+/** Tools a model should see without a deferred lookup (Claude tool search). */
+export const ALWAYS_LOAD: readonly AgentToolName[] = [
+  "mythra_delegate",
+  "mythra_task_status",
+  "mythra_task_cancel",
+];
+
+export const DELEGATE_ONLY: readonly AgentToolName[] = [
+  "mythra_delegate",
+  "mythra_delegate_targets",
+];
+
+export interface InstructionProfile {
+  depth: number;
+  maxDepth: number;
+  canDelegate: boolean;
+}
+
+/** The §2.4 block, generated from what this session can do; always under 2 KB. */
+export function agentInstructions(p: InstructionProfile): string {
+  const lines = ["## Mythra tools"];
+  if (p.canDelegate) {
+    lines.push(
+      "- Use your provider's native sub-agent tool for quick helpers on your own provider and model.",
+      '  Use mythra_delegate for another provider or model, a separate checkout (isolation:"worktree"),',
+      "  or work Morgan should be able to open and steer.",
+      "- Call mythra_delegate_targets once before your first mythra_delegate.",
+      '- The child sees only `task`: include the goal, files, constraints, what "done" means, and how to report.',
+      "- Default mode is async. After delegating, continue other work and end your turn when none is left;",
+      "  completion wakes you. Do not poll mythra_task_status or sleep.",
+      '- Reviewers: access:"read-only". Writers in parallel: isolation:"worktree".',
+      "- Stop children you no longer need with mythra_task_cancel.",
+    );
+  } else if (p.depth > 0) {
+    lines.push("- You can't delegate further: you are at the maximum depth.");
+  }
+  lines.push("- When your work is done, call mythra_report once before your final message.");
+  if (p.depth > 0) {
+    lines.push(
+      `You are a sub-agent (depth ${p.depth} of ${p.maxDepth}). Report with mythra_report when done.`,
+    );
+  }
+  return lines.join("\n");
+}

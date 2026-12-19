@@ -1,0 +1,47 @@
+// What a provider session's `/mcp` credential binds (subagents.md §2.1): the thread, the session's
+// runtime generation, the thread's depth, the project's maximum depth and the access ceiling.
+import type { SubagentLimits } from "@mythra/protocol";
+import type { ActorIo } from "../engine/io.ts";
+import type { AgentConfigPort, AgentSessionProfile } from "../engine/ports.ts";
+import type { ThreadView } from "../engine/view.ts";
+
+/** subagents.md §6 defaults, used when no project config port is wired (tests). */
+export const DEFAULT_LIMITS: SubagentLimits = {
+  maxDepth: 2,
+  maxActiveChildren: 6,
+  maxLaunchesPerRun: 12,
+  allowedTargets: "any",
+  paidLaunch: "confirm",
+};
+
+export async function limitsFor(
+  config: AgentConfigPort | undefined,
+  projectPath: string,
+): Promise<SubagentLimits> {
+  if (!config) return DEFAULT_LIMITS;
+  try {
+    return await config.subagents(projectPath);
+  } catch {
+    // An unreadable config never widens anything: the defaults are the narrowest common ground.
+    return DEFAULT_LIMITS;
+  }
+}
+
+export async function sessionProfile(
+  io: ActorIo,
+  v: ThreadView,
+  generation: number,
+): Promise<AgentSessionProfile> {
+  const row = await io.store.get<{ depth: number }>("SELECT depth FROM threads WHERE id = ?", [
+    v.thread.id,
+  ]);
+  const limits = await limitsFor(io.ports.agentConfig, v.project.path);
+  return {
+    threadId: v.thread.id,
+    provider: v.thread.binding.provider,
+    generation,
+    depth: Number(row?.depth ?? 0),
+    maxDepth: limits.maxDepth,
+    ceiling: v.thread.binding.accessLevel,
+  };
+}

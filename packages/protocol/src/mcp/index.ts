@@ -1,2 +1,3 @@
 // Agent tool schemas for the engine's `/mcp` endpoint. Not part of the client protocol.
 export * from "./delegation.ts";
+export * from "./tools.ts";

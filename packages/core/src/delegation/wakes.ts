@@ -1,0 +1,249 @@
+// Wakes (subagents.md §4): settled children's results go back to the parent as one engine-authored
+// message, steered into a running turn when that's safe, or as a new run (`origin: childWake`)
+// once the parent is idle. One open wake per parent (the partial unique index); a wake is an
+// ordinary send, so it's never replayed: after a restart it is held for Morgan (I-C5).
+import type { Thread, TurnId } from "@mythra/protocol";
+import { bindingInput, resolveBinding } from "../engine/binding.ts";
+import type { TurnChangedEvent } from "../engine/ports.ts";
+import { loadThread } from "../engine/rows.ts";
+import { createTurnInStep } from "../engine/turn-create.ts";
+import { Tx } from "../engine/tx.ts";
+import { planWake as choose } from "../lifecycle/wake.ts";
+import { insertRow, updateRows } from "../store/sql.ts";
+import { activeTurn, commit, type DelegationCtx } from "./context.ts";
+import { wakeText } from "./results.ts";
+import { loadTasks, updateTask } from "./tasks.ts";
+
+type WakeState = "planned" | "dispatched" | "accepted" | "delivery_unknown" | "superseded" | "held";
+
+export interface WakeRow {
+  id: string;
+  parent_thread_id: string;
+  generation: number;
+  task_ids: string;
+  state: WakeState;
+  run_id: string | null;
+  via: "steer" | "new_run";
+}
+
+const ids = (w: WakeRow): string[] => JSON.parse(w.task_ids) as string[];
+
+async function openWake(ctx: DelegationCtx, parentThreadId: string): Promise<WakeRow | null> {
+  return (
+    (await ctx.core.store.get<WakeRow>(
+      "SELECT * FROM parent_wakes WHERE parent_thread_id = ? AND state IN ('planned', 'dispatched')",
+      [parentThreadId],
+    )) ?? null
+  );
+}
+
+function setWake(tx: Tx, w: WakeRow, patch: Partial<WakeRow>, at: string): void {
+  tx.write(
+    updateRows("parent_wakes", { ...patch, updated_at: at }, { id: w.id, state: w.state }, 1),
+  );
+}
+
+const now = (ctx: DelegationCtx) => new Date(ctx.core.ports.clock.now()).toISOString();
+
+/** §4.1 step 3: claim every pending task the policy allows into a new wake. Lane only. */
+export async function plan(
+  ctx: DelegationCtx,
+  parentThreadId: string,
+  held: boolean,
+): Promise<string | null> {
+  if (await openWake(ctx, parentThreadId)) return null; // the next generation picks them up
+  const pending = await loadTasks(
+    ctx.core.store,
+    "parent_thread_id = ? AND delivery = 'pending' ORDER BY ended_at",
+    [parentThreadId],
+  );
+  const running = (await activeTurn(ctx, parentThreadId)) !== null;
+  const claimed = choose(
+    pending.map((t) => ({ id: t.id, wakePolicy: t.wakePolicy })),
+    false,
+    running,
+  );
+  if (!claimed) return null;
+  const gen = await ctx.core.store.get<{ g: number }>(
+    "SELECT coalesce(max(generation), 0) AS g FROM parent_wakes WHERE parent_thread_id = ?",
+    [parentThreadId],
+  );
+  const id = ctx.core.ports.ids.next("ItemId"); // the wake's id is its message's id (§3.3)
+  const at = now(ctx);
+  const tx = new Tx();
+  tx.write(
+    insertRow("parent_wakes", {
+      id,
+      parent_thread_id: parentThreadId,
+      generation: Number(gen?.g ?? 0) + 1,
+      task_ids: JSON.stringify(claimed),
+      state: held ? "held" : "planned",
+      via: "new_run",
+      created_at: at,
+      updated_at: at,
+    }),
+  );
+  for (const t of pending.filter((p) => claimed.includes(p.id))) {
+    updateTask(tx, t, { ...t, delivery: "claimed", wakeId: id });
+  }
+  await commit(ctx, tx);
+  return held ? null : id;
+}
+
+export type Route =
+  | { kind: "none" }
+  | { kind: "steer"; wake: WakeRow; text: string; turnId: TurnId }
+  | { kind: "newRun"; wake: WakeRow; text: string };
+
+/** §4.3: decides how a planned wake reaches the parent and marks it. Lane only, no provider I/O. */
+export async function route(ctx: DelegationCtx, wakeId: string): Promise<Route> {
+  const { store } = ctx.core;
+  const w = await store.get<WakeRow>("SELECT * FROM parent_wakes WHERE id = ?", [wakeId]);
+  if (w?.state !== "planned") return { kind: "none" };
+  const parent = await loadThread(store, w.parent_thread_id);
+  const tasks = await loadTasks(
+    store,
+    `id IN (${
+      ids(w)
+        .map(() => "?")
+        .join(", ") || "''"
+    })`,
+    ids(w),
+  );
+  const at = now(ctx);
+  const tx = new Tx();
+  if (!parent || parent.state === "archived" || tasks.length === 0) {
+    setWake(tx, w, { state: "superseded" }, at);
+    for (const t of tasks) updateTask(tx, t, { ...t, delivery: "disposed" });
+    await commit(ctx, tx);
+    return { kind: "none" };
+  }
+  const text = wakeText(tasks, (t) => `${t.provider} · ${t.model}, ${t.access}`);
+  const turn = await activeTurn(ctx, parent.id);
+  if (turn) {
+    const steerable =
+      turn.status === "running" &&
+      tasks.every((t) => t.wakePolicy === "always") &&
+      midTurnSafe(ctx, parent);
+    if (!steerable) return { kind: "none" }; // stays planned; delivered when the turn ends
+    setWake(tx, w, { state: "dispatched", via: "steer", run_id: turn.id }, at);
+    await commit(ctx, tx);
+    return { kind: "steer", wake: { ...w, state: "dispatched" }, text, turnId: turn.id };
+  }
+  if (parent.hold) {
+    setWake(tx, w, { state: "held" }, at); // F14: Deliver or Dismiss from the Desk
+    await commit(ctx, tx);
+    return { kind: "none" };
+  }
+  return { kind: "newRun", wake: w, text };
+}
+
+/** The parent's live session steers inside the turn (`capabilities.steer.midTurnSafe`). */
+function midTurnSafe(ctx: DelegationCtx, parent: Thread): boolean {
+  return ctx.core.actor(parent.id).runner.midTurnSafe;
+}
+
+/** A new parent run carrying the wake. Returns its turn id, or null when the parent got busy. */
+export async function startWakeRun(
+  ctx: DelegationCtx,
+  w: WakeRow,
+  text: string,
+): Promise<TurnId | null> {
+  const actor = ctx.core.actor(w.parent_thread_id as Thread["id"]);
+  const r = await actor.step((s) => {
+    const v = s.view;
+    if (v.activeTurn || v.thread.hold || v.queue.length > 0 || v.thread.state !== "open")
+      return null;
+    const binding = resolveBinding(
+      ctx.core.ports.providers,
+      bindingInput(v.thread.binding),
+      v.checkout,
+    );
+    return createTurnInStep(s, actor, { input: { text }, origin: "childWake", binding }).id;
+  });
+  return r.value;
+}
+
+/** Records how a dispatch went. `runId` null with `accepted`: a steer the provider confirmed. */
+export async function settleWake(
+  ctx: DelegationCtx,
+  wakeId: string,
+  outcome: "dispatched" | "accepted" | "back" | "held" | "deliveryUnknown",
+  runId: string | null = null,
+): Promise<boolean> {
+  const { store } = ctx.core;
+  const w = await store.get<WakeRow>("SELECT * FROM parent_wakes WHERE id = ?", [wakeId]);
+  if (!w) return false;
+  const at = now(ctx);
+  const tx = new Tx();
+  switch (outcome) {
+    case "dispatched":
+      if (w.state !== "planned") return false;
+      setWake(tx, w, { state: "dispatched", via: "new_run", run_id: runId }, at);
+      break;
+    case "back":
+      if (w.state !== "dispatched") return false;
+      setWake(tx, w, { state: "planned", run_id: null }, at);
+      break;
+    case "held":
+      if (w.state !== "dispatched" && w.state !== "planned") return false;
+      setWake(tx, w, { state: "held" }, at);
+      break;
+    case "deliveryUnknown":
+      if (w.state !== "dispatched") return false;
+      setWake(tx, w, { state: "delivery_unknown" }, at);
+      break;
+    case "accepted": {
+      if (w.state !== "dispatched") return false;
+      setWake(tx, w, { state: "accepted" }, at);
+      const tasks = await loadTasks(store, "wake_id = ? AND delivery = 'claimed'", [w.id]);
+      for (const t of tasks) updateTask(tx, t, { ...t, delivery: "delivered" });
+      break;
+    }
+  }
+  await commit(ctx, tx);
+  return true;
+}
+
+/** §4.2: a task read by the parent leaves its planned wake; an empty wake is superseded. */
+export async function dropFromWake(
+  ctx: DelegationCtx,
+  wakeId: string,
+  taskId: string,
+): Promise<void> {
+  const w = await ctx.core.store.get<WakeRow>("SELECT * FROM parent_wakes WHERE id = ?", [wakeId]);
+  if (w?.state !== "planned") return;
+  const rest = ids(w).filter((t) => t !== taskId);
+  const tx = new Tx();
+  setWake(
+    tx,
+    w,
+    rest.length ? { task_ids: JSON.stringify(rest) } : { state: "superseded" },
+    now(ctx),
+  );
+  await commit(ctx, tx);
+}
+
+/** Which wake a parent turn change concerns, and what it means for it. */
+export async function onParentTurn(
+  ctx: DelegationCtx,
+  e: TurnChangedEvent,
+): Promise<{ accept?: string; back?: string; held?: string; unknown?: string; deliver?: string }> {
+  const { store } = ctx.core;
+  const terminal = ["completed", "failed", "interrupted", "cancelled", "abandoned"].includes(
+    e.status,
+  );
+  const w = await store.get<WakeRow>(
+    "SELECT * FROM parent_wakes WHERE parent_thread_id = ? AND state IN ('planned', 'dispatched')",
+    [e.threadId],
+  );
+  if (!w) return {};
+  if (w.state === "dispatched" && w.run_id === e.turnId && w.via === "new_run") {
+    if (e.delivery === "accepted") return { accept: w.id };
+    if (e.delivery === "unknown") return { unknown: w.id };
+    if (terminal && e.delivery === "notSent") return { held: w.id };
+    return {};
+  }
+  if (w.state === "planned" && terminal) return { deliver: w.id };
+  return {};
+}

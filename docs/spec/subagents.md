@@ -71,7 +71,10 @@ The tool timeout (65 min) is far above any blocking wait (at most 45 s), so a wa
 There are six tools: the five named in M3.11, plus `mythra_delegate_targets` (see §11). Every input is
 validated with Zod in `packages/protocol/src/mcp/delegation.ts`, and the JSON Schema each tool advertises is
 generated from that, so the two can't drift. Errors come back as tool results with `isError: true` and a body of
-`{ "code": string, "message": string, "next"?: string }`.
+`{ "code": string, "message": string, "next"?: string }`. Besides the codes named in this spec, `code` can
+be `not_found` (no such task, thread or Run for this caller), `invalid_state`, `unsupported` (this engine
+build lacks the feature), `refused` (another engine rule, or invalid arguments; `message` says which) and
+`internal`.
 
 #### `mythra_delegate_targets` (read)
 

@@ -1,0 +1,215 @@
+// Test fixture for `/mcp`: a real engine on a temp folder, the scripted fake provider registered as
+// both `codex` (parents) and `claude` (children) so each side plays its own script, the endpoint
+// on a real loopback HTTP server, and the official MCP SDK client as the agent.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { engine as core } from "@mythra/core";
+import { type Principal, Scope, type SubagentLimits, type ThreadSnapshot } from "@mythra/protocol";
+import {
+  buildProviderEnv,
+  createFakeAdapter,
+  createProcessLauncher,
+  type FakeScript,
+  type McpServerConfig,
+  type ProviderAdapter,
+} from "@mythra/provider-kit";
+import { createMcpEndpoint, type McpEndpoint } from "./endpoint.ts";
+
+export const LOCAL: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
+export const BINDING = { provider: "codex", model: "fake-model", permissionMode: "ask" } as const;
+
+/** Records the `/mcp` server each opened session was given, in open order. */
+function recording(adapter: ProviderAdapter, opened: McpServerConfig[]): ProviderAdapter {
+  return {
+    ...adapter,
+    detect: (ctx) => adapter.detect(ctx),
+    capabilities: (m, a) => adapter.capabilities(m, a),
+    open: (o) => {
+      const s = o.mcpServers?.[0];
+      if (s) opened.push(s);
+      return adapter.open(o);
+    },
+    resume: (id, o) => adapter.resume(id, o),
+  };
+}
+
+export interface FixtureOptions {
+  parent: FakeScript;
+  child: FakeScript;
+  limits?: Partial<SubagentLimits>;
+  /** Make the project a Git repository with one commit (worktree isolation). */
+  git?: boolean;
+}
+
+export class McpFixture {
+  readonly root = mkdtempSync(join(tmpdir(), "mythra-mcp-"));
+  readonly projectDir = join(this.root, "project");
+  readonly parentServers: McpServerConfig[] = [];
+  readonly childServers: McpServerConfig[] = [];
+  readonly errors: unknown[] = [];
+  engine!: core.Engine;
+  endpoint!: McpEndpoint;
+  url = "";
+  #server!: Server;
+  #startEngine!: () => Promise<core.Engine>;
+  #clients: Client[] = [];
+
+  static async start(o: FixtureOptions): Promise<McpFixture> {
+    const f = new McpFixture();
+    await f.#boot(o);
+    return f;
+  }
+
+  async #boot(o: FixtureOptions): Promise<void> {
+    mkdirSync(this.projectDir, { recursive: true });
+    writeFileSync(join(this.projectDir, "notes.txt"), "hello\n");
+    if (o.git) initRepo(this.projectDir);
+    this.endpoint = createMcpEndpoint({ url: () => this.url || null, version: "test" });
+    this.#server = createServer((req, res) => void this.endpoint.route.handler(req, res));
+    await new Promise<void>((r) => this.#server.listen(0, "127.0.0.1", r));
+    this.url = `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}/mcp`;
+    const providers = core.createAdapterProviderPort({
+      adapters: {
+        codex: recording(
+          createFakeAdapter({ script: o.parent, closeGraceMs: 300 }),
+          this.parentServers,
+        ),
+        claude: recording(
+          createFakeAdapter({ script: o.child, closeGraceMs: 300 }),
+          this.childServers,
+        ),
+      },
+      launcher: createProcessLauncher(),
+      env: buildProviderEnv({ parent: process.env }),
+    });
+    await providers.refresh();
+    const limits = { ...core.DEFAULT_SUBAGENT_LIMITS, ...o.limits };
+    this.#startEngine = () =>
+      core.createEngine({
+        dataDir: join(this.root, "data"),
+        providers,
+        exec: { isAlive: async () => false, killTree: async () => {} },
+        agentTools: this.endpoint.agentTools,
+        agentConfig: { subagents: async () => limits },
+        onError: (message, err) => this.errors.push({ message, err }),
+      });
+    this.engine = await this.#startEngine();
+    this.endpoint.attach(this.engine);
+  }
+
+  /** A crash: everything stops and nothing more is written; then a new engine on the same data. */
+  async crashAndRestart(): Promise<void> {
+    await this.engine.halt();
+    this.engine = await this.#startEngine();
+    this.endpoint.attach(this.engine);
+  }
+
+  async ok<T = Record<string, string>>(
+    method: string,
+    args: unknown,
+    expectRev?: number,
+  ): Promise<T> {
+    const cmd = { id: randomUUID(), ...(expectRev === undefined ? {} : { expectRev }) };
+    const r = await this.engine.dispatch(LOCAL, { method, params: { cmd, args } });
+    if (!r.ok) throw new Error(`${method}: ${r.error.message}`);
+    return (r.result as { result: T }).result;
+  }
+
+  thread(threadId: string): Promise<ThreadSnapshot> {
+    return this.engine.snapshot("thread", { threadId }).then((s) => s.snapshot as ThreadSnapshot);
+  }
+
+  /** A parent thread in the project folder whose first turn is running with its `/mcp` token. */
+  async parentRunning(
+    text = "go",
+  ): Promise<{ threadId: string; turnId: string; server: McpServerConfig }> {
+    const { projectId } = await this.ok<{ projectId: string }>("project.add", {
+      path: this.projectDir,
+    });
+    const before = this.parentServers.length;
+    const t = await this.ok<{ threadId: string; turnId: string }>("thread.create", {
+      projectId,
+      binding: BINDING,
+      checkout: { kind: "projectFolder" },
+      message: { text },
+    });
+    await until(async () =>
+      (await this.thread(t.threadId)).turns.find((x) => x.status === "running"),
+    );
+    const server = await until(() => this.parentServers[before]);
+    return { ...t, server };
+  }
+
+  /** An MCP client holding a session's credential (any headers, for refusal tests). */
+  async client(server: { url: string; headers: Record<string, string> }): Promise<Client> {
+    const c = new Client({ name: "fixture", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(server.url), {
+      requestInit: { headers: server.headers },
+    });
+    await c.connect(transport);
+    this.#clients.push(c);
+    return c;
+  }
+
+  async close(): Promise<void> {
+    for (const c of this.#clients) await c.close().catch(() => {});
+    await this.engine.close();
+    await new Promise((r) => this.#server.close(r));
+    this.#server.closeAllConnections();
+    // A killed fake child can hold its working folder for a moment after close() on Windows.
+    await until(() => {
+      try {
+        rmSync(this.root, { recursive: true, force: true });
+        return true;
+      } catch {
+        return false;
+      }
+    }, 5_000);
+  }
+}
+
+function initRepo(dir: string): void {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      stdio: "pipe",
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
+    });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "user.name", "Test");
+  git("config", "commit.gpgsign", "false");
+  git("add", ".");
+  git("commit", "-q", "-m", "init");
+}
+
+/** A tool call's parsed JSON body, and whether it was an error. */
+export async function call<T = Record<string, unknown>>(
+  c: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+): Promise<{ isError: boolean; body: T }> {
+  const r = (await c.callTool({ name, arguments: args })) as {
+    isError?: boolean;
+    content: { type: string; text: string }[];
+  };
+  return { isError: r.isError === true, body: JSON.parse(r.content[0]?.text ?? "null") as T };
+}
+
+/** Polls until `fn` returns a truthy value (never a fixed sleep). */
+export async function until<T>(fn: () => T | Promise<T>, ms = 10_000): Promise<NonNullable<T>> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v as NonNullable<T>;
+    if (Date.now() > end) throw new Error(`timed out after ${ms} ms`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}

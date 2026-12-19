@@ -7,6 +7,7 @@
 // is ever resent on its own (I-D2).
 import type { ItemId, RequestAnswer, RequestId, TurnId, TurnInput } from "@mythra/protocol";
 import { isProviderError, type NormalizedEvent, type TokenUsage } from "@mythra/provider-kit";
+import { sessionProfile } from "../delegation/profile.ts";
 import { isResolved } from "./binding.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
@@ -22,6 +23,14 @@ interface LiveSession {
   opened: OpenedSession;
   closed: boolean;
   usage: TokenUsage | null;
+  /** Revokes the session's `/mcp` credential; called once, when the session ends. */
+  release: () => void;
+}
+
+function endSession(live: LiveSession): void {
+  live.closed = true;
+  live.release();
+  live.release = () => {};
 }
 
 export interface RunnerHost {
@@ -86,7 +95,7 @@ export class Runner implements PipelineHost {
     const live = this.#live;
     this.#live = null;
     if (!live) return;
-    live.closed = true;
+    endSession(live);
     live.opened.session.close().catch(() => {});
   }
 
@@ -97,7 +106,7 @@ export class Runner implements PipelineHost {
     const live = this.#live;
     this.#live = null;
     if (!live) return Promise.resolve();
-    live.closed = true;
+    endSession(live);
     return live.opened.session.close().catch(() => {});
   }
 
@@ -258,26 +267,45 @@ export class Runner implements PipelineHost {
     const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
     const holder: { live: LiveSession | null } = { live: null };
     const resume = v.thread.providerSession?.sessionId;
-    const opened = await this.io.ports.providers.open({
-      threadId: v.thread.id,
-      provider: b.provider,
-      model: b.model,
-      effort: b.effort,
-      permissionMode: b.permissionMode,
-      cwd,
-      ...(resume ? { resumeSessionId: resume } : {}),
-      onSessionEvent: (e) => {
-        if (e.type === "exited" && holder.live) holder.live.closed = true;
-      },
-    });
+    const tools = await this.#agentTools(v, generation);
+    let opened: OpenedSession;
+    try {
+      opened = await this.io.ports.providers.open({
+        threadId: v.thread.id,
+        provider: b.provider,
+        model: b.model,
+        effort: b.effort,
+        permissionMode: b.permissionMode,
+        cwd,
+        generation,
+        ...(resume ? { resumeSessionId: resume } : {}),
+        ...(tools ? { mcpServers: tools.mcpServers, instructions: tools.instructions } : {}),
+        onSessionEvent: (e) => {
+          if (e.type === "exited" && holder.live) endSession(holder.live);
+        },
+      });
+    } catch (err) {
+      tools?.release();
+      throw err;
+    }
+    const release = tools ? () => tools.release() : () => {};
     if (this.#halted) {
+      release();
       await opened.session.close().catch(() => {});
       throw new Error("engine halted");
     }
-    const live: LiveSession = { key, generation, opened, closed: false, usage: null };
+    const live: LiveSession = { key, generation, opened, closed: false, usage: null, release };
     holder.live = live;
     this.#live = live;
     return live;
+  }
+
+  /** The session's `/mcp` credential and instructions, when the engine serves agent tools. */
+  async #agentTools(v: ThreadView, generation: number) {
+    const port = this.io.ports.agentTools;
+    if (!port) return null;
+    const profile = await sessionProfile(this.io, v, generation);
+    return port.sessionOpening(profile);
   }
 
   /** Delivers a claimed answer once; the outcome is recorded either way, never retried (R6/R7). */
@@ -298,6 +326,12 @@ export class Runner implements PipelineHost {
       const r = s.view.requests.find((x) => x.id === requestId);
       if (r) requestEvent(s, r, { type: ok ? "respondSucceeded" : "respondFailed" });
     });
+  }
+
+  /** The live session's steer reaches the model inside the running turn (subagents.md §4.3). */
+  get midTurnSafe(): boolean {
+    const live = this.#live;
+    return !!live && !live.closed && live.opened.session.init.capabilities.steer.midTurnSafe;
   }
 
   /** Steers the running turn (a write RPC: sent once, never retried). */

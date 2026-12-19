@@ -2,7 +2,9 @@
 // run the same against the scripted fake provider and temp repos as against real providers.
 import type { DiffSummary as GitDiffSummary } from "@mythra/git";
 import type {
+  AccessLevel,
   CommandName,
+  Delivery,
   IdKind,
   IdOf,
   ModelInfo,
@@ -13,11 +15,13 @@ import type {
   RequestAnswer,
   RequestId,
   SnapshotId,
+  SubagentLimits,
   ThreadId,
   TurnId,
+  TurnOrigin,
   TurnStatus,
 } from "@mythra/protocol";
-import type { ProviderSession, SessionEvent } from "@mythra/provider-kit";
+import type { McpServerConfig, ProviderSession, SessionEvent } from "@mythra/provider-kit";
 import type { VerifiedProcess } from "../lifecycle/lease.ts";
 import type { Tx } from "./tx.ts";
 
@@ -54,6 +58,12 @@ export interface OpenSessionRequest {
   cwd: string;
   /** The provider-native session to resume; used only for resume, never as identity. */
   resumeSessionId?: string;
+  /** The runtime generation this session will carry. */
+  generation: number;
+  /** Mythra's `/mcp` server for this session (per-session bearer token in its headers). */
+  mcpServers?: McpServerConfig[];
+  /** Blocks appended to the provider's instructions (sub-agent tool guidance). */
+  instructions?: string[];
   onSessionEvent(e: SessionEvent): void;
 }
 
@@ -94,6 +104,16 @@ export interface GitPort {
     slug: string;
     base: string;
   }): Promise<{ path: string; branch: string; baseCommit: string }>;
+  /**
+   * A new managed worktree holding `from`'s current snapshot (tracked, staged and non-ignored
+   * untracked files): a worktree child that starts from its parent's uncommitted edits.
+   */
+  forkWorktree?(o: {
+    repo: string;
+    root: string;
+    slug: string;
+    from: string;
+  }): Promise<{ path: string; branch: string; baseCommit: string; snapshotRef: string }>;
   /** Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. */
   snapshot(path: string, scope: string): Promise<{ head: string | null; tree: string }>;
   /** The working tree's tree id right now, without pinning it. */
@@ -143,8 +163,50 @@ export interface TurnEndHooks {
   turnEnded?(e: TurnEndedEvent): void;
 }
 
-/** Managed sub-agents (subagents.md); another item implements it. */
+/** A turn's status or delivery changed (after commit). */
+export interface TurnChangedEvent {
+  threadId: ThreadId;
+  turnId: TurnId;
+  origin: TurnOrigin;
+  status: TurnStatus;
+  delivery: Delivery;
+  isChild: boolean;
+  generation: number;
+}
+
+/** Who a provider session is, when the engine opens it: what its `/mcp` credential binds. */
+export interface AgentSessionProfile {
+  threadId: ThreadId;
+  provider: ProviderId;
+  generation: number;
+  /** Top level is 0. */
+  depth: number;
+  maxDepth: number;
+  /** The thread's access level when the session opened: the ceiling for its children. */
+  ceiling: AccessLevel;
+}
+
+/** What a session gets from the `/mcp` server; `release` revokes its credential. */
+export interface AgentSessionTools {
+  mcpServers: McpServerConfig[];
+  instructions: string[];
+  release(): void;
+}
+
+/** The engine's `/mcp` server (apps/engine). Null: the session opens without Mythra's tools. */
+export interface AgentToolsPort {
+  sessionOpening(p: AgentSessionProfile): AgentSessionTools | null;
+}
+
+/** Effective per-project agent settings (packages/project-config); only `subagents` is read here. */
+export interface AgentConfigPort {
+  subagents(projectPath: string): Promise<SubagentLimits>;
+}
+
+/** Managed sub-agents (subagents.md); core's `delegation/` implements it. */
 export interface DelegationPort extends FeaturePort {
+  /** Any turn's status or delivery changed: child task status, and wake acceptance. */
+  turnChanged?(e: TurnChangedEvent): void;
   /** A child thread's turn ended (§2.1 step 4). */
   childTurnEnded?(e: TurnEndedEvent): void;
   /** A user Stop on a running turn: stop its descendants (C8, I-C2). */
@@ -175,4 +237,7 @@ export interface EnginePorts {
   ids: IdPort;
   notify: NotifyPort;
   features: FeaturePorts;
+  /** Mythra's `/mcp` tools for each provider session; absent in tests that don't need them. */
+  agentTools?: AgentToolsPort;
+  agentConfig?: AgentConfigPort;
 }

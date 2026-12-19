@@ -1,7 +1,7 @@
 // JSON-RPC 2.0 framing (protocol.md §1.2), `hello` (§2) and the command envelope (§4.1).
 import { z } from "zod";
 import { RpcError } from "./errors.ts";
-import { HostId } from "./ids.ts";
+import { HostId, ThreadId, TurnId } from "./ids.ts";
 import { EngineCapability, Iso, Scope, Uuid, Watermark } from "./primitives.ts";
 
 export const JsonRpcId = z.union([z.string().min(1), z.int()]);
@@ -65,10 +65,16 @@ export const HelloParams = z.object({
 export type HelloParams = z.infer<typeof HelloParams>;
 
 export const Principal = z.object({
-  /** "local:<hostId>" | "device:<deviceId>". */
-  id: z.string().regex(/^(?:local|device):.+$/),
-  kind: z.enum(["local", "device"]),
+  /** "local:<hostId>" | "device:<deviceId>" | "agent:<threadId>". */
+  id: z.string().regex(/^(?:local|device|agent):.+$/),
+  /**
+   * `agent` is never a connection's principal: it's the engine calling its own command bus for an
+   * agent's `/mcp` tool call, so features can tell an agent from Morgan (protocol.md §5.8).
+   */
+  kind: z.enum(["local", "device", "agent"]),
   scopes: z.array(Scope),
+  /** Set for `agent`: the thread and the run whose tool call this is. */
+  agent: z.object({ threadId: ThreadId, turnId: TurnId }).optional(),
 });
 export type Principal = z.infer<typeof Principal>;
 
