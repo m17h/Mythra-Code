@@ -1,0 +1,301 @@
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { GitError } from "./errors.ts";
+import { parseWorktreeList, type WorktreeRecord } from "./parse.ts";
+import { normalizePath, resolveRealPath, samePath } from "./paths.ts";
+import { locateRepo, readBranch, readHead, readStatus, resolveCommit } from "./repo.ts";
+import type { Git } from "./run.ts";
+
+export const BRANCH_PREFIX = "mythra/";
+/** Lives in the worktree's admin dir (`.git/worktrees/<name>/`), never in the working tree. */
+const MARKER_FILE = "mythra-worktree.json";
+const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+const SLUG = /^[a-z0-9][a-z0-9._-]{0,47}$/;
+
+/** What Mythra records when it creates a worktree; its presence is the ownership proof. */
+export interface WorktreeMarker {
+  v: 1;
+  by: "mythra-code";
+  id: string;
+  path: string;
+  branch: string;
+  base: string;
+  createdAt: number;
+}
+
+export interface SetupHook {
+  /** Runs the project's setup command in `path`; must stop when `signal` aborts. */
+  run(ctx: { path: string; branch: string; signal: AbortSignal }): Promise<void>;
+  timeoutMs: number;
+}
+
+export type SetupResult =
+  | { status: "ok"; ms: number }
+  | { status: "failed"; ms: number; error: string }
+  | { status: "timed-out"; ms: number };
+
+export interface CreateWorktreeOptions {
+  /** Any path inside the repository. */
+  repo: string;
+  /** Short folder the worktree goes under, e.g. `%LOCALAPPDATA%\Mythra\wt` (GIT-010). */
+  root: string;
+  /** Branch name after `mythra/`: lower-case letters, digits, `.`, `_`, `-`. */
+  slug: string;
+  /** Commit-ish to branch from. */
+  base: string;
+  setup?: SetupHook;
+}
+
+export interface CreatedWorktree extends WorktreeMarker {
+  adminDir: string;
+  setup: SetupResult | null;
+}
+
+export interface WorktreeEntry extends WorktreeRecord {
+  main: boolean;
+  /** Present only for worktrees Mythra created. */
+  managed: WorktreeMarker | null;
+}
+
+export interface RemoveWorktreeOptions {
+  repo: string;
+  path: string;
+  /** Remove despite uncommitted changes or unmerged commits. Never overrides ownership. */
+  force?: boolean;
+  /** Also delete the `mythra/` branch, bound to the tip seen here (GIT-021). */
+  deleteBranch?: boolean;
+}
+
+export interface RemoveResult {
+  branch: string;
+  branchDeleted: boolean;
+  /** Why the branch stayed, when it was asked to go. */
+  branchKept?: string;
+}
+
+function shortId(): string {
+  return Array.from(randomBytes(6), (b) => ID_ALPHABET.charAt(b % 36)).join("");
+}
+
+export function validateSlug(slug: string): void {
+  if (!SLUG.test(slug) || slug.includes("..") || slug.endsWith(".lock") || slug.endsWith(".")) {
+    throw new GitError("invalid", `Not a usable worktree name: ${JSON.stringify(slug)}`);
+  }
+}
+
+export async function createWorktree(git: Git, o: CreateWorktreeOptions): Promise<CreatedWorktree> {
+  validateSlug(o.slug);
+  const repo = normalizePath(o.repo);
+  const shortBranch = `${BRANCH_PREFIX}${o.slug}`;
+  const branch = `refs/heads/${shortBranch}`;
+  const base = await resolveCommit(git, repo, o.base);
+  await mkdir(o.root, { recursive: true });
+  // The real path, so the marker and Git agree on one spelling; never `\\?\` (GIT-009).
+  const root = await resolveRealPath(o.root);
+  let id = shortId();
+  for (let i = 0; existsSync(path.join(root, id)); i++) {
+    if (i > 8) throw new GitError("invalid", `No free worktree folder under ${root}`);
+    id = shortId();
+  }
+  const wtPath = path.join(root, id);
+
+  // quirk: GIT-009
+  // A folder deleted outside Mythra leaves a registration that blocks its branch; prune first.
+  await git.run(["worktree", "prune"], { cwd: repo });
+  await git.run(["worktree", "add", "--quiet", "-b", shortBranch, wtPath, base], { cwd: repo });
+
+  const adminDir = normalizePath(
+    await git.text(["rev-parse", "--absolute-git-dir"], { cwd: wtPath }),
+  );
+  const marker: WorktreeMarker = {
+    v: 1,
+    by: "mythra-code",
+    id,
+    path: wtPath,
+    branch,
+    base,
+    createdAt: Date.now(),
+  };
+  await writeFile(path.join(adminDir, MARKER_FILE), `${JSON.stringify(marker, null, 2)}\n`);
+
+  // quirk: GIT-005
+  // A post-checkout hook may have moved HEAD after Git reported success: read it again.
+  const [head, onBranch] = await Promise.all([readHead(git, wtPath), readBranch(git, wtPath)]);
+  if (head !== base || onBranch !== branch) {
+    throw new GitError(
+      "head-moved",
+      `Worktree created at ${wtPath}, but a hook moved it to ${onBranch ?? "a detached HEAD"} at ${head}`,
+    );
+  }
+  const setup = o.setup ? await runSetup(o.setup, wtPath, branch) : null;
+  return { ...marker, adminDir, setup };
+}
+
+/** Run a caller-supplied setup hook under its own deadline; a failure is reported, not thrown. */
+export async function runSetup(
+  hook: SetupHook,
+  wtPath: string,
+  branch: string,
+): Promise<SetupResult> {
+  const controller = new AbortController();
+  const started = performance.now();
+  const ms = () => Math.round(performance.now() - started);
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve("timeout");
+    }, hook.timeoutMs);
+  });
+  try {
+    const done = hook
+      .run({ path: wtPath, branch, signal: controller.signal })
+      .then(() => "ok" as const);
+    const outcome = await Promise.race([done, timedOut]);
+    return outcome === "ok" ? { status: "ok", ms: ms() } : { status: "timed-out", ms: ms() };
+  } catch (e) {
+    return { status: "failed", ms: ms(), error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readMarker(record: WorktreeRecord): Promise<WorktreeMarker | null> {
+  try {
+    const dotGit = await readFile(path.join(record.path, ".git"), "utf8");
+    const match = /^gitdir: (.+?)\r?\n?$/.exec(dotGit);
+    if (!match?.[1]) return null;
+    const adminDir = path.resolve(record.path, match[1]);
+    return await loadMarker(adminDir, record.path);
+  } catch {
+    return null;
+  }
+}
+
+async function loadMarker(adminDir: string, wtPath: string): Promise<WorktreeMarker | null> {
+  try {
+    const m = JSON.parse(
+      await readFile(path.join(adminDir, MARKER_FILE), "utf8"),
+    ) as WorktreeMarker;
+    const valid =
+      m.v === 1 &&
+      m.by === "mythra-code" &&
+      typeof m.path === "string" &&
+      samePath(m.path, wtPath) &&
+      typeof m.branch === "string" &&
+      m.branch.startsWith(`refs/heads/${BRANCH_PREFIX}`) &&
+      typeof m.base === "string";
+    return valid ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every worktree of the repository, with Mythra's marker where there is one. */
+export async function listWorktrees(git: Git, repo: string): Promise<WorktreeEntry[]> {
+  const r = await git.run(["worktree", "list", "--porcelain", "-z"], { cwd: normalizePath(repo) });
+  const records = parseWorktreeList(r.stdout);
+  return Promise.all(
+    records.map(async (rec, i) => ({
+      ...rec,
+      path: normalizePath(rec.path),
+      main: i === 0,
+      managed: i === 0 || rec.prunable ? null : await readMarker(rec),
+    })),
+  );
+}
+
+/** Commits reachable from `tips` that neither the base nor any other local branch holds. */
+async function unmergedCount(git: Git, cwd: string, tips: string[], base: string, branch: string) {
+  if (tips.length === 0) return 0;
+  const out = await git.text(
+    // `--exclude` before `--branches` matches names without the `refs/heads/` prefix.
+    [
+      "rev-list",
+      "--count",
+      ...tips,
+      "--not",
+      base,
+      `--exclude=${branch.replace(/^refs\/heads\//, "")}`,
+      "--branches",
+    ],
+    { cwd },
+  );
+  return Number.parseInt(out, 10);
+}
+
+async function branchTip(git: Git, cwd: string, ref: string): Promise<string | null> {
+  const r = await git.run(["rev-parse", "-q", "--verify", `${ref}^{commit}`], {
+    cwd,
+    okCodes: [0, 1],
+  });
+  return r.code === 0 ? r.stdout.toString("utf8").trim() : null;
+}
+
+/**
+ * Remove a worktree Mythra created. Refuses one without Mythra's marker (even when forced), and,
+ * unless forced, one with uncommitted changes or commits no other branch holds.
+ */
+export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promise<RemoveResult> {
+  const repo = normalizePath(o.repo);
+  if (samePath(repo, o.path)) throw new GitError("invalid", "Run removal from another checkout");
+  const entries = await listWorktrees(git, repo);
+  const entry = entries.find((e) => samePath(e.path, o.path));
+  if (!entry) throw new GitError("not-found", `Not a worktree of this repository: ${o.path}`);
+  // The marker is read before the folder's state is (the prunable case has no folder to read).
+  const marker = entry.prunable ? await readMarkerFromCommonDir(git, repo, entry) : entry.managed;
+  if (entry.main || !marker) {
+    throw new GitError("not-owned", `Mythra didn't create this worktree: ${entry.path}`);
+  }
+  const branch = marker.branch;
+  const tip = await branchTip(git, repo, branch);
+  const tips = [...new Set([tip, entry.prunable ? null : entry.head].filter((t) => t !== null))];
+
+  if (!o.force) {
+    if (!entry.prunable && (await readStatus(git, entry.path)).length > 0) {
+      throw new GitError("dirty", `Worktree has uncommitted changes: ${entry.path}`);
+    }
+    const count = await unmergedCount(git, repo, tips, marker.base, branch);
+    if (count > 0) {
+      throw new GitError("unmerged", `${count} commit(s) on ${branch} aren't on any other branch`);
+    }
+  }
+
+  if (entry.prunable) {
+    await git.run(["worktree", "prune"], { cwd: repo });
+  } else {
+    const args = ["worktree", "remove", ...(o.force ? ["--force"] : []), entry.path];
+    await git.run(args, { cwd: repo });
+  }
+
+  if (!o.deleteBranch) return { branch, branchDeleted: false };
+  if (tip === null) return { branch, branchDeleted: false, branchKept: "branch no longer exists" };
+  const elsewhere = entries.some((e) => e !== entry && e.branch === branch);
+  if (elsewhere)
+    return { branch, branchDeleted: false, branchKept: "checked out in another worktree" };
+  // quirk: GIT-021
+  // Delete only the tip that was checked above; a branch that moved since is left alone.
+  const r = await git.run(["update-ref", "-d", branch, tip], { cwd: repo, okCodes: [0, 1, 128] });
+  return r.code === 0
+    ? { branch, branchDeleted: true }
+    : { branch, branchDeleted: false, branchKept: "branch moved after it was checked" };
+}
+
+/** For a worktree whose folder is gone: find its admin dir by its recorded `gitdir`. */
+async function readMarkerFromCommonDir(
+  git: Git,
+  repo: string,
+  entry: WorktreeRecord,
+): Promise<WorktreeMarker | null> {
+  const admin = path.join((await locateRepo(git, repo)).commonDir, "worktrees");
+  for (const name of await readdir(admin).catch(() => [] as string[])) {
+    const dir = path.join(admin, name);
+    const gitdir = await readFile(path.join(dir, "gitdir"), "utf8").catch(() => "");
+    if (gitdir && samePath(path.dirname(gitdir.replace(/\r?\n$/, "")), entry.path)) {
+      return loadMarker(dir, entry.path);
+    }
+  }
+  return null;
+}

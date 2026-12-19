@@ -1,0 +1,146 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isGitError } from "./errors.ts";
+import { createGit } from "./run.ts";
+import { makeRepo, removeTempDirs, type TestRepo, tempDir } from "./test-repo.ts";
+import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.ts";
+
+const git = createGit();
+let repo: TestRepo;
+let root: string;
+let base: string;
+// Over MAX_PATH once checked out under the worktree root.
+const DEEP = `${"deep-folder-name/".repeat(14)}file.txt`;
+
+beforeAll(() => {
+  repo = makeRepo();
+  repo.write("a.txt", "a\n");
+  repo.write(DEEP, "deep\n");
+  base = repo.commitAll("init");
+  root = path.join(tempDir(), "wt");
+});
+afterAll(removeTempDirs);
+
+const rejection = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: unknown) => e,
+  );
+
+describe("managed worktrees", () => {
+  it("creates a worktree on mythra/<slug> at the base, short path, marked as Mythra's", async () => {
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "first", base: "main" });
+    expect(wt.branch).toBe("refs/heads/mythra/first");
+    expect(wt.base).toBe(base);
+    expect(path.basename(wt.path)).toMatch(/^[a-z0-9]{6}$/);
+    expect(repo.git(["rev-parse", "HEAD"], wt.path)).toBe(base);
+    // quirk: GIT-010
+    expect(path.join(wt.path, DEEP).length).toBeGreaterThan(260);
+    expect(readFileSync(path.join(wt.path, DEEP), "utf8")).toBe("deep\n");
+
+    const list = await listWorktrees(git, repo.dir);
+    expect(list[0]?.main).toBe(true);
+    expect(list.find((e) => e.path === wt.path)?.managed?.id).toBe(wt.id);
+    // The marker lives outside the working tree, so it never shows as an untracked file.
+    expect(repo.git(["status", "--porcelain"], wt.path)).toBe("");
+  });
+
+  it("runs the setup hook under its deadline and reports failures", async () => {
+    const ok = await createWorktree(git, {
+      repo: repo.dir,
+      root,
+      slug: "setup-ok",
+      base: "main",
+      setup: {
+        timeoutMs: 5_000,
+        run: async ({ path: p }) => writeFileSync(path.join(p, "ready"), ""),
+      },
+    });
+    expect(ok.setup?.status).toBe("ok");
+    expect(existsSync(path.join(ok.path, "ready"))).toBe(true);
+
+    let aborted = false;
+    const slow = await createWorktree(git, {
+      repo: repo.dir,
+      root,
+      slug: "setup-slow",
+      base: "main",
+      setup: {
+        timeoutMs: 50,
+        run: ({ signal }) =>
+          new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => {
+              aborted = true;
+              resolve();
+            }),
+          ),
+      },
+    });
+    expect(slow.setup?.status).toBe("timed-out");
+    expect(aborted).toBe(true);
+
+    const bad = await createWorktree(git, {
+      repo: repo.dir,
+      root,
+      slug: "setup-bad",
+      base: "main",
+      setup: { timeoutMs: 5_000, run: () => Promise.reject(new Error("pnpm install failed")) },
+    });
+    expect(bad.setup).toMatchObject({ status: "failed", error: "pnpm install failed" });
+  });
+
+  it("refuses to remove a dirty worktree or one with unmerged commits unless forced", async () => {
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "work", base: "main" });
+    writeFileSync(path.join(wt.path, "a.txt"), "changed\n");
+    const dirty = await rejection(removeWorktree(git, { repo: repo.dir, path: wt.path }));
+    expect(isGitError(dirty, "dirty")).toBe(true);
+
+    repo.git(["commit", "-q", "-am", "agent work"], wt.path);
+    const unmerged = await rejection(removeWorktree(git, { repo: repo.dir, path: wt.path }));
+    expect(isGitError(unmerged, "unmerged")).toBe(true);
+    expect(existsSync(wt.path)).toBe(true);
+
+    const r = await removeWorktree(git, {
+      repo: repo.dir,
+      path: wt.path,
+      force: true,
+      deleteBranch: true,
+    });
+    expect(r.branchDeleted).toBe(true);
+    expect(existsSync(wt.path)).toBe(false);
+    expect(repo.git(["branch", "--list", "mythra/work"])).toBe("");
+  });
+
+  it("removes a clean, merged worktree and keeps its branch unless asked", async () => {
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "clean", base: "main" });
+    const r = await removeWorktree(git, { repo: repo.dir, path: wt.path });
+    expect(r.branchDeleted).toBe(false);
+    expect(existsSync(wt.path)).toBe(false);
+    expect(repo.git(["branch", "--list", "mythra/clean"])).toContain("mythra/clean");
+  });
+
+  it("never removes a worktree Mythra didn't create, even when forced", async () => {
+    const userWt = path.join(tempDir(), "user-wt");
+    repo.git(["worktree", "add", "-q", "-b", "user-branch", userWt, "main"]);
+    const e = await rejection(removeWorktree(git, { repo: repo.dir, path: userWt, force: true }));
+    expect(isGitError(e, "not-owned")).toBe(true);
+    expect(existsSync(path.join(userWt, "a.txt"))).toBe(true);
+    const main = await rejection(
+      removeWorktree(git, { repo: userWt, path: repo.dir, force: true }),
+    );
+    expect(isGitError(main, "not-owned")).toBe(true);
+  });
+
+  // quirk: GIT-009
+  it("removes a worktree whose folder was deleted by hand, then re-creates its branch", async () => {
+    const wt = await createWorktree(git, { repo: repo.dir, root, slug: "gone", base: "main" });
+    rmSync(wt.path, { recursive: true, force: true });
+    const r = await removeWorktree(git, { repo: repo.dir, path: wt.path, deleteBranch: true });
+    expect(r.branchDeleted).toBe(true);
+    const list = await listWorktrees(git, repo.dir);
+    expect(list.some((e) => e.path === wt.path)).toBe(false);
+    const again = await createWorktree(git, { repo: repo.dir, root, slug: "gone", base: "main" });
+    expect(existsSync(path.join(again.path, "a.txt"))).toBe(true);
+  });
+});
