@@ -11,7 +11,8 @@ use std::time::Duration;
 /// Run `cmd` as the leader of a new process group. When it exits, or the parent dies, the whole
 /// group gets SIGKILL. Unlike a Job Object, a descendant can leave the group with `setsid`.
 /// quirk: PLATFORM-001
-pub fn run_contained(parent_pid: Option<u32>, cmd: &[OsString]) -> ! {
+/// `raw_args` never reaches here as true: `parse` rejects `--raw-args` off Windows.
+pub fn run_contained(parent_pid: Option<u32>, _raw_args: bool, cmd: &[OsString]) -> ! {
     let mut child = match Command::new(&cmd[0])
         .args(&cmd[1..])
         .process_group(0)
