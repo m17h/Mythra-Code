@@ -1,0 +1,149 @@
+{
+  "ref": {
+    "topic": "project",
+    "projectId": "prj_01JFX0PR0JECT0000000000001"
+  },
+  "snapshot": {
+    "project": {
+      "id": "prj_01JFX0PR0JECT0000000000001",
+      "rev": 3,
+      "name": "mythra-code",
+      "path": "C:\\Users\\morgan\\code\\mythra-code",
+      "hostId": "hst_01JFX0H0ST000000000000000A",
+      "kind": "git",
+      "state": "ready",
+      "trusted": true,
+      "worktreeSetupCommand": "pnpm install",
+      "defaultProvider": "claude",
+      "createdAt": "2026-12-19T10:00:00.000Z"
+    },
+    "checks": [
+      {
+        "name": "Unit tests",
+        "command": "pnpm test",
+        "kind": "candidate",
+        "timeoutSec": 600,
+        "inputs": ["package.json"],
+        "id": "chk_01JFX0CHECK0000000000001",
+        "rev": 1,
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "version": 1,
+        "state": "approved",
+        "inputHashes": {
+          "package.json": "7ae45ad102eab3b6d7e7896acd08c427a9b25b346470d7bc6507b6481575d519"
+        },
+        "approvedAt": "2026-12-19T10:00:00.000Z",
+        "approvedBy": "local:hst_01JFX0H0ST000000000000000A"
+      }
+    ],
+    "checkouts": [
+      {
+        "id": "cko_01JFX0CHECK0VT000000001",
+        "rev": 2,
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "kind": "worktree",
+        "path": "C:\\mw\\ab12",
+        "identity": "c:\\mw\\ab12|vol:1a2b3c4d|fid:0x0001000000002a3f",
+        "branch": "mythra/fix-login",
+        "baseCommit": "1a954628a960aaef81d7b2d4521929579f3541e6",
+        "lease": {
+          "state": "held",
+          "writer": {
+            "kind": "turnGroup",
+            "threadId": "thr_01JFX0THREAD0000000000001"
+          },
+          "shared": {
+            "runSessions": 0,
+            "terminals": 1
+          }
+        },
+        "setup": "done",
+        "diskBytes": 734003200,
+        "createdAt": "2026-12-19T10:00:00.000Z"
+      }
+    ],
+    "runConfig": {
+      "projectId": "prj_01JFX0PR0JECT0000000000001",
+      "run": "pnpm dev",
+      "beforeEachRun": "pnpm install",
+      "updatedAt": "2026-12-19T10:00:00.000Z"
+    },
+    "runFind": {
+      "id": "rnf_01JFX0RVNF1ND00000000001",
+      "projectId": "prj_01JFX0PR0JECT0000000000001",
+      "provider": "claude",
+      "model": "claude-haiku-5-5",
+      "billing": "subscription",
+      "status": "suggested",
+      "suggestion": {
+        "run": "pnpm dev",
+        "beforeEachRun": "pnpm install",
+        "reason": "package.json has a dev script using Vite",
+        "confidence": "high"
+      },
+      "createdAt": "2026-12-19T10:00:00.000Z"
+    }
+  },
+  "deltas": [
+    {
+      "subId": "sub_pj",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "checkDefinition",
+            "id": "chk_01JFX0CHECK0000000000001"
+          },
+          "value": {
+            "name": "Unit tests",
+            "command": "pnpm test",
+            "kind": "candidate",
+            "timeoutSec": 600,
+            "inputs": ["package.json"],
+            "id": "chk_01JFX0CHECK0000000000001",
+            "rev": 2,
+            "projectId": "prj_01JFX0PR0JECT0000000000001",
+            "version": 1,
+            "state": "needsReapproval",
+            "inputHashes": {
+              "package.json": "7ae45ad102eab3b6d7e7896acd08c427a9b25b346470d7bc6507b6481575d519"
+            },
+            "approvedAt": "2026-12-19T10:00:00.000Z",
+            "approvedBy": "local:hst_01JFX0H0ST000000000000000A"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "runFind",
+            "id": "rnf_01JFX0RVNF1ND00000000001"
+          },
+          "value": {
+            "id": "rnf_01JFX0RVNF1ND00000000001",
+            "projectId": "prj_01JFX0PR0JECT0000000000001",
+            "provider": "claude",
+            "model": "claude-haiku-5-5",
+            "billing": "subscription",
+            "status": "dismissed",
+            "suggestion": {
+              "run": "pnpm dev",
+              "beforeEachRun": "pnpm install",
+              "reason": "package.json has a dev script using Vite",
+              "confidence": "high"
+            },
+            "createdAt": "2026-12-19T10:00:00.000Z"
+          }
+        },
+        {
+          "op": "remove",
+          "ref": {
+            "type": "checkout",
+            "id": "cko_01JFX0CHECK0VT000000001"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7041-8a5b-3c9d2e1f0a4b",
+      "expectRev": 7
+    },
+    "args": {
+      "threadId": "thr_01JFX0THREAD0000000000001",
+      "receiptId": "rcp_01JFX0RECE1PT00000000001",
+      "message": "Fix the login redirect"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7041-8a5b-3c9d2e1f0a4b",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:07:00.000Z",
+    "watermark": "inst-7f3a.1042",
+    "revs": {},
+    "result": {
+      "commit": "1e61fe1e47593d783345ac78ef213cc0446fd78c",
+      "branch": "mythra/fix-login"
+    }
+  }
+}

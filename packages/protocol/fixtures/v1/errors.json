@@ -1,0 +1,459 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "id": null,
+    "error": {
+      "code": -32700,
+      "message": "Not JSON",
+      "data": {
+        "code": "PARSE_ERROR",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": -32600,
+      "message": "Not JSON-RPC 2.0",
+      "data": {
+        "code": "INVALID_REQUEST",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": -32601,
+      "message": "Unknown method thread.explode",
+      "data": {
+        "code": "METHOD_NOT_FOUND",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": -32602,
+      "message": "Invalid params",
+      "data": {
+        "code": "INVALID_PARAMS",
+        "retryable": false,
+        "details": [
+          {
+            "code": "invalid_type",
+            "path": ["args", "threadId"],
+            "message": "expected string"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": {
+        "code": "INTERNAL",
+        "retryable": true
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 1001,
+      "message": "Send hello first",
+      "data": {
+        "code": "HELLO_REQUIRED",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 1002,
+      "message": "Ticket expired",
+      "data": {
+        "code": "UNAUTHENTICATED",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 1003,
+      "message": "This device can't do that",
+      "data": {
+        "code": "FORBIDDEN",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 1004,
+      "message": "No common protocol version",
+      "data": {
+        "code": "PROTOCOL_UNSUPPORTED",
+        "retryable": false,
+        "details": {
+          "supported": [1]
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 1005,
+      "message": "Too many subscriptions",
+      "data": {
+        "code": "SUBSCRIPTION_LIMIT",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 1006,
+      "message": "Slow down",
+      "data": {
+        "code": "RATE_LIMITED",
+        "retryable": true
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 2001,
+      "message": "Thread not found",
+      "data": {
+        "code": "NOT_FOUND",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 2002,
+      "message": "Thread changed",
+      "data": {
+        "code": "REVISION_CONFLICT",
+        "retryable": false,
+        "details": {
+          "current": 8
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 2003,
+      "message": "Command id reused with a different payload",
+      "data": {
+        "code": "COMMAND_ID_REUSED",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 2004,
+      "message": "Turn is not unresolved",
+      "data": {
+        "code": "INVALID_STATE",
+        "retryable": false,
+        "details": {
+          "state": "running"
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 2005,
+      "message": "Land is not built yet",
+      "data": {
+        "code": "CAPABILITY_UNSUPPORTED",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 2006,
+      "message": "Attachment over 6 MiB",
+      "data": {
+        "code": "TOO_LARGE",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3001,
+      "message": "Already answered",
+      "data": {
+        "code": "REQUEST_ALREADY_CLAIMED",
+        "retryable": false,
+        "details": {
+          "claimedBy": "device:phone-1",
+          "at": "2026-12-19T10:03:00.000Z",
+          "answerSummary": "Allow"
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3002,
+      "message": "The turn ended",
+      "data": {
+        "code": "REQUEST_EXPIRED",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3003,
+      "message": "A turn is running",
+      "data": {
+        "code": "THREAD_BUSY",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3004,
+      "message": "Checkout in use",
+      "data": {
+        "code": "LEASE_BUSY",
+        "retryable": false,
+        "details": {
+          "holder": {
+            "kind": "checkRun",
+            "checkRunId": "ckr_01JFX0CHECKRVN000000001"
+          }
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3005,
+      "message": "Checkout owner unknown",
+      "data": {
+        "code": "CHECKOUT_QUARANTINED",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3006,
+      "message": "Receipt is stale",
+      "data": {
+        "code": "STALE_EVIDENCE",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3007,
+      "message": "Source changed since preview",
+      "data": {
+        "code": "STALE_SOURCE",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3008,
+      "message": "Trust this project first",
+      "data": {
+        "code": "PROJECT_UNTRUSTED",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3009,
+      "message": "Not a Git project",
+      "data": {
+        "code": "NOT_GIT",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 3010,
+      "message": "git commit failed",
+      "data": {
+        "code": "GIT_FAILED",
+        "retryable": false,
+        "details": {
+          "command": "git commit",
+          "stderrTail": "fatal: unable to auto-detect email address"
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 4001,
+      "message": "Codex is not installed",
+      "data": {
+        "code": "PROVIDER_UNAVAILABLE",
+        "retryable": false,
+        "details": {
+          "provider": "codex"
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 4002,
+      "message": "Signed out",
+      "data": {
+        "code": "PROVIDER_AUTH",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 4003,
+      "message": "Subscription and API key both active",
+      "data": {
+        "code": "BILLING_AMBIGUOUS",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 4004,
+      "message": "Daily budget reached",
+      "data": {
+        "code": "SPENDING_LIMIT_REACHED",
+        "retryable": false,
+        "details": {
+          "budgetId": "bud_daily"
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 4005,
+      "message": "No voice key",
+      "data": {
+        "code": "VOICE_KEY_MISSING",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 4006,
+      "message": "Transcription service returned 503",
+      "data": {
+        "code": "UPSTREAM_FAILED",
+        "retryable": true
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 5001,
+      "message": "Engine is draining",
+      "data": {
+        "code": "ENGINE_DRAINING",
+        "retryable": true
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+      "code": 5002,
+      "message": "Disk full",
+      "data": {
+        "code": "DISK_FULL",
+        "retryable": true
+      }
+    }
+  }
+]

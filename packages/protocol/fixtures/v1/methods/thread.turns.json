@@ -1,0 +1,52 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001",
+    "limit": 20
+  },
+  "result": {
+    "turns": [
+      {
+        "id": "trn_01JFX0TVRN00000000000001",
+        "rev": 3,
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "seq": 1,
+        "input": {
+          "text": "The login page redirects to /undefined after sign-in. Fix it.",
+          "attachments": [
+            {
+              "digest": "979380f5b4f4215c1e7c22e6aa43ac2f39f86fd11ac671054b4bb40af6c4f16b",
+              "size": 48213,
+              "mime": "image/png",
+              "name": "screenshot.png"
+            }
+          ]
+        },
+        "binding": {
+          "provider": "claude",
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "permissionMode": "acceptEdits",
+          "accessLevel": "autoEdit",
+          "authFingerprint": "def0b17f603285ef",
+          "billing": "subscription",
+          "checkoutId": "cko_01JFX0CHECK0VT000000001",
+          "checkoutIdentity": "c:\\mw\\ab12|vol:1a2b3c4d|fid:0x0001000000002a3f",
+          "isolated": false
+        },
+        "origin": "user",
+        "status": "running",
+        "delivery": "accepted",
+        "stopRequested": false,
+        "runtime": {
+          "generation": 1,
+          "sessionId": "5e0c9a1e-2f7b-4d0e-9a43-1c2d3e4f5a6b",
+          "providerTurnId": "ptn_1"
+        },
+        "startSnapshotId": "snp_01JFX0SNAP00000000000000",
+        "createdAt": "2026-12-19T10:01:00.000Z",
+        "startedAt": "2026-12-19T10:01:00.000Z"
+      }
+    ],
+    "hasMore": false
+  }
+}

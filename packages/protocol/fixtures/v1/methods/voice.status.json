@@ -1,0 +1,7 @@
+{
+  "params": {},
+  "result": {
+    "configured": true,
+    "provider": "openai"
+  }
+}

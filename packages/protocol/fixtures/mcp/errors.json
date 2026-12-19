@@ -1,0 +1,15 @@
+[
+  {
+    "code": "parent_not_active",
+    "message": "No active run owns this session."
+  },
+  {
+    "code": "target_unavailable",
+    "message": "Codex is signed out.",
+    "next": "Call mythra_delegate_targets."
+  },
+  {
+    "code": "access_escalation_denied",
+    "message": "full is above your ceiling (auto-edits)."
+  }
+]

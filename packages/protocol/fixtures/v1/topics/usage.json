@@ -1,0 +1,95 @@
+{
+  "ref": {
+    "topic": "usage"
+  },
+  "snapshot": {
+    "summary": {
+      "today": {
+        "inputTokens": 12000,
+        "outputTokens": 2400,
+        "cachedInputTokens": 8000,
+        "reasoningTokens": 600,
+        "estimatedCostUsd": null,
+        "billing": "subscription"
+      },
+      "month": {
+        "inputTokens": 980000,
+        "outputTokens": 2400,
+        "cachedInputTokens": 8000,
+        "reasoningTokens": 600,
+        "estimatedCostUsd": null,
+        "billing": "subscription"
+      },
+      "byProvider": {
+        "claude": {
+          "inputTokens": 12000,
+          "outputTokens": 2400,
+          "cachedInputTokens": 8000,
+          "reasoningTokens": 600,
+          "estimatedCostUsd": null,
+          "billing": "subscription"
+        }
+      },
+      "pricingTableDate": "2026-12-01"
+    },
+    "budgets": [
+      {
+        "id": "bud_daily",
+        "scope": "daily",
+        "limitUsd": 20,
+        "spentUsd": 3.4,
+        "state": "ok",
+        "periodStart": "2026-12-19T00:00:00.000Z",
+        "periodEnd": "2026-12-20T00:00:00.000Z"
+      }
+    ],
+    "limits": [
+      {
+        "provider": "codex",
+        "window": "5h",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-19T10:50:00.000Z",
+        "source": "provider"
+      }
+    ]
+  },
+  "deltas": [
+    {
+      "subId": "sub_u",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "budget",
+            "id": "bud_daily"
+          },
+          "value": {
+            "id": "bud_daily",
+            "scope": "daily",
+            "limitUsd": 20,
+            "spentUsd": 16.5,
+            "state": "warning",
+            "periodStart": "2026-12-19T00:00:00.000Z",
+            "periodEnd": "2026-12-20T00:00:00.000Z"
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "providerLimit",
+            "id": "codex:5h"
+          },
+          "value": {
+            "provider": "codex",
+            "window": "5h",
+            "usedPercent": 81,
+            "resetsAt": "2026-12-19T10:50:00.000Z",
+            "source": "provider"
+          }
+        }
+      ]
+    }
+  ]
+}

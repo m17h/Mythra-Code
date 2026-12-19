@@ -1,0 +1,21 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001"
+  },
+  "result": {
+    "suggestions": [
+      {
+        "name": "Unit tests",
+        "command": "pnpm test",
+        "kind": "candidate",
+        "timeoutSec": 600,
+        "inputs": ["package.json"]
+      },
+      {
+        "name": "Type check",
+        "command": "pnpm typecheck",
+        "kind": "candidate"
+      }
+    ]
+  }
+}

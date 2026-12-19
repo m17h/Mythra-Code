@@ -1,0 +1,31 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7045-8a5b-3c9d2e1f0a4b",
+      "expectRev": 7
+    },
+    "args": {
+      "sourceThreadId": "thr_01JFX0THREAD0000000000001",
+      "previewId": "hpv_1",
+      "sourceTree": "23503d7adb268576bc8892fd4a05bec88840903a",
+      "briefing": "## Request\nFix the login redirect…",
+      "target": {
+        "provider": "codex",
+        "model": "gpt-6.3",
+        "permissionMode": "auto"
+      },
+      "checkout": "same"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7045-8a5b-3c9d2e1f0a4b",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:07:00.000Z",
+    "watermark": "inst-7f3a.1042",
+    "revs": {},
+    "result": {
+      "threadId": "thr_01JFX0THREAD0000000000002",
+      "turnId": "trn_01JFX0TVRN00000000000002"
+    }
+  }
+}

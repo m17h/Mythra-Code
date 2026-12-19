@@ -1,0 +1,8 @@
+{
+  "app": "mythra-engine",
+  "version": "2.0.0-alpha.1",
+  "protocols": [1],
+  "instanceId": "inst-7f3a",
+  "pid": 18000,
+  "state": "ready"
+}

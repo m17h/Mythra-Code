@@ -1,0 +1,12 @@
+{
+  "params": {
+    "outputId": "out_01JFX0OVTPVT000000000001",
+    "offset": 0,
+    "length": 65536
+  },
+  "result": {
+    "data": "VITE v8.0.0  ready in 412 ms\n",
+    "offset": 0,
+    "eof": true
+  }
+}

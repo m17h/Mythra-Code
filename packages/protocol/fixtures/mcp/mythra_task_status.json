@@ -1,0 +1,46 @@
+{
+  "input": {
+    "taskId": "dlg_f41e12c4bef4365ac2e547924d419fad",
+    "waitMs": 30000
+  },
+  "result": {
+    "taskId": "dlg_f41e12c4bef4365ac2e547924d419fad",
+    "childThreadId": "thr_01JFX0THREADCH1LD0000001",
+    "link": "mythra://thread/thr_01JFX0THREADCH1LD0000001",
+    "title": "Review auth changes",
+    "role": "review",
+    "status": "completed",
+    "target": {
+      "providerId": "codex",
+      "model": "gpt-6.3",
+      "executedModel": "gpt-6.3-2026-11"
+    },
+    "isolation": "worktree",
+    "checkoutPath": "C:/m/wt/ab12",
+    "baseSnapshot": "refs/mythra/snap/ab12",
+    "access": "read-only",
+    "billing": {
+      "source": "api_key",
+      "label": "OPENAI_API_KEY"
+    },
+    "pending": {
+      "question": false,
+      "approval": false
+    },
+    "result": {
+      "summary": "No issues found.",
+      "source": "report",
+      "report": {
+        "summary": "No issues found.",
+        "verified": ["Read src/auth"],
+        "risks": [],
+        "followUps": []
+      },
+      "receiptId": "rcp_01JFX0RECE1PT00000000001",
+      "truncated": false,
+      "chars": 16
+    },
+    "waitTimedOut": false,
+    "next": "Result acknowledged."
+  }
+}

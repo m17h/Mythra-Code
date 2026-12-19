@@ -1,0 +1,27 @@
+{
+  "params": {
+    "subId": "sub_e",
+    "reason": "engineRestart",
+    "snapshot": {
+      "engine": {
+        "hostId": "hst_01JFX0H0ST000000000000000A",
+        "hostName": "DESKTOP-MORGAN",
+        "version": "2.0.0-alpha.1",
+        "instanceId": "inst-7f3a",
+        "protocol": 1,
+        "state": "ready",
+        "background": false,
+        "dispatch": "open",
+        "disk": {
+          "dataBytes": 52428800,
+          "worktreeBytes": 734003200,
+          "freeBytes": 214748364800
+        },
+        "clients": 1,
+        "activeTurns": 1,
+        "activeRunSessions": 0
+      }
+    },
+    "watermark": "inst-8b21.1"
+  }
+}

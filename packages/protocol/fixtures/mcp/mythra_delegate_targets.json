@@ -1,0 +1,39 @@
+{
+  "input": {
+    "search": "opus"
+  },
+  "result": {
+    "providers": [
+      {
+        "providerId": "claude",
+        "kind": "claude",
+        "displayName": "Claude Code 2.x",
+        "available": true,
+        "unavailableReason": null,
+        "billing": {
+          "source": "subscription",
+          "label": "Claude Max (OAuth)"
+        },
+        "permissionModes": ["read-only", "ask", "auto-edits", "full"],
+        "models": [
+          {
+            "id": "claude-opus-5-5",
+            "label": "Opus 5.5",
+            "default": true,
+            "efforts": ["low", "medium", "high"],
+            "priceHint": "$15/$75 per Mtok"
+          }
+        ]
+      }
+    ],
+    "limits": {
+      "depth": 1,
+      "maxDepth": 2,
+      "activeChildren": 1,
+      "maxActiveChildren": 6,
+      "launchesThisRun": 1,
+      "maxLaunchesPerRun": 12
+    },
+    "yourCeiling": "auto-edits"
+  }
+}

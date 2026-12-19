@@ -1,0 +1,197 @@
+// Requests, items and drafts (protocol.md §5.5, lifecycle.md §5).
+import { z } from "zod";
+import { ChildTaskId, ItemId, OutputId, RequestId, ThreadId, TurnId } from "../ids.ts";
+import {
+  AccessLevel,
+  Billing,
+  BlobRef,
+  Count,
+  EntityRef,
+  Iso,
+  ProviderId,
+  Rev,
+} from "../primitives.ts";
+import { AgentReport } from "./receipts.ts";
+import { TurnOrigin } from "./threads.ts";
+
+export const RequestKind = z.enum(["approval", "question", "childLaunch", "runControl"]);
+export type RequestKind = z.infer<typeof RequestKind>;
+
+export const RequestPrompt = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("approval"),
+    action: z.enum(["command", "fileChange", "network", "mcpTool", "outsideCheckout", "other"]),
+    title: z.string(),
+    detail: z.string().optional(),
+    command: z.string().optional(),
+    cwd: z.string().optional(),
+    paths: z.array(z.string()).optional(),
+  }),
+  z.object({
+    kind: z.literal("question"),
+    questions: z.array(
+      z.object({
+        id: z.string(),
+        text: z.string(),
+        options: z
+          .array(
+            z.object({ id: z.string(), label: z.string(), description: z.string().optional() }),
+          )
+          .optional(),
+        multiSelect: z.boolean(),
+        allowText: z.boolean(),
+      }),
+    ),
+  }),
+  z.object({
+    kind: z.literal("childLaunch"),
+    childTaskId: ChildTaskId,
+    provider: ProviderId,
+    model: z.string(),
+    effort: z.string().optional(),
+    billing: Billing,
+    billingLabel: z.string(),
+    priceHint: z.string().optional(),
+    budgetHeadroom: z
+      .array(z.object({ budgetId: z.string(), remainingUsd: z.number() }))
+      .optional(),
+    isolation: z.enum(["shared", "worktree"]),
+    checkoutPath: z.string(),
+    access: AccessLevel,
+    depth: z.int().positive(),
+    /** First 300 characters of the brief. */
+    taskPreview: z.string().max(300),
+  }),
+  z.object({
+    kind: z.literal("runControl"),
+    action: z.enum(["start", "stop", "restart"]),
+    command: z.string().optional(),
+  }),
+]);
+export type RequestPrompt = z.infer<typeof RequestPrompt>;
+
+export const RequestAnswer = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("approval"), optionId: z.string(), feedback: z.string().optional() }),
+  z.object({
+    kind: z.literal("question"),
+    answers: z.array(
+      z.object({
+        questionId: z.string(),
+        optionIds: z.array(z.string()),
+        text: z.string().optional(),
+      }),
+    ),
+  }),
+  z.object({ kind: z.literal("childLaunch"), approve: z.boolean() }),
+  z.object({
+    kind: z.literal("runControl"),
+    approve: z.boolean(),
+    remember: z.literal("thread").optional(),
+  }),
+]);
+export type RequestAnswer = z.infer<typeof RequestAnswer>;
+
+export const Request = z.object({
+  id: RequestId,
+  rev: Rev,
+  threadId: ThreadId,
+  turnId: TurnId,
+  runtimeGeneration: Count,
+  kind: RequestKind,
+  blocking: z.boolean(),
+  state: z.enum(["open", "claimed", "answered", "undelivered", "expired"]),
+  prompt: RequestPrompt,
+  /** Approval only; empty for other kinds. */
+  options: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      kind: z.enum(["allow", "allowSession", "deny", "other"]),
+    }),
+  ),
+  claim: z.object({ by: z.string(), at: Iso, answer: RequestAnswer }).optional(),
+  expiredReason: z
+    .enum(["turnEnded", "providerWithdrew", "runtimeChanged", "unsupportedDenied"])
+    .optional(),
+  createdAt: Iso,
+});
+export type Request = z.infer<typeof Request>;
+
+export const ToolKind = z.enum([
+  "command",
+  "edit",
+  "read",
+  "search",
+  "web",
+  "mcp",
+  "subagent",
+  "mythra",
+  "other",
+]);
+export type ToolKind = z.infer<typeof ToolKind>;
+
+export const NoticeKind = z.enum([
+  "handoffIn",
+  "handoffOut",
+  "childResult",
+  "deliveryUnknown",
+  "checksDone",
+  "queueHeld",
+  "limitWarning",
+  "engineRestart",
+  "info",
+]);
+
+const itemBase = {
+  id: ItemId,
+  threadId: ThreadId,
+  turnId: TurnId.nullable(),
+  seq: Count,
+  at: Iso,
+};
+
+export const Item = z.discriminatedUnion("type", [
+  z.object({
+    ...itemBase,
+    type: z.literal("user"),
+    text: z.string(),
+    attachments: z.array(BlobRef),
+    origin: TurnOrigin,
+  }),
+  z.object({ ...itemBase, type: z.literal("assistant"), text: z.string(), streaming: z.boolean() }),
+  z.object({ ...itemBase, type: z.literal("reasoning"), text: z.string(), streaming: z.boolean() }),
+  z.object({
+    ...itemBase,
+    type: z.literal("tool"),
+    tool: ToolKind,
+    status: z.enum(["running", "done", "failed", "cancelled"]),
+    title: z.string(),
+    summary: z.string().optional(),
+    command: z
+      .object({ cmd: z.string(), cwd: z.string().optional(), exitCode: z.int().optional() })
+      .optional(),
+    outputId: OutputId.optional(),
+    paths: z.array(z.string()).optional(),
+    childTaskId: ChildTaskId.optional(),
+  }),
+  z.object({ ...itemBase, type: z.literal("request"), requestId: RequestId }),
+  z.object({ ...itemBase, type: z.literal("report"), report: AgentReport }),
+  z.object({
+    ...itemBase,
+    type: z.literal("notice"),
+    notice: NoticeKind,
+    text: z.string(),
+    refs: z.array(EntityRef).optional(),
+  }),
+]);
+export type Item = z.infer<typeof Item>;
+
+export const Draft = z.object({
+  threadId: ThreadId,
+  draftRev: Count,
+  text: z.string(),
+  attachments: z.array(BlobRef),
+  updatedAt: Iso,
+  updatedBy: z.string(),
+});
+export type Draft = z.infer<typeof Draft>;

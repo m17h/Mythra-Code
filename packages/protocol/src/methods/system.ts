@@ -1,0 +1,107 @@
+// Commands: Run sessions, terminal, voice, limits, settings, providers, relay, engine and host
+// actions; plus the two stream commands (protocol.md §4.3).
+import { z } from "zod";
+import { BudgetInput, SettingsPatch, VoiceProviderId } from "../entities/index.ts";
+import { CheckoutId, OutputId, RunSessionId, TerminalId, ThreadId } from "../ids.ts";
+import { Empty, ProviderId } from "../primitives.ts";
+import { base64Max, command, MiB, none, opt, req, stream } from "./define.ts";
+
+const Dimension = z.int().min(1).max(10_000);
+
+export const systemCommands = {
+  "runSession.start": command(
+    "host",
+    none,
+    z.object({ threadId: ThreadId }),
+    z.object({ runSessionId: RunSessionId, outputId: OutputId }),
+  ),
+  "runSession.stop": command(
+    "stop",
+    opt("runSession"),
+    z.object({ runSessionId: RunSessionId }),
+    Empty,
+  ),
+  "runSession.restart": command(
+    "host",
+    req("runSession"),
+    z.object({ runSessionId: RunSessionId }),
+    z.object({ runSessionId: RunSessionId, outputId: OutputId }),
+  ),
+
+  "terminal.open": command(
+    "host",
+    none,
+    z.object({ threadId: ThreadId, cols: Dimension, rows: Dimension }),
+    z.object({ terminalId: TerminalId, outputId: OutputId }),
+  ),
+  "terminal.close": command("host", none, z.object({ terminalId: TerminalId }), Empty),
+
+  "voice.transcribe": command(
+    "send",
+    none,
+    z.object({
+      audioBase64: base64Max(6 * MiB),
+      mime: z.enum(["audio/webm", "audio/ogg", "audio/wav", "audio/mp4"]),
+      durationMs: z.int().positive(),
+      language: z.string().optional(),
+    }),
+    z.object({ text: z.string() }),
+  ),
+  "voice.setKey": command(
+    "host",
+    none,
+    z.object({ provider: VoiceProviderId, key: z.string().min(1) }),
+    Empty,
+  ),
+  "voice.clearKey": command("host", none, Empty, Empty),
+
+  "limits.set": command(
+    "host",
+    req("settings"),
+    z.object({ budgets: z.array(BudgetInput) }),
+    Empty,
+  ),
+
+  "settings.update": command("host", req("settings"), z.object({ patch: SettingsPatch }), Empty),
+  "providers.refresh": command("host", none, z.object({ provider: ProviderId.optional() }), Empty),
+  "relay.syncNow": command(
+    "host",
+    none,
+    Empty,
+    z.object({ exitCode: z.int(), report: z.string() }),
+  ),
+  "relay.dismissHint": command("host", opt("settings"), Empty, Empty),
+  "engine.drain": command("host", none, z.object({ mode: z.enum(["wait", "stop"]) }), Empty),
+  "engine.setBackground": command(
+    "host",
+    opt("settings"),
+    z.object({ enabled: z.boolean() }),
+    Empty,
+  ),
+
+  // Host actions: local principal only (scope `host` is never granted to a device).
+  "host.openUrl": command("host", none, z.object({ url: z.url({ protocol: /^https?$/ }) }), Empty),
+  /** `path` must resolve inside a known checkout/project, or be absolute and exist. */
+  "host.openInEditor": command(
+    "host",
+    none,
+    z.object({
+      path: z.string().min(1),
+      line: z.int().positive().optional(),
+      column: z.int().positive().optional(),
+      checkoutId: CheckoutId.optional(),
+    }),
+    Empty,
+  ),
+  /** Launches the user's own terminal app. */
+  "host.openTerminal": command("host", none, z.object({ checkoutId: CheckoutId }), Empty),
+} as const;
+
+/** No cmd envelope, no receipt, no revision; ordered per connection. */
+export const streamCommands = {
+  "terminal.input": stream("host", z.object({ terminalId: TerminalId, data: z.string() })),
+  "terminal.resize": stream(
+    "host",
+    z.object({ terminalId: TerminalId, cols: Dimension, rows: Dimension }),
+  ),
+} as const;

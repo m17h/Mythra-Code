@@ -1,2 +1,23 @@
-/** Placeholder until this package's first plan item lands. */
+// @mythra/protocol: the wire contract between the engine and every client (docs/spec/protocol.md).
+
+/** Package name; the skeleton packages import it to prove the workspace wiring. */
 export const packageName = "@mythra/protocol";
+export * from "./downgrade/index.ts";
+export * from "./entities/index.ts";
+export * from "./errors.ts";
+export * from "./http.ts";
+export * from "./ids.ts";
+export type {
+  CommandSpec,
+  ExpectRev,
+  MethodSpec,
+  QuerySpec,
+  StreamSpec,
+} from "./methods/define.ts";
+export { ThreadCheckoutChoice } from "./methods/threads.ts";
+export * from "./primitives.ts";
+export * from "./registry.ts";
+export * from "./rpc.ts";
+export * from "./subscriptions.ts";
+export * from "./topics.ts";
+export * from "./version.ts";

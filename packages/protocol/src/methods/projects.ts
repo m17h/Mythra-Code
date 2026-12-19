@@ -1,0 +1,106 @@
+// Commands: projects, Run config, checks and checkouts (protocol.md §4.3).
+import { z } from "zod";
+import { CheckDraft, Project } from "../entities/index.ts";
+import { CheckId, CheckoutId, CheckRunId, ProjectId, RunFindId, ThreadId } from "../ids.ts";
+import { Count, Empty, ProviderId } from "../primitives.ts";
+import { command, none, opt, req } from "./define.ts";
+
+export const projectCommands = {
+  "project.add": command(
+    "host",
+    none,
+    z.object({ path: z.string().min(1), name: z.string().optional() }),
+    z.object({ projectId: ProjectId }),
+  ),
+  "project.update": command(
+    "host",
+    opt("project"),
+    z.object({
+      projectId: ProjectId,
+      patch: Project.pick({
+        name: true,
+        worktreeSetupCommand: true,
+        defaultProvider: true,
+        defaultModel: true,
+      }).partial(),
+    }),
+    Empty,
+  ),
+  "project.trust": command(
+    "host",
+    req("project"),
+    z.object({ projectId: ProjectId, trusted: z.boolean() }),
+    Empty,
+  ),
+  "project.remove": command("host", req("project"), z.object({ projectId: ProjectId }), Empty),
+  "project.restore": command("host", req("project"), z.object({ projectId: ProjectId }), Empty),
+  "project.relink": command(
+    "host",
+    req("project"),
+    z.object({ projectId: ProjectId, path: z.string().min(1) }),
+    Empty,
+  ),
+
+  "runConfig.set": command(
+    "host",
+    req("project"),
+    z.object({
+      projectId: ProjectId,
+      run: z.string().nullable(),
+      beforeEachRun: z.string().nullable(),
+      /** Relative to the checkout. */
+      cwd: z.string().optional(),
+    }),
+    Empty,
+  ),
+  "runConfig.find": command(
+    "host",
+    none,
+    z.object({ projectId: ProjectId, provider: ProviderId, model: z.string().min(1) }),
+    z.object({ runFindId: RunFindId }),
+  ),
+  "runConfig.dismissSuggestion": command("host", none, z.object({ runFindId: RunFindId }), Empty),
+
+  /** Saving is the user's approval. */
+  "checks.save": command(
+    "host",
+    { expectRev: "reqWithCheckId", target: "checkDefinition" },
+    z.object({ projectId: ProjectId, checkId: CheckId.optional(), draft: CheckDraft }),
+    z.object({ checkId: CheckId, version: z.int().positive() }),
+  ),
+  "checks.reapprove": command(
+    "host",
+    req("checkDefinition"),
+    z.object({ checkId: CheckId }),
+    z.object({ version: z.int().positive() }),
+  ),
+  "checks.setEnabled": command(
+    "host",
+    req("checkDefinition"),
+    z.object({ checkId: CheckId, enabled: z.boolean() }),
+    Empty,
+  ),
+  "checks.remove": command("host", req("checkDefinition"), z.object({ checkId: CheckId }), Empty),
+  "checks.run": command(
+    "host",
+    none,
+    /** Default: all approved. */
+    z.object({ threadId: ThreadId, checkIds: z.array(CheckId).optional() }),
+    z.object({ checkRunIds: z.array(CheckRunId) }),
+  ),
+  "checks.cancel": command("stop", none, z.object({ checkRunId: CheckRunId }), Empty),
+
+  /** Refuses active leases; refuses unkept work unless `discardUncommitted`. */
+  "checkout.remove": command(
+    "host",
+    req("checkout"),
+    z.object({ checkoutId: CheckoutId, discardUncommitted: z.boolean() }),
+    z.object({ freedBytes: Count }),
+  ),
+  "checkout.resolveQuarantine": command(
+    "host",
+    req("checkout"),
+    z.object({ checkoutId: CheckoutId, action: z.enum(["recheck", "terminate"]) }),
+    z.object({ state: z.enum(["free", "quarantined"]) }),
+  ),
+} as const;

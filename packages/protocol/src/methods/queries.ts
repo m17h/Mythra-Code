@@ -1,0 +1,136 @@
+// Queries: plain params, side-effect free, safe to retry (protocol.md §4.4).
+import { z } from "zod";
+import {
+  BindingInput,
+  CheckDraft,
+  Checkout,
+  CheckRun,
+  ContextPreview,
+  DiffScope,
+  DiffSummary,
+  FileDiff,
+  HandoffPreview,
+  Item,
+  LandMode,
+  LandPreview,
+  ModelInfo,
+  Receipt,
+  Thread,
+  Turn,
+  UsageQuery,
+  UsageRow,
+  VoiceProviderId,
+} from "../entities/index.ts";
+import { CheckRunId, ItemId, OutputId, ProjectId, ReceiptId, ThreadId } from "../ids.ts";
+import { Count, Empty, ProviderId, Sha256Hex } from "../primitives.ts";
+import { SubCloseParams, SubOpenParams, SubOpenResult } from "../subscriptions.ts";
+import { MiB, query } from "./define.ts";
+
+export const queries = {
+  "sub.open": query(SubOpenParams, SubOpenResult),
+  "sub.close": query(SubCloseParams, Empty),
+  "thread.items": query(
+    z.object({
+      threadId: ThreadId,
+      beforeSeq: Count.optional(),
+      afterSeq: Count.optional(),
+      /** Default 100. */
+      limit: z.int().min(1).max(200).optional(),
+    }),
+    z.object({ items: z.array(Item), hasMore: z.boolean() }),
+  ),
+  "thread.turns": query(
+    z.object({
+      threadId: ThreadId,
+      beforeSeq: Count.optional(),
+      limit: z.int().min(1).max(100).optional(),
+    }),
+    z.object({ turns: z.array(Turn), hasMore: z.boolean() }),
+  ),
+  "threads.list": query(
+    z.object({
+      projectId: ProjectId.optional(),
+      archived: z.boolean().optional(),
+      cursor: z.string().optional(),
+      limit: z.int().min(1).max(200).optional(),
+    }),
+    z.object({ threads: z.array(Thread), cursor: z.string().optional() }),
+  ),
+  "diff.summary": query(z.object({ threadId: ThreadId, scope: DiffScope }), DiffSummary),
+  /** At most 2 MiB; otherwise `truncated: true`. */
+  "diff.file": query(
+    z.object({
+      threadId: ThreadId,
+      scope: DiffScope,
+      path: z.string().min(1),
+      /** Default 3. */
+      contextLines: Count.optional(),
+    }),
+    FileDiff,
+  ),
+  "receipt.get": query(
+    z.object({ receiptId: ReceiptId }),
+    z.object({ receipt: Receipt, checkRuns: z.array(CheckRun) }),
+  ),
+  "receipt.list": query(
+    z.object({ threadId: ThreadId, limit: z.int().min(1).optional() }),
+    z.object({ receipts: z.array(Receipt) }),
+  ),
+  "checks.suggest": query(
+    z.object({ projectId: ProjectId }),
+    z.object({ suggestions: z.array(CheckDraft) }),
+  ),
+  "checkRun.get": query(z.object({ checkRunId: CheckRunId }), z.object({ checkRun: CheckRun })),
+  "output.read": query(
+    z.object({ outputId: OutputId, offset: Count, length: z.int().min(1).max(MiB) }),
+    z.object({ data: z.string(), offset: Count, eof: z.boolean() }),
+  ),
+  "blob.read": query(
+    z.object({
+      digest: Sha256Hex,
+      offset: Count.optional(),
+      length: z
+        .int()
+        .min(1)
+        .max(4 * MiB)
+        .optional(),
+    }),
+    z.object({ dataBase64: z.base64(), size: Count, mime: z.string() }),
+  ),
+  "checkout.list": query(
+    z.object({ projectId: ProjectId }),
+    z.object({ checkouts: z.array(Checkout) }),
+  ),
+  "handoff.preview": query(
+    z.object({
+      sourceThreadId: ThreadId,
+      target: BindingInput,
+      excerptItemIds: z.array(ItemId).optional(),
+    }),
+    HandoffPreview,
+  ),
+  "land.preview": query(
+    z.object({ threadId: ThreadId, mode: LandMode, target: z.string().min(1) }),
+    LandPreview,
+    "M4",
+  ),
+  "relay.preview": query(
+    z.union([
+      z.object({ threadId: ThreadId }),
+      z.object({ projectId: ProjectId, provider: ProviderId, isolated: z.boolean().optional() }),
+    ]),
+    ContextPreview,
+  ),
+  "providers.models": query(
+    z.object({ provider: ProviderId }),
+    z.object({ models: z.array(ModelInfo) }),
+  ),
+  "usage.query": query(
+    UsageQuery,
+    z.object({ rows: z.array(UsageRow), pricingTableDate: z.string() }),
+  ),
+  "voice.status": query(
+    Empty,
+    z.object({ configured: z.boolean(), provider: VoiceProviderId.optional() }),
+  ),
+} as const;

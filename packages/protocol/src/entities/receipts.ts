@@ -1,0 +1,180 @@
+// Receipts, diffs, handoff and land (protocol.md §5.6).
+import { z } from "zod";
+import {
+  CheckRunId,
+  CriterionId,
+  ReceiptId,
+  SnapshotId,
+  TaskId,
+  ThreadId,
+  TurnId,
+} from "../ids.ts";
+import { Billing, Count, GitOid, Iso, ProviderId, Sha256Hex } from "../primitives.ts";
+import { ContextPreview } from "./desk.ts";
+import { Freshness } from "./projects.ts";
+import { UsageAmount } from "./usage.ts";
+
+export const AgentReport = z.object({
+  summary: z.string(),
+  verified: z.array(z.string()),
+  notVerified: z.array(z.string()),
+  risks: z.array(z.string()),
+  followUps: z.array(z.string()),
+});
+export type AgentReport = z.infer<typeof AgentReport>;
+
+export const RiskFlag = z.object({
+  kind: z.enum([
+    "testsDeleted",
+    "testsModified",
+    "testsSkipped",
+    "dependencyChanged",
+    "lockfileChanged",
+    "ciChanged",
+    "secretFileTouched",
+    "checkInputChanged",
+    "largeDiff",
+    "binaryChanged",
+    "outsideCheckoutWrite",
+    "reproScriptEdited",
+  ]),
+  paths: z.array(z.string()),
+  detail: z.string().optional(),
+});
+export type RiskFlag = z.infer<typeof RiskFlag>;
+
+export const DiffStats = z.object({
+  files: Count,
+  insertions: Count,
+  deletions: Count,
+  binary: Count,
+});
+
+export const DiffFileEntry = z.object({
+  path: z.string(),
+  status: z.enum(["added", "modified", "deleted", "renamed"]),
+  from: z.string().optional(),
+  insertions: Count,
+  deletions: Count,
+  binary: z.boolean(),
+});
+
+export const Receipt = z.object({
+  id: ReceiptId,
+  threadId: ThreadId,
+  taskId: TaskId,
+  turnId: TurnId,
+  outcome: z.enum(["completed", "interrupted", "failed"]),
+  snapshotId: SnapshotId,
+  tree: GitOid,
+  baseSnapshotId: SnapshotId,
+  stats: DiffStats,
+  files: z.array(DiffFileEntry),
+  checkRunIds: z.array(CheckRunId),
+  risks: z.array(RiskFlag),
+  agentReport: AgentReport.nullable(),
+  usage: UsageAmount.optional(),
+  durationMs: Count,
+  provider: ProviderId,
+  model: z.string(),
+  /** [M4] */
+  freshness: Freshness.optional(),
+  createdAt: Iso,
+});
+export type Receipt = z.infer<typeof Receipt>;
+
+export const DiffScope = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("cumulative") }),
+  z.object({ kind: z.literal("turn"), turnId: TurnId }),
+  z.object({ kind: z.literal("snapshots"), from: SnapshotId, to: SnapshotId }),
+  z.object({ kind: z.literal("receipt"), receiptId: ReceiptId }),
+]);
+export type DiffScope = z.infer<typeof DiffScope>;
+
+export const DiffSummary = z.object({
+  from: z.object({ snapshotId: SnapshotId, tree: GitOid }),
+  to: z.object({ snapshotId: z.union([SnapshotId, z.literal("live")]), tree: GitOid }),
+  files: z.array(DiffFileEntry),
+  stats: DiffStats,
+});
+export type DiffSummary = z.infer<typeof DiffSummary>;
+
+export const FileDiff = z.object({
+  path: z.string(),
+  binary: z.boolean(),
+  truncated: z.boolean(),
+  oldMode: z.string().optional(),
+  newMode: z.string().optional(),
+  hunks: z.array(
+    z.object({
+      oldStart: Count,
+      oldLines: Count,
+      newStart: Count,
+      newLines: Count,
+      lines: z.array(z.object({ t: z.enum([" ", "+", "-"]), s: z.string() })),
+    }),
+  ),
+});
+export type FileDiff = z.infer<typeof FileDiff>;
+
+export const HandoffPreview = z.object({
+  previewId: z.string(),
+  sourceThreadId: ThreadId,
+  sourceSnapshotId: SnapshotId,
+  sourceTree: GitOid,
+  briefing: z.string(),
+  /** Deterministic for the same inputs. */
+  briefingDigest: Sha256Hex,
+  sections: z.array(
+    z.object({
+      id: z.enum([
+        "request",
+        "criteria",
+        "changes",
+        "checks",
+        "report",
+        "openQuestions",
+        "excerpts",
+        "snapshot",
+      ]),
+      title: z.string(),
+      included: z.boolean(),
+    }),
+  ),
+  target: z.object({
+    provider: ProviderId,
+    model: z.string(),
+    billing: Billing,
+    authLabel: z.string(),
+  }),
+  context: ContextPreview,
+  /** False while the source has an active turn or children. */
+  sameCheckoutAllowed: z.boolean(),
+});
+export type HandoffPreview = z.infer<typeof HandoffPreview>;
+
+export const LandMode = z.enum(["squash", "merge", "pr"]);
+
+/** [M4] */
+export const LandPreview = z.object({
+  previewId: z.string(),
+  mode: LandMode,
+  target: z.string(),
+  patchStat: DiffStats,
+  conflicts: z.boolean(),
+  message: z.string(),
+});
+export type LandPreview = z.infer<typeof LandPreview>;
+
+export const ReviewRef = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("diffLine"),
+    path: z.string(),
+    line: z.int().positive(),
+    side: z.enum(["old", "new"]),
+    comment: z.string(),
+  }),
+  z.object({ kind: z.literal("checkRun"), checkRunId: CheckRunId }),
+  z.object({ kind: z.literal("criterion"), criterionId: CriterionId }),
+]);
+export type ReviewRef = z.infer<typeof ReviewRef>;

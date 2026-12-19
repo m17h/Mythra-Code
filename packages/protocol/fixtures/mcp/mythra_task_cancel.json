@@ -1,0 +1,11 @@
+{
+  "input": {
+    "taskId": "dlg_f41e12c4bef4365ac2e547924d419fad",
+    "reason": "No longer needed",
+    "clientRequestId": "cancel-1"
+  },
+  "result": {
+    "taskId": "dlg_f41e12c4bef4365ac2e547924d419fad",
+    "status": "cancel_requested"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "ref": {
+    "topic": "output",
+    "outputId": "out_01JFX0OVTPVT000000000001"
+  },
+  "snapshot": {
+    "output": {
+      "id": "out_01JFX0OVTPVT000000000001",
+      "source": {
+        "kind": "runSession",
+        "id": "rns_01JFX0RVNSESS10N00000001"
+      },
+      "size": 1024,
+      "retainedFrom": 0,
+      "ended": false
+    },
+    "tail": "> vite\n\n  VITE v8.0.0  ready in 412 ms\n",
+    "tailOffset": 0
+  },
+  "deltas": [
+    {
+      "subId": "sub_o",
+      "n": 1,
+      "watermark": "inst-7f3a.1043",
+      "ops": [
+        {
+          "op": "output",
+          "outputId": "out_01JFX0OVTPVT000000000001",
+          "offset": 1024,
+          "data": "  ➜  Local:   http://localhost:5173/\n"
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "runSession",
+            "id": "rns_01JFX0RVNSESS10N00000001"
+          },
+          "value": {
+            "id": "rns_01JFX0RVNSESS10N00000001",
+            "rev": 3,
+            "checkoutId": "cko_01JFX0CHECK0VT000000001",
+            "threadId": "thr_01JFX0THREAD0000000000001",
+            "startedBy": {
+              "kind": "user",
+              "principal": "local:hst_01JFX0H0ST000000000000000A"
+            },
+            "command": "pnpm dev",
+            "beforeEachRun": null,
+            "cwd": "C:\\mw\\ab12",
+            "status": "exited",
+            "pid": 18244,
+            "outputId": "out_01JFX0OVTPVT000000000001",
+            "links": [
+              {
+                "kind": "url",
+                "text": "http://localhost:5173/",
+                "target": "http://localhost:5173/",
+                "offset": 312
+              }
+            ],
+            "startedAt": "2026-12-19T10:06:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-12-19T10:09:00.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}

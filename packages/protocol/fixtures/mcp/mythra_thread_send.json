@@ -1,0 +1,13 @@
+{
+  "input": {
+    "threadId": "thr_01JFX0THREADCH1LD0000001",
+    "message": "Also check the logout path.",
+    "mode": "auto"
+  },
+  "result": {
+    "threadId": "thr_01JFX0THREADCH1LD0000001",
+    "runId": "trn_01JFX0TVRN00000000000002",
+    "taskId": "dlg_b9b292c85014425f1f2432eb9efeac0b",
+    "delivery": "started"
+  }
+}
