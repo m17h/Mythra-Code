@@ -1,0 +1,194 @@
+// The checks group behind the `checks` and `receipts` ports: check definitions, check runs, the
+// basic Receipt and the Find run command. At a turn's end (lifecycle.md §2.1 steps 6-7) the
+// Receipt and the post-run checks it lists are written in one transaction, then the checks start.
+import type { engine } from "@mythra/core";
+import type { Env, Spawner } from "@mythra/exec";
+import type { Git } from "@mythra/git";
+import type { Billing, CheckRunId, QueryName, TurnId } from "@mythra/protocol";
+import { type Attached, type Tx, unsupported } from "./base.ts";
+import { CheckDefinitions } from "./check-defs.ts";
+import { CheckRuns } from "./checks.ts";
+import type { Outputs } from "./outputs.ts";
+import { Receipts } from "./receipts.ts";
+import { RunFinder } from "./run-find.ts";
+
+export interface ChecksDeps {
+  spawner: Spawner;
+  git: Git;
+  env?: Env | undefined;
+  /** Scratch space for the Find run command's model turn (empty folders, removed after). */
+  scratchDir: string;
+  budgetReached(billing: Billing): boolean;
+  usageRecorded(): void;
+  findTimeoutMs?: number | undefined;
+}
+
+interface Ended {
+  e: engine.TurnEndedEvent;
+  receipt: boolean;
+  checks: boolean;
+}
+
+export class ChecksFeature {
+  readonly defs: CheckDefinitions;
+  readonly runs: CheckRuns;
+  readonly receipts: Receipts;
+  readonly finder: RunFinder;
+  readonly #a: Attached;
+  readonly #ended = new Map<TurnId, Ended>();
+  readonly #pending = new Set<Promise<void>>();
+
+  constructor(a: Attached, outputs: Outputs, d: ChecksDeps) {
+    this.#a = a;
+    this.defs = new CheckDefinitions(a);
+    this.runs = new CheckRuns(a, outputs, this.defs, {
+      spawner: d.spawner,
+      git: d.git,
+      env: d.env,
+    });
+    this.receipts = new Receipts(a);
+    this.finder = new RunFinder(a, {
+      scratchDir: d.scratchDir,
+      budgetReached: d.budgetReached,
+      usageRecorded: d.usageRecorded,
+      ...(d.findTimeoutMs === undefined ? {} : { timeoutMs: d.findTimeoutMs }),
+    });
+  }
+
+  static handles(method: string): boolean {
+    return (
+      method.startsWith("checks.") ||
+      method === "runConfig.find" ||
+      method === "runConfig.dismissSuggestion"
+    );
+  }
+
+  async prepare(call: Omit<engine.CommandCall, "prepared">): Promise<unknown> {
+    return call.method === "checks.run" ? this.runs.prepareRun(call.args) : undefined;
+  }
+
+  async command(call: engine.CommandCall, tx: Tx): Promise<unknown> {
+    switch (call.method) {
+      case "checks.save":
+        return this.defs.save(call, tx);
+      case "checks.reapprove":
+        return this.defs.reapprove(call, tx);
+      case "checks.setEnabled":
+        return this.defs.setEnabled(call, tx);
+      case "checks.remove":
+        return this.defs.remove(call, tx);
+      case "checks.run":
+        return this.runs.run(call, tx);
+      case "checks.cancel":
+        return this.runs.cancel(call, tx);
+      case "runConfig.find":
+        return this.finder.find(call, tx);
+      case "runConfig.dismissSuggestion":
+        return this.finder.dismiss(call, tx);
+      default:
+        throw unsupported(call.method);
+    }
+  }
+
+  /** The queries this group answers, or undefined for someone else's. */
+  query(method: QueryName, p: Record<string, unknown>): Promise<unknown> | undefined {
+    switch (method) {
+      case "checks.suggest":
+        return this.defs.suggest(p.projectId as string);
+      case "checkRun.get":
+        return this.runs.get(p.checkRunId as string);
+      case "receipt.get":
+        return this.#receipt(p.receiptId as string);
+      case "receipt.list":
+        return this.receipts.list(p.threadId as string, (p.limit as number | undefined) ?? 20);
+      default:
+        return undefined;
+    }
+  }
+
+  receiptTurnEnded(e: engine.TurnEndedEvent): void {
+    this.#mark(e, "receipt");
+  }
+
+  checksTurnEnded(e: engine.TurnEndedEvent): void {
+    this.#mark(e, "checks");
+  }
+
+  supersede(e: { checkRunId: CheckRunId }): void {
+    this.runs.supersede(e);
+  }
+
+  async recover(): Promise<void> {
+    await this.runs.recover();
+    await this.finder.recover();
+  }
+
+  activeWork(): number {
+    return this.runs.activeWork() + this.finder.activeWork();
+  }
+
+  async close(): Promise<void> {
+    await Promise.all([...this.#pending]);
+    await Promise.all([this.runs.close(), this.finder.close()]);
+  }
+
+  async #receipt(id: string) {
+    const r = await this.receipts.get(id);
+    return {
+      ...r,
+      checkRuns: await Promise.all(r.checkRuns.map((c) => this.runs.withFreshness(c))),
+    };
+  }
+
+  /** Core calls the receipt hook, then the checks hook, in one go: both are handled together. */
+  #mark(e: engine.TurnEndedEvent, what: "receipt" | "checks"): void {
+    let m = this.#ended.get(e.turnId);
+    if (!m) {
+      m = { e, receipt: false, checks: false };
+      this.#ended.set(e.turnId, m);
+      const ended = m;
+      queueMicrotask(() => {
+        this.#ended.delete(e.turnId);
+        const p = this.#turnEnded(ended)
+          .catch((err) => this.#a.log(`turn ${e.turnId}: receipt or checks failed`, err))
+          .finally(() => this.#pending.delete(p));
+        this.#pending.add(p);
+      });
+    }
+    m[what] = true;
+  }
+
+  async #turnEnded(m: Ended): Promise<void> {
+    if (this.#a.closed) return;
+    const { e } = m;
+    const receipt = m.receipt ? await this.receipts.build(e) : null;
+    const planned = m.checks
+      ? await this.runs.plan(e.threadId, {
+          tree: await this.#tree(e),
+          turnId: e.turnId,
+          strict: false,
+        })
+      : null;
+    const runs = planned?.runs ?? [];
+    if (!receipt && runs.length === 0) return;
+    await this.#a.write((tx, at) => {
+      if (planned && runs.length) {
+        this.runs.insert(tx, planned, at);
+        tx.afterCommit(() => this.runs.launch(planned));
+      }
+      if (receipt) this.receipts.insert(tx, { ...receipt, checkRunIds: runs.map((r) => r.id) });
+    });
+  }
+
+  /** The tree the turn left: its end snapshot, else what's on disk now. */
+  async #tree(e: engine.TurnEndedEvent): Promise<string | null> {
+    if (e.endSnapshotId) {
+      const row = await this.#a.store.get<{ tree: string }>(
+        "SELECT tree FROM snapshots WHERE id = ?",
+        [e.endSnapshotId],
+      );
+      if (row) return row.tree;
+    }
+    return this.runs.prepareRun({ threadId: e.threadId });
+  }
+}

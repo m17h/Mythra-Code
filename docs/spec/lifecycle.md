@@ -211,7 +211,8 @@ Windows) + volume serial/file id of the root. Two `Checkout` rows with the same 
 Holders:
 - **Writer (exclusive):** a **turn group** = the turns of one thread plus the turns of its children with
   `isolation = shared`; a **check run**; a **Git op** (`keep`, `handoff`, `remove`, `land`).
-- **Shared (non-exclusive, never block writers):** Run sessions and terminals.
+- **Shared (non-exclusive, never block turns or checks):** Run sessions and terminals. The `remove` Git
+  op is refused (`LEASE_BUSY`) while any shared holder is live.
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
@@ -219,7 +220,7 @@ Holders:
 | L2 | `held(turnGroup g)` | member of `g` acquires (next turn, shared child) | — | `held(g)` | member count++ |
 | L3 | `held(turnGroup g)` | member terminal | members > 1 | `held(g)` | member count-- |
 | L4 | `held(writer)` | last member/holder done | — | `free` | wake waiting turns (T3) |
-| L5 | `held(checkRun)` | turn of the same thread wants to dispatch | — | `held(turnGroup)` | cancel check (`superseded`, K8) then hand over |
+| L5 | `held(checkRun)` | a turn (of any thread) wants to dispatch | — | `held(checkRun)`, then `held(turnGroup)` after the check releases (L4) | cancel check (`superseded`, K8); the turn waits and the check's release wakes it |
 | L6 | `held(x)` | different writer acquires | — | unchanged | requester waits (`waitingFor = lease`) or gets `LEASE_BUSY` (git ops, Keep) |
 | L7 | — | engine recovery finds a recorded writer process alive (pid + start time + exe path verified) | — | `quarantined` | thread hold `checkoutQuarantined`; Desk entry; arm `T_quarantinePoll` |
 | L8 | `quarantined` | `T_quarantinePoll`: verified process gone, or `resolveQuarantine(recheck)` confirms gone | — | `free` | clear holds |

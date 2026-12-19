@@ -3,6 +3,9 @@
 import type { DiffSummary as GitDiffSummary } from "@mythra/git";
 import type {
   Billing,
+  Checkout,
+  CheckoutLease,
+  CheckRunId,
   CommandName,
   HostId,
   IdKind,
@@ -52,7 +55,11 @@ export interface NotifyPort {
 }
 
 export interface OpenSessionRequest {
-  threadId: ThreadId;
+  /**
+   * Absent for a session outside any thread (the Find run command's read-only pass): nothing that
+   * belongs to a thread, such as Mythra's agent tools, is injected into it.
+   */
+  threadId?: ThreadId;
   provider: ProviderId;
   model: string;
   effort: string | null;
@@ -138,6 +145,36 @@ export interface FeatureTopicRead {
 }
 
 /**
+ * A lease change a feature asks for on a thread's checkout (lifecycle.md §6). A check run is an
+ * exclusive writer (K2, released at K6-K10); Run sessions and terminals are shared holders (S1,
+ * S7) that never block writers; a Git op that would pull the checkout away (`remove`) is refused
+ * while shared holders are there.
+ */
+export type FeatureLeaseOp =
+  | { type: "acquireCheck"; checkRunId: CheckRunId }
+  | { type: "release"; holderId: string }
+  | { type: "sharedAcquire" | "sharedRelease"; kind: "runSession" | "terminal" }
+  | { type: "acquireGitOp"; op: "keep" | "handoff" | "remove" | "land"; opId: string };
+
+export interface FeatureLeaseRequest {
+  threadId: ThreadId;
+  op: FeatureLeaseOp;
+  /**
+   * Rows to commit in the same transaction as the lease change, only when it succeeds. It may run
+   * again on a lost revision race, so it must only build `tx`.
+   */
+  write?(tx: Tx, at: string, checkout: Checkout): void;
+}
+
+export type FeatureLeaseReply =
+  | { ok: true; checkout: Checkout; lease: CheckoutLease }
+  /**
+   * Never waits. `noCheckout`: no resolved checkout to lease. `turnActive`: the thread has a
+   * non-terminal turn (I-K3). `busy`: another writer or a quarantine holds it (`lease` says who).
+   */
+  | { ok: false; reason: "noCheckout" | "turnActive" | "busy"; lease: CheckoutLease | null };
+
+/**
  * What the engine hands a feature port once it exists, so the port can write and publish outside a
  * command (process output, a Run session exiting, a Relay folder change).
  */
@@ -152,6 +189,11 @@ export interface FeatureHost {
    * (REVISION_CONFLICT) and bumps the revision in `tx`, publishing settings like core does.
    */
   touchSettings(tx: Tx, expectRev: number | undefined, at: string): Promise<void>;
+  /**
+   * Changes the lease of a thread's checkout in that thread's actor, so it serializes with turn
+   * dispatch. A release that frees the lease wakes the turns waiting for it.
+   */
+  lease(req: FeatureLeaseRequest): Promise<FeatureLeaseReply>;
   log(message: string, err?: unknown): void;
 }
 
@@ -177,6 +219,11 @@ export interface FeaturePort {
   attach?(host: FeatureHost): Promise<void>;
   /** Engine stop: end the feature's processes and watchers. Nothing may be written after it. */
   close?(): Promise<void>;
+  /**
+   * Live work this feature owns that keeps the engine from idling (§10.1: Run sessions, open
+   * terminals, running checks, I-S5). Read from memory, so it's cheap to poll.
+   */
+  activeWork?(): number;
 }
 
 /** Usage and spending limits (lifecycle.md §4.4). */
@@ -223,6 +270,14 @@ export interface TurnEndHooks {
   turnEnded?(e: TurnEndedEvent): void;
 }
 
+export interface ChecksPort extends FeaturePort, TurnEndHooks {
+  /**
+   * L5/K8: a turn wants the checkout this check run holds. Cancel it (`superseded`, killing its
+   * tree) and release the lease; the turn waits for that release. Called again while it waits.
+   */
+  supersede?(e: { checkRunId: CheckRunId; threadId: ThreadId }): void;
+}
+
 /** Managed sub-agents (subagents.md); another item implements it. */
 export interface DelegationPort extends FeaturePort {
   /** A child thread's turn ended (§2.1 step 4). */
@@ -234,7 +289,7 @@ export interface DelegationPort extends FeaturePort {
 }
 
 export interface FeaturePorts {
-  checks: FeaturePort & TurnEndHooks;
+  checks: ChecksPort;
   receipts: FeaturePort & TurnEndHooks;
   runSessions: FeaturePort;
   terminal: FeaturePort;

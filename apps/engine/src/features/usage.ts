@@ -83,7 +83,8 @@ export class UsageFeature {
    * The budget holding a new paid turn, answered from memory inside a thread step. A daily or
    * monthly budget whose period ended no longer holds anything; it is re-evaluated right away.
    */
-  reachedBudgetId(turn: { billing: Billing; threadId: ThreadId }): string | null {
+  /** `threadId` null: paid work outside a thread (the Find run command's model turn). */
+  reachedBudgetId(turn: { billing: Billing; threadId: ThreadId | null }): string | null {
     const now = this.#a.host.ports.clock.now();
     const current = this.#budgets.filter((b) => !b.periodEnd || Date.parse(b.periodEnd) > now);
     if (current.length !== this.#budgets.length) this.#schedule();

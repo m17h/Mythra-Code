@@ -80,11 +80,10 @@ describe("lease invariants over every reachable state", () => {
     }
   });
 
-  it("L6: another writer never displaces the holder, except a check giving way to its thread (L5)", () => {
+  it("L6: an acquire never displaces the holder; a check gives way by releasing first (L5)", () => {
     for (const e of leases.edges) {
       if (e.event.type !== "acquire" || e.from.state !== "held" || !e.step.ok) continue;
-      const changed = JSON.stringify(e.step.state.writer) !== JSON.stringify(e.from.writer);
-      if (changed) expect(e.from.writer?.kind).toBe("checkRun");
+      expect(e.step.state.writer).toEqual(e.from.writer);
     }
   });
 });

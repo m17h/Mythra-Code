@@ -5,6 +5,7 @@ import type { HostId, ThreadId } from "@mythra/protocol";
 import type { Store, TransactionResult } from "../store/store.ts";
 import { type ActorHost, type CommandMeta, ThreadActor } from "./actor.ts";
 import { checkRev } from "./errors.ts";
+import { featureLease } from "./feature-leases.ts";
 import type { EnginePorts, FeatureHost, FeaturePort } from "./ports.ts";
 import { PublishBus } from "./publish.ts";
 import { loadSettings } from "./rows.ts";
@@ -146,6 +147,7 @@ export class EngineCore implements ActorHost {
         checkRev(settings.rev, expectRev);
         putSettings(tx, settings, stored, this.hostId, at);
       },
+      lease: (req) => featureLease(this, req),
       log: this.log,
     };
   }

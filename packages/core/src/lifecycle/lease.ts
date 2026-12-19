@@ -24,7 +24,7 @@ export interface LeaseState {
   readonly writer?: LeaseWriter;
   /** Holder ids inside the writer: turn ids for a group, else the one check-run or op id. */
   readonly members: readonly string[];
-  /** The check run's thread (L5 needs it; `LeaseWriter` does not carry it). */
+  /** The check run's thread (`LeaseWriter` does not carry it). */
   readonly checkThreadId?: ThreadId;
   readonly shared: CheckoutLease["shared"];
   readonly quarantine?: VerifiedProcess & { readonly threadIds: readonly ThreadId[] };
@@ -101,12 +101,18 @@ function toFree(s: LeaseState): LeaseState {
   return { ...FREE_LEASE, shared: s.shared };
 }
 
+function sharedCount(s: LeaseState): number {
+  return s.shared.runSessions + s.shared.terminals;
+}
+
 export function reduceLease(s: LeaseState, e: LeaseEvent): LeaseStep {
   const bad = (code?: "LEASE_BUSY" | "CHECKOUT_QUARANTINED"): LeaseStep =>
     reject(M, s.state, e.type, code);
   switch (e.type) {
     case "acquire": {
       const h = e.holder;
+      // Removing a checkout would pull it from under a Run session or terminal (shared holders).
+      if (h.kind === "gitOp" && h.op === "remove" && sharedCount(s) > 0) return bad("LEASE_BUSY");
       if (s.state === "free") return ok(held(s, h)); // L1
       if (s.state === "held" && s.writer) {
         const w = s.writer;
@@ -114,10 +120,14 @@ export function reduceLease(s: LeaseState, e: LeaseEvent): LeaseStep {
           if (s.members.includes(h.turnId)) return ok(s);
           return ok({ ...s, members: [...s.members, h.turnId] }); // L2
         }
-        if (h.kind === "turn" && w.kind === "checkRun" && s.checkThreadId === h.groupThreadId) {
-          return ok(held(s, h), [
+        if (h.kind === "turn" && w.kind === "checkRun") {
+          // L5: the check is cancelled first; the turn waits for its release (L4 wakes it), so the
+          // check's process tree is gone before the turn can write. Any turn on the checkout wins:
+          // the check observes a tree that turn is about to change (NOTES.md 14).
+          return ok(s, [
             { type: "cancelCheck", checkRunId: w.checkRunId, reason: "superseded" },
-          ]); // L5
+            { type: "requesterWaits", holder: h },
+          ]);
         }
       }
       // L6 (and a quarantined checkout): turns and checks wait; git ops get an error.
@@ -145,7 +155,7 @@ export function reduceLease(s: LeaseState, e: LeaseEvent): LeaseStep {
     case "recoveredAliveWriter": // L7 (I-L4)
       return ok(
         {
-          ...toFree(s),
+          ...FREE_LEASE,
           state: "quarantined",
           quarantine: { ...e.process, threadIds: e.threadIds },
         },
@@ -157,7 +167,8 @@ export function reduceLease(s: LeaseState, e: LeaseEvent): LeaseStep {
       );
 
     case "recoveredWriterGone":
-      return s.state === "held" ? ok(toFree(s)) : ok(s);
+      // Run sessions and terminals never survive the engine (S11), so recovery zeroes them too.
+      return s.state === "held" ? ok(FREE_LEASE) : ok({ ...s, shared: FREE_LEASE.shared });
 
     case "quarantineCheck": // L8
       if (s.state !== "quarantined" || !s.quarantine) return bad();

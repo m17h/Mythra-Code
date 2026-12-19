@@ -1,12 +1,16 @@
-// The engine's feature ports: Run, the user terminal, voice, usage and spending limits, Agent Relay
-// and the project agent config. `createFeaturePorts(deps)` returns one port object that serves all
-// of them; compose passes it to `createEngine({ features })`. Checks and Run-find are not here yet
-// and answer CAPABILITY_UNSUPPORTED (see PROGRESS.md).
+// The engine's feature ports: checks, the basic Receipt and the Find run command, Run, the user
+// terminal, voice, usage and spending limits, Agent Relay and the project agent config.
+// `createFeaturePorts(deps)` returns one port object that serves all of them (plus a small one
+// for receipts); compose passes it to `createEngine({ features })`. Live Run sessions, terminals,
+// checks and finds are counted by `activeWork()` on that port, for idle exit.
+import path from "node:path";
 import type { engine } from "@mythra/core";
 import type { Env, Spawner } from "@mythra/exec";
+import { createGit, type Git } from "@mythra/git";
 import type { ProjectId, ProviderId, ThreadId, TopicRef, UsageQuery } from "@mythra/protocol";
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
+import { ChecksFeature } from "./checks-port.ts";
 import { Outputs } from "./outputs.ts";
 import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
 import { RunSessions } from "./run.ts";
@@ -29,9 +33,13 @@ export interface FeatureDeps {
   relay?: Omit<RelayFeatureOptions, "disabledSkills"> | undefined;
   /** The user's time zone for daily and monthly budgets (default: the system's). */
   timeZone?: string | undefined;
+  /** Git for check runs' snapshots (default: the `git` on PATH). */
+  git?: Git | undefined;
+  /** The Find run command's model turn time limit (default 90 s). */
+  findTimeoutMs?: number | undefined;
 }
 
-type Port = engine.FeaturePort & engine.UsagePort & engine.RelayPort;
+type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort;
 
 export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePorts> {
   const a = new Attached();
@@ -53,11 +61,21 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     disabledSkills: async (projectId) =>
       (await agentConfig.resolved(projectId)).effective.skills.disabled,
   });
+  const checks = new ChecksFeature(a, outputs, {
+    spawner: deps.spawner,
+    git: deps.git ?? createGit(),
+    env: deps.env,
+    scratchDir: path.join(deps.dataDir, "run-find"),
+    budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
+    usageRecorded: () => usage.usageRecorded(),
+    findTimeoutMs: deps.findTimeoutMs,
+  });
 
   const port: Port = {
     async prepare(call) {
       if (call.method === "voice.transcribe") return voice.prepare(call);
       if (call.method === "relay.syncNow") return relay.prepare();
+      if (ChecksFeature.handles(call.method)) return checks.prepare(call);
       return undefined;
     },
 
@@ -79,6 +97,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       ) {
         return agentConfig.command(call, tx);
       }
+      if (ChecksFeature.handles(m)) return checks.command(call, tx);
       throw unsupported(m);
     },
 
@@ -105,8 +124,11 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
           return agentConfig.get(p.projectId as ProjectId);
         case "presets.list":
           return agentConfig.listPresets();
-        default:
-          throw unsupported(method);
+        default: {
+          const answer = checks.query(method, p);
+          if (!answer) throw unsupported(method);
+          return answer;
+        }
       }
     },
 
@@ -130,6 +152,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       a.set(host);
       await run.recover();
       await terminals.recover();
+      await checks.recover();
       await usage.attach();
       await relay.attach();
     },
@@ -138,20 +161,33 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       relay.close();
       usage.close();
       // Ending the processes may still write their final status; then nothing more is written.
-      await Promise.all([run.close(), terminals.dispose()]);
+      await Promise.all([run.close(), terminals.dispose(), checks.close()]);
       await outputs.flush();
       await a.lane.idle();
       a.close();
     },
+
+    activeWork: () => run.activeWork() + terminals.activeWork() + checks.activeWork(),
+    turnEnded: (e) => checks.checksTurnEnded(e),
+    supersede: (e) => checks.supersede(e),
 
     reachedBudgetId: (turn) => usage.reachedBudgetId(turn),
     usageRecorded: () => usage.usageRecorded(),
     sessionContext: (req) => relay.sessionContext(req),
   };
 
+  // Core calls each port's `turnEnded`; the Receipt's is its own so the two hooks stay apart.
+  const receipts: engine.FeaturePort & engine.TurnEndHooks = {
+    query: (method, params) =>
+      checks.query(method, params as Record<string, unknown>) ??
+      Promise.reject(unsupported(method)),
+    turnEnded: (e) => checks.receiptTurnEnded(e),
+  };
+
   return {
-    // `runConfig.*` routes to the checks port; the Run feature owns it until checks land.
+    // `runConfig.*` routes to the checks port: `set` is Run's, `find` and `dismissSuggestion` checks'.
     checks: port,
+    receipts,
     runSessions: port,
     terminal: port,
     voice: port,

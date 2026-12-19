@@ -84,11 +84,19 @@ const rows: Row[] = [
     effects: ["wakeWaiters"],
   },
   {
+    // The check is cancelled before the turn gets the lease; its release (L4) wakes the turn.
     row: "L5",
     from: after({ type: "acquire", holder: checkA }),
     event: { type: "acquire", holder: turnA1 },
-    to: { state: "held", writer: { kind: "turnGroup", threadId: thA }, members: ["trn_a1"] },
-    effects: ["cancelCheck"],
+    to: { state: "held", writer: { kind: "checkRun", checkRunId: checkA.checkRunId } },
+    effects: ["cancelCheck", "requesterWaits"],
+  },
+  {
+    row: "L5 another thread's turn",
+    from: after({ type: "acquire", holder: checkA }),
+    event: { type: "acquire", holder: turnB1 },
+    to: { state: "held", writer: { kind: "checkRun", checkRunId: checkA.checkRunId } },
+    effects: ["cancelCheck", "requesterWaits"],
   },
   {
     row: "L6 turn waits",
@@ -152,6 +160,14 @@ const rows: Row[] = [
     effects: [],
   },
   {
+    // S11: Run sessions and terminals died with the engine.
+    row: "§10.4 shared holders gone",
+    from: after({ type: "sharedAcquire", kind: "runSession" }),
+    event: { type: "recoveredWriterGone" },
+    to: { state: "free", shared: { runSessions: 0, terminals: 0 } },
+    effects: [],
+  },
+  {
     row: "shared never blocks",
     from: heldA,
     event: { type: "sharedAcquire", kind: "runSession" },
@@ -176,6 +192,12 @@ describe("checkout leases (lifecycle.md §6)", () => {
 
   it.each<[string, LeaseState, LeaseEvent, string]>([
     ["L6 git op", heldA, { type: "acquire", holder: keep }, "LEASE_BUSY"],
+    [
+      "remove under a Run session",
+      after({ type: "sharedAcquire", kind: "runSession" }),
+      { type: "acquire", holder: { kind: "gitOp", op: "remove", opId: "op3" } },
+      "LEASE_BUSY",
+    ],
     [
       "git op on quarantine",
       quarantined,

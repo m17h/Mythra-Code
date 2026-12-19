@@ -31,6 +31,8 @@ export interface TerminalOptions {
 interface Live {
   session: TerminalSession;
   managerId: string | null;
+  /** Holds the checkout's shared lease while open; released once at the end. */
+  leased: boolean;
 }
 
 const ENDED: readonly TerminalSession["status"][] = ["exited", "closed"];
@@ -96,7 +98,7 @@ export class Terminals {
       spill: false,
     });
     this.#put(tx, session, true);
-    this.#live.set(session.id, { session, managerId: null });
+    this.#live.set(session.id, { session, managerId: null, leased: false });
     tx.afterCommit(() => this.#spawn(session.id, shellFile || null));
     return { terminalId: session.id, outputId: session.outputId };
   }
@@ -122,8 +124,16 @@ export class Terminals {
         this.#manager.close(mid);
       }
       this.#outputs.forget(next.outputId);
+      this.#release(live);
     });
     return {};
+  }
+
+  /** Open terminals keep the engine from idling (§10.1). */
+  activeWork(): number {
+    let n = 0;
+    for (const l of this.#live.values()) if (!ENDED.includes(l.session.status)) n++;
+    return n;
   }
 
   stream(method: string, params: unknown): void {
@@ -149,6 +159,17 @@ export class Terminals {
     const live = this.#live.get(id);
     if (!live || this.#a.closed) return;
     const s = live.session;
+    if (s.checkoutId) {
+      // A shared hold on the checkout, so an op that would remove it knows the terminal is there.
+      const held = await this.#a.host
+        .lease({ threadId: s.threadId, op: { type: "sharedAcquire", kind: "terminal" } })
+        .catch((err) => this.#a.log(`terminal ${id}: shared lease`, err));
+      live.leased = !!held?.ok;
+      if (live.session.status === "closed" || !this.#live.has(id)) {
+        this.#release(live); // closed while the lease was being taken
+        return;
+      }
+    }
     try {
       const st = await this.#manager.open({
         cwd: s.cwd,
@@ -205,7 +226,17 @@ export class Terminals {
       const next = { ...live.session, ...patch };
       this.#outputs.end(tx, next.outputId);
       live.session = this.#put(tx, next, false, this.#outputs.routes(next.outputId));
+      tx.afterCommit(() => this.#release(live));
     });
+  }
+
+  #release(live: Live): void {
+    if (!live.leased) return;
+    live.leased = false;
+    const threadId = live.session.threadId;
+    void this.#a.host
+      .lease({ threadId, op: { type: "sharedRelease", kind: "terminal" } })
+      .catch((err) => this.#a.log(`terminal ${live.session.id}: shared release`, err));
   }
 
   #put(tx: Tx, t: TerminalSession, insert: boolean, extra: string[] = []): TerminalSession {

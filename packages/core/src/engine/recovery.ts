@@ -1,6 +1,6 @@
 // Engine startup recovery (lifecycle.md §10.4), before the dispatch gate opens:
 // 1. Leases: a held lease whose recorded provider process is verified alive is quarantined (L7);
-//    otherwise it's freed. Never by name or a bare pid (I-E6).
+//    otherwise it's freed, and shared holds are cleared. Never by name or a bare pid (I-E6).
 // 2. Threads: running turns end `interrupted` (engineLost); a send in flight becomes `unresolved`
 //    (delivery unknown, never resent); open requests expire, claimed ones become undelivered;
 //    queue entries are held after an unclean stop (Q11); pending worktrees are set up again.
@@ -46,17 +46,35 @@ export async function recover(core: EngineCore): Promise<void> {
   }
 }
 
+/**
+ * Held leases, and shared holds (Run sessions and terminals died with the engine, S11). A check
+ * run's or Git op's lease is freed: its process was in the engine's job. Only a turn group's
+ * provider can outlive the engine (L7).
+ */
 async function recoverLeases(core: EngineCore): Promise<Set<string>> {
   const { store, ports } = core;
   const quarantined = new Set<string>();
-  const rows = await store.all<LeaseRow>("SELECT * FROM checkout_leases WHERE state = 'held'");
+  const rows = await store.all<LeaseRow>(
+    `SELECT * FROM checkout_leases
+      WHERE state = 'held' OR shared_run_sessions > 0 OR shared_terminals > 0`,
+  );
   for (const row of rows) {
     const p =
       row.process_pid !== null && row.process_started_at && row.process_exe
         ? { pid: row.process_pid, startTime: row.process_started_at, exePath: row.process_exe }
         : null;
     const alive = p ? await ports.exec.isAlive(p).catch(() => false) : false;
-    const threadId = row.writer_kind === "turnGroup" ? (row.writer_ref as ThreadId) : null;
+    const group =
+      row.state === "held" && row.writer_kind === "turnGroup" ? (row.writer_ref as ThreadId) : null;
+    const threadId =
+      group ??
+      (
+        await store.get<{ id: ThreadId }>(
+          `SELECT id FROM threads WHERE checkout_id IN
+             (SELECT id FROM checkouts WHERE identity = ?) ORDER BY id LIMIT 1`,
+          [row.identity],
+        )
+      )?.id;
     const checkout = parseDoc<Checkout>(
       await store.get("SELECT doc FROM checkouts WHERE identity = ? LIMIT 1", [row.identity]),
     );
@@ -68,12 +86,12 @@ async function recoverLeases(core: EngineCore): Promise<Set<string>> {
           s,
           store,
           checkout,
-          alive && p
-            ? { type: "recoveredAliveWriter", process: p, threadIds: [threadId] }
+          group && alive && p
+            ? { type: "recoveredAliveWriter", process: p, threadIds: [group] }
             : { type: "recoveredWriterGone" },
         ),
       );
-    if (alive) quarantined.add(row.identity);
+    if (group && alive) quarantined.add(row.identity);
   }
   return quarantined;
 }
