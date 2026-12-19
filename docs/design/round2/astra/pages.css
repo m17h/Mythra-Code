@@ -1,0 +1,77 @@
+.pageScroll { overflow:auto; flex:1; min-height:0; container-type:inline-size }
+.sheet { width:min(var(--sheet),calc(100% - var(--pad) * 2)); margin:0 auto; padding:var(--s10) 0 var(--s12) }
+.pageHeading { margin-bottom:var(--s7) }
+.pageHeading p { margin-top:var(--s2); color:var(--muted) }
+.sheet h3 { margin:var(--rhythm) 0 var(--s2) }
+.sheet h3 .quiet,.sheet h3 .toolButton { margin-left:auto }
+.keys { color:var(--muted); font-size:var(--small); gap:var(--s1h) }
+.keys kbd { background:var(--sink); border:var(--hair) solid var(--edge); border-radius:var(--radius-sm); padding:var(--half) var(--s1h) }
+.keys kbd:last-child { margin-left:var(--s2) }
+.sheet.desk { padding-top:var(--s8) }
+.desk .pageHeading { margin-bottom:0 }
+.deskGroup h3 { display:flex; align-items:baseline; gap:var(--s2); margin:var(--s6) 0 var(--s2); font-size:var(--reading); line-height:var(--line) }
+.deskGroup h3 span { font-size:var(--small); color:var(--muted); font-weight:var(--normal) }
+.entry { display:grid; width:100%; grid-template-columns:var(--s6) minmax(220px,1fr) 12% 16% 16% var(--s8) var(--s4); text-align:left; gap:var(--s3); min-height:calc(var(--item) + var(--s3)); border-top:var(--hair) solid var(--border); border-radius:0; color:var(--text) }
+.entry small,.setting small,.matrixRow small { display:block; font-weight:var(--normal); letter-spacing:normal }
+.entry>svg:first-child { width:var(--tool); height:var(--tool); margin-left:var(--half) }
+.entry>.fine { color:var(--quiet) }
+.entry .deskStatus,.entry .deskProject,.deskDevice { font-size:var(--small); color:var(--muted); gap:var(--s1h) }
+.entry time { text-align:right }
+button.entry.current { border-radius:var(--radius); border-color:transparent; background:var(--base); box-shadow:0 0 0 var(--s1) var(--base) }
+.current+.entry { border-top-color:transparent }
+.current>.i:first-child,.current .deskStatus { color:var(--accent) }
+.nested { padding-left:var(--s6) }
+.disk { margin-top:var(--s6); color:var(--muted); font-size:var(--caption); border-top:var(--hair) solid var(--border); padding-top:var(--s4) }
+.matrixRow { display:grid; grid-template-columns:27% 1fr 1fr; border-bottom:var(--hair) solid var(--border); color:var(--text); align-items:stretch }
+.matrixRow>div { padding:var(--s4); display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:var(--s1) }
+.matrixRow>div:first-child { padding-left:0 }
+.actingA .matrixRow>div:nth-child(2),.actingB .matrixRow>div:last-child { background:var(--sink) }
+.topRow { align-items:stretch }
+.topRow>div { border-top:var(--hair) solid var(--edge) }
+.actingA .topRow>div:nth-child(2),.actingB .topRow>div:last-child { border-top:var(--half) solid var(--ink) }
+.attempt { flex-direction:column; align-items:flex-start; gap:var(--s1); width:100%; font-size:var(--reading) }
+.attempt .pass { color:var(--ink) }
+.evidence { gap:var(--s1h); min-height:var(--s6); font-weight:var(--medium) }
+.matrixRow code { padding:0; background:none }
+.matrixRow .evidence+.evidence { margin-left:var(--s3) }
+.reports { font-size:var(--small); color:var(--muted) }
+.receiptNote { margin-top:var(--s3); color:var(--muted); font-size:var(--small) }
+.receiptNote button,.decision .bad { margin-left:auto }
+.decision h3 { margin:var(--s6) 0 var(--s3) }
+.decision small { font-weight:var(--normal); margin-left:var(--s2) }
+.settingsPage,.usage,.appearance,.projectPage { max-width:var(--measure) }
+.setting { min-height:calc(var(--item) + var(--s4)); padding:var(--s2) 0; gap:var(--s3); border-bottom:var(--hair) solid var(--border) }
+.setting>.i { width:var(--symbol); height:var(--symbol) }
+.toggle { border:none; height:var(--s5); width:var(--s9); padding:var(--half); border-radius:var(--s3); background:var(--outline); justify-content:flex-start }
+.toggle::after { content:""; width:var(--s4); height:var(--s4); border-radius:var(--circle); background:var(--paper); box-shadow:var(--low); transition:transform var(--move) var(--ease) }
+.toggle[aria-checked=true] { background:var(--ok) }
+.toggle[aria-checked=true]::after { transform:translateX(var(--s4)) }
+button.toggle:not(:disabled):hover { background:var(--muted) }
+.relayStatus { display:flex; justify-content:space-between; gap:var(--s2); padding:var(--s3) 0 var(--s5); border-bottom:var(--hair) solid var(--border); color:var(--text) }
+.relayStatus .check { color:var(--ok) }
+.loadList { margin-top:var(--s3) }
+.loadFile { display:grid; grid-template-columns:var(--s5) 1.3fr 1fr 1fr var(--s5); text-align:left; min-height:var(--item); width:100%; border-bottom:var(--hair) solid var(--border); border-radius:0 }
+.loadFile .trim { font:var(--small)/var(--row) var(--mono) }
+.sample { margin:var(--s4) 0; padding:var(--s4); background:var(--sink); border-radius:var(--radius) }
+.cost { justify-content:space-between; padding:var(--s5) 0; border-block:var(--hair) solid var(--border); color:var(--text) }
+.cost h1 { font-size:var(--display); line-height:var(--hero); margin:var(--s1) 0 }
+.graph { flex:0 0 72%; height:var(--s32); display:flex }
+.graph div { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:var(--s1h); align-items:center }
+.graph i { width:var(--s8); background:var(--outline); border-radius:var(--s1) var(--s1) 0 0 }
+.graph div:last-child i { background:var(--orange) }
+.graph small { font-size:var(--caption); line-height:var(--tight) }
+.sheet h3 .quiet + .toolButton { margin-left:var(--s1) }
+.meter { margin-bottom:var(--s3) }
+.meter>div { display:grid; grid-template-columns:2.6fr repeat(5,1fr); gap:var(--s2); align-items:center; min-height:calc(var(--item) - var(--s2)); border-bottom:var(--hair) solid var(--border); text-align:right }
+.meter>div:first-child { color:var(--muted); font-size:var(--small) }
+.meter>div span:first-child { text-align:left }
+.meter>div:not(:first-child) span:last-child { font-weight:var(--strong) }
+progress { width:var(--s32); height:var(--s1h); appearance:none; border-radius:var(--radius); overflow:hidden }
+progress::-webkit-progress-bar { background:var(--edge) }
+progress::-webkit-progress-value { background:var(--muted) }
+@container(max-width:820px) {
+ .decision .line { flex-wrap:wrap }
+ .entry { grid-template-columns:var(--s5) 1fr 14% 16% var(--s7) var(--s4) }
+ .entry .deskProject { display:none }
+ .sheet { padding-top:var(--s6) }
+}

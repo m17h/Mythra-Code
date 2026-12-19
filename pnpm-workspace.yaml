@@ -11,5 +11,8 @@ packageExtensions:
 
 # esbuild's postinstall only verifies its platform binary; the binary itself comes from the
 # optional @esbuild/<platform> package, so no install script needs to run.
+# node-pty ships N-API prebuilds (win32-x64/arm64, darwin) in its tarball and loads them without
+# its install script, so the node-gyp fallback never runs.
 allowBuilds:
   esbuild: false
+  node-pty: false

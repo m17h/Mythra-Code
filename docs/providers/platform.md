@@ -390,3 +390,15 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: Never.
 - Source: src-tauri/src/shared_mcp.rs:354-390 (`private_root`, `real_directory`); commit log "Purge only
   confirmed-ended process folders, never through a link, off startup"
+
+### PLATFORM-027 — node-pty leaves a worker and a pipe open after the shell exits by itself
+- Status: active
+- Seen in: node-pty 1.1.0, Windows 11, 2026-12-19
+- Symptom: when a terminal's shell exits by itself, node-pty keeps a worker thread and a pipe open. A
+  later `kill()` then falls back to signalling the shell's old PID, which PLATFORM-002 forbids.
+- Handling: `releaseAfterExit` in packages/exec/src/terminal.ts frees those handles through node-pty's
+  internals after exit, and never signals by PID.
+- Proof: a terminal test where the shell exits by itself, followed by close
+- Last known versions: node-pty 1.1.0
+- Removal condition: node-pty releases its handles on exit by itself
+- Source: packages/exec/src/terminal.ts (releaseAfterExit)

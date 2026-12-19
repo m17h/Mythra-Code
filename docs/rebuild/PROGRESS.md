@@ -67,3 +67,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - a "Restart engine" action for an engine that stops responding is not built yet.
 - **Testing the shell from an agent terminal:** the shell runs inside a job that forbids breakaway, so the
   engine dies with that job. Test launches from Explorer.
+- **`mythra-spawn` and `--raw-args`:** exec's job spawner passes `--raw-args` for verbatim cmd.exe lines,
+  but `mythra-spawn` doesn't support that flag yet. The engine integration must either add `--raw-args`
+  to mythra-spawn or avoid verbatim lines. Every other part of the CLI matches: `run --parent-pid <pid> --
+  prog args`.
