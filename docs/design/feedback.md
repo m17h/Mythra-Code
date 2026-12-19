@@ -42,5 +42,7 @@ should be meeting and soon exceeding."
    - motion that means something.
 
    It should feel like a native, carefully made pro app, not a web template.
-6. **Function from round 1 that survives:** the Desk (what needs you), Receipts with evidence that Mythra
+6. **Morgan liked Folio's composer and Folio's approval request best.** Start from those two components
+   (see `docs/design/explorations/shots/folio-*.png`) and refine them. Don't reinvent them from zero.
+7. **Function from round 1 that survives:** the Desk (what needs you), Receipts with evidence that Mythra
    collected, the managed-agents roster, pinned "Done when" criteria, and a queue. Their *form* starts over.
