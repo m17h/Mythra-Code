@@ -496,9 +496,9 @@ for the TypeScript engine is recorded.
 - [x] M0.5 [P] `docs/spec/lifecycle.md`: run, request and delivery state machines.
 - [x] M0.6 [P] Quirk harvest, Claude: old `lib.rs`, `claude_warm.rs`, `provider_auth.rs`, engine docs, plus T3 provider docs.
 - [x] M0.7 [P] Quirk harvest, Codex, platform and Git: old `codexEvents.ts`, `engine/codex*`, `turnDispatch.ts`, `queueRecovery.ts`, process launch, worktree and checkpoint code.
-- [ ] M0.8 [P] (PC) Spike: Node 24 sidecar in a Tauri shell, started detached and surviving the window closing, with `engine.json`, `/health` and `mythra-spawn` Job Objects. Measure cold start (target under 1 s) and `node:sqlite` on Node 24.
+- [x] M0.8 [P] (PC) Spike: Node 24 sidecar in a Tauri shell, started detached and surviving the window closing, with `engine.json`, `/health` and `mythra-spawn` Job Objects. Measure cold start (target under 1 s) and `node:sqlite` on Node 24.
 - [ ] M0.9 [P] (Mac) Spike: a signed sidecar with the minimum entitlements, notarized, launching on Apple silicon without a system Node.
-- [ ] M0.10 Spike: an Agent SDK session against the installed `claude`, plus a `codex app-server` handshake, from the packaged engine. Write the go/no-go in `docs/decisions/0001-engine-stack.md`.
+- [x] M0.10 Spike: an Agent SDK session against the installed `claude`, plus a `codex app-server` handshake, from the packaged engine. Write the go/no-go in `docs/decisions/0001-engine-stack.md`.
 - [x] M0.11 [P] T3 Code audit against the current release: list what it does now that 2.0 must match or deliberately skip.
 - [ ] M0.12 [P] Design exploration: 3–4 distinct directions as clickable prototypes (new thread, running thread, Desk, Receipt, Run). Morgan picks one.
 - [ ] M0.13 Write the chosen direction down in `docs/design/`: tokens, primitives, rules. Needs M0.12.

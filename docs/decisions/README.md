@@ -12,7 +12,7 @@ Record a decision here when:
 
 | # | Decision | Date |
 | --- | --- | --- |
-| 0001 | [Engine stack go/no-go](0001-engine-stack.md) (M0.10) | pending |
+| 0001 | [Engine stack go/no-go](0001-engine-stack.md) (M0.10) | accepted: GO, TypeScript on Node 24 |
 | 0002 | [Plan decisions agreed with Morgan](0002-plan-decisions.md) (PLAN.md section 9) | 2026-12-19 |
 | 0003 | [Repo toolchain and checks](0003-toolchain.md) (M0.1) | 2026-12-19 |
 
