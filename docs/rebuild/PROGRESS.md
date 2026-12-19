@@ -71,3 +71,11 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   but `mythra-spawn` doesn't support that flag yet. The engine integration must either add `--raw-args`
   to mythra-spawn or avoid verbatim lines. Every other part of the CLI matches: `run --parent-pid <pid> --
   prog args`.
+- **Voice and usage (backends for M3.10, M3.14, M3.15, merged):** `packages/voice` and `packages/usage`
+  are done; the items stay open until the UI ships. Follow-ups for the engine wiring:
+  - `@napi-rs/keyring` has a `.node` binary that esbuild can't bundle. `desktop.mjs` must mark it
+    external and copy it plus `keyring-win32-x64-msvc` into `binaries/engine/node_modules`
+    (see `packages/voice/README.md`).
+  - The Codex adapter must subtract cached tokens from input before reporting usage.
+  - `TokenUsage` has no cache-write field yet; add it in protocol when the Claude adapter reports it.
+  - Long-context price tiers aren't modelled.
