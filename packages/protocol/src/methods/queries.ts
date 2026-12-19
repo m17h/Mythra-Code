@@ -9,6 +9,8 @@ import {
   DiffScope,
   DiffSummary,
   FileDiff,
+  FollowUp,
+  FollowUpStatus,
   HandoffPreview,
   Item,
   LandMode,
@@ -71,6 +73,17 @@ export const queries = {
   "receipt.get": query(
     z.object({ receiptId: ReceiptId }),
     z.object({ receipt: Receipt, checkRuns: z.array(CheckRun) }),
+  ),
+  /** Follow-ups across threads, newest first: the Desk's list (followups.md §4). */
+  "followUp.list": query(
+    z.object({
+      projectId: ProjectId.optional(),
+      /** Default: the open ones (`waiting` and `fired`). */
+      statuses: z.array(FollowUpStatus).min(1).optional(),
+      /** Default 100. */
+      limit: z.int().min(1).max(500).optional(),
+    }),
+    z.object({ followUps: z.array(FollowUp) }),
   ),
   "receipt.list": query(
     z.object({ threadId: ThreadId, limit: z.int().min(1).optional() }),

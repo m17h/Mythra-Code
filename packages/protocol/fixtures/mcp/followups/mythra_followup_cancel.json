@@ -1,0 +1,7 @@
+{
+  "input": {
+    "followUpId": "fup_9b0e5c1d2a3f4e5d6c7b8a9f01",
+    "reason": "Checked it myself."
+  },
+  "result": { "followUpId": "fup_9b0e5c1d2a3f4e5d6c7b8a9f01", "status": "cancelled" }
+}

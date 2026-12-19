@@ -1,0 +1,48 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT000000000001",
+    "statuses": ["waiting", "fired"],
+    "limit": 50
+  },
+  "result": {
+    "followUps": [
+      {
+        "id": "fup_8c1e0d2b9a7f4e3d6c5b4a3921",
+        "rev": 2,
+        "projectId": "prj_01JFX0PR0JECT000000000001",
+        "ownerThreadId": "thr_01JFX0THREAD0000000000001",
+        "ownerTurnId": "trn_01JFX0TVRN00000000000001",
+        "threadId": "thr_01JFX0THREAD0000000000003",
+        "launchId": "lch_5d2f9e1a7c3b8e4f0a6d2c9b71",
+        "when": "finished",
+        "afterTurnSeq": 1,
+        "note": "Check the migration ran on both databases.",
+        "status": "fired",
+        "firedAt": "2026-12-19T10:40:00.000Z",
+        "outcome": {
+          "threadState": "open",
+          "activity": "idle",
+          "lastTurnStatus": "completed",
+          "summary": "Migrated both databases; the backfill took 2 minutes.",
+          "source": "report",
+          "truncated": false
+        },
+        "delivery": "claimed",
+        "createdAt": "2026-12-19T10:05:00.000Z"
+      },
+      {
+        "id": "fup_3b7e1c9d5a2f8e6b4d0c9a7e15",
+        "rev": 0,
+        "projectId": "prj_01JFX0PR0JECT000000000001",
+        "ownerThreadId": "thr_01JFX0THREAD0000000000001",
+        "ownerTurnId": "trn_01JFX0TVRN00000000000001",
+        "threadId": "thr_01JFX0THREAD0000000000004",
+        "when": "afterDelay",
+        "dueAt": "2026-12-19T11:05:00.000Z",
+        "status": "waiting",
+        "delivery": "none",
+        "createdAt": "2026-12-19T10:35:00.000Z"
+      }
+    ]
+  }
+}

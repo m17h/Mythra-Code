@@ -144,6 +144,10 @@ export class World {
         );
       case "checkout":
         return this.get("thread", threadId)?.checkoutId === v.id;
+      case "followUp":
+        return v.ownerThreadId === threadId || v.threadId === threadId;
+      case "threadLaunch":
+        return v.launcherThreadId === threadId || v.threadId === threadId;
       default:
         return v.threadId === threadId;
     }
@@ -183,6 +187,9 @@ export class World {
           (c.parentThreadId === threadId || c.rootThreadId === threadId),
       ),
       parent: children.find((c) => c.childThreadId === threadId) ?? null,
+      followUps: of("followUp"),
+      launches: of("threadLaunch").filter((l) => l.launcherThreadId === threadId),
+      launchedBy: of("threadLaunch").find((l) => l.threadId === threadId) ?? null,
       runSessions: of("runSession"),
       terminals: of("terminal"),
     };

@@ -20,8 +20,10 @@ PLAN.md are listed in §11.
 - Stop cascades to children. Children never exceed the parent's permission ceiling. A paid launch shows its
   cost source and scope first. Depth and fan-out are capped by the engine, not by the prompt.
 
-**Non-goals for 2.0:** workflows and crews, agent-created top-level threads, delegation to another
-machine (§11), arbitrary output schemas, and a parent agent answering a child's questions or approvals.
+**Non-goals for 2.0:** workflows and crews, delegation to another machine (§11), arbitrary output
+schemas, and a parent agent answering a child's questions or approvals. Agent-created top-level threads
+and follow-ups on them are in [followups.md](followups.md) (M3.19); they share this spec's credential,
+error body and wakes.
 
 **Words used here:**
 - **parent**: the thread whose run called the tool.

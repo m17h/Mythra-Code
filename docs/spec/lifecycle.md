@@ -374,7 +374,8 @@ Invariants:
 | E11 | `*` | crash | — | (dead) | next start runs §10.4 |
 
 **Idle condition:** zero connected clients **and** no turn in `queued/starting/running/stopping` **and** no
-running check, Run session or open terminal **and** no `open` request on a live turn. Persisted-only
+running check, Run session or open terminal **and** no `open` request on a live turn **and** no
+follow-up waiting on a time (`afterDelay`, [followups.md](followups.md) §4.1). Persisted-only
 decisions (an `unresolved` turn, a held queue) do not keep the engine alive; they survive restarts.
 
 ### 10.2 Shell bootstrap (attach or start)

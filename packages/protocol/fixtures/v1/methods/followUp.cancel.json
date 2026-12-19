@@ -1,0 +1,21 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7036-8a5b-3c9d2e1f0a5c",
+      "expectRev": 1
+    },
+    "args": {
+      "followUpId": "fup_8c1e0d2b9a7f4e3d6c5b4a3921"
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7036-8a5b-3c9d2e1f0a5c",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:08:00.000Z",
+    "watermark": "inst-7f3a.1043",
+    "revs": {
+      "followUp:fup_8c1e0d2b9a7f4e3d6c5b4a3921": 2
+    },
+    "result": {}
+  }
+}

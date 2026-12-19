@@ -253,3 +253,26 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   runSessions, terminal, voice, usage, relay and checks; `/mcp` without a token is 401; drain(stop)
   exits 0. `checks` is advertised because the shared feature port has the key, though `checks.*`
   still answers CAPABILITY_UNSUPPORTED until the checks item lands.
+- **Thread launch and follow-ups, engine side (M3.19; branch `t3/thread-launch-followups-engine`):**
+  spec in [followups.md](../spec/followups.md). Core's `followups/` holds the launch, the follow-up
+  records and the `FollowUpService` (conditions, clock-port timers, recovery, cancel); the pure
+  reducer is `lifecycle/follow-up.ts`. Delegation owns it (`Delegation.followUps`): follow-ups share
+  its lane and its wakes (`parent_wakes.follow_up_ids`), so `child.deliverHeld/dismissHeld` also
+  release or drop a held follow-up. Store migration **v3** (`thread_launches`, `follow_ups`, and the
+  new `parent_wakes` column); renumber it if another branch also adds v3. `/mcp` gained
+  `mythra_thread_launch` and `mythra_followup_create/list/cancel`; `mythra_thread_read/send` also
+  accept threads the caller launched. Protocol: `FollowUp` and `ThreadLaunch` entities on the thread
+  topic, `followUp.cancel`, `followUp.list`. `projectAgentConfig()` now also returns `followUps`.
+  - **M3.19 stays unticked:** the UI half (follow-ups on the Desk, the launch card, the launched-by
+    link) isn't built, and Desk entries aren't derived for follow-ups yet.
+  - `checksPassed` is refused with `unsupported` until the checks runner calls
+    `FollowUpService.checksSettled` (a TODO stub; flip `CHECKS_CONDITION_SUPPORTED` in
+    `followups/host.ts`). A project default of `checksPassed` falls back to `finished` with a note.
+  - A waiting `afterDelay` follow-up keeps the engine from idle exit (`EngineActivity.followUpTimers`).
+  - Merge hot spots: `snapshots.ts` (three more reads), `engine/ports.ts` (`AgentConfigPort.followUps`),
+    `engine/activity.ts`, `delegation/service.ts` and `wakes.ts`.
+  - Open: a paid target with `paidLaunch: "confirm"` is refused (no launch approval for top-level
+    threads yet); a `finished` follow-up only re-checks when one of the watched thread's turns ends, so
+    archiving an idle watched thread fires it at the next restart; `followUp.cancel` isn't allowed
+    while draining; a retried `mythra_thread_send` that started a run on a launched thread starts
+    another (sends to children are idempotent through their task).

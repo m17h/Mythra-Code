@@ -85,6 +85,8 @@ export const EntityType = z.enum([
   "receipt",
   "checkRun",
   "childTask",
+  "followUp",
+  "threadLaunch",
   "runConfig",
   "runFind",
   "runSession",
@@ -113,6 +115,7 @@ export const AggregateType = z.enum([
   "request",
   "settings",
   "childTask",
+  "followUp",
   "runSession",
 ]);
 export type AggregateType = z.infer<typeof AggregateType>;

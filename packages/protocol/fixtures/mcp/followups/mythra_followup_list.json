@@ -1,0 +1,27 @@
+{
+  "input": { "status": "all" },
+  "result": {
+    "followUps": [
+      {
+        "followUpId": "fup_410440e1d586be9c0c51bacef0",
+        "threadId": "thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+        "link": "mythra://thread/thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+        "threadTitle": "Fix the flaky upload test",
+        "when": "finished",
+        "dueAt": null,
+        "note": null,
+        "status": "done",
+        "firedAt": "2026-12-19T18:41:12.000Z",
+        "outcome": {
+          "threadStatus": "idle",
+          "lastRunStatus": "completed",
+          "summary": "Fixed the race in the upload test; 20 runs in a row pass.",
+          "source": "report",
+          "truncated": false
+        },
+        "next": "Delivered. Set another with mythra_followup_create if you need one."
+      }
+    ],
+    "limits": { "open": 0, "maxOpen": 10, "agentsMayLaunch": true }
+  }
+}

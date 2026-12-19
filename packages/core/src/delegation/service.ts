@@ -2,7 +2,15 @@
 // calls, the `child.*` commands the UI sends, and the lane that serializes every task and wake
 // write. Hooks arrive after commit and post work to the lane; provider I/O (a steer) happens off
 // the lane, and its outcome comes back as another lane task.
-import type { Request, RequestAnswer, RequestId, ThreadId, TurnId } from "@mythra/protocol";
+import type {
+  FollowUpStatus,
+  QueryName,
+  Request,
+  RequestAnswer,
+  RequestId,
+  ThreadId,
+  TurnId,
+} from "@mythra/protocol";
 import type { EngineCore } from "../engine/core.ts";
 import { EngineError, notFound } from "../engine/errors.ts";
 import type {
@@ -14,6 +22,9 @@ import type {
 import { answerInStep } from "../engine/requests.ts";
 import { parseDocs } from "../engine/rows.ts";
 import { Tx } from "../engine/tx.ts";
+import { toFollowUp } from "../followups/records.ts";
+import { FollowUpService } from "../followups/service.ts";
+import { settleWakeFollowUps } from "../followups/wake-items.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { updateRows } from "../store/sql.ts";
 import { commit, type DelegationCtx, ToolError } from "./context.ts";
@@ -39,12 +50,15 @@ import {
 
 export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
   readonly core: EngineCore;
+  /** Follow-ups on launched threads (followups.md); they share this lane and its wakes. */
+  readonly followUps: FollowUpService;
   readonly #waiters = new Map<string, Set<() => void>>();
   /** While the engine recovers, every wake is planned held (I-C5). */
   #recovering = true;
 
   constructor(core: EngineCore) {
     this.core = core;
+    this.followUps = new FollowUpService(this);
   }
 
   // ── lane ────────────────────────────────────────────────────────────────────────────────────
@@ -81,6 +95,10 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
       signal?.addEventListener("abort", finish, { once: true });
       if (signal?.aborted) finish();
     });
+  }
+
+  get recovering(): boolean {
+    return this.#recovering;
   }
 
   // ── follow-ups (called on the lane; they queue behind the current lane task) ───────────────
@@ -158,6 +176,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
       if (w.unknown) await settleWake(this, w.unknown, "deliveryUnknown");
       if (w.held) await settleWake(this, w.held, "held");
       if (w.deliver) this.deliver(w.deliver);
+      await this.followUps.onTurnChanged(e.threadId, e.status);
     });
   }
 
@@ -195,6 +214,10 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
         return this.#held(a.parentThreadId ?? "", "deliver");
       case "child.dismissHeld":
         return this.#held(a.parentThreadId ?? "", "dismiss");
+      case "followUp.cancel":
+        // Morgan's cancel (FU6): any follow-up, at any state before its wake goes out.
+        await this.followUps.cancel(a.followUpId ?? "", "user", { expectRev: call.expectRev });
+        return {};
       default:
         throw new EngineError("CAPABILITY_UNSUPPORTED", `${call.method} isn't supported`);
     }
@@ -237,6 +260,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
         ),
       );
       for (const t of tasks) updateTask(tx, t, { ...t, delivery: "disposed" });
+      await settleWakeFollowUps(tx, this.core.store, w.id, "disposed", at);
       await commit(this, tx);
       return {};
     }
@@ -284,10 +308,29 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
         ),
       );
       await this.core.commit(tx);
+      // Follow-ups that came due while the engine was down fire now; their wakes are held.
+      await this.followUps.recoverFired();
     });
     // Wakes planned by recovery's own follow-ups are already queued behind the pass above.
     await this.core.global.idle();
     this.#recovering = false;
+    await this.lane(() => this.followUps.armAll());
+  }
+
+  /** `followUp.list` (protocol.md §4.4). */
+  async query(method: QueryName, params: unknown): Promise<unknown> {
+    if (method !== "followUp.list") throw new EngineError("CAPABILITY_UNSUPPORTED", method);
+    const p = params as { projectId?: string; statuses?: FollowUpStatus[]; limit?: number };
+    const rows = await this.followUps.list({
+      ...(p.projectId ? { projectId: p.projectId } : {}),
+      ...(p.statuses ? { statuses: p.statuses } : {}),
+      limit: p.limit ?? 100,
+    });
+    return { followUps: rows.map(toFollowUp) };
+  }
+
+  async close(): Promise<void> {
+    this.followUps.close();
   }
 
   // ── helpers the agent tools use ─────────────────────────────────────────────────────────────

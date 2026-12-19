@@ -19,6 +19,7 @@ const AGGREGATE_PREFIX: Record<Exclude<AggregateType, "settings">, string> = {
   queueEntry: ID_PREFIXES.QueueEntryId,
   request: ID_PREFIXES.RequestId,
   childTask: ID_PREFIXES.ChildTaskId,
+  followUp: ID_PREFIXES.FollowUpId,
   runSession: ID_PREFIXES.RunSessionId,
 };
 

@@ -23,6 +23,7 @@ import {
   type Turn,
 } from "@mythra/protocol";
 import { fromRow, toChildTask } from "../delegation/tasks.ts";
+import { followUpFromRow, launchFromRow, toFollowUp, toLaunch } from "../followups/records.ts";
 import { parseWatermark } from "../store/hash.ts";
 import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
@@ -208,6 +209,21 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
               ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       params: t,
     },
+    // Follow-ups this thread owns or is watched by (open, and the last 20 ended), the threads it
+    // launched, and the launch that made it (followups.md §3).
+    {
+      sql: `SELECT * FROM follow_ups WHERE (owner_thread_id = ? OR thread_id = ?)
+              AND (status IN ('waiting', 'fired') OR id IN (SELECT id FROM follow_ups
+                WHERE (owner_thread_id = ? OR thread_id = ?) AND status IN ('done', 'cancelled')
+                ORDER BY coalesce(ended_at, created_at) DESC LIMIT 20))
+              ORDER BY created_at, id`,
+      params: [id, id, id, id],
+    },
+    {
+      sql: "SELECT * FROM thread_launches WHERE launcher_thread_id = ? ORDER BY created_at, id",
+      params: t,
+    },
+    { sql: "SELECT * FROM thread_launches WHERE thread_id = ?", params: t },
   ]);
   const thread = parseDoc<Thread>(results[0]?.[0]);
   if (!thread) throw notFound("thread", id);
@@ -227,6 +243,9 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
     checkRuns: parseDocs<CheckRun>(results[9] ?? []),
     children: (results[10] ?? []).map((r) => toChildTask(fromRow(r))),
     parent: results[11]?.[0] ? toChildTask(fromRow(results[11][0])) : null,
+    followUps: (results[12] ?? []).map((r) => toFollowUp(followUpFromRow(r))),
+    launches: (results[13] ?? []).map((r) => toLaunch(launchFromRow(r))),
+    launchedBy: results[14]?.[0] ? toLaunch(launchFromRow(results[14][0])) : null,
     runSessions: parseDocs<RunSession>(results[7] ?? []),
     terminals: parseDocs<TerminalSession>(results[8] ?? []),
   };

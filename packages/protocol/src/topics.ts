@@ -12,6 +12,7 @@ import {
   DeskEntry,
   Draft,
   EngineStatus,
+  FollowUp,
   Item,
   OutputInfo,
   Project,
@@ -28,6 +29,7 @@ import {
   Task,
   TerminalSession,
   Thread,
+  ThreadLaunch,
   Turn,
   UsageSummary,
 } from "./entities/index.ts";
@@ -54,6 +56,12 @@ export const ThreadSnapshot = z.object({
   children: z.array(ChildTask),
   /** Set when this thread is a child. */
   parent: ChildTask.nullable(),
+  /** Follow-ups this thread owns, then those watching it (followups.md); open ones + the last 20. */
+  followUps: z.array(FollowUp),
+  /** Threads this thread launched (`mythra_thread_launch`). */
+  launches: z.array(ThreadLaunch),
+  /** Set when an agent launched this thread. */
+  launchedBy: ThreadLaunch.nullable(),
   /** For this thread's checkout: active + last ended. */
   runSessions: z.array(RunSession),
   /** Open ones for this thread. */
@@ -151,6 +159,8 @@ export const TOPICS = {
       "receipt",
       "checkRun",
       "childTask",
+      "followUp",
+      "threadLaunch",
       "runSession",
       "terminal",
       "checkout",

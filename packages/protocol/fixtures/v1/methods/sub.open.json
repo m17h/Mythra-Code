@@ -332,6 +332,9 @@
         }
       ],
       "parent": null,
+      "followUps": [],
+      "launches": [],
+      "launchedBy": null,
       "runSessions": [
         {
           "id": "rns_01JFX0RVNSESS10N00000001",

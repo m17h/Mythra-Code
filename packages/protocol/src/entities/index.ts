@@ -4,6 +4,7 @@ import type { EntityType } from "../primitives.ts";
 import { ChildTask } from "./children.ts";
 import { DeskEntry, RelayStatus } from "./desk.ts";
 import { EngineStatus, ProviderInfo, Settings } from "./engine.ts";
+import { FollowUp, ThreadLaunch } from "./follow-ups.ts";
 import { CheckDefinition, Checkout, CheckRun, Project } from "./projects.ts";
 import { Receipt } from "./receipts.ts";
 import { Draft, Item, Request } from "./requests.ts";
@@ -15,6 +16,7 @@ import { Budget, ProviderLimit, UsageSummary } from "./usage.ts";
 export * from "./children.ts";
 export * from "./desk.ts";
 export * from "./engine.ts";
+export * from "./follow-ups.ts";
 export * from "./project-config.ts";
 export * from "./projects.ts";
 export * from "./receipts.ts";
@@ -48,6 +50,8 @@ export const ENTITY_SCHEMAS = {
   receipt: Receipt,
   checkRun: CheckRun,
   childTask: ChildTask,
+  followUp: FollowUp,
+  threadLaunch: ThreadLaunch,
   runConfig: RunConfig,
   runFind: RunFind,
   runSession: RunSession,

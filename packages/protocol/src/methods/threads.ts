@@ -1,10 +1,11 @@
-// Commands: threads, tasks, drafts, blobs, turns, queue, requests and children (protocol.md §4.3,
-// §5.7).
+// Commands: threads, tasks, drafts, blobs, turns, queue, requests, children and follow-ups
+// (protocol.md §4.3, §5.7, §5.7a).
 import { z } from "zod";
 import { BindingInput, RequestAnswer, TurnInput } from "../entities/index.ts";
 import {
   CheckoutId,
   ChildTaskId,
+  FollowUpId,
   ProjectId,
   QueueEntryId,
   RequestId,
@@ -171,4 +172,7 @@ export const threadCommands = {
     z.object({ parentTurnId: TurnId }),
     z.object({ approved: Count }),
   ),
+
+  /** Cancels a waiting follow-up, or one that fired but whose wake hasn't gone out (followups.md §4). */
+  "followUp.cancel": command("stop", opt("followUp"), z.object({ followUpId: FollowUpId }), Empty),
 } as const;

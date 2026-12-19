@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import type { Item, Thread } from "@mythra/protocol";
 import type { ThreadReadArgs, ThreadReadOutcome } from "@mythra/protocol/mcp";
 import { loadThread, parseDocs } from "../engine/rows.ts";
+import { launchedBy } from "../followups/records.ts";
 import { type AgentCaller, type DelegationCtx, ToolError } from "./context.ts";
 import { renderReport } from "./results.ts";
 
@@ -52,10 +53,13 @@ export async function readThread(
   const { store } = ctx.core;
   const [mine, theirs] = await Promise.all([rootOf(ctx, c.threadId), rootOf(ctx, a.threadId)]);
   const thread = theirs ? await loadThread(store, a.threadId) : null;
-  if (!thread || !mine || mine !== theirs) {
+  const inScope =
+    mine !== null &&
+    (mine === theirs || (thread !== null && (await launchedBy(store, c.threadId, thread.id))));
+  if (!thread || !inScope) {
     throw new ToolError(
       "outside_subtree",
-      "You can read only threads in your own delegation tree.",
+      "You can read only threads in your own delegation tree and threads you launched.",
     );
   }
   const lineage = await store.get<{ parent_thread_id: string | null; depth: number }>(

@@ -8,6 +8,14 @@ import type { TurnChangedEvent } from "../engine/ports.ts";
 import { loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
 import { Tx } from "../engine/tx.ts";
+import {
+  claimFollowUps,
+  followUpIdsOf,
+  followUpsOfWake,
+  followUpWakeBlock,
+  pendingFollowUps,
+  settleWakeFollowUps,
+} from "../followups/wake-items.ts";
 import { planWake as choose } from "../lifecycle/wake.ts";
 import { insertRow, updateRows } from "../store/sql.ts";
 import { activeTurn, commit, type DelegationCtx } from "./context.ts";
@@ -21,6 +29,8 @@ export interface WakeRow {
   parent_thread_id: string;
   generation: number;
   task_ids: string;
+  /** Fired follow-ups this wake delivers (followups.md §4.2). */
+  follow_up_ids: string;
   state: WakeState;
   run_id: string | null;
   via: "steer" | "new_run";
@@ -58,12 +68,14 @@ export async function plan(
     [parentThreadId],
   );
   const running = (await activeTurn(ctx, parentThreadId)) !== null;
-  const claimed = choose(
-    pending.map((t) => ({ id: t.id, wakePolicy: t.wakePolicy })),
-    false,
-    running,
-  );
-  if (!claimed) return null;
+  const claimed =
+    choose(
+      pending.map((t) => ({ id: t.id, wakePolicy: t.wakePolicy })),
+      false,
+      running,
+    ) ?? [];
+  const followUps = await pendingFollowUps(ctx.core.store, parentThreadId);
+  if (claimed.length === 0 && followUps.length === 0) return null;
   const gen = await ctx.core.store.get<{ g: number }>(
     "SELECT coalesce(max(generation), 0) AS g FROM parent_wakes WHERE parent_thread_id = ?",
     [parentThreadId],
@@ -77,6 +89,7 @@ export async function plan(
       parent_thread_id: parentThreadId,
       generation: Number(gen?.g ?? 0) + 1,
       task_ids: JSON.stringify(claimed),
+      follow_up_ids: JSON.stringify(followUps.map((f) => f.id)),
       state: held ? "held" : "planned",
       via: "new_run",
       created_at: at,
@@ -86,6 +99,7 @@ export async function plan(
   for (const t of pending.filter((p) => claimed.includes(p.id))) {
     updateTask(tx, t, { ...t, delivery: "claimed", wakeId: id });
   }
+  claimFollowUps(tx, followUps, id);
   await commit(ctx, tx);
   return held ? null : id;
 }
@@ -110,15 +124,22 @@ export async function route(ctx: DelegationCtx, wakeId: string): Promise<Route> 
     })`,
     ids(w),
   );
+  const followUps = await followUpsOfWake(store, w);
   const at = now(ctx);
   const tx = new Tx();
-  if (!parent || parent.state === "archived" || tasks.length === 0) {
+  if (!parent || parent.state === "archived" || tasks.length + followUps.length === 0) {
     setWake(tx, w, { state: "superseded" }, at);
     for (const t of tasks) updateTask(tx, t, { ...t, delivery: "disposed" });
+    await settleWakeFollowUps(tx, store, w.id, "disposed", at);
     await commit(ctx, tx);
     return { kind: "none" };
   }
-  const text = wakeText(tasks, (t) => `${t.provider} · ${t.model}, ${t.access}`);
+  const text = [
+    tasks.length ? wakeText(tasks, (t) => `${t.provider} · ${t.model}, ${t.access}`) : "",
+    followUps.length ? await followUpWakeBlock(store, followUps) : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const turn = await activeTurn(ctx, parent.id);
   if (turn) {
     const steerable =
@@ -198,6 +219,7 @@ export async function settleWake(
       setWake(tx, w, { state: "accepted" }, at);
       const tasks = await loadTasks(store, "wake_id = ? AND delivery = 'claimed'", [w.id]);
       for (const t of tasks) updateTask(tx, t, { ...t, delivery: "delivered" });
+      await settleWakeFollowUps(tx, store, w.id, "delivered", at);
       break;
     }
   }
@@ -214,13 +236,9 @@ export async function dropFromWake(
   const w = await ctx.core.store.get<WakeRow>("SELECT * FROM parent_wakes WHERE id = ?", [wakeId]);
   if (w?.state !== "planned") return;
   const rest = ids(w).filter((t) => t !== taskId);
+  const keep = rest.length > 0 || followUpIdsOf(w).length > 0;
   const tx = new Tx();
-  setWake(
-    tx,
-    w,
-    rest.length ? { task_ids: JSON.stringify(rest) } : { state: "superseded" },
-    now(ctx),
-  );
+  setWake(tx, w, keep ? { task_ids: JSON.stringify(rest) } : { state: "superseded" }, now(ctx));
   await commit(ctx, tx);
 }
 

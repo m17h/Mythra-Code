@@ -263,6 +263,10 @@ export const McpErrorCode = z.enum([
   "spending_limit",
   "disk_budget",
   "disk_full",
+  /** The project's follow-up policy doesn't let agents launch threads (followups.md §2). */
+  "launch_disabled",
+  /** The launching thread already has the most open follow-ups the project allows. */
+  "followup_limit",
   /** No such task, thread or Run session for this caller. */
   "not_found",
   /** The target can't take this now (e.g. a steer to an idle thread). */
