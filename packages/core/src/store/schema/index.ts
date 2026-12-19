@@ -1,0 +1,10 @@
+// The engine's migrations, in order. Never edit or renumber a shipped migration; append a new one.
+// Worker-loadable: relative imports only.
+import type { Migration } from "../migrate.ts";
+import { V1_ENGINE } from "./v1-engine.ts";
+import { V1_PROJECTS } from "./v1-projects.ts";
+import { V1_THREADS } from "./v1-threads.ts";
+
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
+];
