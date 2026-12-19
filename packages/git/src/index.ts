@@ -1,2 +1,85 @@
-/** Placeholder until this package's first plan item lands. */
+// @mythra/git: repository inspection, managed worktrees, snapshots, diffs and tree identity.
+// A pure library: it runs `git` with argument arrays and imports nothing from the engine.
+
 export const packageName = "@mythra/git";
+
+export {
+  type DiffLimits,
+  type DiffSummary,
+  diffAgainstBase,
+  diffSnapshots,
+  diffTrees,
+  type FileChange,
+  type FilePatch,
+  type FileStatus,
+  filePatch,
+  type PatchOptions,
+} from "./diffs.ts";
+export { GitError, type GitErrorCode, isGitError } from "./errors.ts";
+export { parseStatusZ, type StatusEntry, splitNul } from "./parse.ts";
+export {
+  checkoutLeaseKey,
+  isNetworkPath,
+  normalizePath,
+  resolveRealPath,
+  samePath,
+  toChildPath,
+} from "./paths.ts";
+export {
+  inspectRepo,
+  locateRepo,
+  type ObjectFormat,
+  type RepoInfo,
+  type RepoLocation,
+  readBranch,
+  readHead,
+  readStatus,
+  resolveCommit,
+} from "./repo.ts";
+export { type RestoreOptions, restoreSnapshot } from "./restore.ts";
+export {
+  createGit,
+  type Env,
+  type Git,
+  type GitOptions,
+  type RunOptions,
+  type RunResult,
+  windowsCommandLineLength,
+} from "./run.ts";
+export {
+  type GcResult,
+  gcSnapshots,
+  listSnapshotRefs,
+  type SnapshotBudget,
+  type SnapshotRefInfo,
+  selectForDeletion,
+} from "./snapshot-gc.ts";
+export {
+  type CapturedTrees,
+  type CaptureOptions,
+  captureSnapshot,
+  captureTrees,
+  currentTreeIdentity,
+  isStale,
+  loadSnapshot,
+  SNAPSHOT_REF_PREFIX,
+  type Snapshot,
+  snapshotRef,
+  treeIdentity,
+} from "./snapshots.ts";
+export {
+  BRANCH_PREFIX,
+  type CreatedWorktree,
+  type CreateWorktreeOptions,
+  createWorktree,
+  listWorktrees,
+  type RemoveResult,
+  type RemoveWorktreeOptions,
+  removeWorktree,
+  runSetup,
+  type SetupHook,
+  type SetupResult,
+  validateSlug,
+  type WorktreeEntry,
+  type WorktreeMarker,
+} from "./worktrees.ts";

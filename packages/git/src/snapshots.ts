@@ -1,0 +1,194 @@
+import { randomBytes } from "node:crypto";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { GitError, isGitError } from "./errors.ts";
+import { toGitEnvPath } from "./paths.ts";
+import { locateRepo, type ObjectFormat, type RepoLocation, readHead } from "./repo.ts";
+import type { Git } from "./run.ts";
+
+export const SNAPSHOT_REF_PREFIX = "refs/mythra/snapshots/";
+const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
+
+// quirk: GIT-018
+// Snapshot commits carry a command-local identity; nothing is written to the user's config.
+const SNAPSHOT_IDENTITY = {
+  GIT_AUTHOR_NAME: "Mythra Code",
+  GIT_AUTHOR_EMAIL: "snapshots@mythra.invalid",
+  GIT_COMMITTER_NAME: "Mythra Code",
+  GIT_COMMITTER_EMAIL: "snapshots@mythra.invalid",
+};
+
+/** The three states a snapshot records, as Git object ids. */
+export interface CapturedTrees {
+  objectFormat: ObjectFormat;
+  /** HEAD's commit, or null on an unborn branch. */
+  head: string | null;
+  /** The user's staged state, or null while the index holds unresolved conflicts. */
+  indexTree: string | null;
+  /** The working tree: tracked files plus non-ignored untracked files, hashed from disk. */
+  tree: string;
+}
+
+export interface Snapshot extends CapturedTrees {
+  id: string;
+  ref: string;
+  commit: string;
+  createdAt: number;
+  label: string | null;
+}
+
+export interface CaptureOptions {
+  /** Groups refs, e.g. per attempt: `refs/mythra/snapshots/<scope>/<id>`. */
+  scope?: string;
+  label?: string;
+}
+
+function checkSegment(s: string, what: string): void {
+  if (!SEGMENT.test(s) || s.endsWith(".lock") || s.includes("..")) {
+    throw new GitError("invalid", `Not a usable snapshot ${what}: ${JSON.stringify(s)}`);
+  }
+}
+
+export function snapshotRef(id: string, scope?: string): string {
+  checkSegment(id, "id");
+  if (scope !== undefined) checkSegment(scope, "scope");
+  return `${SNAPSHOT_REF_PREFIX}${scope === undefined ? "" : `${scope}/`}${id}`;
+}
+
+/**
+ * Hash HEAD, the index and the working tree without touching any of them.
+ *
+ * quirk: GIT-001
+ * The working tree is hashed into a *fresh* temporary index (never seeded from the real index's
+ * stat cache), so a same-size rewrite with a restored mtime is still seen. The user's index is
+ * only ever copied and read.
+ * quirk: GIT-011
+ * `add -A` leaves ignored files out; restore never cleans, so ignored files are never touched.
+ * quirk: GIT-024
+ * Runs with the repository's own autocrlf/eol/filemode settings, so trees match what Git sees.
+ */
+export async function captureTrees(git: Git, loc: RepoLocation): Promise<CapturedTrees> {
+  const cwd = loc.root;
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "mythra-snap-"));
+  try {
+    // A copy, so even write-tree's cache-tree update lands in the copy, not the user's index.
+    const indexCopy = path.join(tmp, "staged.index");
+    const stagedTree = async () => {
+      await copyFile(loc.indexFile, indexCopy).catch((e: NodeJS.ErrnoException) => {
+        if (e.code !== "ENOENT") throw e; // no index file means an empty index
+      });
+      return git
+        .text(["write-tree"], { cwd, env: { GIT_INDEX_FILE: toGitEnvPath(indexCopy) } })
+        .catch((e: unknown) => {
+          if (isGitError(e, "git-failed")) return null; // unmerged entries
+          throw e;
+        });
+    };
+    const [head, indexTree] = await Promise.all([readHead(git, cwd), stagedTree()]);
+
+    const work = { GIT_INDEX_FILE: toGitEnvPath(path.join(tmp, "work.index")) };
+    const seed = indexTree ?? head;
+    // read-tree from a tree object records no stat data, so `add` re-hashes every file.
+    await git.run(["read-tree", ...(seed ? [seed] : ["--empty"])], { cwd, env: work });
+    await git.run(["add", "-A", "--", "."], { cwd, env: work });
+    const tree = await git.text(["write-tree"], { cwd, env: work });
+    return { objectFormat: loc.objectFormat, head, indexTree, tree };
+  } finally {
+    // The temp indexes and any `.lock` beside them.
+    await rm(tmp, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/** Capture a snapshot and pin it under a private ref. HEAD, the index and the files are untouched. */
+export async function captureSnapshot(
+  git: Git,
+  at: string,
+  o: CaptureOptions = {},
+): Promise<Snapshot> {
+  const loc = await locateRepo(git, at);
+  const id = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
+  const ref = snapshotRef(id, o.scope);
+  const trees = await captureTrees(git, loc);
+  const cwd = loc.root;
+  const env = SNAPSHOT_IDENTITY;
+  const headParent = trees.head ? ["-p", trees.head] : [];
+
+  // The index tree gets its own commit so it stays reachable from the ref.
+  let indexCommit: string | null = null;
+  if (trees.indexTree) {
+    indexCommit = await git.text(
+      ["commit-tree", "--no-gpg-sign", trees.indexTree, ...headParent, "-m", `mythra index ${id}`],
+      { cwd, env },
+    );
+  }
+  const message = [
+    `mythra snapshot ${id}`,
+    "",
+    `Mythra-Head: ${trees.head ?? "none"}`,
+    `Mythra-Index: ${trees.indexTree ?? "conflicted"}`,
+    ...(o.label ? [`Mythra-Label: ${o.label.replace(/[\r\n]+/g, " ")}`] : []),
+    "",
+  ].join("\n");
+  const indexParent = indexCommit ? ["-p", indexCommit] : [];
+  const commit = await git.text(
+    ["commit-tree", "--no-gpg-sign", trees.tree, ...headParent, ...indexParent, "-F", "-"],
+    { cwd, env, input: message },
+  );
+  // An empty old value: create only, never overwrite.
+  await git.run(["update-ref", "-m", "mythra snapshot", ref, commit, ""], { cwd });
+  return { ...trees, id, ref, commit, createdAt: Date.now(), label: o.label ?? null };
+}
+
+/** Read a snapshot back from its id (with scope) or full ref. */
+export async function loadSnapshot(
+  git: Git,
+  at: string,
+  idOrRef: string,
+  scope?: string,
+): Promise<Snapshot> {
+  const loc = await locateRepo(git, at);
+  const ref = idOrRef.startsWith(SNAPSHOT_REF_PREFIX) ? idOrRef : snapshotRef(idOrRef, scope);
+  const r = await git.run(["rev-parse", "-q", "--verify", `${ref}^{commit}`], {
+    cwd: loc.root,
+    okCodes: [0, 1],
+  });
+  if (r.code !== 0) throw new GitError("not-found", `No snapshot at ${ref}`);
+  const commit = r.stdout.toString("utf8").trim();
+  const body = await git.text(["cat-file", "commit", commit], { cwd: loc.root });
+  const tree = /^tree (\S+)$/m.exec(body)?.[1];
+  const time = /^committer .* (\d+) [+-]\d{4}$/m.exec(body)?.[1];
+  const headField = /^Mythra-Head: (\S+)$/m.exec(body)?.[1];
+  const indexField = /^Mythra-Index: (\S+)$/m.exec(body)?.[1];
+  if (!tree || !time || !headField || !indexField) {
+    throw new GitError("invalid", `${ref} isn't a Mythra snapshot`);
+  }
+  return {
+    objectFormat: loc.objectFormat,
+    id: ref.slice(ref.lastIndexOf("/") + 1),
+    ref,
+    commit,
+    tree,
+    head: headField === "none" ? null : headField,
+    indexTree: indexField === "conflicted" ? null : indexField,
+    createdAt: Number(time) * 1000,
+    label: /^Mythra-Label: (.*)$/m.exec(body)?.[1] ?? null,
+  };
+}
+
+/**
+ * A stable identity for a snapshot's content. Check results are bound to it; a result whose
+ * identity differs from the current tree's is stale.
+ */
+export function treeIdentity(t: Pick<CapturedTrees, "objectFormat" | "tree">): string {
+  return `${t.objectFormat}:${t.tree}`;
+}
+
+/** The identity of what's on disk now, without creating a ref. */
+export async function currentTreeIdentity(git: Git, at: string): Promise<string> {
+  return treeIdentity(await captureTrees(git, await locateRepo(git, at)));
+}
+
+export function isStale(boundIdentity: string, currentIdentity: string): boolean {
+  return boundIdentity !== currentIdentity;
+}

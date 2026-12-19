@@ -1,0 +1,174 @@
+import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { restoreSnapshot } from "./restore.ts";
+import { createGit } from "./run.ts";
+import { gcSnapshots, listSnapshotRefs, selectForDeletion } from "./snapshot-gc.ts";
+import {
+  captureSnapshot,
+  currentTreeIdentity,
+  isStale,
+  loadSnapshot,
+  treeIdentity,
+} from "./snapshots.ts";
+import { makeRepo, removeTempDirs, tempDir } from "./test-repo.ts";
+
+const git = createGit();
+afterAll(removeTempDirs);
+
+describe("snapshots", () => {
+  it("never changes the user's index, HEAD or staged state", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "one\n");
+    repo.write("b.txt", "two\n");
+    const head = repo.commitAll("init");
+    repo.write("a.txt", "one staged\n");
+    repo.git(["add", "a.txt"]);
+    repo.write("a.txt", "one staged, then edited\n");
+    repo.write("new.txt", "untracked\n");
+    const indexFile = path.join(repo.dir, ".git", "index");
+    const indexBytes = readFileSync(indexFile);
+    const staged = repo.git(["diff", "--cached", "--name-status"]);
+
+    const snap = await captureSnapshot(git, repo.dir, { label: "before turn" });
+
+    expect(readFileSync(indexFile).equals(indexBytes)).toBe(true);
+    expect(repo.git(["diff", "--cached", "--name-status"])).toBe(staged);
+    expect(repo.git(["rev-parse", "HEAD"])).toBe(head);
+    expect(repo.git(["show", `${snap.indexTree}:a.txt`])).toBe("one staged");
+    expect(repo.git(["show", `${snap.tree}:a.txt`])).toBe("one staged, then edited");
+    expect(snap.head).toBe(head);
+    const loaded = await loadSnapshot(git, repo.dir, snap.ref);
+    expect(loaded).toMatchObject({
+      tree: snap.tree,
+      indexTree: snap.indexTree,
+      head,
+      label: "before turn",
+    });
+  });
+
+  // quirk: GIT-001
+  it("captures a same-size rewrite whose mtime was restored", async () => {
+    const repo = makeRepo();
+    const file = repo.write("f.txt", "aaaa\n");
+    repo.commitAll("init");
+    repo.git(["status", "--porcelain"]); // the real index now has fresh stat data for f.txt
+    const first = await captureSnapshot(git, repo.dir);
+    const { atime, mtime } = statSync(file);
+    writeFileSync(file, "bbbb\n");
+    utimesSync(file, atime, mtime);
+    const second = await captureSnapshot(git, repo.dir);
+    expect(second.tree).not.toBe(first.tree);
+    expect(repo.git(["show", `${second.tree}:f.txt`])).toBe("bbbb");
+  });
+
+  // quirk: GIT-011
+  it("includes untracked files, leaves ignored ones out and untouched", async () => {
+    const repo = makeRepo();
+    repo.write(".gitignore", "*.log\nbuild/\n");
+    repo.commitAll("init");
+    repo.write("notes/new.txt", "keep me\n");
+    repo.write("notes/debug.log", "secret\n");
+    repo.write("notes/build/out.bin", "artifact\n");
+    const snap = await captureSnapshot(git, repo.dir);
+    const files = repo.git(["ls-tree", "-r", "--name-only", snap.tree]).split("\n");
+    expect(files).toEqual([".gitignore", "notes/new.txt"]);
+    expect(repo.read("notes/debug.log")).toBe("secret\n");
+    expect(repo.read("notes/build/out.bin")).toBe("artifact\n");
+  });
+
+  // quirk: GIT-024
+  it("gives identical trees for an unchanged CRLF file under autocrlf=true", async () => {
+    const repo = makeRepo();
+    repo.git(["config", "core.autocrlf", "true"]);
+    repo.write("win.txt", "line one\r\nline two\r\n");
+    repo.commitAll("init");
+    const a = await captureSnapshot(git, repo.dir);
+    const b = await captureSnapshot(git, repo.dir);
+    expect(b.tree).toBe(a.tree);
+    expect(a.tree).toBe(repo.git(["rev-parse", "HEAD^{tree}"]));
+  });
+
+  it("restores into a new worktree, verified by content, with staged and untracked state", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "base\n");
+    repo.write("b.txt", "base b\n");
+    repo.commitAll("init");
+    repo.write("a.txt", "staged\n");
+    repo.git(["add", "a.txt"]);
+    repo.write("b.txt", "unstaged\n");
+    repo.write("u.txt", "untracked\n");
+    const snap = await captureSnapshot(git, repo.dir);
+
+    const wt = await restoreSnapshot(git, {
+      repo: repo.dir,
+      snapshot: snap,
+      root: path.join(tempDir(), "wt"),
+      slug: "restored",
+    });
+    const read = (f: string) => readFileSync(path.join(wt.path, f), "utf8");
+    expect([read("a.txt"), read("b.txt"), read("u.txt")]).toEqual([
+      "staged\n",
+      "unstaged\n",
+      "untracked\n",
+    ]);
+    const status = repo.git(["status", "--porcelain"], wt.path).split("\n").sort();
+    expect(status).toEqual([" M b.txt", "?? u.txt", "M  a.txt"]);
+    expect(treeIdentity(snap)).toBe(await currentTreeIdentity(git, wt.path));
+  });
+
+  it("marks a check bound to a tree stale once the tree changes", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "a\n");
+    repo.commitAll("init");
+    const bound = await currentTreeIdentity(git, repo.dir);
+    expect(isStale(bound, await currentTreeIdentity(git, repo.dir))).toBe(false);
+    repo.write("a.txt", "b\n");
+    expect(isStale(bound, await currentTreeIdentity(git, repo.dir))).toBe(true);
+  });
+});
+
+describe("snapshot ref garbage collection", () => {
+  const ref = (n: number, ageMs: number) => ({
+    ref: `r${n}`,
+    commit: "c",
+    createdAt: 1_000_000 - ageMs,
+  });
+
+  it("deletes past the count and age budgets, never pinned refs", () => {
+    const refs = [ref(1, 0), ref(2, 10), ref(3, 20), ref(4, 30), ref(5, 500)];
+    const doomed = selectForDeletion(refs, {
+      maxCount: 3,
+      maxAgeMs: 100,
+      keep: ["r1"],
+      now: 1_000_000,
+    });
+    expect(doomed.map((r) => r.ref)).toEqual(["r5"]);
+    const tight = selectForDeletion(refs, {
+      maxCount: 2,
+      maxAgeMs: 100,
+      keep: ["r5"],
+      now: 1_000_000,
+    });
+    expect(tight.map((r) => r.ref)).toEqual(["r3", "r4"]);
+  });
+
+  it("removes old refs from the repository in one transaction", async () => {
+    const repo = makeRepo();
+    repo.write("a.txt", "a\n");
+    repo.commitAll("init");
+    const s1 = await captureSnapshot(git, repo.dir, { scope: "attempt-1" });
+    const s2 = await captureSnapshot(git, repo.dir, { scope: "attempt-1" });
+    const s3 = await captureSnapshot(git, repo.dir, { scope: "attempt-1" });
+    const r = await gcSnapshots(git, repo.dir, {
+      maxCount: 1,
+      maxAgeMs: 3_600_000,
+      keep: [s1.ref],
+    });
+    expect(r.deleted).toHaveLength(1);
+    const left = (await listSnapshotRefs(git, repo.dir, "attempt-1")).map((x) => x.ref);
+    expect(left).toContain(s1.ref);
+    expect(left).toHaveLength(2);
+    expect([s2.ref, s3.ref]).toContain(r.deleted[0]);
+  });
+});
