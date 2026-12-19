@@ -71,6 +71,8 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
         env: o.env,
         launcher: o.launcher,
         onSessionEvent: req.onSessionEvent,
+        ...(req.instructions?.length ? { instructions: req.instructions } : {}),
+        ...(req.skillRoots?.length ? { skillRoots: req.skillRoots } : {}),
       };
       if (req.resumeSessionId) {
         try {

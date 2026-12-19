@@ -11,6 +11,7 @@ import {
   type QueryName,
   type RpcError,
   requiredScope,
+  type StreamName,
 } from "@mythra/protocol";
 import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
@@ -59,6 +60,15 @@ async function call(core: EngineCore, principal: Principal, envelope: Envelope):
   if (spec.kind === "query") {
     return runQuery(core, method as QueryName, parseParams(method, envelope.params ?? {}));
   }
+  if (spec.kind === "stream") {
+    // No receipt and no revision (§4.1): straight to the feature that owns the target.
+    const params = parseParams(method, envelope.params ?? {});
+    const feature = featureFor(method);
+    const stream = feature ? core.ports.features[feature] : null;
+    if (!stream?.stream) throw unsupported(method);
+    await stream.stream(method as StreamName, params);
+    return {};
+  }
   if (spec.kind !== "command") throw unsupported(`${method} over dispatch`);
   if (core.state !== "ready") {
     throw new EngineError("ENGINE_DRAINING", "the engine is stopping", { retryable: true });
@@ -97,7 +107,7 @@ async function call(core: EngineCore, principal: Principal, envelope: Envelope):
   }
 }
 
-function route(
+async function route(
   core: EngineCore,
   meta: CommandMeta,
   method: CommandName,
@@ -110,15 +120,19 @@ function route(
   const port = feature ? core.ports.features[feature] : null;
   const command = port?.command;
   if (!port || !command) throw unsupported(method);
+  const base = {
+    principal: meta.principal,
+    method,
+    args,
+    expectRev: meta.expectRev,
+    commandId: meta.id,
+  };
+  // Slow I/O (an upstream request, a helper script) runs before the global lane, never inside it.
+  const prepared = port.prepare
+    ? await port.prepare({ ...base, at: iso(core.ports.clock.now()) })
+    : undefined;
   return onGlobal(ctx, async (tx, at) => {
-    const call = {
-      principal: meta.principal,
-      method,
-      args,
-      expectRev: meta.expectRev,
-      commandId: meta.id,
-      at,
-    };
+    const call = { ...base, at, ...(prepared === undefined ? {} : { prepared }) };
     tx.result = (await command.call(port, call, tx)) ?? {};
   });
 }

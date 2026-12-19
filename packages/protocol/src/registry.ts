@@ -1,6 +1,7 @@
 // The method registry: method name → params/args schema, result schema, required scope (and, for
 // commands, the expectRev rule). The engine dispatches from it and the client types its calls by it.
 import type { z } from "zod";
+import { agentConfigCommands, agentConfigQueries } from "./methods/agent-config.ts";
 import { attemptCommands } from "./methods/attempts.ts";
 import type { CommandSpec, MethodSpec, QuerySpec, StreamSpec } from "./methods/define.ts";
 import { projectCommands } from "./methods/projects.ts";
@@ -22,9 +23,10 @@ export const COMMANDS = {
   ...threadCommands,
   ...attemptCommands,
   ...systemCommands,
+  ...agentConfigCommands,
 } as const;
 
-export const QUERIES = queries;
+export const QUERIES = { ...queries, ...agentConfigQueries } as const;
 export const STREAMS = streamCommands;
 
 /** Every method callable after `hello`. */

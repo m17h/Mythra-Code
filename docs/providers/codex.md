@@ -718,3 +718,20 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: n/a (docs only).
 - Removal condition: Codex changes its discovery or default cap.
 - Source: `packages/project-config/src/instructions.ts`; Codex docs, "Custom instructions with AGENTS.md".
+
+### CODEX-050 — `tokenUsage.inputTokens` includes the cached input tokens
+- Status: active
+- Seen in: Codex app-server 0.177.1: in `fixtures/codex/approval.jsonl` the second request reports
+  `inputTokens` 41711, `cachedInputTokens` 20770, `outputTokens` 75 and `totalTokens` 41786, so the
+  cached tokens are inside `inputTokens`.
+- Symptom: `thread/tokenUsage/updated` reports cache reads both in `cachedInputTokens` and inside
+  `inputTokens`, the OpenAI convention. Taken as-is, the usage estimator prices those tokens twice:
+  once as full-price input and once as cache reads.
+- Handling: The adapter reports `inputTokens - cachedInputTokens` as `inputTokens` (never below zero),
+  the convention `TokenUsage` and `@mythra/usage` use.
+- Proof: the `approval.jsonl` replay snapshot in `packages/provider-codex/src/parser.test.ts`
+  (`inputTokens` 20941 next to `cachedInputTokens` 20770), and "reports cache reads apart from
+  uncached input" in the same file.
+- Last known versions: 0.177.1
+- Removal condition: Codex reports uncached input on its own.
+- Source: `packages/provider-codex/src/items.ts` (`usageEvent`); PROGRESS.md "Voice and usage" follow-up.

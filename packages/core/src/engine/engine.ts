@@ -100,7 +100,13 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   });
   core.state = "draining";
   await recover(core);
+  const host = core.featureHost();
+  for (const port of core.featurePorts()) await port.attach?.(host);
   core.state = "ready";
+  const closeFeatures = () =>
+    Promise.all(
+      core.featurePorts().map((p) => p.close?.().catch((err) => core.log("feature close", err))),
+    );
 
   let closed = false;
   return {
@@ -118,6 +124,8 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       closed = true;
       core.state = "draining";
       await core.settle();
+      await closeFeatures();
+      await core.settle();
       await core.halt();
       await markRunning(core, false).catch(() => {});
       await store.close();
@@ -126,6 +134,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       if (closed) return;
       closed = true;
       await core.halt();
+      await closeFeatures();
       await store.close();
     },
   };

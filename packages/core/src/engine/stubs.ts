@@ -12,6 +12,7 @@ export function unsupportedFeatures(): FeaturePorts {
     usage: {},
     handoff: {},
     relay: {},
+    agentConfig: {},
     host: {},
     engineControl: {},
     delegation: {},

@@ -1,5 +1,5 @@
-// Which feature port serves a method this item doesn't implement itself.
-import type { MethodName } from "@mythra/protocol";
+// Which feature port serves a method (or a topic) this item doesn't implement itself.
+import type { MethodName, TopicName } from "@mythra/protocol";
 import type { FeaturePorts } from "./ports.ts";
 
 const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
@@ -19,6 +19,9 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["handoff.", "handoff"],
   ["land.", "handoff"],
   ["relay.", "relay"],
+  ["instructions.", "agentConfig"],
+  ["projectConfig.", "agentConfig"],
+  ["presets.", "agentConfig"],
   ["host.", "host"],
   ["blob.", "host"],
   ["checkout.", "host"],
@@ -29,4 +32,16 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
 
 export function featureFor(method: MethodName): keyof FeaturePorts | null {
   return BY_PREFIX.find(([p]) => method.startsWith(p))?.[1] ?? null;
+}
+
+const TOPIC_OWNERS: Partial<Record<TopicName, keyof FeaturePorts>> = {
+  engine: "engineControl",
+  output: "runSessions",
+  usage: "usage",
+  relay: "relay",
+};
+
+/** The feature port that serves a topic's snapshot, for the topics core doesn't read itself. */
+export function featureForTopic(topic: TopicName): keyof FeaturePorts | null {
+  return TOPIC_OWNERS[topic] ?? null;
 }

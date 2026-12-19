@@ -1,0 +1,54 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001"
+  },
+  "result": {
+    "projectRoot": "C:\\Users\\morgan\\code\\mythra-code",
+    "layers": [
+      {
+        "scope": "global",
+        "kind": "claude",
+        "source": "claude-user",
+        "path": "C:\\Users\\morgan\\.claude\\CLAUDE.md",
+        "relPath": null,
+        "readOnly": true,
+        "bytes": 1180,
+        "revision": null,
+        "loads": {
+          "claude": "startup"
+        },
+        "relayBlock": true
+      },
+      {
+        "scope": "project",
+        "kind": "agents",
+        "source": "project",
+        "path": "C:\\Users\\morgan\\code\\mythra-code\\AGENTS.md",
+        "relPath": "AGENTS.md",
+        "readOnly": false,
+        "bytes": 412,
+        "revision": "6ebdb617a8104a7756d0cf36578ab01103dc9f07e4dc6feb751296b9c402faf7",
+        "loads": {
+          "claude": "imported",
+          "codex": "startup"
+        },
+        "relayBlock": false
+      }
+    ],
+    "sync": [
+      {
+        "dir": "C:\\Users\\morgan\\code\\mythra-code",
+        "state": "linked",
+        "agents": {
+          "path": "C:\\Users\\morgan\\code\\mythra-code\\AGENTS.md",
+          "revision": "6ebdb617a8104a7756d0cf36578ab01103dc9f07e4dc6feb751296b9c402faf7"
+        },
+        "claude": {
+          "path": "C:\\Users\\morgan\\code\\mythra-code\\CLAUDE.md",
+          "revision": "3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
+        }
+      }
+    ],
+    "problems": []
+  }
+}

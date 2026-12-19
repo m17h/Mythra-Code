@@ -4,11 +4,13 @@
 import type { HostId, ThreadId } from "@mythra/protocol";
 import type { Store, TransactionResult } from "../store/store.ts";
 import { type ActorHost, type CommandMeta, ThreadActor } from "./actor.ts";
-import type { EnginePorts } from "./ports.ts";
+import { checkRev } from "./errors.ts";
+import type { EnginePorts, FeatureHost, FeaturePort } from "./ports.ts";
 import { PublishBus } from "./publish.ts";
+import { loadSettings } from "./rows.ts";
 import { readTopic } from "./snapshots.ts";
 import { iso, Mailbox } from "./support.ts";
-import type { Tx } from "./tx.ts";
+import { putSettings, type Tx } from "./tx.ts";
 
 export type EngineState = "ready" | "draining" | "stopped";
 
@@ -52,6 +54,7 @@ export class EngineCore implements ActorHost {
       hostId: o.hostId,
       worktreeRoot: o.worktreeRoot,
       providers: o.ports.providers,
+      features: o.ports.features,
     };
     this.bus = new PublishBus((ref) => readTopic(ctx, ref), {
       ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
@@ -127,6 +130,29 @@ export class EngineCore implements ActorHost {
     if (!set) return;
     this.#waiters.delete(identity);
     for (const threadId of set) this.actor(threadId).kick();
+  }
+
+  /** What feature ports get to write and publish outside a command (ports.ts). */
+  featureHost(): FeatureHost {
+    return {
+      store: this.store,
+      hostId: this.hostId,
+      ports: this.ports,
+      commit: async (tx) => {
+        await this.commit(tx);
+      },
+      touchSettings: async (tx, expectRev, at) => {
+        const { settings, stored } = await loadSettings(this.store, this.worktreeRoot);
+        checkRev(settings.rev, expectRev);
+        putSettings(tx, settings, stored, this.hostId, at);
+      },
+      log: this.log,
+    };
+  }
+
+  /** Each distinct feature port once (one object may serve several keys). */
+  featurePorts(): FeaturePort[] {
+    return [...new Set<FeaturePort>(Object.values(this.ports.features))];
   }
 
   /** Resolves once every actor's mailbox has drained what was posted so far. */

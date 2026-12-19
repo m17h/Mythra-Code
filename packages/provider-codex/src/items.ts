@@ -187,12 +187,14 @@ export function usageEvent(p: JsonObject): EventOf<"usage"> {
   const u = isObject(p.tokenUsage) ? p.tokenUsage : {};
   const total = isObject(u.total) ? u.total : {};
   const n = (v: unknown) => (typeof v === "number" && v >= 0 ? Math.round(v) : 0);
+  // quirk: CODEX-050 — Codex counts cache reads inside inputTokens; TokenUsage wants them apart.
+  const cached = Math.min(n(total.cachedInputTokens), n(total.inputTokens));
   return {
     type: "usage",
     usage: {
-      inputTokens: n(total.inputTokens),
+      inputTokens: n(total.inputTokens) - cached,
       outputTokens: n(total.outputTokens),
-      cachedInputTokens: n(total.cachedInputTokens),
+      cachedInputTokens: cached,
       reasoningTokens: n(total.reasoningOutputTokens),
       costUsdHint: null,
       scope: "cumulative",

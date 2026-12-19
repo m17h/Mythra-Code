@@ -2,23 +2,29 @@
 // run the same against the scripted fake provider and temp repos as against real providers.
 import type { DiffSummary as GitDiffSummary } from "@mythra/git";
 import type {
+  Billing,
   CommandName,
+  HostId,
   IdKind,
   IdOf,
   ModelInfo,
   Principal,
+  ProjectId,
   ProviderId,
   ProviderInfo,
   QueryName,
   RequestAnswer,
   RequestId,
   SnapshotId,
+  StreamName,
   ThreadId,
+  TopicRef,
   TurnId,
   TurnStatus,
 } from "@mythra/protocol";
 import type { ProviderSession, SessionEvent } from "@mythra/provider-kit";
 import type { VerifiedProcess } from "../lifecycle/lease.ts";
+import type { Store } from "../store/store.ts";
 import type { Tx } from "./tx.ts";
 
 export type { VerifiedProcess };
@@ -54,6 +60,10 @@ export interface OpenSessionRequest {
   cwd: string;
   /** The provider-native session to resume; used only for resume, never as identity. */
   resumeSessionId?: string;
+  /** Instruction blocks the provider can't load itself (Relay's injected layer, D1). */
+  instructions?: string[];
+  /** Skill folders the provider doesn't scan itself. */
+  skillRoots?: string[];
   onSessionEvent(e: SessionEvent): void;
 }
 
@@ -116,16 +126,86 @@ export interface CommandCall {
   expectRev: number | undefined;
   commandId: string;
   at: string;
+  /** What `prepare` returned for this call, if the port has one. */
+  prepared?: unknown;
+}
+
+/** A feature port's snapshot of a topic core doesn't read itself (`output`, `usage`, `relay`). */
+export interface FeatureTopicRead {
+  snapshot: unknown;
+  /** The route keys its deltas are published on, e.g. `output:<id>`. */
+  interest: string[];
 }
 
 /**
- * A feature this item doesn't build (checks, Run, terminal, voice, usage, attempts, handoff, relay,
- * host actions, engine control). Every method is optional; a missing one answers
+ * What the engine hands a feature port once it exists, so the port can write and publish outside a
+ * command (process output, a Run session exiting, a Relay folder change).
+ */
+export interface FeatureHost {
+  readonly store: Store;
+  readonly hostId: HostId;
+  readonly ports: EnginePorts;
+  /** Commits a transaction the feature built; its changes publish after commit, then its hooks run. */
+  commit(tx: Tx): Promise<void>;
+  /**
+   * For a feature command guarded by the settings revision (`limits.set`): checks `expectRev`
+   * (REVISION_CONFLICT) and bumps the revision in `tx`, publishing settings like core does.
+   */
+  touchSettings(tx: Tx, expectRev: number | undefined, at: string): Promise<void>;
+  log(message: string, err?: unknown): void;
+}
+
+/**
+ * A feature outside the thread lifecycle (checks, Run, terminal, voice, usage, attempts, handoff,
+ * relay, host actions, engine control). Every method is optional; a missing one answers
  * CAPABILITY_UNSUPPORTED.
  */
 export interface FeaturePort {
+  /**
+   * Slow, read-only or idempotent work for a command (an upstream request, a helper script), run
+   * before the command enters the global lane so it never blocks other commands. A duplicate of an
+   * applied command never reaches it.
+   */
+  prepare?(call: Omit<CommandCall, "prepared">): Promise<unknown>;
   command?(call: CommandCall, tx: Tx): Promise<unknown>;
   query?(method: QueryName, params: unknown): Promise<unknown>;
+  /** A stream command: no receipt, dropped silently when its target is gone (protocol.md §4.1). */
+  stream?(method: StreamName, params: unknown): void | Promise<void>;
+  /** The snapshot of a topic this feature owns; core reads the watermark first. */
+  topic?(ref: TopicRef): Promise<FeatureTopicRead>;
+  /** Called once, after recovery and before the dispatch gate opens. */
+  attach?(host: FeatureHost): Promise<void>;
+  /** Engine stop: end the feature's processes and watchers. Nothing may be written after it. */
+  close?(): Promise<void>;
+}
+
+/** Usage and spending limits (lifecycle.md §4.4). */
+export interface UsagePort extends FeaturePort {
+  /**
+   * The `reached` budget that holds a new paid turn (Q1b, Q7), or null. Read inside a thread step,
+   * so it answers from memory.
+   */
+  reachedBudgetId?(turn: { billing: Billing; threadId: ThreadId }): string | null;
+  /** A usage record committed for this thread's turn. */
+  usageRecorded?(e: { threadId: ThreadId; turnId: TurnId }): void;
+}
+
+/** What the engine adds to a provider session: only what the provider can't load itself (D1). */
+export interface SessionContext {
+  instructions: string[];
+  skillRoots: string[];
+  /** Changes whenever the context does; a live session with another digest is reopened. */
+  digest: string;
+}
+
+export interface RelayPort extends FeaturePort {
+  sessionContext?(req: {
+    provider: ProviderId;
+    cwd: string;
+    isolated: boolean;
+    projectId: ProjectId;
+    projectPath: string;
+  }): Promise<SessionContext>;
 }
 
 export interface TurnEndedEvent {
@@ -159,9 +239,11 @@ export interface FeaturePorts {
   runSessions: FeaturePort;
   terminal: FeaturePort;
   voice: FeaturePort;
-  usage: FeaturePort;
+  usage: UsagePort;
   handoff: FeaturePort;
-  relay: FeaturePort;
+  relay: RelayPort;
+  /** Project instructions, per-project agent config and presets (M3.17, M3.18). */
+  agentConfig: FeaturePort;
   host: FeaturePort;
   engineControl: FeaturePort;
   delegation: DelegationPort;

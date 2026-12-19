@@ -1,0 +1,15 @@
+{
+  "params": {
+    "projectId": "prj_01JFX0PR0JECT0000000000001",
+    "path": "AGENTS.md"
+  },
+  "result": {
+    "path": "C:\\Users\\morgan\\code\\mythra-code\\AGENTS.md",
+    "exists": true,
+    "text": "# Rules\n",
+    "revision": "6ebdb617a8104a7756d0cf36578ab01103dc9f07e4dc6feb751296b9c402faf7",
+    "bytes": 8,
+    "readOnly": false,
+    "editable": true
+  }
+}

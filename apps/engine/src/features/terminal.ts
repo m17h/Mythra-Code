@@ -1,0 +1,232 @@
+// The optional user terminal (PLAN.md M3.13, lifecycle.md §7): a pty running the user's shell in
+// the thread's checkout. Output streams on the `output` topic; link detection for terminals runs
+// in the client (protocol.md §5.8). Input and resize are stream commands: no receipt, dropped
+// silently when the terminal is gone.
+import type { engine } from "@mythra/core";
+import {
+  type Env,
+  type PtyLoader,
+  type TerminalEvent,
+  TerminalManager,
+  TerminalUnavailableError,
+} from "@mythra/exec";
+import type { Settings, TerminalSession, ThreadId } from "@mythra/protocol";
+import {
+  type Attached,
+  EngineError,
+  loadThread,
+  notFound,
+  parseAll,
+  type Tx,
+  workDir,
+} from "./base.ts";
+import type { Outputs } from "./outputs.ts";
+
+export interface TerminalOptions {
+  loadPty?: PtyLoader;
+  env?: Env;
+  homeDir?: string;
+}
+
+interface Live {
+  session: TerminalSession;
+  managerId: string | null;
+}
+
+const ENDED: readonly TerminalSession["status"][] = ["exited", "closed"];
+
+export class Terminals {
+  readonly #a: Attached;
+  readonly #outputs: Outputs;
+  readonly #manager: TerminalManager;
+  readonly #live = new Map<string, Live>();
+  readonly #byManagerId = new Map<string, string>();
+
+  constructor(a: Attached, outputs: Outputs, o: TerminalOptions) {
+    this.#a = a;
+    this.#outputs = outputs;
+    this.#manager = new TerminalManager({
+      ...(o.loadPty ? { loadPty: o.loadPty } : {}),
+      ...(o.env ? { env: o.env } : {}),
+      ...(o.homeDir ? { homeDir: o.homeDir } : {}),
+    });
+    this.#manager.on((e) => this.#onEvent(e));
+  }
+
+  /** Engine stop closes every terminal; a terminal left open by a crash is closed at the next start. */
+  async recover(): Promise<void> {
+    const rows = parseAll<TerminalSession>(
+      await this.#a.store.all(
+        "SELECT doc FROM terminal_sessions WHERE status IN ('opening', 'open')",
+      ),
+    );
+    if (rows.length === 0) return;
+    await this.#a.write((tx) => {
+      for (const t of rows) this.#put(tx, { ...t, status: "closed" }, false);
+      tx.write({
+        sql: "UPDATE outputs SET ended = 1 WHERE source_kind = 'terminal' AND ended = 0",
+      });
+    });
+  }
+
+  async open(call: engine.CommandCall, tx: Tx): Promise<unknown> {
+    const a = call.args as { threadId: ThreadId; cols: number; rows: number };
+    const ctx = await loadThread(this.#a.store, a.threadId);
+    const ready = await this.#manager.available();
+    if (!ready.ok) throw new EngineError("CAPABILITY_UNSUPPORTED", ready.error);
+    const settings = await this.#settings();
+    const shellFile = settings?.terminal.shell?.trim();
+    const ids = this.#a.host.ports.ids;
+    const session: TerminalSession = {
+      id: ids.next("TerminalId"),
+      threadId: ctx.thread.id,
+      checkoutId: ctx.checkout?.id ?? null,
+      cwd: workDir(ctx),
+      shell: shellFile || "default",
+      cols: a.cols,
+      rows: a.rows,
+      status: "opening",
+      outputId: ids.next("OutputId"),
+    };
+    this.#outputs.create(tx, {
+      id: session.outputId,
+      kind: "terminal",
+      sourceId: session.id,
+      at: call.at,
+      spill: false,
+    });
+    this.#put(tx, session, true);
+    this.#live.set(session.id, { session, managerId: null });
+    tx.afterCommit(() => this.#spawn(session.id, shellFile || null));
+    return { terminalId: session.id, outputId: session.outputId };
+  }
+
+  async close(call: engine.CommandCall, tx: Tx): Promise<unknown> {
+    const { terminalId } = call.args as { terminalId: string };
+    const live = this.#live.get(terminalId);
+    if (!live) {
+      const [row] = parseAll<TerminalSession>(
+        await this.#a.store.all("SELECT doc FROM terminal_sessions WHERE id = ?", [terminalId]),
+      );
+      if (!row) throw notFound("terminal", terminalId);
+      return {}; // already ended
+    }
+    const next: TerminalSession = { ...live.session, status: "closed" };
+    this.#outputs.end(tx, next.outputId);
+    live.session = this.#put(tx, next, false, this.#outputs.routes(next.outputId));
+    this.#live.delete(terminalId);
+    const mid = live.managerId;
+    tx.afterCommit(() => {
+      if (mid) {
+        this.#byManagerId.delete(mid);
+        this.#manager.close(mid);
+      }
+      this.#outputs.forget(next.outputId);
+    });
+    return {};
+  }
+
+  stream(method: string, params: unknown): void {
+    const p = params as { terminalId: string; data?: string; cols?: number; rows?: number };
+    const mid = this.#live.get(p.terminalId)?.managerId;
+    if (!mid) return;
+    if (method === "terminal.input" && p.data !== undefined) this.#manager.input(mid, p.data);
+    else if (method === "terminal.resize" && p.cols && p.rows) {
+      this.#manager.resize(mid, p.cols, p.rows);
+    }
+  }
+
+  async dispose(): Promise<void> {
+    this.#manager.dispose();
+  }
+
+  async #settings(): Promise<Settings | null> {
+    const row = await this.#a.store.get<{ doc: string }>("SELECT doc FROM settings WHERE id = 1");
+    return row ? (JSON.parse(row.doc) as Settings) : null;
+  }
+
+  async #spawn(id: string, shellFile: string | null): Promise<void> {
+    const live = this.#live.get(id);
+    if (!live || this.#a.closed) return;
+    const s = live.session;
+    try {
+      const st = await this.#manager.open({
+        cwd: s.cwd,
+        cols: s.cols,
+        rows: s.rows,
+        checkoutKey: s.checkoutId,
+        ...(shellFile ? { shell: { file: shellFile } } : {}),
+      });
+      live.managerId = st.id;
+      this.#byManagerId.set(st.id, id);
+      this.#outputs.attachReader(s.outputId, {
+        tail: (max) => {
+          const b = this.#manager.scrollback(st.id);
+          const buf = Buffer.from(b.text, "utf8");
+          const text = buf.length > max ? buf.subarray(buf.length - max).toString("utf8") : b.text;
+          return { text, size: b.size, retainedFrom: b.retainedFrom };
+        },
+      });
+      await this.#update(id, { status: "open", shell: st.shell });
+    } catch (err) {
+      const message = err instanceof TerminalUnavailableError ? err.message : String(err);
+      this.#a.log(`terminal ${id} didn't open: ${message}`);
+      await this.#end(id, { status: "exited", exitCode: -1 });
+    }
+  }
+
+  #onEvent(e: TerminalEvent): void {
+    if (e.type === "links") return; // the client detects terminal links (protocol.md §5.8)
+    const mid = e.type === "output" ? e.terminalId : e.terminal.id;
+    const id = this.#byManagerId.get(mid);
+    const live = id ? this.#live.get(id) : undefined;
+    if (!id || !live) return;
+    if (e.type === "output") this.#outputs.append(live.session.outputId, e.offset, e.data);
+    else if (e.terminal.status === "exited") {
+      void this.#end(id, {
+        status: "exited",
+        ...(e.terminal.exitCode === undefined ? {} : { exitCode: e.terminal.exitCode }),
+      });
+    }
+  }
+
+  #update(id: string, patch: Partial<TerminalSession>): Promise<void> {
+    return this.#a.write((tx) => {
+      const live = this.#live.get(id);
+      if (!live || ENDED.includes(live.session.status)) return;
+      live.session = this.#put(tx, { ...live.session, ...patch }, false);
+    });
+  }
+
+  #end(id: string, patch: Partial<TerminalSession>): Promise<void> {
+    return this.#a.write((tx) => {
+      const live = this.#live.get(id);
+      if (!live || ENDED.includes(live.session.status)) return;
+      const next = { ...live.session, ...patch };
+      this.#outputs.end(tx, next.outputId);
+      live.session = this.#put(tx, next, false, this.#outputs.routes(next.outputId));
+    });
+  }
+
+  #put(tx: Tx, t: TerminalSession, insert: boolean, extra: string[] = []): TerminalSession {
+    if (insert) {
+      tx.write({
+        sql: `INSERT INTO terminal_sessions (id, thread_id, checkout_id, status, output_id, doc)
+              VALUES (?, ?, ?, ?, ?, ?)`,
+        params: [t.id, t.threadId, t.checkoutId, t.status, t.outputId, JSON.stringify(t)],
+        expectChanges: 1,
+      });
+    } else {
+      tx.write({
+        sql: "UPDATE terminal_sessions SET status = ?, doc = ? WHERE id = ?",
+        params: [t.status, JSON.stringify(t), t.id],
+        expectChanges: 1,
+      });
+    }
+    tx.change({ op: "upsert", ref: { type: "terminal", id: t.id }, value: t }, [
+      `thread:${t.threadId}`,
+      ...extra,
+    ]);
+    return t;
+  }
+}

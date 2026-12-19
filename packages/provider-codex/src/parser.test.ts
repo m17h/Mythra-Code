@@ -106,6 +106,25 @@ describe("codex.md parser cases", () => {
     });
   });
 
+  // quirk: CODEX-050
+  it("reports cache reads apart from uncached input", () => {
+    const p = new CodexParser({ threadId: T });
+    for (const f of [turnStart(), reply()]) p.parse(f);
+    const out = p.parse(
+      n("thread/tokenUsage/updated", {
+        turnId: "u1",
+        tokenUsage: {
+          total: { totalTokens: 1010, inputTokens: 1000, cachedInputTokens: 800, outputTokens: 10 },
+          last: {},
+        },
+      }),
+    );
+    expect(out.turn[0]).toMatchObject({
+      type: "usage",
+      usage: { inputTokens: 200, cachedInputTokens: 800, outputTokens: 10 },
+    });
+  });
+
   // quirk: CODEX-019
   it("marks an id-less compaction once", () => {
     const compaction = n("item/completed", { turnId: "u1", item: { type: "contextCompaction" } });
