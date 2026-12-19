@@ -1,0 +1,148 @@
+// Global-lane commands: projects, trust, tasks and settings.
+import { basename } from "node:path";
+import type { Project, Settings, SettingsPatch, Task } from "@mythra/protocol";
+import { upsertRow } from "../../store/sql.ts";
+import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
+import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
+import { patch } from "../support.ts";
+import { putAggregate, putSettings } from "../tx.ts";
+import { type HandlerCtx, type HandlerTable, onGlobal } from "./context.ts";
+
+async function project(ctx: HandlerCtx, id: string): Promise<Project> {
+  const p = await loadProject(ctx.core.store, id);
+  if (!p) throw notFound("project", id);
+  checkRev(p.rev, ctx.expectRev);
+  return p;
+}
+
+async function task(ctx: HandlerCtx, id: string): Promise<Task> {
+  const t = await loadTask(ctx.core.store, id);
+  if (!t) throw notFound("task", id);
+  checkRev(t.rev, ctx.expectRev);
+  return t;
+}
+
+function mergeSettings(s: Settings, p: SettingsPatch): Settings {
+  const providers = { ...s.providers };
+  for (const [id, change] of Object.entries(p.providers ?? {})) {
+    const key = id as keyof typeof providers;
+    providers[key] = patch({ isolated: false, ...providers[key] }, change);
+  }
+  return {
+    ...s,
+    providers,
+    engine: patch(s.engine, p.engine),
+    editor: patch(s.editor, p.editor),
+    terminal: patch(s.terminal, p.terminal),
+    voice: patch(s.voice, p.voice),
+    relay: patch(s.relay, p.relay),
+    worktrees: patch(s.worktrees, p.worktrees),
+    remote: patch(s.remote, p.remote),
+  };
+}
+
+export const projectHandlers: HandlerTable = {
+  "project.add": (ctx, a: { path: string; name?: string }) =>
+    onGlobal(ctx, async (tx, at) => {
+      const { git, ids } = ctx.core.ports;
+      let probe: Awaited<ReturnType<typeof git.probe>>;
+      try {
+        probe = await git.probe(a.path);
+      } catch (err) {
+        throw new EngineError("INVALID_PARAMS", `can't open ${a.path} as a project folder`, {
+          cause: err,
+        });
+      }
+      const existing = parseDoc<Project>(
+        await ctx.core.store.get("SELECT doc FROM projects WHERE path = ? AND state != 'removed'", [
+          probe.root,
+        ]),
+      );
+      if (existing) {
+        tx.result = { projectId: existing.id };
+        return;
+      }
+      const p: Project = {
+        id: ids.next("ProjectId"),
+        rev: 0,
+        name: a.name ?? basename(probe.root),
+        path: probe.root,
+        hostId: ctx.core.hostId,
+        kind: probe.kind,
+        state: "ready",
+        trusted: false,
+        worktreeSetupCommand: null,
+        createdAt: at,
+      };
+      putAggregate(tx, "project", p, null);
+      tx.result = { projectId: p.id };
+    }),
+
+  "project.update": (ctx, a: { projectId: string; patch: Partial<Project> }) =>
+    onGlobal(ctx, async (tx) => {
+      const p = await project(ctx, a.projectId);
+      putAggregate(tx, "project", { ...p, ...a.patch }, p.rev);
+    }),
+
+  "project.trust": (ctx, a: { projectId: string; trusted: boolean }) =>
+    onGlobal(ctx, async (tx, at) => {
+      const p = await project(ctx, a.projectId);
+      tx.write(
+        upsertRow(
+          "project_trust",
+          {
+            project_id: p.id,
+            trusted: a.trusted,
+            decided_at: at,
+            decided_by: ctx.cmd.principal.id,
+          },
+          ["project_id"],
+        ),
+      );
+      putAggregate(tx, "project", { ...p, trusted: a.trusted }, p.rev);
+    }),
+
+  "project.remove": (ctx, a: { projectId: string }) =>
+    onGlobal(ctx, async (tx) => {
+      const p = await project(ctx, a.projectId);
+      const busy = await ctx.core.store.get(
+        `SELECT 1 FROM turns WHERE status IN ('starting', 'running', 'stopping')
+           AND thread_id IN (SELECT id FROM threads WHERE project_id = ?)`,
+        [p.id],
+      );
+      if (busy) throw invalidState(p.state, "stop the project's running turns first");
+      putAggregate(tx, "project", { ...p, state: "removed" }, p.rev);
+    }),
+
+  "project.restore": (ctx, a: { projectId: string }) =>
+    onGlobal(ctx, async (tx) => {
+      const p = await project(ctx, a.projectId);
+      if (p.state !== "removed") throw invalidState(p.state, "the project isn't removed");
+      putAggregate(tx, "project", { ...p, state: "ready" }, p.rev);
+    }),
+
+  "task.update": (ctx, a: { taskId: string; title?: string }) =>
+    onGlobal(ctx, async (tx) => {
+      const t = await task(ctx, a.taskId);
+      putAggregate(
+        tx,
+        "task",
+        { ...t, ...(a.title === undefined ? {} : { title: a.title }) },
+        t.rev,
+      );
+    }),
+
+  "task.archive": (ctx, a: { taskId: string; archived: boolean }) =>
+    onGlobal(ctx, async (tx) => {
+      const t = await task(ctx, a.taskId);
+      if (!a.archived && t.state !== "archived") throw invalidState(t.state, "not archived");
+      putAggregate(tx, "task", { ...t, state: a.archived ? "archived" : "open" }, t.rev);
+    }),
+
+  "settings.update": (ctx, a: { patch: SettingsPatch }) =>
+    onGlobal(ctx, async (tx, at) => {
+      const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoot);
+      checkRev(settings.rev, ctx.expectRev);
+      putSettings(tx, mergeSettings(settings, a.patch), stored, ctx.core.hostId, at);
+    }),
+};

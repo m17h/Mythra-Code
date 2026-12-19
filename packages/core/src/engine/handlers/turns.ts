@@ -1,0 +1,110 @@
+// Turn, queue and request commands. Each runs as one step of the thread's actor, so it sees the
+// thread exactly as the provider events before it left it.
+import type {
+  BindingInput,
+  Principal,
+  QueueEntryId,
+  RequestAnswer,
+  RequestId,
+  TurnId,
+  TurnInput,
+} from "@mythra/protocol";
+import { bindingInput, resolveBinding } from "../binding.ts";
+import { checkRev, invalidState, unsupported } from "../errors.ts";
+import { enqueueInStep, type QueueAction, queueCommand } from "../queue.ts";
+import { answerInStep } from "../requests.ts";
+import { createTurnInStep } from "../turn-create.ts";
+import { turnEvent } from "../turns.ts";
+import { type HandlerCtx, type HandlerTable, onOwner, onThread } from "./context.ts";
+
+function queueHandler(action: (a: Record<string, unknown>) => QueueAction) {
+  return (ctx: HandlerCtx, a: { queueEntryId: QueueEntryId } & Record<string, unknown>) =>
+    onOwner(ctx, "queue_entries", a.queueEntryId, "queue entry", (s, actor) =>
+      queueCommand(s, actor, a.queueEntryId, ctx.expectRev ?? -1, action(a)),
+    );
+}
+
+export const turnHandlers: HandlerTable = {
+  /** Idle → a turn (T1); busy, held or with a queue → a queue entry (Q1). */
+  "turn.send": (ctx, a: { threadId: string; input: TurnInput; binding?: Partial<BindingInput> }) =>
+    onThread(ctx, a.threadId, (s, actor) => {
+      checkRev(s.thread.rev, ctx.expectRev);
+      if (s.thread.state !== "open") throw invalidState(s.thread.state, "the thread isn't open");
+      let binding = s.thread.binding;
+      if (a.binding) {
+        const input = { ...bindingInput(binding), ...a.binding };
+        binding = resolveBinding(ctx.core.ports.providers, input, s.view.checkout);
+        s.view.thread = { ...s.thread, binding };
+      } else {
+        // Re-captured now: the auth source or checkout may have changed since the thread's last send.
+        binding = resolveBinding(ctx.core.ports.providers, bindingInput(binding), s.view.checkout);
+      }
+      const v = s.view;
+      if (v.activeTurn || v.thread.hold || v.queue.length > 0) {
+        const entry = enqueueInStep(s, a.input, binding);
+        s.tx.result = { queueEntryId: entry.id };
+        return;
+      }
+      const turn = createTurnInStep(s, actor, { input: a.input, origin: "user", binding });
+      s.tx.result = { turnId: turn.id };
+    }),
+
+  "turn.steer": (ctx, a: { threadId: string; turnId: TurnId; input: TurnInput }) =>
+    onThread(ctx, a.threadId, (s, actor) => {
+      const t = s.view.activeTurn;
+      if (!t || t.id !== a.turnId || t.status !== "running") {
+        throw invalidState(t?.status ?? "idle", "only a running turn can be steered");
+      }
+      const info = ctx.core.ports.providers.info(t.binding.provider);
+      if (!info?.capabilities.steer) throw unsupported("steering this provider");
+      s.addItem({
+        type: "user",
+        turnId: t.id,
+        text: a.input.text,
+        attachments: a.input.attachments ?? [],
+        origin: "user",
+      });
+      s.tx.afterCommit(() => actor.steer(a.input));
+    }),
+
+  /** T4/T7/T8/T14: `latched` when the turn was still starting with the input in flight. */
+  "turn.stop": (ctx, a: { threadId: string; turnId?: TurnId }) =>
+    onThread(ctx, a.threadId, async (s, actor) => {
+      const t = s.view.activeTurn;
+      if (!t || (a.turnId !== undefined && t.id !== a.turnId)) {
+        throw invalidState("idle", "there is no such running turn to stop");
+      }
+      const latched = t.status === "starting" && t.delivery === "inFlight";
+      await turnEvent(s, actor, t, { type: "stop", by: "user" }, { strict: true });
+      s.tx.result = { latched };
+    }),
+
+  /** T25–T27: only for an unresolved turn; nothing is resent unless the user picks retry. */
+  "turn.resolve": (ctx, a: { turnId: TurnId; decision: "retry" | "markDelivered" | "discard" }) =>
+    onOwner(ctx, "turns", a.turnId, "turn", async (s, actor) => {
+      checkRev(s.thread.rev, ctx.expectRev);
+      const t = s.view.activeTurn;
+      if (!t || t.id !== a.turnId) throw invalidState("terminal", "the turn isn't unresolved");
+      s.tx.result = {};
+      await turnEvent(s, actor, t, { type: "resolve", choice: a.decision }, { strict: true });
+    }),
+
+  "queue.edit": queueHandler((a) => ({ type: "edit", input: a.input as TurnInput })),
+  "queue.move": queueHandler((a) => ({ type: "move", toIndex: a.toIndex as number })),
+  "queue.remove": queueHandler(() => ({ type: "remove" })),
+  "queue.release": queueHandler(() => ({ type: "release" })),
+  "limits.allowOnce": queueHandler(() => ({ type: "allowOnce" })),
+
+  /** R3: one claim; a second answer gets REQUEST_ALREADY_CLAIMED with the winning claim. */
+  "request.answer": (ctx, a: { requestId: RequestId; answer: RequestAnswer }) =>
+    onOwner(ctx, "requests", a.requestId, "request", (s, actor) =>
+      answerInStep(
+        s,
+        actor,
+        ctx.cmd.principal as Principal,
+        a.requestId,
+        ctx.expectRev ?? -1,
+        a.answer,
+      ),
+    ),
+};

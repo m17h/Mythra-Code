@@ -1,0 +1,145 @@
+// The engine core: owns the store, the publish bus, the thread actors and the global lane, and
+// commits every transaction. Changes are published only after their transaction commits, and the
+// transaction's after-commit hooks (provider I/O, timers, wake-ups) run only then.
+import type { HostId, ThreadId } from "@mythra/protocol";
+import type { Store, TransactionResult } from "../store/store.ts";
+import { type ActorHost, type CommandMeta, ThreadActor } from "./actor.ts";
+import type { EnginePorts } from "./ports.ts";
+import { PublishBus } from "./publish.ts";
+import { readTopic } from "./snapshots.ts";
+import { iso, Mailbox } from "./support.ts";
+import type { Tx } from "./tx.ts";
+
+export type EngineState = "ready" | "draining" | "stopped";
+
+export interface CoreOptions {
+  store: Store;
+  ports: EnginePorts;
+  hostId: HostId;
+  worktreeRoot: string;
+  maxPendingBytes?: number;
+  log: (message: string, err?: unknown) => void;
+}
+
+/** The receipt result of an applied command: what a duplicate gets back. */
+export interface AppliedReceipt {
+  r: unknown;
+  revs: Record<string, number>;
+}
+
+export class EngineCore implements ActorHost {
+  readonly store: Store;
+  readonly ports: EnginePorts;
+  readonly hostId: HostId;
+  readonly worktreeRoot: string;
+  readonly bus: PublishBus;
+  /** Commands that aren't about one thread (projects, settings, thread creation). */
+  readonly global = new Mailbox();
+  readonly log: (message: string, err?: unknown) => void;
+  state: EngineState = "ready";
+  readonly #actors = new Map<ThreadId, ThreadActor>();
+  readonly #waiters = new Map<string, Set<ThreadId>>();
+  #halted = false;
+
+  constructor(o: CoreOptions) {
+    this.store = o.store;
+    this.ports = o.ports;
+    this.hostId = o.hostId;
+    this.worktreeRoot = o.worktreeRoot;
+    this.log = o.log;
+    const ctx = {
+      store: o.store,
+      hostId: o.hostId,
+      worktreeRoot: o.worktreeRoot,
+      providers: o.ports.providers,
+    };
+    this.bus = new PublishBus((ref) => readTopic(ctx, ref), {
+      ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
+    });
+  }
+
+  actor(threadId: ThreadId): ThreadActor {
+    let a = this.#actors.get(threadId);
+    if (!a) {
+      a = new ThreadActor(this, threadId);
+      if (this.#halted) void a.halt();
+      this.#actors.set(threadId, a);
+    }
+    return a;
+  }
+
+  gateOpen(): boolean {
+    return this.state === "ready";
+  }
+
+  async commit(tx: Tx, cmd?: CommandMeta): Promise<TransactionResult> {
+    if (!cmd && tx.writes.length === 0 && tx.changes.length === 0) {
+      // An internal step that changed nothing (a stale timer, a no-op flush): no transaction.
+      this.#runHooks(tx);
+      const at = iso(this.ports.clock.now());
+      return { duplicate: false, appliedAt: at, watermark: "", changes: [], result: null };
+    }
+    const receipt: AppliedReceipt = { r: tx.result, revs: tx.revs };
+    const r = await this.store.transact({
+      ...(cmd && {
+        command: {
+          principal: cmd.principal.id,
+          id: cmd.id,
+          method: cmd.method,
+          args: cmd.args,
+          ...(cmd.expectRev === undefined ? {} : { expectRev: cmd.expectRev }),
+        },
+      }),
+      outcome: "applied",
+      writes: tx.writes,
+      changes: tx.changes,
+      result: cmd ? receipt : null,
+      at: iso(this.ports.clock.now()),
+    });
+    if (r.duplicate) return r;
+    this.bus.publish(r.changes.map((c, i) => ({ ...c, routes: tx.routes[i] ?? [] })));
+    this.#runHooks(tx);
+    return r;
+  }
+
+  #runHooks(tx: Tx): void {
+    for (const hook of tx.hooks) {
+      try {
+        const p = hook();
+        if (p) p.catch((err) => this.log("after-commit hook failed", err));
+      } catch (err) {
+        this.log("after-commit hook failed", err);
+      }
+    }
+  }
+
+  waitForLease(identity: string, threadId: ThreadId): void {
+    let set = this.#waiters.get(identity);
+    if (!set) {
+      set = new Set();
+      this.#waiters.set(identity, set);
+    }
+    set.add(threadId);
+  }
+
+  wakeLeaseWaiters(identity: string): void {
+    const set = this.#waiters.get(identity);
+    if (!set) return;
+    this.#waiters.delete(identity);
+    for (const threadId of set) this.actor(threadId).kick();
+  }
+
+  /** Resolves once every actor's mailbox has drained what was posted so far. */
+  async settle(): Promise<void> {
+    await this.global.idle();
+    await Promise.all([...this.#actors.values()].map((a) => a.idle()));
+  }
+
+  /** Stops every actor, timer and provider session without writing anything more. */
+  async halt(): Promise<void> {
+    this.#halted = true;
+    this.state = "stopped";
+    this.global.halt();
+    await Promise.all([...this.#actors.values()].map((a) => a.halt()));
+  }
+}

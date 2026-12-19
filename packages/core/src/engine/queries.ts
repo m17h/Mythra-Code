@@ -1,0 +1,73 @@
+// Queries: side-effect free reads. Those this item owns are answered here; the rest go to the
+// feature port that owns them, or fail with CAPABILITY_UNSUPPORTED.
+import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
+import type { EngineCore } from "./core.ts";
+import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
+import { unsupported } from "./errors.ts";
+import { featureFor } from "./routes.ts";
+import { parseDocs } from "./rows.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: params were parsed against the method's schema
+type Params = any;
+
+export async function runQuery(core: EngineCore, method: QueryName, p: Params): Promise<unknown> {
+  const { store, ports } = core;
+  switch (method) {
+    case "thread.items": {
+      const limit = p.limit ?? 100;
+      const after = p.afterSeq !== undefined;
+      const rows = await store.all(
+        after
+          ? "SELECT doc FROM items WHERE thread_id = ? AND seq > ? ORDER BY seq LIMIT ?"
+          : "SELECT doc FROM items WHERE thread_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?",
+        [p.threadId, after ? p.afterSeq : (p.beforeSeq ?? Number.MAX_SAFE_INTEGER), limit + 1],
+      );
+      const items = parseDocs<Item>(rows.slice(0, limit));
+      return { items: after ? items : items.reverse(), hasMore: rows.length > limit };
+    }
+    case "thread.turns": {
+      const limit = p.limit ?? 20;
+      const rows = await store.all(
+        "SELECT doc FROM turns WHERE thread_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?",
+        [p.threadId, p.beforeSeq ?? Number.MAX_SAFE_INTEGER, limit + 1],
+      );
+      return {
+        turns: parseDocs<Turn>(rows.slice(0, limit)).reverse(),
+        hasMore: rows.length > limit,
+      };
+    }
+    case "threads.list": {
+      const limit = p.limit ?? 50;
+      const offset = p.cursor ? Number(p.cursor) || 0 : 0;
+      const rows = await store.all(
+        `SELECT doc FROM threads WHERE (? IS NULL OR project_id = ?)
+           AND (state = 'archived') = ? ORDER BY updated_at DESC, id LIMIT ? OFFSET ?`,
+        [p.projectId ?? null, p.projectId ?? null, p.archived ? 1 : 0, limit + 1, offset],
+      );
+      const threads = parseDocs<Thread>(rows.slice(0, limit));
+      return rows.length > limit ? { threads, cursor: String(offset + limit) } : { threads };
+    }
+    case "checkout.list":
+      return {
+        checkouts: parseDocs<Checkout>(
+          await store.all("SELECT doc FROM checkouts WHERE project_id = ? ORDER BY created_at", [
+            p.projectId,
+          ]),
+        ),
+      };
+    case "diff.summary":
+      return diffSummary(store, ports.git, p.threadId, p.scope as DiffScope);
+    case "diff.file":
+      return diffFile(store, ports.git, p);
+    case "providers.models": {
+      const models = ports.providers.models ? await ports.providers.models(p.provider) : [];
+      return { models };
+    }
+    default: {
+      const feature = featureFor(method);
+      const port = feature ? ports.features[feature] : null;
+      if (!port?.query) throw unsupported(method);
+      return port.query(method, p);
+    }
+  }
+}

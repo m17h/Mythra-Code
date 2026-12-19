@@ -1,0 +1,88 @@
+// Reading entities back. Every table keeps the full wire entity in `doc` (store/schema/v1-projects.ts),
+// so a read is one parse; the other columns exist for constraints, indexes and recovery queries.
+import type {
+  Checkout,
+  Draft,
+  Project,
+  QueueEntry,
+  Request,
+  Settings,
+  Task,
+  Thread,
+  Turn,
+} from "@mythra/protocol";
+import type { Row } from "../store/messages.ts";
+import type { Store } from "../store/store.ts";
+
+export const LIVE_TURN_STATUSES = "('queued', 'starting', 'running', 'stopping', 'unresolved')";
+
+export type DocTable =
+  | "projects"
+  | "checkouts"
+  | "tasks"
+  | "threads"
+  | "turns"
+  | "items"
+  | "requests"
+  | "queue_entries"
+  | "receipts";
+
+export function parseDoc<T>(row: Row | undefined): T | null {
+  const doc = row?.doc;
+  return typeof doc === "string" ? (JSON.parse(doc) as T) : null;
+}
+
+export function parseDocs<T>(rows: readonly Row[]): T[] {
+  return rows.map((r) => JSON.parse(String(r.doc)) as T);
+}
+
+export async function loadDoc<T>(store: Store, table: DocTable, id: string): Promise<T | null> {
+  return parseDoc<T>(await store.get(`SELECT doc FROM ${table} WHERE id = ?`, [id]));
+}
+
+export const loadProject = (s: Store, id: string) => loadDoc<Project>(s, "projects", id);
+export const loadCheckout = (s: Store, id: string) => loadDoc<Checkout>(s, "checkouts", id);
+export const loadTask = (s: Store, id: string) => loadDoc<Task>(s, "tasks", id);
+export const loadThread = (s: Store, id: string) => loadDoc<Thread>(s, "threads", id);
+export const loadTurn = (s: Store, id: string) => loadDoc<Turn>(s, "turns", id);
+export const loadRequest = (s: Store, id: string) => loadDoc<Request>(s, "requests", id);
+export const loadQueueEntry = (s: Store, id: string) => loadDoc<QueueEntry>(s, "queue_entries", id);
+
+export async function loadDraft(s: Store, threadId: string): Promise<Draft | null> {
+  return parseDoc<Draft>(await s.get("SELECT doc FROM drafts WHERE thread_id = ?", [threadId]));
+}
+
+/** The thread a turn, request or queue entry belongs to (command routing). */
+export async function threadOf(
+  s: Store,
+  table: "turns" | "requests" | "queue_entries",
+  id: string,
+): Promise<string | null> {
+  const row = await s.get<{ thread_id: string }>(`SELECT thread_id FROM ${table} WHERE id = ?`, [
+    id,
+  ]);
+  return row?.thread_id ?? null;
+}
+
+export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
+  return {
+    providers: {},
+    engine: { keepRunningInBackground: false, idleExitMinutes: 10 },
+    editor: {},
+    terminal: {},
+    voice: {},
+    relay: { hintDismissed: false },
+    worktrees: { root: worktreeRoot },
+    remote: { hosts: [], origins: [] },
+  };
+}
+
+export async function loadSettings(
+  s: Store,
+  worktreeRoot: string,
+): Promise<{ settings: Settings; stored: boolean }> {
+  const row = parseDoc<Settings>(await s.get("SELECT doc FROM settings WHERE id = 1"));
+  return row
+    ? { settings: row, stored: true }
+    : { settings: { rev: 0, ...defaultSettings(worktreeRoot) }, stored: false };
+}

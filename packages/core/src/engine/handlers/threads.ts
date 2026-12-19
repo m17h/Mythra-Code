@@ -1,0 +1,222 @@
+// Thread commands: create (shared project folder, existing checkout or managed worktree), update,
+// archive, release a hold, and drafts.
+import type {
+  BindingInput,
+  Checkout,
+  CheckoutId,
+  Draft,
+  Project,
+  Task,
+  Thread,
+  TurnInput,
+} from "@mythra/protocol";
+import { FREE_LEASE } from "../../lifecycle/lease.ts";
+import { bindingInput, resolveBinding } from "../binding.ts";
+import { checkRev, invalidState, notFound } from "../errors.ts";
+import { leaseView } from "../leases.ts";
+import { dispatchQueue } from "../queue.ts";
+import { loadCheckout, loadDraft, loadProject, parseDoc } from "../rows.ts";
+import { createTurnInStep } from "../turn-create.ts";
+import { turnEvent } from "../turns.ts";
+import { putDraft } from "../tx.ts";
+import { ThreadStep } from "../view.ts";
+import { setupWorktree } from "../worktree.ts";
+import { type HandlerCtx, type HandlerTable, onGlobal, onThread } from "./context.ts";
+
+type CheckoutChoice =
+  | { kind: "newWorktree"; baseRef?: string }
+  | { kind: "projectFolder" }
+  | { kind: "existing"; checkoutId: CheckoutId };
+
+interface CreateArgs {
+  projectId: string;
+  binding: BindingInput;
+  checkout: CheckoutChoice;
+  title?: string;
+  message?: TurnInput;
+}
+
+async function pickCheckout(
+  ctx: HandlerCtx,
+  project: Project,
+  choice: CheckoutChoice,
+  at: string,
+): Promise<{ checkout: Checkout; isNew: boolean }> {
+  const { store, ports } = ctx.core;
+  const fresh = (c: Omit<Checkout, "id" | "rev" | "projectId" | "lease" | "createdAt">) => ({
+    checkout: {
+      id: ports.ids.next("CheckoutId"),
+      rev: 0,
+      projectId: project.id,
+      lease: leaseView(FREE_LEASE),
+      createdAt: at,
+      ...c,
+    },
+    isNew: true,
+  });
+  if (choice.kind === "existing") {
+    const c = await loadCheckout(store, choice.checkoutId);
+    if (!c || c.projectId !== project.id) throw notFound("checkout", choice.checkoutId);
+    return { checkout: c, isNew: false };
+  }
+  if (choice.kind === "projectFolder") {
+    const c = parseDoc<Checkout>(
+      await store.get("SELECT doc FROM checkouts WHERE project_id = ? AND kind = 'projectFolder'", [
+        project.id,
+      ]),
+    );
+    if (c) return { checkout: c, isNew: false };
+    const identity = await ports.git.realPath(project.path);
+    return fresh({ kind: "projectFolder", path: project.path, identity, setup: "none" });
+  }
+  if (project.kind !== "git") throw invalidState(project.kind, "worktrees need a Git project");
+  const made = fresh({ kind: "worktree", path: "", identity: "", setup: "pending" });
+  made.checkout.identity = `pending:${made.checkout.id}`;
+  return made;
+}
+
+function titleOf(a: CreateArgs): string {
+  const first = a.message?.text.split(/\r?\n/)[0]?.trim();
+  return a.title ?? (first ? first.slice(0, 80) : "New task");
+}
+
+function createThread(ctx: HandlerCtx, a: CreateArgs) {
+  return onGlobal(ctx, async (tx, at) => {
+    const { core } = ctx;
+    const ids = core.ports.ids;
+    const project = await loadProject(core.store, a.projectId);
+    if (!project) throw notFound("project", a.projectId);
+    if (project.state !== "ready") throw invalidState(project.state, "the project isn't ready");
+    const { checkout, isNew } = await pickCheckout(ctx, project, a.checkout, at);
+    const binding = resolveBinding(core.ports.providers, a.binding, checkout);
+    const threadId = ids.next("ThreadId");
+    const taskId = ids.next("TaskId");
+    const itemId = ids.next("ItemId");
+    const task: Task = {
+      id: taskId,
+      rev: 0,
+      projectId: project.id,
+      title: titleOf(a),
+      state: "open",
+      baseSnapshotId: null,
+      request: { itemId, text: a.message?.text ?? "" },
+      createdAt: at,
+    };
+    const thread: Thread = {
+      id: threadId,
+      rev: 0,
+      projectId: project.id,
+      taskId,
+      label: "A",
+      title: task.title,
+      binding,
+      checkoutId: checkout.id,
+      lineage: { kind: "root" },
+      state: "open",
+      review: "unreviewed",
+      activity: "idle",
+      hold: null,
+      activeTurnId: null,
+      latestReceiptId: null,
+      createdAt: at,
+      updatedAt: at,
+    };
+    const view = {
+      thread,
+      project,
+      checkout,
+      activeTurn: null,
+      requests: [],
+      queue: [],
+      latestTurn: null,
+    };
+    const env = { hostId: core.hostId, next: ids.next.bind(ids) };
+    const s = new ThreadStep({ view, maxItemSeq: 0, maxTurnSeq: 0 }, env, at, true);
+    if (isNew) s.create("checkout", checkout);
+    s.create("task", task);
+    const actor = core.actor(threadId);
+    const turn = a.message
+      ? createTurnInStep(s, actor, { input: a.message, origin: "user", binding, itemId })
+      : null;
+    const built = s.finish();
+    tx.write(...built.writes);
+    for (const [i, c] of built.changes.entries()) tx.change(c, built.routes[i] ?? []);
+    Object.assign(tx.revs, built.revs);
+    for (const h of built.hooks) tx.afterCommit(h);
+    if (a.checkout.kind === "newWorktree") {
+      const base = a.checkout.baseRef ?? "HEAD";
+      tx.afterCommit(() => setupWorktree(core, threadId, checkout.id, base));
+    }
+    tx.result = { taskId, threadId, turnId: turn?.id ?? null };
+  });
+}
+
+export const threadHandlers: HandlerTable = {
+  "thread.create": createThread,
+
+  "thread.update": (
+    ctx,
+    a: { threadId: string; title?: string; binding?: Partial<BindingInput> },
+  ) =>
+    onThread(ctx, a.threadId, (s) => {
+      checkRev(s.thread.rev, ctx.expectRev);
+      let thread = { ...s.thread, ...(a.title === undefined ? {} : { title: a.title }) };
+      if (a.binding) {
+        const input = { ...bindingInput(thread.binding), ...a.binding };
+        thread = {
+          ...thread,
+          binding: resolveBinding(ctx.core.ports.providers, input, s.view.checkout),
+        };
+      }
+      s.view.thread = thread;
+    }),
+
+  "thread.archive": (ctx, a: { threadId: string; archived: boolean }) =>
+    onThread(ctx, a.threadId, async (s, actor) => {
+      checkRev(s.thread.rev, ctx.expectRev);
+      const t = s.view.activeTurn;
+      if (a.archived) {
+        if (t && t.status !== "queued") throw invalidState(t.status, "stop the running turn first");
+        // Archived first, so ending the queued turn (T4) doesn't hand over to the queue.
+        s.view.thread = { ...s.thread, state: "archived" };
+        if (t) await turnEvent(s, actor, t, { type: "threadArchived" }, { strict: true });
+        return;
+      }
+      if (s.thread.state !== "archived") {
+        throw invalidState(s.thread.state, "the thread isn't archived");
+      }
+      s.view.thread = { ...s.thread, state: "open" };
+      dispatchQueue(s, actor);
+    }),
+
+  "thread.releaseHold": (ctx, a: { threadId: string }) =>
+    onThread(ctx, a.threadId, (s, actor) => {
+      checkRev(s.thread.rev, ctx.expectRev);
+      const hold = s.thread.hold;
+      if (!hold) throw invalidState("none", "the thread has no hold");
+      if (hold.reason === "deliveryUnknown") {
+        throw invalidState(hold.reason, "resolve the unresolved turn instead (turn.resolve)");
+      }
+      if (hold.reason === "checkoutQuarantined") {
+        throw invalidState(hold.reason, "resolve the checkout's quarantine first");
+      }
+      s.view.thread = { ...s.thread, hold: null };
+      if (s.view.activeTurn?.status === "queued") s.tx.afterCommit(() => actor.kick());
+      else dispatchQueue(s, actor);
+    }),
+
+  "draft.set": (ctx, a: { threadId: string; text: string; attachments: Draft["attachments"] }) =>
+    onThread(ctx, a.threadId, async (s) => {
+      const prev = await loadDraft(ctx.core.store, a.threadId);
+      const draft: Draft = {
+        threadId: s.thread.id,
+        draftRev: (prev?.draftRev ?? 0) + 1,
+        text: a.text,
+        attachments: a.attachments,
+        updatedAt: s.at,
+        updatedBy: ctx.cmd.principal.id,
+      };
+      putDraft(s.tx, draft);
+      s.tx.result = { draftRev: draft.draftRev };
+    }),
+};
