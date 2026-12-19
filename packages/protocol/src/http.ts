@@ -22,6 +22,14 @@ export type TicketResponse = z.infer<typeof TicketResponse>;
 export const DrainRequest = z.object({ mode: z.enum(["wait", "stop"]) });
 export type DrainRequest = z.infer<typeof DrainRequest>;
 
+/**
+ * `GET /admin/status` (bootstrap secret): what tray Quit needs to decide whether to ask first.
+ * `activeWork` counts what a drain(wait) would wait for (lifecycle.md E9): turns starting, running
+ * or stopping, running checks and live Run sessions.
+ */
+export const AdminStatus = z.object({ state: EngineState, activeWork: z.int().min(0) });
+export type AdminStatus = z.infer<typeof AdminStatus>;
+
 /** `~/.mythra/code/engine.json`, readable only by the user. Never sent to a webview. */
 export const EngineJson = z.object({
   pid: z.int().positive(),

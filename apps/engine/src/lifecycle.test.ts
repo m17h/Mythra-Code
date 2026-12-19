@@ -1,0 +1,129 @@
+// The engine process lifecycle (lifecycle.md §10) on the composed engine with the fake provider:
+// recovery on start, drain (wait and stop) through the admin endpoints, and idle exit.
+import type { MythraClient } from "@mythra/client";
+import { turn } from "@mythra/provider-kit";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  BINDING,
+  ok,
+  removeHome,
+  startTestEngine,
+  type TestEngine,
+  threadOf,
+  until,
+} from "./test-support.ts";
+
+const engines: TestEngine[] = [];
+const homes = new Set<string>();
+const clients: MythraClient[] = [];
+afterEach(async () => {
+  for (const c of clients.splice(0)) c.close();
+  for (const e of engines.splice(0)) await e.stop();
+  for (const h of homes) removeHome(h);
+  homes.clear();
+});
+
+async function start(o: Parameters<typeof startTestEngine>[0]) {
+  const e = await startTestEngine(o);
+  engines.push(e);
+  homes.add(e.home);
+  return e;
+}
+
+/** A project and a thread whose first message starts a turn at once. */
+async function threadWithTurn(e: TestEngine) {
+  const { projectId } = await ok(e, "project.add", { path: e.projectDir });
+  const r = await ok(e, "thread.create", {
+    projectId,
+    binding: BINDING,
+    checkout: { kind: "projectFolder" },
+    message: { text: "do the thing" },
+  });
+  return { threadId: r.threadId as string, turnId: r.turnId as string };
+}
+
+const turnOf = async (e: TestEngine, threadId: string, turnId: string) =>
+  (await threadOf(e, threadId)).turns.find((t) => t.id === turnId);
+
+describe("engine lifecycle", () => {
+  it("after a crash mid-send, restarts with delivery unknown and resends nothing", async () => {
+    const script = { turns: [turn("manual").sleep(8_000).end()] };
+    const first = await start({ script });
+    const { threadId, turnId } = await threadWithTurn(first);
+    await until(async () => (await turnOf(first, threadId, turnId))?.delivery === "inFlight");
+    expect(first.counts.sends).toBe(1);
+    // A crash: nothing more reaches the store, then the process goes.
+    await first.composed.engine.halt();
+    await first.stop();
+
+    const second = await start({ script, home: first.home });
+    expect(await turnOf(second, threadId, turnId)).toMatchObject({
+      status: "unresolved",
+      delivery: "unknown",
+    });
+    expect((await threadOf(second, threadId)).thread.hold).toMatchObject({
+      reason: "deliveryUnknown",
+    });
+    await second.composed.engine.settle();
+    expect(second.counts).toEqual({ opens: 0, sends: 0 });
+  });
+
+  it("drain(wait) lets the running turn finish, refuses new work, then stops", async () => {
+    const e = await start({
+      // Long enough to outlast the drain assertions below on a loaded machine: if the turn ends
+      // first, the engine stops before the "draining" notice can arrive.
+      script: { turns: [turn().text("working").sleep(2_500).text(" done").end()] },
+      timings: { drainPollMs: 20 },
+    });
+    const c = e.client();
+    clients.push(c);
+    await until(() => c.store.getSnapshot().connection.phase === "ready");
+    const { threadId, turnId } = await threadWithTurn(e);
+    await until(async () => (await turnOf(e, threadId, turnId))?.status === "running");
+    expect((await e.http("GET", "/admin/status", { secret: true })).body).toEqual({
+      state: "ready",
+      activeWork: 1,
+    });
+
+    const drained = await e.http("POST", "/admin/drain", { secret: true, body: { mode: "wait" } });
+    expect(drained).toEqual({ status: 202, body: { state: "draining" } });
+    expect((await e.http("POST", "/auth/ticket", { secret: true })).status).toBe(503);
+    const refused = await c.call("project.add", { path: e.projectDir }).catch((err) => err);
+    expect(refused).toMatchObject({ code: "ENGINE_DRAINING" });
+    await until(() => c.store.getSnapshot().lastNotice?.kind === "draining");
+
+    await until(async () => (await turnOf(e, threadId, turnId))?.status === "completed");
+    await until(() => e.stops.includes("drain(wait)"));
+    await until(() => c.store.getSnapshot().connection.lastClose?.code === 4009);
+  });
+
+  it("drain(stop) interrupts the running turn and stops well before it would end", async () => {
+    const e = await start({
+      script: { turns: [turn().text("working").sleep(8_000).end()] },
+      timings: { drainPollMs: 20 },
+    });
+    const { threadId, turnId } = await threadWithTurn(e);
+    await until(async () => (await turnOf(e, threadId, turnId))?.status === "running");
+    const t0 = Date.now();
+    await e.http("POST", "/admin/drain", { secret: true, body: { mode: "stop" } });
+    await until(async () => (await turnOf(e, threadId, turnId))?.status === "interrupted");
+    await until(() => e.stops.includes("drain(stop)"));
+    expect(Date.now() - t0).toBeLessThan(5_000);
+  });
+
+  it("exits when idle, but not while a client is connected", async () => {
+    const e = await start({
+      script: { turns: [] },
+      timings: { idleMs: 200, idleCheckMs: 25 },
+    });
+    const c = e.client();
+    clients.push(c);
+    await until(() => c.store.getSnapshot().connection.phase === "ready");
+    await new Promise((r) => setTimeout(r, 600));
+    expect(e.stops).toEqual([]);
+
+    c.close();
+    await until(() => e.stops.includes("idle"), 4_000);
+    expect(e.composed.lifecycle.state).toBe("stopping");
+  });
+});

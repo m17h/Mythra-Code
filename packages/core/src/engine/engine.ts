@@ -1,13 +1,21 @@
 // createEngine: opens the store, recovers from the last run (§10.4), then opens the dispatch gate.
 // The WebSocket server (M1.5) sits on top of `dispatch`, `subscribe` and `snapshot`.
 import { join } from "node:path";
-import type { HostId, Principal, TopicName, TopicRef } from "@mythra/protocol";
+import {
+  type HostId,
+  type Principal,
+  ProviderId,
+  type ThreadId,
+  type TopicName,
+  type TopicRef,
+} from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
+import { type EngineActivity, readActivity } from "./activity.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
-import { EngineCore } from "./core.ts";
+import { EngineCore, type EngineState } from "./core.ts";
 import { createGitPort } from "./git-port.ts";
 import type { EnginePorts, ExecPort, FeaturePorts, GitPort, ProviderPort } from "./ports.ts";
 import type { Subscription, SubscriptionSink } from "./publish.ts";
@@ -15,6 +23,7 @@ import { markRunning, recover } from "./recovery.ts";
 import { parseDoc } from "./rows.ts";
 import { unsupportedFeatures } from "./stubs.ts";
 import { realClock, ulidIds } from "./support.ts";
+import { Tx } from "./tx.ts";
 
 export interface EngineOptions {
   dataDir: string;
@@ -35,6 +44,8 @@ export interface EngineOptions {
   worktreeRoot?: string;
   /** Per-subscription pending bytes before a resnapshot (protocol default 2 MiB). */
   maxPendingBytes?: number;
+  /** The DB worker entry; the bundled engine passes its own built file (0001 §2.3). */
+  storeWorkerUrl?: URL;
   onError?: (message: string, err?: unknown) => void;
 }
 
@@ -62,6 +73,20 @@ export interface Engine {
     topic: TopicName,
     params?: TopicParams,
   ): Promise<{ snapshot: unknown; watermark: string }>;
+  /** `ready`, `draining` (no new work starts; answers and stops still go through) or `stopped`. */
+  readonly state: EngineState;
+  /**
+   * Closes the dispatch gate for good (lifecycle.md E7): queued turns stay queued, commands that
+   * would start work get ENGINE_DRAINING, running work goes on. The engine process exits after.
+   */
+  drain(): void;
+  /** Counts of running, queued and waiting work, from one consistent read. */
+  activity(): Promise<EngineActivity>;
+  /**
+   * Provider detection changed (start-up detection finished, a refresh): the `providers` topic
+   * hears it, and queued turns retry T2.
+   */
+  providersChanged(): Promise<void>;
   /** Resolves once every actor has drained the work posted so far (tests, shutdown). */
   settle(): Promise<void>;
   /** A clean stop: provider sessions close, then the store. */
@@ -98,6 +123,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   const store = await openStore({
     dataDir: o.dataDir,
     ...(o.instanceId === undefined ? {} : { instanceId: o.instanceId }),
+    ...(o.storeWorkerUrl === undefined ? {} : { workerUrl: o.storeWorkerUrl }),
   });
   const hostId = await loadHostId(store, ports);
   const core = new EngineCore({
@@ -131,6 +157,25 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     async snapshot(topic, params) {
       const r = await core.bus.read(refOf(topic, params));
       return { snapshot: r.snapshot, watermark: r.watermark };
+    },
+    get state() {
+      return core.state;
+    },
+    drain() {
+      if (core.state === "ready") core.state = "draining";
+    },
+    activity: () => readActivity(store),
+    async providersChanged() {
+      const tx = new Tx();
+      for (const id of ProviderId.options) {
+        const value = o.providers.info(id);
+        if (value) tx.change({ op: "upsert", ref: { type: "provider", id }, value }, ["providers"]);
+      }
+      await core.commit(tx);
+      const rows = await store.all<{ id: ThreadId }>(
+        "SELECT thread_id AS id FROM turns WHERE status = 'queued'",
+      );
+      for (const { id } of rows) core.actor(id).kick();
     },
     settle: () => core.settle(),
     async close() {

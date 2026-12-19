@@ -257,6 +257,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(supports-color@7.2.0)(zod@4.6.7)
+      '@mythra/client':
+        specifier: workspace:*
+        version: link:../../packages/client
 
   apps/web:
     dependencies:
