@@ -1,0 +1,94 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`replay > replays the committed fake fixture to the pinned events 1`] = `
+[
+  {
+    "providerTurnId": "fake-turn-1",
+    "type": "turn.started",
+  },
+  {
+    "channel": "assistant",
+    "delta": "Let me c",
+    "itemId": "msg-1",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "delta": "heck the",
+    "itemId": "msg-1",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "delta": " API.",
+    "itemId": "msg-1",
+    "type": "text.delta",
+  },
+  {
+    "command": {
+      "cmd": "curl -H 'Authorization: Bearer [scrubbed]' https://api.example.com",
+    },
+    "itemId": "cmd-1",
+    "title": "Call the API",
+    "tool": "command",
+    "type": "tool.started",
+  },
+  {
+    "options": [
+      {
+        "id": "allow",
+        "kind": "allow",
+        "label": "Allow",
+      },
+      {
+        "id": "deny",
+        "kind": "deny",
+        "label": "Deny",
+      },
+    ],
+    "prompt": {
+      "action": "command",
+      "command": "curl https://api.example.com",
+      "kind": "approval",
+      "title": "Run curl?",
+    },
+    "requestId": "appr-1",
+    "type": "request.opened",
+  },
+  {
+    "level": "info",
+    "message": "answered appr-1: {"kind":"approval","optionId":"allow"}",
+    "type": "diagnostic",
+  },
+  {
+    "itemId": "cmd-1",
+    "output": "{"ok":true,"home":"~"}
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "cmd-1",
+    "status": "done",
+    "type": "tool.completed",
+  },
+  {
+    "level": "warn",
+    "message": "non-JSON line: npm warn: something odd",
+    "type": "diagnostic",
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "cachedInputTokens": 0,
+      "costUsdHint": 0.0123,
+      "inputTokens": 2048,
+      "outputTokens": 64,
+      "scope": "turn",
+    },
+  },
+  {
+    "status": "completed",
+    "type": "turn.ended",
+  },
+]
+`;

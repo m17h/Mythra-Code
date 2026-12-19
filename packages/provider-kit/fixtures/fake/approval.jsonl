@@ -1,0 +1,17 @@
+{"fixture":1,"provider":"fake","recordedAt":"2026-12-19T21:31:38.014Z","scenario":"approval","versions":{"fake":"1.0.0"}}
+{"t":11,"dir":"in","data":{"op":"init","script":{"session":{"authLabel":"Fake Pro (user@example.com)"},"turns":[{"start":"auto","steps":[{"op":"text","text":"Let me check the API.","chunk":8},{"op":"toolStart","id":"cmd-1","kind":"command","title":"Call the API","cmd":"curl -H 'Authorization: Bearer [scrubbed]' https://api.example.com"},{"op":"approval","id":"appr-1","title":"Run curl?","action":"command","command":"curl https://api.example.com"},{"op":"toolOutput","id":"cmd-1","output":"{\"ok\":true,\"home\":\"~\"}\n"},{"op":"toolEnd","id":"cmd-1","status":"done"},{"op":"garbage","line":"npm warn: something odd"},{"op":"usage","input":2048,"output":64,"cost":0.0123}]}]},"resume":null}}
+{"t":124,"dir":"out","data":{"k":"ready","sessionId":"fake-session-1","model":"fake-model","version":"fake-1.0.0","billing":"subscription","authLabel":"Fake Pro (user@example.com)"}}
+{"t":125,"dir":"in","data":{"op":"send","input":{"text":"Check the API"}}}
+{"t":126,"dir":"out","data":{"k":"ev","ev":{"type":"turn.started","providerTurnId":"fake-turn-1"}}}
+{"t":128,"dir":"out","data":{"k":"ev","ev":{"type":"text.delta","channel":"assistant","itemId":"msg-1","delta":"Let me c"}}}
+{"t":129,"dir":"out","data":{"k":"ev","ev":{"type":"text.delta","channel":"assistant","itemId":"msg-1","delta":"heck the"}}}
+{"t":129,"dir":"out","data":{"k":"ev","ev":{"type":"text.delta","channel":"assistant","itemId":"msg-1","delta":" API."}}}
+{"t":129,"dir":"out","data":{"k":"ev","ev":{"type":"tool.started","itemId":"cmd-1","tool":"command","title":"Call the API","command":{"cmd":"curl -H 'Authorization: Bearer [scrubbed]' https://api.example.com"}}}}
+{"t":131,"dir":"out","data":{"k":"ev","ev":{"type":"request.opened","requestId":"appr-1","prompt":{"kind":"approval","action":"command","title":"Run curl?","command":"curl https://api.example.com"},"options":[{"id":"allow","label":"Allow","kind":"allow"},{"id":"deny","label":"Deny","kind":"deny"}]}}}
+{"t":133,"dir":"in","data":{"op":"respond","requestId":"appr-1","answer":{"kind":"approval","optionId":"allow"}}}
+{"t":134,"dir":"out","data":{"k":"ev","ev":{"type":"diagnostic","level":"info","message":"answered appr-1: {\"kind\":\"approval\",\"optionId\":\"allow\"}"}}}
+{"t":134,"dir":"out","data":{"k":"ev","ev":{"type":"tool.updated","itemId":"cmd-1","output":"{\"ok\":true,\"home\":\"~\"}\n"}}}
+{"t":135,"dir":"out","data":{"k":"ev","ev":{"type":"tool.completed","itemId":"cmd-1","status":"done"}}}
+{"t":135,"dir":"out","data":"npm warn: something odd"}
+{"t":135,"dir":"out","data":{"k":"ev","ev":{"type":"usage","usage":{"inputTokens":2048,"outputTokens":64,"cachedInputTokens":0,"costUsdHint":0.0123,"scope":"turn"}}}}
+{"t":136,"dir":"out","data":{"k":"ev","ev":{"type":"turn.ended","status":"completed"}}}
