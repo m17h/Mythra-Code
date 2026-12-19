@@ -195,6 +195,20 @@ export class Subscriptions {
     }
     const subId = r.subId;
     const watermark = r.watermark;
+    // Validate the entire catch-up before appending any text. A missing, duplicated
+    // or misplaced batch invalidates the baseline for all the following batches.
+    if (
+      r.mode === "catchUp" &&
+      (sub.forceSnapshot ||
+        !sub.watermark ||
+        !Array.isArray(r.deltas) ||
+        r.deltas.some((b, i) => b?.subId !== subId || b.n !== i + 1 || !Array.isArray(b.ops)))
+    ) {
+      this.conn.send("sub.close", { subId }, noop);
+      if (sub.forceSnapshot) this.setPhase(sub, "error", "BAD_RESPONSE");
+      else this.resnapshot(sub);
+      return;
+    }
     let ok = true;
     let lastN = 0;
     this.store.update((tx) => {
@@ -244,6 +258,7 @@ export class Subscriptions {
     }
     sub.subId = null;
     sub.forceSnapshot = true;
+    this.setPhase(sub, "stale");
     this.open(sub);
   }
 
@@ -268,6 +283,7 @@ export class Subscriptions {
     sub.engineClosed = true;
     this.store.update((tx) => {
       tx.releaseAll(sub.key);
+      if (sub.ref.topic === "thread") tx.setPaging(String(sub.ref.threadId), null);
       tx.setTopic(sub.key, { ref: sub.ref, phase: "closed", reason: String(p.reason) });
     });
   }
