@@ -535,7 +535,7 @@ Deliverable: a scripted fake provider asks for approval. The shell is killed and
 answered exactly once, and an engine crash after dispatch shows "delivery unknown" without resending.
 
 - [x] M1.1 [P] Store: DB worker, migration runner, backup before migrate, refusal of a newer schema, schema v1.
-- [ ] M1.2 [P] Lifecycle reducer and its tables.
+- [x] M1.2 [P] Lifecycle reducer and its tables.
 - [x] M1.3 [P] `provider-kit`: interface, normalized events, process utilities through `mythra-spawn`, recorder, replay harness, contract suite.
 - [ ] M1.4 Thread actors and the command bus: transactions, publish after commit, command receipts, expected revisions, checkout leases.
 - [ ] M1.5 WebSocket server: hello and version, token, Host/Origin, watermarked subscriptions, resnapshot, bounded subscribers.
