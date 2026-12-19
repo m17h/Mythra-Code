@@ -124,17 +124,27 @@ const rows: Row[] = [
   {
     row: "Q8",
     from: entry({ state: "held", hold: { reason: "contextChanged" } }),
-    event: {
-      type: "release",
-      expectRev: 3,
-      currentBinding: apiKey,
-      latestTerminalTurnId: makeId("TurnId", "t5"),
-    },
+    event: { type: "release", expectRev: 3, currentBinding: apiKey, activeTurnId: null },
     to: {
       state: "pending",
       binding: apiKey,
       hold: undefined,
-      requires: { afterTurnId: makeId("TurnId", "t5"), status: "completed" },
+      requires: { afterTurnId: null, status: "completed" },
+    },
+    effects: [],
+  },
+  {
+    row: "Q8 while a turn is active",
+    from: entry({ state: "held", hold: { reason: "engineRestart" } }),
+    event: {
+      type: "release",
+      expectRev: 3,
+      currentBinding: binding,
+      activeTurnId: makeId("TurnId", "t6"),
+    },
+    to: {
+      state: "pending",
+      requires: { afterTurnId: makeId("TurnId", "t6"), status: "completed" },
     },
     effects: [],
   },
@@ -198,7 +208,7 @@ describe("queue entries (lifecycle.md §4)", () => {
     [
       "Q8 on pending",
       entry(),
-      { type: "release", expectRev: 3, currentBinding: binding, latestTerminalTurnId: null },
+      { type: "release", expectRev: 3, currentBinding: binding, activeTurnId: null },
       "illegalTransition",
     ],
     [
@@ -242,6 +252,26 @@ describe("queue entries (lifecycle.md §4)", () => {
       hold: { reason: "spendingLimit", budgetId: "b1" },
     });
     expect(enqueue(input({ thread: idle })).ok).toBe(false); // goes straight to T1
+  });
+
+  // Found live (M1.9): after an engine crash interrupted the turn, releasing the held entry put
+  // the interrupted turn into `requires`, so Q6 held it again and it could never be sent.
+  it("Q8 then Q4: a released entry dispatches after an interrupted or failed turn", () => {
+    for (const reason of ["engineRestart", "priorTurnNotCompleted"] as const) {
+      const released = must(
+        reduceQueueEntry(entry({ state: "held", hold: { reason } }), {
+          type: "release",
+          expectRev: 3,
+          currentBinding: binding,
+          activeTurnId: null,
+        }),
+      ).state;
+      const offered = must(reduceQueueEntry(released, dispatch)).state;
+      for (const priorTurnStatus of ["interrupted", "failed"] as const) {
+        const step = must(reduceQueueEntry(offered, revalidated({ priorTurnStatus })));
+        expect(step.state.state).toBe("dispatched");
+      }
+    }
   });
 
   it("diffs only the keys that changed", () => {

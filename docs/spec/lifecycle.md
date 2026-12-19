@@ -141,7 +141,7 @@ checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: 
 | Q5 | `dispatching` | context differs | — | `held` (`contextChanged`, with `diff`) | Desk entry `queueHeld` |
 | Q6 | `dispatching` | prior turn not `completed` | — | `held` (`priorTurnNotCompleted`) | Desk entry |
 | Q7 | `dispatching` | billing = `apiKey` and a budget is `reached` | `!allowOnce` | `held` (`spendingLimit`) | Desk entry `spendingLimit` |
-| Q8 | `held` | `queue.release(rebind)` | expected rev | `pending` | binding := thread's current binding; `requires.afterTurnId` := latest terminal turn |
+| Q8 | `held` | `queue.release(rebind)` | expected rev | `pending` | binding := thread's current binding; `requires.afterTurnId` := the thread's active turn, or none (releasing accepts how the ended turns came out; otherwise Q6 re-holds it after an interrupted or failed turn forever) |
 | Q9 | `held` (`spendingLimit`) | `limits.allowOnce` | expected rev | `pending` | `allowOnce = true` (consumed at Q4) |
 | Q10 | `pending`/`held` | `queue.remove` | expected rev | `removed` | — |
 | Q11 | `pending` | engine recovery after a crash | thread had a turn in `starting`/`running` | `held` (`engineRestart`) | — |

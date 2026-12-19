@@ -3,6 +3,7 @@
 // (CLAUDE-003), so the env we build (CLAUDE-001) is not proof: only this answer is. A refusal
 // closes the process and the send is recorded as never sent.
 // quirk: CLAUDE-001, CLAUDE-002, CLAUDE-003
+import { createHash } from "node:crypto";
 import type { AuthSource } from "@mythra/protocol";
 
 /** The billing method the user selected for Claude. Never inferred from the environment. */
@@ -23,6 +24,8 @@ export type BillingRefusal =
 
 export type BillingCheck =
   { ok: true; auth: AuthSource } | { ok: false; refusal: BillingRefusal; message: string };
+
+const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
 const MESSAGES: Record<BillingRefusal, string> = {
   unreported:
@@ -99,7 +102,10 @@ export function checkBilling(account: unknown, selected: ClaudeBilling): Billing
       billing: "subscription",
       label: plan,
       // Binds a session to the account it reported; a partial identity is never reused. CLAUDE-004
-      fingerprint: identity ? `claude:subscription:${identity}` : "claude:subscription:unknown",
+      // A hash (protocol.md §5.2): every binding and client carries it, never the email itself.
+      fingerprint: identity
+        ? `claude:subscription:${hash(identity)}`
+        : "claude:subscription:unknown",
     },
   };
 }

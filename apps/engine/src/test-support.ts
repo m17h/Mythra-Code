@@ -21,9 +21,11 @@ export const BINDING = { provider: "codex", model: "fake-model", permissionMode:
 export interface Counts {
   opens: number;
   sends: number;
+  /** Answers passed to the provider (approvals, questions). */
+  responds: number;
 }
 
-/** Counts session opens and sends, to prove nothing was resent on its own. */
+/** Counts session opens, sends and answers, to prove nothing was resent on its own. */
 function counted(adapter: ProviderAdapter, counts: Counts, detectDelayMs = 0): ProviderAdapter {
   const wrap = (s: ProviderSession): ProviderSession =>
     new Proxy(s, {
@@ -32,6 +34,12 @@ function counted(adapter: ProviderAdapter, counts: Counts, detectDelayMs = 0): P
           return (input: Parameters<ProviderSession["send"]>[0]) => {
             counts.sends++;
             return target.send(input);
+          };
+        }
+        if (prop === "respond") {
+          return (...a: Parameters<ProviderSession["respond"]>) => {
+            counts.responds++;
+            return target.respond(...a);
           };
         }
         const v = Reflect.get(target, prop, target);
@@ -111,7 +119,7 @@ export async function startTestEngine(o: TestEngineOptions): Promise<TestEngine>
   shutdown.onShutdown((reason) => {
     stops.push(reason);
   });
-  const counts: Counts = { opens: 0, sends: 0 };
+  const counts: Counts = { opens: 0, sends: 0, responds: 0 };
   const result = await startComposedEngine({
     paths: enginePaths(home),
     version: "9.9.9-test",

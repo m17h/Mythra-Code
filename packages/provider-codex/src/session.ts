@@ -25,6 +25,7 @@ import type { CodexParsed } from "./parser.ts";
 import { CodexParser } from "./parser.ts";
 import type { CodexRuntime, RuntimeSink } from "./runtime.ts";
 import type { Lease } from "./supervisor.ts";
+import { terminateTurnCommands } from "./terminals.ts";
 import { malformedString } from "./wire.ts";
 
 export interface SessionDeps {
@@ -41,6 +42,8 @@ export interface SessionDeps {
 interface Turn {
   queue: AsyncQueue<NormalizedEvent>;
   stop: "none" | "latched" | "sent";
+  /** Codex item ids of the commands this turn started. quirk: CODEX-051 */
+  commands: Set<string>;
   /** The user's config.toml before the turn (shared mode). quirk: CODEX-048 */
   configStamp: string | null;
 }
@@ -112,6 +115,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     const turn: Turn = {
       queue: new AsyncQueue<NormalizedEvent>(),
       stop: "none",
+      commands: new Set(),
       configStamp: this.#d.mode === "shared" ? configStamp(this.#rt.codexHome) : null,
     };
     this.#turn = turn;
@@ -253,6 +257,18 @@ export class CodexSession implements ProviderSession, RuntimeSink {
       .catch(() => {});
   }
 
+  /** The end of a stopped turn waits until its leftover commands are gone. quirk: CODEX-051 */
+  async #endAfterCleanup(turn: Turn, end: NormalizedEvent): Promise<void> {
+    const left = await terminateTurnCommands(this.#rt, this.#threadId, turn.commands, this);
+    if (left !== null) {
+      const message = `Codex may still be running a command this turn started (${left}).`;
+      turn.queue.push({ type: "diagnostic", level: "warn", message });
+    }
+    if (this.#turn !== turn) return;
+    turn.queue.push(end);
+    this.#settleTurn();
+  }
+
   #endUnsent(turn: Turn, err: unknown): void {
     if (this.#turn !== turn) return;
     const event: NormalizedEvent =
@@ -285,6 +301,12 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     }
     for (const e of p.turn) {
       if (e.type === "request.opened" && !this.#track(e)) continue;
+      if (e.type === "tool.started" && e.command) this.#turn?.commands.add(e.itemId);
+      const turn = this.#turn;
+      if (e.type === "turn.ended" && turn?.stop === "sent" && turn.commands.size > 0) {
+        void this.#endAfterCleanup(turn, e);
+        continue;
+      }
       if (e.type === "request.withdrawn") this.#tracker.withdraw(e.requestId);
       if (e.type === "steer.accepted")
         this.#steers.get(e.steerId)?.({ accepted: true, steerId: e.steerId });

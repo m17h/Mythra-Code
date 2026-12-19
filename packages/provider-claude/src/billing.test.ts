@@ -18,9 +18,19 @@ describe("checkBilling", () => {
       auth: {
         billing: "subscription",
         label: "Claude Ultra",
-        fingerprint: "claude:subscription:user@example.com|example",
+        fingerprint: expect.stringMatching(/^claude:subscription:[0-9a-f]{16}$/),
       },
     });
+  });
+
+  // Found in the M1.9 live smoke: the email and organization were in every persisted binding.
+  it("keeps the account out of the fingerprint but still tells accounts apart", () => {
+    const a = checkBilling(live, "subscription");
+    const b = checkBilling({ ...live, email: "other@example.com" }, "subscription");
+    if (!a.ok || !b.ok) throw new Error("expected both to pass");
+    expect(a.auth.fingerprint).not.toMatch(/example/i);
+    expect(a.auth.fingerprint).not.toBe(b.auth.fingerprint);
+    expect(checkBilling({ ...live, email: "USER@example.com" }, "subscription")).toEqual(a);
   });
 
   it.each([

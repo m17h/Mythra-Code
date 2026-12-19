@@ -234,6 +234,48 @@ describe("codex sessions", () => {
     await Promise.all([first.close(), other.close()]);
   });
 
+  // quirk: CODEX-051
+  it("a Stop ends the turn only after the commands it left running are terminated", async () => {
+    const command = (id: string) =>
+      note("item/started", {
+        turnId: "u1",
+        item: {
+          type: "commandExecution",
+          id,
+          command: "ping -n 40 127.0.0.1",
+          status: "inProgress",
+        },
+      });
+    const log = logged({
+      backgroundTerminals: [
+        { itemId: "earlier-turn", processId: "7" },
+        { itemId: "cmd-1", processId: "42" },
+      ],
+      turns: [
+        {
+          id: "u1",
+          steps: [{ reply: true }, started("u1"), command("cmd-1"), { awaitInterrupt: true }],
+        },
+      ],
+    });
+    const s = await fake.adapter(log.script).open(fakeOpenOptions());
+    const reader = new TurnReader(s.send({ text: "go" }));
+    await reader.waitFor("tool.started", 5_000);
+    await s.interrupt();
+    expect((await reader.finish(5_000)).at(-1)).toMatchObject({
+      type: "turn.ended",
+      status: "interrupted",
+    });
+    const tail = log.lines().slice(log.methods().indexOf("turn/interrupt"));
+    expect(tail.map((l) => l.split(" ")[0])).toEqual([
+      "turn/interrupt",
+      "thread/backgroundTerminals/list",
+      "thread/backgroundTerminals/terminate",
+    ]);
+    expect(tail[2]).toContain('"processId":"42"'); // the earlier turn's terminal is left alone
+    await s.close();
+  });
+
   // quirk: CODEX-042, CODEX-043
   it("restarts a crashed runtime once, then pauses; refreshes only when idle", async () => {
     const a = fake.adapter(

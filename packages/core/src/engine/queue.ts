@@ -180,8 +180,8 @@ export function queueCommand(
           details: { provider: v.thread.binding.provider },
         });
       }
-      const latest = v.latestTurn && isTerminalTurn(v.latestTurn.status) ? v.latestTurn.id : null;
-      event = { type: "release", expectRev, currentBinding: binding, latestTerminalTurnId: latest };
+      const active = v.latestTurn && !isTerminalTurn(v.latestTurn.status) ? v.latestTurn.id : null;
+      event = { type: "release", expectRev, currentBinding: binding, activeTurnId: active };
       break;
     }
   }

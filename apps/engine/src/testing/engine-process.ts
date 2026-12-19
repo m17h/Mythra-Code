@@ -1,0 +1,285 @@
+// The engine as a real child process, for the kill-and-reopen tests (M1.9) and the opt-in live
+// smoke: start an entry point on a MYTHRA_HOME, wait for `/health` ready, connect the real client
+// the way the shell does, and kill only the PID this process spawned. Process-tree checks compare
+// PID *and* creation time, so a reused PID never counts as a survivor.
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { request } from "node:http";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { connect, type MythraClient } from "@mythra/client";
+
+export const MAIN = fileURLToPath(new URL("../main.ts", import.meta.url));
+export const FAKE_MAIN = fileURLToPath(new URL("./fake-engine.ts", import.meta.url));
+const HELPER_SOURCE = fileURLToPath(new URL("../../../desktop/mythra-spawn/src", import.meta.url));
+
+export interface EngineInfo {
+  port: number;
+  pid: number;
+  instanceId: string;
+  bootstrapSecret: string;
+}
+
+export interface EngineProcess {
+  child: ChildProcess;
+  pid: number;
+  info: EngineInfo;
+  http(
+    method: string,
+    path: string,
+    o?: { secret?: boolean; body?: unknown },
+  ): Promise<{ status: number; body: unknown }>;
+  /** TerminateProcess on the engine PID we spawned: a crash, from the engine's point of view. */
+  kill(): Promise<void>;
+  /** `drain(stop)`, then the exit; kills our PID if it doesn't exit within `ms`. */
+  stop(ms?: number): Promise<number | null | "killed">;
+  exited: Promise<number | null>;
+}
+
+/**
+ * mythra-spawn from MYTHRA_SPAWN or the shared Cargo target, or why there's none to trust. A
+ * worktree's files all carry the checkout time, so when Git says the helper's sources are
+ * unchanged their last commit time is what the build must be newer than.
+ */
+export function findSpawnHelper(): { bin: string } | { skip: string } {
+  if (process.env.MYTHRA_SPAWN) return { bin: process.env.MYTHRA_SPAWN };
+  if (process.platform !== "win32")
+    return { skip: "the kill tests run on Windows for now (M1.9 PC)" };
+  const target =
+    process.env.CARGO_TARGET_DIR ??
+    join(
+      process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
+      "mythra-dev",
+      "cargo-target",
+    );
+  const built = ["release", "debug"]
+    .map((p) => join(target, p, "mythra-spawn.exe"))
+    .filter((f) => existsSync(f))
+    .map((f) => ({ f, mtime: statSync(f).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime)[0];
+  const rebuild =
+    "run `cargo build -p mythra-spawn` in apps/desktop with CARGO_TARGET_DIR from scripts/cargo-env.mjs";
+  if (!built) return { skip: `mythra-spawn isn't built: ${rebuild}` };
+  if (built.mtime < sourceTime())
+    return { skip: `mythra-spawn is older than its source: ${rebuild}` };
+  return { bin: built.f };
+}
+
+function sourceTime(): number {
+  const git = (...a: string[]) =>
+    execFileSync("git", a, { cwd: HELPER_SOURCE, encoding: "utf8", windowsHide: true }).trim();
+  try {
+    if (git("status", "--porcelain", "--", ".") === "") {
+      return Number(git("log", "-1", "--format=%ct", "--", ".")) * 1000;
+    }
+  } catch {
+    // No Git: fall back to the files' own times.
+  }
+  return Math.max(
+    ...readdirSync(HELPER_SOURCE).map((f) => statSync(join(HELPER_SOURCE, f)).mtimeMs),
+  );
+}
+
+export function httpCall(
+  port: number,
+  secret: string,
+  method: string,
+  path: string,
+  o: { secret?: boolean; body?: unknown } = {},
+): Promise<{ status: number; body: unknown }> {
+  return new Promise((done, fail) => {
+    const headers: Record<string, string> = {};
+    if (o.secret) headers.authorization = `Bearer ${secret}`;
+    const body = o.body === undefined ? undefined : JSON.stringify(o.body);
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const req = request({ host: "127.0.0.1", port, method, path, headers }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (d) => {
+        text += d;
+      });
+      res.on("end", () => {
+        let parsed: unknown = text;
+        try {
+          parsed = text ? JSON.parse(text) : null;
+        } catch {}
+        done({ status: res.statusCode ?? 0, body: parsed });
+      });
+    });
+    req.on("error", fail);
+    req.end(body);
+  });
+}
+
+/** Starts `main` with MYTHRA_HOME = `home` and waits until `/health` says ready. */
+export async function startEngineProcess(o: {
+  main: string;
+  home: string;
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+}): Promise<EngineProcess> {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...o.env, MYTHRA_HOME: o.home };
+  const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", o.main], {
+    env,
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  const pid = child.pid;
+  if (!pid) throw new Error("the engine didn't start");
+  const exited = new Promise<number | null>((r) => child.once("exit", (code) => r(code)));
+  const end = Date.now() + (o.timeoutMs ?? 20_000);
+  let info: EngineInfo | null = null;
+  while (!info) {
+    if (child.exitCode !== null) throw new Error(`engine exited ${child.exitCode}; see ${o.home}`);
+    if (Date.now() > end) {
+      child.kill();
+      throw new Error(`engine ${pid} not ready; see ${join(o.home, "logs")}`);
+    }
+    try {
+      const j = JSON.parse(readFileSync(join(o.home, "engine.json"), "utf8")) as EngineInfo;
+      if (j.pid === pid) {
+        const h = await httpCall(j.port, j.bootstrapSecret, "GET", "/health");
+        if ((h.body as { state?: string } | null)?.state === "ready") info = j;
+      }
+    } catch {
+      // Not written yet, or written by the engine before.
+    }
+    if (!info) await new Promise((r) => setTimeout(r, 50));
+  }
+  const i = info;
+  const kill = async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await exited;
+  };
+  return {
+    child,
+    pid,
+    info: i,
+    exited,
+    http: (m, p, opts) => httpCall(i.port, i.bootstrapSecret, m, p, opts),
+    kill,
+    async stop(ms = 30_000) {
+      if (child.exitCode !== null) return child.exitCode;
+      await httpCall(i.port, i.bootstrapSecret, "POST", "/admin/drain", {
+        secret: true,
+        body: { mode: "stop" },
+      }).catch(() => null);
+      const code = await Promise.race([
+        exited,
+        new Promise<"timeout">((r) => setTimeout(() => r("timeout"), ms).unref()),
+      ]);
+      if (code !== "timeout") return code;
+      await kill();
+      return "killed";
+    },
+  };
+}
+
+/**
+ * The real client the way the shell connects it: every attempt reads `engine.json` again and gets a
+ * fresh ticket, so one client follows the engine across a restart (new port, new secret).
+ */
+export function connectClient(home: string, warn?: (m: string) => void): MythraClient {
+  return connect({
+    endpoint: async () => {
+      const j = JSON.parse(readFileSync(join(home, "engine.json"), "utf8")) as EngineInfo;
+      const r = await httpCall(j.port, j.bootstrapSecret, "POST", "/auth/ticket", { secret: true });
+      if (r.status !== 200) throw new Error(`ticket: HTTP ${r.status}`);
+      return {
+        url: `ws://127.0.0.1:${j.port}/ws`,
+        auth: { kind: "ticket", ticket: (r.body as { ticket: string }).ticket },
+      };
+    },
+    client: { kind: "desktop", version: "9.9.9-test" },
+    logger: { warn: (m) => warn?.(m) },
+    subscriptionGraceMs: 0,
+    backoff: { initialMs: 100, maxMs: 500 },
+  });
+}
+
+export interface ProcInfo {
+  pid: number;
+  ppid: number;
+  name: string;
+  created: string;
+}
+
+/** Every process on Windows, by PID, with its creation time. */
+export function processTable(): Map<number, ProcInfo> {
+  const out = execFileSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-Command",
+      "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId,$_.ParentProcessId,$_.Name,$_.CreationDate.ToString('o') }",
+    ],
+    { encoding: "utf8", windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+  );
+  const map = new Map<number, ProcInfo>();
+  for (const line of out.split(/\r?\n/)) {
+    const [pid, ppid, name, created] = line.trim().split("|");
+    if (!pid || !created) continue;
+    map.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), name: name ?? "", created });
+  }
+  return map;
+}
+
+/** The descendants of `root` by parent PID, as they are now. */
+export function descendants(root: number, table = processTable()): ProcInfo[] {
+  const found: ProcInfo[] = [];
+  const queue = [root];
+  while (queue.length) {
+    const p = queue.shift() as number;
+    for (const proc of table.values()) {
+      if (proc.ppid === p && proc.pid !== p && !found.some((f) => f.pid === proc.pid)) {
+        found.push(proc);
+        queue.push(proc.pid);
+      }
+    }
+  }
+  return found;
+}
+
+/** Which of `recorded` still run: the same PID with the same creation time. */
+export function survivors(recorded: ProcInfo[], table = processTable()): ProcInfo[] {
+  return recorded.filter((r) => table.get(r.pid)?.created === r.created);
+}
+
+/** A cheap first look: is any recorded PID still a live process at all? */
+export function anyPidAlive(recorded: ProcInfo[]): boolean {
+  return recorded.some((r) => {
+    try {
+      process.kill(r.pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Until every recorded process is gone (PID and creation time), or the list of orphans. */
+export async function untilGone(recorded: ProcInfo[], timeoutMs = 10_000): Promise<ProcInfo[]> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    if (!anyPidAlive(recorded)) return [];
+    const left = survivors(recorded);
+    if (left.length === 0 || Date.now() > end) return left;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/** Polls `fn` until it returns a truthy value (never a fixed sleep). */
+export async function until<T>(
+  fn: () => T | Promise<T>,
+  timeoutMs: number,
+  what: string,
+): Promise<NonNullable<T>> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await fn();
+    if (v) return v as NonNullable<T>;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}

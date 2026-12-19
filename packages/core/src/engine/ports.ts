@@ -95,6 +95,12 @@ export interface OpenedSession {
 export interface ProviderPort {
   /** Status, auth source and capabilities as last detected; null when the provider is unknown. */
   info(provider: ProviderId): ProviderInfo | null;
+  /**
+   * Resolves once the first detection has ended (whatever it found). The port opens before
+   * detection does, so a command that captures a binding waits for it instead of answering
+   * PROVIDER_UNAVAILABLE for an installed provider.
+   */
+  whenDetected?(): Promise<void>;
   /** Opens (or resumes) a session. Throws a ProviderError with a definite code. */
   open(req: OpenSessionRequest): Promise<OpenedSession>;
   models?(provider: ProviderId): Promise<ModelInfo[]>;
