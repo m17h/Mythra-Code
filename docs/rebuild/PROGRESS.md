@@ -61,3 +61,9 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - Check the account before every billed request.
   - Never write to the user's `config.toml`. Overrides go only into each thread's start config.
   - API-key billing for Codex is available only with the Isolated switch on.
+- **Spec follow-ups from the shell:**
+  - add `GET /admin/status` → `{state, activeWork}` to protocol.md;
+  - the singleton lock is a named pipe plus `bootstrap.lock`, not `engine.lock`;
+  - a "Restart engine" action for an engine that stops responding is not built yet.
+- **Testing the shell from an agent terminal:** the shell runs inside a job that forbids breakaway, so the
+  engine dies with that job. Test launches from Explorer.
