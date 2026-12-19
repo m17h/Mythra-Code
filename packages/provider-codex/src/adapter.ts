@@ -1,0 +1,326 @@
+// The Codex adapter: `codex app-server` over stdio (PLAN §2 "Provider layer").
+import { createHash } from "node:crypto";
+import { homedir } from "node:os";
+import type { AuthSource } from "@mythra/protocol";
+import {
+  type AdapterCapabilities,
+  type DetectContext,
+  type DetectResult,
+  type OpenOptions,
+  type ProcessLauncher,
+  type ProviderAdapter,
+  ProviderError,
+  type ProviderModel,
+  type ProviderSession,
+} from "@mythra/provider-kit";
+import {
+  accountFromRead,
+  billingRefusal,
+  type CodexBilling,
+  type CodexMode,
+  parseRateLimits,
+  type RateLimits,
+  threadAuth,
+} from "./account.ts";
+import { offeredEfforts, PERMISSION_MODES, threadParams } from "./config.ts";
+import { RpcReplyError } from "./connection.ts";
+import { findCodex, versionLess } from "./discovery.ts";
+import { codexChildEnv, effectiveHome, prepareIsolatedHome } from "./home.ts";
+import { describeStartFailure } from "./items.ts";
+import type { CodexRuntime, RuntimeProfile } from "./runtime.ts";
+import { CodexSession } from "./session.ts";
+import { CodexSupervisor, type Lease, type SupervisorOptions } from "./supervisor.ts";
+import { isObject, type JsonObject, str } from "./wire.ts";
+
+export const MIN_CODEX_VERSION = "0.177.0";
+const MAX_MODEL_PAGES = 20;
+
+export interface CodexAdapterOptions {
+  /** Shared (default): the user's own CODEX_HOME. Isolated: a private home under Mythra's data dir. */
+  mode?: CodexMode;
+  /** Isolated only; shared mode always bills the ChatGPT subscription. */
+  billing?: CodexBilling;
+  isolatedHome?: string;
+  apiKey?: string;
+  /** A known executable, skipping discovery (also how tests point at a fake server). */
+  command?: { path: string; args?: readonly string[] };
+  homeDir?: string;
+  platform?: NodeJS.Platform;
+  clientVersion?: string;
+  supervisor?: CodexSupervisor;
+  supervisorOptions?: SupervisorOptions;
+}
+
+export interface CodexAdapter extends ProviderAdapter {
+  readonly supervisor: CodexSupervisor;
+  /** Quota windows; null under API-key billing, which has none. */
+  rateLimits(ctx: DetectContext): Promise<RateLimits | null>;
+  /** The runtime profile key for an environment, for supervisor status and restarts. */
+  profileKey(env: Record<string, string>, launcher: ProcessLauncher): Promise<string>;
+  dispose(): Promise<void>;
+}
+
+export function codexCapabilities(): AdapterCapabilities {
+  return {
+    steer: { supported: true, midTurnSafe: true },
+    interrupt: true,
+    resume: true,
+    approvals: true,
+    questions: true,
+    images: false,
+    permissionModes: PERMISSION_MODES,
+    efforts: null,
+    // Pinned off on every thread. quirk: CODEX-006
+    nativeSubagents: false,
+    mcp: { supported: true, injection: "threadConfig" },
+    skills: "native",
+    instructions: { injection: "developerInstructions", maxBlockBytes: 4000 },
+  };
+}
+
+export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdapter {
+  const mode = options.mode ?? "shared";
+  const billing: CodexBilling =
+    mode === "shared" ? "subscription" : (options.billing ?? "subscription");
+  const homeDir = options.homeDir ?? homedir();
+  const platform = options.platform ?? process.platform;
+  const supervisor = options.supervisor ?? new CodexSupervisor(options.supervisorOptions);
+  let found: { path: string; args: readonly string[]; version: string | null } | null =
+    options.command
+      ? { path: options.command.path, args: options.command.args ?? ["app-server"], version: null }
+      : null;
+
+  const command = async (
+    env: Readonly<Record<string, string | undefined>>,
+    launcher: ProcessLauncher,
+  ) => {
+    if (found) return found;
+    const r = await findCodex({ env, launcher, homeDir, platform });
+    if (!r) throw new ProviderError("notInstalled", "Codex isn't installed.");
+    if ("error" in r) throw new ProviderError("notInstalled", r.error);
+    found = { path: r.path, args: ["app-server"], version: r.version };
+    return found;
+  };
+
+  const profile = async (
+    env: Record<string, string>,
+    launcher: ProcessLauncher,
+  ): Promise<RuntimeProfile> => {
+    const cmd = await command(env, launcher);
+    const childEnv = codexChildEnv(env, {
+      mode,
+      billing,
+      homeDir,
+      ...(options.isolatedHome === undefined ? {} : { isolatedHome: options.isolatedHome }),
+      ...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
+    });
+    const home = effectiveHome(childEnv, homeDir);
+    if (mode === "isolated") prepareIsolatedHome(home, platform);
+    const envHash = createHash("sha256")
+      .update(JSON.stringify(Object.entries(childEnv).sort(([a], [b]) => a.localeCompare(b))))
+      .digest("hex");
+    return {
+      // One process is shared only between profiles that would start it identically.
+      key: JSON.stringify([cmd.path, cmd.args, mode, billing, home, envHash]),
+      command: cmd.path,
+      args: cmd.args,
+      env: childEnv,
+      launcher,
+      shared: mode === "shared",
+      clientVersion: options.clientVersion ?? "2.0.0",
+    };
+  };
+
+  const detectProfile = (ctx: DetectContext) => {
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(ctx.env)) if (v !== undefined) env[k] = v;
+    return profile(env, ctx.launcher);
+  };
+
+  const binding = (o: OpenOptions) =>
+    createHash("sha256")
+      .update(JSON.stringify(threadParams(o)))
+      .digest("hex");
+
+  const checkedAccount = async (rt: CodexRuntime) => {
+    // The account is read before the billed `thread/start|resume`. quirk: CODEX-003
+    const account = await rt.readAccount();
+    const refusal = billingRefusal(mode, billing, account);
+    if (refusal) throw refusal;
+    return account.auth as AuthSource;
+  };
+
+  const begin = async (
+    lease: Lease,
+    o: OpenOptions,
+    method: "thread/start" | "thread/resume",
+    resumeId: string | null,
+  ): Promise<ProviderSession> => {
+    const rt = lease.runtime;
+    try {
+      const account = await checkedAccount(rt);
+      let provider: string | undefined;
+      if (resumeId !== null) provider = await nativeProvider(rt, resumeId);
+      const session = new CodexSession({
+        lease,
+        threadId: resumeId ?? "",
+        options: o,
+        mode,
+        billing,
+        accountFingerprint: account.fingerprint,
+      });
+      const params: JsonObject = { ...threadParams(o) };
+      if (resumeId !== null) Object.assign(params, { threadId: resumeId, excludeTurns: true });
+      let result: JsonObject;
+      try {
+        result = await rt.request<JsonObject>(method, params, session);
+      } catch (err) {
+        if (err instanceof RpcReplyError) {
+          const message = describeStartFailure(err.rpc.message);
+          throw new ProviderError(resumeId === null ? "protocol" : "resumeFailed", message);
+        }
+        throw err;
+      }
+      const threadId = isObject(result.thread) ? str(result.thread.id) : undefined;
+      if (!threadId) throw new ProviderError("protocol", `${method} returned no thread id`);
+      session.bind(threadId);
+      rt.attach(threadId, session, binding(o));
+      session.init = {
+        sessionId: threadId,
+        model: str(result.model) ?? o.model,
+        version: rt.version,
+        // quirk: CODEX-024
+        auth: threadAuth(account, str(result.modelProvider) ?? provider),
+        capabilities: codexCapabilities(),
+      };
+      return session;
+    } catch (err) {
+      lease.release();
+      throw err;
+    }
+  };
+
+  return {
+    id: "codex",
+    supervisor,
+
+    async detect(ctx): Promise<DetectResult> {
+      let p: RuntimeProfile;
+      try {
+        p = await detectProfile(ctx);
+      } catch (err) {
+        const e = err as ProviderError;
+        return {
+          status:
+            e.code === "notInstalled" && !/didn't start/.test(e.message) ? "notInstalled" : "error",
+          error: e.message,
+        };
+      }
+      const version = found?.version ?? null;
+      const base = { binaryPath: p.command, ...(version ? { version } : {}) };
+      if (version && versionLess(version, MIN_CODEX_VERSION)) return { status: "tooOld", ...base };
+      try {
+        const account = accountFromRead(
+          await supervisor.read(p, "account/read", { refreshToken: false }),
+        );
+        if (!account.auth) return { status: "signedOut", ...base };
+        const refusal = billingRefusal(mode, billing, account);
+        return {
+          status: refusal ? "billingAmbiguous" : "ready",
+          ...base,
+          auth: account.auth,
+          ...(refusal ? { error: refusal.message } : {}),
+        };
+      } catch (err) {
+        return {
+          status: "error",
+          ...base,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    },
+
+    async models(ctx): Promise<ProviderModel[]> {
+      const p = await detectProfile(ctx);
+      const out: ProviderModel[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < MAX_MODEL_PAGES; page++) {
+        const params: JsonObject = cursor === null ? {} : { cursor };
+        const r: JsonObject = await supervisor.read<JsonObject>(p, "model/list", params);
+        for (const m of Array.isArray(r.data) ? r.data.filter(isObject) : []) {
+          if (m.hidden === true || typeof m.id !== "string") continue;
+          const efforts = Array.isArray(m.supportedReasoningEfforts)
+            ? m.supportedReasoningEfforts.flatMap((e) =>
+                isObject(e) && typeof e.reasoningEffort === "string" ? [e.reasoningEffort] : [],
+              )
+            : [];
+          out.push({
+            id: m.id,
+            label: str(m.displayName) ?? m.id,
+            efforts: offeredEfforts(efforts),
+            ...(m.isDefault === true ? { default: true } : {}),
+          });
+        }
+        cursor = str(r.nextCursor) ?? null;
+        if (cursor === null) break;
+      }
+      return out;
+    },
+
+    capabilities: () => codexCapabilities(),
+
+    async open(o) {
+      const lease = await supervisor.acquire(await profile(o.env, o.launcher));
+      return begin(lease, o, "thread/start", null);
+    },
+
+    async resume(sessionId, o) {
+      const p = await profile(o.env, o.launcher);
+      // A thread loaded in a running process keeps the config it was loaded with; other bindings
+      // need a process of their own. quirk: CODEX-011
+      const loaded = supervisor.runtimes(p.key).some((rt) => {
+        const b = rt.loadedBinding(sessionId);
+        return b !== undefined && b !== binding(o);
+      });
+      const lease = await supervisor.acquire(p, { fresh: loaded });
+      return begin(lease, o, "thread/resume", sessionId);
+    },
+
+    async rateLimits(ctx) {
+      const p = await detectProfile(ctx);
+      const account = accountFromRead(
+        await supervisor.read(p, "account/read", { refreshToken: false }),
+      );
+      // No quota under API-key billing. quirk: CODEX-028
+      if (account.auth?.billing !== "subscription") return null;
+      return parseRateLimits(await supervisor.read(p, "account/rateLimits/read", {}));
+    },
+
+    profileKey: async (env, launcher) => (await profile(env, launcher)).key,
+
+    dispose: () => supervisor.dispose(),
+  };
+}
+
+/**
+ * Before resuming, the thread's own record says which provider bills it, and whether another
+ * process (the user's terminal or Desktop, in the shared home) is running it right now.
+ * quirk: CODEX-024, CODEX-039
+ */
+async function nativeProvider(rt: CodexRuntime, threadId: string): Promise<string | undefined> {
+  let r: JsonObject;
+  try {
+    r = await rt.request<JsonObject>("thread/read", { threadId, includeTurns: false });
+  } catch (err) {
+    throw new ProviderError("resumeFailed", err instanceof Error ? err.message : String(err));
+  }
+  const thread = isObject(r.thread) ? r.thread : {};
+  const status = isObject(thread.status) ? str(thread.status.type) : undefined;
+  if (status === "active" && rt.loadedBinding(threadId) === undefined) {
+    throw new ProviderError(
+      "resumeFailed",
+      "Another Codex process is running this thread right now.",
+    );
+  }
+  return str(thread.modelProvider);
+}

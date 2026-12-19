@@ -1,0 +1,333 @@
+// A live Codex thread on a (possibly shared) app-server runtime. One parser, one turn queue, one
+// request tracker; the account is checked before every billed request.
+import type { AuthSource } from "@mythra/protocol";
+import {
+  AsyncQueue,
+  type ExitInfo,
+  type FrameRecorder,
+  type NormalizedEvent,
+  type OpenOptions,
+  type ProviderAnswer,
+  ProviderError,
+  type ProviderSession,
+  RequestTracker,
+  type SessionEvent,
+  type SessionInit,
+  type SteerResult,
+  type TurnSend,
+} from "@mythra/provider-kit";
+import { accountFromRead, billingRefusal, type CodexBilling, type CodexMode } from "./account.ts";
+import { responseFor } from "./approvals.ts";
+import { redactFrame, turnParams } from "./config.ts";
+import { isDeliveryUnknown, RpcReplyError } from "./connection.ts";
+import { configStamp } from "./home.ts";
+import type { CodexParsed } from "./parser.ts";
+import { CodexParser } from "./parser.ts";
+import type { CodexRuntime, RuntimeSink } from "./runtime.ts";
+import type { Lease } from "./supervisor.ts";
+import { malformedString } from "./wire.ts";
+
+export interface SessionDeps {
+  lease: Lease;
+  options: OpenOptions;
+  mode: CodexMode;
+  billing: CodexBilling;
+  /** Empty until `thread/start` replies (then `bind`). */
+  threadId: string;
+  /** The account the session opened with; a different one later refuses billed requests. */
+  accountFingerprint: string;
+}
+
+interface Turn {
+  queue: AsyncQueue<NormalizedEvent>;
+  stop: "none" | "latched" | "sent";
+  /** The user's config.toml before the turn (shared mode). quirk: CODEX-048 */
+  configStamp: string | null;
+}
+
+export class CodexSession implements ProviderSession, RuntimeSink {
+  init!: SessionInit;
+  readonly parser: CodexParser;
+  readonly #d: SessionDeps;
+  readonly #rt: CodexRuntime;
+  readonly #tracker = new RequestTracker();
+  readonly #recorder: FrameRecorder | null;
+  readonly #steers = new Map<string, (r: SteerResult) => void>();
+  #turn: Turn | null = null;
+  #closed = false;
+  #steerSeq = 0;
+  #threadId: string;
+
+  constructor(d: SessionDeps) {
+    this.#d = d;
+    this.#rt = d.lease.runtime;
+    this.#recorder = d.options.recorder ?? null;
+    this.#threadId = d.threadId;
+    this.parser = new CodexParser({
+      threadId: d.threadId || null,
+      generation: this.#rt.generation,
+    });
+  }
+
+  /** Sets the thread id once `thread/start` returned it. */
+  bind(threadId: string): void {
+    this.#threadId = threadId;
+    this.parser.threadId ??= threadId;
+  }
+
+  // ── RuntimeSink ────────────────────────────────────────────────────────────────────────────
+
+  onFrame(dir: "in" | "out", data: unknown): void {
+    this.#recorder?.record(dir, redactFrame(data));
+    this.#deliver(this.parser.parse({ t: 0, dir, data }));
+  }
+
+  onStderr(text: string): void {
+    this.#recorder?.record("err", text);
+    this.parser.parse({ t: 0, dir: "err", data: text });
+  }
+
+  onExit(info: ExitInfo, stderrTail: string): void {
+    this.#deliver({ turn: this.parser.end(), outside: [] });
+    this.#closed = true;
+    this.#emit({ type: "exited", code: info.code, signal: info.signal, stderrTail });
+    this.#d.lease.release();
+    void this.#recorder?.close();
+  }
+
+  onAccount(auth: AuthSource | null): void {
+    if (auth) this.#emit({ type: "accountChanged", auth });
+    else this.#emit({ type: "diagnostic", message: "Codex reports it is signed out." });
+  }
+
+  // ── ProviderSession ────────────────────────────────────────────────────────────────────────
+
+  send(input: TurnSend): AsyncIterable<NormalizedEvent> {
+    if (this.#closed || !this.#rt.alive) throw new ProviderError("closed", "the session is closed");
+    if (this.#turn) throw new ProviderError("busy", "a turn is already running; nothing was sent");
+    if (malformedString(input.text) !== null) {
+      throw new ProviderError("protocol", "the message has malformed text; nothing was sent");
+    }
+    const params = turnParams(this.#threadId, input.text, this.#d.options, input.effort);
+    const turn: Turn = {
+      queue: new AsyncQueue<NormalizedEvent>(),
+      stop: "none",
+      configStamp: this.#d.mode === "shared" ? configStamp(this.#rt.codexHome) : null,
+    };
+    this.#turn = turn;
+    void this.#start(turn, params);
+    return turn.queue;
+  }
+
+  async steer(input: TurnSend): Promise<SteerResult> {
+    const turnId = this.parser.turnId;
+    if (!this.#turn || this.#closed) return { accepted: false, reason: "notRunning" };
+    if (!turnId) return { accepted: false, reason: "notRunning" };
+    await this.#checkAccount();
+    const steerId = `steer-${++this.#steerSeq}`;
+    const settled = new Promise<SteerResult>((resolve) => this.#steers.set(steerId, resolve));
+    try {
+      // `turn/steer` carries no settings: a model or effort change needs a new turn.
+      // quirk: CODEX-021
+      await this.#rt.request(
+        "turn/steer",
+        {
+          threadId: this.#threadId,
+          clientUserMessageId: steerId,
+          input: [{ type: "text", text: input.text, text_elements: [] }],
+          expectedTurnId: turnId,
+        },
+        this,
+      );
+    } catch (err) {
+      this.#steers.delete(steerId);
+      if (err instanceof RpcReplyError) {
+        const mismatch = /expected|turn id|mismatch|not steerable/i.test(err.rpc.message);
+        return { accepted: false, reason: mismatch ? "turnMismatch" : "notRunning" };
+      }
+      throw err;
+    }
+    return settled;
+  }
+
+  async interrupt(): Promise<void> {
+    const turn = this.#turn;
+    if (!turn || this.#closed || turn.stop === "sent") return;
+    // Stop is latched until the turn id is known. quirk: CODEX-022
+    turn.stop = "latched";
+    await this.#sendInterrupt(turn);
+  }
+
+  async respond(requestId: string, answer: ProviderAnswer): Promise<void> {
+    if (this.#closed) throw new ProviderError("closed", "the session is closed");
+    const pending = this.parser.requests.get(requestId);
+    if (!pending) {
+      this.#tracker.claim(requestId, answer);
+      throw new ProviderError("unknownRequest", `no open request ${requestId}`);
+    }
+    const result = responseFor(pending, answer);
+    this.#tracker.claim(requestId, answer);
+    await this.#rt.rpc.respond(pending.rawId, result, this);
+  }
+
+  async close(): Promise<void> {
+    if (this.#closed) return;
+    this.#closed = true;
+    const turn = this.#turn;
+    const turnId = this.parser.turnId;
+    if (turn && turnId) {
+      void this.#rt
+        .request("turn/interrupt", { threadId: this.#threadId, turnId }, this)
+        .catch(() => {});
+    }
+    this.#deliver({ turn: this.parser.abandon("sessionClosed", "closed"), outside: [] });
+    this.#rt.detach(this.#threadId);
+    if (this.#rt.alive) {
+      void this.#rt.request("thread/unsubscribe", { threadId: this.#threadId }).catch(() => {});
+    }
+    this.#d.lease.release();
+    await this.#recorder?.close();
+  }
+
+  // ── Internals ──────────────────────────────────────────────────────────────────────────────
+
+  async #start(turn: Turn, params: Record<string, unknown>): Promise<void> {
+    try {
+      await this.#checkAccount();
+    } catch (err) {
+      return this.#endUnsent(turn, err);
+    }
+    if (turn.stop !== "none") {
+      // Stopped before anything was written: the input never reached Codex.
+      return this.#endUnsent(turn, null);
+    }
+    try {
+      // Registered before the write, so a completion that beats the reply still lands.
+      // quirk: CODEX-002
+      await this.#rt.request("turn/start", params, this);
+    } catch (err) {
+      if (err instanceof RpcReplyError) return; // the parser ended the turn from the reply
+      if (isDeliveryUnknown(err)) {
+        // Process death ends the turn through onExit; a lost reply on a live process doesn't.
+        if (this.#rt.alive && this.#turn === turn) {
+          this.#deliver({ turn: this.parser.abandon("processExited", err.message), outside: [] });
+        }
+        return;
+      }
+      return this.#endUnsent(turn, err);
+    }
+    // The stop may have been latched while the reply was in flight.
+    if ((turn.stop as Turn["stop"]) === "latched") await this.#sendInterrupt(turn);
+  }
+
+  /**
+   * Checks the account before a billed request: shared mode bills only the ChatGPT subscription,
+   * and a different account than the session opened with is refused. quirk: CODEX-003
+   */
+  async #checkAccount(): Promise<void> {
+    const account = accountFromRead(
+      await this.#rt.request("account/read", { refreshToken: false }),
+    );
+    const refusal = billingRefusal(this.#d.mode, this.#d.billing, account);
+    if (refusal) throw refusal;
+    if (account.auth && account.auth.fingerprint !== this.#d.accountFingerprint) {
+      this.#emit({ type: "accountChanged", auth: account.auth });
+      throw new ProviderError(
+        "billingAmbiguous",
+        "The Codex account changed since this session opened.",
+      );
+    }
+  }
+
+  async #sendInterrupt(turn: Turn): Promise<void> {
+    const turnId = this.parser.turnId;
+    if (!turnId || turn.stop === "sent" || this.#turn !== turn) return;
+    turn.stop = "sent";
+    // Answered before the turn ends; the turn stays `stopping` until `turn/completed`.
+    // quirk: CODEX-022
+    await this.#rt
+      .request("turn/interrupt", { threadId: this.#threadId, turnId }, this)
+      .catch(() => {});
+  }
+
+  #endUnsent(turn: Turn, err: unknown): void {
+    if (this.#turn !== turn) return;
+    const event: NormalizedEvent =
+      err === null
+        ? { type: "turn.ended", status: "interrupted", notAccepted: true }
+        : {
+            type: "turn.ended",
+            status: "failed",
+            error: {
+              kind:
+                err instanceof ProviderError &&
+                (err.code === "billingAmbiguous" || err.code === "signedOut")
+                  ? "auth"
+                  : "protocol",
+              message: err instanceof Error ? err.message : String(err),
+            },
+            notAccepted: true,
+          };
+    turn.queue.push(event);
+    this.#settleTurn();
+  }
+
+  #deliver(p: CodexParsed): void {
+    if (p.refuse) {
+      // quirk: CODEX-008
+      const { rawId, method } = p.refuse;
+      void this.#rt.rpc
+        .respondError(rawId, `Mythra doesn't support "${method}"; refused.`, this)
+        .catch(() => {});
+    }
+    for (const e of p.turn) {
+      if (e.type === "request.opened" && !this.#track(e)) continue;
+      if (e.type === "request.withdrawn") this.#tracker.withdraw(e.requestId);
+      if (e.type === "steer.accepted")
+        this.#steers.get(e.steerId)?.({ accepted: true, steerId: e.steerId });
+      this.#turn?.queue.push(e);
+      if (e.type === "turn.started" && this.#turn?.stop === "latched")
+        void this.#sendInterrupt(this.#turn);
+      if (e.type === "turn.ended") this.#settleTurn();
+    }
+    for (const e of p.outside) this.#emit({ type: "unsolicited", event: e });
+  }
+
+  #settleTurn(): void {
+    const stamp = this.#turn?.configStamp;
+    if (stamp && stamp !== "unknown" && configStamp(this.#rt.codexHome) !== stamp) {
+      this.#emit({
+        type: "diagnostic",
+        message:
+          "Codex changed config.toml in your Codex home during this turn (it records project trust " +
+          "there when a turn runs commands). Mythra didn't write it.",
+      });
+    }
+    this.#tracker.settleAll();
+    this.parser.requests.clear();
+    for (const [id, settle] of [...this.#steers]) {
+      this.#steers.delete(id);
+      settle({ accepted: false, reason: "notRunning" });
+    }
+    this.#turn?.queue.close();
+    this.#turn = null;
+  }
+
+  #track(e: Extract<NormalizedEvent, { type: "request.opened" }>): boolean {
+    try {
+      this.#tracker.open(e);
+      return true;
+    } catch (err) {
+      this.#turn?.queue.push({ type: "diagnostic", level: "warn", message: String(err) });
+      return false;
+    }
+  }
+
+  #emit(e: SessionEvent): void {
+    try {
+      this.#d.options.onSessionEvent?.(e);
+    } catch {
+      // A throwing listener must not break the pump.
+    }
+  }
+}

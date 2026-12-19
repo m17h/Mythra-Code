@@ -1,0 +1,208 @@
+// Replay of the recorded Codex fixtures (pinned by snapshot) and the parser cases from
+// docs/providers/codex.md. The parser is the code the live session runs.
+import { join } from "node:path";
+import {
+  type NormalizedEvent,
+  type RawFrame,
+  readFixture,
+  replayFixture,
+  replayFrames,
+  turnStreamProblems,
+} from "@mythra/provider-kit";
+import { describe, expect, it } from "vitest";
+import { requestKey } from "./approvals.ts";
+import { CodexParser } from "./parser.ts";
+import { FIXTURES_DIR } from "./testing/fake-script.ts";
+
+const T = "thr-1";
+const inn = (data: unknown): RawFrame => ({ t: 0, dir: "in", data });
+const out = (data: unknown): RawFrame => ({ t: 0, dir: "out", data });
+const n = (method: string, params: Record<string, unknown>, threadId: string | null = T) =>
+  out({ method, params: threadId === null ? params : { threadId, ...params } });
+const turnStart = (id = 7) => inn({ id, method: "turn/start", params: { threadId: T, input: [] } });
+const reply = (id = 7, turnId = "u1") =>
+  out({ id, result: { turn: { id: turnId, status: "inProgress" } } });
+const completed = (turnId = "u1", status = "completed", error: unknown = null) =>
+  n("turn/completed", { turn: { id: turnId, status, error } });
+const types = (events: NormalizedEvent[]) => events.map((e) => e.type);
+const run = (frames: RawFrame[]) => replayFrames(frames, new CodexParser({ threadId: T }));
+
+describe("recorded fixtures (codex-cli 0.177.1)", () => {
+  for (const name of ["plain", "approval", "interrupt"]) {
+    it(`${name} replays to the pinned events`, () => {
+      const events = replayFixture(
+        readFixture(join(FIXTURES_DIR, `${name}.jsonl`)),
+        new CodexParser(),
+      );
+      expect(turnStreamProblems(events)).toEqual([]);
+      expect(events).toMatchSnapshot();
+    });
+  }
+});
+
+describe("codex.md parser cases", () => {
+  // quirk: CODEX-002
+  it("completion before the turn/start reply ends the turn once, with its text", () => {
+    const events = run([
+      turnStart(),
+      n("turn/started", { turn: { id: "u1" } }),
+      n("item/agentMessage/delta", { turnId: "u1", itemId: "m", delta: "hi" }),
+      n("thread/status/changed", { status: { type: "idle" } }),
+      completed(),
+      reply(),
+    ]);
+    expect(types(events)).toEqual(["turn.started", "text.delta", "turn.ended"]);
+    expect(events.at(-1)).toMatchObject({ status: "completed" });
+  });
+
+  // quirk: CODEX-014
+  it("routes strictly by thread id; id-less notifications never reach the turn", () => {
+    const events = run([
+      turnStart(),
+      reply(),
+      n("item/agentMessage/delta", { turnId: "x", itemId: "o", delta: "other" }, "thr-2"),
+      n("warning", { message: "background" }, null),
+      n("item/agentMessage/delta", { turnId: "u1", itemId: "m", delta: "mine" }),
+      completed(),
+    ]);
+    expect(events.filter((e) => e.type === "text.delta")).toEqual([
+      { type: "text.delta", channel: "assistant", itemId: "m", delta: "mine" },
+    ]);
+  });
+
+  // quirk: CODEX-015
+  it("ignores unknown status types; systemError ends the turn as failed", () => {
+    const events = run([
+      turnStart(),
+      reply(),
+      n("thread/status/changed", { status: { type: "somethingNew" } }),
+      n("item/agentMessage/delta", { turnId: "u1", itemId: "m", delta: "kept" }),
+      n("thread/status/changed", { status: { type: "systemError" } }),
+    ]);
+    expect(types(events)).toEqual(["turn.started", "text.delta", "turn.ended"]);
+    expect(events.at(-1)).toMatchObject({ status: "failed", error: { kind: "crash" } });
+  });
+
+  // quirk: CODEX-018
+  it("keeps an older turn's late usage off the current turn", () => {
+    const usage = (turnId: string, input: number) =>
+      n("thread/tokenUsage/updated", {
+        turnId,
+        tokenUsage: { total: { inputTokens: input, outputTokens: 1 }, last: {} },
+      });
+    const p = new CodexParser({ threadId: T });
+    for (const f of [turnStart(), reply(), completed()]) p.parse(f);
+    p.parse(turnStart(8));
+    p.parse(reply(8, "u2"));
+    const late = p.parse(usage("u1", 100));
+    expect(late.turn).toEqual([]);
+    expect(late.outside[0]).toMatchObject({
+      type: "usage",
+      usage: { inputTokens: 100, scope: "cumulative" },
+    });
+    expect(p.parse(usage("u2", 250)).turn[0]).toMatchObject({
+      type: "usage",
+      usage: { inputTokens: 250 },
+    });
+  });
+
+  // quirk: CODEX-019
+  it("marks an id-less compaction once", () => {
+    const compaction = n("item/completed", { turnId: "u1", item: { type: "contextCompaction" } });
+    const events = run([turnStart(), reply(), compaction, compaction, completed()]);
+    expect(events.filter((e) => e.type === "diagnostic")).toHaveLength(1);
+  });
+
+  // quirk: CODEX-036
+  it("shows no assistant text for an empty item", () => {
+    const events = run([
+      turnStart(),
+      reply(),
+      n("item/started", { turnId: "u1", item: { type: "agentMessage", id: "m", text: "" } }),
+      n("item/completed", { turnId: "u1", item: { type: "agentMessage", id: "m", text: "" } }),
+      completed(),
+    ]);
+    expect(types(events)).toEqual(["turn.started", "turn.ended"]);
+  });
+
+  // quirk: CODEX-008
+  it("refuses an unknown server request and surfaces it", () => {
+    const p = new CodexParser({ threadId: T });
+    p.parse(turnStart());
+    const r = p.parse(out({ id: 3, method: "item/fooApproval/request", params: { threadId: T } }));
+    expect(r.refuse).toEqual({ rawId: 3, method: "item/fooApproval/request" });
+    expect(r.turn).toEqual([
+      expect.objectContaining({ type: "request.unsupported", method: "item/fooApproval/request" }),
+    ]);
+  });
+
+  // quirk: CODEX-009, CODEX-010
+  it("withdraws a request Codex resolved, keyed by runtime instance", () => {
+    const p = new CodexParser({ threadId: T, generation: 4 });
+    p.parse(turnStart());
+    const approval = {
+      id: 0,
+      method: "item/fileChange/requestApproval",
+      params: { threadId: T, turnId: "u1", itemId: "f" },
+    };
+    expect(p.parse(out(approval)).turn[0]).toMatchObject({
+      type: "request.opened",
+      requestId: "r4-0",
+    });
+    expect(requestKey(5, 0)).not.toBe("r4-0");
+    expect(p.parse(n("serverRequest/resolved", { requestId: 0 })).turn).toEqual([
+      { type: "request.withdrawn", requestId: "r4-0", reason: "providerResolved" },
+    ]);
+    expect(p.requests.size).toBe(0);
+  });
+
+  // quirk: CODEX-013
+  it("settles a running command when Codex unloads the thread", () => {
+    const events = run([
+      turnStart(),
+      reply(),
+      n("item/started", {
+        turnId: "u1",
+        item: { type: "commandExecution", id: "c", command: "sleep 9" },
+      }),
+      n("thread/closed", {}),
+    ]);
+    expect(types(events)).toEqual(["turn.started", "tool.started", "tool.completed", "turn.ended"]);
+    expect(events[2]).toMatchObject({ status: "cancelled" });
+  });
+
+  // quirk: CODEX-025
+  it("a refused turn/start is never-accepted, and config errors are named as the user's", () => {
+    const events = run([
+      turnStart(),
+      out({
+        id: 7,
+        error: { code: -32600, message: "error loading config.toml: reserved provider id openai" },
+      }),
+    ]);
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "turn.ended",
+        status: "failed",
+        notAccepted: true,
+        error: expect.objectContaining({ message: expect.stringContaining("your config.toml") }),
+      }),
+    ]);
+  });
+
+  // quirk: CODEX-038
+  it("never surfaces a thread preview", () => {
+    const big = "x".repeat(1_000_000);
+    const p = new CodexParser();
+    p.parse(inn({ id: 1, method: "thread/start", params: {} }));
+    const r = p.parse(out({ id: 1, result: { thread: { id: T, preview: big } } }));
+    expect([...r.turn, ...r.outside]).toEqual([]);
+    expect(p.threadId).toBe(T);
+  });
+
+  it("classifies a usage-limit failure", () => {
+    const err = { message: "limit", codexErrorInfo: "usageLimitExceeded" };
+    const events = run([turnStart(), reply(), completed("u1", "failed", err)]);
+    expect(events.at(-1)).toMatchObject({ status: "failed", error: { kind: "usageLimit" } });
+  });
+});

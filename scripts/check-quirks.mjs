@@ -11,6 +11,8 @@
 //   active      the behaviour is real; 2.x code must handle it
 //   unverified  not yet confirmed on current versions
 //   obsolete    no longer happens or no longer applies ("retired" means the same); never cite it
+//   deferred    real, but the code doesn't use the feature it's about yet; citing it is allowed and
+//               an enforced registry doesn't require a citation
 // A missing or unknown status is a warning and counts as unverified.
 //
 // Code cites a quirk in a comment: `// quirk: CODEX-001` (several: `// quirk: CODEX-001, GIT-003`).
@@ -37,6 +39,7 @@ const STATUS_ALIASES = {
   unverified: "unverified",
   obsolete: "obsolete",
   retired: "obsolete",
+  deferred: "deferred",
 };
 const SELF = /^scripts\/check-quirks(?:\.test)?\.mjs$/;
 
