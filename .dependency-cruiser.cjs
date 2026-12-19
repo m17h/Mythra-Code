@@ -46,6 +46,13 @@ module.exports = {
       to: { path: "^apps/" },
     },
     {
+      name: "exec-imports-only-git-and-protocol",
+      comment: "Run, terminal and checks are a library: no engine (core) and no provider imports.",
+      severity: "error",
+      from: { path: "^packages/exec/" },
+      to: { path: "^(apps/|packages/(?!exec/|git/|protocol/))" },
+    },
+    {
       name: "client-imports-only-protocol",
       comment:
         "The client runs in the browser next to apps/web; it talks to the engine over the wire.",

@@ -8,3 +8,8 @@ packageExtensions:
   dependency-cruiser:
     dependencies:
       typescript: 5.9.3
+
+# node-pty ships N-API prebuilds (win32-x64/arm64, darwin) in its tarball and loads them without
+# its install script, so the node-gyp fallback never runs.
+allowBuilds:
+  node-pty: false

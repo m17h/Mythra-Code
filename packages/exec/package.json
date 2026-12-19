@@ -1,0 +1,15 @@
+{
+  "name": "@mythra/exec",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Run sessions, terminals, link detection and the checks runner.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mythra/git": "workspace:*",
+    "@mythra/protocol": "workspace:*",
+    "node-pty": "1.1.0"
+  }
+}
