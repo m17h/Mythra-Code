@@ -2,6 +2,7 @@
 // (0001 §2.4), with stdio on NUL, so everything worth knowing goes to the log file.
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { keyringBackend } from "@mythra/voice";
 import {
   createFileLog,
   createShutdown,
@@ -13,6 +14,7 @@ import {
   secureDirWith,
 } from "./bootstrap/index.ts";
 import { startComposedEngine } from "./compose.ts";
+import { createFeaturePorts } from "./features/index.ts";
 import { BUNDLED, DEV_BUILD, ENGINE_VERSION } from "./version.ts";
 
 const paths = enginePaths(resolveHome());
@@ -51,6 +53,17 @@ try {
     shutdown,
     log,
     spawnHelper: haveHelper ? helper : null,
+    features: (ctx) =>
+      createFeaturePorts({
+        dataDir: paths.home,
+        spawner: ctx.spawner,
+        // The voice key lives in the OS keychain under the build's own identity.
+        voice: {
+          backend: keyringBackend({
+            service: DEV_BUILD ? "com.mythra.code.dev" : "com.mythra.code.beta",
+          }),
+        },
+      }),
     // The bundle ships the store's worker as its own entry point (0001 §2.3).
     ...(BUNDLED ? { storeWorkerUrl: new URL("./db-worker.mjs", import.meta.url) } : {}),
   });

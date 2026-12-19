@@ -1,8 +1,8 @@
 // Composes the real engine process: the bootstrap (lock, state folder, loopback HTTP, engine.json),
 // the engine over real ports (Claude and Codex adapters, Git, process verification, everything
 // started through mythra-spawn), the WebSocket server and the lifecycle (idle exit, drain).
-// Features other plan items build plug in through `features`; extra endpoints such as `/mcp`
-// through `extraRoutes`.
+// The `/mcp` endpoint (managed sub-agents and the other agent tools) is always mounted. Features
+// other plan items build plug in through `features`; other endpoints through `extraRoutes`.
 import { hostname } from "node:os";
 import type { Duplex } from "node:stream";
 import { engine as core } from "@mythra/core";
@@ -29,6 +29,7 @@ import {
 import { engineControl } from "./engine-control.ts";
 import { createExecPort } from "./exec-port.ts";
 import { createLifecycle, type Lifecycle, type LifecycleTimings } from "./lifecycle.ts";
+import { createMcpEndpoint, projectAgentConfig } from "./mcp/index.ts";
 import { attachWsServer, type WsServer } from "./ws/server.ts";
 import type { Versions, WsLimits } from "./ws/types.ts";
 
@@ -153,17 +154,26 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           ? o.features({ paths: o.paths, log: o.log, providers, spawner, launcher })
           : o.features),
       };
+      // Sessions read the URL when they open, after the port is bound.
+      const mcp = createMcpEndpoint({
+        url: () => `http://127.0.0.1:${http.port()}/mcp`,
+        version: o.version,
+        log: o.log,
+      });
       // E3–E4: open (and migrate) the store, then recover in-flight work, before the port opens.
       const engine = await core.createEngine({
         dataDir: o.paths.home,
         providers,
         exec: createExecPort(),
         features,
+        agentTools: mcp.agentTools,
+        agentConfig: projectAgentConfig(),
         instanceId,
         ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
         ...(o.storeWorkerUrl ? { storeWorkerUrl: o.storeWorkerUrl } : {}),
         onError: (message, err) => o.log(`engine: ${message}: ${(err as Error)?.stack ?? err}`),
       });
+      mcp.attach(engine);
       o.shutdown.onShutdown(async () => {
         await engine.close();
         for (const a of Object.values(adapters)) {
@@ -181,7 +191,8 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
-          capabilities: o.capabilities ?? capabilitiesOf(features),
+          // createEngine installs delegation itself, so `subagents` is added by hand.
+          capabilities: o.capabilities ?? ["subagents", ...capabilitiesOf(features)],
         },
         ...(o.ws?.versions ? { versions: o.ws.versions } : {}),
         ...(o.ws?.limits ? { limits: o.ws.limits } : {}),
@@ -194,6 +205,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
         ws.notice({ kind: "stopping", message: "The engine is stopping." });
         await ws.closeAll();
       });
+      http.route("*", "/mcp", mcp.route.auth, mcp.route.handler);
       for (const [path, route] of Object.entries(o.extraRoutes ?? {})) {
         http.route("*", path, route.auth, route.handler);
       }

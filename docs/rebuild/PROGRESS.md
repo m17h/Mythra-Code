@@ -246,3 +246,10 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     long-running Run session holds a `drain(wait)` until the limit.
   - **Detached survival** (the engine outliving the shell) can't be tested from an agent terminal,
     whose job forbids breakaway. Test it from Explorer.
+- **Engine wiring (coordinator):** `compose.ts` always mounts `/mcp` (managed sub-agents and agent
+  tools) and passes `agentTools`/`agentConfig` to `createEngine`; `main.ts` passes
+  `createFeaturePorts` with the Job Object spawner and the keychain (`com.mythra.code.beta`, or
+  `.dev` for dev builds). Smoke-tested from source: ready in 339 ms, `hello` advertises subagents,
+  runSessions, terminal, voice, usage, relay and checks; `/mcp` without a token is 401; drain(stop)
+  exits 0. `checks` is advertised because the shared feature port has the key, though `checks.*`
+  still answers CAPABILITY_UNSUPPORTED until the checks item lands.
