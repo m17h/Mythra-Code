@@ -146,7 +146,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Source: project_git.rs:1480-1499, :1620-1632
 
 ### GIT-010 — Windows long paths aren't handled anywhere in 1.x
-- Status: unverified
+- Status: active (verified on Windows 11, 2026-12-19)
 - Seen in: none (absence noted during the harvest)
 - Symptom: Expected: worktrees under `%LOCALAPPDATA%\…` plus deep `node_modules` exceed `MAX_PATH` (260);
   Git for Windows fails unless `core.longpaths=true`, and some tools fail regardless.
@@ -328,7 +328,7 @@ Code that handles one of these cites it as `// quirk: GIT-NNN`.
 - Source: git_workspace.rs:491-493; project_git.rs:388-389
 
 ### GIT-024 — Repository config that changes line endings and case affects snapshots
-- Status: unverified
+- Status: active (verified on Windows 11, 2026-12-19)
 - Seen in: 1.x (remote metadata copied these keys)
 - Symptom: `core.autocrlf`, `core.eol`, `core.ignorecase`, `core.filemode`, `core.symlinks`,
   sparse-checkout and `index.sparse` change what `add -A` writes and what counts as modified. 1.x's
