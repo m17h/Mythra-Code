@@ -1,0 +1,145 @@
+// What a new set of check runs needs (lifecycle.md §9.1 K1): the guards, then the runs to queue in
+// the thread's checkout. Kept apart from `checks.ts`, which runs them.
+import path from "node:path";
+import type { engine } from "@mythra/core";
+import type { CheckDefinition, CheckId, CheckRun, ThreadId, TurnId } from "@mythra/protocol";
+import {
+  type Attached,
+  EngineError,
+  invalidState,
+  loadThread,
+  notFound,
+  parseAll,
+} from "./base.ts";
+import type { CheckDefinitions } from "./check-defs.ts";
+
+export const LIVE_CHECK = "('queued', 'preparing', 'running', 'verifying')";
+const LIVE_TURN = "('queued', 'starting', 'running', 'stopping', 'unresolved')";
+
+/** The runs queued together for one thread. */
+export interface PlannedRuns {
+  threadId: ThreadId;
+  runs: CheckRun[];
+}
+
+export interface PlanOptions {
+  checkIds?: CheckId[] | undefined;
+  tree: string | null;
+  turnId?: TurnId;
+  /** A user's `checks.run`: refuse with the reason instead of quietly queuing nothing. */
+  strict: boolean;
+  /** This engine is already running checks on the thread. */
+  running: boolean;
+}
+
+/** The thread checkout's live tree, or null when there's no Git checkout to read. */
+export async function liveTreeFor(a: Attached, threadId: ThreadId): Promise<string | null> {
+  try {
+    const ctx = await loadThread(a.store, threadId);
+    const c = ctx.checkout;
+    if (!c || c.kind === "conversationOnly" || c.path === "") return null;
+    return await a.host.ports.git.liveTree(c.path);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * K1's guards and the runs to queue. `strict` refuses with the reason; otherwise (post-run checks)
+ * nothing is queued when a guard fails, and a check whose latest result is for this exact tree and
+ * version is skipped.
+ */
+export async function planRuns(
+  a: Attached,
+  defsStore: CheckDefinitions,
+  threadId: ThreadId,
+  o: PlanOptions,
+): Promise<PlannedRuns | null> {
+  const store = a.store;
+  const ctx = await loadThread(store, threadId);
+  const refuse = (e: engine.EngineError) => {
+    if (o.strict) throw e;
+    return null;
+  };
+  if (!ctx.project.trusted) {
+    return refuse(new EngineError("PROJECT_UNTRUSTED", "checks run only in trusted projects"));
+  }
+  const c = ctx.checkout;
+  if (ctx.project.kind !== "git" || !c || c.kind === "conversationOnly" || c.path === "") {
+    return refuse(invalidState("noCheckout", "checks need a Git checkout"));
+  }
+  const turn = await store.get(
+    `SELECT id FROM turns WHERE thread_id = ? AND status IN ${LIVE_TURN} LIMIT 1`,
+    [threadId],
+  );
+  // I-K3: never while an agent can write the checkout.
+  if (turn) return refuse(invalidState("turnActive", "a turn is running in this checkout"));
+  if (c.lease.state !== "free") {
+    return refuse(
+      new EngineError("LEASE_BUSY", "the checkout is in use", {
+        details: { holder: c.lease.writer ?? c.lease.state },
+      }),
+    );
+  }
+  // Queued rows count too: a batch committed a moment ago may not have started yet.
+  const queued = await store.get(
+    `SELECT id FROM check_runs WHERE thread_id = ? AND status IN ${LIVE_CHECK} LIMIT 1`,
+    [threadId],
+  );
+  if (o.running || queued) {
+    return refuse(invalidState("checking", "checks are already running on this thread"));
+  }
+  if (o.tree === null) return refuse(invalidState("noTree", "couldn't read the checkout's tree"));
+  let defs = await defsStore.forProject(ctx.project.id);
+  if (o.checkIds) {
+    const want = new Set<string>(o.checkIds);
+    for (const id of want) {
+      const d = defs.find((x) => x.id === id);
+      if (!d) throw notFound("check", id);
+      if (d.state !== "approved") throw invalidState(d.state, `check ${d.name} isn't approved`);
+    }
+    defs = defs.filter((d) => want.has(d.id));
+  }
+  defs = defs.filter((d) => d.state === "approved" && d.kind === "candidate");
+  if (!o.strict) defs = await uncheckedDefs(a, threadId, defs, o.tree);
+  const ids = a.host.ports.ids;
+  const tree = o.tree;
+  const runs = defs.map(
+    (d): CheckRun => ({
+      id: ids.next("CheckRunId"),
+      checkId: d.id,
+      checkVersion: d.version,
+      threadId,
+      ...(o.turnId ? { turnId: o.turnId } : {}),
+      target: "attempt",
+      tree,
+      status: "queued",
+      command: d.command,
+      cwd: path.resolve(c.path, d.cwd ?? "."),
+      toolchain: {},
+      outputId: ids.next("OutputId"),
+      outputTruncated: false,
+    }),
+  );
+  return { threadId, runs };
+}
+
+/** Post-run checks only for definitions whose latest result isn't for this tree and version. */
+async function uncheckedDefs(
+  a: Attached,
+  threadId: ThreadId,
+  defs: CheckDefinition[],
+  tree: string,
+): Promise<CheckDefinition[]> {
+  const latest = parseAll<CheckRun>(
+    await a.store.all(
+      `SELECT doc FROM check_runs WHERE thread_id = ? AND status IN ('passed', 'failed')
+         ORDER BY coalesce(ended_at, '') DESC`,
+      [threadId],
+    ),
+  );
+  return defs.filter((d) => {
+    const last = latest.find((r) => r.checkId === d.id);
+    return !last || last.tree !== tree || last.checkVersion !== d.version;
+  });
+}

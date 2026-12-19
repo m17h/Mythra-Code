@@ -2,6 +2,7 @@
 // scripted fake provider behind the adapter port (codex bills an API key, claude a subscription),
 // the Node spawner for Run, an in-memory voice key and a fake voice upstream, and a temp home
 // folder for Agent Relay. No paid calls, nothing outside the temp folder.
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +24,13 @@ export const principal: Principal = { id: "local:test", kind: "local", scopes: [
 
 const TURNS: FakeScript["turns"] = [];
 
+export interface HarnessOptions {
+  /** The project folder is a Git repository with one commit. */
+  git?: boolean;
+  /** Overrides for the claude fake's script (codex keeps the default "ok" turns). */
+  claude?: Partial<FakeScript>;
+}
+
 export interface UpstreamCall {
   url: string;
   authorization: string | null;
@@ -39,10 +47,15 @@ export class FeatureHarness {
   respond: () => Response = () => Response.json({ text: "hello there" });
   features!: Partial<engine.FeaturePorts>;
   engine!: engine.Engine;
+  /** What the engine handed the feature ports at attach (leases, commits). */
+  host!: engine.FeatureHost;
+  readonly #o: HarnessOptions;
 
-  constructor() {
+  constructor(o: HarnessOptions = {}) {
+    this.#o = o;
     mkdirSync(this.projectDir, { recursive: true });
     writeFileSync(join(this.projectDir, "notes.txt"), "hello\n");
+    if (o.git) initRepo(this.projectDir);
     const home = join(this.root, "home");
     mkdirSync(home, { recursive: true });
     this.relayEnv = {
@@ -53,17 +66,20 @@ export class FeatureHarness {
     };
   }
 
-  static async start(): Promise<FeatureHarness> {
-    const h = new FeatureHarness();
+  static async start(o: HarnessOptions = {}): Promise<FeatureHarness> {
+    const h = new FeatureHarness(o);
     await h.boot();
     return h;
   }
 
   async boot(): Promise<void> {
-    const fake = (billing: "apiKey" | "subscription") =>
-      createFakeAdapter({ script: { session: { billing }, turns: TURNS }, closeGraceMs: 300 });
+    const fake = (billing: "apiKey" | "subscription", extra: Partial<FakeScript> = {}) =>
+      createFakeAdapter({
+        script: { session: { billing }, turns: TURNS, ...extra },
+        closeGraceMs: 300,
+      });
     const providers = engine.createAdapterProviderPort({
-      adapters: { codex: fake("apiKey"), claude: fake("subscription") },
+      adapters: { codex: fake("apiKey"), claude: fake("subscription", this.#o.claude) },
       launcher: createProcessLauncher(),
       env: buildProviderEnv({ parent: process.env }),
     });
@@ -80,7 +96,15 @@ export class FeatureHarness {
       voice: { backend: memoryBackend(), fetch: fetch as typeof globalThis.fetch },
       relay: { env: this.relayEnv, watch: false },
       timeZone: "UTC",
+      findTimeoutMs: 15_000,
     });
+    // One object serves the ports; catch the host it's attached to.
+    const port = this.features.checks as engine.FeaturePort;
+    const attach = port.attach?.bind(port);
+    port.attach = async (host) => {
+      this.host = host;
+      await attach?.(host);
+    };
     this.engine = await engine.createEngine({
       dataDir: this.dataDir,
       providers,
@@ -163,4 +187,21 @@ export async function until<T>(
     await new Promise((r) => setTimeout(r, 20));
   }
   throw new Error(`timed out; last value: ${JSON.stringify(last)}`);
+}
+
+/** A Git repository with one commit, so turns and checks get snapshots. */
+function initRepo(dir: string): void {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      stdio: "pipe",
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
+    });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "user.name", "Test");
+  git("config", "commit.gpgsign", "false");
+  git("config", "core.autocrlf", "false");
+  git("add", ".");
+  git("commit", "-q", "-m", "init");
 }

@@ -253,3 +253,36 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   runSessions, terminal, voice, usage, relay and checks; `/mcp` without a token is 401; drain(stop)
   exits 0. `checks` is advertised because the shared feature port has the key, though `checks.*`
   still answers CAPABILITY_UNSUPPORTED until the checks item lands.
+  - Still open: provider-reported limits (the usage topic's `limits` is empty), a `TokenUsage`
+    cache-write field, and a push for agent-config changes (there's no topic; the UI re-queries, and
+    every query and session open reads the files fresh).
+- **Checks, Receipt, Find, and the shared lease (engine side of M2.10, M2.11, M3.9):**
+  `checks.*`, `checkRun.get`, `receipt.get/list`, `runConfig.find` and
+  `runConfig.dismissSuggestion` are served (`features/checks-port.ts` and its parts).
+  - Core hook: `FeatureHost.lease(req)` (`engine/feature-leases.ts`) takes or releases a lease as a
+    step in the thread's actor: `acquireCheck` (refused when a turn is live or the lease isn't
+    free), `release`, `sharedAcquire/sharedRelease` (`runSession`, `terminal`) and
+    `acquireGitOp`. Its `write` callback commits in the same transaction. `ChecksPort.supersede`
+    is called when a turn's acquire returns L5's `cancelCheck`; the check kills its tree and
+    releases, and that wakes the turn. L5 now covers any thread's turn (NOTES.md 14), and recovery
+    frees check and Git-op writers and zeroes shared holders.
+  - Checks run in the thread's checkout under the writer lease, one at a time, and go stale or
+    current from the live tree on every read. Post-run checks queue at turn end, and the Receipt
+    lists them. Receipt risk flags cover only `checkInputChanged` (M2.11 owns the rest). Results
+    aren't pushed when the tree changes; that needs a file watcher (M4).
+  - Find runs a detector (package scripts, Cargo, Make, Compose, Python, Go, Deno, Procfile), then
+    an optional model pass only through a provider mode with `level: "readOnly"`. The model runs
+    in an empty folder, and the session is closed and its answer dropped if it opens a request or
+    uses any tool besides read or search. The suggestion is never applied and nothing is launched.
+    Residual risk: with Codex `read-only`, a command may start before the guard sees it, but only in
+    that empty folder. `OpenSessionRequest.threadId` is now optional (Find opens a thread-less
+    session). **Compose and MCP wrappers must inject nothing thread-specific when it's absent.**
+  - **For the lifecycle agent (idle exit, §10.1, I-S5):** `FeaturePort.activeWork?()` on
+    `features.checks` (the same port object serves Run, terminals, checks and Find) returns live
+    Run sessions + open terminals + running check batches + live Finds. Idle exit should use
+    `(features.checks?.activeWork?.() ?? 0) + <core's live turns>`, passed in as bootstrap's
+    `activeWork`.
+  - For M2.4: `checkout.remove` should take `host.lease({ op: { type: "acquireGitOp", op:
+    "remove", opId } })`. It answers `busy` while a Run session or terminal holds the checkout.
+  - Not covered by tests: the terminal's shared lease (no node-pty in tests). Reproduction checks
+    answer CAPABILITY_UNSUPPORTED.

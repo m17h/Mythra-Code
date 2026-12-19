@@ -33,6 +33,8 @@ interface Live {
   manager: RunSessionManager;
   /** The manager's own id for the session. */
   managerId: string | null;
+  /** Holds the checkout's shared lease (S1); released once when the session ends (S7). */
+  leased: boolean;
 }
 
 /** `cwd` relative to the checkout, refusing anything that leaves it (I-S2). */
@@ -144,6 +146,11 @@ export class RunSessions {
     return { runSessionId: session.id, outputId: session.outputId };
   }
 
+  /** Live Run sessions keep the engine from idling (I-S5). */
+  activeWork(): number {
+    return this.#live.size;
+  }
+
   /** Engine stop: every tree is killed; the rows become `lost` at the next start (S11). */
   async close(): Promise<void> {
     await Promise.all([...this.#live.values()].map((l) => l.manager.dispose().catch(() => {})));
@@ -218,7 +225,7 @@ export class RunSessions {
       ...(this.#o.env ? { env: this.#o.env } : {}),
       ...(this.#o.stopGraceMs === undefined ? {} : { stopGraceMs: this.#o.stopGraceMs }),
     });
-    this.#live.set(session.id, { session, manager, managerId: null });
+    this.#live.set(session.id, { session, manager, managerId: null, leased: false });
     return session;
   }
 
@@ -228,6 +235,16 @@ export class RunSessions {
     if (!live || this.#a.closed) return;
     const s = live.session;
     const outputId = s.outputId;
+    // S1: a shared hold on the checkout, so an op that would remove it knows Run is there.
+    const held = await this.#a.host
+      .lease({ threadId: s.threadId, op: { type: "sharedAcquire", kind: "runSession" } })
+      .catch((err) => this.#a.log(`Run session ${id}: shared lease`, err));
+    live.leased = !!held?.ok;
+    if (!this.#live.has(id)) {
+      // Stopped while the lease was being taken: it never starts, and the hold goes back.
+      if (live.leased) await this.#releaseShared(s);
+      return;
+    }
     live.manager.on((e) => {
       if (e.type === "output") this.#outputs.append(outputId, e.offset, e.data);
       else if (e.type === "status") this.#onStatus(id, e.session);
@@ -312,8 +329,18 @@ export class RunSessions {
       tx.afterCommit(() => {
         this.#live.delete(id);
         this.#outputs.forget(next.outputId);
+        if (live.leased) {
+          live.leased = false; // S7
+          void this.#releaseShared(next);
+        }
       });
     });
+  }
+
+  async #releaseShared(s: RunSession): Promise<void> {
+    await this.#a.host
+      .lease({ threadId: s.threadId, op: { type: "sharedRelease", kind: "runSession" } })
+      .catch((err) => this.#a.log(`Run session ${s.id}: shared release`, err));
   }
 
   /** Writes the row (compare-and-set on rev) and publishes the entity. */

@@ -244,6 +244,12 @@ export class ThreadActor implements ActorIo {
           leaseHeld = false;
           s.tx.afterCommit(() => this.waitForLease(c.identity));
         }
+        for (const e of r.effects) {
+          // L5: a check run holds the checkout. It's cancelled and releases; that wakes this turn.
+          if (e.type !== "cancelCheck") continue;
+          const ref = { checkRunId: e.checkRunId, threadId: s.thread.id };
+          s.tx.afterCommit(() => this.ports.features.checks.supersede?.(ref));
+        }
       }
     }
     const info = this.ports.providers.info(t.binding.provider);

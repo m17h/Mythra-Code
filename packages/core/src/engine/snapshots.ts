@@ -11,6 +11,7 @@ import {
   type Project,
   ProviderId,
   type QueueEntry,
+  type Receipt,
   type Request,
   type RunConfig,
   type RunFind,
@@ -79,9 +80,9 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
           params: [id],
         },
         { sql: "SELECT doc FROM run_configs WHERE project_id = ?", params: [id] },
+        // The latest find; a dismissed one hides the suggestion rather than an older one showing.
         {
-          sql: `SELECT doc FROM run_finds WHERE project_id = ? AND status != 'dismissed'
-                  ORDER BY created_at DESC LIMIT 1`,
+          sql: "SELECT doc FROM run_finds WHERE project_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
           params: [id],
         },
       ]);
@@ -96,7 +97,7 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
           run: null,
           beforeEachRun: null,
         },
-        runFind: parseDoc<RunFind>(results[4]?.[0]),
+        runFind: visibleFind(parseDoc<RunFind>(results[4]?.[0])),
       };
       return done(snapshot, watermark, [`project:${id}`]);
     }
@@ -144,6 +145,10 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
       return done(r.snapshot, watermark, r.interest);
     }
   }
+}
+
+function visibleFind(f: RunFind | null): RunFind | null {
+  return f && f.status !== "dismissed" ? f : null;
 }
 
 async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRead> {
@@ -208,6 +213,10 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
               ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       params: t,
     },
+    {
+      sql: "SELECT doc FROM receipts WHERE thread_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+      params: t,
+    },
   ]);
   const thread = parseDoc<Thread>(results[0]?.[0]);
   if (!thread) throw notFound("thread", id);
@@ -223,7 +232,7 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
     itemsHasMore: itemRows.length > ITEMS_IN_SNAPSHOT,
     draft: parseDoc(results[5]?.[0]),
     checkout,
-    latestReceipt: null,
+    latestReceipt: parseDoc<Receipt>(results[12]?.[0]),
     checkRuns: parseDocs<CheckRun>(results[9] ?? []),
     children: (results[10] ?? []).map((r) => toChildTask(fromRow(r))),
     parent: results[11]?.[0] ? toChildTask(fromRow(results[11][0])) : null,

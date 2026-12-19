@@ -573,7 +573,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.3 Claude resume, usage-limit classification, and the `settingSources` policy (D1).
 - [x] M3.4 (PC) Record and scrub Claude replay fixtures; pass the contract suite.
 - [x] M3.5 [P] `/mcp` agent tools: `mythra_report` with per-run tokens, plus Run start/stop/read and the checks tools (approval unless full access), wired into both providers.
-- [ ] M3.9 [P] "Find run command": a model inspects the project and suggests Run/Before-each-run commands without launching anything.
+- [x] M3.9 [P] "Find run command": a model inspects the project and suggests Run/Before-each-run commands without launching anything.
 - [ ] M3.10 [P] Voice input: dictation into the composer via the user's OpenAI or OpenRouter key (stored in the OS keychain), with push-to-talk and a visible recording state.
 - [x] M3.11 Managed sub-agents, engine side: the tool surface in `docs/spec/subagents.md` over `/mcp` (`mythra_delegate`, `mythra_delegate_targets`, `mythra_task_status`, `mythra_task_cancel`, `mythra_thread_send`, `mythra_thread_read`); child threads linked to the parent; shared or worktree isolation; any provider and model; inherited permission ceiling; cascading Stop; results delivered back to the parent turn.
 - [ ] M3.12 [P] Managed sub-agents, UI: child threads nested under the parent, a live roster in the parent thread, opening and steering a child, cost source shown before a paid launch.

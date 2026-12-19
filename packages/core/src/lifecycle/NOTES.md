@@ -50,6 +50,14 @@ for the delegation reducer. Each item below is a candidate fix for the specs.
     `Freshness` carries `reasons[]`.
 13. **Engine drain.** `drain(wait)` can be upgraded to `drain(stop)`; never the reverse. E3 backs up the
     database only when migrations will run (older schema). `SCHEMA_NEWER` releases the lock on exit.
+14. **L5 and shared holders.** L5 applies to a turn of *any* thread that wants a checkout a check run
+    holds, not only the check's own thread (a check must never run while any agent can write the
+    folder, I-K3). The acquire doesn't displace the check: the state stays `held(checkRun)` and the
+    effects are `cancelCheck(superseded)` then `requesterWaits`. The check run kills its tree and
+    releases; that release wakes the waiting turn, so "cancel then hand over" holds literally. The
+    `remove` git op is refused (`LEASE_BUSY`) while Run sessions or terminals hold the checkout
+    shared. §10.4 recovery zeroes the shared holders, since no Run session or terminal survives an
+    engine restart.
 
 ## Conventions
 
