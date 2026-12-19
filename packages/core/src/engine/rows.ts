@@ -74,6 +74,7 @@ export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
     relay: { hintDismissed: false },
     worktrees: { root: worktreeRoot },
     remote: { hosts: [], origins: [] },
+    notifications: { enabled: true },
   };
 }
 

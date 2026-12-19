@@ -1,8 +1,12 @@
-//! The tray: Show, and Quit that asks first while work is running (lifecycle.md §10.2).
+//! The tray: Open, the count of things that need the user (from `watch.rs`), and Quit that asks
+//! first while work is running (lifecycle.md §10.2).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+
+use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
@@ -15,20 +19,33 @@ const WAIT: &str = "Wait for running work";
 const STOP: &str = "Stop it";
 const LEAVE: &str = "Leave it running";
 
+/// What `set_count` updates.
+struct TrayState {
+    count: MenuItem<Wry>,
+    icon: Option<Image<'static>>,
+    shown: AtomicUsize,
+}
+
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let name = app.package_info().name.clone();
-    let show = MenuItem::with_id(app, "show", format!("Show {name}"), true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", format!("Open {name}"), true, None::<&str>)?;
+    let count = MenuItem::with_id(app, "count", "Nothing needs you", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&show, &PredefinedMenuItem::separator(app)?, &quit_item],
+        &[
+            &show,
+            &count,
+            &PredefinedMenuItem::separator(app)?,
+            &quit_item,
+        ],
     )?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip(&name)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
+            "show" | "count" => show_main(app),
             "quit" => quit_app(app),
             _ => {}
         })
@@ -42,11 +59,107 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                 show_main(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
+    let icon = app.default_window_icon().map(|i| i.clone().to_owned());
+    if let Some(icon) = &icon {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    app.manage(TrayState {
+        count,
+        icon,
+        shown: AtomicUsize::new(0),
+    });
     Ok(())
+}
+
+/// Whether the user is looking at the window. Asked of the OS each time: Tauri's `Focused`
+/// events go missing while WebView2 holds the focus.
+pub fn window_in_front(app: &AppHandle) -> bool {
+    let Some(w) = app.get_webview_window("main") else {
+        return false;
+    };
+    if !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(true) {
+        return false;
+    }
+    is_foreground(&w)
+}
+
+#[cfg(windows)]
+fn is_foreground(w: &WebviewWindow) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: no arguments; the handle is only compared.
+    let front = unsafe { GetForegroundWindow() } as usize;
+    w.hwnd().is_ok_and(|h| h.0 as usize == front)
+}
+
+#[cfg(not(windows))]
+fn is_foreground(w: &WebviewWindow) -> bool {
+    w.is_focused().unwrap_or(false)
+}
+
+/// The count in the tooltip and the menu, and a dot on the tray and taskbar icons when it's > 0.
+pub fn set_count(app: &AppHandle, n: usize) {
+    let name = &app.package_info().name;
+    let state = app.state::<TrayState>();
+    if state.shown.swap(n, Ordering::Relaxed) == n {
+        return;
+    }
+    let text = match n {
+        0 => "Nothing needs you".to_string(),
+        1 => "1 thing needs you".to_string(),
+        n => format!("{n} things need you"),
+    };
+    let _ = state.count.set_text(&text);
+    let dotted = state
+        .icon
+        .as_ref()
+        .map(|i| if n > 0 { with_dot(i) } else { i.clone() });
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_tooltip(Some(if n > 0 {
+            format!("{name}: {text}")
+        } else {
+            name.clone()
+        }));
+        let _ = tray.set_icon(dotted.clone());
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        #[cfg(windows)]
+        let _ = w.set_overlay_icon(state.icon.as_ref().filter(|_| n > 0).map(|i| dot_only(i)));
+        #[cfg(not(windows))]
+        let _ = w.set_badge_count((n > 0).then_some(n as i64));
+    }
+}
+
+/// The app icon with a red dot in its top-right quarter.
+fn with_dot(icon: &Image<'_>) -> Image<'static> {
+    paint_dot(icon.rgba().to_vec(), icon.width(), icon.height())
+}
+
+/// Just the dot, for the taskbar overlay (Windows draws it over the button's corner).
+#[cfg(windows)]
+fn dot_only(icon: &Image<'_>) -> Image<'static> {
+    let (w, h) = (icon.width(), icon.height());
+    paint_dot(vec![0; (w * h * 4) as usize], w, h)
+}
+
+fn paint_dot(mut rgba: Vec<u8>, w: u32, h: u32) -> Image<'static> {
+    let r = w.min(h) as f32 * 0.24;
+    let (cx, cy) = (w as f32 - r - 0.5, r + 0.5);
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
+            if d <= r {
+                let i = ((y * w + x) * 4) as usize;
+                let white = d > r - (r * 0.22).max(1.0);
+                rgba[i..i + 4].copy_from_slice(if white {
+                    &[255, 255, 255, 255]
+                } else {
+                    &[220, 38, 38, 255]
+                });
+            }
+        }
+    }
+    Image::new_owned(rgba, w, h)
 }
 
 pub fn show_main(app: &AppHandle) {

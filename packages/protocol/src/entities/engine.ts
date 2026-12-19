@@ -99,6 +99,8 @@ const settingsShape = {
   worktrees: z.object({ root: z.string(), diskBudgetBytes: Count.optional() }),
   /** [M6] */
   remote: z.object({ hosts: z.array(z.string()), origins: z.array(z.string()) }),
+  /** Native notifications from the desktop shell (M2.12). Absent (older stored settings) = on. */
+  notifications: z.object({ enabled: z.boolean() }).optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -115,6 +117,7 @@ export const SettingsPatch = z
     relay: settingsShape.relay.partial(),
     worktrees: settingsShape.worktrees.partial(),
     remote: settingsShape.remote.partial(),
+    notifications: z.object({ enabled: z.boolean() }).partial(),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;
