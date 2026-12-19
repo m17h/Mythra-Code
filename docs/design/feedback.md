@@ -60,3 +60,21 @@ should be meeting and soon exceeding."
       permissions, which skills, sub-agent and follow-up policies.
 11. **Function from round 1 that survives:** the Desk (what needs you), Receipts with evidence that Mythra
    collected, the managed-agents roster, pinned "Done when" criteria, and a queue. Their *form* starts over.
+
+## Round 2 feedback (2026-12-19)
+
+"Overall the designs are getting better but I still haven't seen the one that meets my standards yet, but
+we're much closer now than we were before."
+
+12. **Opus is the base.** Morgan probably likes Opus's round 2 direction more overall (thread strip, the
+    Run control with its timer and Stop, the project page).
+13. **Take Astra's dark-mode colours and Astra's left sidebar.** Astra's dark palette was better, and so
+    was its sidebar: New thread, Desk and Add project at the top, then machine › project › thread.
+14. **Powerful but intuitive, and intuitive comes from simplicity without giving up capability.** Every
+    element must justify itself. Prefer progressive disclosure over showing everything at once; the
+    power is one step away, never in the way.
+15. **Beautiful motion on every transition:** opening and closing the sidebar, the right panel, Settings,
+    menus, dialogs, the project page, and anything else that appears or disappears. Motion is quick,
+    smooth and interruptible. It never delays the user, and it respects reduced-motion settings.
+16. **The whole app has to be fast and efficient.** Animate only `transform` and `opacity`, no layout
+    thrash, no heavy effects. Instant response to input matters more than decoration.
