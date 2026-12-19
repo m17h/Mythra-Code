@@ -75,14 +75,20 @@ export class CheckRuns {
       await this.#a.store.all(`SELECT doc FROM check_runs WHERE status IN ${LIVE_CHECK}`),
     );
     if (rows.length === 0) return;
-    await this.#a.write((tx, at) => {
-      for (const r of rows) {
-        this.#put(tx, { ...r, status: "cancelled", cancelReason: "engineStopped", endedAt: at });
-      }
+    for (const threadId of new Set(rows.map((r) => r.threadId))) {
+      await this.#inThread(threadId, (s) => {
+        for (const r of rows.filter((x) => x.threadId === threadId)) {
+          const run: CheckRun = { ...r, status: "cancelled", cancelReason: "engineStopped" };
+          this.#put(s.tx, { ...run, endedAt: s.at });
+          s.checkRunChanged(run);
+        }
+      }).catch((err) => this.#a.log(`check runs on ${threadId} weren't ended`, err));
+    }
+    await this.#a.write((tx) =>
       tx.write({
         sql: "UPDATE outputs SET ended = 1 WHERE source_kind = 'checkRun' AND ended = 0",
-      });
-    });
+      }),
+    );
   }
 
   /** `checks.run`: the thread's approved checks (or the ones named), now. */
@@ -243,8 +249,8 @@ export class CheckRuns {
     for (const queued of b.runs) {
       const early = this.#reason(b, queued.id);
       if (early) {
-        await this.#a.write((tx, at) =>
-          this.#end(tx, { ...queued, status: "cancelled", cancelReason: early, endedAt: at }),
+        await this.#inThread(b.threadId, (s) =>
+          this.#endIn(s, { ...queued, status: "cancelled", cancelReason: early }),
         );
         continue;
       }
@@ -259,9 +265,7 @@ export class CheckRuns {
     const dir = ctx.checkout?.path ?? "";
     if (def?.state !== "approved" || def.version !== queued.checkVersion || dir === "") {
       // The definition changed after it was queued (I-K2): nothing runs.
-      await this.#a.write((tx, at) =>
-        this.#end(tx, { ...queued, status: "cancelled", endedAt: at }),
-      );
+      await this.#inThread(b.threadId, (s) => this.#endIn(s, { ...queued, status: "cancelled" }));
       return;
     }
     let run: CheckRun = { ...queued, status: "running" };
@@ -269,16 +273,17 @@ export class CheckRuns {
     const got = await host.lease({
       threadId: b.threadId,
       op: { type: "acquireCheck", checkRunId: run.id },
-      write: (tx, at) => {
+      write: (tx, at, _c, s) => {
         run = { ...queued, status: "running", startedAt: at };
         this.#put(tx, run);
+        s.checkRunChanged(run);
       },
     });
     if (!got.ok) {
       // A turn got the checkout first (I-K3): the rest of the batch gives way too.
       b.superseded = true;
-      await this.#a.write((tx, at) =>
-        this.#end(tx, { ...queued, status: "cancelled", cancelReason: "superseded", endedAt: at }),
+      await this.#inThread(b.threadId, (s) =>
+        this.#endIn(s, { ...queued, status: "cancelled", cancelReason: "superseded" }),
       );
       return;
     }
@@ -326,7 +331,7 @@ export class CheckRuns {
     await host.lease({
       threadId: b.threadId,
       op: { type: "release", holderId: run.id },
-      write: (tx, at) => this.#end(tx, { ...final, endedAt: at }),
+      write: (_tx, _at, _c, s) => this.#endIn(s, final),
     });
   }
 
@@ -342,8 +347,8 @@ export class CheckRuns {
     await this.#a.host.lease({
       threadId: run.threadId,
       op: { type: "release", holderId: run.id },
-      write: (tx, at) =>
-        this.#end(tx, { ...run, status: "cancelled", cancelReason: reason, endedAt: at }),
+      write: (_tx, _at, _c, s) =>
+        this.#endIn(s, { ...run, status: "cancelled", cancelReason: reason }),
     });
   }
 
@@ -353,6 +358,19 @@ export class CheckRuns {
     );
     if (!run) throw notFound("check run", id);
     return run;
+  }
+
+  /** Writes in the thread's actor, so its activity and Desk entries follow the run. */
+  async #inThread(threadId: ThreadId, build: (s: engine.FeatureStep) => void): Promise<void> {
+    if (this.#a.closed) return;
+    await this.#a.host.thread(threadId, build);
+  }
+
+  /** Ends the run in the thread's step, at the step's time. */
+  #endIn(s: engine.FeatureStep, run: CheckRun): void {
+    const ended = { ...run, endedAt: s.at };
+    this.#end(s.tx, ended);
+    s.checkRunChanged(ended);
   }
 
   /** The run's final row; its output ends with it. */

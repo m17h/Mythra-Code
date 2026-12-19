@@ -3,6 +3,7 @@
 // written once each with a revision compare-and-set, the derived activity, and the Desk delta.
 import type {
   Checkout,
+  CheckRun,
   HostId,
   IdKind,
   IdOf,
@@ -10,6 +11,7 @@ import type {
   ItemId,
   Project,
   QueueEntry,
+  Receipt,
   Request,
   Thread,
   Turn,
@@ -19,6 +21,14 @@ import type {
 import { deriveActivity } from "../lifecycle/activity.ts";
 import type { Store } from "../store/store.ts";
 import { deskEntriesFor } from "./desk.ts";
+import {
+  EMPTY_REVIEW,
+  parseReview,
+  type ReviewView,
+  reviewReads,
+  withCheckRun,
+  withReceipt,
+} from "./review.ts";
 import { LIVE_TURN_STATUSES, parseDoc, parseDocs } from "./rows.ts";
 import { clean, sameJson } from "./support.ts";
 import {
@@ -42,6 +52,8 @@ export interface ThreadView {
   queue: QueueEntry[];
   /** The most recent turn by seq, terminal or not. */
   latestTurn: { id: TurnId; status: TurnStatus; seq: number } | null;
+  /** The latest Receipt and the check runs (absent: none, as for a thread made in this step). */
+  review?: ReviewView;
 }
 
 export interface LoadedView {
@@ -81,8 +93,9 @@ export async function loadView(store: Store, threadId: string): Promise<LoadedVi
       params: t,
     },
     { sql: "SELECT coalesce(max(seq), 0) AS n FROM items WHERE thread_id = ?", params: t },
+    ...reviewReads(threadId),
   ]);
-  const [th, pr, co, turns, reqs, queue, latest, items] = results;
+  const [th, pr, co, turns, reqs, queue, latest, items, receipts, runs] = results;
   const thread = parseDoc<Thread>(th?.[0]);
   const project = parseDoc<Project>(pr?.[0]);
   if (!thread || !project) return null;
@@ -102,6 +115,7 @@ export async function loadView(store: Store, threadId: string): Promise<LoadedVi
             seq: Number(last.seq),
           }
         : null,
+      review: parseReview(threadId, receipts ?? [], runs ?? []),
     },
     maxItemSeq: Number(items?.[0]?.n ?? 0),
     maxTurnSeq: Number(last?.seq ?? 0),
@@ -239,6 +253,17 @@ export class ThreadStep {
     this.view.checkout = c;
   }
 
+  /** A Receipt (and the check runs it queued) was written in this step: it's the latest, unreviewed. */
+  receiptAdded(r: Receipt, runs: readonly CheckRun[]): void {
+    this.view.thread = { ...this.view.thread, latestReceiptId: r.id, review: "unreviewed" };
+    this.view.review = withReceipt(r, runs, this.view.review ?? EMPTY_REVIEW);
+  }
+
+  /** One of this thread's check runs was written in this step. */
+  checkRunChanged(run: CheckRun): void {
+    this.view.review = withCheckRun(run, this.view.review ?? EMPTY_REVIEW);
+  }
+
   /** Builds the transaction: derived activity, changed aggregates, the thread, the Desk delta. */
   finish(): Tx {
     const v = this.view;
@@ -248,7 +273,7 @@ export class ThreadStep {
       childAwaitingLaunchApproval: false,
       threadHold: v.thread.hold !== null,
       headQueueEntryHeld: v.queue[0]?.state === "held",
-      liveCheckRun: false,
+      liveCheckRun: (v.review?.live.length ?? 0) > 0,
       activeChildren: false,
     });
     v.thread = clean({ ...v.thread, activity, activeTurnId: v.activeTurn?.id ?? null });

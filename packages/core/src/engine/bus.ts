@@ -18,6 +18,8 @@ import type { TransactionResult } from "../store/store.ts";
 import type { CommandMeta } from "./actor.ts";
 import type { AppliedReceipt, EngineCore } from "./core.ts";
 import { EngineError, type StoredRefusal, toEngineError, unsupported } from "./errors.ts";
+import { attemptHandlers } from "./handlers/attempts.ts";
+import { checkoutHandlers } from "./handlers/checkouts.ts";
 import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts";
 import { projectHandlers } from "./handlers/projects.ts";
 import { threadHandlers } from "./handlers/threads.ts";
@@ -33,7 +35,13 @@ export interface Envelope {
 
 export type DispatchReply = { ok: true; result: unknown } | { ok: false; error: RpcError };
 
-const HANDLERS: HandlerTable = { ...projectHandlers, ...threadHandlers, ...turnHandlers };
+const HANDLERS: HandlerTable = {
+  ...projectHandlers,
+  ...threadHandlers,
+  ...turnHandlers,
+  ...attemptHandlers,
+  ...checkoutHandlers,
+};
 
 /**
  * While draining (lifecycle.md E7) no new work starts, but running work must still be able to end:

@@ -39,6 +39,11 @@
         {
           "kind": "testsModified",
           "paths": ["src/auth/callback.test.ts"]
+        },
+        {
+          "kind": "secretAdded",
+          "paths": ["src/auth/config.ts"],
+          "detail": "src/auth/config.ts: looks like an AWS access key"
         }
       ],
       "agentReport": {
@@ -59,6 +64,7 @@
       "durationMs": 182000,
       "provider": "claude",
       "model": "claude-opus-5-5",
+      "keepMessage": "Fix the login redirect\n\nFixed the redirect: the callback read `next` before the session loaded.\n",
       "createdAt": "2026-12-19T10:03:00.000Z"
     },
     "checkRuns": [

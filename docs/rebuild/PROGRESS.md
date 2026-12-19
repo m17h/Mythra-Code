@@ -269,7 +269,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     frees check and Git-op writers and zeroes shared holders.
   - Checks run in the thread's checkout under the writer lease, one at a time, and go stale or
     current from the live tree on every read. Post-run checks queue at turn end, and the Receipt
-    lists them. Receipt risk flags cover only `checkInputChanged` (M2.11 owns the rest). Results
+    lists them. Receipt risk flags covered only `checkInputChanged` here; M2.11 added the rest (below). Results
     aren't pushed when the tree changes; that needs a file watcher (M4).
   - Find runs a detector (package scripts, Cargo, Make, Compose, Python, Go, Deno, Procfile), then
     an optional model pass only through a provider mode with `level: "readOnly"`. The model runs
@@ -369,3 +369,38 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - `threadSnapshot` reads results by position (0–15). Three branches have collided there already;
     when someone next touches it, switch to named queries.
   - `followUp.cancel` is now allowed while draining.
+- **Projects, worktrees, Receipt, Desk and Keep (M2.4; engine side of M2.11, box stays open for its
+  UI):** all through core's command bus, with tests in `apps/engine/src/features/review.test.ts`.
+  - **Worktrees.** A new worktree runs the project's "Before each worktree" command once, before the
+    first turn, only when the project is trusted (untrusted: a notice, nothing runs). It runs through
+    the feature port's spawner (the Job Object in the app), as a `Worktree setup` tool item whose
+    output is a `tool` output. If it fails or times out (15 min), the first message isn't sent; the
+    user sends it again to go on. The task's base snapshot is taken after setup, so its files never
+    show in a Receipt. Recovery marks a setup the engine died in as failed.
+  - **`checkout.remove`** (core `handlers/checkouts.ts`): refused while a turn, check, Run session
+    or terminal is live (`THREAD_BUSY`/`LEASE_BUSY`, via the Git-op writer lease) and, without
+    `discardUncommitted`, while the worktree has uncommitted changes (`INVALID_STATE dirty`). It
+    closes the threads' idle provider sessions first (PLATFORM-028: Windows can't delete a process's
+    working folder). The branch is deleted only when none of its commits are missing elsewhere;
+    otherwise the result says why it stayed. The row stays with `removedAt`; its threads can't send.
+  - **Receipt** (`features/receipts.ts`, `features/risks.ts`): diffs the task's base snapshot to the
+    turn's end, carries the turn's last `report` item and a Keep message draft, and flags risks from
+    a small set (secrets added or secret files touched, tests deleted/skipped/modified, check inputs,
+    CI, dependencies, lockfiles, config, deleted files, large or binary diffs). Secret values are
+    never copied. Receipts and check-run changes are written in the thread's actor
+    (`FeatureHost.thread`, the lease `write`'s step), so review state and the Desk follow them.
+  - **Desk** (`engine/desk.ts`, `engine/review.ts`): bucket 1 for requests and holds (a thread there
+    isn't also in "running"), 2 when the latest unreviewed Receipt has a failed check, 3 when it's
+    unreviewed and idle, 4 for a live turn or running checks. `attempt.markReviewed` and
+    `attempt.discard` are served.
+  - **Keep** (`attempt.keep`, core `engine/keep.ts`, `@mythra/git` `keepTree`/`applyTreeChanges`):
+    commits HEAD with the Receipt's changed paths set as its tree has them (exactly the Receipt's
+    tree when the task started clean; the user's earlier uncommitted work stays uncommitted), with
+    `commit-tree` (no hooks), on HEAD's branch by compare-and-set, never pushed. Refused when HEAD
+    moved or when the live tree differs from the Receipt (`STALE_EVIDENCE` unless `acceptStale`). A
+    retry that finds the commit already made records it without committing again. A file both the
+    user (before the task) and the agent changed is committed as the agent left it, with both.
+  - **Not built:** `project.relink` and the `missing` project state; `Checkout.diskBytes` (removal
+    reports `freedBytes`); Desk follow-ups waiting on the user (M3.19). Keep resets the index, so
+    anything the user had staged in a project-folder checkout is unstaged (files are untouched).
+    Repo-configured clean filters still run in snapshots and Keep's index reset, as before.

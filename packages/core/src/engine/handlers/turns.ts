@@ -33,6 +33,9 @@ export const turnHandlers: HandlerTable = {
     onThread(ctx, a.threadId, (s, actor) => {
       checkRev(s.thread.rev, ctx.expectRev);
       if (s.thread.state !== "open") throw invalidState(s.thread.state, "the thread isn't open");
+      if (s.view.checkout?.removedAt) {
+        throw invalidState("checkoutRemoved", "this thread's worktree was removed");
+      }
       let binding = s.thread.binding;
       if (a.binding) {
         const input = { ...bindingInput(binding), ...a.binding };

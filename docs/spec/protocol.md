@@ -426,7 +426,8 @@ interface Commands {
 
   // ── Checkouts [A1] ──
   "checkout.remove":    { args: { checkoutId: CheckoutId; discardUncommitted: boolean };              // checkout req host
-                          result: { freedBytes: number } };  // refuses active leases; refuses unkept work unless discardUncommitted
+                          result: { freedBytes: number; branch?: { name: string; deleted: boolean; keptReason?: string } } };
+                          // refuses live turns, Run and terminals; refuses uncommitted work unless discardUncommitted
   "checkout.resolveQuarantine": { args: { checkoutId: CheckoutId; action: "recheck" | "terminate" };  // checkout req host
                           result: { state: "free" | "quarantined" } };
 
@@ -599,6 +600,7 @@ interface Checkout {
   lease: CheckoutLease;
   setup: "none" | "pending" | "running" | "done" | "failed";
   diskBytes?: number; createdAt: Iso;
+  removedAt?: Iso;                                         // a removed worktree; its threads can't send
 }
 interface CheckoutLease {
   state: "free" | "held" | "quarantined";
@@ -747,9 +749,11 @@ interface Receipt {
   checkRunIds: CheckRunId[]; risks: RiskFlag[]; agentReport: AgentReport | null;
   usage?: UsageAmount; durationMs: number; provider: ProviderId; model: string;
   freshness?: Freshness;                                   // [M4]
+  keepMessage?: string;                                    // Keep's draft: task title, blank line, report summary
   createdAt: Iso;
 }
-interface RiskFlag { kind: "testsDeleted" | "testsModified" | "testsSkipped" | "dependencyChanged" | "lockfileChanged" | "ciChanged" | "secretFileTouched" | "checkInputChanged" | "largeDiff" | "binaryChanged" | "outsideCheckoutWrite" | "reproScriptEdited"; paths: string[]; detail?: string }
+interface RiskFlag { kind: "testsDeleted" | "testsModified" | "testsSkipped" | "dependencyChanged" | "lockfileChanged" | "ciChanged" | "secretFileTouched" | "checkInputChanged" | "configChanged" | "filesDeleted" | "secretAdded" | "largeDiff" | "binaryChanged" | "outsideCheckoutWrite" | "reproScriptEdited"; paths: string[]; detail?: string }
+// secretAdded names the file and the kind of credential in `detail`, never the value.
 interface AgentReport { summary: string; verified: string[]; notVerified: string[]; risks: string[]; followUps: string[] }
 
 type DiffScope = { kind: "cumulative" } | { kind: "turn"; turnId: TurnId } | { kind: "snapshots"; from: SnapshotId; to: SnapshotId } | { kind: "receipt"; receiptId: ReceiptId };
@@ -939,9 +943,18 @@ layer's `roles.main`; an explicit personal value wins.
 - **`request.answer`** is the single atomic claim. The winner gets `{state:"claimed"}`; everyone else gets
   `REQUEST_ALREADY_CLAIMED` (or `REQUEST_EXPIRED`). Delivery to the provider is reported by the request's
   `answered` / `undelivered` state.
-- **`attempt.keep`** commits the receipt's `tree`, not the live worktree. Requires no active turn, no running
-  check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise). In a project-folder checkout it
-  also requires `HEAD == receipt snapshot head` (`INVALID_STATE` otherwise).
+- **`attempt.keep`** commits the receipt's `tree`, not the live worktree: HEAD with every path the receipt
+  changed (from its `baseSnapshotId`) set as `tree` has it. When the task started from a clean checkout that is
+  `tree` exactly; changes that were already uncommitted before the task stay uncommitted. Requires no active
+  turn, no running check and the checkout lease free (`THREAD_BUSY` / `LEASE_BUSY` otherwise), the receipt to
+  be the thread's latest (`INVALID_STATE notLatest`) and `HEAD == receipt snapshot head` in every checkout
+  (`INVALID_STATE headMoved`). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
+  unless `acceptStale`). The commit runs no hooks, moves the branch by compare-and-set and is never pushed; a
+  retry after a crash that finds the commit already made records it without committing again.
+- **`checkout.remove`** removes a Mythra-created worktree only: refused while a turn, check, Run session or
+  terminal is live (`THREAD_BUSY` / `LEASE_BUSY`) and, unless `discardUncommitted`, while it has uncommitted
+  changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
+  otherwise `branch.keptReason` says why it stayed. The checkout row stays with `removedAt`.
 - **`handoff.start`** re-derives the source tree; if it differs from `sourceTree`, or the source has run since
   `previewId`, → `STALE_SOURCE`. `checkout:"same"` transfers the writer lease atomically and sets the source
   thread `handedOff`.

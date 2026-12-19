@@ -17,6 +17,7 @@ import { RunSessions } from "./run.ts";
 import { type TerminalOptions, Terminals } from "./terminal.ts";
 import { UsageFeature } from "./usage.ts";
 import { type VoiceDeps, VoiceFeature } from "./voice.ts";
+import { WorktreeSetups } from "./worktree-setup.ts";
 
 export interface FeatureDeps {
   /** The engine's data folder; output spill files go under `outputs/`. */
@@ -37,6 +38,8 @@ export interface FeatureDeps {
   git?: Git | undefined;
   /** The Find run command's model turn time limit (default 90 s). */
   findTimeoutMs?: number | undefined;
+  /** A worktree setup command's time limit (default 15 minutes). */
+  worktreeSetupTimeoutMs?: number | undefined;
 }
 
 type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort;
@@ -69,6 +72,12 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
     usageRecorded: () => usage.usageRecorded(),
     findTimeoutMs: deps.findTimeoutMs,
+  });
+
+  const setups = new WorktreeSetups(a, outputs, {
+    spawner: deps.spawner,
+    env: deps.env,
+    timeoutMs: deps.worktreeSetupTimeoutMs,
   });
 
   const port: Port = {
@@ -161,13 +170,14 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       relay.close();
       usage.close();
       // Ending the processes may still write their final status; then nothing more is written.
-      await Promise.all([run.close(), terminals.dispose(), checks.close()]);
+      await Promise.all([run.close(), terminals.dispose(), checks.close(), setups.close()]);
       await outputs.flush();
       await a.lane.idle();
       a.close();
     },
 
-    activeWork: () => run.activeWork() + terminals.activeWork() + checks.activeWork(),
+    activeWork: () =>
+      run.activeWork() + terminals.activeWork() + checks.activeWork() + setups.activeWork(),
     turnEnded: (e) => checks.checksTurnEnded(e),
     supersede: (e) => checks.supersede(e),
 
@@ -194,5 +204,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     usage: port,
     relay: port,
     agentConfig: port,
+    // Only the setup command so far; core answers `checkout.remove` itself (M2.4).
+    host: { startWorktreeSetup: (req) => setups.start(req) },
   };
 }

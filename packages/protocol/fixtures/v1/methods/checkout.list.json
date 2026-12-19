@@ -27,6 +27,26 @@
         "setup": "done",
         "diskBytes": 734003200,
         "createdAt": "2026-12-19T10:00:00.000Z"
+      },
+      {
+        "id": "cko_01JFX0CHECK0VT000000002",
+        "rev": 5,
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "kind": "worktree",
+        "path": "C:\\mw\\cd34",
+        "identity": "c:\\mw\\cd34|vol:1a2b3c4d|fid:0x0001000000002b11",
+        "branch": "mythra/try-cache",
+        "baseCommit": "1a954628a960aaef81d7b2d4521929579f3541e6",
+        "lease": {
+          "state": "free",
+          "shared": {
+            "runSessions": 0,
+            "terminals": 0
+          }
+        },
+        "setup": "done",
+        "createdAt": "2026-12-19T09:00:00.000Z",
+        "removedAt": "2026-12-19T11:00:00.000Z"
       }
     ]
   }

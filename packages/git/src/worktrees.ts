@@ -66,6 +66,11 @@ export interface RemoveWorktreeOptions {
   force?: boolean;
   /** Also delete the `mythra/` branch, bound to the tip seen here (GIT-021). */
   deleteBranch?: boolean;
+  /**
+   * Commits only this branch holds: `refuse` the removal (default, unless forced), or remove the
+   * folder and `keepBranch` (never deleted, even when forced), so kept work stays reachable.
+   */
+  unmerged?: "refuse" | "keepBranch";
 }
 
 export interface RemoveResult {
@@ -253,14 +258,15 @@ export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promis
   const tip = await branchTip(git, repo, branch);
   const tips = [...new Set([tip, entry.prunable ? null : entry.head].filter((t) => t !== null))];
 
+  const keepUnmerged = o.unmerged === "keepBranch";
+  const count =
+    !o.force || keepUnmerged ? await unmergedCount(git, repo, tips, marker.base, branch) : 0;
+  const unmerged = `${count} commit(s) on ${branch} aren't on any other branch`;
   if (!o.force) {
     if (!entry.prunable && (await readStatus(git, entry.path)).length > 0) {
       throw new GitError("dirty", `Worktree has uncommitted changes: ${entry.path}`);
     }
-    const count = await unmergedCount(git, repo, tips, marker.base, branch);
-    if (count > 0) {
-      throw new GitError("unmerged", `${count} commit(s) on ${branch} aren't on any other branch`);
-    }
+    if (count > 0 && !keepUnmerged) throw new GitError("unmerged", unmerged);
   }
 
   if (entry.prunable) {
@@ -271,6 +277,7 @@ export async function removeWorktree(git: Git, o: RemoveWorktreeOptions): Promis
   }
 
   if (!o.deleteBranch) return { branch, branchDeleted: false };
+  if (count > 0 && keepUnmerged) return { branch, branchDeleted: false, branchKept: unmerged };
   if (tip === null) return { branch, branchDeleted: false, branchKept: "branch no longer exists" };
   const elsewhere = entries.some((e) => e !== entry && e.branch === branch);
   if (elsewhere)
