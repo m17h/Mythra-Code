@@ -87,3 +87,9 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   on the second call, so a session closed after its process exited could return before the
   recording reached disk (the `replay.test.ts` flake). `close()` now shares one promise, and the
   fake and Codex sessions await it even when already closed.
+- **Claude adapter (M3.1-M3.4, merged):** live on CLI 2.1.346 for detect, the billing check, plain
+  answers, approvals, Stop during a tool call and MCP injection. Steer, resume, the usage limit and
+  questions were checked only in replay through the real SDK against a fake CLI; check them live
+  during the dogfood (M2.14). CLAUDE-033: bypass mode never calls our permission callback, so a
+  question in bypass mode may go unanswered; untested. Deferred quirks (004, 005, 009, 035, 048,
+  064, 066, 068) each name the plan item that will handle them.

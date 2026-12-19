@@ -1,0 +1,261 @@
+// A stand-in for the `claude` binary that speaks its stream-json protocol to the real Agent SDK,
+// playing a recorded fixture or a synthetic scenario. `MYTHRA_CLAUDE_FAKE` is `file:<path>` or
+// `scenario:<name>`. Out frames are written as recorded (gaps capped); at each recorded in frame
+// it waits for the matching input. Recorded UUIDs and the session id become the live ones.
+// Inputs the script didn't record are handled the way the CLI does: an extra user message is a
+// steer folded into the next result, an extra interrupt ends the run as cancelled.
+import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { REC_SESSION, syntheticFrames } from "./scenarios.ts";
+
+type Data = Record<string, unknown>;
+interface Frame {
+  t: number;
+  dir: "in" | "out" | "err";
+  data: unknown;
+}
+type Kind = "user" | "permission" | "interrupt";
+
+const MAX_GAP_MS = 100;
+const spec = process.env.MYTHRA_CLAUDE_FAKE ?? "";
+const frames: Frame[] = spec.startsWith("file:")
+  ? readFileSync(spec.slice(5), "utf8")
+      .split(/\r?\n/)
+      .filter((l) => l.trim() !== "")
+      .map((l) => JSON.parse(l) as Frame)
+      .filter((f) => "dir" in f)
+  : syntheticFrames(spec.replace(/^scenario:/, ""));
+
+const arg = (name: string): string | null => {
+  const a = process.argv.find((x) => x.startsWith(`${name}=`));
+  if (a) return a.slice(name.length + 1);
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? (process.argv[i + 1] ?? null) : null;
+};
+const resumed = arg("--resume");
+const liveSession = resumed ?? arg("--session-id") ?? REC_SESSION;
+const recordedSession = findSession() ?? REC_SESSION;
+const ids = new Map<string, string>([[recordedSession, liveSession]]);
+
+function findSession(): string | null {
+  for (const f of frames) {
+    const s = (f.data as Data | null)?.session_id;
+    if (f.dir === "out" && typeof s === "string") return s;
+  }
+  return null;
+}
+
+const kindOf = (f: Frame): Kind | null => {
+  const d = (f.data ?? {}) as Data;
+  if (d.type === "user") return "user";
+  if (d.type === "control_response") return "permission";
+  if (d.type === "control_request" && (d.request as Data)?.subtype === "interrupt")
+    return "interrupt";
+  return null;
+};
+
+function emit(data: unknown): void {
+  let text = JSON.stringify(data);
+  for (const [rec, live] of ids) text = text.split(rec).join(live);
+  process.stdout.write(`${text}\n`);
+}
+
+// ── Input ──────────────────────────────────────────────────────────────────────────────────────
+const inbox: { kind: Kind; data: Data }[] = [];
+let wake: (() => void) | null = null;
+let aborted = false;
+let prompt: { rec: string; live: string; started: boolean } | null = null;
+const steers: string[] = [];
+let pos = 0;
+let waiting: Kind | null = null;
+
+const notify = () => {
+  const w = wake;
+  wake = null;
+  w?.();
+};
+
+/** Whether the script records an interrupt before its next prompt. */
+function interruptExpected(): boolean {
+  if (waiting === "interrupt") return true;
+  for (let i = pos; i < frames.length; i++) {
+    const k = kindOf(frames[i] as Frame);
+    if (k === "interrupt") return true;
+    if (k === "user") return false;
+  }
+  return false;
+}
+
+function onInput(d: Data): void {
+  if (d.type === "control_request") {
+    const req = (d.request ?? {}) as Data;
+    if (req.subtype === "initialize") {
+      const init = frames.find(
+        (f) => (f.data as Data)?.type === "control_response" && f.dir === "out",
+      );
+      const response = ((init?.data as Data)?.response ?? {}) as Data;
+      emit({ type: "control_response", response: { ...response, request_id: d.request_id } });
+      return;
+    }
+    emit({
+      type: "control_response",
+      response: { subtype: "success", request_id: d.request_id, response: {} },
+    });
+    if (req.subtype !== "interrupt") return;
+    if (interruptExpected()) inbox.push({ kind: "interrupt", data: d });
+    else aborted = true;
+    notify();
+    return;
+  }
+  if (d.type === "user") {
+    // Claude queues a message sent while it works and says so at once.
+    // quirk: CLAUDE-011
+    if (prompt)
+      emit({
+        type: "command_lifecycle",
+        command_uuid: d.uuid,
+        state: "queued",
+        session_id: liveSession,
+      });
+    inbox.push({ kind: "user", data: d });
+  } else if (d.type === "control_response") inbox.push({ kind: "permission", data: d });
+  notify();
+}
+
+async function take(kind: Kind): Promise<Data | null> {
+  waiting = kind;
+  try {
+    for (;;) {
+      if (aborted) return null;
+      const i = inbox.findIndex((m) => m.kind === kind);
+      if (i >= 0) return (inbox.splice(i, 1)[0] as { data: Data }).data;
+      await new Promise<void>((r) => {
+        wake = r;
+      });
+    }
+  } finally {
+    waiting = null;
+  }
+}
+
+// ── Script ─────────────────────────────────────────────────────────────────────────────────────
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Ends the running prompt the way Claude does after an interrupt, then skips to the next prompt. */
+function cancelRun(): void {
+  if (prompt?.started) {
+    emit({
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      terminal_reason: "aborted_streaming",
+      user_message_uuids: [prompt.live, ...steers],
+      session_id: liveSession,
+    });
+  }
+  for (const u of [...steers, prompt?.live]) {
+    if (u)
+      emit({
+        type: "command_lifecycle",
+        command_uuid: u,
+        state: "cancelled",
+        session_id: liveSession,
+      });
+  }
+  steers.length = 0;
+  prompt = null;
+  aborted = false;
+  while (pos < frames.length && kindOf(frames[pos] as Frame) !== "user") pos++;
+}
+
+/** Extra user messages the script didn't expect become steers read before the result. */
+function foldSteers(): void {
+  for (let i = inbox.length - 1; i >= 0; i--) {
+    const m = inbox[i] as { kind: Kind; data: Data };
+    if (m.kind !== "user") continue;
+    inbox.splice(i, 1);
+    const u = String(m.data.uuid);
+    steers.push(u);
+    emit({ type: "command_lifecycle", command_uuid: u, state: "started", session_id: liveSession });
+  }
+}
+
+async function run(): Promise<void> {
+  if (resumed) {
+    const restart = frames.findIndex((f) => (f.data as Data)?.op === "restart");
+    pos = restart + 1;
+  }
+  let lastT: number | null = null;
+  while (pos < frames.length) {
+    if (aborted) {
+      cancelRun();
+      continue;
+    }
+    const f = frames[pos++] as Frame;
+    const d = (f.data ?? {}) as Data;
+    if (f.dir === "err") {
+      process.stderr.write(String(f.data));
+      continue;
+    }
+    if (f.dir === "in") {
+      const kind = kindOf(f);
+      if (!kind) continue;
+      const got = await take(kind);
+      if (!got) {
+        pos--;
+        continue;
+      }
+      if (kind === "user") {
+        ids.set(String(d.uuid), String(got.uuid));
+        prompt ??= { rec: String(d.uuid), live: String(got.uuid), started: false };
+      }
+      continue;
+    }
+    if (d.type === "control_response") continue;
+    if (d.type === "mythra_fake") {
+      if (d.op === "exit") process.exit(Number(d.code ?? 1));
+      if (d.op === "restart") break;
+      continue;
+    }
+    if (lastT !== null) await sleep(Math.min(MAX_GAP_MS, Math.max(0, f.t - lastT)));
+    lastT = f.t;
+    if (aborted) {
+      pos--;
+      continue;
+    }
+    if (d.type === "result") foldSteers();
+    if (d.type === "result" && steers.length) {
+      const named = Array.isArray(d.user_message_uuids) ? d.user_message_uuids : [];
+      emit({ ...d, user_message_uuids: [...named, ...steers] });
+      for (const u of steers.splice(0)) {
+        emit({
+          type: "command_lifecycle",
+          command_uuid: u,
+          state: "completed",
+          session_id: liveSession,
+        });
+      }
+      continue;
+    }
+    emit(d);
+    if (d.type === "command_lifecycle" && prompt) {
+      const live = ids.get(String(d.command_uuid)) ?? String(d.command_uuid);
+      if (live === prompt.live && d.state === "started") prompt.started = true;
+      if (live === prompt.live && (d.state === "completed" || d.state === "cancelled"))
+        prompt = null;
+    }
+  }
+  // Like the CLI, stay up until stdin closes.
+}
+
+const rl = createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  try {
+    onInput(JSON.parse(line) as Data);
+  } catch {
+    // Not JSON: the real CLI ignores it too.
+  }
+});
+rl.on("close", () => process.exit(0));
+void run();

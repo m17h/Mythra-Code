@@ -4,6 +4,8 @@ The registry of everything known about driving Claude Code, harvested from Mythr
 T3 Code's Agent SDK adapter before any 2.0 provider code exists (PLAN.md §2 "Provider layer", M0.6).
 Code that handles a quirk cites it as `// quirk: CLAUDE-NNN`.
 
+Citations: enforced
+
 **Status**
 
 - `active`: still applies when 2.0 drives Claude through the official Agent SDK (TypeScript).
@@ -11,6 +13,7 @@ Code that handles a quirk cites it as `// quirk: CLAUDE-NNN`.
   delete it once the M0.10 spike confirms.
 - `unverified`: seen in one codebase or inferred, not yet confirmed against the SDK. The M0.10 spike or
   the first M3 fixture settles it.
+- `deferred`: real, but handled by the later plan item named in the entry, so no code cites it yet.
 
 **Sources**
 
@@ -104,7 +107,7 @@ then turn boundaries, then platform, then cosmetics.
   `provider/ClaudeProvider.ts:235-239`.
 
 ### CLAUDE-004 — The signed-in account can change under a running or idle process
-- Status: active
+- Status: deferred (M1.4: the engine keeps the auth generation and binds each send to the account; the adapter already reports each session's `auth.fingerprint`)
 - Seen in: 1.x 1.37.3
 - Symptom: The user runs `claude auth login` in a terminal, or signs in to another account, while Mythra
   shows the old one. A message queued or typed under account A runs on account B. A process kept warm
@@ -124,7 +127,7 @@ then turn boundaries, then platform, then cosmetics.
   `src-tauri/src/provider_auth.rs:417-437`.
 
 ### CLAUDE-005 — `claude auth status` output is messy and its exit code matters
-- Status: active
+- Status: deferred (the sign-in flow, which has no plan item yet; detection reads the initialize answer's account instead of `auth status`)
 - Seen in: 1.x 1.37.3
 - Symptom: The JSON can be preceded by an update banner or deprecation notice, and long values wrap in a
   narrow terminal. Signed out exits **1** with `loggedIn:false, authMethod:"none"`. Before 2.1.300 a Console
@@ -184,7 +187,7 @@ then turn boundaries, then platform, then cosmetics.
 - Source: T3 `provider/Drivers/ClaudeHome.ts:37-50`, T3 `docs/user/providers-claude.md` ("Multiple accounts").
 
 ### CLAUDE-009 — Subscription sign-in flow
-- Status: active
+- Status: deferred (the sign-in flow, which has no plan item yet)
 - Seen in: 1.x 1.37.3; T3 f04f0d90
 - Symptom: `claude auth login` is interactive. On Windows a GUI process has no console, so the CLI's
   prompts and diagnostics are invisible unless it gets one. The browser flow can hang forever. Billing
@@ -614,7 +617,7 @@ then turn boundaries, then platform, then cosmetics.
 - Source: 1x `src-tauri/src/lib.rs:8022-8061`, `lib.rs:8086-8106`.
 
 ### CLAUDE-035 — Containment needs an allowlist, not a deny list
-- Status: active
+- Status: deferred (M3.11: containment of managed children; M3.2 passes no tool restrictions)
 - Seen in: 1.x 1.37.3
 - Symptom: Deny lists rot. `Task` was renamed `Agent` in 2.1.63, and `Workflow`, cron, remote-trigger and
   peer-messaging tools were added later, so fan-out routes leaked through. A `context: fork` Skill and user
@@ -712,7 +715,7 @@ then turn boundaries, then platform, then cosmetics.
 ## Resume and sessions
 
 ### CLAUDE-040 — `--resume` restores the first recorded system prompt
-- Status: unverified
+- Status: active (confirmed on CLI 2.1.346: a resume with the default snapshot kept the first append; `snapshot: false` used the new one)
 - Seen in: 1.x, CLI 2.1.257+
 - Symptom: Recent CLIs restore the system prompt recorded at session start on `--resume`, ignoring changed
   or removed append text until compaction. Edited CLAUDE.md, instructions and delegation rules silently
@@ -845,7 +848,7 @@ then turn boundaries, then platform, then cosmetics.
   `src-tauri/src/lib.rs:6142-6160`.
 
 ### CLAUDE-048 — Reading subscription quota
-- Status: active
+- Status: deferred (M3.14: the usage panel)
 - Seen in: 1.x 1.37.3; T3 f04f0d90
 - Symptom: There is no stable quota API. 1.x ran `-p /usage` (a local command, not billed) and parsed
   text lines like `Current session: 42% used · resets 3pm`. On Windows an uncached DNS lookup of
@@ -869,7 +872,7 @@ then turn boundaries, then platform, then cosmetics.
 ## MCP, settings and models
 
 ### CLAUDE-049 — Pass MCP config without leaking secrets on argv
-- Status: unverified
+- Status: active (verified on CLI 2.1.346: servers and headers travel in the initialize request over stdin, never on argv)
 - Seen in: 1.x 1.37.3; T3 f04f0d90
 - Symptom: An inline `--mcp-config '{…}'` puts server definitions and tokens in the process's argv, which
   every local process can read, and adds to the Windows command-line length. Without strict mode the CLI
@@ -1123,7 +1126,7 @@ then turn boundaries, then platform, then cosmetics.
   1x `src-tauri/src/lib.rs:6932-6960`.
 
 ### CLAUDE-064 — Attachments
-- Status: active
+- Status: deferred (M2.9 and the blob store; until then the adapter refuses attachments before sending)
 - Seen in: 1.x 1.37.3
 - Symptom: Images must be base64 content blocks with a supported media type; non-image files are not
   content. A file outside the project is unreadable unless its folder is granted. Granting a file's parent
@@ -1155,7 +1158,7 @@ then turn boundaries, then platform, then cosmetics.
 - Source: 1x `docs/managed-subagent-conversations.md:143-146`.
 
 ### CLAUDE-066 — Plugins and language servers are fixed at process start
-- Status: active
+- Status: deferred (M1.4: session bindings in the engine)
 - Seen in: 1.x 1.37.3
 - Symptom: A running process keeps the plugins, language servers, skills and MCP servers it started with.
   Changing them in Settings has no effect on open sessions.
@@ -1187,7 +1190,7 @@ then turn boundaries, then platform, then cosmetics.
   1x `src/lib/claudeEvents.ts:323`.
 
 ### CLAUDE-068 — Event replay after a client reconnect
-- Status: active
+- Status: deferred (M1.5 and M1.7: the engine owns and persists the stream)
 - Seen in: 1.x 1.37.3
 - Symptom: In 1.x the webview could reload while Claude kept running, and everything emitted meanwhile
   was lost, including the terminal result. Recovery needed a per-thread ring with an epoch and a gap-free

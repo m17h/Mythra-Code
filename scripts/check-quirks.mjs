@@ -116,7 +116,7 @@ export function parseQuirkDocs(docs) {
     else {
       warnings.push(
         `${id} (${q.file}:${q.line}) has ${written ? `status "${written}"` : "no status"}; ` +
-          "use active, unverified or obsolete",
+          "use active, unverified, deferred or obsolete",
       );
     }
   }

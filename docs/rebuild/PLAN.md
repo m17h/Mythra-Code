@@ -568,10 +568,10 @@ practical.**
 ### M3 · Claude, the Mac, and two providers
 Deliverable: Claude and Codex both work end to end on both machines, with Hand off between them.
 
-- [ ] M3.1 [P] Claude detect: binary resolution including Windows shims, version, auth source, and billing refusal fixtures.
-- [ ] M3.2 Claude Agent SDK streaming session: normalization, approvals and questions, steer, interrupt, sub-agent activity.
-- [ ] M3.3 Claude resume, usage-limit classification, and the `settingSources` policy (D1).
-- [ ] M3.4 (PC) Record and scrub Claude replay fixtures; pass the contract suite.
+- [x] M3.1 [P] Claude detect: binary resolution including Windows shims, version, auth source, and billing refusal fixtures.
+- [x] M3.2 Claude Agent SDK streaming session: normalization, approvals and questions, steer, interrupt, sub-agent activity.
+- [x] M3.3 Claude resume, usage-limit classification, and the `settingSources` policy (D1).
+- [x] M3.4 (PC) Record and scrub Claude replay fixtures; pass the contract suite.
 - [ ] M3.5 [P] `/mcp` agent tools: `mythra_report` with per-run tokens, plus Run start/stop/read and the checks tools (approval unless full access), wired into both providers.
 - [ ] M3.9 [P] "Find run command": a model inspects the project and suggests Run/Before-each-run commands without launching anything.
 - [ ] M3.10 [P] Voice input: dictation into the composer via the user's OpenAI or OpenRouter key (stored in the OS keychain), with push-to-talk and a visible recording state.

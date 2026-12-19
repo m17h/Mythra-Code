@@ -1,0 +1,232 @@
+// Claude's permission callback, translated both ways: a `can_use_tool` request becomes an approval
+// or a question, and the user's answer becomes the SDK's PermissionResult. Permission modes that
+// decide by themselves (full access, read-only) answer here without asking anyone.
+import type {
+  CanUseTool,
+  PermissionResult,
+  PermissionMode as SdkPermissionMode,
+} from "@anthropic-ai/claude-agent-sdk";
+import type { PermissionMode, ToolKind } from "@mythra/protocol";
+import type { EventOf, ProviderAnswer } from "@mythra/provider-kit";
+
+/** The wire shape of a permission request (`control_request` / `can_use_tool`). */
+export interface CanUseToolRequest {
+  subtype: "can_use_tool";
+  tool_name: string;
+  input: Record<string, unknown>;
+  tool_use_id?: string;
+  permission_suggestions?: unknown[];
+  description?: string;
+  title?: string;
+  blocked_path?: string;
+}
+
+export const CLAUDE_PERMISSION_MODES: PermissionMode[] = [
+  { id: "readOnly", label: "Read-only", level: "readOnly" },
+  { id: "default", label: "Ask", level: "ask" },
+  { id: "acceptEdits", label: "Auto-edit", level: "autoEdit" },
+  { id: "bypassPermissions", label: "Full access", level: "full" },
+];
+
+/**
+ * The SDK mode for a Mythra mode id. Read-only runs in the normal mode and denies by callback,
+ * because `dontAsk` also silences the model's questions.
+ * quirk: CLAUDE-034
+ */
+export function sdkPermissionMode(id: string): SdkPermissionMode {
+  switch (id) {
+    case "readOnly":
+    case "default":
+      return "default";
+    case "acceptEdits":
+      return "acceptEdits";
+    case "bypassPermissions":
+      return "bypassPermissions";
+    default:
+      throw new Error(`unknown Claude permission mode "${id}"`);
+  }
+}
+
+const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
+/**
+ * Answers a request without asking when the mode decides it. Full access still gets some calls
+ * routed to the prompt by the CLI's own safety checks; allow them unchanged, except the two that
+ * are questions for the user (CLAUDE-033). Read-only denies everything but questions (CLAUDE-034).
+ * quirk: CLAUDE-033, CLAUDE-034
+ */
+export function autoDecision(modeId: string, toolName: string): PermissionResult | null {
+  if (modeId === "bypassPermissions" && !QUESTION_TOOLS.has(toolName)) {
+    return { behavior: "allow" };
+  }
+  if (modeId === "readOnly" && toolName !== "AskUserQuestion") {
+    return { behavior: "deny", message: "This task is read-only." };
+  }
+  return null;
+}
+
+export function toolKind(name: string): ToolKind {
+  if (name.startsWith("mcp__mythra__")) return "mythra";
+  if (name.startsWith("mcp__")) return "mcp";
+  switch (name) {
+    case "Bash":
+    case "PowerShell":
+    case "BashOutput":
+    case "KillShell":
+      return "command";
+    case "Edit":
+    case "Write":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return "edit";
+    case "Read":
+      return "read";
+    case "Glob":
+    case "Grep":
+    case "ToolSearch":
+      return "search";
+    case "WebFetch":
+    case "WebSearch":
+      return "web";
+    case "Agent":
+    case "Task":
+      return "subagent";
+    default:
+      return "other";
+  }
+}
+
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
+interface AskQuestion {
+  question: string;
+  header?: string;
+  multiSelect?: boolean;
+  options?: { label: string; description?: string }[];
+}
+
+function askQuestions(input: Record<string, unknown>): AskQuestion[] {
+  const qs = Array.isArray(input.questions) ? input.questions : [];
+  return qs.filter(
+    (q): q is AskQuestion => !!q && typeof q === "object" && typeof q.question === "string",
+  );
+}
+
+type Opened = Omit<EventOf<"request.opened">, "type" | "requestId">;
+
+/** What the user sees for a request. */
+export function promptFor(req: CanUseToolRequest): Opened {
+  const input = req.input ?? {};
+  if (req.tool_name === "AskUserQuestion") {
+    return {
+      prompt: {
+        kind: "question",
+        questions: askQuestions(input).map((q, i) => ({
+          id: `q${i}`,
+          text: q.question,
+          options: (q.options ?? []).map((o, j) => ({
+            id: `o${j}`,
+            label: o.label,
+            ...(o.description ? { description: o.description } : {}),
+          })),
+          multiSelect: q.multiSelect === true,
+          allowText: true,
+        })),
+      },
+      options: [],
+    };
+  }
+  const kind = toolKind(req.tool_name);
+  const title = req.title ?? req.description ?? `Claude wants to use ${req.tool_name}`;
+  const command = str(input.command);
+  const path = str(input.file_path) ?? str(input.notebook_path) ?? req.blocked_path;
+  const action =
+    req.tool_name === "ExitPlanMode"
+      ? "other"
+      : req.blocked_path
+        ? "outsideCheckout"
+        : kind === "command"
+          ? "command"
+          : kind === "edit"
+            ? "fileChange"
+            : kind === "web"
+              ? "network"
+              : kind === "mcp" || kind === "mythra"
+                ? "mcpTool"
+                : "other";
+  const detail = req.tool_name === "ExitPlanMode" ? str(input.plan) : req.description;
+  return {
+    prompt: {
+      kind: "approval",
+      action,
+      title,
+      ...(detail && detail !== title ? { detail } : {}),
+      ...(command ? { command } : {}),
+      ...(path ? { paths: [path] } : {}),
+    },
+    options: [
+      { id: "allow", label: "Allow", kind: "allow" },
+      ...(req.permission_suggestions?.length
+        ? [{ id: "allowSession", label: "Allow for this session", kind: "allowSession" as const }]
+        : []),
+      { id: "deny", label: "Deny", kind: "deny" },
+    ],
+  };
+}
+
+/** The SDK result for the user's answer. Anything unrecognised denies (fail closed). */
+export function permissionResult(req: CanUseToolRequest, answer: ProviderAnswer): PermissionResult {
+  const input = req.input ?? {};
+  if (answer.kind === "question" && req.tool_name === "AskUserQuestion") {
+    const qs = askQuestions(input);
+    const answers: Record<string, string> = {};
+    for (const a of answer.answers) {
+      const q = qs[Number(a.questionId.replace(/^q/, ""))];
+      if (!q) continue;
+      const labels = a.optionIds
+        .map((id) => q.options?.[Number(id.replace(/^o/, ""))]?.label)
+        .filter((l): l is string => !!l);
+      const text = a.text?.trim();
+      answers[q.question] = [...labels, ...(text && labels.length === 0 ? [text] : [])].join(", ");
+    }
+    return { behavior: "allow", updatedInput: { ...input, answers } };
+  }
+  if (answer.kind !== "approval") {
+    return { behavior: "deny", message: "Mythra couldn't map this answer; denied." };
+  }
+  switch (answer.optionId) {
+    case "allow":
+      return { behavior: "allow" };
+    case "allowSession":
+      return {
+        behavior: "allow",
+        updatedPermissions: (req.permission_suggestions ?? []).map((s) => ({
+          ...(s as object),
+          destination: "session",
+        })) as NonNullable<Extract<PermissionResult, { behavior: "allow" }>["updatedPermissions"]>,
+      };
+    default:
+      return {
+        behavior: "deny",
+        message: answer.feedback?.trim() || "The user denied this.",
+      };
+  }
+}
+
+/** The wire shape of a permission request, rebuilt from the SDK callback's arguments. */
+export function canUseToolRequest(
+  toolName: string,
+  input: Record<string, unknown>,
+  o: Parameters<CanUseTool>[2],
+): CanUseToolRequest {
+  return {
+    subtype: "can_use_tool",
+    tool_name: toolName,
+    input,
+    tool_use_id: o.toolUseID,
+    ...(o.suggestions?.length ? { permission_suggestions: o.suggestions } : {}),
+    ...(o.description ? { description: o.description } : {}),
+    ...(o.title ? { title: o.title } : {}),
+    ...(o.blockedPath ? { blocked_path: o.blockedPath } : {}),
+  };
+}

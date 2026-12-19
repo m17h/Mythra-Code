@@ -61,6 +61,15 @@ describe("parseQuirkDocs", () => {
     expect(warnings).toEqual([expect.stringContaining('status "flaky"')]);
     expect(quirks.get("GIT-001")?.status).toBe("unverified");
   });
+
+  it("reads deferred, which an enforced registry doesn't require citing", () => {
+    const { quirks, warnings } = parseQuirkDocs(
+      doc("Citations: enforced\n\n### CLAUDE-009 sign-in\n- Status: deferred (M7.2)"),
+    );
+    expect(warnings).toEqual([]);
+    expect(quirks.get("CLAUDE-009")?.status).toBe("deferred");
+    expect(evaluate(quirks, [])).toEqual([]);
+  });
 });
 
 describe("citations", () => {
