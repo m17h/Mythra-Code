@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mythra Code 2.0 · Design explorations</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f6f3;color:#211f1c;font:15px/1.5 'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:1730px;margin:0 auto;padding:0 4vw 28px}
+header,.row,nav,footer,button,a,.tabs{display:flex;align-items:center;gap:8px}
+header{height:78px;font-size:18px;font-weight:650;letter-spacing:-.04em;border-bottom:1px solid #dedbd5}
+header .mark{width:41px;margin-left:-6px}
+header span,.tag,small{color:#726e66;font:12px/1.4 'Cascadia Mono',Consolas,monospace;text-transform:uppercase;letter-spacing:.07em}
+header span{margin-left:auto}
+h1{font:normal clamp(38px,3.5vw,64px)/1.1 Georgia,serif;letter-spacing:-.05em;margin:33px 0 12px}
+h1 i{color:#be4b0a}
+p{margin:0;color:#615e59}
+nav{margin:28px 0 18px;justify-content:space-between;flex-wrap:wrap}
+button,a{background:none;text-decoration:none;font:inherit;color:inherit;cursor:pointer;border:none;font-weight:550;padding:0}
+.tabs{gap:3px;flex-wrap:wrap}
+.tabs button{padding:7px 14px;border-radius:7px;font-size:14px;color:#625f59}
+.tabs button:hover,.ghost:hover{background:#e7e5e1}
+.tabs .on,.tabs .on:hover,.open{background:#211f1c;color:white}
+#themes{padding:3px;border-radius:10px;border:1px solid #dedad3;background:#f0efeb}
+#themes button{padding:5px 13px;font-size:13px}#themes button.on{background:white;box-shadow:0 1px 3px #28231d19;color:#302b26}
+#directions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+article{display:flex;flex-direction:column;background:#fff;border-radius:16px;border:1px solid #dfddd7;overflow:hidden;box-shadow:0 3px 8px #45352006}
+.shot{display:block;width:100%;background:#e2e5ed;padding:15px;border-bottom:1px solid #0001}
+article:nth-child(2) .shot{background:#f0e4d1}
+article:nth-child(3) .shot{background:#ccd8ef}
+.shot img{display:block;width:100%;aspect-ratio:1.6;object-fit:contain;border-radius:7px;box-shadow:0 3px 12px #28201918;transition:transform .19s}
+.shot:hover img{transform:translateY(-3px)}
+.copy{flex:1;display:flex;flex-direction:column;padding:18px 22px 21px}
+h2{margin:0;font-size:24px;font-weight:650;letter-spacing:-.04em}
+.tag{margin-left:auto;color:#777169;font-size:11px}
+.copy p{font-size:14px;line-height:1.55;margin-top:9px;max-width:55ch}
+.copy b{font-weight:600;color:#292621}
+.buttons{margin-top:auto;padding-top:22px;gap:14px;justify-content:space-between}
+.open,.ghost{font-size:14px;border-radius:7px;padding:9px 15px}.open:hover{background:#413c37}.open span{color:#ffa65b;font-size:16px}
+.ghost{color:#686359;font-size:13px;padding:7px}
+footer{justify-content:space-between;gap:20px;margin-top:21px;font-size:13px;color:#6b675f}
+footer b{color:#a3470d}
+dialog{border:0;width:min(96vw,1500px);max-width:none;max-height:98vh;border-radius:13px;padding:10px 14px 14px;background:#f7f6f3;color:#292621}
+dialog::backdrop{background:#090b10c9}
+dialog img{display:block;width:100%;max-height:calc(96vh - 80px);object-fit:contain}
+dialog .row{margin-bottom:10px}dialog .row b{margin-right:auto}
+@media(max-width:1080px){#directions{grid-template-columns:1fr}.shot{width:50%;border:0;display:grid;place-items:center}article{flex-direction:row}footer{align-items:flex-start;flex-direction:column}}
+@media(max-width:690px){.shot{width:100%}article{flex-direction:column}header span{font-size:10px}dialog .row{flex-wrap:wrap}}
+</style></head>
+<body><main>
+<header><img alt="Mythra Code" class="mark" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201024%201024%22%20role%3D%22img%22%20aria-labelledby%3D%22title%20description%22%3E%0A%20%20%3Ctitle%20id%3D%22title%22%3EMythra%20Code%3C%2Ftitle%3E%0A%20%20%3Cdesc%20id%3D%22description%22%3EA%20compact%20folded%20orange%20M%20with%20a%20forward%20code%20caret.%3C%2Fdesc%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22cyan%22%20x1%3D%22170%22%20y1%3D%22180%22%20x2%3D%22620%22%20y2%3D%22700%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23FFC15E%22%20%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23FF9A2E%22%20%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22blue%22%20x1%3D%22430%22%20y1%3D%22400%22%20x2%3D%22610%22%20y2%3D%22840%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23FF7A1F%22%20%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23E8480C%22%20%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22fold%22%20x1%3D%22500%22%20y1%3D%22230%22%20x2%3D%22820%22%20y2%3D%22430%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23F96A16%22%20%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23D9480A%22%20%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Cpath%20d%3D%22M495%20344%20685%20229q15-9%2030%200l119%2071-195%20127Z%22%20fill%3D%22url(%23fold)%22%20%2F%3E%0A%20%20%3Cpath%20d%3D%22M704%20385%20834%20300v329q0%2017-15%2026l-111%2067q-20%2012-20-12V408Z%22%20fill%3D%22url(%23cyan)%22%20%2F%3E%0A%20%20%3Cpath%20d%3D%22M414%20405%20610%20522v217q0%2015-13%2023l-149%2089q-23%2014-23-14V454Z%22%20fill%3D%22url(%23blue)%22%20%2F%3E%0A%20%20%3Cpath%20d%3D%22M190%20159q15-9%2030%200l395%20235q23%2014%206%2034l-68%2078q-12%2014-28%204L329%20393v316q0%2020-17%2030-12%207-24%200l-107-64q-17-10-17-30V184q0-17%2014-25%206-4%2012%200Z%22%20fill%3D%22url(%23cyan)%22%20%2F%3E%0A%20%20%3Cpath%20data-mythra-caret%3D%22static%22%20d%3D%22M463%20560%20548%20638%20463%20716v-56l24-22-24-22Z%22%20fill%3D%22%23fff%22%20%2F%3E%0A%3C%2Fsvg%3E%0A%0A"> Mythra Code <span>2.0 &nbsp; / &nbsp; M0.12</span></header>
+<h1>Three ways to <i>work with agents.</i></h1>
+<p>Compare the same tasks across two machines. Choose a screen, then open a prototype or enlarge a screenshot.</p>
+<nav><div class="tabs" id="screens"></div><div class="tabs" id="themes"></div></nav>
+<div id="directions"></div>
+<footer><span><b>Try it</b> &nbsp; On the Desk, press J twice and Enter. Compare the two fixes, then re-run the stale check.</span><span>Local simulations · 42 captures · 1440 × 900</span></footer>
+</main>
+<dialog><div class="row"><b></b><button class="ghost" id="prev">← Previous</button><button class="ghost" id="next">Next →</button><a class="ghost" target="_blank" rel="noopener">View PNG ↗</a><button id="close" class="ghost">Close ×</button></div><img alt=""></dialog>
+<script>
+const $=s=>document.querySelector(s)
+const names=['Alloy','Folio','Signal']
+const views={highlights:'Highlights',new:'New thread',thread:'Running thread',desk:'Desk',receipt:'Receipt',run:'Run',terminal:'Terminal',usage:'Usage'}
+const modes={auto:'As designed',light:'Light',dark:'Dark'}
+const concepts=[
+ ['Project explorer','thread','dark','For developers who jump between repositories, threads and worktrees.','Tabs keep tasks open. The inspector keeps both agents, queued work and changed files in sight.','The conversation gets narrow on a laptop.'],
+ ['Reading view','new','light','For long coding sessions spent reading, writing and reviewing one change at a time.','A slim rail leaves room for a readable thread. The agent roster stays with the message that started it.','Other projects are out of sight until you open the Desk.'],
+ ['Decision inbox','desk','dark','For someone supervising many agents across two machines.','The next approval stays visible while you compare attempts, see which test changed and decide what to keep.','The persistent queue competes with the task for attention.']
+]
+let view='highlights',mode='auto',idx=0
+function tabs(container,values,selected,fn){
+ $(container).innerHTML=Object.entries(values).map(([id,t])=>`<button data-id="${id}" class="${selected===id?'on':''}" aria-pressed="${selected===id}">${t}</button>`).join('')
+ $(container).onclick=e=>{if(e.target.dataset.id){fn(e.target.dataset.id);draw()}}
+}
+function draw(){
+ tabs('#screens',views,view,v=>view=v)
+ tabs('#themes',modes,mode,m=>mode=m)
+ $('#directions').innerHTML=concepts.map(([tag,start,theme,who,benefit,risk],i)=>{
+ const name=names[i],d=name.toLowerCase(),v=view==='highlights'?start:view,t=mode==='auto'?theme:mode
+ const img=`shots/${d}-${v}-${t}.png`,href=`${d}/index.html?theme=${t}${v==='terminal'?'&terminal#run':'#'+v}`
+ return `<article><button class="shot" aria-label="Enlarge ${name}"><img alt="${name} · ${views[v]} · ${t}" src="${img}"></button>
+ <div class="copy"><div class="row"><h2>${name}</h2><span class="tag">${tag}</span></div><p>${who}</p><p><b>Strength</b> &nbsp;${benefit}</p><p><b>Risk</b> &nbsp;${risk}</p><div class="row buttons"><a class="open" href="${href}">Open ${name} <span>↗</span></a><button class="ghost zoom">Enlarge ⤢</button></div></div></article>`
+ }).join('')
+ document.querySelectorAll('article').forEach((a,i)=>a.querySelectorAll('button').forEach(b=>b.onclick=()=>zoom(i)))
+}
+function zoom(i){
+ idx=(i+3)%3
+ const shot=document.querySelectorAll('.shot img')[idx]
+ $('dialog b').textContent=shot.alt
+ $('dialog img').src=$('dialog a').href=shot.src
+ $('dialog img').alt=shot.alt
+ if(!$('dialog').open)$('dialog').showModal()
+}
+$('#next').onclick=()=>zoom(idx+1)
+$('#prev').onclick=()=>zoom(idx-1)
+$('#close').onclick=()=>$('dialog').close()
+$('dialog').onkeydown=e=>{if(e.key==='ArrowRight')zoom(idx+1);if(e.key==='ArrowLeft')zoom(idx-1)}
+draw()
+</script></body></html>
