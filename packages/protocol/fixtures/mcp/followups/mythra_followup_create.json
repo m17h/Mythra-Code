@@ -1,0 +1,22 @@
+{
+  "input": {
+    "threadId": "thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+    "when": "after_delay",
+    "delayMinutes": 45,
+    "note": "See whether the migration finished.",
+    "clientRequestId": "fu-1"
+  },
+  "result": {
+    "followUpId": "fup_9b0e5c1d2a3f4e5d6c7b8a9f01",
+    "threadId": "thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+    "link": "mythra://thread/thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+    "threadTitle": "Fix the flaky upload test",
+    "when": "after_delay",
+    "dueAt": "2026-12-19T19:10:00.000Z",
+    "note": "See whether the migration finished.",
+    "status": "waiting",
+    "firedAt": null,
+    "outcome": null,
+    "next": "Mythra wakes this thread at dueAt. Don't poll; end your turn when you're done."
+  }
+}

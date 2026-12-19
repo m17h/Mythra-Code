@@ -1,0 +1,36 @@
+{
+  "input": {
+    "brief": "Fix the flaky upload test in src/upload.test.ts. Done means it passes 20 runs in a row. Report what you changed.",
+    "title": "Fix the flaky upload test",
+    "target": { "providerId": "claude", "model": "sonnet" },
+    "isolation": "worktree",
+    "followUp": { "when": "finished", "note": "Merge it if the checks pass." },
+    "clientRequestId": "launch-1"
+  },
+  "result": {
+    "launchId": "lch_410440e1d586be9c0c51bacef0",
+    "threadId": "thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+    "link": "mythra://thread/thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+    "title": "Fix the flaky upload test",
+    "target": { "providerId": "claude", "model": "sonnet" },
+    "isolation": "worktree",
+    "checkoutPath": "",
+    "access": "auto-edits",
+    "billing": { "source": "subscription", "label": "Claude Max" },
+    "followUp": {
+      "followUpId": "fup_410440e1d586be9c0c51bacef0",
+      "threadId": "thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+      "link": "mythra://thread/thr_01MA89Z1N7C200ABRJ6CMQCBDJ",
+      "threadTitle": "Fix the flaky upload test",
+      "when": "finished",
+      "dueAt": null,
+      "note": "Merge it if the checks pass.",
+      "status": "waiting",
+      "firedAt": null,
+      "outcome": null,
+      "next": "Mythra wakes this thread when that thread finishes. Don't poll; end your turn when you're done."
+    },
+    "notes": [],
+    "next": "It's a normal thread in Morgan's sidebar and is starting on your brief. Mythra wakes this thread with its result when the follow-up fires. Don't poll; end your turn when you're done."
+  }
+}

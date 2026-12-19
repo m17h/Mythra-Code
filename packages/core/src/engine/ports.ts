@@ -9,6 +9,7 @@ import type {
   CheckRunId,
   CommandName,
   Delivery,
+  FollowUpPolicy,
   HostId,
   IdKind,
   IdOf,
@@ -332,9 +333,11 @@ export interface AgentToolsPort {
   sessionOpening(p: AgentSessionProfile): AgentSessionTools | null;
 }
 
-/** Effective per-project agent settings (packages/project-config); only `subagents` is read here. */
+/** Effective per-project agent settings (packages/project-config): sub-agent limits and follow-ups. */
 export interface AgentConfigPort {
   subagents(projectPath: string): Promise<SubagentLimits>;
+  /** The follow-up policy (M3.19); absent: the built-in defaults. */
+  followUps?(projectPath: string): Promise<FollowUpPolicy>;
 }
 
 export interface ChecksPort extends FeaturePort, TurnEndHooks {

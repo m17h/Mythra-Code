@@ -208,7 +208,7 @@ type TopicRef =
 | `project` | `{project, checks: CheckDefinition[], checkouts: Checkout[], runConfig: RunConfig, runFind: RunFind \| null}` | `project`, `checkDefinition`, `checkout`, `runConfig`, `runFind` |
 | `desk` | `{entries: DeskEntry[]}` (all four buckets, ordered) | `deskEntry` |
 | `task` | `{task, criteria: Criterion[], evaluations: CriterionEvaluation[], threads: Thread[], receipts: Receipt[] /* latest per thread */, checkRuns: CheckRun[] /* referenced by those receipts */}` | `task`, `criterion`, `criterionEvaluation`, `thread`, `receipt`, `checkRun` |
-| `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `runSession`, `terminal`, `checkout` + `text` ops |
+| `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
 | `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[]}` | `usageSummary`, `budget`, `providerLimit` |
 | `settings` | `{settings: Settings}` | `settings` |
@@ -228,6 +228,9 @@ interface ThreadSnapshot {
   checkRuns: CheckRun[];               // for latestReceipt + running
   children: ChildTask[];               // children launched from this thread (linkage below)
   parent: ChildTask | null;            // set when this thread is a child
+  followUps: FollowUp[];               // owned or watched by this thread: open + last 20 ended (§5.7a)
+  launches: ThreadLaunch[];            // top-level threads this thread launched
+  launchedBy: ThreadLaunch | null;     // set when an agent launched this thread
   runSessions: RunSession[];           // for this thread's checkout, active + last ended
   terminals: TerminalSession[];        // open ones for this thread
 }
@@ -429,6 +432,7 @@ interface Commands {
 
   // ── Children (linkage; tools in subagents.md) [A1] ──
   "child.cancel":       { args: { childTaskId: ChildTaskId }; result: {} };                           // child   opt  stop  (cancels the subtree; subagents.md §5.3)
+  "followUp.cancel":    { args: { followUpId: FollowUpId }; result: {} };                             // followUp opt stop  (followups.md §4, FU6)
 
   // ── Run sessions [A1] ──
   "runSession.start":   { args: { threadId: ThreadId }; result: { runSessionId: RunSessionId; outputId: OutputId } }; // — — host
@@ -514,6 +518,8 @@ interface Queries {
   "projectConfig.get":  { params: { projectId: ProjectId };
                           result: { file: ProjectConfigFile; personal: { layer: AgentSettingsLayer | null; rev: number }; resolved: ResolvedAgentConfig } };
   "presets.list":       { params: {}; result: { presets: (AgentPreset & { rev?: number })[] } };
+  "followUp.list":      { params: { projectId?: ProjectId; statuses?: FollowUpStatus[]; limit?: number /* ≤ 500, default 100 */ };
+                          result: { followUps: FollowUp[] } };                                      // newest first (followups.md §3)
 }
 ```
 
@@ -803,6 +809,42 @@ entry `childResultsHeld` with Deliver/Dismiss. Tool names, arguments and wait se
 "child.dismissHeld": { args: { parentThreadId: ThreadId }; result: {} };                    // thread req send
 "child.approveAllFromRun": { args: { parentTurnId: TurnId }; result: { approved: number } }; // —    —   answer
 ```
+
+### 5.7a Thread launches and follow-ups
+
+`followups.md` owns the semantics. A launched thread is an ordinary root thread; only `ThreadLaunch` links it
+to its launcher. Both entities are upserted on the launcher's and the launched thread's `thread` topics.
+
+```ts
+interface ThreadLaunch {                                   // = one thread_launches row
+  id: LaunchId;                                            // lch_…
+  projectId: ProjectId; launcherThreadId: ThreadId; launcherTurnId: TurnId;
+  threadId: ThreadId;                                      // the launched thread
+  chain: number;                                           // 1 when Morgan started the launcher
+  followUpId?: FollowUpId; createdAt: Iso;
+}
+interface FollowUp {                                       // = one follow_ups row
+  id: FollowUpId;                                          // fup_…
+  rev: number; projectId: ProjectId;
+  ownerThreadId: ThreadId; ownerTurnId: TurnId;            // the thread it wakes
+  threadId: ThreadId;                                      // the thread it watches
+  launchId?: LaunchId;
+  when: "finished" | "afterDelay" | "checksPassed";
+  afterTurnSeq?: number;                                   // finished: the first run whose end counts
+  dueAt?: Iso;                                             // afterDelay
+  note?: string;
+  status: "waiting" | "fired" | "done" | "cancelled";
+  cancelledBy?: "agent" | "user";
+  firedAt?: Iso; firedLate?: true;                         // late: found during engine recovery; its wake was held
+  outcome?: { threadState: Thread["state"]; activity: ThreadActivity; lastTurnStatus: TurnStatus | null;
+              summary: string; source: "report" | "lastMessage" | "failure" | "none"; truncated: boolean };
+  delivery: "none" | "pending" | "claimed" | "delivered" | "disposed";
+  createdAt: Iso; endedAt?: Iso;
+}
+```
+
+A follow-up's wake is the same parent wake as child results (`origin: "childWake"`); a held one is released
+or dropped with `child.deliverHeld` / `child.dismissHeld`.
 
 ### 5.8 Run sessions, Run find, terminal, outputs
 

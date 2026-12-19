@@ -236,7 +236,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     end; after 60 minutes it escalates to `stop`, and `stop` exits 30 s after the stops went out
     whatever is left (the Job Objects end the trees). While draining, core accepts only
     `request.answer`, `turn.stop`, `child.cancel`, `runSession.stop`, `checks.cancel`,
-    `terminal.close`, `draft.set` and `engine.drain`; everything else gets `ENGINE_DRAINING`.
+    `terminal.close`, `followUp.cancel`, `draft.set` and `engine.drain`; everything else gets
+    `ENGINE_DRAINING`.
   - **Known gaps:** `sub.open` ignores `since` and always answers with a snapshot (the publish bus
     keeps no catch-up ring); the `engine` topic isn't served by core yet; the `providers` topic
     isn't republished after detection finishes; `engine.setBackground` returns
@@ -338,3 +339,33 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       `request` item can't show how its request ended (answered, expired). It's per spec, but the
       approval card's history needs it, so it's a UI question.
     - Detection runs the providers one after the other.
+- **Thread launch and follow-ups, engine side (M3.19; branch `t3/thread-launch-followups-engine`):**
+  spec in [followups.md](../spec/followups.md). Core's `followups/` holds the launch, the follow-up
+  records and the `FollowUpService` (conditions, clock-port timers, recovery, cancel); the pure
+  reducer is `lifecycle/follow-up.ts`. Delegation owns it (`Delegation.followUps`): follow-ups share
+  its lane and its wakes (`parent_wakes.follow_up_ids`), so `child.deliverHeld/dismissHeld` also
+  release or drop a held follow-up. Store migration **v3** (`thread_launches`, `follow_ups`, and the
+  new `parent_wakes` column); renumber it if another branch also adds v3. `/mcp` gained
+  `mythra_thread_launch` and `mythra_followup_create/list/cancel`; `mythra_thread_read/send` also
+  accept threads the caller launched. Protocol: `FollowUp` and `ThreadLaunch` entities on the thread
+  topic, `followUp.cancel`, `followUp.list`. `projectAgentConfig()` now also returns `followUps`.
+  - **M3.19 stays unticked:** the UI half (follow-ups on the Desk, the launch card, the launched-by
+    link) isn't built, and Desk entries aren't derived for follow-ups yet.
+  - `checksPassed` is refused with `unsupported` until the checks runner calls
+    `FollowUpService.checksSettled` (a TODO stub; flip `CHECKS_CONDITION_SUPPORTED` in
+    `followups/host.ts`). A project default of `checksPassed` falls back to `finished` with a note.
+  - A waiting `afterDelay` follow-up keeps the engine from idle exit (`EngineActivity.followUpTimers`).
+  - Merge hot spots: `snapshots.ts` (three more reads), `engine/ports.ts` (`AgentConfigPort.followUps`),
+    `engine/activity.ts`, `delegation/service.ts` and `wakes.ts`.
+  - Open: a paid target with `paidLaunch: "confirm"` is refused (no launch approval for top-level
+    threads yet); a `finished` follow-up only re-checks when one of the watched thread's turns ends, so
+    archiving an idle watched thread fires it at the next restart; `followUp.cancel` isn't allowed
+    while draining; a retried `mythra_thread_send` that started a run on a launched thread starts
+    another (sends to children are idempotent through their task).
+- **Coordinator follow-ups after merging M3.19:**
+  - Checks have landed, so the "when checks pass" follow-up condition can be enabled: have the checks
+    feature call `FollowUpService.checksSettled(threadId, passed)` when a thread's post-turn checks
+    settle, implement it, and flip `CHECKS_CONDITION_SUPPORTED` in `core/src/followups/host.ts`.
+  - `threadSnapshot` reads results by position (0–15). Three branches have collided there already;
+    when someone next touches it, switch to named queries.
+  - `followUp.cancel` is now allowed while draining.

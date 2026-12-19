@@ -1,0 +1,16 @@
+[
+  {
+    "code": "launch_disabled",
+    "message": "This project's settings don't let agents launch threads."
+  },
+  {
+    "code": "followup_limit",
+    "message": "This thread already has the most open follow-ups the project allows.",
+    "next": "Cancel one with mythra_followup_cancel, or wait for one to fire."
+  },
+  {
+    "code": "unsupported",
+    "message": "This engine build can't follow up when checks pass yet.",
+    "next": "Use when:'finished' and run the checks yourself once it wakes you."
+  }
+]

@@ -22,6 +22,8 @@ import { enqueueInStep } from "../engine/queue.ts";
 import { loadProject, loadThread } from "../engine/rows.ts";
 import { createTurnInStep } from "../engine/turn-create.ts";
 import { Tx } from "../engine/tx.ts";
+import { createFollowUpApi, type FollowUpApi, sendToLaunched } from "../followups/agent.ts";
+import { launchedBy } from "../followups/records.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { accessRank } from "./access.ts";
@@ -37,7 +39,7 @@ import { activeChildCount, insertTask, latestTaskOf, loadTasks, type TaskRecord 
 
 const MAX_WAIT = 45_000;
 
-export interface AgentApi {
+export interface AgentApi extends FollowUpApi {
   targets(c: AgentCaller, a: DelegateTargetsArgs): Promise<DelegateTargets>;
   delegate(
     c: AgentCaller,
@@ -80,6 +82,8 @@ export function createAgentApi(d: Delegation): AgentApi {
   }
 
   return {
+    ...createFollowUpApi(d),
+
     async targets(c, a) {
       const thread = await loadThread(d.core.store, c.threadId);
       const project = thread && (await loadProject(d.core.store, thread.projectId));
@@ -184,9 +188,13 @@ async function send(
 ): Promise<SendStep> {
   const run = await requireRun(d, c);
   if (!(await inSubtree(d, c.threadId, a.threadId))) {
+    // A thread this one launched (followups.md §2.4) isn't a child: a plain message, no task.
+    const launched = await launchedBy(d.core.store, c.threadId, a.threadId);
+    const t = launched ? await loadThread(d.core.store, a.threadId) : null;
+    if (t) return sendToLaunched(d, c, t, a);
     throw new ToolError(
       "outside_subtree",
-      "You can message only your own children and their descendants.",
+      "You can message only your own children, their descendants and threads you launched.",
     );
   }
   const target = await loadThread(d.core.store, a.threadId);

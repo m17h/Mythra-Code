@@ -17,6 +17,8 @@ export interface EngineActivity {
   runSessions: number;
   /** Terminal sessions opening or open. */
   terminals: number;
+  /** Follow-ups waiting on a time (followups.md §4.1): the engine stays up to fire them. */
+  followUpTimers: number;
 }
 
 const COUNTS = `SELECT
@@ -29,7 +31,9 @@ const COUNTS = `SELECT
   (SELECT count(*) FROM check_runs WHERE status = 'queued') AS queuedChecks,
   (SELECT count(*) FROM run_sessions
      WHERE status IN ('awaitingApproval', 'preparing', 'running', 'stopping')) AS runSessions,
-  (SELECT count(*) FROM terminal_sessions WHERE status IN ('opening', 'open')) AS terminals`;
+  (SELECT count(*) FROM terminal_sessions WHERE status IN ('opening', 'open')) AS terminals,
+  (SELECT count(*) FROM follow_ups WHERE status = 'waiting' AND condition = 'after_delay')
+    AS followUpTimers`;
 
 export async function readActivity(store: Store): Promise<EngineActivity> {
   const row = await store.get<Record<keyof EngineActivity, number>>(COUNTS);
@@ -42,6 +46,7 @@ export async function readActivity(store: Store): Promise<EngineActivity> {
     queuedChecks: n("queuedChecks"),
     runSessions: n("runSessions"),
     terminals: n("terminals"),
+    followUpTimers: n("followUpTimers"),
   };
 }
 
@@ -54,7 +59,7 @@ export function drainWork(a: EngineActivity): number {
 export function isIdle(a: EngineActivity): boolean {
   return (
     a.runningTurns + a.queuedTurns + a.openRequests + a.runningChecks + a.queuedChecks === 0 &&
-    a.runSessions + a.terminals === 0
+    a.runSessions + a.terminals + a.followUpTimers === 0
   );
 }
 

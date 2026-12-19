@@ -4,6 +4,7 @@ import type { FeaturePorts } from "./ports.ts";
 
 const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["child.", "delegation"],
+  ["followUp.", "delegation"],
   ["checks.", "checks"],
   ["checkRun.", "checks"],
   ["runConfig.", "checks"],

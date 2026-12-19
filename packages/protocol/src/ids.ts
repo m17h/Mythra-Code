@@ -1,6 +1,6 @@
 // Prefixed, branded IDs (protocol.md §5.1). IDs are opaque to clients: the body is usually a ULID, but
-// `dlg_` ids are `dlg_` + a hash of the command id (subagents.md §3.2), so the body is only checked
-// for a safe alphabet and length.
+// `dlg_`, `fup_` and `lch_` ids are the prefix + a hash of the command id (subagents.md §3.2,
+// followups.md §3), so the body is only checked for a safe alphabet and length.
 import { z } from "zod";
 
 export const ID_PREFIXES = {
@@ -23,6 +23,8 @@ export const ID_PREFIXES = {
   RunFindId: "rnf",
   TerminalId: "trm",
   OutputId: "out",
+  FollowUpId: "fup",
+  LaunchId: "lch",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
@@ -59,6 +61,10 @@ export const RunSessionId = idSchema("RunSessionId");
 export const RunFindId = idSchema("RunFindId");
 export const TerminalId = idSchema("TerminalId");
 export const OutputId = idSchema("OutputId");
+/** A follow-up record (`follow_ups` row, PLAN M3.19); `fup_` + a hash of the command id. */
+export const FollowUpId = idSchema("FollowUpId");
+/** A thread an agent launched (`thread_launches` row); `lch_` + a hash of the command id. */
+export const LaunchId = idSchema("LaunchId");
 
 export type HostId = z.infer<typeof HostId>;
 export type ProjectId = z.infer<typeof ProjectId>;
@@ -79,6 +85,8 @@ export type RunSessionId = z.infer<typeof RunSessionId>;
 export type RunFindId = z.infer<typeof RunFindId>;
 export type TerminalId = z.infer<typeof TerminalId>;
 export type OutputId = z.infer<typeof OutputId>;
+export type FollowUpId = z.infer<typeof FollowUpId>;
+export type LaunchId = z.infer<typeof LaunchId>;
 
 /** Every ID schema by kind, for code that works across kinds. */
 export const ID_SCHEMAS = {
@@ -101,6 +109,8 @@ export const ID_SCHEMAS = {
   RunFindId,
   TerminalId,
   OutputId,
+  FollowUpId,
+  LaunchId,
 } as const;
 
 export type IdOf<K extends IdKind> = z.infer<(typeof ID_SCHEMAS)[K]>;

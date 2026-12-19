@@ -43,6 +43,7 @@ const WHILE_DRAINING: ReadonlySet<string> = new Set([
   "request.answer",
   "turn.stop",
   "child.cancel",
+  "followUp.cancel",
   "runSession.stop",
   "checks.cancel",
   "terminal.close",

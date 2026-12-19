@@ -115,6 +115,14 @@ async function run(e: McpEngine, name: AgentToolName, a: any, ctx: CallContext):
       return e.agent.threadRead(c, a);
     case "mythra_report":
       return e.agent.report(c, a);
+    case "mythra_thread_launch":
+      return e.agent.threadLaunch(c, a, { callId: randomUUID() });
+    case "mythra_followup_create":
+      return e.agent.followUpCreate(c, a, { callId: randomUUID() });
+    case "mythra_followup_list":
+      return e.agent.followUpList(c, a);
+    case "mythra_followup_cancel":
+      return e.agent.followUpCancel(c, a);
     case "mythra_run_start":
       return runStart(e, c);
     case "mythra_run_stop":

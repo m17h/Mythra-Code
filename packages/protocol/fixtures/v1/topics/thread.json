@@ -326,6 +326,36 @@
       }
     ],
     "parent": null,
+    "followUps": [
+      {
+        "id": "fup_8c1e0d2b9a7f4e3d6c5b4a3921",
+        "rev": 0,
+        "projectId": "prj_01JFX0PR0JECT000000000001",
+        "ownerThreadId": "thr_01JFX0THREAD0000000000001",
+        "ownerTurnId": "trn_01JFX0TVRN00000000000001",
+        "threadId": "thr_01JFX0THREAD0000000000003",
+        "launchId": "lch_5d2f9e1a7c3b8e4f0a6d2c9b71",
+        "when": "finished",
+        "afterTurnSeq": 1,
+        "note": "Check the migration ran on both databases.",
+        "status": "waiting",
+        "delivery": "none",
+        "createdAt": "2026-12-19T10:05:00.000Z"
+      }
+    ],
+    "launches": [
+      {
+        "id": "lch_5d2f9e1a7c3b8e4f0a6d2c9b71",
+        "projectId": "prj_01JFX0PR0JECT000000000001",
+        "launcherThreadId": "thr_01JFX0THREAD0000000000001",
+        "launcherTurnId": "trn_01JFX0TVRN00000000000001",
+        "threadId": "thr_01JFX0THREAD0000000000003",
+        "chain": 1,
+        "followUpId": "fup_8c1e0d2b9a7f4e3d6c5b4a3921",
+        "createdAt": "2026-12-19T10:05:00.000Z"
+      }
+    ],
+    "launchedBy": null,
     "runSessions": [
       {
         "id": "rns_01JFX0RVNSESS10N00000001",
@@ -515,6 +545,61 @@
           "ref": {
             "type": "queueEntry",
             "id": "que_01JFX0QVEVE0000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "subId": "sub_th",
+      "n": 3,
+      "watermark": "inst-7f3a.1050",
+      "ops": [
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "followUp",
+            "id": "fup_8c1e0d2b9a7f4e3d6c5b4a3921"
+          },
+          "value": {
+            "id": "fup_8c1e0d2b9a7f4e3d6c5b4a3921",
+            "rev": 1,
+            "projectId": "prj_01JFX0PR0JECT000000000001",
+            "ownerThreadId": "thr_01JFX0THREAD0000000000001",
+            "ownerTurnId": "trn_01JFX0TVRN00000000000001",
+            "threadId": "thr_01JFX0THREAD0000000000003",
+            "launchId": "lch_5d2f9e1a7c3b8e4f0a6d2c9b71",
+            "when": "finished",
+            "afterTurnSeq": 1,
+            "note": "Check the migration ran on both databases.",
+            "status": "fired",
+            "delivery": "pending",
+            "createdAt": "2026-12-19T10:05:00.000Z",
+            "firedAt": "2026-12-19T10:40:00.000Z",
+            "outcome": {
+              "threadState": "open",
+              "activity": "idle",
+              "lastTurnStatus": "completed",
+              "summary": "Migrated both databases.",
+              "source": "report",
+              "truncated": false
+            }
+          }
+        },
+        {
+          "op": "upsert",
+          "ref": {
+            "type": "threadLaunch",
+            "id": "lch_5d2f9e1a7c3b8e4f0a6d2c9b71"
+          },
+          "value": {
+            "id": "lch_5d2f9e1a7c3b8e4f0a6d2c9b71",
+            "projectId": "prj_01JFX0PR0JECT000000000001",
+            "launcherThreadId": "thr_01JFX0THREAD0000000000001",
+            "launcherTurnId": "trn_01JFX0TVRN00000000000001",
+            "threadId": "thr_01JFX0THREAD0000000000003",
+            "chain": 1,
+            "followUpId": "fup_8c1e0d2b9a7f4e3d6c5b4a3921",
+            "createdAt": "2026-12-19T10:05:00.000Z"
           }
         }
       ]

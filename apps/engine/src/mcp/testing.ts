@@ -11,7 +11,13 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { engine as core } from "@mythra/core";
-import { type Principal, Scope, type SubagentLimits, type ThreadSnapshot } from "@mythra/protocol";
+import {
+  type FollowUpPolicy,
+  type Principal,
+  Scope,
+  type SubagentLimits,
+  type ThreadSnapshot,
+} from "@mythra/protocol";
 import {
   buildProviderEnv,
   createFakeAdapter,
@@ -46,7 +52,48 @@ export interface FixtureOptions {
   limits?: Partial<SubagentLimits>;
   /** Make the project a Git repository with one commit (worktree isolation). */
   git?: boolean;
+  /** The engine's clock; a TestClock moves follow-up timers forward without waiting. */
+  clock?: TestClock;
+  followUps?: Partial<FollowUpPolicy>;
 }
+
+/**
+ * Real time plus an offset. `advance` moves the offset and fires every timer that came due; a timer
+ * also fires on its own in real time, so engine waits that aren't under test still end.
+ */
+export class TestClock {
+  #offset = 0;
+  readonly #timers = new Set<{ due: number; fire: () => void }>();
+
+  readonly now = (): number => Date.now() + this.#offset;
+
+  readonly setTimer = (ms: number, fn: () => void): (() => void) => {
+    const t = { due: this.now() + ms, fire: () => {} };
+    const handle = setTimeout(() => t.fire(), ms);
+    const cancel = () => {
+      clearTimeout(handle);
+      this.#timers.delete(t);
+    };
+    t.fire = () => {
+      cancel();
+      fn();
+    };
+    this.#timers.add(t);
+    return cancel;
+  };
+
+  advance(ms: number): void {
+    this.#offset += ms;
+    for (const t of [...this.#timers]) if (t.due <= this.now()) t.fire();
+  }
+}
+
+export const FOLLOW_UP_POLICY: FollowUpPolicy = {
+  agentsMayLaunch: true,
+  defaultWhen: "finished",
+  delayMinutes: 30,
+  maxPending: 10,
+};
 
 export class McpFixture {
   readonly root = mkdtempSync(join(tmpdir(), "mythra-mcp-"));
@@ -54,6 +101,8 @@ export class McpFixture {
   readonly parentServers: McpServerConfig[] = [];
   readonly childServers: McpServerConfig[] = [];
   readonly errors: unknown[] = [];
+  /** Read on every launch, so a test can change it while the engine runs. */
+  followUpPolicy: FollowUpPolicy = { ...FOLLOW_UP_POLICY };
   engine!: core.Engine;
   endpoint!: McpEndpoint;
   url = "";
@@ -91,13 +140,15 @@ export class McpFixture {
     });
     await providers.refresh();
     const limits = { ...core.DEFAULT_SUBAGENT_LIMITS, ...o.limits };
+    this.followUpPolicy = { ...FOLLOW_UP_POLICY, ...o.followUps };
     this.#startEngine = () =>
       core.createEngine({
         dataDir: join(this.root, "data"),
         providers,
         exec: { isAlive: async () => false, killTree: async () => {} },
         agentTools: this.endpoint.agentTools,
-        agentConfig: { subagents: async () => limits },
+        agentConfig: { subagents: async () => limits, followUps: async () => this.followUpPolicy },
+        ...(o.clock ? { clock: o.clock } : {}),
         onError: (message, err) => this.errors.push({ message, err }),
       });
     this.engine = await this.#startEngine();

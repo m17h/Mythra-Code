@@ -20,11 +20,24 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
   mythra_task_cancel:
     "Stop a delegated task and its descendants. The child keeps its thread and checkout.",
   mythra_thread_send:
-    "Send a message to one of your children (or their descendants). auto: start a follow-up if " +
-    "it's idle, steer if it's running and steerable, otherwise queue.",
+    "Send a message to one of your children (or their descendants) or a thread you launched. " +
+    "auto: start a run if it's idle, steer if it's running and steerable, otherwise queue.",
   mythra_thread_read:
-    "Read a child thread's messages, newest last, paged by item sequence. Reading the final " +
-    "message of a finished child acknowledges its task.",
+    "Read a child's or launched thread's messages, newest last, paged by item sequence. Reading " +
+    "the final message of a finished child acknowledges its task.",
+  mythra_thread_launch:
+    "Start a new top-level thread in this project: it shows in Morgan's sidebar, runs on its " +
+    "own and Morgan can work in it. The thread sees only `brief`, so include the goal, files, " +
+    "constraints and what done means. A follow-up (default: the project's, usually when it " +
+    "finishes) wakes you with its outcome; set followUp.when:'after_delay' to check in later, " +
+    "or 'none'. Don't poll. Set clientRequestId and reuse it to retry the same call.",
+  mythra_followup_create:
+    "Ask Mythra to wake you about a thread you launched: when it finishes, or after " +
+    "delayMinutes. Fires once, survives restarts; the result arrives as a message. Don't poll.",
+  mythra_followup_list:
+    "List this thread's follow-ups (open by default) with their status and outcome, and your " +
+    "follow-up limits.",
+  mythra_followup_cancel: "Cancel one of your follow-ups before it's delivered.",
   mythra_report:
     "Record your final report for this run: a short summary, what you verified and how, what " +
     "you couldn't verify, risks and follow-ups. Call it once when your work is done, before " +
@@ -76,6 +89,12 @@ export function agentInstructions(p: InstructionProfile): string {
     );
   } else if (p.depth > 0) {
     lines.push("- You can't delegate further: you are at the maximum depth.");
+  }
+  if (p.depth === 0) {
+    lines.push(
+      "- mythra_thread_launch starts a separate top-level thread Morgan can see and work in. Its",
+      "  follow-up wakes you with the outcome (when it finishes, or after a delay); don't poll.",
+    );
   }
   lines.push("- When your work is done, call mythra_report once before your final message.");
   if (p.depth > 0) {

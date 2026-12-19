@@ -5,8 +5,10 @@ import { V1_ENGINE } from "./v1-engine.ts";
 import { V1_PROJECTS } from "./v1-projects.ts";
 import { V1_THREADS } from "./v1-threads.ts";
 import { V2_AGENT_CONFIG } from "./v2-agent-config.ts";
+import { V3_FOLLOW_UPS } from "./v3-follow-ups.ts";
 
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "schema_v1", sql: V1_PROJECTS + V1_THREADS + V1_ENGINE },
   { version: 2, name: "agent_config", sql: V2_AGENT_CONFIG },
+  { version: 3, name: "follow_ups", sql: V3_FOLLOW_UPS },
 ];
