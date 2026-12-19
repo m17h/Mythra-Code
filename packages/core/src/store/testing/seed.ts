@@ -7,7 +7,12 @@ import type { Write } from "../messages.ts";
 
 export function tempDir(): { dir: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "mythra-store-"));
-  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  // Retries: on Windows a just-killed worker or child can hold the database files for a moment,
+  // and a failed delete would leave a folder in %TEMP% on every run.
+  return {
+    dir,
+    cleanup: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
+  };
 }
 
 const AT = "2026-12-19T10:00:00.000Z";
