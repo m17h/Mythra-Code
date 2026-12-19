@@ -100,6 +100,33 @@ Run the same exercise in T3 Code for comparison.
 - **Spending limits:** off by default, and available only for models billed to an API key. They warn at
   80% of a daily, monthly or per-thread budget, then pause new paid turns.
 
+### Added by Morgan, 2026-12-19 (later in the day)
+
+- **Easy project creation and setup.** Making a project, and getting it set up the way the user wants, is
+  a guided flow, not just picking a folder:
+  - new folder or Git repo, or an existing one;
+  - project instructions;
+  - default agents and models;
+  - permissions;
+  - checks and the Run command;
+  - skills.
+
+  The user can re-run or edit any of it later.
+- **Easy project instructions.** View and edit a project's AGENTS.md, CLAUDE.md and their layers in one
+  place, with the global layer from Agent Relay shown read-only. Mythra keeps the two files consistent when
+  the user wants that.
+- **Per-project agent configuration.** Default provider and model for each role (main, reviewer, tests
+  and so on), permission mode, which skills are enabled, sub-agent limits, and the follow-up policy.
+  Projects can share these settings as presets.
+- **Agents can launch other threads in a project and follow up on them.** This is in addition to
+  sub-agents. An agent can start a new top-level thread in the same project, on any provider. The
+  launching thread records a **follow-up**: what to check and when ("when it finishes", "in 30 minutes",
+  "when its checks pass"). Mythra wakes the launching thread at that moment with the other thread's status,
+  so the agent actually follows up. Follow-ups show on the Desk and in both threads.
+- **Customizable appearance, as in T3 Code:** themes, accent colour, fonts and density, all built on the
+  design tokens.
+- **Intuitive, fast, beautiful, fun.** Delight is a requirement, not polish for later.
+
 ### Not in 2.0, but planned for right after
 
 These are **deferred, not cut**. The architecture leaves room for each of them.
@@ -121,7 +148,7 @@ Each of these is listed in the release notes.
   ambiguous billing.
 - **Comparison features:** no automatic second opinions (only on request), no Race at dispatch (Try another
   approach replaces it), and no hiding provider names during a comparison.
-- **Everything else:** no theme editor, language servers, spell check, preference learning, i18n,
+- **Everything else:** no free-form custom CSS theme editor, language servers, spell check, preference learning, i18n,
   telemetry, Linux or Intel Macs. No home-made LAN discovery or pairing crypto. No native mobile app; the
   phone gets a web view.
 - **Feature budget:** adding anything not in this plan means deferring something else, or getting
@@ -553,6 +580,11 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [ ] M3.13 [P] Optional terminal panel (xterm + node-pty in the engine) in the thread's checkout, with clickable URLs and file paths; the same link detection in Run output.
 - [ ] M3.14 [P] Usage panel: provider-reported usage and limits, plus a pricing table and estimated cost per provider, model, project and thread.
 - [ ] M3.15 Spending limits for API-key billing only, off by default: warn at 80%, pause new paid turns at the limit.
+- [ ] M3.16 [P] Project setup flow: create or adopt a folder or repo; guided setup of instructions, agents, permissions, checks, Run and skills; re-runnable.
+- [ ] M3.17 [P] Project instructions manager: layered view and editing of AGENTS.md and CLAUDE.md (global read-only via Relay), with optional sync between the two files.
+- [ ] M3.18 [P] Per-project agent configuration and presets: role defaults (provider, model), permissions, skills, sub-agent limits, follow-up policy.
+- [ ] M3.19 Thread launch and follow-ups: `mythra_thread_launch` and `mythra_followup_*` tools; follow-up records with conditions (on finish, after a time, when checks pass); waking the launching thread; follow-ups on the Desk.
+- [ ] M3.20 [P] Appearance settings: themes, accent, fonts and density on the design tokens.
 - [ ] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [ ] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.

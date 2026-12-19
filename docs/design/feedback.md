@@ -44,5 +44,19 @@ should be meeting and soon exceeding."
    It should feel like a native, carefully made pro app, not a web template.
 6. **Morgan liked Folio's composer and Folio's approval request best.** Start from those two components
    (see `docs/design/explorations/shots/folio-*.png`) and refine them. Don't reinvent them from zero.
-7. **Function from round 1 that survives:** the Desk (what needs you), Receipts with evidence that Mythra
+7. **The reference is T3 Code,** which Morgan uses every day and calls "fantastic overall". Morgan has
+   barely used Raycast and has never used Linear, Things, Arc or Zed, so don't design for them. Learn from
+   T3 Code's workflow, then go beyond it: things about working with agents that nobody else is thinking
+   about yet.
+8. **Intuitive, fast, beautiful, and fun to use.** Fun means delight: snappy motion, satisfying moments
+   (a run landing, checks going green), personality in the details. Never clutter.
+9. **Appearance is customizable, as in T3 Code:** themes, an accent colour, fonts and density at minimum.
+   The design system must be built on tokens so that's easy.
+10. **Project setup and configuration are first-class surfaces, not buried settings:**
+    - Creating a project is easy, and so is getting it set up the way the user wants: instructions,
+      agents, checks, Run command and skills.
+    - Managing project instructions (AGENTS.md, CLAUDE.md and their layers) is easy and visible.
+    - It's easy to configure how agents work on a given project: default providers and models,
+      permissions, which skills, sub-agent and follow-up policies.
+11. **Function from round 1 that survives:** the Desk (what needs you), Receipts with evidence that Mythra
    collected, the managed-agents roster, pinned "Done when" criteria, and a queue. Their *form* starts over.
