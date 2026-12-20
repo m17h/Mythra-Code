@@ -1,16 +1,19 @@
 // The sandboxed frame every agent visual renders in (decisions/0007, protocol.md §5.5a). It turns a
-// visual into the `srcdoc` and attributes of an <iframe>, and knows nothing about styling.
+// visual into the document and attributes of an <iframe>, and knows nothing about styling. How the
+// document gets into the frame (the shell's frame origin, or srcdoc in a browser) is host.ts's.
 //
 // Safety, in layers:
 // - `sandbox="allow-scripts"` and never `allow-same-origin`: the frame gets an opaque origin, so its
 //   scripts can't reach the app's DOM, storage, cookies, the engine connection or its ticket. No
 //   forms, popups, top navigation, downloads or modals either.
-// - A CSP meta tag with `default-src 'none'`: inline script and style only, images and fonts only
-//   from data: and blob:, and no fetch, XHR, WebSocket, frames, workers, forms or base URL.
+// - The CSP below, `default-src 'none'`: inline script and style only, images and fonts only from
+//   data: and blob:, and no fetch, XHR, WebSocket, frames, workers, forms or base URL. In the app the
+//   frame origin's response sends it as a header (frame_host.rs, byte for byte); the document also
+//   opens with it as a meta tag, the only policy a srcdoc frame in a browser gets.
 // - Mermaid and Chart.js run inside the frame from the pinned copies in this build (libraries.ts),
 //   inlined into the document; nothing is ever loaded from a CDN.
-// The host page must also keep its own `frame-src` tight (no http/https), because a frame may
-// still try to navigate itself; that navigation is checked against the host's policy.
+// The page hosting the frame must also keep its own `frame-src` to the frame origin, because a
+// frame may still try to navigate itself; that navigation is checked against the page's policy.
 import { ChartSpec, type VisualKind } from "@mythra/protocol";
 import { chartConfig } from "./chart.ts";
 
@@ -51,9 +54,10 @@ export interface FrameOptions {
   chartHeight?: number;
 }
 
-/** Spread onto an <iframe>. `title` is the accessible name. */
+/** A frame's document plus the attributes for its <iframe>. `title` is the accessible name. */
 export interface FrameAttributes {
-  srcDoc: string;
+  /** The whole document, CSP first. Frame.tsx hands it to the frame host or sets it as srcdoc. */
+  doc: string;
   sandbox: typeof FRAME_SANDBOX;
   title: string;
   referrerPolicy: "no-referrer";
@@ -138,14 +142,14 @@ body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:
 .mythra-svg svg,#mythra-mermaid svg{display:block;max-width:100%;height:auto}
 .mythra-error{margin:8px;white-space:pre-wrap;font:12px ui-monospace,monospace}`;
 
-/** The srcdoc and attributes for one visual. Throws only when a needed library is missing. */
+/** The document and attributes for one visual. Throws only when a needed library is missing. */
 export function buildVisualFrame(
   v: VisualSource,
   libs: FrameLibraries,
   o: FrameOptions,
 ): FrameAttributes {
   const scheme = o.theme === "dark" ? "dark" : "light";
-  const srcDoc = `<!doctype html><html><head><meta charset="utf-8">
+  const doc = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${escapeHtml(FRAME_CSP)}">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
@@ -157,7 +161,7 @@ ${prelude(o.frameId)}
 ${body(v, libs, o)}
 </body></html>`;
   return {
-    srcDoc,
+    doc,
     sandbox: FRAME_SANDBOX,
     title: v.title,
     referrerPolicy: "no-referrer",

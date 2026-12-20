@@ -1673,3 +1673,62 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       not this branch's `pnpm check`. I left them alone.
   - **`pnpm check`** after the merge: passed in 30.5 s (133 test files, 1151 tests). `cargo test -p
     mythra-code`: 19 passed. `cargo fmt --check` is clean.
+
+- **Visuals draw in the built app (2026-12-20, branch `t3/fix-visuals-csp-frame-origin`, no plan
+  box):**
+  - **Cause (PLATFORM-032):** a `srcdoc` frame inherits the policy of the page that made it. The app's
+    CSP allows no inline script, so in the built app no chart, Mermaid diagram or agent page ever got
+    past "Drawing the chart…". dev:ui has no CSP, so it never showed there.
+  - **Fix:** the frames get an origin of their own.
+    - The shell registers the `mythra-frame` scheme (`frame_host.rs`). `GET /` is one fixed host page,
+      and anything else is an empty 404. Every response carries the frame's CSP (the client's
+      `FRAME_CSP`, byte for byte) plus `sandbox allow-scripts`, so the page is sandboxed wherever it
+      loads.
+    - An init script names the origin (`__MYTHRA_FRAME_ORIGIN__`). Where it's set, `Frame.tsx` and the
+      Mermaid renderer load the host page and post the document to it (`visuals/host.ts`). The host
+      page takes one document, only from its parent, and writes it into itself. A new document gets a
+      new frame. Without the global (a browser), frames stay `srcdoc`.
+    - Writing the document fires `load` once more. That load is skipped, so a visual never receives its
+      own source as a message (found in the built app, guarded in `VisualFrame.test.tsx`).
+    - The app CSP gains `frame-src http://mythra-frame.localhost mythra-frame:`. Before, `frame-src`
+      fell back to `'self'`, so a visual could load the app's own pages in its frame. `script-src` is
+      unchanged: no `'unsafe-inline'`, no `'unsafe-eval'`, and the frame never gets
+      `allow-same-origin`.
+    - **Why postMessage and not a one-time id in the URL:** the shell stores nothing and nothing
+      expires. There's no id to guess or replay, and no URL a visual could load to get a document.
+      Remounts (the virtualized timeline, a theme switch, the viewer) just post again.
+  - **Tauri findings (PLATFORM-033):**
+    - Tauri counts a registered scheme's pages as local. For those it runs app commands without an
+      ACL check, because this app has no ACL app manifest.
+    - On Windows wry puts every init script in every frame, so `__TAURI_INTERNALS__` exists inside
+      visuals.
+    - Nothing reaches the IPC from a frame. `connect-src 'none'` blocks the custom-protocol fetch,
+      which would carry `Origin: null` anyway. An iframe's `chrome.webview.postMessage` goes to
+      WebView2's per-frame event, and nothing subscribes to it. From inside a frame in the built app,
+      `engine_connection` and `shell_window_toggle_maximize` got no answer.
+  - **Tests:**
+    - `scripts/desktop-csp.test.mjs`: the app never allows inline or eval'd script; `frame-src` is
+      only the frame origin; the CSP lives in tauri.conf.json only; and the host page's CSP equals
+      `FRAME_CSP` and reads `FRAME_DOCUMENT_KEY`.
+    - `frame_host.rs`: the policy and sandbox on every response, and nothing served but `/`.
+    - `VisualFrame.test.tsx`: in the app, the frame loads the frame origin, gets one post per host page
+      load, and is never `srcdoc`.
+  - **Verified in the built app:** a debug build with the dev identity, on a fake engine seeded by the
+    dev-ui seeder plus a QA thread (an agent page and two hostile probes), with no paid turns.
+    - The table is in apps/desktop/README.md.
+    - Shots in light and dark are in `%LOCALAPPDATA%\mythra-dev\shots\visuals-built\`: chart,
+      Mermaid and HTML, inline and full size, plus the sandbox probe, an error note and a live theme
+      switch.
+    - The browser fallback was checked in headless Chrome over Vite.
+  - **Docs:**
+    - protocol.md §5.5a says how the frame gets its document.
+    - 0007 is unchanged: its safety rules don't name the mechanism, and decision records aren't
+      edited.
+    - New quirks PLATFORM-032 and 033 in platform.md, and apps/desktop/README.md.
+  - **Left:** `mythra-frame://localhost` hasn't run in WKWebView (no Mac here).
+  - **Seen, not this branch's:**
+    - An error note under a visual stays after the visual is rebuilt for a theme switch, even when the
+      new frame doesn't fail.
+    - Biome warns about an unused import in `frame/Toolbar.tsx`.
+  - **`pnpm check`:** passed in 30.5 s (134 test files, 1157 tests). `cargo test -p mythra-code`: 22
+    passed. `cargo fmt --check` is clean.
