@@ -348,3 +348,4 @@ Clicks and drags were real mouse input. Shots in light and dark, restored and ma
 | Resize | ✔ The left, right and bottom edges (tao) and the top edge (Tauri's strip) hit-test as resize borders and resize the window. |
 | Close | ✔ The app-drawn Close quits like the system's close: the engine logged `drain(wait)` and shut down, and no process was left. Keep running in the tray takes the same function but wasn't tried by hand. |
 | Full-size viewer | ✔ The caption buttons stay above it and work; it can be maximized while open. The app behind it is inert, Tab stays inside, ← and → step, and Esc closes it and gives focus back. |
+| Ctrl+K palette (rebuilt after merging main) | ✔ The brand row's ⌕ opens the palette without moving the window, and the row's empty space still drags it. With the palette open, the caption buttons stay above its scrim, and Maximize and Restore work. |

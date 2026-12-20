@@ -1633,3 +1633,43 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     unknown price, the titles summary or a Keep dialog (its fake turns change no files); the tests
     cover those.
   - **`pnpm check`:** passed in 30.8 s (127 test files, 1133 tests).
+
+- **App-drawn window frame on Windows (QA finding 3; 2026-12-20, branch
+  `t3/custom-window-chrome-caption-buttons`, no plan box):**
+  - **Frame:** on Windows the shell builds the main window without native decorations (`chrome.rs`,
+    `create: false` in tauri.conf.json) and sets `__MYTHRA_CHROME__`, which turns on
+    `data-caption="app"`.
+    - The web view draws Minimize, Maximize/Restore and Close in the caption zone, on the tokens.
+      `--caption-close` is new: Windows' red, in both modes.
+    - The shadow, rounded corners and resize borders stay.
+    - Close goes through `tray::window_close_requested`.
+    - The browser (`dev:ui`) and macOS are unchanged.
+  - **Drag regions:** `data-window-drag` is on the toolbar, the brand row, the layer and Settings heads
+    and the viewer bar.
+    - Controls in them stay clickable, and a double-click maximizes or restores.
+    - The drag waits for 4 px of movement. Without that, tao ignores every drag after one that never
+      started (PLATFORM-031).
+  - **Snap Layouts work** (PLATFORM-030). A transparent layered child window over the drawn maximize
+    button answers `HTMAXBUTTON`. Windows only allows that child window when the app manifest declares
+    Windows 10, so `build.rs` adds a `supportedOS` entry.
+  - **The full-size viewer** is now a modal of its own in `<body>` instead of a native `<dialog>`, so
+    the caption buttons stay above it.
+  - **Verified in the real app:** a debug build with the dev identity; `desktop:dev` couldn't get port
+    5173. The table is in apps/desktop/README.md.
+    - I merged main (dc785383) with no conflicts, rebuilt, and checked the brand row's ⌕ and the palette
+      with the frame.
+    - Shots in light and dark are in `%LOCALAPPDATA%\mythra-dev\shots\chrome\`: window, close hover,
+      Snap Layouts, maximized, viewer, viewer maximized and palette.
+  - **Left:**
+    - No system menu on a right-click in the top bar.
+    - Tray-on-close wasn't tried by hand. It goes through the same function as the system's close,
+      which has a unit test.
+  - **Seen, not this branch's:**
+    - In the built app (`http://tauri.localhost`), charts stay at "Drawing the chart…", both inline and
+      in the viewer. The likely cause: the visual's `srcdoc` frame inherits the page CSP
+      (`default-src 'self'`, no inline scripts). dev:ui doesn't show it.
+    - Six orphaned `node slow-check.js` processes from `%TEMP%\mythra-features-*` remain. They started
+      2026-12-19 between 23:18 and 23:58, and their parents are gone. They're from earlier test runs,
+      not this branch's `pnpm check`. I left them alone.
+  - **`pnpm check`** after the merge: passed in 30.5 s (133 test files, 1151 tests). `cargo test -p
+    mythra-code`: 19 passed. `cargo fmt --check` is clean.
