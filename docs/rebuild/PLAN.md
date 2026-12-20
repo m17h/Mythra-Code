@@ -591,7 +591,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.18 [P] Per-project agent configuration and presets: role defaults (provider, model), permissions, skills, sub-agent limits, follow-up policy.
 - [x] M3.20 [P] Appearance settings: themes, accent, fonts and density on the design tokens.
 - [x] M3.19 Thread launch and follow-ups: `mythra_thread_launch` and `mythra_followup_*` tools; follow-up records with conditions (on finish, after a time, when checks pass); waking the launching thread; follow-ups on the Desk.
-- [ ] M3.21 [P] Visuals in the chat: `mythra_show` and fenced html/svg/mermaid blocks rendered as sandboxed timeline items (inline, full size, source), plus inline images from agents (generated, screenshots, tool results) (decisions/0007).
+- [x] M3.21 [P] Visuals in the chat: `mythra_show` and fenced html/svg/mermaid blocks rendered as sandboxed timeline items (inline, full size, source), plus inline images from agents (generated, screenshots, tool results) (decisions/0007).
 - [x] M3.22 [P] Generated thread titles: on by default, the model chosen in Settings, never overwriting a title the user edited (decisions/0007).
 - [x] M3.24 [P] Sub-agent guidance: a Settings text box on how and when to use other models as sub-agents, added to every delegating agent's instructions; chat instructions override it (decisions/0008).
 - [x] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007).
