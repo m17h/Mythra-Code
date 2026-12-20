@@ -133,7 +133,8 @@ These are **deferred, not cut**. The architecture leaves room for each of them.
 
 - **Automations and schedules.** These need the engine running in the background, which 2.0 already
   supports.
-- **Cursor/ACP adapter** (2.1).
+- **Other providers** (Cursor and others) only if an existing harness gives them agent abilities; no
+  harness of our own (decisions/0008). 2.0 ships Claude and Codex only.
 
 ### Not planned
 
@@ -529,7 +530,7 @@ for the TypeScript engine is recorded.
 - [ ] M0.9 [P] (Mac) Spike: a signed sidecar with the minimum entitlements, notarized, launching on Apple silicon without a system Node.
 - [x] M0.10 Spike: an Agent SDK session against the installed `claude`, plus a `codex app-server` handshake, from the packaged engine. Write the go/no-go in `docs/decisions/0001-engine-stack.md`.
 - [x] M0.11 [P] T3 Code audit against the current release: list what it does now that 2.0 must match or deliberately skip.
-- [ ] M0.12 [P] Design exploration: 3–4 distinct directions as clickable prototypes (new thread, running thread, Desk, Receipt, Run). Morgan picks one.
+- [x] M0.12 [P] Design exploration: 3–4 distinct directions as clickable prototypes (new thread, running thread, Desk, Receipt, Run). Morgan picks one.
 - [ ] M0.13 Write the chosen direction down in `docs/design/`: tokens, primitives, rules. Needs M0.12.
 
 ### M1 · A fake turn that survives everything
@@ -592,6 +593,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [ ] M3.20 [P] Appearance settings: themes, accent, fonts and density on the design tokens.
 - [ ] M3.21 [P] Visuals in the chat: `mythra_show` and fenced html/svg/mermaid blocks rendered as sandboxed timeline items (inline, full size, source), plus inline images from agents (generated, screenshots, tool results) (decisions/0007).
 - [ ] M3.22 [P] Generated thread titles: on by default, the model chosen in Settings, never overwriting a title the user edited (decisions/0007). Engine, protocol and shell done; UI: settings screen pending.
+- [ ] M3.24 [P] Sub-agent guidance: a Settings text box on how and when to use other models as sub-agents, added to every delegating agent's instructions; chat instructions override it (decisions/0008).
 - [ ] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007). Engine, protocol and shell done; UI: settings screen pending.
 - [ ] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [ ] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
@@ -618,17 +620,6 @@ Deliverable: this `PLAN.md` shows up as a board, and items can be sent to agents
 - [ ] M5.3 [P] Single and batch dispatch, each item in its own worktree.
 - [ ] M5.4 Tick after landing, on the base branch, revalidating the item first. Show the patch and require a decision if anything is ambiguous.
 
-### M6 · Other machine and phone
-Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals work from the phone.
-
-- [ ] M6.1 Pairing confirmed on the host, scoped revocable device tokens, revocation that disconnects.
-- [ ] M6.2 [P] Tailscale Serve integration, status and guidance; SSH-forward host profiles for desktops.
-- [ ] M6.3 [P] Multiple machines in the desktop UI: sidebar and Desk grouped by machine, no silent fallback to the local machine.
-- [ ] M6.4 [P] Responsive phone view: Desk, Receipt, Approvals.
-- [ ] M6.5 Two clients answering one approval while one reconnects; a dropped tunnel; revocation of queued work.
-- [ ] M6.6 [P] Delegation to the other machine: `mythra_delegate` targets a paired host, and the child runs on that machine's engine.
-- [ ] M6.7 Acceptance demo across machines.
-
 ### M7 · Release 2.0
 Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told to reinstall.
 
@@ -644,10 +635,23 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
 - [ ] M7.10 Publish 2.0.0 as a prerelease, run the drill on the exact artifacts, promote it once Morgan says go, then watch for 72 hours.
 
 ### After 2.0 (planned, not cut)
+- Other machine and phone access, M6 below (decisions/0008).
 - Automations and schedules, running in the background engine.
-- Cursor/ACP adapter (2.1).
+- Other providers only through an existing harness, never our own (a maybe; decisions/0008).
 - Phone Web Push, and installing the phone view as an app.
 - First-class OpenRouter/LM Studio as agent providers, if they're still wanted.
+
+#### M6 (after 2.0) · Other machine and phone
+Deliverable: the MacBook UI drives the PC's engine and vice versa, and approvals work from the phone.
+
+- [ ] M6.1 Pairing confirmed on the host, scoped revocable device tokens, revocation that disconnects.
+- [ ] M6.2 [P] Tailscale Serve integration, status and guidance; SSH-forward host profiles for desktops.
+- [ ] M6.3 [P] Multiple machines in the desktop UI: sidebar and Desk grouped by machine, no silent fallback to the local machine.
+- [ ] M6.4 [P] Responsive phone view: Desk, Receipt, Approvals.
+- [ ] M6.5 Two clients answering one approval while one reconnects; a dropped tunnel; revocation of queued work.
+- [ ] M6.6 [P] Delegation to the other machine: `mythra_delegate` targets a paired host, and the child runs on that machine's engine.
+- [ ] M6.7 Acceptance demo across machines.
+
 
 ---
 

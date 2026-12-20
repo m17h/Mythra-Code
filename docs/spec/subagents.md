@@ -708,7 +708,7 @@ the prompt.
 
 | Limit | Default | Enforcement |
 | --- | --- | --- |
-| Maximum depth (top level is 0) | 2 | A child at depth ≥ max gets a credential without `delegate`. Its tool list leaves out `mythra_delegate` and `mythra_delegate_targets`, and its instructions say it can't delegate. A call that still arrives fails with `depth_limit`. |
+| Maximum depth (top level is 0) | 1 (decisions/0008: one level, like T3 Code) | A child at depth ≥ max gets a credential without `delegate`. Its tool list leaves out `mythra_delegate` and `mythra_delegate_targets`, and its instructions say it can't delegate. A call that still arrives fails with `depth_limit`. |
 | Active children per parent thread | 6 | Counts non-terminal tasks, including those awaiting approval. `fanout_limit`. |
 | Launches per parent run | 12 | Includes follow-ups. Catches delegation loops. `run_launch_limit`. |
 | Active delegated runs per engine | 16 | Above this, a new child is `queued`, not refused, and starts in FIFO order. |
