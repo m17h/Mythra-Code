@@ -6,6 +6,8 @@
 import { selectThread } from "@mythra/client";
 import { answered, useAgentNames, useRoutedRequests } from "../agents/data.ts";
 import { AGENT_GLYPH, agentState, stateCounts } from "../agents/model.ts";
+import { agentName } from "../composer/binding.ts";
+import { useModels } from "../composer/useModels.ts";
 import { useSelector } from "../data/hooks.ts";
 import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { useOpen, useTimelineEnv } from "./context.ts";
@@ -126,7 +128,8 @@ function AgentRow({ child }: { child: Child }) {
           : state === "waiting"
             ? "Waiting"
             : elapsed;
-  const model = child.executedModel ?? child.model;
+  const models = useModels([String(child.provider)]);
+  const model = agentName(models.get(String(child.provider)), child.executedModel ?? child.model);
   // The cost source of a paid launch, where the design puts it: a notice, nothing waits on you.
   const paid = PAID[child.billing.source];
   return (

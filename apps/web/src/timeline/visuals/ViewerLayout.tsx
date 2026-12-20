@@ -40,7 +40,8 @@ export function Layout({
         {tabs}
         <span className={styles.spacer} />
         {actions}
-        <span className={styles.sep} />
+        {/* The hairline divides actions from Close; with no actions it would divide nothing. */}
+        {actions ? <span className={styles.sep} /> : null}
         {closeButton}
       </header>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click mirrors Esc */}

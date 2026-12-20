@@ -3,7 +3,9 @@
 .app {
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  /* clip, not hidden: a hidden box can still be scrolled by focus or scrollIntoView, which slid
+   * the whole frame 40 px sideways toward the off-screen Agents panel (Alpha 1 QA pass) */
+  overflow: clip;
   background: var(--bg-content);
 }
 
@@ -30,7 +32,7 @@
   right: 0;
   bottom: 0;
   left: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .app[data-agents="docked"] .view {

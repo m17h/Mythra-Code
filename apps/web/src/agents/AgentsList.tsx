@@ -4,7 +4,9 @@
 import type { EntityOf } from "@mythra/client";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { agentName } from "../composer/binding.ts";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
+import { useModels } from "../composer/useModels.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { useMinute } from "../frame/clock.ts";
 import { age, initials } from "../frame/threads.ts";
@@ -203,7 +205,8 @@ function AgentRow({
   const now = useMinute();
   const doing = useAgentNow(child, parentAgent, watch);
   const since = child.startedAt ?? child.createdAt;
-  const model = child.executedModel ?? child.model;
+  const models = useModels([String(child.provider)]);
+  const model = agentName(models.get(String(child.provider)), child.executedModel ?? child.model);
   return (
     <button
       type="button"

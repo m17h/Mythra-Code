@@ -114,6 +114,10 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
   const fu = v.followUps ?? NO_FOLLOW_UPS;
   const held = heldEntry(fu, t, base);
   if (held) out.push(held);
+  // A sub-agent's work and result go to its parent agent, which reports back in the parent
+  // thread: a sub-agent never shows on the Inbox as running or ready to review (feedback rule 17).
+  // Ten agents would otherwise be ten rows of work the user never asked to review.
+  if (t.lineage.kind === "child") return out;
   const review = v.review ?? EMPTY_REVIEW;
   // Bucket 4 follows the thread's activity, and needing the user outranks running (§11).
   const needsYou = out.some((e) => e.bucket === 1);

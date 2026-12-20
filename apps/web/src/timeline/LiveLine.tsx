@@ -41,7 +41,12 @@ export function liveLine(thread: EntityOf<"thread">, agentsAtWork: number): Live
     case "waitingOnYou":
       return { text: "Waiting for your answer", needsYou: true };
     case "held":
-      return { text: HOLD[thread.hold?.reason ?? ""] ?? "Held", needsYou: false };
+      // Nothing runs while a thread is held: it waits on you (the Inbox files it under Needs
+      // you), so no spinner. With no thread hold, it's a queued message the queue row explains.
+      return {
+        text: HOLD[thread.hold?.reason ?? ""] ?? "Held: a queued message waits for you",
+        needsYou: true,
+      };
     default:
       return null;
   }
