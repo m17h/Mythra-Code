@@ -1,0 +1,61 @@
+{
+  "fixture": 1,
+  "provider": "codex",
+  "recordedAt": "2026-12-20T04:20:00.000Z",
+  "scenario": "rate-limits-read",
+  "versions": {
+    "codex": "0.177.1"
+  },
+  "note": "account/rateLimits/read on a ChatGPT Pro Lite login: only a weekly primary window. accountId and the credit balance scrubbed.",
+  "result": {
+    "ordinaryUsageAllowed": true,
+    "rateLimits": {
+      "limitId": "codex",
+      "limitName": null,
+      "normalModelSlug": null,
+      "primary": {
+        "usedPercent": 23,
+        "windowDurationMins": 10080,
+        "resetsAt": 1798321791
+      },
+      "secondary": null,
+      "credits": {
+        "hasCredits": true,
+        "unlimited": false,
+        "balance": "100.0000000000"
+      },
+      "individualLimit": null,
+      "spendControlReached": false,
+      "planType": "prolite",
+      "rateLimitReachedType": null
+    },
+    "rateLimitsByLimitId": {
+      "codex": {
+        "limitId": "codex",
+        "limitName": null,
+        "normalModelSlug": null,
+        "primary": {
+          "usedPercent": 23,
+          "windowDurationMins": 10080,
+          "resetsAt": 1798321791
+        },
+        "secondary": null,
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "100.0000000000"
+        },
+        "individualLimit": null,
+        "spendControlReached": false,
+        "planType": "prolite",
+        "rateLimitReachedType": null
+      }
+    },
+    "rateLimitResetCredits": {
+      "availableCount": 0,
+      "credits": []
+    },
+    "accountId": null,
+    "rateLimitUpsell": null
+  }
+}

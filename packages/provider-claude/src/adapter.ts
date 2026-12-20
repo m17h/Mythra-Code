@@ -8,6 +8,8 @@ import {
   type AdapterCapabilities,
   type DetectContext,
   type DetectResult,
+  LimitsEmitter,
+  type LimitsReport,
   type OpenOptions,
   type ProviderAdapter,
   ProviderError,
@@ -17,6 +19,7 @@ import {
 import { type ClaudeBilling, checkBilling } from "./billing.ts";
 import { type ResolvedBinary, resolveClaudeBinary } from "./binary.ts";
 import { buildClaudeEnv, withClaudeEnv } from "./env.ts";
+import { usageReport } from "./limits.ts";
 import { buildSessionOptions } from "./options.ts";
 import { CLAUDE_PERMISSION_MODES } from "./permissions.ts";
 import { probeClaude, toProviderModels } from "./probe.ts";
@@ -67,6 +70,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
   const platform = options.platform ?? process.platform;
   let binary: ResolvedBinary | null = null;
   let catalog: { at: number; models: ProviderModel[] } | null = null;
+  const limits = new LimitsEmitter();
 
   const findBinary = async (ctx: DetectContext): Promise<ResolvedBinary | null> => {
     const childEnv = buildClaudeEnv({
@@ -98,23 +102,8 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
       };
     }
     const billing = options.billing();
-    const env = buildClaudeEnv({
-      parent: ctx.env,
-      homeDir: ctx.homeDir,
-      binaryDir: dirname(bin.path),
-      billing,
-      platform,
-      ...apiKey(billing),
-    });
     try {
-      const p = await probeClaude({
-        executablePath: bin.path,
-        launcher: ctx.launcher,
-        env,
-        cwd: ctx.homeDir,
-        platform,
-        ...(ctx.signal ? { signal: ctx.signal } : {}),
-      });
+      const p = await probe(ctx, bin, billing);
       catalog = { at: Date.now(), models: toProviderModels(p.models) };
       // The running process's version wins over the file's.
       // quirk: CLAUDE-052
@@ -128,6 +117,37 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     } catch (err) {
       return { ...base, status: "error", error: err instanceof Error ? err.message : String(err) };
     }
+  };
+
+  const probe = (ctx: DetectContext, bin: ResolvedBinary, billing: ClaudeBilling, usage = false) =>
+    probeClaude({
+      executablePath: bin.path,
+      launcher: ctx.launcher,
+      env: buildClaudeEnv({
+        parent: ctx.env,
+        homeDir: ctx.homeDir,
+        binaryDir: dirname(bin.path),
+        billing,
+        platform,
+        ...apiKey(billing),
+      }),
+      cwd: ctx.homeDir,
+      platform,
+      usage,
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    });
+
+  /** Plan limits apply to a subscription login only; the read starts no model request. */
+  const readLimits = async (ctx: DetectContext): Promise<LimitsReport | null> => {
+    const billing = options.billing();
+    if (billing !== "subscription") return null;
+    const bin = binary ?? (await findBinary(ctx));
+    if (!bin || !isSupportedVersion(bin.version)) return null;
+    const p = await probe(ctx, bin, billing, true);
+    const check = checkBilling(p.account, billing);
+    if (!check.ok || check.auth.billing !== "subscription") return null;
+    if (p.usage === null || p.usage === undefined) throw new Error("Claude's usage read failed.");
+    return usageReport(p.usage);
   };
 
   const apiKey = (billing: ClaudeBilling): { apiKey?: string } => {
@@ -144,6 +164,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
       modeId: o.permissionMode,
       recorder: o.recorder ?? null,
       onSessionEvent: o.onSessionEvent,
+      onLimits: (r) => limits.emit(r),
       closeGraceMs: options.closeGraceMs ?? 5_000,
     });
     // A fresh session gets an id we choose: `system/init` only comes after the first prompt.
@@ -227,6 +248,7 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
     capabilities: (_model: string, _account: AuthSource) => claudeCapabilities(),
     open: (o) => start(null, o),
     resume: (id, o) => start(id, o),
+    limits: { read: readLimits, subscribe: (l) => limits.subscribe(l) },
   };
 }
 

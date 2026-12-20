@@ -39,6 +39,8 @@ export interface FakeServerScript {
   turns: FakeTurn[];
   resumeTurns?: FakeTurn[];
   account?: unknown;
+  /** The `account/rateLimits/read` result. */
+  rateLimits?: unknown;
   models?: unknown;
   modelProvider?: string;
   /** Every method received is appended here, one per line. */

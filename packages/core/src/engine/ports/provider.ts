@@ -8,7 +8,12 @@ import type {
   SubagentLimits,
   ThreadId,
 } from "@mythra/protocol";
-import type { McpServerConfig, ProviderSession, SessionEvent } from "@mythra/provider-kit";
+import type {
+  LimitsReport,
+  McpServerConfig,
+  ProviderSession,
+  SessionEvent,
+} from "@mythra/provider-kit";
 import type { VerifiedProcess } from "./basics.ts";
 
 export interface OpenSessionRequest {
@@ -57,6 +62,12 @@ export interface ProviderPort {
   /** Opens (or resumes) a session. Throws a ProviderError with a definite code. */
   open(req: OpenSessionRequest): Promise<OpenedSession>;
   models?(provider: ProviderId): Promise<ModelInfo[]>;
+  /** The providers that report their plan's limits. */
+  limitProviders?(): ProviderId[];
+  /** Reads one provider's plan limits now; null when its account has none. */
+  readLimits?(provider: ProviderId): Promise<LimitsReport | null>;
+  /** Limit pushes from every provider; returns the unsubscribe. */
+  onLimits?(listener: (provider: ProviderId, report: LimitsReport) => void): () => void;
 }
 
 /** What the engine adds to a provider session: only what the provider can't load itself (D1). */

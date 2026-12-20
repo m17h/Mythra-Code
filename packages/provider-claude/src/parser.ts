@@ -5,12 +5,14 @@
 // anything.
 import {
   type FrameParser,
+  type LimitsReport,
   type NormalizedEvent,
   type RawFrame,
   type TokenUsage,
   TurnGuard,
 } from "@mythra/provider-kit";
 import { ItemMapper } from "./items.ts";
+import { rateLimitReport } from "./limits.ts";
 import { type CanUseToolRequest, promptFor } from "./permissions.ts";
 import { addUsage, classifyFailure, type FailureContext, resultUsage } from "./usage.ts";
 
@@ -49,6 +51,8 @@ export class ClaudeParser implements FrameParser {
    * quirk: CLAUDE-041 */
   sessionId: string | null = null;
   version: string | null = null;
+  /** Plan-limit pushes, in or out of a turn: the quota is the account's, not the run's. */
+  onLimits: ((r: LimitsReport) => void) | null = null;
   #turn: TurnState | null = null;
   #idleReported = false;
   #lastStderr = "";
@@ -168,6 +172,10 @@ export class ClaudeParser implements FrameParser {
     if (f.type === "system" && f.subtype === "init") {
       this.sessionId = str(f.session_id) ?? this.sessionId;
       this.version = str(f.claude_code_version) ?? this.version;
+    }
+    if (f.type === "rate_limit_event") {
+      const report = rateLimitReport(f.rate_limit_info);
+      if (report) this.onLimits?.(report);
     }
     const t = this.#turn;
     if (!t) return this.#idleActivity(f);
