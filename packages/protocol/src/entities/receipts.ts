@@ -117,26 +117,35 @@ export const FileDiff = z.object({
 });
 export type FileDiff = z.infer<typeof FileDiff>;
 
+export const HandoffSectionId = z.enum([
+  "request",
+  "criteria",
+  "progress",
+  "changes",
+  "checks",
+  "report",
+  "state",
+  "openQuestions",
+  "excerpts",
+  "snapshot",
+]);
+export type HandoffSectionId = z.infer<typeof HandoffSectionId>;
+
 export const HandoffPreview = z.object({
+  /**
+   * The source's revision this briefing was built from (its latest run and queued messages).
+   * Opaque; `handoff.start` refuses with STALE_SOURCE when it no longer matches.
+   */
   previewId: z.string(),
   sourceThreadId: ThreadId,
-  sourceSnapshotId: SnapshotId,
-  sourceTree: GitOid,
+  /** The checkout's working tree right now; null when the source has no Git checkout. */
+  sourceTree: GitOid.nullable(),
   briefing: z.string(),
   /** Deterministic for the same inputs. */
   briefingDigest: Sha256Hex,
   sections: z.array(
     z.object({
-      id: z.enum([
-        "request",
-        "criteria",
-        "changes",
-        "checks",
-        "report",
-        "openQuestions",
-        "excerpts",
-        "snapshot",
-      ]),
+      id: HandoffSectionId,
       title: z.string(),
       included: z.boolean(),
     }),
@@ -147,9 +156,17 @@ export const HandoffPreview = z.object({
     billing: Billing,
     authLabel: z.string(),
   }),
-  context: ContextPreview,
-  /** False while the source has an active turn or children. */
+  /** What the target agent will load; null when Agent Relay's preview isn't available. */
+  context: ContextPreview.nullable(),
+  /**
+   * True while the source has an active turn or sub-agents: `handoff.start` is refused
+   * (THREAD_BUSY) until they end.
+   */
+  sourceBusy: z.boolean(),
+  /** False while the source is busy, or another writer holds its checkout. */
   sameCheckoutAllowed: z.boolean(),
+  /** A Git checkout with a commit to branch from. */
+  newWorktreeAllowed: z.boolean(),
 });
 export type HandoffPreview = z.infer<typeof HandoffPreview>;
 

@@ -310,7 +310,10 @@
       "message": "Source changed since preview",
       "data": {
         "code": "STALE_SOURCE",
-        "retryable": false
+        "retryable": false,
+        "details": {
+          "reason": "files"
+        }
       }
     }
   },

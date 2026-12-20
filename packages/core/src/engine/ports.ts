@@ -139,6 +139,17 @@ export interface GitPort {
     slug: string;
     from: string;
   }): Promise<{ path: string; branch: string; baseCommit: string; snapshotRef: string }>;
+  /**
+   * A new managed worktree at `head` holding exactly `tree` (a pinned snapshot's files, verified
+   * after the restore; changes are left unstaged): a hand-off to a new worktree.
+   */
+  restoreWorktree?(o: {
+    repo: string;
+    root: string;
+    slug: string;
+    head: string;
+    tree: string;
+  }): Promise<{ path: string; branch: string; baseCommit: string }>;
   /** Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. */
   snapshot(path: string, scope: string): Promise<{ head: string | null; tree: string }>;
   /** The working tree's tree id right now, without pinning it. */

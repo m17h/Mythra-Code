@@ -369,3 +369,36 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - `threadSnapshot` reads results by position (0–15). Three branches have collided there already;
     when someone next touches it, switch to named queries.
   - `followUp.cancel` is now allowed while draining.
+- **Hand-off, engine side (M3.7; branch `t3/handoff-engine-briefing`):** core's `handoff/` holds
+  `facts.ts` (one store read plus the cumulative diff), `briefing.ts` (pure rendering: fixed section
+  order, no clock or locale, code-unit sorting, every cut marked, 24 000 characters at most),
+  `preview.ts` (`handoff.preview`, a pure read that pins nothing) and `start.ts` (`handoff.start` on the
+  source's actor). `previewId` is a hash of the source's latest run and its queue; `handoff.start`
+  pins a `handoff` snapshot and refuses with `STALE_SOURCE` when the run, the queue or the tree moved,
+  and with `THREAD_BUSY` while the source or its children run. The new thread joins the source's task
+  (`A2`, `A3`, …), has lineage `handoff` (with the snapshot and the digest of the briefing as sent),
+  a `handoffIn` notice, and the briefing verbatim as its first turn (origin `handoff`), through the
+  normal turn path, so Relay context and the project's agent config apply as for any thread.
+  - `checkout:"same"` needs the lease free, transfers it to the new turn (L1 + L10 in one write), sets
+    the source `handedOff` and moves its queued messages into the briefing (removed, with a note in the
+    `handoffOut` notice). `checkout:"newWorktree"` restores the pinned snapshot, uncommitted edits
+    included, into a new managed worktree (`GitPort.restoreWorktree`), and recovery restores from the
+    snapshot too; the source stays open. Child threads can't be handed off. A reached spending limit
+    holds the briefing as a queued entry (`turnId: null`).
+  - Protocol: `HandoffPreview` lost `sourceSnapshotId` (start pins it; the lineage names it), gained
+    `sourceBusy`, `newWorktreeAllowed` and the `progress`/`state` sections; `sourceTree` and `context`
+    are nullable; the lineage's `snapshotId` is nullable; `handoff.start` returns `turnId | null`;
+    `STALE_SOURCE` carries `details: {reason: "ran" | "files"}` so the UI can say which.
+    protocol.md and the fixtures are updated. The engine now advertises the `handoff` capability.
+  - **M3.7 stays unticked:** the UI half (the editable briefing, the target picker, the A2 link) isn't
+    built.
+  - Merge hot spots: `engine/leases.ts` (`applyLease` takes a list of events), `engine/ports.ts`
+    (`GitPort.restoreWorktree`), `engine/git-port.ts`, `engine/worktree.ts` (`pendingBase`),
+    `engine/recovery.ts`, `engine/bus.ts`, `engine/queries.ts`, `engine/testing/harness.ts` (a second
+    fake registered as `claude`) and `apps/engine/src/compose.ts`.
+  - Open: a check or Run change after the preview doesn't make it stale (only runs, the queue and the
+    tree do); the engine doesn't run snapshot GC yet, and when it does, `handoff` snapshots named by a
+    lineage belong in its keep list; a restored worktree has the source's edits unstaged, whatever the
+    source had staged. A source handed off in the same checkout closes its warm provider session; one
+    left open by `newWorktree` keeps it (archiving a thread doesn't close it either, which is
+    pre-existing).

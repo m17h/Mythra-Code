@@ -64,6 +64,8 @@ export const ERROR_DETAILS = {
   INVALID_STATE: z.object({ state: z.string() }),
   REQUEST_ALREADY_CLAIMED: z.object({ claimedBy: z.string(), at: Iso, answerSummary: z.string() }),
   LEASE_BUSY: z.object({ holder: z.unknown() }),
+  /** `ran`: a run ended or started, or the queue changed; `files`: the checkout's tree changed. */
+  STALE_SOURCE: z.object({ reason: z.enum(["ran", "files"]) }),
   GIT_FAILED: z.object({ command: z.string(), stderrTail: z.string() }),
   SPENDING_LIMIT_REACHED: z.object({ budgetId: z.string() }).partial(),
   PROVIDER_UNAVAILABLE: z.object({ provider: ProviderId }).partial(),

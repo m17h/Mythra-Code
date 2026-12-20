@@ -1,6 +1,7 @@
 // Queries: side-effect free reads. Those this item owns are answered here; the rest go to the
 // feature port that owns them, or fail with CAPABILITY_UNSUPPORTED.
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
+import { previewHandoff } from "../handoff/preview.ts";
 import type { EngineCore } from "./core.ts";
 import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
 import { unsupported } from "./errors.ts";
@@ -59,6 +60,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return diffSummary(store, ports.git, p.threadId, p.scope as DiffScope);
     case "diff.file":
       return diffFile(store, ports.git, p);
+    case "handoff.preview":
+      return previewHandoff(core, p);
     case "providers.models": {
       const models = ports.providers.models ? await ports.providers.models(p.provider) : [];
       return { models };

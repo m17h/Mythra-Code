@@ -8,21 +8,60 @@
     }
   },
   "result": {
-    "previewId": "hpv_1",
+    "previewId": "hp1_5c1f0e9a7b3d2c4e8f6a1b0d9c7e5a3f",
     "sourceThreadId": "thr_01JFX0THREAD0000000000001",
-    "sourceSnapshotId": "snp_01JFX0SNAP00000000000001",
     "sourceTree": "23503d7adb268576bc8892fd4a05bec88840903a",
-    "briefing": "## Request\nFix the login redirect…",
+    "briefing": "# Hand-off briefing\n\n## Goal\nFix the login redirect…",
     "briefingDigest": "714e51bab9a4176cef278e85dccf1de3acfa2ff12c24d9dae9fbad5926f35205",
     "sections": [
       {
         "id": "request",
-        "title": "Request",
+        "title": "Goal",
+        "included": true
+      },
+      {
+        "id": "criteria",
+        "title": "Done when",
+        "included": false
+      },
+      {
+        "id": "progress",
+        "title": "What was done",
         "included": true
       },
       {
         "id": "changes",
-        "title": "Changes",
+        "title": "Files changed",
+        "included": true
+      },
+      {
+        "id": "checks",
+        "title": "Checks",
+        "included": true
+      },
+      {
+        "id": "report",
+        "title": "From the agent",
+        "included": true
+      },
+      {
+        "id": "state",
+        "title": "Current state",
+        "included": false
+      },
+      {
+        "id": "openQuestions",
+        "title": "Open questions",
+        "included": false
+      },
+      {
+        "id": "excerpts",
+        "title": "Excerpts",
+        "included": false
+      },
+      {
+        "id": "snapshot",
+        "title": "Snapshot",
         "included": true
       }
     ],
@@ -59,6 +98,8 @@
       "injectedBytes": 0,
       "problems": []
     },
-    "sameCheckoutAllowed": false
+    "sourceBusy": false,
+    "sameCheckoutAllowed": true,
+    "newWorktreeAllowed": true
   }
 }

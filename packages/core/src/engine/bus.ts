@@ -13,6 +13,7 @@ import {
   requiredScope,
   type StreamName,
 } from "@mythra/protocol";
+import { handoffHandlers } from "../handoff/start.ts";
 import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
 import type { CommandMeta } from "./actor.ts";
@@ -33,7 +34,12 @@ export interface Envelope {
 
 export type DispatchReply = { ok: true; result: unknown } | { ok: false; error: RpcError };
 
-const HANDLERS: HandlerTable = { ...projectHandlers, ...threadHandlers, ...turnHandlers };
+const HANDLERS: HandlerTable = {
+  ...projectHandlers,
+  ...threadHandlers,
+  ...turnHandlers,
+  ...handoffHandlers,
+};
 
 /**
  * While draining (lifecycle.md E7) no new work starts, but running work must still be able to end:

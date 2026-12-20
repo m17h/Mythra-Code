@@ -191,8 +191,10 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
-          // createEngine installs delegation itself, so `subagents` is added by hand.
-          capabilities: o.capabilities ?? ["subagents", ...capabilitiesOf(features)],
+          // createEngine installs delegation and core serves hand-off, so both are added by hand.
+          capabilities: o.capabilities ?? [
+            ...new Set<EngineCapability>(["subagents", "handoff", ...capabilitiesOf(features)]),
+          ],
         },
         ...(o.ws?.versions ? { versions: o.ws.versions } : {}),
         ...(o.ws?.limits ? { limits: o.ws.limits } : {}),
