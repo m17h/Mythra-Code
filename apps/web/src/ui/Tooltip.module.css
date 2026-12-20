@@ -1,0 +1,35 @@
+/* Inverted in light mode, lifted with a hairline in dark (primitives.md › Tooltips) */
+.tip {
+  position: fixed;
+  z-index: var(--z-tip);
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  max-width: var(--tip-max-w);
+  padding: 5px var(--sp-8);
+  border-radius: var(--r-sm);
+  background: var(--tip-bg);
+  color: var(--tip-fg);
+  box-shadow:
+    var(--shadow-2),
+    0 0 0 1px var(--tip-line);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  pointer-events: none;
+  animation: in var(--dur-1) linear both;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+  }
+}
+
+.kbd kbd {
+  background: color-mix(in srgb, var(--tip-fg) 14%, transparent);
+  color: var(--tip-fg);
+  box-shadow: none;
+  opacity: 0.85;
+}

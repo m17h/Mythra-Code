@@ -1,0 +1,83 @@
+/* Tabs (primitives.md › Tabs) */
+.horizontal {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.vertical {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  isolation: isolate;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.horizontal .tab {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-8);
+  font-size: var(--fs-ui);
+}
+
+.horizontal .tab:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.horizontal .tab[aria-selected="true"] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+
+.vertical .tab {
+  height: var(--row-h);
+  padding: 0 var(--sp-8);
+  font-size: var(--fs-row);
+}
+
+.vertical .tab:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.vertical .tab[aria-selected="true"] {
+  background: none;
+  color: var(--text-1);
+}
+
+.tab > svg {
+  color: var(--text-2);
+}
+
+.tab[aria-selected="true"] > svg {
+  color: var(--text-1);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The selection glides between rows (shared element, --dur-4 glide) */
+.thumb {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: var(--r-sm);
+  background: var(--fill-selected);
+  transition: transform var(--dur-4) var(--ease-glide);
+}

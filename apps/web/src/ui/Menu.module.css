@@ -1,0 +1,122 @@
+/* Menus (primitives.md › Menus; motion.md: grows from --pop-from at its anchor's corner) */
+.menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  top: 0;
+  left: 0;
+  min-width: var(--menu-min-w);
+  max-width: 440px;
+  padding: var(--sp-4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  animation: grow var(--dur-2) var(--ease-out) both;
+}
+
+.menu[data-state="closed"] {
+  pointer-events: none;
+  animation: leave var(--dur-exit) linear both;
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scale(var(--pop-from));
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+.wide {
+  width: var(--pop-w);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-1);
+  text-align: left;
+}
+
+.item:hover,
+.item:focus {
+  background: var(--fill-hover);
+  outline: none;
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.item > svg:first-child {
+  color: var(--text-2);
+}
+
+.item[aria-disabled="true"] {
+  color: var(--text-4);
+}
+
+.item[aria-disabled="true"]:hover {
+  background: none;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+}
+
+.sub {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.hint {
+  margin-left: auto;
+  padding-left: var(--sp-16);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.tick {
+  margin-left: auto;
+  color: var(--text-1);
+}
+
+.negative,
+.negative > svg:first-child {
+  color: var(--negative);
+}
+
+.separator {
+  height: 1px;
+  margin: var(--sp-4) calc(var(--sp-4) * -1);
+  background: var(--line-1);
+}
+
+.section {
+  padding: var(--sp-8) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.foot {
+  padding: var(--sp-8) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}

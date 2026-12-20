@@ -1,0 +1,233 @@
+/* The sidebar (layout.md; prototype shell.css). The most recessed surface: --bg-app. It slides with
+ * transform; once closed it's hidden from view and from the accessibility tree (inert). */
+.sidebar {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-w);
+  background: var(--bg-app);
+  box-shadow: inset -1px 0 0 var(--line-1);
+  contain: layout paint style;
+  transition:
+    transform var(--dur-4) var(--ease-glide),
+    visibility 0s;
+}
+
+.sidebar[data-state="closed"] {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform var(--dur-4) var(--ease-glide),
+    visibility 0s linear var(--dur-4);
+}
+
+/* A narrow window: it peeks over the content instead of pushing it */
+.sidebar[data-state="peek"] {
+  z-index: var(--z-sidebar-peek);
+  box-shadow:
+    var(--shadow-3),
+    inset -1px 0 0 var(--line-1);
+  contain: layout style;
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-8);
+  height: var(--toolbar-h);
+  padding: 0 var(--sp-8) 0 var(--sp-16);
+  font-size: var(--fs-row);
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+:global([data-platform="mac"]) .brand {
+  padding-left: 84px;
+}
+
+.nav,
+.foot {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+.nav {
+  padding: var(--sp-2) var(--sp-8) var(--sp-8);
+}
+
+.foot {
+  padding: var(--sp-6) var(--sp-8) var(--sp-8);
+}
+
+.navRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 100%;
+  height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  text-align: left;
+}
+
+.navRow:hover {
+  background: var(--fill-hover);
+}
+
+.navRow[aria-current="page"] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+
+.navRow[aria-current="page"] > svg {
+  color: var(--text-1);
+}
+
+.navLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.meta {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.hoverKbd {
+  opacity: 0;
+  transition: opacity var(--dur-1) linear;
+}
+
+.navRow:hover .hoverKbd {
+  opacity: 1;
+  transition-delay: 300ms;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-4) var(--sp-8) var(--sp-16);
+}
+
+/* The list's header (round 3.2 .sb-label): a quiet label, no machine grouping (decision 0008) */
+.label {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--sp-8);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+.project + .project {
+  margin-top: var(--sp-8);
+}
+
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--glyph-col);
+  height: var(--tile);
+  border-radius: var(--r-xs);
+  background: var(--fill-press);
+  color: var(--text-2);
+  font: var(--fw-semibold) 9px / 1 var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+.needsDot {
+  display: block;
+  width: var(--dot-needs);
+  height: var(--dot-needs);
+  border-radius: var(--r-full);
+  background: var(--accent);
+}
+
+/* The thread whose sub-agent you're viewing reads "you are inside this" */
+.parentRow > button {
+  color: var(--text-1);
+}
+
+.rowError {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-8) var(--sp-4) calc(var(--glyph-col) + var(--sp-16));
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
+}
+
+.empty {
+  margin: var(--sp-8) 0;
+  padding: var(--sp-16);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+
+.empty p {
+  margin: 0;
+}
+
+.empty p + p {
+  margin-top: var(--sp-12);
+}
+
+.emptyHint {
+  color: var(--text-3);
+}
+
+.emptyHint b {
+  font-weight: var(--fw-semibold);
+  color: var(--text-2);
+}
+
+/* Loading: bars in the shape of what's coming (primitives.md), a 1.6 s pulse */
+.skeleton {
+  height: 12px;
+  margin: var(--sp-12) var(--sp-8);
+  border-radius: var(--r-xs);
+  background: var(--fill-press);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.skeleton:nth-child(2) {
+  width: 70%;
+}
+
+.skeleton:nth-child(3) {
+  width: 55%;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}

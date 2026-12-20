@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_APPEARANCE } from "./appearance.ts";
+import { parseAppearance } from "./persist.ts";
+
+// A bad saved value must never leave <html> with an attribute the tokens don't know (an unstyled,
+// unreadable app on every start); it falls back field by field instead.
+describe("parseAppearance", () => {
+  it("restores what was saved", () => {
+    const saved = { ...DEFAULT_APPEARANCE, mode: "dark", accent: "teal", textSize: 17 };
+    expect(parseAppearance(JSON.stringify(saved))).toEqual(saved);
+  });
+
+  it("falls back per field on unknown values, and on garbage", () => {
+    const got = parseAppearance(JSON.stringify({ mode: "dim", accent: "teal", textSize: "17" }));
+    expect(got).toEqual({ ...DEFAULT_APPEARANCE, accent: "teal" });
+    expect(parseAppearance("{not json")).toEqual(DEFAULT_APPEARANCE);
+    expect(parseAppearance("[1]")).toEqual(DEFAULT_APPEARANCE);
+    expect(parseAppearance(null)).toEqual(DEFAULT_APPEARANCE);
+  });
+
+  it("keeps a valid custom accent and drops one out of range", () => {
+    const custom = {
+      hue: 200,
+      chroma: 0.1,
+      light: { graphic: 0.6, text: 0.5 },
+      dark: { graphic: 0.7, text: 0.8 },
+    };
+    expect(parseAppearance(JSON.stringify({ accent: custom })).accent).toEqual(custom);
+    const bad = { ...custom, chroma: 2 };
+    expect(parseAppearance(JSON.stringify({ accent: bad })).accent).toBe(DEFAULT_APPEARANCE.accent);
+  });
+});

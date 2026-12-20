@@ -1,0 +1,80 @@
+import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
+import { type CSSProperties, Suspense, useEffect } from "react";
+import { rememberLocation } from "../routes/last.ts";
+import { SettingsLayer } from "../routes/SettingsLayer.tsx";
+import type { SettingsSection } from "../routes/settings-sections.ts";
+import { ToastProvider, ToastRegion } from "../ui/Toast.tsx";
+import { TooltipLayer } from "../ui/Tooltip.tsx";
+import { AgentsPanel } from "./AgentsPanel.tsx";
+import { EngineBanner } from "./EngineBanner.tsx";
+import styles from "./Frame.module.css";
+import { useFrameKeys } from "./keys.ts";
+import { Sidebar } from "./Sidebar.tsx";
+import { FrameProvider, useFrame } from "./state.tsx";
+import { Toolbar } from "./Toolbar.tsx";
+
+/**
+ * The app frame (layout.md): sidebar · toolbar over the main area · the view · the Agents panel,
+ * with Settings as a layer over the main area. The root route renders it; pages render into the
+ * view through the Outlet.
+ */
+export function Frame() {
+  return (
+    <ToastProvider>
+      <FrameProvider>
+        <FrameView />
+      </FrameProvider>
+    </ToastProvider>
+  );
+}
+
+const px = (v: number | null) => (v === null ? undefined : `${v}px`);
+
+function FrameView() {
+  const frame = useFrame();
+  const { layout, prefs } = frame;
+  const { settings } = useSearch({ strict: false }) as { settings?: SettingsSection };
+  const { pathname } = useLocation();
+  useFrameKeys();
+
+  // Going somewhere closes a peeked sidebar, and the app reopens on the last thread you had open.
+  const { closePeek } = frame;
+  useEffect(() => {
+    closePeek();
+    if (pathname.startsWith("/projects/")) rememberLocation(pathname.replace(/\/agents\/.*$/, ""));
+  }, [pathname, closePeek]);
+
+  const sizes = {
+    "--sidebar-w": px(prefs.sidebarW),
+    "--agents-w": px(prefs.agentsW),
+    "--drawer-h": px(prefs.drawerH),
+  } as CSSProperties;
+
+  return (
+    <div
+      ref={frame.root}
+      className={styles.app}
+      data-sidebar={layout.sidebar}
+      data-agents={layout.agents}
+      style={sizes}
+    >
+      <Sidebar />
+      <div className={styles.main}>
+        {/* Under the Settings layer nothing takes focus or clicks; it stays mounted, so its place is kept. */}
+        <div className={styles.under} inert={settings !== undefined}>
+          <Toolbar />
+          <EngineBanner />
+          <main className={styles.view} aria-label="Conversation">
+            <Suspense fallback={null}>
+              <Outlet />
+            </Suspense>
+          </main>
+          <AgentsPanel />
+        </div>
+        <ToastRegion />
+        <SettingsLayer section={settings} />
+      </div>
+      <TooltipLayer />
+    </div>
+  );
+}

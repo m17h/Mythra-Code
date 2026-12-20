@@ -1,0 +1,69 @@
+/* The Agents panel (layout.md; prototype shell.css .agents). Slides in from the right edge with
+ * transform; the conversation re-centres with FLIP in the same frames. */
+.panel {
+  position: absolute;
+  z-index: 1;
+  top: var(--toolbar-h);
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--agents-w);
+  background: var(--bg-panel);
+  box-shadow: inset 1px 0 0 var(--line-1);
+  contain: layout paint style;
+  transition:
+    transform var(--dur-4) var(--ease-glide),
+    visibility 0s;
+}
+
+.panel[data-state="hidden"] {
+  transform: translateX(100%);
+  visibility: hidden;
+  transition:
+    transform var(--dur-4) var(--ease-glide),
+    visibility 0s linear var(--dur-4);
+}
+
+/* Under 800 px it lies over the conversation instead of pushing it */
+.panel[data-state="over"] {
+  z-index: var(--z-panel);
+  box-shadow:
+    var(--shadow-3),
+    inset 1px 0 0 var(--line-1);
+  contain: layout style;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16) var(--sp-8);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--sp-8) var(--sp-24);
+  scrollbar-gutter: stable;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--sp-32) var(--sp-16);
+  color: var(--text-3);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-align: center;
+  text-wrap: pretty;
+}

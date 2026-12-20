@@ -1,0 +1,94 @@
+import {
+  createHashHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  redirect,
+} from "@tanstack/react-router";
+import { lazy } from "react";
+import { Frame } from "../frame/Frame.tsx";
+import { lastLocation } from "./last.ts";
+import { InboxPage, UsagePage } from "./pages.tsx";
+import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts";
+
+/**
+ * Routes. The URL is the one source of where you are, so Back, Alt+← and a reload all agree.
+ *
+ *   /new?project=…                          new thread
+ *   /projects/$p/threads/$t                 a thread
+ *   /projects/$p/threads/$t/agents/$agent   a sub-agent's thread, pushed over its thread (M3.12)
+ *   /inbox                                  what waits on you (M2.11 fills it)
+ *   /usage                                  usage (its own item)
+ *   ?settings=<section>                     Settings, a layer over whatever is on screen
+ */
+const NewThreadPage = lazy(() =>
+  import("./NewThreadPage.tsx").then((m) => ({ default: m.NewThreadPage })),
+);
+const ThreadPage = lazy(() => import("./ThreadPage.tsx").then((m) => ({ default: m.ThreadPage })));
+
+export interface RootSearch {
+  settings?: SettingsSection;
+}
+
+const root = createRootRoute({
+  component: Frame,
+  validateSearch: (search: Record<string, unknown>): RootSearch => {
+    const s = search.settings;
+    return typeof s === "string" && (SETTINGS_SECTIONS as readonly string[]).includes(s)
+      ? { settings: s as SettingsSection }
+      : {};
+  },
+});
+
+const index = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  beforeLoad: () => {
+    const last = lastLocation();
+    // `to` with no $params is used as written, so a remembered thread path works here too.
+    throw redirect({ to: (last ?? "/new") as "/new", replace: true });
+  },
+});
+
+export const newThreadRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/new",
+  validateSearch: (search: Record<string, unknown>): { project?: string } =>
+    typeof search.project === "string" ? { project: search.project } : {},
+  component: NewThreadPage,
+});
+
+export const threadRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/projects/$projectId/threads/$threadId",
+  component: ThreadPage,
+});
+
+/** The sub-agent view: a child of the thread route, so the thread stays mounted under it. */
+export const agentRoute = createRoute({
+  getParentRoute: () => threadRoute,
+  path: "/agents/$agentId",
+});
+
+const inbox = createRoute({ getParentRoute: () => root, path: "/inbox", component: InboxPage });
+const usage = createRoute({ getParentRoute: () => root, path: "/usage", component: UsagePage });
+
+const routeTree = root.addChildren([
+  index,
+  newThreadRoute,
+  threadRoute.addChildren([agentRoute]),
+  inbox,
+  usage,
+]);
+
+export const router = createRouter({
+  routeTree,
+  history: createHashHistory(),
+  defaultNotFoundComponent: () => null,
+});
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}

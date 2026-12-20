@@ -1,0 +1,133 @@
+/* Buttons, icon buttons and keycaps (primitives.md). Hover and press fills are instant. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-6);
+  flex: none;
+  height: var(--control-h);
+  padding: 0 var(--sp-12);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-size: var(--fs-ui);
+  line-height: 1;
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background-image: linear-gradient(var(--fill-hover), var(--fill-hover));
+}
+
+.btn:active {
+  background-image: linear-gradient(var(--fill-press), var(--fill-press));
+}
+
+.btn > svg {
+  margin-left: calc(var(--sp-2) * -1);
+  color: var(--text-2);
+}
+
+.key {
+  border-color: transparent;
+  background: var(--key);
+  color: var(--on-key);
+}
+
+.key > svg {
+  color: inherit;
+}
+
+.key:hover {
+  background: var(--key-hover);
+}
+
+.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.ghost:hover {
+  color: var(--text-1);
+}
+
+.lg {
+  height: var(--control-h-lg);
+  padding: 0 var(--sp-16);
+}
+
+.sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-8);
+  font-size: var(--fs-meta);
+}
+
+/* Destructive: red text, never a red fill */
+.negative {
+  color: var(--negative);
+}
+
+.btn:disabled,
+.ib:disabled {
+  opacity: var(--ghost);
+  pointer-events: none;
+}
+
+.ib {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  position: relative;
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+}
+
+.ib:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.ib:active {
+  background: var(--fill-press);
+}
+
+.ib[aria-pressed="true"],
+.ib[aria-expanded="true"] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+
+.ibSm {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+}
+
+.kbd {
+  display: inline-flex;
+  gap: var(--sp-2);
+  vertical-align: middle;
+}
+
+.kbd kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kbd-h);
+  height: var(--kbd-h);
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-xs);
+  background: var(--fill-quiet);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+  font: var(--fw-medium) var(--fs-caption) / 1 var(--font-ui);
+  color: var(--text-3);
+}
+
+.key .kbd kbd {
+  background: color-mix(in srgb, var(--on-key) 16%, transparent);
+  color: inherit;
+  box-shadow: none;
+}

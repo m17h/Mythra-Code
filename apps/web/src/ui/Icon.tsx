@@ -1,0 +1,199 @@
+import type { CSSProperties } from "react";
+import { useLayoutEffect, useRef } from "react";
+import styles from "./Icon.module.css";
+
+/**
+ * The Mythra icon family (round 3.1, icons.js): a 16 px grid, 1.5 px strokes, round caps and joins.
+ * Media glyphs (play, stop) are solid; everything else is outlined. Sizes are 12, 14 or 16
+ * (primitives.md), never in between.
+ */
+type Shape =
+  | { d: string; fill?: true; w?: number }
+  | { c: [number, number, number]; fill?: true }
+  | { r: [number, number, number, number, number]; fill?: true };
+
+const dot = (cx: number, cy: number, r = 1.1): Shape => ({ c: [cx, cy, r], fill: true });
+
+function gearPath() {
+  const pts: string[] = [];
+  const step = (Math.PI * 2) / 8;
+  for (let i = 0; i < 8; i++) {
+    const a = i * step - Math.PI / 2;
+    for (const [ang, r] of [
+      [a - step * 0.3, 5.0],
+      [a - step * 0.17, 6.6],
+      [a + step * 0.17, 6.6],
+      [a + step * 0.3, 5.0],
+    ] as const) {
+      pts.push(`${(8 + r * Math.cos(ang)).toFixed(2)} ${(8 + r * Math.sin(ang)).toFixed(2)}`);
+    }
+  }
+  return `M${pts.join("L")}Z`;
+}
+
+const ICONS = {
+  search: [{ c: [7, 7, 4.25] }, { d: "m10.2 10.2 3.3 3.3" }],
+  compose: [
+    {
+      d: "M13.25 8.75v3.5a1.5 1.5 0 0 1-1.5 1.5h-8a1.5 1.5 0 0 1-1.5-1.5v-8a1.5 1.5 0 0 1 1.5-1.5h3.5",
+    },
+    { d: "M11.6 2.4a1.27 1.27 0 0 1 1.8 1.8L8.2 9.4l-2.4.6.6-2.4z" },
+  ],
+  inbox: [
+    { d: "M2.25 9.25h3l.9 1.75h3.7l.9-1.75h3" },
+    {
+      d: "M4.1 3.25h7.8a1 1 0 0 1 .95.68l1.4 4.27V12a1.75 1.75 0 0 1-1.75 1.75H3.5A1.75 1.75 0 0 1 1.75 12V8.2l1.4-4.27a1 1 0 0 1 .95-.68z",
+    },
+  ],
+  sidebar: [{ r: [2, 2.75, 12, 10.5, 2] }, { d: "M6.25 2.75v10.5" }],
+  "chevron-right": [{ d: "M6.25 3.75 10.5 8l-4.25 4.25" }],
+  "chevron-down": [{ d: "M3.75 6.25 8 10.5l4.25-4.25" }],
+  play: [
+    {
+      d: "M5 3.4v9.2a.6.6 0 0 0 .9.52l7.6-4.6a.6.6 0 0 0 0-1.03L5.9 2.88A.6.6 0 0 0 5 3.4z",
+      fill: true,
+    },
+  ],
+  stop: [{ r: [4, 4, 8, 8, 1.5], fill: true }],
+  terminal: [{ r: [1.75, 2.75, 12.5, 10.5, 2] }, { d: "m4.75 6.25 2 1.75-2 1.75M8.5 10h2.75" }],
+  more: [dot(3.5, 8), dot(8, 8), dot(12.5, 8)],
+  gauge: [
+    { d: "M2.75 11.75a5.25 5.25 0 1 1 10.5 0" },
+    { d: "m8 11.75 2.6-3.4" },
+    dot(8, 11.75, 0.95),
+  ],
+  gear: [{ d: gearPath() }, { c: [8, 8, 2.1] }],
+  plus: [{ d: "M8 3.25v9.5M3.25 8h9.5" }],
+  x: [{ d: "m4 4 8 8M12 4l-8 8" }],
+  check: [{ d: "m3.25 8.5 3 3 6.5-7" }],
+  "check-circle": [{ c: [8, 8, 6.25] }, { d: "m5.4 8.2 1.8 1.8 3.5-3.7" }],
+  "x-circle": [{ c: [8, 8, 6.25] }, { d: "m5.9 5.9 4.2 4.2M10.1 5.9l-4.2 4.2" }],
+  clock: [{ c: [8, 8, 6.25] }, { d: "M8 4.75V8l2.25 1.5" }],
+  circle: [{ c: [8, 8, 5.25] }],
+  "arrow-left": [{ d: "M13 8H3M7.25 3.75 3 8l4.25 4.25" }],
+  folder: [
+    {
+      d: "M1.75 4.75a1.5 1.5 0 0 1 1.5-1.5h2.9l1.6 1.75h5a1.5 1.5 0 0 1 1.5 1.5v5.75a1.5 1.5 0 0 1-1.5 1.5H3.25a1.5 1.5 0 0 1-1.5-1.5z",
+    },
+  ],
+  "folder-plus": [
+    {
+      d: "M1.75 4.75a1.5 1.5 0 0 1 1.5-1.5h2.9l1.6 1.75h5a1.5 1.5 0 0 1 1.5 1.5v5.75a1.5 1.5 0 0 1-1.5 1.5H3.25a1.5 1.5 0 0 1-1.5-1.5z",
+    },
+    { d: "M8 7.5v3.75M6.125 9.375h3.75" },
+  ],
+  agents: [
+    { c: [8, 3.75, 1.75] },
+    { c: [3.75, 12, 1.75] },
+    { c: [12.25, 12, 1.75] },
+    { d: "M7.1 5.3 4.7 10.4M8.9 5.3l2.4 5.1M5.5 12h5" },
+  ],
+  archive: [
+    { r: [2, 3, 12, 3.25, 1] },
+    { d: "M3.25 6.25v6a1.5 1.5 0 0 0 1.5 1.5h6.5a1.5 1.5 0 0 0 1.5-1.5v-6M6.5 9h3" },
+  ],
+  pencil: [{ d: "M10.6 2.6a1.5 1.5 0 0 1 2.1 2.1L5.5 11.9l-2.9.8.8-2.9z" }],
+  sun: [
+    { c: [8, 8, 2.75] },
+    {
+      d: "M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05",
+    },
+  ],
+  moon: [{ d: "M13.25 9.6A5.5 5.5 0 0 1 6.4 2.75a5.5 5.5 0 1 0 6.85 6.85z" }],
+  monitor: [{ r: [1.75, 2.75, 12.5, 8.5, 1.5] }, { d: "M5.5 14h5M8 11.25V14" }],
+  keyboard: [
+    { r: [1.75, 3.75, 12.5, 8.5, 1.5] },
+    { d: "M4.5 6.5h.01M7 6.5h.01M9.5 6.5h.01M12 6.5h.01M5 9.5h6" },
+  ],
+  palette: [
+    {
+      d: "M8 1.75a6.25 6.25 0 0 0 0 12.5c.9 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.6.5-1.1 1.1-1.1h1.6a2.95 2.95 0 0 0 2.95-2.95C14.25 4.2 11.45 1.75 8 1.75z",
+    },
+    dot(4.75, 7.5, 0.85),
+    dot(6.5, 4.75, 0.85),
+    dot(9.75, 4.75, 0.85),
+  ],
+  plug: [{ d: "M5.75 1.75v3M10.25 1.75v3M3.75 4.75h8.5v2.5a4.25 4.25 0 0 1-8.5 0zM8 11.5v2.75" }],
+  relay: [
+    { c: [3.75, 8, 1.75] },
+    { c: [12.25, 4, 1.75] },
+    { c: [12.25, 12, 1.75] },
+    { d: "M5.4 7.2 10.6 4.8M5.4 8.8l5.2 2.4" },
+  ],
+  sliders: [
+    { d: "M2.75 4.5h6.5M12.25 4.5h1M2.75 11.5h1M6.75 11.5h6.5" },
+    { c: [10.75, 4.5, 1.5] },
+    { c: [5.25, 11.5, 1.5] },
+  ],
+} satisfies Record<string, Shape[]>;
+
+export type IconName = keyof typeof ICONS;
+export type IconSize = 12 | 14 | 16 | 20 | 32;
+
+function shape(s: Shape, i: number) {
+  const fill = s.fill ? { fill: "currentColor", stroke: "none" } : {};
+  if ("d" in s) return <path key={i} d={s.d} {...fill} />;
+  if ("c" in s) return <circle key={i} cx={s.c[0]} cy={s.c[1]} r={s.c[2]} {...fill} />;
+  const [x, y, width, height, rx] = s.r;
+  return <rect key={i} x={x} y={y} width={width} height={height} rx={rx} {...fill} />;
+}
+
+export function Icon({
+  name,
+  size = 16,
+  className,
+}: {
+  name: IconName;
+  size?: IconSize;
+  className?: string | undefined;
+}) {
+  return (
+    <svg
+      className={className ? `${styles.icon} ${className}` : styles.icon}
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {(ICONS[name] as Shape[]).map(shape)}
+    </svg>
+  );
+}
+
+const SPIN_MS = 900;
+
+/**
+ * The turning arc: the only spinner. Every spinner on screen turns in one phase (motion.md rule 7),
+ * so ten working agents read as one rhythm: each starts its loop where the shared clock already is.
+ */
+export function Spinner({ size = 14 }: { size?: IconSize }) {
+  const ref = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.style.setProperty("--spin-phase", `${-(performance.now() % SPIN_MS)}ms`);
+  }, []);
+  return (
+    <svg
+      ref={ref}
+      className={styles.spin}
+      style={{ "--spin-ms": `${SPIN_MS}ms` } as CSSProperties}
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeOpacity=".2" strokeWidth="1.6" />
+      <path
+        d="M8 2.5a5.5 5.5 0 0 1 5.5 5.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
