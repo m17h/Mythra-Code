@@ -418,9 +418,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     retry that finds the commit already made records it without committing again. A file both the
     user (before the task) and the agent changed is committed as the agent left it, with both.
   - **Not built:** `project.relink` and the `missing` project state; `Checkout.diskBytes` (removal
-    reports `freedBytes`). Keep resets the index, so
-    anything the user had staged in a project-folder checkout is unstaged (files are untouched).
-    Repo-configured clean filters still run in snapshots and Keep's index reset, as before.
+    reports `freedBytes`). Repo-configured clean filters still run in snapshots, as before. (Keep
+    no longer resets the index; see the loose ends below.)
 - **Shell tray, notifications, open in editor (M2.12):** `apps/desktop/src-tauri` holds its own
   `desktop` WebSocket client (`watch.rs`) subscribed to `desk` and `settings`. The tray count is Desk
   buckets 1–3, and toasts are derived from Desk deltas (`attention.rs`). Closing the window now hides
@@ -482,3 +481,46 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     source had staged. A source handed off in the same checkout closes its warm provider session; one
     left open by `newWorktree` keeps it (archiving a thread doesn't close it either, which is
     pre-existing).
+- **Engine loose ends after Alpha 1's engine side (branch `t3/engine-loose-ends-cleanup`):**
+  - **`engine/ports.ts` split:** the definitions moved to `engine/ports/` (`basics`, `provider`, `git`,
+    `calls`, `features`); `ports.ts` only re-exports them, so imports are unchanged. The feature
+    ports, `FeatureHost` and `EnginePorts` refer to each other, so they share `ports/features.ts`
+    (dependency-cruiser forbids cycles, type-only ones too).
+  - **Spending limits for agents' launches (rest of M3.15, engine side; the box stays open for the
+    UI):** `mythra_delegate`, `mythra_thread_launch`, and a `mythra_thread_send` that would start a
+    run on an idle child or launched thread answer `spending_limit` naming the budget while
+    `UsagePort.reachedBudgetId` reports one for an `apiKey` target (`refuseOverBudget` in
+    `delegation/targets.ts`). Refused rather than held, as subagents.md §5 and F23 say: the agent
+    hears it at once and can pick a subscription target. A launch checks the launching thread's
+    budgets (the new thread has none yet); a send checks the target's. Subscription targets are
+    never refused. Test: `apps/engine/src/mcp/mcp.test.ts` (the `/mcp` fixture takes a `usage`
+    port). Not covered: a wake that starts a new paid run on the parent (`startWakeRun`) and a
+    paid child approved while a budget was reached still start (subagents.md §4.3 wants the wake
+    held on the Desk; that needs Deliver to act as "allow once").
+  - **Keep and the index:** Keep no longer runs `git reset`. After the commit lands, only the index
+    entries of the paths that commit changed are set as it has them (`update-index --index-info`,
+    then `--refresh`); every other entry, including what the user staged, stays. A path the user
+    had staged and the agent also changed ends up as committed. Test: `review.test.ts`, "keeps
+    only the task's changes, leaving the user's uncommitted and staged work as it was".
+  - **Kill-and-reopen flake: found and fixed (PLATFORM-029, new).** The restarted engine replaces
+    the dead engine's `engine.json` with a rename, and on Windows that fails with `EPERM` while
+    any other process has the file open; the test (every 50 ms) and the client (every reconnect)
+    read it, so start-up could throw and exit with code 1. A spike with two polling readers saw
+    5,489 of 5,490 renames fail. `writeEngineJson` now retries for up to 3 s. A plain backoff kept
+    colliding with the readers (both wake on the OS timer tick), so each round retries for 3 ms and
+    the sleeps are jittered. Test in `bootstrap.test.ts` (fails without the fix). The engine-process
+    harness also keeps the engine's stderr now and prints it, with the engine's log lines, when
+    start-up fails or times out.
+  - **Snapshot ref GC:** every snapshot ref the engine pins is now scoped to it
+    (`refs/mythra/snapshots/<hostId>.<kind>/<id>`, `ownedGitPort` in `engine/snapshot-gc.ts`),
+    because a repository is shared with other engines (a dev build and the installed app have
+    separate databases) and each database only knows its own snapshots. A pass a minute after
+    start and every 6 h removes this engine's refs whose tree isn't the tree of a snapshot row that
+    a Receipt (tree or base), a task base, a hand-off lineage, or a non-archived thread's checkout
+    uses; refs younger than an hour stay (their row may not be committed yet); at most 500 per
+    repository per pass (`@mythra/git` `pruneSnapshotRefs`). Other engines' refs and refs pinned
+    before this change are never removed. `Engine.collectSnapshotGarbage()` runs a pass on demand.
+    Test: `apps/engine/src/features/snapshot-gc.test.ts`. Known effect: an archived thread's
+    turn-only snapshots can go, so after unarchiving, a turn diff whose start tree no Receipt or
+    base shares fails once Git has pruned the objects (Receipts and the cumulative diff still
+    work). Tests that move a `TestClock` past an hour make a pass treat fresh refs as old.
