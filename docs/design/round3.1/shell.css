@@ -1,0 +1,292 @@
+/* Mythra Code 2.0 · round 3.1 · the shell: sidebar, toolbar, Run control, the Agents panel, layers,
+ * caption. Sidebar and Agents panel are always in the DOM and slide with transform; what they uncover
+ * moves with FLIP (core.js). Nothing here animates width, left, right or height. */
+
+.app { position: fixed; inset: 0; overflow: hidden; background: var(--bg-content); }
+
+/* ───────── Sidebar ───────── */
+.sidebar {
+  position: absolute; z-index: var(--z-panel); top: 0; bottom: 0; left: 0; width: var(--sidebar-w);
+  display: flex; flex-direction: column;
+  background: var(--bg-app); box-shadow: inset -1px 0 0 var(--line-1);
+  transition: transform var(--dur-4) var(--ease-glide), visibility 0s;
+}
+.app[data-sidebar="closed"] .sidebar {
+  transform: translateX(-100%); visibility: hidden;
+  transition: transform var(--dur-4) var(--ease-glide), visibility 0s linear var(--dur-4);
+}
+.app[data-sidebar="peek"] .sidebar { z-index: var(--z-sidebar-peek); box-shadow: var(--shadow-3), inset -1px 0 0 var(--line-1); }
+.main { position: absolute; top: 0; right: 0; bottom: 0; left: var(--sidebar-w); }
+.app:not([data-sidebar="open"]) .main { left: 0; }
+
+.sb-top {
+  height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-8);
+  padding: 0 var(--sp-8) 0 var(--sp-16); -webkit-app-region: drag;
+}
+.sb-top .brand { flex: 1; font-size: var(--fs-row); font-weight: var(--fw-semibold); color: var(--text-1); }
+.sb-top button { -webkit-app-region: no-drag; }
+.app[data-os="mac"] .sb-top { padding-left: 84px; }
+
+.sb-nav { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: var(--sp-2) var(--sp-8) var(--sp-8); }
+.row {
+  position: relative; display: flex; align-items: center; gap: var(--sp-8); width: 100%;
+  height: var(--row-h); padding: 0 var(--sp-8); border-radius: var(--r-sm);
+  font-size: var(--fs-row); line-height: var(--lh-row); color: var(--text-2); text-align: left;
+}
+.row:hover { background: var(--fill-hover); }
+.row[aria-current="page"] { background: var(--fill-selected); color: var(--text-1); }
+.row > .ic { color: var(--text-2); }
+.row[aria-current="page"] > .ic { color: var(--text-1); }
+.row .end { margin-left: auto; display: flex; align-items: center; gap: var(--sp-6); }
+.row .count { font-size: var(--fs-meta); font-weight: var(--fw-semibold); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.row .count.needs { color: var(--accent-text); }
+.row .hover-kbd { opacity: 0; transition: opacity var(--dur-1) linear; }
+.row:hover .hover-kbd { opacity: 1; transition-delay: 300ms; }
+
+.sb-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) var(--sp-8) var(--sp-16); }
+.sb-machine {
+  display: flex; align-items: center; gap: var(--sp-6); height: 28px; padding: 0 var(--sp-8);
+  margin-top: var(--sp-12); font-size: var(--fs-meta); color: var(--text-3);
+}
+.sb-machine:first-child { margin-top: 0; }
+.sb-machine .off { color: var(--text-4); }
+/* minmax(0, 1fr): a long nowrap title must not widen the column past the sidebar. */
+.proj { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.proj + .proj { margin-top: var(--sp-8); }
+.proj-head { position: relative; }
+.prow { color: var(--text-1); font-weight: var(--fw-medium); }
+.prow .chev { color: var(--text-3); opacity: 0; transition: opacity var(--dur-1) linear, transform var(--dur-3) var(--spring-snap); }
+.proj-head:hover .prow .chev, .proj[data-collapsed] .prow .chev { opacity: 1; }
+.proj[data-collapsed] .prow .chev { transform: rotate(-90deg); }
+.prow .pcount { margin-left: auto; font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-3); }
+.row-acts {
+  position: absolute; top: 0; right: var(--sp-4); height: var(--row-h); display: flex; align-items: center; gap: 0;
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-1) linear;
+}
+.proj-head:hover .row-acts, .proj-head:focus-within .row-acts,
+.trow-wrap:hover .row-acts, .trow-wrap:focus-within .row-acts { opacity: 1; pointer-events: auto; }
+.proj-head:hover .pcount { opacity: 0; }
+.row-acts .ib { width: 24px; height: 24px; }
+
+.tile {
+  width: var(--tile); height: var(--tile); flex: none; display: grid; place-items: center;
+  border-radius: var(--r-xs); background: var(--fill-press); color: var(--text-2);
+  font: var(--fw-semibold) 9px / 1 var(--font-ui); letter-spacing: 0.02em;
+}
+.tile.mark { background: none; }
+
+.trow-wrap { position: relative; }
+.trow .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .age { flex: none; font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; transition: opacity var(--dur-1) linear; }
+.trow-wrap:hover .age { opacity: 0; }
+.trow.child { padding-left: calc(var(--sp-8) + 18px); height: calc(26px * var(--density)); font-size: var(--fs-ui); }
+.trow.child::before {
+  content: ""; position: absolute; left: calc(var(--sp-8) + 7px); top: -2px; bottom: -2px; width: 1px; background: var(--line-2);
+}
+.trow.child .glyph { width: 14px; }
+/* A sub-agent you are viewing nests under its thread, so the map shows where you are. The thread
+ * row reads as "you are inside this"; the sub-agent row is the one filled row. */
+.trow.parent { color: var(--text-1); }
+.trow.child[aria-current="page"]::before, .trow.child[aria-current="true"]::before { width: 2px; margin-left: -0.5px; background: var(--text-2); }
+.trow.child[aria-current="true"] { color: var(--text-1); }
+.trow .attempt { width: var(--tile); height: var(--tile); display: grid; place-items: center; border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--line-2); font: var(--fw-semibold) 10px / 1 var(--font-ui); color: var(--text-2); flex: none; }
+
+.sb-empty { margin: var(--sp-8); padding: var(--sp-16); border: 1px dashed var(--line-2); border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-ui); line-height: var(--lh-ui); }
+.sb-empty p { margin-bottom: var(--sp-12); }
+
+.sb-foot { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: var(--sp-6) var(--sp-8) var(--sp-8); }
+.meter { position: relative; width: 48px; height: 4px; border-radius: var(--r-full); background: var(--fill-press); overflow: hidden; }
+.meter i { position: absolute; inset: 0; transform-origin: left; background: var(--text-2); border-radius: inherit; }
+.meter.near i { background: var(--accent); }
+
+.resize { position: absolute; top: 0; bottom: 0; width: 9px; z-index: 3; cursor: col-resize; -webkit-app-region: no-drag; }
+.resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: var(--focus); opacity: 0; transition: opacity var(--dur-2) linear; }
+.resize:hover::after, .resize[data-drag]::after { opacity: 1; transition-delay: 120ms; }
+.sidebar > .resize { right: -5px; }
+.agents > .resize { left: -5px; }
+
+/* ───────── Toolbar ───────── */
+.toolbar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 2; height: var(--toolbar-h); container: toolbar / inline-size;
+  display: flex; align-items: center; gap: var(--sp-8);
+  padding: 0 calc(var(--caption-zone) + var(--sp-8)) 0 var(--sp-8);
+  -webkit-app-region: drag;
+}
+.toolbar[data-lined] { box-shadow: inset 0 -1px 0 var(--line-1); }
+.toolbar button, .toolbar .no-drag { -webkit-app-region: no-drag; }
+.tb-left { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; }
+.tb-right { display: flex; align-items: center; gap: var(--sp-4); flex: none; }
+.tb-view { display: flex; align-items: center; gap: var(--sp-4); flex: none; } /* the view's own controls: they swap with the view */
+.tb-gap { width: var(--sp-4); flex: none; }
+.crumb { display: flex; align-items: center; min-width: 0; font-size: var(--fs-ui); }
+.crumb .up { height: var(--control-h); padding: 0 var(--sp-6); border-radius: var(--r-sm); color: var(--text-2); white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-6); }
+.crumb .up:hover { background: var(--fill-hover); color: var(--text-1); }
+.crumb .slash { color: var(--text-4); padding: 0 1px; }
+.crumb .here { padding: 0 var(--sp-6); font-weight: var(--fw-medium); color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* The title opens what the thread is for (rule 18): Done when, its agents, its follow-up */
+.crumb .here-btn { display: inline-flex; align-items: center; gap: var(--sp-4); height: var(--control-h); border-radius: var(--r-sm); }
+.crumb .here-btn:hover, .crumb .here-btn[aria-expanded="true"] { background: var(--fill-hover); }
+.crumb .here-btn .chev { flex: none; color: var(--text-3); }
+/* In a sub-agent: one obvious way back, named after where it goes (rule 20). It gives way to the
+ * agent's own title last: both shorten, the arrow never does. */
+.backb {
+  display: inline-flex; align-items: center; gap: var(--sp-6); height: var(--control-h); min-width: 96px; max-width: 300px; flex: 0 1 auto;
+  margin-right: var(--sp-6); padding: 0 var(--sp-12) 0 var(--sp-8); border-radius: var(--r-sm);
+  background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--fs-ui); color: var(--text-1);
+}
+.backb:hover { background: var(--fill-hover); }
+.backb .bk-arrow { display: grid; flex: none; color: var(--text-2); }
+.backb:hover .bk-arrow { color: var(--text-1); }
+.backb .dot { flex: none; }
+.backb + .here { flex: 0 1 auto; }
+.desk-ib { position: relative; }
+.desk-ib .badge {
+  position: absolute; top: 3px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--r-full);
+  background: var(--accent); color: var(--on-accent); font: var(--fw-semibold) 9px / 14px var(--font-ui); text-align: center;
+}
+
+/* Checkout */
+.checkout { color: var(--text-2); max-width: 240px; }
+.checkout .ell { max-width: 180px; }
+/* A laptop-sized toolbar with the sidebar open: the project name gives way (the sidebar shows it right
+ * above the thread), so the thread's title and the checkout keep their words. */
+@container toolbar (max-width: 1100px) {
+  .app[data-sidebar="open"] .crumb .up, .app[data-sidebar="open"] .crumb .slash { display: none; }
+  .checkout .ell { max-width: 140px; }
+}
+
+/* The Run control: one home, every state (ia.md §5) */
+.runc {
+  display: inline-flex; align-items: stretch; height: var(--control-h); flex: none;
+  border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--bg-raised);
+}
+.runc > button {
+  display: inline-flex; align-items: center; gap: var(--sp-6); padding: 0 var(--sp-8);
+  color: var(--text-1); font-size: var(--fs-ui); font-weight: var(--fw-medium); white-space: nowrap;
+}
+.runc > button:first-child { padding: 0 var(--sp-12) 0 var(--sp-8); border-radius: calc(var(--r-sm) - 1px) 0 0 calc(var(--r-sm) - 1px); }
+.runc > button:last-child { padding: 0 var(--sp-4); border-radius: 0 calc(var(--r-sm) - 1px) calc(var(--r-sm) - 1px) 0; color: var(--text-3); }
+.runc > button + button { box-shadow: inset 1px 0 0 var(--line-1); }
+.runc > button:hover { background: var(--fill-hover); }
+.runc > button:hover:last-child { color: var(--text-1); }
+.runc > button[aria-pressed="true"], .runc > button[aria-expanded="true"] { background: var(--fill-selected); }
+.runc .time { color: var(--text-2); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.runc .stop { color: var(--text-2); padding: 0 var(--sp-6); }
+.runc .stop:hover { color: var(--text-1); }
+.runc .play { color: var(--text-1); }
+.runc .state { display: grid; place-items: center; width: 14px; height: 14px; }
+.runc[aria-disabled="true"] > button, .runc[aria-disabled="true"] .play { color: var(--text-4); cursor: default; background: none; border-radius: inherit; }
+.runc[aria-disabled="true"] { box-shadow: inset 0 0 0 1px var(--line-1); }
+
+/* The Agents button: on every page, at the end of the toolbar, over the panel it opens. Its count is
+ * live and neutral: agents never need you, so it is never the accent (rule 21). */
+.tb-agents {
+  position: relative; display: inline-flex; align-items: center; gap: var(--sp-6); height: var(--control-h); flex: none;
+  padding: 0 var(--sp-6) 0 var(--sp-8); border-radius: var(--r-sm); font-size: var(--fs-ui); color: var(--text-2);
+}
+.tb-agents:not(:first-child) { margin-left: var(--sp-8); }
+.tb-agents:not(:first-child)::before { content: ""; position: absolute; left: calc(var(--sp-6) * -1); top: 6px; bottom: 6px; width: 1px; background: var(--line-2); }
+.tb-agents:hover { background: var(--fill-hover); color: var(--text-1); }
+.tb-agents[aria-pressed="true"] { background: var(--fill-selected); color: var(--text-1); }
+.tb-agents .n {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full); background: var(--fill-press);
+  font: var(--fw-semibold) var(--fs-caption) / 18px var(--font-ui); color: var(--text-1); text-align: center; font-variant-numeric: tabular-nums;
+}
+
+/* ───────── Caption buttons (Windows) and traffic lights (macOS) ───────── */
+.caption { position: fixed; top: 0; right: 0; z-index: var(--z-caption); display: flex; height: var(--toolbar-h); }
+.caption button { width: var(--caption-w); height: 100%; display: grid; place-items: center; color: var(--text-2); }
+.caption button:hover { background: var(--fill-hover); color: var(--text-1); }
+.caption button.close:hover { background: #c42b1c; color: #fff; }
+.app[data-os="mac"] ~ .caption { display: none; }
+.traffic { position: fixed; z-index: var(--z-caption); top: 15px; left: 16px; display: none; gap: 8px; }
+.traffic i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px oklch(0 0 0 / 0.2); }
+.traffic i:nth-child(1) { background: #ff5f57; } .traffic i:nth-child(2) { background: #febc2e; } .traffic i:nth-child(3) { background: #28c840; }
+.app[data-os="mac"] ~ .traffic { display: flex; }
+.app[data-os="mac"] .toolbar, .app[data-os="mac"] .lay-head { padding-right: var(--sp-12); }
+.app[data-os="mac"][data-sidebar="closed"] .toolbar { padding-left: 84px; }
+
+/* ───────── View host ───────── */
+.view { position: absolute; top: var(--toolbar-h); left: 0; right: 0; bottom: 0; overflow: hidden; }
+.app[data-agents="open"]:not([data-agents-over]) .view { right: var(--agents-w); }
+.vw { position: absolute; inset: 0; display: flex; flex-direction: column; }
+
+/* ───────── The Agents panel (rule 21): docked on the right, under the toolbar ─────────
+ * One purpose: every sub-agent at work, by the thread that started it. Open or hidden stays as you
+ * left it. When the window is too narrow to dock it, it lies over the conversation instead. */
+.agents {
+  position: absolute; z-index: 1; top: var(--toolbar-h); right: 0; bottom: 0; width: var(--agents-w);
+  display: flex; flex-direction: column;
+  background: var(--bg-panel); box-shadow: inset 1px 0 0 var(--line-1);
+  transform: translateX(100%); visibility: hidden;
+  transition: transform var(--dur-4) var(--ease-glide), visibility 0s linear var(--dur-4);
+}
+.app[data-agents="open"] .agents { transform: none; visibility: visible; transition: transform var(--dur-4) var(--ease-glide), visibility 0s; }
+.app[data-agents-over] .agents { box-shadow: var(--shadow-3), inset 1px 0 0 var(--line-1); }
+.ag-head { flex: none; display: flex; align-items: baseline; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-8); }
+.ag-head h2 { font-size: var(--fs-row); line-height: var(--lh-row); font-weight: var(--fw-semibold); color: var(--text-1); }
+.ag-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--sp-8) var(--sp-24); scrollbar-gutter: stable; }
+.ag-group { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.ag-group + .ag-group { margin-top: var(--sp-12); padding-top: var(--sp-12); box-shadow: inset 0 1px 0 var(--line-1); }
+.ag-gh {
+  display: flex; align-items: center; gap: var(--sp-8); width: 100%; height: 28px; padding: 0 var(--sp-8);
+  border-radius: var(--r-sm); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-3); text-align: left;
+}
+.ag-gh:hover { background: var(--fill-hover); color: var(--text-1); }
+.ag-gh[aria-current="page"], .ag-gh[data-inside] { color: var(--text-1); }
+.ag-gh .tile { width: 14px; height: 14px; font-size: 8px; }
+.ag-gh .where { margin-left: auto; flex: none; font-weight: var(--fw-regular); color: var(--text-3); }
+.ag-row { position: relative; display: grid; gap: 2px; width: 100%; padding: var(--sp-6) var(--sp-8) var(--sp-8); border-radius: var(--r-sm); text-align: left; }
+.ag-row:hover { background: var(--fill-hover); }
+.ag-row[aria-current="page"] { background: var(--fill-selected); }
+.ag-row .l1 { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text-1); }
+.ag-row .l1 .t { margin-left: auto; flex: none; padding-left: var(--sp-8); font-size: var(--fs-meta); color: var(--text-3); }
+.ag-row .l2 {
+  display: flex; align-items: center; gap: var(--sp-4); min-width: 0; padding-left: calc(var(--glyph-col) + var(--sp-8));
+  font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3);
+}
+.ag-row .l2 > .ic { flex: none; color: var(--text-3); }
+.ag-row .l2 .model { flex: none; color: var(--text-2); }
+.ag-row .l2 .sep-dot::before { margin: 0 var(--sp-2); }
+.ag-fin, .ag-done {
+  display: flex; align-items: center; gap: var(--sp-6); width: 100%; height: 28px; padding: 0 var(--sp-8);
+  border-radius: var(--r-sm); font-size: var(--fs-meta); color: var(--text-3); text-align: left;
+}
+.ag-fin:hover, .ag-done:hover { background: var(--fill-hover); color: var(--text-1); }
+.ag-fin { gap: var(--sp-8); }
+.ag-fin .chev { margin: 0 2px; transition: transform var(--dur-3) var(--spring-snap); } /* 16 px, like a glyph: the words line up with the names */
+.ag-fin[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.ag-done { gap: var(--sp-8); font-size: var(--fs-ui); color: var(--text-2); }
+.ag-done .t { margin-left: auto; flex: none; padding-left: var(--sp-8); font-size: var(--fs-meta); color: var(--text-3); }
+.ag-done[aria-current="page"] { background: var(--fill-selected); color: var(--text-1); }
+.ag-empty { display: grid; gap: var(--sp-6); padding: var(--sp-32) var(--sp-16); text-align: center; font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text-2); }
+
+/* ───────── Layers: Settings, a project, project setup ───────── */
+.layer-host { position: absolute; inset: 0; z-index: var(--z-layer); pointer-events: none; }
+.layer { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg-content); pointer-events: auto; }
+.lay-head {
+  height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-8);
+  padding: 0 calc(var(--caption-zone) + var(--sp-8)) 0 var(--sp-8);
+  box-shadow: inset 0 -1px 0 var(--line-1); -webkit-app-region: drag;
+}
+.lay-head button { -webkit-app-region: no-drag; }
+.lay-title { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; flex: 1; padding-left: var(--sp-2); font-size: var(--fs-title); line-height: var(--lh-title); font-weight: var(--fw-semibold); }
+.lay-title .meta { font-size: var(--fs-ui); font-weight: var(--fw-regular); }
+.lay-body { flex: 1; min-height: 0; display: flex; }
+.lay-nav { width: var(--nav-w); flex: none; display: grid; align-content: start; gap: 1px; padding: var(--sp-16) var(--sp-8); overflow-y: auto; }
+.lay-nav .row { position: relative; }
+.lay-nav .row[aria-current="page"] { background: none; }
+.lay-nav .navsel { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--fill-selected); }
+.lay-nav .row { isolation: isolate; }
+.lay-main { position: relative; flex: 1; min-width: 0; overflow-y: auto; }
+.lay-in { max-width: calc(var(--form-max) + 80px); padding: var(--sp-32) var(--sp-40) var(--sp-64); }
+.lay-in.wide { max-width: 1040px; }
+.lay-foot {
+  flex: none; display: flex; align-items: center; gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16); box-shadow: inset 0 1px 0 var(--line-1); background: var(--bg-content);
+}
+
+/* While a handle is dragged nothing animates, so the edge follows the pointer exactly */
+.app[data-dragging], .app[data-dragging] * { transition: none !important; cursor: col-resize; user-select: none; }
+.app[data-dragging="y"], .app[data-dragging="y"] * { cursor: row-resize; }
+.sb-top .brand-mark { display: grid; place-items: center; width: 18px; height: 18px; }
