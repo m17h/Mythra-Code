@@ -398,6 +398,12 @@ Tray **Quit** asks: **Wait for running work** (`drain(wait)`, then quit shell), 
 
 Shell: B3 drain → verified exit → install → relaunch → B5. The installer never kills by image name.
 
+Installer and uninstaller (Windows, M7.3): before any file changes, setup reads the engine's running
+work (`/admin/status`) and, if there is any, asks **wait** / **stop** / **cancel** (silent setup with
+work running stops and changes nothing). It then asks the shell to quit, sends `drain(mode)`, and waits
+for the verified exit within a hard limit (wait 600 s, stop 90 s). At the limit it stops with nothing
+changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/README.md#setup-install-update-uninstall-m73).
+
 ### 10.4 Crash recovery (state `recovering`, one transaction per thread)
 
 | Found in DB | Process check | Becomes |

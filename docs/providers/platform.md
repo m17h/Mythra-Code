@@ -370,7 +370,9 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Symptom: After a probe like `--version` exits, `codex.exe` can't be renamed or replaced for a short time;
   a running executable can never be overwritten.
 - Handling: Retry file replacement ~10 × 100 ms; close helpers before updating the shell's sidecar or
-  `mythra-spawn` binaries.
+  `mythra-spawn` binaries. Setup's helper (apps/desktop/src-tauri/src/installer.rs) waits up to 15 s
+  for the install folder's executables to come free after the engine's verified exit; on this PC
+  they were free at once (M7.3 QA), so the hold stays unseen.
 - Proof: none (installer QA).
 - Last known versions: Windows 11 (T3)
 - Removal condition: Never.

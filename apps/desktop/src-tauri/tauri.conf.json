@@ -40,7 +40,7 @@
     "externalBin": ["binaries/mythra-node", "binaries/mythra-spawn"],
     "resources": { "binaries/engine/": "engine/" },
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": { "installMode": "currentUser", "installerHooks": "./nsis/hooks.nsh" }
     }
   }
 }
