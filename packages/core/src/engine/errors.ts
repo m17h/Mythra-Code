@@ -29,6 +29,8 @@ export interface StoredRefusal {
   code: ErrorCode;
   message: string;
   details?: unknown;
+  /** Kept so a duplicate says what the first answer said (an upstream's 503 is retryable). */
+  retryable?: boolean;
 }
 
 export class EngineError extends Error {
@@ -67,17 +69,19 @@ export class EngineError extends Error {
   }
 
   toStored(): StoredRefusal {
-    return this.details === undefined
-      ? { code: this.code, message: this.message }
-      : { code: this.code, message: this.message, details: this.details };
+    return {
+      code: this.code,
+      message: this.message,
+      ...(this.details === undefined ? {} : { details: this.details }),
+      ...(this.retryable === undefined ? {} : { retryable: this.retryable }),
+    };
   }
 
   static fromStored(s: StoredRefusal): EngineError {
-    return new EngineError(
-      s.code,
-      s.message,
-      s.details === undefined ? {} : { details: s.details },
-    );
+    return new EngineError(s.code, s.message, {
+      ...(s.details === undefined ? {} : { details: s.details }),
+      ...(s.retryable === undefined ? {} : { retryable: s.retryable }),
+    });
   }
 }
 

@@ -60,7 +60,7 @@ export class FeatureHarness {
   readonly upstream: UpstreamCall[] = [];
   readonly opened: OpenedCall[] = [];
   /** What the fake voice upstream answers. */
-  respond: () => Response = () => Response.json({ text: "hello there" });
+  respond: () => Response | Promise<Response> = () => Response.json({ text: "hello there" });
   features!: Partial<engine.FeaturePorts>;
   engine!: engine.Engine;
   /** What the engine handed the feature ports at attach (leases, commits). */

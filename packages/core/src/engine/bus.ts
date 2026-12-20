@@ -1,7 +1,8 @@
 // The command bus (protocol.md §4): `dispatch(principal, envelope)` checks the method, the scope and
 // the params against the protocol registry, routes the command to its handler, and answers with a
-// CommandResult. A retry with the same cmd.id gets the stored receipt, applied or rejected, and
-// nothing runs again. Errors map to protocol error codes.
+// CommandResult. A retry with the same cmd.id gets the stored receipt, applied or rejected; one
+// that arrives while the first attempt is still running joins it. Either way nothing runs again.
+// Errors map to protocol error codes.
 import {
   type CommandName,
   isMethod,
@@ -26,6 +27,7 @@ import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts
 import { projectHandlers } from "./handlers/projects.ts";
 import { threadHandlers } from "./handlers/threads.ts";
 import { turnHandlers } from "./handlers/turns.ts";
+import { joinInFlight } from "./inflight.ts";
 import { runQuery } from "./queries.ts";
 import { featureFor } from "./routes.ts";
 import { iso } from "./support.ts";
@@ -133,9 +135,6 @@ async function call(core: EngineCore, principal: Principal, envelope: Envelope):
     return {};
   }
   if (spec.kind !== "command") throw unsupported(`${method} over dispatch`);
-  if (core.state === "stopped" || (core.state === "draining" && !WHILE_DRAINING.has(method))) {
-    throw new EngineError("ENGINE_DRAINING", "the engine is stopping", { retryable: true });
-  }
   const { cmd, args } = parseParams(method, envelope.params) as {
     cmd: { id: string; expectRev?: number };
     args: unknown;
@@ -150,11 +149,24 @@ async function call(core: EngineCore, principal: Principal, envelope: Envelope):
     args,
     ...(cmd.expectRev === undefined ? {} : { expectRev: cmd.expectRev }),
   };
+  // A resend of a cmd.id that is still running joins it (inflight.ts) instead of running again.
+  return joinInFlight(core, meta, () => execute(core, meta, method as CommandName, args));
+}
+
+async function execute(
+  core: EngineCore,
+  meta: CommandMeta,
+  method: CommandName,
+  args: unknown,
+): Promise<unknown> {
+  if (core.state === "stopped" || (core.state === "draining" && !WHILE_DRAINING.has(method))) {
+    throw new EngineError("ENGINE_DRAINING", "the engine is stopping", { retryable: true });
+  }
   const prior = await priorReceipt(core, meta);
   if (prior !== null) return prior;
   if (CAPTURES_BINDING.has(method)) await untilDetected(core);
   try {
-    const handled = await route(core, meta, method as CommandName, args);
+    const handled = await route(core, meta, method, args);
     return reply(meta, handled);
   } catch (err) {
     const e = toEngineError(err);
