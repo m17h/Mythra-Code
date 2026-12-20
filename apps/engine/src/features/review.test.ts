@@ -67,8 +67,7 @@ async function checkoutRev(threadId: string): Promise<number> {
   return ((await snap(threadId)).checkout as Checkout).rev;
 }
 
-// Real git repos and worktrees: 2-4 s each alone, slower under the full parallel suite.
-describe("Keep and the Desk", { timeout: 30_000 }, () => {
+describe("Keep and the Desk", () => {
   const approval: HarnessOptions["claude"] = {
     turns: [
       {
@@ -207,7 +206,7 @@ describe("Keep and the Desk", { timeout: 30_000 }, () => {
   });
 });
 
-describe("worktrees", { timeout: 30_000 }, () => {
+describe("worktrees", () => {
   it("are never removed with uncommitted work or a live Run, and keep a branch with kept work", async () => {
     const projectId = await start();
     commitAll(h.projectDir, { "serve.js": "setInterval(() => {}, 1000);\n" });
