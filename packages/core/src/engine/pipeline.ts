@@ -10,6 +10,7 @@ import { providerImage } from "../visuals/provider-images.ts";
 import type { ActorIo } from "./io.ts";
 import { openRequestInStep, requestEvent } from "./requests.ts";
 import { clean } from "./support.ts";
+import { ToolOutputs } from "./tool-output.ts";
 import { turnEvent } from "./turns.ts";
 import type { ThreadStep } from "./view.ts";
 
@@ -29,6 +30,8 @@ export class TurnStream {
   /** Mythra request id → the provider's own id, for `respond`. */
   readonly nativeRequests = new Map<RequestId, string>();
   readonly byNative = new Map<string, RequestId>();
+  /** Agent command output, one `tool` output per tool that printed something. */
+  readonly outputs = new ToolOutputs();
   /** Provider image ids already handled, and whether this turn said it skipped one. */
   readonly images = new Set<string>();
   imageSkipNoticed = false;
@@ -91,6 +94,7 @@ export class TurnStream {
 
   close(): void {
     this.ended = true;
+    this.outputs.endAll();
     this.#cancelFlush?.();
     this.#cancelFlush = null;
   }
@@ -180,7 +184,12 @@ export async function handleEvent(
     case "tool.updated":
     case "tool.completed": {
       const id = stream.toolIds.get(ev.itemId);
-      if (!id || (ev.type === "tool.updated" && ev.summary === undefined)) return;
+      if (!id) return;
+      if (ev.type === "tool.updated" && ev.output) {
+        await stream.outputs.append(host, ev.itemId, id, ev.output);
+      }
+      if (ev.type === "tool.completed") stream.outputs.end(ev.itemId);
+      if (ev.type === "tool.updated" && ev.summary === undefined) return;
       await host.step((s) => {
         const item = s.known.get(id);
         if (item?.type !== "tool") return;

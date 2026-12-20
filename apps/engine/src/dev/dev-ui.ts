@@ -1,0 +1,140 @@
+// `pnpm dev:ui`: the one supported way to run the web UI against a fake engine. It makes a throwaway
+// run folder under the dev root (two Git sample projects and an engine home), starts ui-engine.ts
+// (the composed engine, fake provider in both slots, seeded), then Vite pointed at that engine, and
+// prints the URL. Ctrl+C stops Vite and closes the engine's stdin, so the engine shuts itself down
+// with its own provider processes; only a child that ignores that is killed, by the handle we
+// spawned it with. The run folder is deleted on the way out unless `--keep` is given.
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const KEEP = process.argv.includes("--keep");
+const STOP_LIMIT_MS = 15_000;
+const SEED_LIMIT_MS = 120_000;
+const here = dirname(fileURLToPath(import.meta.url));
+const webDir = join(here, "..", "..", "..", "web");
+
+/** `%LOCALAPPDATA%\mythra-dev\dev-ui` on Windows, a cache folder elsewhere. */
+function devRoot(): string {
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+    return join(local, "mythra-dev", "dev-ui");
+  }
+  const cache = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  return join(cache, "mythra-dev", "dev-ui");
+}
+
+/** Earlier runs whose engine is gone are deleted; a run whose engine still answers is left alone. */
+function removeStaleRuns(root: string): void {
+  if (!existsSync(root)) return;
+  for (const name of readdirSync(root)) {
+    const dir = join(root, name);
+    try {
+      const info = JSON.parse(readFileSync(join(dir, "home", "engine.json"), "utf8"));
+      process.kill(info.pid, 0);
+      console.log(`dev-ui: leaving ${dir} (its engine, pid ${info.pid}, is still running)`);
+      continue;
+    } catch {
+      // No engine.json, or its process is gone.
+    }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+const root = devRoot();
+removeStaleRuns(root);
+const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+const run = join(root, `run-${stamp}`);
+const home = join(run, "home");
+mkdirSync(home, { recursive: true });
+mkdirSync(join(run, "user-home"), { recursive: true });
+
+const engine: ChildProcess = spawn(
+  process.execPath,
+  ["--disable-warning=ExperimentalWarning", join(here, "ui-engine.ts")],
+  {
+    env: { ...process.env, MYTHRA_HOME: home, MYTHRA_DEV_UI_RUN: run },
+    stdio: ["pipe", "pipe", "inherit"],
+  },
+);
+let vite: { close(): Promise<void> } | null = null;
+let stopping = false;
+
+const exited = new Promise<number | null>((done) => engine.once("exit", (code) => done(code)));
+
+async function stop(code: number): Promise<never> {
+  if (stopping) return new Promise<never>(() => {});
+  stopping = true;
+  console.log("dev-ui: stopping");
+  await vite?.close().catch(() => {});
+  engine.stdin?.end();
+  const limit = new Promise<"limit">((r) => setTimeout(() => r("limit"), STOP_LIMIT_MS).unref());
+  if ((await Promise.race([exited, limit])) === "limit" && engine.exitCode === null) {
+    console.log(`dev-ui: the engine didn't stop within ${STOP_LIMIT_MS / 1000}s; killing it`);
+    engine.kill();
+    await exited;
+  }
+  if (KEEP) console.log(`dev-ui: kept ${run}`);
+  else rmSync(run, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  process.exit(code);
+}
+
+for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"] as const) {
+  process.on(sig, () => void stop(0));
+}
+void exited.then((code) => {
+  if (!stopping) {
+    console.error(`dev-ui: the engine exited on its own (code ${code}); log in ${home}`);
+    void stop(1);
+  }
+});
+
+const ready = new Promise<void>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error("seeding took too long")), SEED_LIMIT_MS);
+  createInterface({ input: engine.stdout as NodeJS.ReadableStream }).on("line", (line) => {
+    if (line.startsWith("MYTHRA_DEV_UI_READY")) {
+      clearTimeout(timer);
+      resolve();
+    } else if (line.startsWith("MYTHRA_DEV_UI_FAILED")) {
+      clearTimeout(timer);
+      reject(new Error(line.slice("MYTHRA_DEV_UI_FAILED ".length)));
+    } else console.log(`engine: ${line}`);
+  });
+});
+
+try {
+  await ready;
+  // Vite runs in this process, so stopping it is a call, not a kill. Its config reads the engine's
+  // engine.json from MYTHRA_HOME when the page asks for a ticket.
+  process.env.MYTHRA_HOME = home;
+  const viteEntry = join(
+    dirname(createRequire(join(webDir, "package.json")).resolve("vite/package.json")),
+    "dist",
+    "node",
+    "index.js",
+  );
+  const { createServer } = (await import(pathToFileURL(viteEntry).href)) as {
+    createServer(o: object): Promise<{ listen(): Promise<unknown>; close(): Promise<void> }>;
+  };
+  const server = await createServer({ root: webDir, configFile: join(webDir, "vite.config.ts") });
+  vite = server;
+  await server.listen();
+  console.log("");
+  console.log("  Mythra UI on the fake engine:  http://localhost:5173/");
+  console.log(`  Data (${KEEP ? "kept" : "deleted"} on exit):  ${run}`);
+  console.log("  Ctrl+C stops Vite and the engine.");
+  console.log("");
+} catch (err) {
+  const message = (err as Error).message ?? String(err);
+  console.error(`dev-ui: ${message}`);
+  if (/5173|EADDRINUSE|in use/i.test(message)) {
+    console.error(
+      "dev-ui: port 5173 is taken (another Vite or dev:ui?). Only one can run at a time.",
+    );
+  }
+  await stop(1);
+}

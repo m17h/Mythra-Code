@@ -13,6 +13,17 @@ function clip(s: string): string {
   return one.length > MAX_SUMMARY ? `${one.slice(0, MAX_SUMMARY - 1)}…` : one;
 }
 
+/** A tool result's text: the string itself, or its text blocks joined (images are skipped). */
+function text(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map(obj)
+    .filter((b) => b.type === "text" && typeof b.text === "string")
+    .map((b) => b.text as string)
+    .join("\n");
+}
+
 export class ItemMapper {
   /** Content blocks seen per message id (CLAUDE-025). */
   readonly #blocks = new Map<string, number>();
@@ -20,6 +31,8 @@ export class ItemMapper {
   /** Tool name and row title per root tool call, for the images its result carries. */
   readonly #toolNames = new Map<string, { name: string; title: string }>();
   readonly #finished = new Set<string>();
+  /** Tool calls that run a shell command (Bash, PowerShell): their result text is their output. */
+  readonly #commands = new Set<string>();
   #streamMsg: string | null = null;
 
   /**
@@ -115,6 +128,9 @@ export class ItemMapper {
       this.#finished.add(id);
       const failed = block.is_error === true;
       if (!failed && !frame.parent_tool_use_id) out.push(...this.#images(id, block.content));
+      // A command's output exists only here, whole, once it ended. quirk: CLAUDE-072
+      const output = this.#commands.has(id) && !(failed && stopping) ? text(block.content) : "";
+      if (output) out.push({ type: "tool.updated", itemId: id, output });
       out.push({
         type: "tool.completed",
         itemId: id,
@@ -190,6 +206,7 @@ export class ItemMapper {
                 ? `${name} ${path}`
                 : name;
     if (parent === null) this.#toolNames.set(id, { name, title: clip(title) });
+    if (kind === "command" && command) this.#commands.add(id);
     return [
       {
         type: "tool.started",

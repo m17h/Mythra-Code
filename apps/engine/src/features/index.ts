@@ -17,6 +17,7 @@ import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
 import { RunSessions } from "./run.ts";
 import { type TerminalOptions, Terminals } from "./terminal.ts";
 import { TitleWriter } from "./titles.ts";
+import { ToolOutputs } from "./tool-outputs.ts";
 import { UsageFeature } from "./usage.ts";
 import { type VoiceDeps, VoiceFeature } from "./voice.ts";
 import { WorktreeSetups } from "./worktree-setup.ts";
@@ -85,6 +86,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...(deps.titleTimeoutMs === undefined ? {} : { timeoutMs: deps.titleTimeoutMs }),
   });
 
+  const toolOutputs = new ToolOutputs(a, outputs);
   const setups = new WorktreeSetups(a, outputs, {
     spawner: deps.spawner,
     env: deps.env,
@@ -175,6 +177,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       await run.recover();
       await terminals.recover();
       await checks.recover();
+      await toolOutputs.recover();
       await usage.attach();
       await relay.attach();
     },
@@ -189,6 +192,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
         checks.close(),
         setups.close(),
         titles.close(),
+        toolOutputs.close(),
       ]);
       await outputs.flush();
       await a.lane.idle();
@@ -229,7 +233,12 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     relay: port,
     agentConfig: port,
     titles: port,
-    // Only the setup command so far; core answers `checkout.remove` itself (M2.4).
-    host: { startWorktreeSetup: (req) => setups.start(req) },
+    // Core answers `checkout.remove` itself (M2.4).
+    host: {
+      startWorktreeSetup: (req) => setups.start(req),
+      startToolOutput: (req) => toolOutputs.start(req),
+      appendToolOutput: (id, data) => toolOutputs.append(id, data),
+      endToolOutput: (id) => toolOutputs.end(id),
+    },
   };
 }
