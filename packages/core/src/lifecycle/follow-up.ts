@@ -30,6 +30,26 @@ export function finishedMet(afterSeq: number, f: WatchedFacts): boolean {
   return f.lastEndedSeq !== null && f.lastEndedSeq >= afterSeq;
 }
 
+/** What the watched thread's checks said when they last settled. */
+export type ChecksVerdict = "passed" | "failed" | "noChecks";
+
+/**
+ * `checksPassed`: the watched thread is finished as for `finished` (with `endedSince` standing in
+ * for the run whose end counts: a run of it ended at or after the follow-up was made), and its
+ * checks, settled after that run, all passed. `checks` is null until they settle; `noChecks` (the
+ * project can't run any) falls back to `finished`. A failed set leaves it waiting for a later pass.
+ * A thread archived or handed off won't run or check again, so that fires it, as for `finished`.
+ */
+export function checksPassedMet(
+  endedSince: boolean,
+  f: WatchedFacts,
+  checks: ChecksVerdict | null,
+): boolean {
+  if (f.threadState !== "open") return true;
+  if (f.liveTurn || f.queuedWork || f.activeChildren || !endedSince) return false;
+  return checks === "passed" || checks === "noChecks";
+}
+
 /** `afterDelay`: due once the clock reaches `dueAt` (milliseconds). */
 export function dueMet(dueAtMs: number, nowMs: number): boolean {
   return nowMs >= dueAtMs;
@@ -69,17 +89,17 @@ export function launchRefusal(p: LaunchPolicyInput): PolicyRefusal | null {
 }
 
 /**
- * The condition a launch gets when the agent didn't name one: the project's default. `checksPassed`
- * needs the checks runner's hook; until it lands, the default falls back to `finished` and says so.
+ * The condition a follow-up gets: the one asked for, else the project's default. `checksPassed`
+ * falls back to `finished` (and says so) when the project has no checks Mythra can run.
  */
 export function defaultCondition(
-  projectDefault: FollowUpWhen,
-  checksSupported: boolean,
+  when: FollowUpWhen,
+  checksAvailable: boolean,
 ): { when: FollowUpWhen; fellBack: boolean } {
-  if (projectDefault === "checksPassed" && !checksSupported) {
+  if (when === "checksPassed" && !checksAvailable) {
     return { when: "finished", fellBack: true };
   }
-  return { when: projectDefault, fellBack: false };
+  return { when, fellBack: false };
 }
 
 // ── status machine ──────────────────────────────────────────────────────────────────────────

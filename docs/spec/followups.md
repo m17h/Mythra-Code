@@ -5,8 +5,8 @@ launching thread with the launched thread's outcome when a condition is met. Sub
 ([subagents.md](subagents.md)) stay the tool for work the parent waits on; a launched thread is separate
 work that Morgan sees in the sidebar, can open and work in, and that runs on its own.
 
-This spec owns the engine side: the agent tools, the records, the conditions and the wake. The UI half of
-M3.19 (follow-ups on the Desk, the launch card) is not built yet; §7 lists what it needs.
+This spec owns the engine side: the agent tools, the records, the conditions, the wake and the Desk
+entries. The UI half of M3.19 (drawing them, the launch card) is not built yet; §8 lists what it needs.
 
 **Words used here:**
 - **launcher**: the thread whose run called `mythra_thread_launch`.
@@ -138,6 +138,7 @@ compare-and-set on `rev` from `waiting`, so a follow-up fires at most once whate
   was idle) has ended, and nothing more will start on its own: no live turn, no pending or dispatching queue
   entry, no active sub-agent and no planned or dispatched wake. A thread archived or handed off counts as
   finished. Checked whenever one of the watched thread's turns reaches a terminal status.
+- **`checksPassed`**: §4.3.
 - **`afterDelay`**: `dueAt = created + delayMinutes` (1..1440). A clock-port timer fires it; a timer that
   runs early re-arms for the rest. While one waits, the engine doesn't idle-exit (lifecycle.md §10.1).
 
@@ -150,10 +151,30 @@ and routes it the same way: steer into a running turn when that's safe, otherwis
 
 ### 4.3 `checksPassed`
 
-It needs the checks runner to report when a thread's check set settles. Until that lands, an explicit
-`checks_passed` is refused with `unsupported`, and a project default of `checksPassed` falls back to
-`finished` with a note in the result. The hook is `FollowUpService.checksSettled` (a TODO stub) with
-`CHECKS_CONDITION_SUPPORTED = false` in `packages/core/src/followups/host.ts`.
+Fires once when both hold:
+
+1. The watched thread is **finished** as for `finished` (no live turn, no queued work, no active
+   sub-agent or open wake), and one of its runs ended at or after the follow-up was made: the run live
+   then, or a later one. (The row keeps `after_turn_seq` for `finished` only, so this condition counts
+   runs by `ended_at` against the follow-up's `created_at`.)
+2. Its **checks settled after that run and all passed**: every approved candidate check of the project
+   has, as its latest result on the thread (`passed`/`failed`/`errored`/`timedOut`; a cancelled run
+   isn't a result), `passed`, for the tree the checks ran on and the check's current version.
+
+The checks feature reports a settled set through `FeatureHost.checksSettled(threadId, passed)` →
+`DelegationPort.checksSettled` → `FollowUpService.checksSettled` on the lane: when a batch of check
+runs ends without giving way to a turn or an engine stop (post-run checks or `checks.run`), and when a
+run ends and every check already has a result for its tree (nothing to queue). A settled set that
+failed leaves the follow-up **waiting**; the watched thread shows its failed checks on the Desk, the
+launcher shows the follow-up it waits on (§7), and a later pass (another run, or Morgan's `checks.run`)
+fires it. A thread archived or handed off won't run or check again, so that fires it, as for `finished`.
+
+**No checks:** a project that can't run checks (untrusted, not Git, or no approved candidate check)
+falls back to `finished`. At creation, an explicit `checks_passed` or a project default of
+`checksPassed` is stored as `finished` and the tool result says so (`notes` on a launch, the start of
+`next` on `mythra_followup_create`). A `checksPassed` follow-up whose project loses its checks later
+is evaluated as `finished` when a watched run ends. A settle that a crash cut off before the lane heard
+it isn't recovered: the follow-up waits for the next settled set.
 
 ### 4.4 Engine restart
 
@@ -191,11 +212,27 @@ Per project, from `projectAgentConfig()` (`.mythra/config.json` `followUps.*`, M
 again. Also enforced: launches count against the sub-agent `maxLaunchesPerRun` (per run, counted separately
 from children), and a launch chain is at most 3 hops from a thread Morgan started.
 
-## 7. Not yet built
+## 7. On the Desk
 
-- **UI** (the other half of M3.19): follow-ups on the Desk (waiting, fired, done, cancelled, with Cancel),
-  the launch card in the launcher's history, and the launched-by link on the thread. The engine already
-  publishes the entities and the `followUp.list` query; Desk entries aren't derived for follow-ups yet, and a
-  held follow-up wake shows only as the owner's held child-results entry.
-- `checksPassed` (§4.3).
+Derived with the owner thread's other entries (`core/src/engine/desk-follow-ups.ts`, lifecycle.md §11):
+
+- **Held results** (a wake held after a restart or while the owner is on hold, with child results,
+  fired follow-ups or both): one bucket-1 `childResultsHeld` entry on the owner, e.g. "1 follow-up is
+  held for you. Deliver or dismiss." (`child.deliverHeld` / `child.dismissHeld`). Like every bucket-1
+  entry it keeps the thread out of "running".
+- **Waiting follow-ups** the thread owns: `DeskEntry.waitingOn` (`{followUpId, threadId, title, when,
+  dueAt?}[]`) on the thread's first entry (lowest bucket), so the thread stays in one place. A thread
+  with no other entry (an idle launcher) gets a bucket-4 `followUpWaiting` entry that carries them:
+  "Waiting on “Fix the flaky upload test” — when its checks pass", or "Waiting on 2 follow-ups".
+
+Follow-ups and wakes are written on the global lane, outside the owner's steps. A lane transaction that
+writes one names its owner (`delegation/desk-refresh.ts`); the commit reads the owner's follow-up Desk
+state first and then runs a step on the owner that publishes the difference, so the `desk` topic's
+deltas match its snapshot.
+
+## 8. Not yet built
+
+- **UI** (the other half of M3.19): drawing the Desk entries above (and a Cancel on waiting follow-ups),
+  follow-up history (fired, done, cancelled), the launch card in the launcher's history, and the
+  launched-by link on the thread. The engine publishes the entities, the Desk entries and `followUp.list`.
 - Launch approval for paid targets (today: `refused`).

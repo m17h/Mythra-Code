@@ -26,9 +26,10 @@ import {
 import { fromRow, toChildTask } from "../delegation/tasks.ts";
 import { followUpFromRow, launchFromRow, toFollowUp, toLaunch } from "../followups/records.ts";
 import { parseWatermark } from "../store/hash.ts";
-import type { Row } from "../store/messages.ts";
+import type { Row, SqlParams } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
 import { deskEntriesFor, sortDesk } from "./desk.ts";
+import { followUpDeskReadsFor, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import { notFound, unsupported } from "./errors.ts";
 import type { FeaturePorts, ProviderPort } from "./ports.ts";
 import type { TopicSnapshotRead } from "./publish.ts";
@@ -153,37 +154,48 @@ function visibleFind(f: RunFind | null): RunFind | null {
   return f && f.status !== "dismissed" ? f : null;
 }
 
+/** Reads named queries from one consistent store state; each result is found by its name. */
+async function readNamed<K extends string>(
+  store: Store,
+  queries: Record<K, { sql: string; params?: SqlParams }>,
+): Promise<{ watermark: string; rows: Record<K, Row[]> }> {
+  const names = Object.keys(queries) as K[];
+  const { watermark, results } = await store.read(names.map((n) => queries[n]));
+  const rows = Object.fromEntries(names.map((n, i) => [n, results[i] ?? []])) as Record<K, Row[]>;
+  return { watermark, rows };
+}
+
 async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRead> {
   const t = [id];
-  const { watermark, results } = await store.read([
-    { sql: "SELECT doc FROM threads WHERE id = ?", params: t },
-    {
+  const { watermark, rows } = await readNamed(store, {
+    thread: { sql: "SELECT doc FROM threads WHERE id = ?", params: t },
+    turns: {
       sql: `SELECT doc FROM turns WHERE thread_id = ? AND (status IN ${LIVE_TURN_STATUSES} OR id IN
               (SELECT id FROM turns WHERE thread_id = ? AND status NOT IN ${LIVE_TURN_STATUSES}
                ORDER BY seq DESC LIMIT ${TERMINAL_TURNS_IN_SNAPSHOT})) ORDER BY seq`,
       params: [id, id],
     },
-    {
+    queue: {
       sql: `SELECT doc FROM queue_entries WHERE thread_id = ?
               AND state IN ('pending', 'held', 'dispatching') ORDER BY position, created_at`,
       params: t,
     },
-    {
+    requests: {
       sql: `SELECT doc FROM requests WHERE thread_id = ? AND state IN ('open', 'claimed')
               ORDER BY created_at, id`,
       params: t,
     },
-    {
+    items: {
       sql: `SELECT doc FROM items WHERE thread_id = ? ORDER BY seq DESC LIMIT ${ITEMS_IN_SNAPSHOT + 1}`,
       params: t,
     },
-    { sql: "SELECT doc FROM drafts WHERE thread_id = ?", params: t },
-    {
+    draft: { sql: "SELECT doc FROM drafts WHERE thread_id = ?", params: t },
+    checkout: {
       sql: "SELECT doc FROM checkouts WHERE id = (SELECT checkout_id FROM threads WHERE id = ?)",
       params: t,
     },
     // Run sessions on the thread's checkout: the live one and the last that ended.
-    {
+    runSessions: {
       sql: `SELECT doc FROM run_sessions WHERE checkout_id = (SELECT checkout_id FROM threads WHERE id = ?)
               AND (status IN ${LIVE_RUN} OR id = (SELECT id FROM run_sessions
                 WHERE checkout_id = (SELECT checkout_id FROM threads WHERE id = ?)
@@ -191,13 +203,13 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
               ORDER BY started_at, id`,
       params: [id, id],
     },
-    {
+    terminals: {
       sql: `SELECT doc FROM terminal_sessions WHERE thread_id = ? AND status != 'closed'
               ORDER BY id`,
       params: t,
     },
     // Check runs: the running ones and the latest of each check.
-    {
+    checkRuns: {
       sql: `SELECT doc FROM check_runs WHERE thread_id = ? AND (status IN ${LIVE_CHECK} OR id IN
               (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY check_id
                  ORDER BY coalesce(started_at, '') DESC, id DESC) AS n
@@ -206,18 +218,18 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
       params: [id, id],
     },
     // Managed sub-agents (subagents.md §3.1): this thread's tasks, and the task that made it.
-    {
+    children: {
       sql: "SELECT * FROM delegated_tasks WHERE parent_thread_id = ? ORDER BY created_at, id",
       params: t,
     },
-    {
+    parent: {
       sql: `SELECT * FROM delegated_tasks WHERE child_thread_id = ?
               ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       params: t,
     },
     // Follow-ups this thread owns or is watched by (open, and the last 20 ended), the threads it
     // launched, and the launch that made it (followups.md §3).
-    {
+    followUps: {
       sql: `SELECT * FROM follow_ups WHERE (owner_thread_id = ? OR thread_id = ?)
               AND (status IN ('waiting', 'fired') OR id IN (SELECT id FROM follow_ups
                 WHERE (owner_thread_id = ? OR thread_id = ?) AND status IN ('done', 'cancelled')
@@ -225,51 +237,53 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
               ORDER BY created_at, id`,
       params: [id, id, id, id],
     },
-    {
+    launches: {
       sql: "SELECT * FROM thread_launches WHERE launcher_thread_id = ? ORDER BY created_at, id",
       params: t,
     },
-    { sql: "SELECT * FROM thread_launches WHERE thread_id = ?", params: t },
-    // The latest receipt.
-    {
+    launchedBy: { sql: "SELECT * FROM thread_launches WHERE thread_id = ?", params: t },
+    latestReceipt: {
       sql: "SELECT doc FROM receipts WHERE thread_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
       params: t,
     },
-  ]);
-  const thread = parseDoc<Thread>(results[0]?.[0]);
+  });
+  const thread = parseDoc<Thread>(rows.thread[0]);
   if (!thread) throw notFound("thread", id);
-  const itemRows = results[4] ?? [];
-  const items = parseDocs<Item>(itemRows.slice(0, ITEMS_IN_SNAPSHOT)).reverse();
-  const checkout = parseDoc<Checkout>(results[6]?.[0]);
+  const items = parseDocs<Item>(rows.items.slice(0, ITEMS_IN_SNAPSHOT)).reverse();
+  const checkout = parseDoc<Checkout>(rows.checkout[0]);
+  const parent = rows.parent[0];
+  const launchedBy = rows.launchedBy[0];
   const snapshot = {
     thread,
-    turns: parseDocs<Turn>(results[1] ?? []),
-    queue: parseDocs<QueueEntry>(results[2] ?? []),
-    requests: parseDocs<Request>(results[3] ?? []),
+    turns: parseDocs<Turn>(rows.turns),
+    queue: parseDocs<QueueEntry>(rows.queue),
+    requests: parseDocs<Request>(rows.requests),
     items,
-    itemsHasMore: itemRows.length > ITEMS_IN_SNAPSHOT,
-    draft: parseDoc(results[5]?.[0]),
+    itemsHasMore: rows.items.length > ITEMS_IN_SNAPSHOT,
+    draft: parseDoc(rows.draft[0]),
     checkout,
-    latestReceipt: parseDoc<Receipt>(results[15]?.[0]),
-    checkRuns: parseDocs<CheckRun>(results[9] ?? []),
-    children: (results[10] ?? []).map((r) => toChildTask(fromRow(r))),
-    parent: results[11]?.[0] ? toChildTask(fromRow(results[11][0])) : null,
-    followUps: (results[12] ?? []).map((r) => toFollowUp(followUpFromRow(r))),
-    launches: (results[13] ?? []).map((r) => toLaunch(launchFromRow(r))),
-    launchedBy: results[14]?.[0] ? toLaunch(launchFromRow(results[14][0])) : null,
-    runSessions: parseDocs<RunSession>(results[7] ?? []),
-    terminals: parseDocs<TerminalSession>(results[8] ?? []),
+    latestReceipt: parseDoc<Receipt>(rows.latestReceipt[0]),
+    checkRuns: parseDocs<CheckRun>(rows.checkRuns),
+    children: rows.children.map((r) => toChildTask(fromRow(r))),
+    parent: parent ? toChildTask(fromRow(parent)) : null,
+    followUps: rows.followUps.map((r) => toFollowUp(followUpFromRow(r))),
+    launches: rows.launches.map((r) => toLaunch(launchFromRow(r))),
+    launchedBy: launchedBy ? toLaunch(launchFromRow(launchedBy)) : null,
+    runSessions: parseDocs<RunSession>(rows.runSessions),
+    terminals: parseDocs<TerminalSession>(rows.terminals),
   };
   const interest = [`thread:${id}`, ...(checkout ? [`checkout:${checkout.id}`] : [])];
   return done(snapshot, watermark, interest);
 }
 
 /**
- * Threads that can have a Desk entry: not idle (lifecycle.md §11), or with a Receipt to review.
- * Only those are read.
+ * Threads that can have a Desk entry: not idle (lifecycle.md §11), with a Receipt to review, or
+ * owning held results or waiting follow-ups. Only those are read.
  */
 const BUSY = `SELECT id FROM threads WHERE state = 'open' AND (json_extract(doc, '$.activity') != 'idle'
-  OR (json_extract(doc, '$.review') = 'unreviewed' AND json_extract(doc, '$.latestReceiptId') IS NOT NULL))`;
+  OR (json_extract(doc, '$.review') = 'unreviewed' AND json_extract(doc, '$.latestReceiptId') IS NOT NULL)
+  OR id IN (SELECT owner_thread_id FROM follow_ups WHERE status = 'waiting')
+  OR id IN (SELECT parent_thread_id FROM parent_wakes WHERE state = 'held'))`;
 
 async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
   const { watermark, results } = await ctx.store.read([
@@ -292,6 +306,7 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
               AND thread_id IN (${BUSY}) ORDER BY position, created_at`,
     },
     ...reviewReadsFor(BUSY),
+    ...followUpDeskReadsFor(BUSY),
   ]);
   const byId = <T extends { id: string }>(rows: Row[] | undefined) =>
     new Map(parseDocs<T>(rows ?? []).map((x) => [x.id, x]));
@@ -314,6 +329,7 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
           requests: requests.filter((x) => x.threadId === thread.id),
           queue: queue.filter((x) => x.threadId === thread.id),
           review: parseReview(thread.id, results[6] ?? [], results[7] ?? []),
+          followUps: parseFollowUpDesk(thread.id, results[8] ?? [], results[9] ?? []),
         },
         ctx.hostId,
       ),

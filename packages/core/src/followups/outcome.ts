@@ -73,7 +73,7 @@ const NEXT = {
     "Mythra wakes this thread when that thread finishes. Don't poll; end your turn when you're done.",
   afterDelay: "Mythra wakes this thread at dueAt. Don't poll; end your turn when you're done.",
   checksPassed:
-    "Mythra wakes this thread when that thread's checks pass. Don't poll; end your turn when you're done.",
+    "Mythra wakes this thread once that thread has finished and its checks all passed; if they fail, it keeps waiting for a later pass. Don't poll; end your turn when you're done.",
   fired: "It fired. The result reaches this thread as a message (held for Morgan after a restart).",
   done: "Delivered. Set another with mythra_followup_create if you need one.",
   cancelled: "Cancelled; it won't fire.",

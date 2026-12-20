@@ -34,6 +34,8 @@ export interface CheckRunOptions {
   spawner: Spawner;
   git: Git;
   env?: Env | undefined;
+  /** A batch ran to its end (nothing gave way to a turn or a stop): its thread's set settled. */
+  settled?: (threadId: ThreadId, tree: string | null) => void;
 }
 
 /** The runs queued together for one thread; they run in order, one lease each. */
@@ -256,6 +258,7 @@ export class CheckRuns {
       }
       await this.#runOne(b, queued);
     }
+    if (!b.superseded && !b.stopping) this.#o.settled?.(b.threadId, b.runs[0]?.tree ?? null);
   }
 
   async #runOne(b: Batch, queued: CheckRun): Promise<void> {

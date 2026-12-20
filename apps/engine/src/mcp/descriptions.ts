@@ -29,11 +29,11 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Start a new top-level thread in this project: it shows in Morgan's sidebar, runs on its " +
     "own and Morgan can work in it. The thread sees only `brief`, so include the goal, files, " +
     "constraints and what done means. A follow-up (default: the project's, usually when it " +
-    "finishes) wakes you with its outcome; set followUp.when:'after_delay' to check in later, " +
-    "or 'none'. Don't poll. Set clientRequestId and reuse it to retry the same call.",
+    "finishes) wakes you with its outcome; set followUp.when:'checks_passed' to wait for its " +
+    "checks, 'after_delay' to check in later, or 'none'. Don't poll. Set clientRequestId and reuse it to retry the same call.",
   mythra_followup_create:
-    "Ask Mythra to wake you about a thread you launched: when it finishes, or after " +
-    "delayMinutes. Fires once, survives restarts; the result arrives as a message. Don't poll.",
+    "Ask Mythra to wake you about a thread you launched: when it finishes, when it finishes " +
+    "with its checks passing, or after delayMinutes. Fires once, survives restarts; the result arrives as a message. Don't poll.",
   mythra_followup_list:
     "List this thread's follow-ups (open by default) with their status and outcome, and your " +
     "follow-up limits.",
@@ -93,7 +93,8 @@ export function agentInstructions(p: InstructionProfile): string {
   if (p.depth === 0) {
     lines.push(
       "- mythra_thread_launch starts a separate top-level thread Morgan can see and work in. Its",
-      "  follow-up wakes you with the outcome (when it finishes, or after a delay); don't poll.",
+      "  follow-up wakes you with the outcome (when it finishes, when its checks pass, or after a",
+      "  delay); don't poll.",
     );
   }
   lines.push("- When your work is done, call mythra_report once before your final message.");

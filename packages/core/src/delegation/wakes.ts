@@ -19,6 +19,7 @@ import {
 import { planWake as choose } from "../lifecycle/wake.ts";
 import { insertRow, updateRows } from "../store/sql.ts";
 import { activeTurn, commit, type DelegationCtx } from "./context.ts";
+import { touchDesk } from "./desk-refresh.ts";
 import { wakeText } from "./results.ts";
 import { loadTasks, updateTask } from "./tasks.ts";
 
@@ -48,6 +49,7 @@ async function openWake(ctx: DelegationCtx, parentThreadId: string): Promise<Wak
 }
 
 function setWake(tx: Tx, w: WakeRow, patch: Partial<WakeRow>, at: string): void {
+  if (w.state === "held" || patch.state === "held") touchDesk(tx, w.parent_thread_id);
   tx.write(
     updateRows("parent_wakes", { ...patch, updated_at: at }, { id: w.id, state: w.state }, 1),
   );
@@ -96,6 +98,7 @@ export async function plan(
       updated_at: at,
     }),
   );
+  if (held) touchDesk(tx, parentThreadId);
   for (const t of pending.filter((p) => claimed.includes(p.id))) {
     updateTask(tx, t, { ...t, delivery: "claimed", wakeId: id });
   }

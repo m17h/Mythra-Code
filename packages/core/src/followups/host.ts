@@ -27,11 +27,11 @@ export const DEFAULT_FOLLOW_UP_POLICY: FollowUpPolicy = {
 export const MAX_LAUNCH_CHAIN = 3;
 
 /**
- * `checksPassed` needs the checks runner to report a check set's outcome per turn. Until it calls
- * `FollowUps.checksSettled` (followups.md §4.3), the condition is refused with `unsupported` and a
- * project default of `checksPassed` falls back to `finished` with a note.
+ * `checksPassed` is evaluated when the checks feature reports that a thread's checks settled
+ * (`FollowUpService.checksSettled`, followups.md §4.3). A build without a checks runner sets this
+ * false: the condition is then refused with `unsupported`.
  */
-export const CHECKS_CONDITION_SUPPORTED = false;
+export const CHECKS_CONDITION_SUPPORTED = true;
 
 export async function followUpPolicyFor(
   config: AgentConfigPort | undefined,

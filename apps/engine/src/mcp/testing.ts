@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { engine as core } from "@mythra/core";
+import { createNodeSpawner } from "@mythra/exec";
 import {
   type FollowUpPolicy,
   type Principal,
@@ -26,6 +27,8 @@ import {
   type McpServerConfig,
   type ProviderAdapter,
 } from "@mythra/provider-kit";
+import { memoryBackend } from "@mythra/voice";
+import { createFeaturePorts } from "../features/index.ts";
 import { createMcpEndpoint, type McpEndpoint } from "./endpoint.ts";
 
 export const LOCAL: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
@@ -55,6 +58,8 @@ export interface FixtureOptions {
   /** The engine's clock; a TestClock moves follow-up timers forward without waiting. */
   clock?: TestClock;
   followUps?: Partial<FollowUpPolicy>;
+  /** Wire the engine's checks feature (check runs, Receipts); `parentRunning` trusts the project. */
+  checks?: boolean;
 }
 
 /**
@@ -101,6 +106,7 @@ export class McpFixture {
   readonly parentServers: McpServerConfig[] = [];
   readonly childServers: McpServerConfig[] = [];
   readonly errors: unknown[] = [];
+  projectId = "";
   /** Read on every launch, so a test can change it while the engine runs. */
   followUpPolicy: FollowUpPolicy = { ...FOLLOW_UP_POLICY };
   engine!: core.Engine;
@@ -116,7 +122,10 @@ export class McpFixture {
     return f;
   }
 
+  #checks = false;
+
   async #boot(o: FixtureOptions): Promise<void> {
+    this.#checks = o.checks === true;
     mkdirSync(this.projectDir, { recursive: true });
     writeFileSync(join(this.projectDir, "notes.txt"), "hello\n");
     if (o.git) initRepo(this.projectDir);
@@ -149,10 +158,25 @@ export class McpFixture {
         agentTools: this.endpoint.agentTools,
         agentConfig: { subagents: async () => limits, followUps: async () => this.followUpPolicy },
         ...(o.clock ? { clock: o.clock } : {}),
+        ...(o.checks ? { features: this.#features() } : {}),
         onError: (message, err) => this.errors.push({ message, err }),
       });
     this.engine = await this.#startEngine();
     this.endpoint.attach(this.engine);
+  }
+
+  /** The feature ports, made anew for each engine; Relay's home is inside the temp folder. */
+  #features(): Partial<core.FeaturePorts> {
+    const home = join(this.root, "home");
+    mkdirSync(home, { recursive: true });
+    return createFeaturePorts({
+      dataDir: join(this.root, "data"),
+      spawner: createNodeSpawner(),
+      stopGraceMs: 300,
+      voice: { backend: memoryBackend() },
+      relay: { env: { home, platform: process.platform }, watch: false },
+      timeZone: "UTC",
+    });
   }
 
   /** A crash: everything stops and nothing more is written; then a new engine on the same data. */
@@ -184,6 +208,14 @@ export class McpFixture {
     const { projectId } = await this.ok<{ projectId: string }>("project.add", {
       path: this.projectDir,
     });
+    this.projectId = projectId;
+    if (this.#checks) {
+      const p = await this.engine.store.get<{ rev: number }>(
+        "SELECT rev FROM projects WHERE id = ?",
+        [projectId],
+      );
+      await this.ok("project.trust", { projectId, trusted: true }, p?.rev ?? 0);
+    }
     const before = this.parentServers.length;
     const t = await this.ok<{ threadId: string; turnId: string }>("thread.create", {
       projectId,

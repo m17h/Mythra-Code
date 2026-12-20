@@ -143,3 +143,33 @@ async function uncheckedDefs(
     return !last || last.tree !== tree || last.checkVersion !== d.version;
   });
 }
+
+/**
+ * Whether the thread's checks all passed for `tree` (followups.md §4.3): every approved candidate
+ * check's latest result on the thread is `passed`, for this tree and its current version. A
+ * cancelled run isn't a result. Null when the project has no such check.
+ */
+export async function checkSetPassed(
+  a: Attached,
+  defsStore: CheckDefinitions,
+  threadId: ThreadId,
+  tree: string,
+): Promise<boolean | null> {
+  const ctx = await loadThread(a.store, threadId);
+  const defs = (await defsStore.forProject(ctx.project.id)).filter(
+    (d) => d.state === "approved" && d.kind === "candidate",
+  );
+  if (defs.length === 0) return null;
+  const results = parseAll<CheckRun>(
+    await a.store.all(
+      `SELECT doc FROM check_runs WHERE thread_id = ?
+         AND status IN ('passed', 'failed', 'errored', 'timedOut')
+         ORDER BY coalesce(ended_at, '') DESC, id DESC`,
+      [threadId],
+    ),
+  );
+  return defs.every((d) => {
+    const last = results.find((r) => r.checkId === d.id);
+    return last?.status === "passed" && last.tree === tree && last.checkVersion === d.version;
+  });
+}

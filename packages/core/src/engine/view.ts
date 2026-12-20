@@ -21,6 +21,7 @@ import type {
 import { deriveActivity } from "../lifecycle/activity.ts";
 import type { Store } from "../store/store.ts";
 import { deskEntriesFor } from "./desk.ts";
+import { type FollowUpDesk, followUpDeskReads, parseFollowUpDesk } from "./desk-follow-ups.ts";
 import {
   EMPTY_REVIEW,
   parseReview,
@@ -54,6 +55,8 @@ export interface ThreadView {
   latestTurn: { id: TurnId; status: TurnStatus; seq: number } | null;
   /** The latest Receipt and the check runs (absent: none, as for a thread made in this step). */
   review?: ReviewView;
+  /** Held wakes and waiting follow-ups the thread owns, for its Desk entries. */
+  followUps?: FollowUpDesk;
 }
 
 export interface LoadedView {
@@ -94,8 +97,9 @@ export async function loadView(store: Store, threadId: string): Promise<LoadedVi
     },
     { sql: "SELECT coalesce(max(seq), 0) AS n FROM items WHERE thread_id = ?", params: t },
     ...reviewReads(threadId),
+    ...followUpDeskReads(threadId),
   ]);
-  const [th, pr, co, turns, reqs, queue, latest, items, receipts, runs] = results;
+  const [th, pr, co, turns, reqs, queue, latest, items, receipts, runs, held, waiting] = results;
   const thread = parseDoc<Thread>(th?.[0]);
   const project = parseDoc<Project>(pr?.[0]);
   if (!thread || !project) return null;
@@ -116,6 +120,7 @@ export async function loadView(store: Store, threadId: string): Promise<LoadedVi
           }
         : null,
       review: parseReview(threadId, receipts ?? [], runs ?? []),
+      followUps: parseFollowUpDesk(threadId, held ?? [], waiting ?? []),
     },
     maxItemSeq: Number(items?.[0]?.n ?? 0),
     maxTurnSeq: Number(last?.seq ?? 0),
@@ -144,6 +149,8 @@ export class ThreadStep {
   #turnSeq: number;
 
   readonly #fresh: boolean;
+  /** What the Desk delta is taken from, when not the loaded view (`deskSince`). */
+  #deskBase: ThreadView | null = null;
 
   /** `fresh`: the thread (and its view) is new in this step and is inserted, not updated. */
   constructor(loaded: LoadedView, env: StepEnv, at: string, fresh = false) {
@@ -264,6 +271,14 @@ export class ThreadStep {
     this.view.review = withCheckRun(run, this.view.review ?? EMPTY_REVIEW);
   }
 
+  /**
+   * A lane transaction changed the thread's follow-ups or held wakes outside any step: take this
+   * step's Desk delta from `followUps` as they were before it, so the change is published.
+   */
+  deskSince(followUps: FollowUpDesk): void {
+    this.#deskBase = { ...this.#before, followUps };
+  }
+
   /** Builds the transaction: derived activity, changed aggregates, the thread, the Desk delta. */
   finish(): Tx {
     const v = this.view;
@@ -291,7 +306,7 @@ export class ThreadStep {
   }
 
   #deskDelta(): void {
-    const was = this.#fresh ? [] : deskEntriesFor(this.#before, this.env.hostId);
+    const was = this.#fresh ? [] : deskEntriesFor(this.#deskBase ?? this.#before, this.env.hostId);
     const before = new Map(was.map((e) => [e.id, e]));
     const after = deskEntriesFor(this.view, this.env.hostId);
     for (const e of after) {
