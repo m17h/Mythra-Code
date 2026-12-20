@@ -1,15 +1,18 @@
 // The engine's follow-up machine (followups.md §4): conditions are evaluated in the engine, never
-// in a UI. `finished` is checked when a watched thread's turn ends; `afterDelay` arms a clock-port
+// in a UI. `finished` is checked when a watched thread's turn ends; `checksPassed` when its checks
+// settle (and at a turn's end, for a project without checks); `afterDelay` arms a clock-port
 // timer. A follow-up fires once (I-F1: the `waiting` → `fired` compare-and-set), and its wake is an
 // ordinary send to the owner thread, so one found due during recovery is held for Morgan.
 import type { FollowUpStatus } from "@mythra/protocol";
 import { commit, ToolError } from "../delegation/context.ts";
 import { TERMINAL_SQL } from "../delegation/tasks.ts";
 import { EngineError, notFound } from "../engine/errors.ts";
-import { LIVE_TURN_STATUSES } from "../engine/rows.ts";
+import { LIVE_TURN_STATUSES, loadProject } from "../engine/rows.ts";
 import { Tx } from "../engine/tx.ts";
 import {
+  type ChecksVerdict,
   type ClaimingWake,
+  checksPassedMet,
   dueMet,
   finishedMet,
   reduceFollowUp,
@@ -17,6 +20,7 @@ import {
 } from "../lifecycle/follow-up.ts";
 import type { FollowUpHost } from "./host.ts";
 import { outcomeOf } from "./outcome.ts";
+import { projectRunsChecks } from "./plan.ts";
 import { type FollowUpRecord, loadFollowUp, loadFollowUps, updateFollowUp } from "./records.ts";
 import { dropFollowUpFromWake } from "./wake-items.ts";
 
@@ -28,10 +32,14 @@ interface FactsRow {
   queued: number;
   children: number;
   last: number | null;
+  last_at: string | null;
 }
 
+/** The watched thread, and when its last run ended (`checksPassed` counts runs by time). */
+type Facts = WatchedFacts & { lastEndedAt: string | null };
+
 /** The watched thread in one read; a thread that's gone counts as archived. */
-async function watchedFacts(h: FollowUpHost, threadId: string): Promise<WatchedFacts> {
+async function watchedFacts(h: FollowUpHost, threadId: string): Promise<Facts> {
   const r = await h.core.store.get<FactsRow>(
     `SELECT t.state AS state,
         EXISTS (SELECT 1 FROM turns WHERE thread_id = t.id AND status IN ${LIVE_TURN_STATUSES}) AS live,
@@ -42,7 +50,9 @@ async function watchedFacts(h: FollowUpHost, threadId: string): Promise<WatchedF
          OR EXISTS (SELECT 1 FROM parent_wakes WHERE parent_thread_id = t.id
                   AND state IN ('planned', 'dispatched'))) AS children,
         (SELECT max(seq) FROM turns WHERE thread_id = t.id
-                  AND status NOT IN ${LIVE_TURN_STATUSES}) AS last
+                  AND status NOT IN ${LIVE_TURN_STATUSES}) AS last,
+        (SELECT max(coalesce(ended_at, created_at)) FROM turns WHERE thread_id = t.id
+                  AND status NOT IN ${LIVE_TURN_STATUSES}) AS last_at
        FROM threads t WHERE t.id = ?`,
     [threadId],
   );
@@ -53,6 +63,7 @@ async function watchedFacts(h: FollowUpHost, threadId: string): Promise<WatchedF
       queuedWork: false,
       activeChildren: false,
       lastEndedSeq: null,
+      lastEndedAt: null,
     };
   }
   return {
@@ -61,6 +72,7 @@ async function watchedFacts(h: FollowUpHost, threadId: string): Promise<WatchedF
     queuedWork: Number(r.queued) === 1,
     activeChildren: Number(r.children) === 1,
     lastEndedSeq: r.last === null ? null : Number(r.last),
+    lastEndedAt: r.last_at,
   };
 }
 
@@ -79,24 +91,57 @@ export class FollowUpService {
 
   // ── conditions (lane) ─────────────────────────────────────────────────────────────────────
 
-  /** A turn changed somewhere: `finished` follow-ups watching that thread may fire now. */
+  /** A turn changed somewhere: follow-ups watching that thread may fire now. */
   async onTurnChanged(threadId: string, status: string): Promise<void> {
     if (!TERMINAL_TURNS.includes(status)) return;
     await this.evaluate(threadId, false);
   }
 
-  /** Fires every waiting `finished` follow-up on `threadId` whose condition holds. */
-  async evaluate(threadId: string, late: boolean): Promise<void> {
+  /**
+   * The checks feature reports that a thread's checks settled after a run or a `checks.run`
+   * (followups.md §4.3): `passed` when every approved check has a passing result for the tree it
+   * checked. Waiting `checksPassed` follow-ups on it fire if the thread has finished; a failure
+   * leaves them waiting for a later pass. Lane.
+   */
+  async checksSettled(threadId: string, passed: boolean): Promise<void> {
+    await this.evaluate(threadId, false, passed ? "passed" : "failed");
+  }
+
+  /**
+   * Fires every waiting `finished` or `checksPassed` follow-up on `threadId` whose condition holds.
+   * `checks` is the verdict of a check set that just settled; without one, `checksPassed` fires
+   * only when the project can't run checks (it falls back to `finished`) or the thread won't run again.
+   */
+  async evaluate(
+    threadId: string,
+    late: boolean,
+    checks: ChecksVerdict | null = null,
+  ): Promise<void> {
     const waiting = await loadFollowUps(
       this.#h.core.store,
-      "thread_id = ? AND status = 'waiting' AND condition = 'finished'",
+      "thread_id = ? AND status = 'waiting' AND condition IN ('finished', 'checks_passed')",
       [threadId],
     );
     if (waiting.length === 0) return;
     const facts = await watchedFacts(this.#h, threadId);
+    // Without a settled set: none to wait for when the project can't run checks (read once).
+    let verdict: ChecksVerdict | null | undefined = checks ?? undefined;
     for (const f of waiting) {
-      if (finishedMet(f.afterTurnSeq ?? 0, facts)) await this.#fire(f, late);
+      if (f.when === "finished") {
+        if (finishedMet(f.afterTurnSeq ?? 0, facts)) await this.#fire(f, late);
+        continue;
+      }
+      if (verdict === undefined) {
+        verdict = (await this.#runsChecks(f.projectId)) ? null : "noChecks";
+      }
+      const endedSince = facts.lastEndedAt !== null && facts.lastEndedAt >= f.createdAt;
+      if (checksPassedMet(endedSince, facts, verdict)) await this.#fire(f, late);
     }
+  }
+
+  async #runsChecks(projectId: string): Promise<boolean> {
+    const project = await loadProject(this.#h.core.store, projectId);
+    return project !== null && (await projectRunsChecks(this.#h.core.store, project));
   }
 
   /** FU2: once, compare-and-set on `rev`; the outcome is the watched thread right now. */
@@ -163,7 +208,7 @@ export class FollowUpService {
     for (const f of waiting) {
       if (f.when === "afterDelay" && f.dueAt && dueMet(Date.parse(f.dueAt), now)) {
         await this.#fire(f, true);
-      } else if (f.when === "finished") watched.add(f.threadId);
+      } else if (f.when !== "afterDelay") watched.add(f.threadId);
     }
     for (const threadId of watched) await this.evaluate(threadId, true);
   }
@@ -176,15 +221,6 @@ export class FollowUpService {
       [],
     );
     for (const f of waiting) this.arm(f);
-  }
-
-  /**
-   * TODO(checks): the checks runner (M3.x checks) calls this when a thread's check set settles
-   * (followups.md §4.3); it will fire waiting `checksPassed` follow-ups on that thread. Until then
-   * `CHECKS_CONDITION_SUPPORTED` is false and the condition is refused with `unsupported`.
-   */
-  checksSettled(_threadId: string, _passed: boolean): "unsupported" {
-    return "unsupported";
   }
 
   close(): void {

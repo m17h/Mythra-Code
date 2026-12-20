@@ -3,7 +3,9 @@
 // launch policy is enforced in the handler, not the prompt.
 import { describe, expect, it } from "vitest";
 import {
+  type ChecksVerdict,
   type ClaimingWake,
+  checksPassedMet,
   defaultCondition,
   dueMet,
   type FollowUpEvent,
@@ -38,6 +40,24 @@ describe("follow-up conditions", () => {
     expect(finishedMet(afterSeq, { ...idle, ...facts })).toBe(met);
   });
 
+  it.each<[string, boolean, Partial<WatchedFacts>, ChecksVerdict | null, boolean]>([
+    ["it finished and its checks passed", true, {}, "passed", true],
+    ["its checks failed: it waits for a later pass", true, {}, "failed", false],
+    ["it finished, its checks haven't settled yet", true, {}, null, false],
+    ["checks passed for a run from before it was made", false, {}, "passed", false],
+    ["checks passed but a queued message runs next", true, { queuedWork: true }, "passed", false],
+    ["the project has no checks: finished is enough", true, {}, "noChecks", true],
+    [
+      "it was archived with failed checks: it won't run again",
+      false,
+      { threadState: "archived" },
+      "failed",
+      true,
+    ],
+  ])("checksPassed: %s", (_, endedSince, facts, checks, met) => {
+    expect(checksPassedMet(endedSince, { ...idle, ...facts }, checks)).toBe(met);
+  });
+
   it("counts the live run, or the next one when the thread is idle", () => {
     expect(finishedAfterSeq(3, 3)).toBe(3);
     expect(finishedAfterSeq(null, 3)).toBe(4);
@@ -48,7 +68,7 @@ describe("follow-up conditions", () => {
     expect(dueMet(1_000, 1_000)).toBe(true);
   });
 
-  it("falls back from checksPassed to finished only while checks can't report", () => {
+  it("falls back from checksPassed to finished only when the project has no checks to run", () => {
     expect(defaultCondition("checksPassed", false)).toEqual({ when: "finished", fellBack: true });
     expect(defaultCondition("checksPassed", true)).toEqual({
       when: "checksPassed",

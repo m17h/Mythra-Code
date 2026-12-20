@@ -1,7 +1,7 @@
 // Thread launch and follow-ups end to end (followups.md, PLAN M3.19): a real engine, the scripted
 // fake provider as launcher (codex) and launched thread (claude), and the official MCP SDK client
 // as the agent. Time moves through the engine's clock port, never a sleep. No paid calls.
-import type { FollowUp, Item } from "@mythra/protocol";
+import type { DeskEntry, FollowUp, Item, SnapshotOf } from "@mythra/protocol";
 import type { FollowUpListOutcome, FollowUpView, LaunchView } from "@mythra/protocol/mcp";
 import type { FakeScript } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
@@ -33,6 +33,11 @@ afterEach(async () => {
 
 const followUpsOf = async (fx: McpFixture, threadId: string): Promise<FollowUp[]> =>
   (await fx.thread(threadId)).followUps;
+
+const deskOf = async (fx: McpFixture, threadId: string): Promise<DeskEntry[]> =>
+  ((await fx.engine.snapshot("desk", {})).snapshot as SnapshotOf<"desk">).entries.filter(
+    (e) => e.threadId === threadId,
+  );
 
 const wakeItems = async (fx: McpFixture, threadId: string): Promise<string[]> =>
   ((await fx.thread(threadId)).items as Item[])
@@ -180,11 +185,23 @@ describe("/mcp thread launch and follow-ups", () => {
     expect((await f.thread(parent.threadId)).turns.some((t) => t.origin === "childWake")).toBe(
       false,
     );
+    // The Desk asks Morgan: one bucket-1 entry on the launcher, and it isn't also "running".
+    expect(await deskOf(f, parent.threadId)).toMatchObject([
+      {
+        bucket: 1,
+        kind: "childResultsHeld",
+        detail: "1 follow-up is held for you. Deliver or dismiss.",
+      },
+    ]);
 
     const rev = (await f.thread(parent.threadId)).thread.rev;
     await f.ok("child.deliverHeld", { parentThreadId: parent.threadId }, rev);
     await until(async () => (await followUpsOf(fx, parent.threadId))[0]?.status === "done");
     expect((await wakeItems(f, parent.threadId))[0]).toContain("Morgan released it");
+    await f.engine.settle();
+    expect((await deskOf(f, parent.threadId)).some((e) => e.kind === "childResultsHeld")).toBe(
+      false,
+    );
   });
 
   it("never fires a cancelled follow-up, whether the agent or Morgan cancelled it", async () => {
@@ -239,8 +256,6 @@ describe("/mcp thread launch and follow-ups", () => {
     expect((await launch()).body.code).toBe("followup_limit");
     // A launch without a follow-up doesn't count against the follow-up limit.
     expect((await launch({ followUp: { when: "none" } })).isError).toBe(false);
-    const checks = await launch({ followUp: { when: "checks_passed" } });
-    expect(checks.body.code).toBe("unsupported");
 
     f.followUpPolicy = { ...f.followUpPolicy, agentsMayLaunch: false };
     expect((await launch({ followUp: { when: "none" } })).body.code).toBe("launch_disabled");

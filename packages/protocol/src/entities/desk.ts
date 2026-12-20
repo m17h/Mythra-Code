@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   CheckoutId,
+  FollowUpId,
   HostId,
   ProjectId,
   QueueEntryId,
@@ -12,6 +13,18 @@ import {
   TurnId,
 } from "../ids.ts";
 import { Count, Iso, ProviderId, Sha256Hex } from "../primitives.ts";
+
+/** A follow-up the entry's thread owns that hasn't fired yet (followups.md §7). */
+export const DeskWaitingFollowUp = z.object({
+  followUpId: FollowUpId,
+  /** The thread it watches, and that thread's title now. */
+  threadId: ThreadId,
+  title: z.string(),
+  /** = `FollowUpWhen` (declared here too: importing project-config.ts would be a cycle). */
+  when: z.enum(["finished", "checksPassed", "afterDelay"]),
+  dueAt: Iso.optional(),
+});
+export type DeskWaitingFollowUp = z.infer<typeof DeskWaitingFollowUp>;
 
 export const DeskEntry = z.object({
   id: z.string(),
@@ -32,6 +45,7 @@ export const DeskEntry = z.object({
     "checksFailed",
     "readyToReview",
     "running",
+    "followUpWaiting",
   ]),
   projectId: ProjectId,
   taskId: TaskId.optional(),
@@ -49,6 +63,11 @@ export const DeskEntry = z.object({
     checkoutId: CheckoutId.optional(),
     budgetId: z.string().optional(),
   }),
+  /**
+   * The thread's waiting follow-ups, on its first entry (lowest bucket). A thread with nothing
+   * else on the Desk gets a bucket-4 `followUpWaiting` entry that carries them.
+   */
+  waitingOn: z.array(DeskWaitingFollowUp).optional(),
 });
 export type DeskEntry = z.infer<typeof DeskEntry>;
 

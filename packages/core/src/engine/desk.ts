@@ -1,6 +1,7 @@
 // The Desk (protocol.md §5.10, lifecycle.md §11): derived from each thread's state, never stored.
 // The same function feeds the `desk` snapshot and the per-step deltas, so they can't disagree.
-// Bucket 1 needs you (requests, holds), 2 failed checks, 3 ready to review, 4 running.
+// Bucket 1 needs you (requests, holds, held results), 2 failed checks, 3 ready to review, 4 running.
+// Waiting follow-ups ride on the thread's first entry (desk-follow-ups.ts).
 import type {
   Checkout,
   DeskEntry,
@@ -11,6 +12,7 @@ import type {
   Thread,
   Turn,
 } from "@mythra/protocol";
+import { type FollowUpDesk, heldEntry, NO_FOLLOW_UPS, withWaiting } from "./desk-follow-ups.ts";
 import { EMPTY_REVIEW, FAILED_CHECK, type ReviewView } from "./review.ts";
 
 export interface DeskInput {
@@ -21,6 +23,8 @@ export interface DeskInput {
   requests: readonly Request[];
   queue: readonly QueueEntry[];
   review?: ReviewView;
+  /** Held wakes and waiting follow-ups this thread owns (absent: none). */
+  followUps?: FollowUpDesk;
 }
 
 const RUNNING = new Set(["queued", "starting", "running", "stopping"]);
@@ -106,6 +110,9 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       refs: { queueEntryId: head.id, ...(head.hold.budgetId && { budgetId: head.hold.budgetId }) },
     });
   }
+  const fu = v.followUps ?? NO_FOLLOW_UPS;
+  const held = heldEntry(fu, t, base);
+  if (held) out.push(held);
   const review = v.review ?? EMPTY_REVIEW;
   // Bucket 4 follows the thread's activity, and needing the user outranks running (§11).
   const needsYou = out.some((e) => e.bucket === 1);
@@ -134,6 +141,7 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
     });
   }
   out.push(...reviewEntries(t, turn, review, base));
+  withWaiting(out, fu, t, base);
   return out;
 }
 

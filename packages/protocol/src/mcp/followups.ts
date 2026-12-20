@@ -8,7 +8,7 @@ import { McpAccess, McpBillingSource } from "./delegation.ts";
 
 const ClientRequestId = z.string().max(256).describe("Reuse to retry the same call.");
 
-/** The conditions an agent can ask for. `checks_passed` needs the checks runner (M2.10). */
+/** The conditions an agent can ask for (followups.md §4.1; `checks_passed`: §4.3). */
 export const McpFollowUpWhen = z.enum(["finished", "after_delay", "checks_passed"]);
 export type McpFollowUpWhen = z.infer<typeof McpFollowUpWhen>;
 

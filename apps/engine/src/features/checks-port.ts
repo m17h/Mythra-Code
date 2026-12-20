@@ -4,9 +4,10 @@
 import type { engine } from "@mythra/core";
 import type { Env, Spawner } from "@mythra/exec";
 import type { Git } from "@mythra/git";
-import type { Billing, CheckRunId, QueryName, TurnId } from "@mythra/protocol";
+import type { Billing, CheckRunId, QueryName, ThreadId, TurnId } from "@mythra/protocol";
 import { type Attached, type Tx, unsupported } from "./base.ts";
 import { CheckDefinitions } from "./check-defs.ts";
+import { checkSetPassed } from "./check-plan.ts";
 import { CheckRuns } from "./checks.ts";
 import type { Outputs } from "./outputs.ts";
 import { Receipts } from "./receipts.ts";
@@ -45,6 +46,7 @@ export class ChecksFeature {
       spawner: d.spawner,
       git: d.git,
       env: d.env,
+      settled: (threadId, tree) => this.#settled(threadId, tree),
     });
     this.receipts = new Receipts(a);
     this.finder = new RunFinder(a, {
@@ -162,16 +164,17 @@ export class ChecksFeature {
     if (this.#a.closed) return;
     const { e } = m;
     const receipt = m.receipt ? await this.receipts.build(e) : null;
+    const tree = m.checks ? await this.#tree(e) : null;
     const planned = m.checks
-      ? await this.runs.plan(e.threadId, {
-          tree: await this.#tree(e),
-          turnId: e.turnId,
-          strict: false,
-        })
+      ? await this.runs.plan(e.threadId, { tree, turnId: e.turnId, strict: false })
       : null;
     const runs = planned?.runs ?? [];
-    if (!receipt && runs.length === 0) return;
-    if (this.#a.closed) return;
+    // Every check already has a result for this tree: the set settled as it stands.
+    const current = planned !== null && runs.length === 0;
+    if ((!receipt && runs.length === 0) || this.#a.closed) {
+      if (current) this.#settled(e.threadId, tree);
+      return;
+    }
     // One step of the thread's actor, so its review state, activity and Desk entries follow.
     await this.#a.host.thread(e.threadId, (s) => {
       if (planned && runs.length) {
@@ -185,6 +188,18 @@ export class ChecksFeature {
         for (const run of runs) s.checkRunChanged(run);
       }
     });
+    if (current) this.#settled(e.threadId, tree);
+  }
+
+  /** The thread's checks settled for `tree`: core hears whether they all passed (§4.3). */
+  #settled(threadId: ThreadId, tree: string | null): void {
+    if (this.#a.closed || tree === null) return;
+    checkSetPassed(this.#a, this.defs, threadId, tree).then(
+      (passed) => {
+        if (passed !== null && !this.#a.closed) this.#a.host.checksSettled(threadId, passed);
+      },
+      (err) => this.#a.log(`checks on ${threadId}: couldn't report them settled`, err),
+    );
   }
 
   /** The tree the turn left: its end snapshot, else what's on disk now. */

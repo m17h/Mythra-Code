@@ -11,6 +11,7 @@ import type {
   ThreadLaunch,
   TurnId,
 } from "@mythra/protocol";
+import { touchDesk } from "../delegation/desk-refresh.ts";
 import type { Tx } from "../engine/tx.ts";
 import type { Row } from "../store/messages.ts";
 import { insertRow, updateRows } from "../store/sql.ts";
@@ -101,6 +102,7 @@ function publishFollowUp(tx: Tx, f: FollowUpRecord): void {
     ...new Set([`thread:${f.ownerThreadId}`, `thread:${f.threadId}`]),
   ]);
   tx.revs[`followUp:${f.id}`] = f.rev;
+  touchDesk(tx, f.ownerThreadId);
 }
 
 export function insertFollowUp(tx: Tx, f: FollowUpRecord): FollowUpRecord {

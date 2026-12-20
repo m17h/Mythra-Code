@@ -28,6 +28,7 @@ import { settleWakeFollowUps } from "../followups/wake-items.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { updateRows } from "../store/sql.ts";
 import { commit, type DelegationCtx, ToolError } from "./context.ts";
+import { touchDesk } from "./desk-refresh.ts";
 import {
   acknowledge,
   applyTaskEvents,
@@ -180,6 +181,10 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
     });
   }
 
+  checksSettled(e: { threadId: ThreadId; passed: boolean }): void {
+    this.post("checks settled", () => this.followUps.checksSettled(e.threadId, e.passed));
+  }
+
   childTurnEnded(_e: TurnEndedEvent): void {
     // `turnChanged` carries the terminal status too; nothing more to do here.
   }
@@ -249,6 +254,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
     if (!w) throw new EngineError("INVALID_STATE", "there are no held child results");
     const at = new Date(this.core.ports.clock.now()).toISOString();
     const tx = new Tx();
+    touchDesk(tx, parentThreadId);
     const tasks = await loadTasks(this.core.store, "wake_id = ?", [w.id]);
     if (action === "dismiss") {
       tx.write(
@@ -299,6 +305,10 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
       }
       const at = new Date(this.core.ports.clock.now()).toISOString();
       const tx = new Tx();
+      const planned = await this.core.store.all<{ p: string }>(
+        "SELECT DISTINCT parent_thread_id AS p FROM parent_wakes WHERE state = 'planned'",
+      );
+      for (const r of planned) touchDesk(tx, r.p);
       tx.write(updateRows("parent_wakes", { state: "held", updated_at: at }, { state: "planned" }));
       tx.write(
         updateRows(
@@ -307,7 +317,7 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
           { state: "dispatched" },
         ),
       );
-      await this.core.commit(tx);
+      await commit(this, tx);
       // Follow-ups that came due while the engine was down fire now; their wakes are held.
       await this.followUps.recoverFired();
     });

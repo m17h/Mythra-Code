@@ -349,11 +349,8 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   `mythra_thread_launch` and `mythra_followup_create/list/cancel`; `mythra_thread_read/send` also
   accept threads the caller launched. Protocol: `FollowUp` and `ThreadLaunch` entities on the thread
   topic, `followUp.cancel`, `followUp.list`. `projectAgentConfig()` now also returns `followUps`.
-  - **M3.19 stays unticked:** the UI half (follow-ups on the Desk, the launch card, the launched-by
-    link) isn't built, and Desk entries aren't derived for follow-ups yet.
-  - `checksPassed` is refused with `unsupported` until the checks runner calls
-    `FollowUpService.checksSettled` (a TODO stub; flip `CHECKS_CONDITION_SUPPORTED` in
-    `followups/host.ts`). A project default of `checksPassed` falls back to `finished` with a note.
+  - **M3.19 stays unticked:** the UI half (drawing follow-ups on the Desk, the launch card, the
+    launched-by link) isn't built. `checksPassed` and the Desk entries landed later (below).
   - A waiting `afterDelay` follow-up keeps the engine from idle exit (`EngineActivity.followUpTimers`).
   - Merge hot spots: `snapshots.ts` (three more reads), `engine/ports.ts` (`AgentConfigPort.followUps`),
     `engine/activity.ts`, `delegation/service.ts` and `wakes.ts`.
@@ -363,12 +360,32 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     while draining; a retried `mythra_thread_send` that started a run on a launched thread starts
     another (sends to children are idempotent through their task).
 - **Coordinator follow-ups after merging M3.19:**
-  - Checks have landed, so the "when checks pass" follow-up condition can be enabled: have the checks
-    feature call `FollowUpService.checksSettled(threadId, passed)` when a thread's post-turn checks
-    settle, implement it, and flip `CHECKS_CONDITION_SUPPORTED` in `core/src/followups/host.ts`.
-  - `threadSnapshot` reads results by position (0–15). Three branches have collided there already;
-    when someone next touches it, switch to named queries.
   - `followUp.cancel` is now allowed while draining.
+- **"When checks pass" follow-ups and follow-ups on the Desk, engine side (M3.19 follow-up; branch
+  `t3/checks-followup-desk-entries`):** spec in [followups.md](../spec/followups.md) §4.3 and §7.
+  - `checksPassed` fires once when the watched thread is finished (as for `finished`, counting a run
+    that ended at or after the follow-up was made, since the v3 row keeps `after_turn_seq` for
+    `finished` only) and its checks settled after that run with every approved check passing for the
+    tree they ran on. The checks feature reports a settled set (a batch that ran to its end, or a run
+    whose checks were all already current) through the new `FeatureHost.checksSettled` →
+    `DelegationPort.checksSettled` → `FollowUpService.checksSettled`. Failed checks leave it waiting
+    and a later pass fires it. A project without runnable checks (untrusted, not Git, or no approved
+    check) falls back to `finished`, and the launch's `notes` or the create's `next` says so.
+    `CHECKS_CONDITION_SUPPORTED` is true. No store migration.
+  - Desk: a held wake (child results and/or fired follow-ups) is a bucket-1 `childResultsHeld` entry
+    on the owner; its waiting follow-ups ride on its first entry as `DeskEntry.waitingOn`, or on a
+    bucket-4 `followUpWaiting` entry when the thread has nothing else on the Desk. Protocol: the new
+    kind and field, with the desk fixture. Follow-up and wake writes happen on the lane, so a lane
+    commit that touches one names the owner (`delegation/desk-refresh.ts`) and a step on the owner
+    publishes the Desk difference (`ThreadStep.deskSince`); the test checks the deltas against the
+    snapshot.
+  - `threadSnapshot` reads named queries now (`readNamed` in `snapshots.ts`), same output.
+  - Tests: `apps/engine/src/mcp/followup-checks.test.ts` (fails then passes, fires once; no-checks
+    fallback; idle launcher's entry; live Desk deltas), the held entry in `followups.test.ts`, and
+    `checksPassedMet` rows in `lifecycle/follow-up.test.ts`. The `/mcp` fixture gained `checks: true`.
+  - Open: a settle a crash cut off before the lane heard it isn't recovered (the follow-up waits for
+    the next settled set); the launcher's entry doesn't say the watched thread's checks failed (that
+    thread's own entry does).
 - **Projects, worktrees, Receipt, Desk and Keep (M2.4; engine side of M2.11, box stays open for its
   UI):** all through core's command bus, with tests in `apps/engine/src/features/review.test.ts`.
   - **Worktrees.** A new worktree runs the project's "Before each worktree" command once, before the
@@ -401,7 +418,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     retry that finds the commit already made records it without committing again. A file both the
     user (before the task) and the agent changed is committed as the agent left it, with both.
   - **Not built:** `project.relink` and the `missing` project state; `Checkout.diskBytes` (removal
-    reports `freedBytes`); Desk follow-ups waiting on the user (M3.19). Keep resets the index, so
+    reports `freedBytes`). Keep resets the index, so
     anything the user had staged in a project-folder checkout is unstaged (files are untouched).
     Repo-configured clean filters still run in snapshots and Keep's index reset, as before.
 - **Shell tray, notifications, open in editor (M2.12):** `apps/desktop/src-tauri` holds its own

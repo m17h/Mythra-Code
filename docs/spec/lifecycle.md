@@ -456,6 +456,8 @@ is absent.
 | 10 | otherwise | `idle` |
 
 Desk bucket mapping (protocol `DeskEntry.bucket`): 1 ← `unresolved`, `waitingOnYou`, `held`, quarantined
-checkout, reached budget, provider signed out, held child results; 2 ← latest receipt has a `failed`/`errored`/`timedOut` check;
+checkout, reached budget, provider signed out, held child results or follow-ups (`childResultsHeld`); 2 ← latest receipt has a `failed`/`errored`/`timedOut` check;
 3 ← `review = unreviewed` and `idle`; 4 ← `starting`, `running`, `stopping`, `queued`, `checking`,
-`waitingChildren`.
+`waitingChildren`, and a thread with nothing else on the Desk that owns waiting follow-ups
+(`followUpWaiting`). Waiting follow-ups never add a bucket of their own to a thread that has an
+entry: they ride on its first entry as `waitingOn` (followups.md §7).

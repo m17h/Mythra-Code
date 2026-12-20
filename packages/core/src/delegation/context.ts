@@ -6,6 +6,7 @@ import type { McpErrorCode } from "@mythra/protocol/mcp";
 import type { EngineCore } from "../engine/core.ts";
 import { LIVE_TURN_STATUSES, parseDoc } from "../engine/rows.ts";
 import type { Tx } from "../engine/tx.ts";
+import { commitWithDesk } from "./desk-refresh.ts";
 
 /** The session a `/mcp` credential binds (subagents.md §2.1). */
 export interface AgentCaller {
@@ -35,10 +36,13 @@ export interface DelegationCtx {
   changed(taskIds: readonly string[]): void;
 }
 
-/** Commits a lane transaction (publish after commit) and wakes waiters on the tasks it wrote. */
+/**
+ * Commits a lane transaction (publish after commit), refreshes the Desk entries of the threads whose
+ * follow-ups or wakes it wrote, and wakes waiters on the tasks it wrote.
+ */
 export async function commit(ctx: DelegationCtx, tx: Tx): Promise<void> {
   if (tx.writes.length === 0 && tx.changes.length === 0) return;
-  await ctx.core.commit(tx);
+  await commitWithDesk(ctx.core, tx);
   const ids = Object.keys(tx.revs)
     .filter((k) => k.startsWith("childTask:"))
     .map((k) => k.slice("childTask:".length));

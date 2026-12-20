@@ -909,10 +909,13 @@ Spending applies only to `billing: "apiKey"` usage. `warning` at ≥80%, `reache
 interface DeskEntry {
   id: string; hostId: HostId; bucket: 1 | 2 | 3 | 4;       // needsYou, failedChecks, readyToReview, running
   kind: "question" | "approval" | "childLaunch" | "runControl" | "deliveryUnknown" | "queueHeld" | "checkoutQuarantined"
-      | "spendingLimit" | "providerSignedOut" | "childResultsHeld" | "checksFailed" | "readyToReview" | "running";
+      | "spendingLimit" | "providerSignedOut" | "childResultsHeld" | "checksFailed" | "readyToReview" | "running"
+      | "followUpWaiting";                                  // bucket 4: an otherwise idle thread's waiting follow-ups
   projectId: ProjectId; taskId?: TaskId; threadId?: ThreadId; parentThreadId?: ThreadId;
   title: string; detail: string; since: Iso;               // ordering: bucket, then since ascending
   refs: { requestId?: RequestId; receiptId?: ReceiptId; turnId?: TurnId; queueEntryId?: QueueEntryId; checkoutId?: CheckoutId; budgetId?: string };
+  waitingOn?: { followUpId: FollowUpId; threadId: ThreadId; title: string; when: FollowUp["when"]; dueAt?: Iso }[];
+                                                           // the thread's waiting follow-ups, on its first entry (followups.md §7)
 }
 interface RelayStatus {
   configured: boolean; helperPresent: boolean; deployedSkills: number; lastSync: { at: Iso; source: "state.json" | "syncNow" } | null;

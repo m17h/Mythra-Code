@@ -18,7 +18,13 @@ import { launchRefusal } from "../lifecycle/follow-up.ts";
 import { FREE_LEASE } from "../lifecycle/lease.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { type FollowUpHost, followUpPolicyFor, MAX_LAUNCH_CHAIN } from "./host.ts";
-import { buildFollowUp, followUpIdFor, launchIdFor, planFollowUp } from "./plan.ts";
+import {
+  buildFollowUp,
+  followUpIdFor,
+  launchIdFor,
+  planFollowUp,
+  projectRunsChecks,
+} from "./plan.ts";
 import {
   type FollowUpRecord,
   insertFollowUp,
@@ -79,7 +85,11 @@ export async function launchThread(
   if (!launcher || !project) throw new ToolError("not_found", "The calling thread is gone.");
   const policy = await followUpPolicyFor(core.ports.agentConfig, project.path);
   const limits = await limitsFor(core.ports.agentConfig, project.path);
-  const { plan, notes } = planFollowUp(args.followUp, policy);
+  const { plan, notes } = planFollowUp(
+    args.followUp,
+    policy,
+    await projectRunsChecks(core.store, project),
+  );
   const chain = (await launchOf(core.store, c.threadId))?.chain ?? 0;
   const launchesThisRun = await core.store.get<{ n: number }>(
     "SELECT count(*) AS n FROM thread_launches WHERE launcher_turn_id = ?",

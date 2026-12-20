@@ -38,7 +38,7 @@ import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { type FollowUpHost, followUpPolicyFor } from "./host.ts";
 import { checkCeiling, type Launched, launchThread } from "./launch.ts";
 import { followUpView } from "./outcome.ts";
-import { buildFollowUp, followUpIdFor, planFollowUp } from "./plan.ts";
+import { buildFollowUp, followUpIdFor, planFollowUp, projectRunsChecks } from "./plan.ts";
 import {
   type FollowUpRecord,
   insertFollowUp,
@@ -125,7 +125,7 @@ async function createFollowUp(
   c: AgentCaller,
   a: FollowUpCreateArgs,
   callId: string,
-): Promise<FollowUpRecord> {
+): Promise<{ f: FollowUpRecord; notes: string[] }> {
   const { store } = h.core;
   const turn = await requireRun(h, c);
   const commandId = sha256Hex(`followup\0${c.threadId}\0${a.clientRequestId ?? callId}`);
@@ -139,7 +139,7 @@ async function createFollowUp(
         "clientRequestId was used for another follow-up.",
       );
     }
-    return prior;
+    return { f: prior, notes: [] };
   }
   if (!(await launchedBy(store, c.threadId, a.threadId))) {
     throw new ToolError(
@@ -160,7 +160,7 @@ async function createFollowUp(
       { maxPending: policy.maxPending },
     );
   }
-  const { plan } = planFollowUp(a, policy);
+  const { plan, notes } = planFollowUp(a, policy, await projectRunsChecks(store, project));
   if (!plan) throw new ToolError("invalid_state", "A follow-up needs a condition.");
   const seq = await store.get<{ live: number | null; max: number }>(
     `SELECT (SELECT seq FROM turns WHERE thread_id = ? AND status IN ${LIVE_TURN_STATUSES}) AS live,
@@ -188,8 +188,8 @@ async function createFollowUp(
   const stored = insertFollowUp(tx, f);
   await commit(h, tx);
   // An archived thread won't run again: that counts as finished right away.
-  if (stored.when === "finished") await h.followUps.evaluate(stored.threadId, false);
-  return stored;
+  if (stored.when !== "afterDelay") await h.followUps.evaluate(stored.threadId, false);
+  return { f: stored, notes };
 }
 
 export function createFollowUpApi(h: FollowUpApiHost): FollowUpApi {
@@ -205,11 +205,11 @@ export function createFollowUpApi(h: FollowUpApiHost): FollowUpApi {
     },
 
     async followUpCreate(c, a, o) {
-      const f = await h.lane(() => createFollowUp(h, c, a, o.callId));
+      const { f, notes } = await h.lane(() => createFollowUp(h, c, a, o.callId));
       h.followUps.arm(f);
       const [v] = await views(h, [await reload(f)]);
       if (!v) throw new ToolError("not_found", `Follow-up ${f.id} is gone.`);
-      return v;
+      return notes.length ? { ...v, next: `${notes.join(" ")} ${v.next}` } : v;
     },
 
     async followUpList(c, a) {

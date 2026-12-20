@@ -19,6 +19,27 @@
           "requestId": "req_01JFX0REQVEST00000000001",
           "turnId": "trn_01JFX0TVRN00000000000001"
         }
+      },
+      {
+        "id": "followUps:thr_01JFX0THREAD0000000000002",
+        "hostId": "hst_01JFX0H0ST000000000000000A",
+        "bucket": 4,
+        "kind": "followUpWaiting",
+        "projectId": "prj_01JFX0PR0JECT0000000000001",
+        "taskId": "tsk_01JFX0TASK00000000000000A2",
+        "threadId": "thr_01JFX0THREAD0000000000002",
+        "title": "Plan the release",
+        "detail": "Waiting on \u201cFix the flaky upload test\u201d \u2014 when its checks pass",
+        "since": "2026-12-19T10:05:00.000Z",
+        "refs": {},
+        "waitingOn": [
+          {
+            "followUpId": "fup_8c1e0d2b9a7f4e3d6c5b4a3921",
+            "threadId": "thr_01JFX0THREAD0000000000003",
+            "title": "Fix the flaky upload test",
+            "when": "checksPassed"
+          }
+        ]
       }
     ]
   },

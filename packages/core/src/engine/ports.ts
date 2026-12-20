@@ -278,6 +278,8 @@ export interface FeatureHost {
    * run again on a lost revision race, so it must only build the step.
    */
   thread<T>(threadId: ThreadId, fn: (s: FeatureStep) => T | Promise<T>): Promise<T>;
+  /** The thread's checks settled (followups.md §4.3); call after the results committed. */
+  checksSettled(threadId: ThreadId, passed: boolean): void;
   log(message: string, err?: unknown): void;
 }
 
@@ -414,6 +416,8 @@ export interface DelegationPort extends FeaturePort {
   cascadeStop?(e: { threadId: ThreadId; turnId: TurnId }): void;
   /** A `childLaunch` request was claimed and answered by the engine (R3 + R6). */
   launchAnswered?(e: { requestId: RequestId; answer: RequestAnswer }): void;
+  /** A thread's checks settled: `checksPassed` follow-ups on it may fire. */
+  checksSettled?(e: { threadId: ThreadId; passed: boolean }): void;
 }
 
 /** How a new worktree's setup command ended (product.md §2.1 "Before each worktree"). */
