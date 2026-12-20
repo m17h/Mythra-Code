@@ -234,3 +234,83 @@ exports[`recorded fixtures (codex-cli 0.177.1) > plain replays to the pinned eve
   },
 ]
 `;
+
+exports[`recorded fixtures (codex-cli 0.177.1) > sandboxcwd replays to the pinned events 1`] = `
+[
+  {
+    "providerTurnId": "01a29239-93dd-7283-8164-a4a035c55467",
+    "type": "turn.started",
+  },
+  {
+    "command": {
+      "cmd": ""C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command '(Get-Location).Path'",
+      "cwd": "~\\AppData\\Local\\Temp\\mythra-codex-private-sOW2qb\\state\\worktrees\\wt",
+    },
+    "itemId": "exec-abdb1109-43f6-42d5-ac6e-029543866ad6",
+    "title": "(Get-Location).Path",
+    "tool": "command",
+    "type": "tool.started",
+  },
+  {
+    "itemId": "exec-abdb1109-43f6-42d5-ac6e-029543866ad6",
+    "output": "C:\\",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-abdb1109-43f6-42d5-ac6e-029543866ad6",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "exitCode": 0,
+    "itemId": "exec-abdb1109-43f6-42d5-ac6e-029543866ad6",
+    "status": "done",
+    "type": "tool.completed",
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "cachedInputTokens": 11008,
+      "costUsdHint": null,
+      "inputTokens": 12221,
+      "outputTokens": 74,
+      "reasoningTokens": 0,
+      "scope": "cumulative",
+    },
+  },
+  {
+    "channel": "assistant",
+    "delta": "C",
+    "itemId": "msg_0ca19e066e2bcf0b016b277b512b3487d1992c9c1cc77faf72",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "delta": ":\\",
+    "itemId": "msg_0ca19e066e2bcf0b016b277b512b3487d1992c9c1cc77faf72",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "itemId": "msg_0ca19e066e2bcf0b016b277b512b3487d1992c9c1cc77faf72",
+    "text": "C:\\",
+    "type": "text.completed",
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "cachedInputTokens": 34234,
+      "costUsdHint": null,
+      "inputTokens": 12324,
+      "outputTokens": 80,
+      "reasoningTokens": 0,
+      "scope": "cumulative",
+    },
+  },
+  {
+    "status": "completed",
+    "type": "turn.ended",
+  },
+]
+`;

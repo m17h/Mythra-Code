@@ -28,7 +28,8 @@ const types = (events: NormalizedEvent[]) => events.map((e) => e.type);
 const run = (frames: RawFrame[]) => replayFrames(frames, new CodexParser({ threadId: T }));
 
 describe("recorded fixtures (codex-cli 0.177.1)", () => {
-  for (const name of ["plain", "approval", "interrupt"]) {
+  // sandboxcwd: the command's cwd is its worktree, yet it prints `C:\`. quirk: CODEX-056
+  for (const name of ["plain", "approval", "interrupt", "sandboxcwd"]) {
     it(`${name} replays to the pinned events`, () => {
       const events = replayFixture(
         readFixture(join(FIXTURES_DIR, `${name}.jsonl`)),

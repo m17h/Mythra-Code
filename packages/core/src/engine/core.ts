@@ -8,7 +8,7 @@ import { checkRev } from "./errors.ts";
 import { featureLease } from "./feature-leases.ts";
 import type { EnginePorts, FeatureHost, FeaturePort } from "./ports.ts";
 import { PublishBus } from "./publish.ts";
-import { loadSettings } from "./rows.ts";
+import { loadSettings, type WorktreeRoots } from "./rows.ts";
 import { readTopic } from "./snapshots.ts";
 import { iso, Mailbox } from "./support.ts";
 import { putSettings, type Tx } from "./tx.ts";
@@ -19,7 +19,7 @@ export interface CoreOptions {
   store: Store;
   ports: EnginePorts;
   hostId: HostId;
-  worktreeRoot: string;
+  worktreeRoots: WorktreeRoots;
   maxPendingBytes?: number;
   log: (message: string, err?: unknown) => void;
 }
@@ -34,7 +34,7 @@ export class EngineCore implements ActorHost {
   readonly store: Store;
   readonly ports: EnginePorts;
   readonly hostId: HostId;
-  readonly worktreeRoot: string;
+  readonly worktreeRoots: WorktreeRoots;
   readonly bus: PublishBus;
   /** Commands that aren't about one thread (projects, settings, thread creation). */
   readonly global = new Mailbox();
@@ -48,12 +48,12 @@ export class EngineCore implements ActorHost {
     this.store = o.store;
     this.ports = o.ports;
     this.hostId = o.hostId;
-    this.worktreeRoot = o.worktreeRoot;
+    this.worktreeRoots = o.worktreeRoots;
     this.log = o.log;
     const ctx = {
       store: o.store,
       hostId: o.hostId,
-      worktreeRoot: o.worktreeRoot,
+      worktreeRoots: o.worktreeRoots,
       providers: o.ports.providers,
       features: o.ports.features,
     };
@@ -148,7 +148,7 @@ export class EngineCore implements ActorHost {
         await this.commit(tx);
       },
       touchSettings: async (tx, expectRev, at) => {
-        const { settings, stored } = await loadSettings(this.store, this.worktreeRoot);
+        const { settings, stored } = await loadSettings(this.store, this.worktreeRoots);
         checkRev(settings.rev, expectRev);
         putSettings(tx, settings, stored, this.hostId, at);
       },

@@ -43,7 +43,10 @@ export interface EngineOptions {
   agentConfig?: EnginePorts["agentConfig"];
   /** Prefix of every watermark; new per engine process. */
   instanceId?: string;
-  /** Default worktree root when settings don't name one. */
+  /**
+   * Default worktree root when settings don't name one: the data folder's `worktrees` if omitted.
+   * The real engine passes a folder outside its user-only data folder (CODEX-056).
+   */
   worktreeRoot?: string;
   /** Per-subscription pending bytes before a resnapshot (protocol default 2 MiB). */
   maxPendingBytes?: number;
@@ -136,11 +139,12 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   });
   const hostId = await loadHostId(store, ports);
   ports.git = ownedGitPort(ports.git, hostId);
+  const legacyRoot = join(o.dataDir, "worktrees");
   const core = new EngineCore({
     store,
     ports,
     hostId,
-    worktreeRoot: o.worktreeRoot ?? join(o.dataDir, "worktrees"),
+    worktreeRoots: { root: o.worktreeRoot ?? legacyRoot, legacy: legacyRoot },
     ...(o.maxPendingBytes === undefined ? {} : { maxPendingBytes: o.maxPendingBytes }),
     log: o.onError ?? (() => {}),
   });
