@@ -1,0 +1,179 @@
+// @vitest-environment happy-dom
+// Settings' real risks: a dictation key showing up on screen once saved (or in an error), and the
+// sub-agent guidance losing what the user typed: on a failed save, past the 2,000-character limit,
+// or when the engine's copy changes while they're still typing.
+import type { MythraClient } from "@mythra/client";
+import { FakeEngine, FakeRpcError, makeSettings, waitFor } from "@mythra/client/test-support";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { connectWeb } from "../data/connect.ts";
+import { EngineContext } from "../data/hooks.ts";
+import { GUIDANCE_MAX, guidanceReducer, initialGuidance } from "./guidance.ts";
+import { Subagents } from "./Subagents.tsx";
+import { VoiceKey } from "./VoiceKey.tsx";
+
+const KEY = "sk-test-0123456789abcdef";
+
+let engine: FakeEngine;
+let client: MythraClient | undefined;
+let root: Root;
+let host: HTMLDivElement;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  engine = new FakeEngine();
+  engine.put("settings", makeSettings());
+  engine.handle("providers.models", () => ({ models: [] }));
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  client?.close();
+  client = undefined;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+async function mount(node: React.ReactNode) {
+  const c = connectWeb(
+    async () => ({ ticket: engine.issueTicket(), wsUrl: "ws://127.0.0.1:5012/ws" }),
+    {
+      createSocket: engine.createSocket,
+      backoff: { initialMs: 1, jitter: 0 },
+      logger: { warn: () => {} },
+    },
+  );
+  client = c;
+  await act(async () => root.render(<EngineContext value={c}>{node}</EngineContext>));
+  await act(() => waitFor(c, (s) => s.connection.phase === "ready"));
+  return c;
+}
+
+const calls = (method: string) => engine.requests.filter((r) => r.method === method);
+const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+
+function setValue(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  const proto = el instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
+  Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(el, text);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function button(label: string) {
+  const b = [...host.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);
+  if (!b) throw new Error(`No "${label}" button`);
+  return b;
+}
+
+/** Everything a person or a screen reader could get from the page, attributes included. */
+const everything = () =>
+  host.innerHTML +
+  [...host.querySelectorAll("input, textarea")]
+    .map((el) => (el as HTMLInputElement).value)
+    .join("|");
+
+it("never shows the dictation key once saved, nor in a refusal", async () => {
+  let configured = false;
+  engine.handle("voice.status", () =>
+    configured ? { configured, provider: "openai" } : { configured },
+  );
+  let refuse = true;
+  engine.handle("voice.setKey", (args) => {
+    if (refuse)
+      throw new FakeRpcError("INVALID_PARAMS", `the keychain refused ${String(args.key)}`);
+    configured = true;
+    return {};
+  });
+  await mount(<VoiceKey />);
+  await settle();
+
+  const field = () => host.querySelector<HTMLInputElement>('input[type="password"]');
+  await act(async () => setValue(field() as HTMLInputElement, KEY));
+  await act(async () => button("Save key").click());
+  await settle();
+  // Refused: the reason shows, the key doesn't.
+  expect(host.textContent).toContain("Not saved");
+  expect(host.innerHTML).not.toContain(KEY);
+
+  refuse = false;
+  await act(async () => button("Save key").click());
+  await settle();
+  expect(calls("voice.setKey").at(-1)?.params.args).toMatchObject({ provider: "openai", key: KEY });
+  expect(host.textContent).toContain("Saved · OpenAI");
+  expect(field()).toBeNull();
+  expect(everything()).not.toContain(KEY);
+  expect(everything()).not.toContain(KEY.slice(-4));
+});
+
+it("keeps the guidance on a failed save, says why, and sends it again only when asked", async () => {
+  let fail = true;
+  engine.handle("settings.update", (args, ctx) => {
+    if (fail) throw new FakeRpcError("INVALID_STATE", "The settings file is read-only.");
+    ctx.update("settings", "_", args.patch as Record<string, unknown>);
+    return {};
+  });
+  const c = await mount(<Subagents />);
+  await act(() => waitFor(c, (s) => s.topics.get("settings")?.phase === "live"));
+  const area = () => host.querySelector("textarea") as HTMLTextAreaElement;
+
+  await act(async () => setValue(area(), "Use GPT for code review."));
+  await act(async () => area().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await settle();
+  expect(calls("settings.update")).toHaveLength(1);
+  expect(area().value).toBe("Use GPT for code review.");
+  expect(host.textContent).toContain("The settings file is read-only.");
+
+  // No retry on its own: blurring again, or waiting past the typing pause, sends nothing.
+  await act(async () => area().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await act(() => new Promise((r) => setTimeout(r, 900)));
+  expect(calls("settings.update")).toHaveLength(1);
+
+  fail = false;
+  await act(async () => button("Try again").click());
+  await settle();
+  const sent = calls("settings.update");
+  expect(sent).toHaveLength(2);
+  expect(sent[1]?.params.args).toEqual({ patch: { subagentGuidance: "Use GPT for code review." } });
+  expect((sent[1]?.params.cmd as { expectRev?: number } | undefined)?.expectRev).toBe(1);
+  expect(host.textContent).not.toContain("Not saved");
+  expect(area().value).toBe("Use GPT for code review.");
+});
+
+it("never sends guidance past the limit, and keeps the text so it can be shortened", async () => {
+  engine.handle("settings.update", (args, ctx) => {
+    ctx.update("settings", "_", args.patch as Record<string, unknown>);
+    return {};
+  });
+  const c = await mount(<Subagents />);
+  await act(() => waitFor(c, (s) => s.topics.get("settings")?.phase === "live"));
+  const area = () => host.querySelector("textarea") as HTMLTextAreaElement;
+  const long = "x".repeat(GUIDANCE_MAX + 1);
+
+  await act(async () => setValue(area(), long));
+  await act(async () => area().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await settle();
+  expect(calls("settings.update")).toHaveLength(0);
+  expect(area().value).toBe(long);
+  expect(host.textContent).toContain("1 character over the limit");
+
+  await act(async () => setValue(area(), long.slice(1)));
+  await act(async () => area().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await settle();
+  expect(calls("settings.update")).toHaveLength(1);
+});
+
+it("doesn't let the engine's copy replace guidance that's still being typed", () => {
+  let s = initialGuidance("Old guidance.");
+  s = guidanceReducer(s, { type: "edit", text: "Use Haiku for searches." });
+  // Another window saves something else meanwhile.
+  s = guidanceReducer(s, { type: "engine", value: "From the other window." });
+  expect(s.draft).toBe("Use Haiku for searches.");
+  // Once in step again, the engine's later changes do come through.
+  s = guidanceReducer(s, { type: "saveStart" });
+  s = guidanceReducer(s, { type: "saveOk", text: "Use Haiku for searches." });
+  s = guidanceReducer(s, { type: "engine", value: "Changed elsewhere." });
+  expect(s.draft).toBe("Changed elsewhere.");
+});
