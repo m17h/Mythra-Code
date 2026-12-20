@@ -1,5 +1,6 @@
 // Records the committed Codex fixtures against the installed Codex (M2.3). Paid: three tiny turns on
-// a cheap model in a throwaway Git repo, using the user's own CODEX_HOME (shared mode).
+// a cheap model in a throwaway Git repo, using the user's own CODEX_HOME (shared mode), and on
+// Windows a fourth in a linked worktree below a user-only folder (CODEX-056).
 //
 //   MYTHRA_RECORD=1 node packages/provider-codex/scripts/record-fixtures.ts
 //
@@ -45,7 +46,14 @@ const adapter = createCodexAdapter({ supervisorOptions: { idleMs: 0 } });
 const launcher = createProcessLauncher();
 const env = buildProviderEnv({ parent: process.env, allow: ["CODEX_HOME"] });
 
-type Scenario = { name: string; mode: string; prompt: string; act?: "approve" | "interrupt" };
+type Scenario = {
+  name: string;
+  mode: string;
+  prompt: string;
+  act?: "approve" | "interrupt";
+  /** Where the turn runs; the repo by default. */
+  cwd?: () => string;
+};
 const scenarios: Scenario[] = [
   { name: "plain", mode: "read-only", prompt: "Reply with exactly the word: hello" },
   {
@@ -61,7 +69,20 @@ const scenarios: Scenario[] = [
     prompt: "Run exactly this shell command and nothing else: Start-Sleep -Seconds 60",
     act: "interrupt",
   },
+  // quirk: CODEX-056
+  ...(process.platform === "win32"
+    ? [
+        {
+          name: "sandboxcwd",
+          mode: "auto",
+          prompt:
+            "Run exactly this shell command and nothing else, then reply with its output: (Get-Location).Path",
+          cwd: privateWorktree,
+        },
+      ]
+    : []),
 ];
+let privateRoot: string | null = null;
 
 try {
   for (const sc of scenarios.filter((s) => !process.argv[2] || s.name === process.argv[2])) {
@@ -70,7 +91,7 @@ try {
       { provider: "codex", scenario: sc.name, scrub: { homeDir: home } },
     );
     const s = await adapter.open({
-      cwd: repo,
+      cwd: sc.cwd ? sc.cwd() : repo,
       model: MODEL,
       effort: "low",
       permissionMode: sc.mode,
@@ -103,6 +124,7 @@ try {
 } finally {
   await adapter.dispose();
   rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  if (privateRoot) rmSync(privateRoot, { recursive: true, force: true, maxRetries: 10 });
 }
 
 mkdirSync(out, { recursive: true });
@@ -114,6 +136,26 @@ const after = statSafe(configToml);
 console.log(`config.toml unchanged: ${before === after} (${configToml})`);
 for (const f of readdirSync(out))
   console.log(`fixture ${f}: ${readFileSync(join(out, f), "utf8").split("\n").length} lines`);
+
+/** A linked worktree of the repo inside a folder only SYSTEM and the user can open (0001 §2.7). */
+function privateWorktree(): string {
+  privateRoot = mkdtempSync(join(tmpdir(), "mythra-codex-private-"));
+  const state = join(privateRoot, "state");
+  mkdirSync(state);
+  const sys32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+  const who = execFileSync(join(sys32, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], {
+    encoding: "utf8",
+  });
+  const sid = who.trim().split(",")[1]?.replace(/"/g, "");
+  const owner = ["/grant:r", "*S-1-5-18:(OI)(CI)F", "/grant:r", `*${sid}:(OI)(CI)F`];
+  execFileSync(join(sys32, "icacls.exe"), [state, "/inheritance:r", ...owner], { stdio: "ignore" });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+  const id = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid"];
+  git(...id, "commit", "-q", "--allow-empty", "-m", "init");
+  const wt = join(state, "worktrees", "wt");
+  git("worktree", "add", "-q", "-b", "wt", wt);
+  return wt;
+}
 
 function statSafe(path: string): string {
   try {

@@ -1,11 +1,18 @@
 // Where the engine keeps its state, and the name of its singleton lock (0001 §2.6).
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 export interface EnginePaths {
   /** The state folder: `~/.mythra/code` by default, or MYTHRA_HOME (dev and beta builds). */
   home: string;
+  /**
+   * Managed worktrees: beside the state folder (`~/.mythra/code-worktrees`), never inside it. The
+   * state folder is user-only (0001 §2.7), and a sandboxed Codex command whose working folder sits
+   * below a folder the sandbox account can't read starts in `C:\` instead.
+   * quirk: CODEX-056
+   */
+  worktrees: string;
   /** `engine.json`, readable only by the user (protocol.md §1). */
   engineJson: string;
   logDir: string;
@@ -26,6 +33,7 @@ export function enginePaths(
 ): EnginePaths {
   return {
     home,
+    worktrees: join(dirname(home), `${basename(home)}-worktrees`),
     engineJson: join(home, "engine.json"),
     logDir: join(home, "logs"),
     lockAddress: lockAddress(home, platform, env),

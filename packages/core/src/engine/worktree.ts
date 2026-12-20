@@ -47,7 +47,7 @@ export async function setupWorktree(
       ),
     );
     if (!project) return;
-    const { settings } = await loadSettings(core.store, core.worktreeRoot);
+    const { settings } = await loadSettings(core.store, core.worktreeRoots);
     const { git } = core.ports;
     const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
     const made =

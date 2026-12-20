@@ -1540,3 +1540,23 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     changed code. The suite-reliability work should still look at it. Targeted suites
     (`provider-kit`, `core/src/engine`, `apps/web`, `apps/engine/src/dev` and that file):
     32 files, 149 tests passed.
+- **Codex commands ran in `C:\` in sandboxed modes (QA finding 1; 2026-12-20, branch
+  `t3/fix-codex-windows-sandbox-cwd`, no plan box):**
+  - **Cause (CODEX-056):** managed worktrees lived in `<state folder>\worktrees`. The state folder's
+    protected, user-only DACL (0001 §2.7) stops Codex's sandbox account from reading the folders
+    above a worktree. Windows PowerShell 5.1, which wraps every Codex command, then starts in `C:\`,
+    and so does every command it runs. Mythra's thread and turn parameters were fine, and
+    extra writable roots made no difference. The plain `codex sandbox` CLI does the same in a
+    folder under a protected parent.
+  - **Fix:** worktrees now go beside the state folder, in `<state folder>-worktrees` (for the beta,
+    `~/.mythra/code-beta-worktrees`). A saved settings root that names the old default is read as
+    the new one. The user's sandbox setting is unchanged. Existing worktrees stay where they are and
+    keep the symptom; new threads are fine. Not handled: the Find run command and title turns still
+    run in folders under the state folder. They're read-only and need no commands.
+  - **Tests:** `apps/engine/src/worktree-root.test.ts` fails without either half of the fix. The new
+    `sandboxcwd` fixture (one paid gpt-6-luna turn: cwd = worktree, output `C:\`) replays in
+    `parser.test.ts`, and `scripts/record-fixtures.ts sandboxcwd` re-records it.
+  - **Side effect, reported to the coordinator:** an earlier model-free `command/exec` probe made
+    Codex's setup helper grant `CodexSandboxUsers` Modify on 110 top-level items of the user profile
+    (deferred quirk CODEX-057). The revert is waiting for Morgan's or the coordinator's go-ahead. The
+    Codex trust entries my runs wrote (CODEX-048) are removed again.

@@ -170,7 +170,7 @@ export const projectHandlers: HandlerTable = {
 
   "settings.update": (ctx, a: { patch: SettingsPatch }) =>
     onGlobal(ctx, async (tx, at) => {
-      const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoot);
+      const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoots);
       checkRev(settings.rev, ctx.expectRev);
       putSettings(tx, mergeSettings(settings, a.patch), stored, ctx.core.hostId, at);
     }),
@@ -178,7 +178,7 @@ export const projectHandlers: HandlerTable = {
   /** The one Agent Relay hint in Settings, dismissed for good. */
   "relay.dismissHint": (ctx) =>
     onGlobal(ctx, async (tx, at) => {
-      const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoot);
+      const { settings, stored } = await loadSettings(ctx.core.store, ctx.core.worktreeRoots);
       checkRev(settings.rev, ctx.expectRev);
       if (settings.relay.hintDismissed) return;
       const patch = { relay: { hintDismissed: true } };
