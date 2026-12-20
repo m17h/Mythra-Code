@@ -1540,3 +1540,34 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     changed code. The suite-reliability work should still look at it. Targeted suites
     (`provider-kit`, `core/src/engine`, `apps/web`, `apps/engine/src/dev` and that file):
     32 files, 149 tests passed.
+- **Ctrl+K command palette (2026-12-20, branch `t3/command-palette-ctrl-k`, no plan box; item 2 of
+  the QA pass):** Ctrl+K (⌘K) or the ⌕ in the sidebar's brand row opens the palette keyboard.md
+  describes (`apps/web/src/palette/`), in light and dark.
+  - **What it finds:** threads in every project (`threads.list` with no project, read again on each
+    open), agents at work, actions, projects and the Settings sections, each with its keys. With
+    nothing typed it shows the five most recent threads, the usual actions and the projects.
+    `rank.ts` is pure and tested: exact, prefix, word-start and initials matches beat letters
+    inside a word, case and accents fold, and a command beats a thread title that matches as well.
+  - **What it runs:** only existing routes and commands. A thread opens (Ctrl+Enter: its Receipt),
+    an agent opens pushed (Ctrl+Enter: its thread), a project starts a thread there (Ctrl+Enter: its
+    settings). The actions are New thread, Inbox, Stop the agent on screen (the Ctrl+. path), Run,
+    Restart and Stop the run, Back to the parent thread, Show agents, terminal and drawer, Usage,
+    Settings, the sidebar, Add project, and light or dark. A row that can't run now is ghosted, and
+    the footer says why.
+  - **Modal:** the app under it is inert and hears none of its keys, Tab stays in the field, Esc
+    closes, focus is back before the item runs, and a held Enter doesn't reach the composer.
+  - **Fix, Ctrl+.:** every mounted composer had its own listener, and a pushed sub-agent keeps its
+    parent thread mounted, so Ctrl+. in a sub-agent also stopped the parent's turn and every agent
+    it started. Now only the composer on screen answers (`composer/stopKey.ts`).
+  - **Wired:** Ctrl+Backspace (deny) and Ctrl+Enter (allow once) for the request card on a thread
+    when you aren't typing in a field (`requestKeys.ts`). Before, only the Inbox answered them, and
+    Ctrl+Enter only from the composer. A card under a pushed sub-agent, a layer or the palette never
+    answers.
+  - **Not done:** in the terminal Ctrl+K stays the shell's (kill to end of line); the ⌕ still opens
+    the palette there. Allow, Deny and dictation aren't palette rows: a request should be read
+    first, and dictation is hold-to-talk.
+  - **Tests:** ranking (7), the palette's focus, inert, keys and held Enter (3), Ctrl+. on screen
+    only (1), request keys on screen only (1). Screenshots (1280×800, light and dark):
+    `%LOCALAPPDATA%\mythra-dev\shots\palette\`.
+  - **`pnpm check`:** passed in 39.2 s (130 test files, 1135 tests). Runs while other agents were
+    checking took 55-66 s.
