@@ -18,6 +18,10 @@ entries. The UI half of M3.19 (drawing them, the launch card) is not built yet; 
 
 - A launched thread is an ordinary thread: its own task, checkout and history, in the sidebar, usable by
   Morgan. Only the `thread_launches` row links it to its launcher.
+- **A launched thread is Morgan's, so its approvals and questions stay with him.** It's a top-level
+  thread, not a sub-agent: its requests go on the Desk and to notifications like any other thread's, and
+  the launcher agent can't answer them. Only a delegated child's requests go to its parent agent
+  (decisions/0006, subagents.md §4.5).
 - A follow-up fires **at most once** (I-F1) and its result reaches the owner as one engine-authored message,
   through the same wake machinery as child results (subagents.md §4).
 - Conditions are evaluated **in the engine**: on turn changes and on clock-port timers. No UI timer
@@ -62,9 +66,10 @@ result: LaunchView = { launchId; threadId; link; title; target; isolation; check
 
 Checks, in order: a running turn owned by this session; depth 0 (sub-agents can't launch: `depth_limit`);
 the policy (§6: `launch_disabled`, `depth_limit` for the launch chain, `run_launch_limit`,
-`followup_limit`); the target (as for `mythra_delegate`); a paid target with `delegation.paidLaunch:
+`followup_limit`); the target (as for `mythra_delegate`); a paid target under the opt-in `delegation.paidLaunch:
 "confirm"` is `refused` (launch approval exists only for children so far; the `next` suggests a
-subscription target or `mythra_delegate`); access within the ceiling; isolation available.
+subscription target or `mythra_delegate`). Under the default `notify` (decisions/0006 §5) a paid launch
+goes ahead; access within the ceiling; isolation available.
 
 One transaction writes the thread, its task, its checkout (a pending worktree, or the launcher's checkout
 when shared), its first turn (origin `delegated`, the brief as input), the `thread_launches` row and the

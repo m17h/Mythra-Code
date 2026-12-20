@@ -284,7 +284,8 @@ export class ThreadStep {
     const v = this.view;
     const activity = deriveActivity({
       activeTurn: v.activeTurn?.status ?? null,
-      openRequest: v.requests.some((r) => r.state === "open"),
+      // A sub-agent's request waits on its parent agent, not on the user (decisions/0006).
+      openRequest: v.requests.some((r) => r.state === "open" && !r.routedTo),
       childAwaitingLaunchApproval: false,
       threadHold: v.thread.hold !== null,
       headQueueEntryHeld: v.queue[0]?.state === "held",

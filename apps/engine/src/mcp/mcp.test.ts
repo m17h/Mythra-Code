@@ -130,12 +130,17 @@ describe("/mcp managed sub-agents", () => {
     expect((await childrenOf(f, parent.threadId))[0]?.delivery).toBe("delivered");
   });
 
-  it("asks Morgan before a paid launch and starts the child only once approved", async () => {
+  it("asks Morgan before a paid launch when the project opts in, and starts the child once approved", async () => {
     const paid: FakeScript = {
       ...quickChild,
       session: { billing: "apiKey", authLabel: "API key" },
     };
-    f = await McpFixture.start({ parent: blocking, child: paid });
+    // `confirm` is an opt-in; the default is `notify` (decisions/0006 §5).
+    f = await McpFixture.start({
+      parent: blocking,
+      child: paid,
+      limits: { paidLaunch: "confirm" },
+    });
     const parent = await f.parentRunning();
     const agent = await f.client(parent.server);
     const d = await call<{ taskId: string; status: string }>(agent, "mythra_delegate", {
@@ -171,10 +176,10 @@ describe("/mcp managed sub-agents", () => {
         { steps: [{ op: "waitSteer" }, { op: "waitSteer" }, { op: "end", status: "completed" }] },
       ],
     };
+    // The default paid-launch policy (`notify`) launches at once; nobody is asked.
     f = await McpFixture.start({
       parent: steady,
       child: paid,
-      limits: { paidLaunch: "notify" },
       usage: { reachedBudgetId: (t) => (t.billing === "apiKey" ? reached : null) },
     });
     const fx = f;

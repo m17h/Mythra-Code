@@ -9,6 +9,7 @@ import {
   type DelegateTargets,
   type DelegateTargetsArgs,
   type ReportArgs,
+  type RequestAnswerArgs,
   type TaskCancelArgs,
   type TaskCancelOutcome,
   type TaskStatusArgs,
@@ -27,6 +28,8 @@ import { launchedBy } from "../followups/records.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
 import { accessRank } from "./access.ts";
+import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
+import { closeRoute } from "./child-requests.ts";
 import { type AgentCaller, activeTurn, commit, requireRun, ToolError } from "./context.ts";
 import { delegate, taskIdFor } from "./launch.ts";
 import { limitsFor } from "./profile.ts";
@@ -53,11 +56,25 @@ export interface AgentApi extends FollowUpApi {
   report(c: AgentCaller, a: ReportArgs): Promise<{ recorded: true; report: AgentReport }>;
   /** The caller's running turn, or `parent_not_active` (for tools that dispatch commands). */
   activeRun(c: AgentCaller): Promise<{ turnId: TurnId }>;
+  /** mythra_request_answer, checked before `/mcp` dispatches `request.answer` (decisions/0006). */
+  prepareAnswer(c: AgentCaller, a: RequestAnswerArgs): Promise<PreparedAnswer>;
+  /** The parent's answer was claimed: its route closes. */
+  requestAnswered(requestId: string): Promise<void>;
 }
 
 export function createAgentApi(d: Delegation): AgentApi {
-  const view = async (t: TaskRecord, waitTimedOut = false) =>
-    taskView(t, { ...(await viewFacts(d, t)), waitTimedOut });
+  /** The task as its parent sees it; open requests shown to the parent count as delivered. */
+  const view = async (t: TaskRecord, waitTimedOut = false) => {
+    const facts = await viewFacts(d, t);
+    const run = facts.requests.length ? await activeTurn(d, t.parentThreadId) : null;
+    if (run?.status === "running") {
+      await d.requestsSeen(
+        facts.requests.map((r) => r.requestId),
+        run.id,
+      );
+    }
+    return taskView(t, { ...facts, waitTimedOut });
+  };
 
   /** Waits for a terminal status, a pending question/approval, or the timeout (§4.4). */
   async function wait(t: TaskRecord, ms: number, signal?: AbortSignal): Promise<TaskView> {
@@ -173,6 +190,14 @@ export function createAgentApi(d: Delegation): AgentApi {
 
     async activeRun(c) {
       return { turnId: (await requireRun(d, c)).id };
+    },
+
+    prepareAnswer(c, a) {
+      return prepareAnswer(d, c, a);
+    },
+
+    requestAnswered(requestId) {
+      return d.lane(() => closeRoute(d, requestId, "answered", null));
     },
   };
 }

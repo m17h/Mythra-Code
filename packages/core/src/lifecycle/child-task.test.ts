@@ -115,14 +115,14 @@ describe("child tasks: C2–C9", () => {
       task("running"),
       { type: "requestOpened", kind: "approval" },
       { status: "blocked", openRequests: 1 },
-      ["addDeskEntry", "parentTimelineCard"],
+      ["routeToParent"],
     ],
     [
-      "C4 question notifies the parent",
+      "C4 question goes to the parent too",
       task("running"),
       { type: "requestOpened", kind: "question" },
       { status: "blocked" },
-      ["addDeskEntry", "parentTimelineCard", "parentNotice"],
+      ["routeToParent"],
     ],
     [
       "C5",

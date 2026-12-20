@@ -109,12 +109,17 @@ const requestsMemo = memo(
       .filter(
         (r) =>
           (threadId === "" || r.threadId === threadId) &&
+          // A sub-agent's request goes to its parent agent, never to Morgan (decisions/0006).
+          !r.routedTo &&
           (OPEN_REQUEST_STATES.has(r.state) || r.state === "unknown"),
       )
       .sort((a, b) => byString(a.createdAt, b.createdAt)),
 );
 
-/** Open and claimed requests (approvals, questions…), oldest first; all threads when omitted. */
+/**
+ * Open and claimed requests Morgan answers (approvals, questions…), oldest first; all threads when
+ * omitted. Requests routed to a parent agent are left out.
+ */
 export const selectRequests = (s: ClientState, threadId?: string) =>
   requestsMemo(s, threadId ?? "");
 

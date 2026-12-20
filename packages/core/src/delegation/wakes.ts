@@ -1,7 +1,9 @@
 // Wakes (subagents.md §4): settled children's results go back to the parent as one engine-authored
 // message, steered into a running turn when that's safe, or as a new run (`origin: childWake`)
 // once the parent is idle. One open wake per parent (the partial unique index); a wake is an
-// ordinary send, so it's never replayed: after a restart it is held for Morgan (I-C5).
+// ordinary send, so it's never replayed: after a restart it is held for Morgan (I-C5). A wake also
+// carries children's open requests (decisions/0006), which are never held: a wake that can't go
+// out has its requests denied (child-requests.ts).
 import type { Thread, TurnId } from "@mythra/protocol";
 import { bindingInput, resolveBinding } from "../engine/binding.ts";
 import type { TurnChangedEvent } from "../engine/ports.ts";
@@ -18,6 +20,14 @@ import {
 } from "../followups/wake-items.ts";
 import { planWake as choose } from "../lifecycle/wake.ts";
 import { insertRow, updateRows } from "../store/sql.ts";
+import {
+  claimRoutes,
+  denyWakeRequests,
+  pendingRoutes,
+  requestIdsOf,
+  requestsBlock,
+  wakeAccepted,
+} from "./child-requests.ts";
 import { activeTurn, commit, type DelegationCtx } from "./context.ts";
 import { touchDesk } from "./desk-refresh.ts";
 import { wakeText } from "./results.ts";
@@ -32,6 +42,8 @@ export interface WakeRow {
   task_ids: string;
   /** Fired follow-ups this wake delivers (followups.md §4.2). */
   follow_up_ids: string;
+  /** Children's open requests this wake delivers (decisions/0006). */
+  request_ids: string;
   state: WakeState;
   run_id: string | null;
   via: "steer" | "new_run";
@@ -63,7 +75,9 @@ export async function plan(
   parentThreadId: string,
   held: boolean,
 ): Promise<string | null> {
-  if (await openWake(ctx, parentThreadId)) return null; // the next generation picks them up
+  const open = await openWake(ctx, parentThreadId);
+  // Results wait for the next generation; requests join a wake that hasn't gone out yet.
+  if (open) return held || open.state !== "planned" ? null : addRequests(ctx, open);
   const pending = await loadTasks(
     ctx.core.store,
     "parent_thread_id = ? AND delivery = 'pending' ORDER BY ended_at",
@@ -77,7 +91,9 @@ export async function plan(
       running,
     ) ?? [];
   const followUps = await pendingFollowUps(ctx.core.store, parentThreadId);
-  if (claimed.length === 0 && followUps.length === 0) return null;
+  // Requests are never held (after a restart there are none: recovery closed them).
+  const requests = held ? [] : await pendingRoutes(ctx.core.store, parentThreadId);
+  if (claimed.length === 0 && followUps.length === 0 && requests.length === 0) return null;
   const gen = await ctx.core.store.get<{ g: number }>(
     "SELECT coalesce(max(generation), 0) AS g FROM parent_wakes WHERE parent_thread_id = ?",
     [parentThreadId],
@@ -92,6 +108,7 @@ export async function plan(
       generation: Number(gen?.g ?? 0) + 1,
       task_ids: JSON.stringify(claimed),
       follow_up_ids: JSON.stringify(followUps.map((f) => f.id)),
+      request_ids: JSON.stringify(requests.map((r) => r.request_id)),
       state: held ? "held" : "planned",
       via: "new_run",
       created_at: at,
@@ -103,8 +120,21 @@ export async function plan(
     updateTask(tx, t, { ...t, delivery: "claimed", wakeId: id });
   }
   claimFollowUps(tx, followUps, id);
+  claimRoutes(tx, requests, id);
   await commit(ctx, tx);
   return held ? null : id;
+}
+
+/** Pending requests join the planned wake; returns its id so it's routed again (maybe steered). */
+async function addRequests(ctx: DelegationCtx, w: WakeRow): Promise<string | null> {
+  const requests = await pendingRoutes(ctx.core.store, w.parent_thread_id);
+  if (requests.length === 0) return null;
+  const tx = new Tx();
+  const all = [...requestIdsOf(w), ...requests.map((r) => r.request_id)];
+  setWake(tx, w, { request_ids: JSON.stringify(all) }, now(ctx));
+  claimRoutes(tx, requests, w.id);
+  await commit(ctx, tx);
+  return w.id;
 }
 
 export type Route =
@@ -128,18 +158,22 @@ export async function route(ctx: DelegationCtx, wakeId: string): Promise<Route> 
     ids(w),
   );
   const followUps = await followUpsOfWake(store, w);
+  const requests = await requestsBlock(ctx, requestIdsOf(w));
   const at = now(ctx);
   const tx = new Tx();
-  if (!parent || parent.state === "archived" || tasks.length + followUps.length === 0) {
+  const items = tasks.length + followUps.length + requests.live.length;
+  if (!parent || parent.state === "archived" || items === 0) {
     setWake(tx, w, { state: "superseded" }, at);
     for (const t of tasks) updateTask(tx, t, { ...t, delivery: "disposed" });
     await settleWakeFollowUps(tx, store, w.id, "disposed", at);
     await commit(ctx, tx);
+    await denyWakeRequests(ctx, w, "the parent thread is archived.");
     return { kind: "none" };
   }
   const text = [
     tasks.length ? wakeText(tasks, (t) => `${t.provider} · ${t.model}, ${t.access}`) : "",
     followUps.length ? await followUpWakeBlock(store, followUps) : "",
+    requests.text,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -155,8 +189,16 @@ export async function route(ctx: DelegationCtx, wakeId: string): Promise<Route> 
     return { kind: "steer", wake: { ...w, state: "dispatched" }, text, turnId: turn.id };
   }
   if (parent.hold) {
-    setWake(tx, w, { state: "held" }, at); // F14: Deliver or Dismiss from the Desk
+    // F14: results wait for Deliver or Dismiss on the Desk; requests are denied, never held.
+    const onlyRequests = tasks.length + followUps.length === 0;
+    setWake(
+      tx,
+      w,
+      onlyRequests ? { state: "superseded" } : { state: "held", request_ids: "[]" },
+      at,
+    );
     await commit(ctx, tx);
+    await denyWakeRequests(ctx, w, "the parent thread is held and can't take work.");
     return { kind: "none" };
   }
   return { kind: "newRun", wake: w, text };
@@ -227,7 +269,15 @@ export async function settleWake(
     }
   }
   await commit(ctx, tx);
+  if (outcome === "accepted") await wakeAccepted(ctx, { ...w, run_id: runId ?? w.run_id });
+  if (outcome === "held") await releaseHeldRequests(ctx, w);
   return true;
+}
+
+/** A held wake keeps its results for Morgan, but its requests are denied (never held). */
+async function releaseHeldRequests(ctx: DelegationCtx, w: WakeRow): Promise<void> {
+  if (requestIdsOf(w).length === 0) return;
+  await denyWakeRequests(ctx, w, "the parent's wake couldn't start a run.");
 }
 
 /** §4.2: a task read by the parent leaves its planned wake; an empty wake is superseded. */
@@ -239,7 +289,7 @@ export async function dropFromWake(
   const w = await ctx.core.store.get<WakeRow>("SELECT * FROM parent_wakes WHERE id = ?", [wakeId]);
   if (w?.state !== "planned") return;
   const rest = ids(w).filter((t) => t !== taskId);
-  const keep = rest.length > 0 || followUpIdsOf(w).length > 0;
+  const keep = rest.length > 0 || followUpIdsOf(w).length > 0 || requestIdsOf(w).length > 0;
   const tx = new Tx();
   setWake(tx, w, keep ? { task_ids: JSON.stringify(rest) } : { state: "superseded" }, now(ctx));
   await commit(ctx, tx);

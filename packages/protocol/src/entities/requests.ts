@@ -109,6 +109,13 @@ export const Request = z.object({
       kind: z.enum(["allow", "allowSession", "deny", "other"]),
     }),
   ),
+  /**
+   * A sub-agent's approval or question goes to its parent agent, never to the user
+   * (decisions/0006): the parent answers it with `mythra_request_answer`, or the engine denies it.
+   * It never becomes a Desk entry, a notification or an approval card; the child's transcript
+   * still shows it, and `claim.by` says who answered (`agent:<parentThreadId>` or `engine`).
+   */
+  routedTo: z.object({ kind: z.literal("parentAgent"), parentThreadId: ThreadId }).optional(),
   claim: z.object({ by: z.string(), at: Iso, answer: RequestAnswer }).optional(),
   expiredReason: z
     .enum(["turnEnded", "providerWithdrew", "runtimeChanged", "unsupportedDenied"])

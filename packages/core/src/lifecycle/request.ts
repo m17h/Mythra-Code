@@ -1,4 +1,4 @@
-// Requests: approvals, questions, child launches, Run control (lifecycle.md §5). Rows R1…R8.
+// Requests: approvals, questions, child launches, Run control (lifecycle.md §5). Rows R1…R11.
 import type {
   Request,
   RequestAnswer,
@@ -30,6 +30,8 @@ export interface OpenRequestInput {
   /** null = a provider request of a kind Mythra does not know (R2). */
   readonly kind: RequestKind | null;
   readonly turnStatus: TurnStatus;
+  /** R9: a sub-agent's request, which goes to its parent agent (decisions/0006). */
+  readonly routed?: boolean;
 }
 
 export type RequestEvent =
@@ -56,6 +58,8 @@ export type RequestEffect =
   | CommonEffect
   | { readonly type: "flushText" }
   | { readonly type: "notify" }
+  /** R9: deliver it to the parent agent instead of the Desk and a notification. */
+  | { readonly type: "routeToParent" }
   | { readonly type: "denyToProvider" }
   | { readonly type: "showItem" }
   | { readonly type: "respondToProvider"; readonly answer: RequestAnswer }
@@ -88,6 +92,12 @@ export function openRequest(input: OpenRequestInput): RequestStep {
   }
   if (input.turnStatus !== "running" && input.turnStatus !== "stopping") {
     return reject(M, "—", "open", "guardFailed", `turn is ${input.turnStatus}`);
+  }
+  if (input.routed) {
+    return ok({ ...base, kind: input.kind, state: "open" }, [
+      { type: "flushText" },
+      { type: "routeToParent" },
+    ]); // R9
   }
   return ok({ ...base, kind: input.kind, state: "open" }, [
     { type: "flushText" },

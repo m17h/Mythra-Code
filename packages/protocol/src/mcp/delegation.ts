@@ -4,6 +4,7 @@
 import { z } from "zod";
 import type { ChildTaskStatus } from "../entities/children.ts";
 import { AccessLevel, type Billing, ProviderId } from "../primitives.ts";
+import { ChildRequestView, RequestAnswerInput, RequestAnswerResult } from "./requests.ts";
 
 // ── shared values ────────────────────────────────────────────────────────────
 
@@ -144,7 +145,12 @@ export const TaskView = z.object({
   baseSnapshot: z.string().nullable().optional(),
   access: McpAccess,
   billing: McpBilling,
-  pending: z.object({ question: z.boolean(), approval: z.boolean() }),
+  pending: z.object({
+    question: z.boolean(),
+    approval: z.boolean(),
+    /** The child's open requests, for you to answer with mythra_request_answer (decisions/0006). */
+    requests: z.array(ChildRequestView).optional(),
+  }),
   result: TaskResult.nullable(),
   waitTimedOut: z.boolean(),
   next: z.string(),
@@ -300,6 +306,11 @@ export const DELEGATION_TOOLS = {
   mythra_task_cancel: { access: "mutate-child", input: TaskCancelInput, result: TaskCancelResult },
   mythra_thread_send: { access: "mutate-child", input: ThreadSendInput, result: ThreadSendResult },
   mythra_thread_read: { access: "read", input: ThreadReadInput, result: ThreadReadResult },
+  mythra_request_answer: {
+    access: "mutate-child",
+    input: RequestAnswerInput,
+    result: RequestAnswerResult,
+  },
 } as const;
 export type DelegationToolName = keyof typeof DELEGATION_TOOLS;
 

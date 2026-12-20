@@ -16,12 +16,17 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "and reuse it to retry the same call; without it, two calls start two children.",
   mythra_task_status:
     "Read a delegated task's status and result. waitMs blocks (up to 45 s) until it finishes, " +
-    "asks a question or needs approval. Don't poll: completion wakes you anyway.",
+    "or needs your answer (pending.requests). Don't poll: completion wakes you anyway.",
   mythra_task_cancel:
     "Stop a delegated task and its descendants. The child keeps its thread and checkout.",
   mythra_thread_send:
     "Send a message to one of your children (or their descendants) or a thread you launched. " +
     "auto: start a run if it's idle, steer if it's running and steerable, otherwise queue.",
+  mythra_request_answer:
+    "Answer your sub-agent's approval or question; Morgan is never asked. Approvals: decision " +
+    "allow, allow_for_task (same kind of action for the rest of its session) or deny. Questions: " +
+    "answers per question id, or deny. You can't allow beyond your own access. Answer promptly: " +
+    "the child is blocked, and unanswered requests are denied when your turn ends.",
   mythra_thread_read:
     "Read a child's or launched thread's messages, newest last, paged by item sequence. Reading " +
     "the final message of a finished child acknowledges its task.",
@@ -59,6 +64,8 @@ export const ALWAYS_LOAD: readonly AgentToolName[] = [
   "mythra_delegate",
   "mythra_task_status",
   "mythra_task_cancel",
+  // A blocked child waits on it: no deferred lookup before the answer (decisions/0006).
+  "mythra_request_answer",
 ];
 
 export const DELEGATE_ONLY: readonly AgentToolName[] = [
@@ -86,6 +93,8 @@ export function agentInstructions(p: InstructionProfile): string {
       "  completion wakes you. Do not poll mythra_task_status or sleep.",
       '- Reviewers: access:"read-only". Writers in parallel: isolation:"worktree".',
       "- Stop children you no longer need with mythra_task_cancel.",
+      "- Your children's approvals and questions come to you, never to Morgan. Answer each with",
+      "  mythra_request_answer before you end your turn; unanswered ones are denied.",
     );
   } else if (p.depth > 0) {
     lines.push("- You can't delegate further: you are at the maximum depth.");

@@ -133,6 +133,8 @@ export interface DelegationPort extends FeaturePort {
   cascadeStop?(e: { threadId: ThreadId; turnId: TurnId }): void;
   /** A `childLaunch` request was claimed and answered by the engine (R3 + R6). */
   launchAnswered?(e: { requestId: RequestId; answer: RequestAnswer }): void;
+  /** A child's approval or question opened; it goes to the parent agent (decisions/0006). */
+  childRequestOpened?(e: { requestId: RequestId; childThreadId: ThreadId }): void;
   /** A thread's checks settled: `checksPassed` follow-ups on it may fire. */
   checksSettled?(e: { threadId: ThreadId; passed: boolean }): void;
 }
