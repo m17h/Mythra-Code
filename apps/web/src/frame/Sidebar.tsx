@@ -1,0 +1,126 @@
+import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { MythraMark } from "../brand/MythraMark.tsx";
+import { useInbox, useUsageToday } from "../data/frame.ts";
+import { useProjects } from "../data/hooks.ts";
+import { useSettingsNav } from "../routes/nav.ts";
+import { NeedsCount } from "../ui/Badge.tsx";
+import { Kbd } from "../ui/Button.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { useAddProject } from "./AddProject.tsx";
+import { ProjectList } from "./ProjectList.tsx";
+import { ResizeHandle } from "./ResizeHandle.tsx";
+import styles from "./Sidebar.module.css";
+import { useFrame } from "./state.tsx";
+
+/**
+ * The sidebar (layout.md, rule 13: Astra's order): brand · New thread, Inbox, Add project ·
+ * project › thread · Usage and Settings at the foot. No machine grouping (decision 0008). The
+ * Inbox count is the only accent here.
+ */
+export function Sidebar() {
+  const frame = useFrame();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { settings } = useSearch({ strict: false }) as { settings?: string };
+  const { needs } = useInbox();
+  const { projects, status } = useProjects();
+  const today = useUsageToday();
+  const addProject = useAddProject();
+  const settingsNav = useSettingsNav();
+  const state = frame.layout.sidebar;
+  const here = (path: string) => !settings && pathname === path;
+  const noProjects = status?.phase === "live" && projects.size === 0;
+
+  return (
+    <aside
+      ref={frame.sidebarEl}
+      className={styles.sidebar}
+      data-state={state}
+      aria-label="Sidebar"
+      inert={state === "closed"}
+    >
+      <div className={styles.brand}>
+        <MythraMark size={18} />
+        <span>Mythra Code</span>
+      </div>
+      <nav className={styles.nav} aria-label="Main">
+        <NavRow
+          icon="compose"
+          label="New thread"
+          kbd="Ctrl+N"
+          current={here("/new") && !noProjects}
+          onClick={() => void navigate({ to: "/new" })}
+        />
+        <NavRow
+          icon="inbox"
+          label="Inbox"
+          current={here("/inbox")}
+          onClick={() => void navigate({ to: "/inbox" })}
+          end={
+            <NeedsCount
+              n={needs.length}
+              label={`${needs.length} ${needs.length === 1 ? "needs" : "need"} you`}
+            />
+          }
+        />
+        <NavRow icon="folder-plus" label="Add project" onClick={addProject.open} />
+      </nav>
+      <ProjectList />
+      <div className={styles.foot}>
+        <NavRow
+          icon="gauge"
+          label="Usage"
+          current={here("/usage")}
+          onClick={() => void navigate({ to: "/usage" })}
+          end={today !== null && <span className={styles.meta}>${today.toFixed(2)} today</span>}
+        />
+        <NavRow
+          icon="gear"
+          label="Settings"
+          kbd="Ctrl+,"
+          current={settings !== undefined}
+          onClick={() => settingsNav.open()}
+        />
+      </div>
+      <ResizeHandle
+        which="sidebarW"
+        label="Resize the sidebar"
+        target={() => frame.sidebarEl.current}
+        min="sidebar-min"
+        max="sidebar-max"
+      />
+      {addProject.dialog}
+    </aside>
+  );
+}
+
+function NavRow({
+  icon,
+  label,
+  kbd,
+  current,
+  end,
+  onClick,
+}: {
+  icon: Parameters<typeof Icon>[0]["name"];
+  label: string;
+  kbd?: string;
+  current?: boolean;
+  end?: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.navRow}
+      aria-current={current ? "page" : undefined}
+      onClick={onClick}
+    >
+      <Icon name={icon} size={16} />
+      <span className={styles.navLabel}>{label}</span>
+      {end && <span className={styles.end}>{end}</span>}
+      {kbd && !end && <Kbd keys={kbd} className={styles.hoverKbd} />}
+    </button>
+  );
+}

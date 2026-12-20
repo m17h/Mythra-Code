@@ -1,0 +1,58 @@
+/* The M1.8 thread-creation form, held in the composer's shape until M2.9's composer replaces it. */
+.box {
+  padding: var(--sp-16);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-composer);
+}
+
+.box:focus-within {
+  border-color: var(--line-3);
+}
+
+.form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-12);
+  align-items: end;
+}
+
+.form label {
+  display: grid;
+  gap: var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.form select,
+.form input {
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-size: var(--fs-ui);
+}
+
+.form select:focus,
+.form input:focus {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+
+.form > button {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.box [role="alert"] {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--negative);
+}

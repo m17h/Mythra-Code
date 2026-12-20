@@ -15,19 +15,17 @@
    The padding leaves room for pieces that travel past the 1024 viewBox while
    assembling or apart, and for the tilt. */
 
+/* Sized by the design system's --mark-new (88 / 120 / 152 px by window size, tokens.css). */
 .mythra-logo {
-  --mythra-logo-size: 168px;
+  --mythra-logo-size: var(--mark-new, 120px);
   --mythra-logo-gap: 20px;
   display: flex;
   justify-content: center;
   padding: var(--mythra-logo-gap);
 }
 
-/* Short windows (down to the 680px minimum): reduce the space taken from
-   project controls. The website also shrinks the mark on small screens. */
-@media (max-height: 780px) {
+@media (max-height: 760px) {
   .mythra-logo {
-    --mythra-logo-size: 96px;
     --mythra-logo-gap: 12px;
   }
 }
@@ -139,8 +137,10 @@
 /* Idle: the pieces keep breathing, the sheen keeps sweeping and the caret
    keeps blinking for as long as the mark is on screen (JS drops data-idle when
    it scrolls away or the window is hidden). Morgan asked for the continuous
-   idle back on 2026-12-18; it is the one decorative loop pro-ui.md allows. */
-@media (prefers-reduced-motion: no-preference) {
+   idle back on 2026-12-18; it is the one decorative loop motion.md allows.
+   The app's motion setting decides (data-motion on <html>, which follows the OS
+   when the setting is System), not the OS alone. */
+:root:not([data-motion="reduced"]) {
   .mythra-logo__button[data-idle] .mythra-logo__bob {
     animation-name: mythra-logo-breathe;
     animation-duration: 5.6s;
@@ -171,7 +171,7 @@
 /* Dashed outlines of where each piece belongs, shown while apart. */
 .mythra-logo__ghost path {
   fill: none;
-  stroke: var(--muted, #8e96a1);
+  stroke: var(--text-3, #8e96a1);
   stroke-width: 3;
   stroke-dasharray: 10 10;
   opacity: 0;
@@ -208,7 +208,7 @@
 /* JS never scatters or idles under reduced motion and stops tilting; this
    makes coming apart (still available on hover, click or tap, as on the
    website) an instant swap and guarantees nothing loops. */
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion="reduced"] {
   .mythra-logo .mythra-logo__button .mythra-logo__svg,
   .mythra-logo .mythra-logo__button .mythra-logo__piece,
   .mythra-logo .mythra-logo__ghost path {

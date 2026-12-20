@@ -664,3 +664,35 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     legacy animated logo reads only the OS reduced-motion setting and sizes itself; M2.7 should drive
     it from `data-motion` and `--mark-new`. Vitest returns `.css?raw` empty in this config, so there
     is no test tying `TOKENS` to the CSS.
+- **M2.7 app frame (branch `t3/app-frame-routing-sidebar`):**
+  - **What landed:** `apps/web/src/frame/` is the frame from layout.md: sidebar, toolbar, the main
+    column, the Agents panel (Ctrl+Shift+A, its state saved, empty until M3.12), and the per-thread
+    Run drawer (Ctrl+J and ``Ctrl+` ``, empty until M2.13 and M3.13). Panels slide with transforms, and
+    what they uncover moves with FLIP. `frame/layout.ts` is the 520 px rule as one pure function:
+    the sidebar steps aside, and its toggle peeks it; the Agents panel overlays under 800 px.
+    Routing is TanStack Router on hash history (`routes/router.tsx`):
+    - `/new`, the thread, and the sub-agent view (`/agents/$agentId`, pushed over a thread that
+      stays mounted, so its scroll is kept);
+    - `/inbox` (round 3.2's empty state) and `/usage`;
+    - Settings as a `?settings=` layer with round 3.2's six sections, mostly placeholders. Appearance
+      has a working Mode switch.
+
+    The sidebar shows real projects and threads, a state glyph and an age for each, a "Projects"
+    header, no machine grouping, and the Inbox count from the Desk. `src/ui/` holds the shared
+    primitives: Button, IconButton, Menu, Tooltip, Dialog, Tabs, ListRow, Badge, StateGlyph, Toast,
+    and fields.
+  - **Theme:** `theme/persist.ts` saves the appearance, and `public/appearance-boot.js` (a file,
+    because the CSP allows no inline script) sets the saved mode before the first paint. The
+    animated logo follows `data-motion` and `--mark-new`. `style.css` and the old App routes are
+    gone. A connection banner covers "engine away" (primitives.md).
+  - **Outside the item's files:** `biome.json` gained `css.parser.cssModules`. `NewThread.tsx` was
+    restyled only, until M2.9.
+  - **Open:**
+    - The window still uses native decorations. `[data-caption="app"]` reserves the caption zone
+      once custom caption buttons land.
+    - The sidebar list isn't virtualized.
+    - The Agents count only counts child tasks of threads this window subscribes to.
+    - `ThreadPage.module.css` holds a temporary shim that styles the legacy `Thread.tsx` until
+      M2.8 and M2.9 replace it.
+    - "Clone a repository" and the glow on the row you came from (M3.12) aren't built.
+    - Toasts sit bottom-right of the main area, over the Agents panel when it's docked.

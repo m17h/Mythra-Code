@@ -1,0 +1,62 @@
+.handle {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+
+.handle::after {
+  content: "";
+  position: absolute;
+  background: var(--focus);
+  opacity: 0;
+  transition: opacity var(--dur-2) linear;
+}
+
+.handle:hover::after,
+.handle:focus-visible::after {
+  opacity: 1;
+  transition-delay: 120ms;
+}
+
+.handle:focus-visible {
+  outline: none;
+}
+
+.sidebarW,
+.agentsW {
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+}
+
+.sidebarW::after,
+.agentsW::after {
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+}
+
+.sidebarW {
+  right: -5px;
+}
+
+.agentsW {
+  left: -5px;
+}
+
+.drawerH {
+  top: -5px;
+  left: 0;
+  right: 0;
+  height: 9px;
+  cursor: row-resize;
+}
+
+.drawerH::after {
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 1px;
+}

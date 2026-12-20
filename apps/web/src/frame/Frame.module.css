@@ -1,0 +1,52 @@
+/* The frame (layout.md). The sidebar and the Agents panel stay in the DOM and slide with transforms;
+ * what they uncover moves with FLIP (flip.ts). Nothing here animates width, left, right or height. */
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg-content);
+}
+
+.main {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--sidebar-w);
+}
+
+.app:not([data-sidebar="open"]) .main {
+  left: 0;
+}
+
+/* Holds what the Settings layer covers, only to make it inert; it adds no box */
+.under {
+  display: contents;
+}
+
+.view {
+  position: absolute;
+  top: var(--toolbar-h);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+.app[data-agents="docked"] .view {
+  right: var(--agents-w);
+}
+
+/* While a resize handle is dragged nothing animates, so the edge follows the pointer exactly */
+.app[data-dragging],
+.app[data-dragging] * {
+  /* biome-ignore lint/complexity/noImportantStyles: a drag must beat every component's motion */
+  transition: none !important;
+  cursor: col-resize;
+  user-select: none;
+}
+
+.app[data-dragging="y"],
+.app[data-dragging="y"] * {
+  cursor: row-resize;
+}

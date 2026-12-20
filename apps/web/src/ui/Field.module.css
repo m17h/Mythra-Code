@@ -1,0 +1,86 @@
+.field {
+  display: grid;
+  gap: var(--sp-6);
+}
+
+.label {
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.input {
+  height: var(--control-h);
+  min-width: 0;
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-size: var(--fs-ui);
+}
+
+.input:focus {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--negative);
+}
+
+.input:disabled {
+  opacity: var(--ghost);
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.error {
+  color: var(--negative);
+}
+
+/* Segmented: a --fill-quiet track, 2 px inset; a raised thumb glides to the choice */
+.seg {
+  position: relative;
+  display: inline-grid;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--fill-quiet);
+  box-shadow: inset 0 0 0 1px var(--line-1);
+  isolation: isolate;
+}
+
+.seg button {
+  height: calc(var(--control-h) - 4px);
+  padding: 0 var(--sp-12);
+  border-radius: calc(var(--r-sm) - 2px);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  white-space: nowrap;
+}
+
+.seg button:hover,
+.seg button[aria-checked="true"] {
+  color: var(--text-1);
+}
+
+.thumb {
+  position: absolute;
+  z-index: -1;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: calc(var(--r-sm) - 2px);
+  background: var(--bg-raised);
+  box-shadow:
+    var(--shadow-1),
+    0 0 0 1px var(--line-1);
+  transition: transform var(--dur-4) var(--ease-glide);
+}

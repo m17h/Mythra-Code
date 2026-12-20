@@ -1,0 +1,137 @@
+/* A thread and its pushed sub-agent (motion.md › Sub-agent push and pop). */
+.page {
+  position: absolute;
+  inset: 0;
+}
+
+/* The conversation: it ends where the drawer begins, so the composer rides up with it */
+.content {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.content[data-drawer] {
+  bottom: var(--drawer-h);
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform var(--dur-4) var(--ease-glide) var(--delay-push),
+    opacity var(--dur-3) var(--ease-out) var(--delay-push),
+    visibility 0s;
+}
+
+/* Pushed away: slides 12 px left and clears, then is hidden (its place and scroll are kept) */
+.view[data-pushed] {
+  transform: translateX(calc(var(--nudge) * -1));
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--dur-exit) var(--ease-out),
+    opacity var(--dur-exit) var(--ease-out),
+    visibility 0s linear var(--dur-exit);
+}
+
+.agent {
+  animation: push-in var(--dur-4) var(--ease-glide) var(--delay-push) both;
+}
+
+.agent[data-state="closed"] {
+  pointer-events: none;
+  animation: push-out var(--dur-exit) var(--ease-out) both;
+}
+
+@keyframes push-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--push));
+  }
+}
+
+@keyframes push-out {
+  to {
+    opacity: 0;
+    transform: translateX(var(--nudge));
+  }
+}
+
+.column {
+  height: 100%;
+  max-width: calc(var(--measure) + 2 * var(--sp-24));
+  margin: 0 auto;
+  padding: var(--sp-32) var(--sp-24) var(--sp-16);
+}
+
+.notice {
+  margin: var(--sp-32) auto;
+  max-width: var(--measure);
+  color: var(--text-2);
+  font-size: var(--fs-row);
+}
+
+/* ── Interim: the M1.8 thread view's bare elements, on the tokens, until M2.8 (timeline) and M2.9
+ * (composer) replace Thread.tsx's insides. Scoped to the column so nothing else inherits it. ── */
+.column :global(h1) {
+  margin: 0 0 var(--sp-8);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.column :global(button) {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-size: var(--fs-meta);
+}
+
+.column :global(button:hover) {
+  background-image: linear-gradient(var(--fill-hover), var(--fill-hover));
+}
+
+.column :global(button:disabled) {
+  opacity: var(--ghost);
+}
+
+.column :global(textarea) {
+  width: 100%;
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-composer);
+  color: var(--text-1);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  resize: none;
+}
+
+.column :global(textarea:focus) {
+  border-color: var(--line-3);
+  outline: none;
+}
+
+.column :global([role="alert"]) {
+  color: var(--negative);
+}
+
+.column :global(article) {
+  color: var(--text-prose);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.column :global(article strong) {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  color: var(--text-3);
+}

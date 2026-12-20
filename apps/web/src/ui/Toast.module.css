@@ -1,0 +1,48 @@
+/* Bottom-right of the main area, 16 px inset (primitives.md › Toasts) */
+.region {
+  position: absolute;
+  z-index: var(--z-toast);
+  right: var(--sp-16);
+  bottom: var(--sp-16);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  max-width: 360px;
+  padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-12);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  pointer-events: auto;
+  animation: rise var(--dur-3) var(--ease-out) both;
+}
+
+.toast[data-state="closed"] {
+  pointer-events: none;
+  animation: leave var(--dur-exit) linear both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-1);
+}

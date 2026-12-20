@@ -1,0 +1,58 @@
+/* The drawer (primitives.md › The drawer): --bg-panel, a hairline on top, --drawer-h high. It rises
+ * from the bottom edge with transform; the content above moves with FLIP in the same frames. */
+.drawer {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  height: var(--drawer-h);
+  background: var(--bg-panel);
+  box-shadow: inset 0 1px 0 var(--line-1);
+  contain: layout style;
+  transition:
+    transform var(--dur-4) var(--ease-glide),
+    visibility 0s;
+}
+
+.drawer[data-state="closed"] {
+  transform: translateY(100%);
+  visibility: hidden;
+  transition:
+    transform var(--dur-4) var(--ease-glide),
+    visibility 0s linear var(--dur-4);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-4);
+  height: var(--pane-head-h);
+  padding: 0 var(--sp-8);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.head [role="tab"] > svg {
+  color: var(--text-3);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-8) var(--sp-16) var(--sp-16);
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}

@@ -1,0 +1,29 @@
+.icon {
+  display: block;
+  flex: none;
+}
+
+.spin {
+  display: block;
+  flex: none;
+  color: var(--text-2);
+  animation: turn var(--spin-ms) linear infinite;
+  animation-delay: var(--spin-phase, 0ms);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion: spinners pulse instead of turning (motion.md) */
+:global([data-motion="reduced"]) .spin {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
+}

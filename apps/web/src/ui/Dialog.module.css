@@ -1,0 +1,87 @@
+/* Dialogs (primitives.md › Dialogs; motion.md: the scrim fades in, the dialog rises --rise and grows
+ * from 0.98; it leaves by fading and shrinking to 0.98 in 120 ms) */
+.host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--sp-24);
+}
+
+.host[data-state="closed"] {
+  pointer-events: none;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: fade-in var(--dur-2) linear both;
+}
+
+.dialog {
+  position: relative;
+  width: min(440px, 100%);
+  padding: var(--sp-24);
+  border-radius: var(--r-lg);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-3);
+  animation: rise var(--dur-3) var(--ease-out) both;
+}
+
+.host[data-state="closed"] .scrim {
+  animation: fade-out var(--dur-exit) linear both;
+}
+
+.host[data-state="closed"] .dialog {
+  animation: shrink var(--dur-exit) linear both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise)) scale(0.98);
+  }
+}
+
+@keyframes shrink {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.body {
+  margin-top: var(--sp-8);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  color: var(--text-2);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+  margin-top: var(--sp-24);
+}

@@ -1,0 +1,195 @@
+/* The toolbar (layout.md; prototype shell.css .toolbar) */
+.toolbar {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  height: var(--toolbar-h);
+  padding: 0 var(--sp-8);
+  container: toolbar / inline-size;
+}
+
+/* With the app drawing its own caption buttons (Windows), every header leaves that zone free */
+:global([data-caption="app"]) .toolbar {
+  padding-right: calc(var(--caption-zone) + var(--sp-8));
+}
+
+:global([data-platform="mac"]) .toolbar[data-sidebar="closed"] {
+  padding-left: 84px;
+}
+
+.left {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.gap {
+  width: var(--sp-4);
+  flex: none;
+}
+
+/* New thread and Inbox arrive in the toolbar when the sidebar leaves */
+.arrive {
+  animation: fade var(--dur-2) linear both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.badge {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--fw-semibold) 9px / 14px var(--font-ui);
+  text-align: center;
+  animation: pop var(--dur-5) var(--spring-pop) both;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--fs-ui);
+}
+
+.up {
+  padding: 0 var(--sp-6);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.slash {
+  padding: 0 1px;
+  color: var(--text-4);
+}
+
+.here {
+  min-width: 0;
+  padding: 0 var(--sp-6);
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A laptop-sized toolbar with the sidebar open: the project name gives way (the sidebar shows it) */
+@container toolbar (max-width: 1100px) {
+  .toolbar[data-sidebar="open"] .up,
+  .toolbar[data-sidebar="open"] .slash {
+    display: none;
+  }
+}
+
+/* In a sub-agent: "← <thread>", a bordered pill named after where it goes (rule 20) */
+.back {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--sp-6);
+  min-width: 96px;
+  max-width: 300px;
+  height: var(--control-h);
+  margin-right: var(--sp-6);
+  padding: 0 var(--sp-12) 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text-1);
+  font-size: var(--fs-ui);
+}
+
+.back:hover {
+  background: var(--fill-hover);
+}
+
+.back > svg {
+  color: var(--text-2);
+}
+
+.back:hover > svg {
+  color: var(--text-1);
+}
+
+.ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.needsDot {
+  flex: none;
+  width: var(--dot-needs);
+  height: var(--dot-needs);
+  border-radius: var(--r-full);
+  background: var(--accent);
+}
+
+/* The Agents button: on every page, at the end, over the panel it opens. Never the accent. */
+.agents {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-6);
+  height: var(--control-h);
+  padding: 0 var(--sp-6) 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+}
+
+.agents:not(:first-child) {
+  margin-left: var(--sp-8);
+}
+
+.agents:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: calc(var(--sp-6) * -1);
+  width: 1px;
+  background: var(--line-2);
+}
+
+.agents:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.agents[aria-pressed="true"] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}

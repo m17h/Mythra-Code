@@ -1,0 +1,44 @@
+.pill {
+  min-width: var(--badge-h);
+  height: var(--badge-h);
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: var(--fill-press);
+  color: var(--text-1);
+  font: var(--fw-semibold) var(--fs-caption) / var(--badge-h) var(--font-ui);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.needs {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tag {
+  display: inline-block;
+  padding: var(--sp-2) var(--sp-6);
+  border-radius: var(--r-xs);
+  background: var(--fill-quiet);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.pop {
+  animation: pop var(--dur-5) var(--spring-pop) both;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+:global([data-motion="reduced"]) .pop {
+  animation: none;
+}

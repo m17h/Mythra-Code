@@ -1,0 +1,263 @@
+import { type EntityOf, selectThread } from "@mythra/client";
+import type { ProjectId, ThreadId } from "@mythra/protocol";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCommand } from "../data/commands.ts";
+import { useDeskByThread } from "../data/frame.ts";
+import { useProjects, useSelector } from "../data/hooks.ts";
+import { useThreads } from "../data/threads.ts";
+import { threadPath } from "../routes/nav.ts";
+import { IconButton } from "../ui/Button.tsx";
+import { ListRow } from "../ui/ListRow.tsx";
+import { Menu, MenuItem } from "../ui/Menu.tsx";
+import { StateGlyph } from "../ui/StateGlyph.tsx";
+import { useToast } from "../ui/Toast.tsx";
+import { bumpThreads, useMinute, useThreadsVersion } from "./clock.ts";
+import styles from "./Sidebar.module.css";
+import { age, initials, sidebarThreads, threadGlyph } from "./threads.ts";
+
+type Project = EntityOf<"project">;
+type Thread = EntityOf<"thread">;
+
+/**
+ * Projects and their threads, from the engine (projects topic, threads.list per project, the Desk
+ * for glyphs). One Tab stop: ↑/↓ move between rows, Home/End jump, → reaches a row's actions.
+ */
+export function ProjectList() {
+  const { projects, status } = useProjects();
+  const desk = useDeskByThread();
+  const list = useMemo(
+    () =>
+      [...projects.values()]
+        .filter((p) => p.state !== "removed")
+        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
+    [projects],
+  );
+
+  // The Desk moves when a thread starts, finishes or needs you: re-read the lists (coalesced).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every Desk change, by design
+  useEffect(() => {
+    const t = window.setTimeout(bumpThreads, 250);
+    return () => window.clearTimeout(t);
+  }, [desk]);
+
+  const box = useRef<HTMLElement>(null);
+  const onKey = (e: KeyboardEvent<HTMLElement>) => rove(box.current, e);
+  // Exactly one row is the list's Tab stop: the current thread, else the first row.
+  useLayoutEffect(() => {
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
+    if (rows.length && !rows.some((r) => r.tabIndex === 0) && rows[0]) rows[0].tabIndex = 0;
+  });
+
+  if (!list.length && status?.phase !== "live") {
+    return (
+      <nav className={styles.list} aria-busy="true" aria-label="Projects">
+        <div className={styles.label}>Projects</div>
+        <div className={styles.skeleton} />
+        <div className={styles.skeleton} />
+        <div className={styles.skeleton} />
+      </nav>
+    );
+  }
+  if (!list.length) {
+    return (
+      <nav className={styles.list} aria-label="Projects">
+        <div className={styles.label}>Projects</div>
+        <div className={styles.empty}>
+          <p>No projects yet.</p>
+          <p className={styles.emptyHint}>
+            Use <b>Add project</b> above to add a folder you work in.
+          </p>
+        </div>
+      </nav>
+    );
+  }
+  return (
+    <nav ref={box} className={styles.list} aria-label="Projects" onKeyDown={onKey}>
+      <div className={styles.label}>Projects</div>
+      {list.map((p) => (
+        <ProjectGroup key={p.id} project={p} desk={desk} />
+      ))}
+    </nav>
+  );
+}
+
+/** Roving focus over the rows: the list is one Tab stop. */
+function rove(box: HTMLElement | null, e: KeyboardEvent) {
+  if (!box) return;
+  const rows = [...box.querySelectorAll<HTMLElement>("[data-row]")];
+  const active = document.activeElement as HTMLElement | null;
+  const at = rows.findIndex((r) => r === active || r.parentElement?.contains(active));
+  let to = -1;
+  if (e.key === "ArrowDown") to = Math.min(rows.length - 1, at + 1);
+  else if (e.key === "ArrowUp") to = Math.max(0, at - 1);
+  else if (e.key === "Home") to = 0;
+  else if (e.key === "End") to = rows.length - 1;
+  else if (e.key === "ArrowRight" && rows[at] === active) {
+    rows[at]?.parentElement?.querySelector<HTMLElement>("[data-row-action]")?.focus();
+  } else if (e.key === "ArrowLeft" && at >= 0 && rows[at] !== active) rows[at]?.focus();
+  else return;
+  e.preventDefault();
+  if (to < 0) return;
+  for (const r of rows) r.tabIndex = -1;
+  const row = rows[to];
+  if (row) {
+    row.tabIndex = 0;
+    row.focus();
+  }
+}
+
+function ProjectGroup({
+  project,
+  desk,
+}: {
+  project: Project;
+  desk: ReadonlyMap<string, EntityOf<"deskEntry">[]>;
+}) {
+  const navigate = useNavigate();
+  const params = useParams({ strict: false }) as { threadId?: string; agentId?: string };
+  const { threads, error, refresh } = useThreads(project.id as ProjectId);
+  const version = useThreadsVersion();
+  const now = useMinute();
+  const [collapsed, setCollapsed] = useState(false);
+  const rows = useMemo(() => sidebarThreads(threads), [threads]);
+
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current === version) return;
+    seen.current = version;
+    refresh();
+  }, [version, refresh]);
+
+  const needsInside = collapsed && rows.some((t) => threadGlyph(t, desk.get(t.id)) === "needs");
+  return (
+    <div className={styles.project}>
+      <ListRow
+        data-row=""
+        tabIndex={-1}
+        tone="strong"
+        aria-expanded={!collapsed}
+        stale={project.state === "missing"}
+        glyph={
+          <span className={styles.tile} aria-hidden="true">
+            {initials(project.name)}
+          </span>
+        }
+        title={project.name}
+        meta={
+          collapsed ? (
+            needsInside ? (
+              <span className={styles.needsDot} role="img" aria-label="Needs you" />
+            ) : (
+              rows.length
+            )
+          ) : undefined
+        }
+        onClick={() => setCollapsed((c) => !c)}
+        actions={
+          <IconButton
+            data-row-action=""
+            tabIndex={-1}
+            size="sm"
+            icon="plus"
+            label={`New thread in ${project.name}`}
+            onClick={() => void navigate({ to: "/new", search: { project: project.id } })}
+          />
+        }
+      />
+      {!collapsed && error && <p className={styles.rowError}>Couldn't load threads · {error}</p>}
+      {!collapsed &&
+        rows.map((t) => (
+          <ThreadRow
+            key={t.id}
+            thread={t}
+            glyph={threadGlyph(t, desk.get(t.id))}
+            age={age(t.updatedAt, now)}
+            current={params.threadId === t.id && !params.agentId}
+            agentId={params.threadId === t.id ? params.agentId : undefined}
+          />
+        ))}
+    </div>
+  );
+}
+
+function ThreadRow({
+  thread,
+  glyph,
+  age: shownAge,
+  current,
+  agentId,
+}: {
+  thread: Thread;
+  glyph: ReturnType<typeof threadGlyph>;
+  age: string;
+  current: boolean;
+  agentId: string | undefined;
+}) {
+  const navigate = useNavigate();
+  const params = useParams({ strict: false }) as { threadId?: string };
+  const archive = useCommand("thread.archive");
+  const toast = useToast();
+  const agentTitle = useSelector((s) => (agentId ? selectThread(s, agentId)?.title : undefined));
+  const setArchived = async (archived: boolean) => {
+    const done = await archive.run({ threadId: thread.id as ThreadId, archived });
+    if (!done) return;
+    bumpThreads();
+    if (!archived) return;
+    if (params.threadId === thread.id) void navigate({ to: "/new" });
+    toast({
+      text: `Archived “${thread.title}”`,
+      action: { label: "Undo", run: () => void setArchived(false) },
+    });
+  };
+  return (
+    <>
+      <ListRow
+        data-row=""
+        tabIndex={current ? 0 : -1}
+        current={current}
+        className={agentId ? styles.parentRow : undefined}
+        glyph={<StateGlyph kind={glyph} />}
+        title={thread.title}
+        meta={shownAge}
+        data-tip-overflow=""
+        onClick={() => void navigate(threadPath(thread.projectId, thread.id))}
+        actions={
+          <Menu
+            label={`More for ${thread.title}`}
+            trigger={(p) => (
+              <IconButton
+                {...p}
+                data-row-action=""
+                tabIndex={-1}
+                size="sm"
+                icon="more"
+                label={`More for ${thread.title}`}
+                tip="More"
+              />
+            )}
+          >
+            <MenuItem
+              icon="archive"
+              disabled={archive.disabled}
+              onSelect={() => void setArchived(true)}
+            >
+              Archive
+            </MenuItem>
+          </Menu>
+        }
+      />
+      {agentId && (
+        <ListRow
+          data-row=""
+          tabIndex={0}
+          tone="child"
+          current
+          aria-label={`Sub-agent: ${agentTitle ?? "agent"}`}
+          title={agentTitle ?? "Sub-agent"}
+          data-tip-overflow=""
+        />
+      )}
+    </>
+  );
+}

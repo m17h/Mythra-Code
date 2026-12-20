@@ -1,0 +1,89 @@
+import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
+import { threadPath, useSettingsNav } from "../routes/nav.ts";
+import { matches, typingTarget } from "../ui/keys.ts";
+import { useFrame } from "./state.tsx";
+
+/**
+ * The frame's global shortcuts, exactly as keyboard.md lists them. Menus, dialogs, tooltips and
+ * toasts handle their own Esc first (and stop it), so Esc here only reaches the frame when nothing
+ * above it is open. Esc never stops anything.
+ */
+export function useFrameKeys() {
+  const frame = useFrame();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const settingsNav = useSettingsNav();
+  const params = useParams({ strict: false }) as {
+    projectId?: string;
+    threadId?: string;
+    agentId?: string;
+  };
+  const { settings } = useSearch({ strict: false }) as { settings?: string };
+  const live = useRef({ frame, params, settings, navigate, router, settingsNav });
+  live.current = { frame, params, settings, navigate, router, settingsNav };
+
+  useEffect(() => {
+    // Where focus was before the drawer took it from a key, to give it back when it hides.
+    let beforeDrawer: HTMLElement | null = null;
+
+    const drawerKey = (open?: boolean) => {
+      const { frame, params } = live.current;
+      if (!params.threadId) return false;
+      const was = frame.drawer(params.threadId).open;
+      const want = open ?? !was;
+      if (want !== was) frame.toggleDrawer(params.threadId, want);
+      const tab = document.querySelector<HTMLElement>(
+        `[data-drawer="${CSS.escape(params.threadId)}"] [role="tab"][aria-selected="true"]`,
+      );
+      if (want && !was) {
+        beforeDrawer = document.activeElement as HTMLElement | null;
+        tab?.focus({ preventScroll: true });
+      } else if (!want && was) {
+        if (beforeDrawer?.isConnected) beforeDrawer.focus({ preventScroll: true });
+        beforeDrawer = null;
+      }
+      return true;
+    };
+
+    const onEscape = (e: KeyboardEvent) => {
+      const { frame, params, settings, navigate, settingsNav } = live.current;
+      if (settings) return settingsNav.close();
+      if (frame.layout.sidebar === "peek") return frame.closePeek();
+      if (frame.layout.agents === "over") return frame.toggleAgents();
+      if (params.agentId && params.projectId && params.threadId) {
+        // With a draft in a field, the first Esc only leaves the field (keeping the draft).
+        if (typingTarget(e.target)) return (e.target as HTMLElement).blur();
+        return void navigate(threadPath(params.projectId, params.threadId));
+      }
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      const { frame, navigate, router, settings, settingsNav } = live.current;
+      const run = (fn: () => unknown) => {
+        e.preventDefault();
+        fn();
+      };
+      if (matches(e, "Ctrl+N")) return run(() => navigate({ to: "/new" }));
+      if (matches(e, "Ctrl+1")) return run(() => navigate({ to: "/inbox" }));
+      if (matches(e, "Ctrl+B")) return run(frame.toggleSidebar);
+      if (matches(e, "Ctrl+Shift+A")) return run(frame.toggleAgents);
+      if (matches(e, "Ctrl+,"))
+        return run(() => (settings ? settingsNav.close() : settingsNav.open()));
+      if (matches(e, "Ctrl+J")) {
+        if (drawerKey()) e.preventDefault();
+        return;
+      }
+      if (matches(e, "Ctrl+`")) {
+        if (drawerKey(true)) e.preventDefault();
+        return;
+      }
+      if (matches(e, "Alt+←")) return run(() => router.history.back());
+      if (matches(e, "Alt+→")) return run(() => router.history.forward());
+      if (e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) onEscape(e);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+}

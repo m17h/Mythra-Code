@@ -5,7 +5,6 @@ import "./MythraMarkColors.css";
 /** The website starts idling 1300ms after assembly begins: just after the last
  *  piece (0.36s delay + 0.9s) has landed. */
 const ASSEMBLE_MS = 1300;
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 const FOLD = "M495 344 685 229q15-9 30 0l119 71-195 127Z";
 const RIGHT = "M704 385 834 300v329q0 17-15 26l-111 67q-20 12-20-12V408Z";
@@ -16,7 +15,7 @@ const CARET = "M463 560 548 638 463 716v-56l24-22-24-22Z";
 const SHEEN_POINTS = "-420,0 -260,0 -460,1024 -620,1024";
 
 interface AnimatedMythraLogoProps {
-  className?: string;
+  className?: string | undefined;
   /** Hidden captures draw an assembled mark without waiting for window visibility. */
   motionSnapshot?: "idle" | "still";
 }
@@ -102,15 +101,21 @@ export function AnimatedMythraLogo({ className, motionSnapshot }: AnimatedMythra
   useLayoutEffect(() => {
     const host = buttonRef.current;
     if (!host || motionSnapshot) return;
-    const media = window.matchMedia(REDUCED_MOTION);
+    // The app's motion setting (data-motion on <html>, resolved from the OS when it is System),
+    // so the mark keeps still under Reduced even when the OS allows motion.
+    const root = document.documentElement;
+    const reduced = () => root.getAttribute("data-motion") === "reduced";
+    const watch = new MutationObserver(() => {
+      if (reduced() !== reducedMotionRef.current) apply();
+    });
     let stopMotion: (() => void) | null = null;
     // Only the first run assembles; turning motion back on later just idles.
     let assemble = true;
     const apply = () => {
       stopMotion?.();
       stopMotion = null;
-      reducedMotionRef.current = media.matches;
-      if (media.matches) {
+      reducedMotionRef.current = reduced();
+      if (reducedMotionRef.current) {
         window.cancelAnimationFrame(tiltFrameRef.current);
         tiltFrameRef.current = 0;
         setTilt(host, "0deg", "0deg");
@@ -120,9 +125,9 @@ export function AnimatedMythraLogo({ className, motionSnapshot }: AnimatedMythra
       assemble = false;
     };
     apply();
-    media.addEventListener("change", apply);
+    watch.observe(root, { attributes: true, attributeFilter: ["data-motion"] });
     return () => {
-      media.removeEventListener("change", apply);
+      watch.disconnect();
       stopMotion?.();
       window.cancelAnimationFrame(tiltFrameRef.current);
       tiltFrameRef.current = 0;

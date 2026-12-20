@@ -1,0 +1,73 @@
+.glyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--glyph-col);
+  height: var(--glyph-col);
+  color: var(--text-2);
+}
+
+.glyph > * {
+  grid-area: 1 / 1;
+}
+
+.dot {
+  display: block;
+  border-radius: var(--r-full);
+}
+
+.needs {
+  width: var(--dot-needs);
+  height: var(--dot-needs);
+  background: var(--accent);
+}
+
+.review {
+  width: var(--dot-review);
+  height: var(--dot-review);
+  background: var(--text-1);
+}
+
+.live {
+  width: var(--dot-live);
+  height: var(--dot-live);
+  background: var(--live);
+}
+
+.failed {
+  display: grid;
+  color: var(--negative);
+}
+
+.passed {
+  display: grid;
+  color: var(--positive);
+}
+
+.quiet {
+  display: grid;
+  color: var(--text-3);
+}
+
+/* A changed glyph pops in: how the eye finds the change (motion.md) */
+.pop {
+  animation: pop var(--dur-5) var(--spring-pop) both;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+:global([data-motion="reduced"]) .pop {
+  animation: fade var(--dur-3) linear both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

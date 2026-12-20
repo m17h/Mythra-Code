@@ -1,9 +1,10 @@
 import type { EntityOf } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
 import { useState } from "react";
-import { AnimatedMythraLogo } from "./brand/AnimatedMythraLogo.tsx";
 import { useCommand } from "./data/commands.ts";
 import { useProviders } from "./data/hooks.ts";
+import styles from "./NewThread.module.css";
+import { Button } from "./ui/Button.tsx";
 
 // Create an empty thread only. Sending and the full composer are M2.9.
 export function NewThread({
@@ -19,12 +20,10 @@ export function NewThread({
   const create = useCommand("thread.create");
   const modes = provider?.capabilities.permissionModes.filter((m) => m.level !== "unknown");
   return (
-    <div className="mx-auto max-w-lg">
-      <AnimatedMythraLogo />
-      <h1>New thread · {project.name}</h1>
+    <div className={styles.box}>
       {status?.reason && <p role="alert">{status.reason}</p>}
       <form
-        className="grid gap-3"
+        className={styles.form}
         onSubmit={async (event) => {
           event.preventDefault();
           if (!provider || provider.id === "unknown") return;
@@ -72,11 +71,10 @@ export function NewThread({
             ))}
           </select>
         </label>
-        <p>
-          {project.kind === "git" ? "New worktree" : "Project folder"} · {project.path}
-        </p>
-        <button
+        <Button
+          variant="key"
           type="submit"
+          busy={create.pending}
           disabled={
             create.disabled ||
             provider?.status !== "ready" ||
@@ -86,7 +84,7 @@ export function NewThread({
           }
         >
           Create thread
-        </button>
+        </Button>
         {create.error && <p role="alert">{create.error}</p>}
       </form>
     </div>
