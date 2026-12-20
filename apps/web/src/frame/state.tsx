@@ -44,8 +44,11 @@ export interface Frame {
   toggleSidebar(): void;
   closePeek(): void;
   toggleAgents(): void;
-  /** Shows or hides a thread's drawer; `open` forces a side. */
-  toggleDrawer(threadId: string, open?: boolean): void;
+  /**
+   * Shows or hides a thread's drawer; `open` forces a side, and `tab` picks the tab it shows
+   * ("run", "term:<id>", or "terminal" for whichever terminal the drawer resolves).
+   */
+  toggleDrawer(threadId: string, open?: boolean, tab?: string): void;
   drawer(threadId: string): DrawerPref;
   /** Commits a resized width or height (null: back to the token's default). */
   setSize(key: SizeKey, px: number | null): void;
@@ -129,14 +132,21 @@ export function FrameProvider({ children }: { children: ReactNode }) {
       closePeek: () => setPeek(false),
       toggleAgents: () => move(() => prefsStore.set((p) => ({ ...p, agentsOpen: !p.agentsOpen }))),
       drawer: (threadId) => prefs.drawers[threadId] ?? CLOSED_DRAWER,
-      toggleDrawer: (threadId, open) =>
-        move(() =>
+      toggleDrawer: (threadId, open, tab) => {
+        const change = () =>
           prefsStore.set((p) => {
             const was = p.drawers[threadId] ?? CLOSED_DRAWER;
             const want = open ?? !was.open;
-            return want === was.open ? p : withDrawer(p, threadId, { ...was, open: want });
-          }),
-        ),
+            const next = tab ?? was.tab;
+            return want === was.open && next === was.tab
+              ? p
+              : withDrawer(p, threadId, { open: want, tab: next });
+          });
+        // Changing tabs in an open drawer moves nothing, so it needs no FLIP.
+        const was = prefsStore.get().drawers[threadId] ?? CLOSED_DRAWER;
+        if ((open ?? !was.open) === was.open) change();
+        else move(change);
+      },
       setSize: (key, px) => prefsStore.set((p) => (p[key] === px ? p : { ...p, [key]: px })),
     }),
     [prefs, layout, peek, move],

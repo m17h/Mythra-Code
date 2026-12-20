@@ -27,12 +27,15 @@ export function useFrameKeys() {
     // Where focus was before the drawer took it from a key, to give it back when it hides.
     let beforeDrawer: HTMLElement | null = null;
 
-    const drawerKey = (open?: boolean) => {
+    const drawerKey = (open?: boolean, asked?: string) => {
       const { frame, params } = live.current;
       if (!params.threadId) return false;
       const was = frame.drawer(params.threadId).open;
       const want = open ?? !was;
-      if (want !== was) frame.toggleDrawer(params.threadId, want);
+      // Ctrl+` asks for a terminal; one already showing stays.
+      const onTab =
+        asked && !frame.drawer(params.threadId).tab.startsWith("term") ? asked : undefined;
+      if (want !== was || onTab) frame.toggleDrawer(params.threadId, want, onTab);
       const tab = document.querySelector<HTMLElement>(
         `[data-drawer="${CSS.escape(params.threadId)}"] [role="tab"][aria-selected="true"]`,
       );
@@ -76,7 +79,7 @@ export function useFrameKeys() {
         return;
       }
       if (matches(e, "Ctrl+`")) {
-        if (drawerKey(true)) e.preventDefault();
+        if (drawerKey(true, "terminal")) e.preventDefault();
         return;
       }
       if (matches(e, "Alt+←")) return run(() => router.history.back());

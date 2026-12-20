@@ -1,0 +1,332 @@
+/* The drawer's inside (primitives.md › The drawer, Tabs, Log and terminal). The frame's Drawer.tsx
+ * owns the panel, its slide and the resize edge; this is the header and the tab bodies. */
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-4);
+  height: var(--pane-head-h);
+  padding: 0 var(--sp-8) 0 var(--sp-12);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.ib {
+  display: grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+}
+
+.ib:hover {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+/* Tabs [.dtab]: 24 high, 8 px padding; a 14 px glyph first; a closable tab's × shows on hover and focus */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tabWrap {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-radius: var(--r-sm);
+}
+
+.tabWrap:hover {
+  background: var(--fill-hover);
+}
+
+.tabWrap[data-selected] {
+  background: var(--fill-selected);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  white-space: nowrap;
+}
+
+.tab[data-closable] {
+  padding-right: calc(var(--sp-8) + 18px);
+}
+
+.tabWrap:hover .tab,
+.tabWrap[data-selected] .tab {
+  color: var(--text-1);
+}
+
+.glyph {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+.meta {
+  margin-left: -2px;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.x {
+  position: absolute;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-xs);
+  color: var(--text-3);
+  opacity: 0;
+}
+
+.x:hover {
+  background: var(--fill-press);
+  color: var(--text-1);
+}
+
+.tabWrap:hover .x,
+.tabWrap[data-selected] .x,
+.tabWrap:focus-within .x {
+  opacity: 1;
+}
+
+.dot {
+  display: block;
+  width: var(--dot-live);
+  height: var(--dot-live);
+  border-radius: var(--r-full);
+}
+
+.live {
+  background: var(--live);
+}
+
+.fail {
+  background: var(--negative);
+}
+
+/* Bodies: the output scrolls under the tabs, its top edge fading over --fade-drawer */
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-drawer));
+}
+
+.log {
+  position: relative;
+  margin: var(--sp-4) var(--sp-16) var(--sp-24);
+  color: var(--text-prose);
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+}
+
+.ln {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  min-height: var(--lh-code);
+  padding-left: 4ch;
+  text-indent: -4ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 8;
+}
+
+.dim {
+  color: var(--text-3);
+}
+
+.failLine {
+  color: var(--ansi-red);
+}
+
+.link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration-color: var(--link);
+}
+
+/* ANSI styles, all from tokens */
+.s-black {
+  color: var(--text-3);
+}
+.s-red {
+  color: var(--ansi-red);
+}
+.s-green {
+  color: var(--ansi-green);
+}
+.s-yellow {
+  color: var(--ansi-yellow);
+}
+.s-blue {
+  color: var(--ansi-blue);
+}
+.s-magenta {
+  color: var(--ansi-magenta);
+}
+.s-cyan {
+  color: var(--ansi-cyan);
+}
+.s-white {
+  color: var(--text-1);
+}
+.s-b {
+  font-weight: var(--fw-semibold);
+}
+.s-dim {
+  opacity: 0.7;
+}
+.s-i {
+  font-style: italic;
+}
+.s-u {
+  text-decoration: underline;
+}
+
+/* The terminal: xterm fills the body, inset like the log */
+.termBody {
+  padding: var(--sp-4) var(--sp-8) var(--sp-8) var(--sp-16);
+}
+
+.term {
+  flex: 1;
+  min-height: 0;
+}
+
+.term :global(.xterm) {
+  height: 100%;
+}
+
+/* xterm paints its viewport black inline, which shows below the last whole row */
+.term :global(.xterm-viewport) {
+  background-color: transparent !important;
+  scrollbar-color: var(--fill-press) transparent;
+}
+
+.term :global(.xterm .xterm-screen) {
+  outline: none;
+}
+
+/* Empty, opening, error */
+.idle {
+  display: grid;
+  gap: var(--sp-6);
+  justify-items: center;
+  padding: var(--sp-48) var(--sp-24);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-align: center;
+}
+
+.idle p {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  margin: 0;
+}
+
+.quiet {
+  color: var(--text-3);
+}
+
+.idle code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+  color: var(--text-2);
+}
+
+.errorCard {
+  display: grid;
+  gap: var(--sp-6);
+  margin: var(--sp-8) var(--sp-16);
+  padding: var(--sp-12) var(--sp-16);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.errorTitle {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-semibold);
+}
+
+.errorDetail {
+  margin: 0;
+  color: var(--text-2);
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.errorActions {
+  display: flex;
+  gap: var(--sp-8);
+}
+
+.notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 0 var(--sp-16) var(--sp-4);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+}
+
+.notice button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-xs);
+  color: var(--text-3);
+}

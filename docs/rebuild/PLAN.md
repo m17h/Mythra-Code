@@ -568,7 +568,7 @@ practical.**
 - [x] M2.10 Checks runner v1: suggest from project files, approve, run after the agent stops, record against the tree hash, detect mutations.
 - [x] M2.11 Basic Receipt (diff stats, checks, risk flags) and Desk (needs you / ready / running), with Keep making a reviewed commit.
 - [x] M2.12 Shell: tray counts, notifications, open in editor/terminal.
-- [ ] M2.13 [P] Run v1: saved Run and "Before each run" commands per project, run in the thread's checkout, a Run panel with live output, Stop, and survival across a window close.
+- [x] M2.13 [P] Run v1: saved Run and "Before each run" commands per project, run in the thread's checkout, a Run panel with live output, Stop, and survival across a window close.
 - [ ] M2.14 Dogfood week on the PC. Log every friction point as plan items, and hold a **re-scope review** with Morgan.
 
 ### M3 · Claude, the Mac, and two providers
@@ -583,7 +583,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.10 [P] Voice input: dictation into the composer via the user's OpenAI or OpenRouter key (stored in the OS keychain), with push-to-talk and a visible recording state.
 - [x] M3.11 Managed sub-agents, engine side: the tool surface in `docs/spec/subagents.md` over `/mcp` (`mythra_delegate`, `mythra_delegate_targets`, `mythra_task_status`, `mythra_task_cancel`, `mythra_thread_send`, `mythra_thread_read`); child threads linked to the parent; shared or worktree isolation; any provider and model; inherited permission ceiling; cascading Stop; results delivered back to the parent turn.
 - [ ] M3.12 [P] Managed sub-agents, UI: child threads nested under the parent; a persistent, hideable Agents window listing every active sub-agent, each opening its thread in the main window with a back control (design feedback rules 20 and 21); opening and steering a child; no sub-agent approvals for the user (decisions/0006); cost source shown for paid launches.
-- [ ] M3.13 [P] Optional terminal panel (xterm + node-pty in the engine) in the thread's checkout, with clickable URLs and file paths; the same link detection in Run output.
+- [x] M3.13 [P] Optional terminal panel (xterm + node-pty in the engine) in the thread's checkout, with clickable URLs and file paths; the same link detection in Run output.
 - [x] M3.14 [P] Usage panel: provider-reported usage and limits, plus a pricing table and estimated cost per provider, model, project and thread.
 - [x] M3.15 Spending limits for API-key billing only, off by default: warn at 80%, pause new paid turns at the limit.
 - [ ] M3.16 [P] Project setup flow: create or adopt a folder or repo; guided setup of instructions, agents, permissions, checks, Run and skills; re-runnable.

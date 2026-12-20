@@ -38,6 +38,8 @@ export const SHELL_COMMANDS = {
   openTerminal: "shell_open_terminal",
   /** Args `ShellOpenPath`. Shows the file or folder in Explorer (Finder on macOS). */
   revealPath: "shell_reveal_path",
+  /** Args `ShellOpenUrl`. Opens an http(s) URL in the user's default browser. */
+  openUrl: "shell_open_url",
 } as const;
 
 export const ShellActiveThread = z.object({ threadId: ThreadId.nullable() });
@@ -54,9 +56,19 @@ export type ShellOpenInEditor = z.infer<typeof ShellOpenInEditor>;
 export const ShellOpenPath = z.object({ path: z.string().min(1) });
 export type ShellOpenPath = z.infer<typeof ShellOpenPath>;
 
+/** Only http and https; no whitespace, quotes or control characters (they never reach a program). */
+export const ShellOpenUrl = z.object({
+  url: z
+    .string()
+    .max(2048)
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
+    .regex(/^https?:\/\/[^\s"<>\\^`{|}\x00-\x1f\x7f]+$/i),
+});
+export type ShellOpenUrl = z.infer<typeof ShellOpenUrl>;
+
 /** What the open commands reject with. */
 export const ShellError = z.object({
-  code: z.enum(["notAbsolute", "notFound", "invalidPath", "launchFailed"]),
+  code: z.enum(["notAbsolute", "notFound", "invalidPath", "invalidUrl", "launchFailed"]),
   message: z.string(),
 });
 export type ShellError = z.infer<typeof ShellError>;

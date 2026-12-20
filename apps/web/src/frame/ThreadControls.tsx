@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useCanCall, useCommand } from "../data/commands.ts";
 import { useSelector } from "../data/hooks.ts";
+import { RunControl } from "../drawer/RunControl.tsx";
 import { HandoffHost, handoffBlocked } from "../handoff/HandoffHost.tsx";
 import { openHandoff } from "../handoff/open.ts";
 import { SeesButton } from "../sees/SeesButton.tsx";
@@ -18,8 +19,9 @@ import { useFrame } from "./state.tsx";
 import styles from "./Toolbar.module.css";
 
 /**
- * The view's own toolbar controls (they arrive and leave with the view): the drawer and ⋯.
- * The checkout chip, the Run control and About this thread join them with their own plan items.
+ * The view's own toolbar controls (they arrive and leave with the view): the Run control (not on a
+ * sub-agent: Run is the thread's app), the terminal and ⋯. The checkout chip and About this thread
+ * join them with their own plan items.
  */
 export function ThreadControls({
   projectId,
@@ -35,17 +37,23 @@ export function ThreadControls({
   agent: boolean;
 }) {
   const frame = useFrame();
-  const shown = frame.drawer(drawerOf).open;
+  const drawer = frame.drawer(drawerOf);
+  const shown = drawer.open && drawer.tab.startsWith("term");
   return (
     <div className={styles.right}>
       <SeesButton threadId={threadId} projectId={projectId} />
+      {!agent && <RunControl threadId={drawerOf} projectId={projectId} />}
       <IconButton
         icon="terminal"
-        label="Run and terminal"
-        tip={shown ? "Hide Run and terminal" : "Run and terminal"}
-        kbd="Ctrl+J"
+        label="Terminal"
+        tip={shown ? "Hide the terminal" : "Terminal"}
+        kbd="Ctrl+`"
         pressed={shown}
-        onClick={() => frame.toggleDrawer(drawerOf)}
+        onClick={() =>
+          shown
+            ? frame.toggleDrawer(drawerOf, false)
+            : frame.toggleDrawer(drawerOf, true, "terminal")
+        }
       />
       {!agent && <ThreadMenu threadId={threadId as ThreadId} />}
       {!agent && <HandoffHost threadId={threadId} />}

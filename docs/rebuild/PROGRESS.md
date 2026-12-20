@@ -1219,3 +1219,42 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       yet, because it has no route; add one when it lands. About this thread could host the panel
       too once it exists.
     - `relay.preview` stays for the handoff code; it can move to `thread.agentContext` later.
+- **M2.13 Run v1 and M3.13 terminal, UI halves (branch `t3/run-control-and-terminal-drawer`):**
+  - **What landed:** `apps/web/src/drawer/`.
+    - The toolbar Run control: Run (F5), the state with elapsed time, Stop (Shift+F5) or Run again,
+      and a menu (Restart, "Open localhost…" for URLs in the output, Show or Hide output, Edit
+      commands).
+    - The "Run commands" dialog saves Run and "Before each run" per project. With no command set,
+      it starts the engine's Find and offers the suggestion.
+    - The drawer (Ctrl+J) shows a "Run <command>" tab with the live log (ANSI colours, `\r`
+      rewrites, virtualized) and Terminal tabs (xterm 6, pinned, with "+", ×, and the shell's
+      name). The terminal button and ``Ctrl+` `` open the last terminal, or a new one if there's
+      none.
+    - URLs and file paths in both are links: URLs open in the browser through the new shell
+      command `shell_open_url`, and files open through the existing open-in-editor.
+    - Run output and terminal screens come back after closing the drawer, switching threads and
+      reloading the window, because both re-read the engine's output by byte offset. Checked live
+      against the fake engine with a real `pnpm dev` and a real PowerShell.
+  - **Decisions:**
+    - Links use M2.8's shared `detectTextLinks` from `@mythra/client`. `drawer/links.ts` only turns
+      a file link into an absolute path in the checkout, because the shell's open-in-editor needs
+      one.
+    - Links open through the shell (`shell_open_url`, `shell_open_in_editor`), not `host.openUrl`
+      or `host.openInEditor`, which no engine handler serves yet. The timeline calls the `host.*`
+      commands, so its links won't open until the engine serves them; the two should end up on
+      one path.
+    - Fixed a real client bug: `appendOutput` compared byte offsets with UTF-16 lengths, so output
+      with non-ASCII text was dropped or repeated after a resnapshot. `OutputBuffer` now carries
+      `endOffset` in bytes (`client/src/utf8.ts`, `output.test.ts`).
+    - A stopped Run ends as `exited` with a nonzero code. The UI remembers the sessions you
+      stopped and shows them as idle, not failed.
+    - The drawer height and the 160 px to 70% limits stay the frame's. Open state and tab are per
+      thread; the "terminal" tab value means "a terminal, whichever one".
+  - **Open:**
+    - `terminal.open` takes no shell, so "+" always opens the shell from Settings. There's no
+      shell picker yet.
+    - Echo lags about 80 ms per keystroke in the engine (PowerShell under ConPTY plus the 50 ms
+      output flush), measured with the client alone. Fast typing catches up, and nothing is lost.
+    - Files open only in the desktop shell; in a browser, a file link does nothing.
+    - The Run log is virtualized, so a selection can't reach rows scrolled out of view.
+    - The dev engine trusts only `localhost:5173`, so testing on another port needs a proxy.
