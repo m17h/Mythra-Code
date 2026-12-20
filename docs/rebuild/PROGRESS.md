@@ -832,3 +832,29 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     no image dimensions for attachments (the items have none). The fake adapter doesn't refuse
     images itself when `caps.images` is off (the engine does). `Composer.test.tsx`'s provider
     fixture has no `displayName`, so a group label there would read "claude".
+- **M3.14 / M3.15 UI: Usage page and spending limits (branch `t3/usage-panel-spending-limits-ui`):**
+  - **What landed:** `apps/web/src/usage/`, mounted at `/usage` from `routes/pages.tsx`, and the
+    sidebar footer's "$x today" (`SpendToday`, the same `useSpendToday` number as the page's Today
+    headline; `useUsageToday` left `data/frame.ts`). The page: API-key spend for the range (Today,
+    7 days, 30 days, this month), the closest budget under it, subscription plans with exactly what
+    the provider reports ("isn't reported" when nothing is), spend per local day as a single-series
+    bar chart (today in ink, a dashed daily-limit line, values as text or tooltip and accessible
+    name), Spending limits (daily, monthly, existing thread budgets: set, change, raise, turn off;
+    80% warning and the paused state in the accent with a dot and words; held runs from the Desk's
+    `spendingLimit` entries with Allow once / Resume through `limits.allowOnce`), and a breakdown by
+    model, provider, project or thread where plan rows say "in plan" and unpriced ones "unknown".
+  - **Rules kept:** a subscription's "equivalent" price never counts as spend (`spentUsd`); limits
+    are offered only when a provider bills an API key; `limits.set` gets the whole budget list
+    back (it deletes what it isn't sent), and nothing is sent while a budget has a scope this build
+    doesn't know. Tests: `usage/math.test.ts` (half-cent rounding, sum-before-round, `1000K`, day
+    lists across month and year ends, the 80% percent floor, the budget list).
+  - **Verified** on a seeded FakeEngine (Claude Max plan with 5-hour and weekly windows, Codex on an
+    API key, three projects, a daily $20 limit at 85%, and a reached $15 limit holding one run):
+    shots in `%LOCALAPPDATA%\mythra-dev\shots\usage\`. Raise limit → the held run offers Resume.
+  - **M3.14 stays open:** the engine never reports provider limits (`usage.ts` topic: `limits: []`),
+    so plans always read "isn't reported" until provider detection feeds them.
+  - **Open:** (1) Budgets have no provider or account (protocol `BudgetInput` is daily, monthly or
+    thread across every API key); per-account budgets need a protocol field and Morgan's sign-off.
+    (2) The engine doesn't announce the `spendingLimits` capability (`compose.ts` maps the usage
+    port to `usage` only); the page treats `usage` as enough. (3) No way to create a thread budget
+    from the UI yet. (4) Thread titles in the breakdown come from one `threads.list` page of 200.

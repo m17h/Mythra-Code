@@ -100,7 +100,7 @@ const CAPABILITIES: Partial<Record<keyof FeaturePorts, EngineCapability[]>> = {
   runSessions: ["runSessions"],
   terminal: ["terminal"],
   voice: ["voice"],
-  usage: ["usage"],
+  usage: ["usage", "spendingLimits"],
   relay: ["relay"],
   handoff: ["handoff"],
   checks: ["checks"],
