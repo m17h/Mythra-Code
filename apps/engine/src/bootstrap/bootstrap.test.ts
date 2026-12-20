@@ -1,10 +1,11 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HealthResponse, TicketResponse } from "@mythra/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { readEngineJson } from "./engine-json.ts";
+import { readEngineJson, writeEngineJson } from "./engine-json.ts";
 import { askOwner } from "./lock.ts";
 import { enginePaths } from "./paths.ts";
 import { createShutdown, type Shutdown } from "./shutdown.ts";
@@ -145,5 +146,38 @@ describe("engine start-up", () => {
     // The lock is free again: the next start wins it.
     const second = await start(home);
     expect(second.result.kind).toBe("ready");
+  });
+
+  // quirk: PLATFORM-029
+  it("replaces engine.json while another process keeps reading it", async () => {
+    const home = newHome();
+    const file = enginePaths(home).engineJson;
+    writeFileSync(file, "{}");
+    // A poller like the shell's or a client's, only much busier: about half of plain renames fail.
+    const reader = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const fs=require("fs");console.log("go");setInterval(()=>{for(let i=0;i<20;i++){try{fs.readFileSync(${JSON.stringify(file)})}catch{}}},1);setTimeout(()=>process.exit(0),10000);`,
+      ],
+      { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+    );
+    try {
+      await new Promise((r) => reader.stdout.once("data", r));
+      const info = {
+        pid: process.pid,
+        processStartedAt: new Date().toISOString(),
+        exePath: process.execPath,
+        port: 1,
+        version: "9.9.9-test",
+        protocols: [1],
+        instanceId: "",
+        bootstrapSecret: "s".repeat(43),
+      };
+      for (let n = 0; n < 40; n++) writeEngineJson(file, { ...info, instanceId: `i${n}` });
+      expect(readEngineJson(file)?.instanceId).toBe("i39");
+    } finally {
+      reader.kill();
+    }
   });
 });

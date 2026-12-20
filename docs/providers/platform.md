@@ -417,3 +417,21 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Windows 11 (10.0.26300), Git 2.53.0
 - Removal condition: Never (it's how Windows works); keep it while sessions idle in their checkout.
 - Source: packages/core/src/engine/handlers/checkouts.ts
+
+### PLATFORM-029 — Renaming over a file another process has open fails on Windows
+- Status: active
+- Seen in: Windows 11, 2026-12-19 (the kill-and-reopen test's restarted engine exited with code 1
+  under load)
+- Symptom: `renameSync(tmp, path)` fails with `EPERM` while any other process has `path` open, even
+  only to read it. After a crash the dead engine's `engine.json` is still there, and the shell, the
+  client and the tests poll it, so the restarted engine's atomic write of `engine.json` could fail and
+  take start-up down with it. A spike with two readers polling saw 5,489 of 5,490 renames fail.
+- Handling: `writeEngineJson` retries the rename on `EPERM`/`EACCES`/`EBUSY` for up to 3 s
+  (apps/engine/src/bootstrap/engine-json.ts); anything else still throws. A poller and a sleeping
+  retry wake on the same OS timer tick, so a plain backoff kept landing on the reads (40 writes took
+  up to 10 s, or failed): each round retries for 3 ms, and the sleeps between rounds are jittered.
+- Proof: apps/engine/src/bootstrap/bootstrap.test.ts, "replaces engine.json while another process
+  keeps reading it".
+- Last known versions: Windows 11 (10.0.26300), Node 22.18
+- Removal condition: Never (it's how Windows works), unless the write stops replacing a file others read.
+- Source: apps/engine/src/bootstrap/engine-json.ts

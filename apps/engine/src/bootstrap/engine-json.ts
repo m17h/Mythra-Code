@@ -9,10 +9,37 @@ export function writeEngineJson(path: string, data: EngineJson): void {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, { mode: 0o600 });
   try {
-    renameSync(tmp, path);
+    replaceFile(tmp, path);
   } catch (e) {
     rmSync(tmp, { force: true });
     throw e;
+  }
+}
+
+const SHARING = new Set(["EPERM", "EACCES", "EBUSY"]);
+
+// quirk: PLATFORM-029
+// Windows refuses to rename over a file another process has open, and the shell and clients read
+// `engine.json` all the time (a dead engine's copy is still there after a crash). Retry for a
+// bounded time rather than fail start-up; anything else, or a hold past the budget, still throws.
+// Pollers wake on the OS timer tick, as a sleeping retry does, so a retry right after a sleep lands
+// on their read: each round tries again for a few milliseconds, and the sleeps are jittered.
+function replaceFile(from: string, to: string, budgetMs = 3_000): void {
+  const end = Date.now() + budgetMs;
+  for (;;) {
+    let last: unknown;
+    const burstEnd = performance.now() + 3;
+    do {
+      try {
+        renameSync(from, to);
+        return;
+      } catch (e) {
+        if (!SHARING.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
+        last = e;
+      }
+    } while (performance.now() < burstEnd);
+    if (Date.now() >= end) throw last;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1 + Math.random() * 9);
   }
 }
 

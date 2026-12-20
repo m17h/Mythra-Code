@@ -122,19 +122,28 @@ export async function startEngineProcess(o: {
   const env: NodeJS.ProcessEnv = { ...process.env, ...o.env, MYTHRA_HOME: o.home };
   const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", o.main], {
     env,
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,
   });
   const pid = child.pid;
   if (!pid) throw new Error("the engine didn't start");
+  // An uncaught start-up error only reaches stderr; keep its end for the failure message.
+  let stderr = "";
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (d: string) => {
+    stderr = (stderr + d).slice(-8_000);
+  });
   const exited = new Promise<number | null>((r) => child.once("exit", (code) => r(code)));
   const end = Date.now() + (o.timeoutMs ?? 20_000);
   let info: EngineInfo | null = null;
   while (!info) {
-    if (child.exitCode !== null) throw new Error(`engine exited ${child.exitCode}; see ${o.home}`);
+    if (child.exitCode !== null) {
+      await exited;
+      throw new Error(`engine ${pid} exited ${child.exitCode}${diagnosis(o.home, pid, stderr)}`);
+    }
     if (Date.now() > end) {
       child.kill();
-      throw new Error(`engine ${pid} not ready; see ${join(o.home, "logs")}`);
+      throw new Error(`engine ${pid} not ready${diagnosis(o.home, pid, stderr)}`);
     }
     try {
       const j = JSON.parse(readFileSync(join(o.home, "engine.json"), "utf8")) as EngineInfo;
@@ -174,6 +183,21 @@ export async function startEngineProcess(o: {
       return "killed";
     },
   };
+}
+
+/** The engine's stderr and its own log lines, for a start-up failure that's hard to reproduce. */
+function diagnosis(home: string, pid: number, stderr: string): string {
+  let log = "";
+  try {
+    log = readFileSync(join(home, "logs", "engine.log"), "utf8")
+      .split("\n")
+      .filter((l) => l.includes(`[${pid}]`))
+      .slice(-40)
+      .join("\n");
+  } catch {
+    log = "(no engine.log)";
+  }
+  return `\n--- stderr ---\n${stderr.trim() || "(empty)"}\n--- engine.log (this pid) ---\n${log || "(nothing)"}`;
 }
 
 /**
