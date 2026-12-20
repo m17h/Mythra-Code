@@ -13,6 +13,9 @@ interface Running {
   wakers: Set<() => void>;
   steers: string[];
   answers: Map<string, unknown>;
+  /** Default text item: a new one after anything but text (a tool, a request, a steer). */
+  message: number;
+  inText: boolean;
 }
 
 let script: FakeScript = { turns: [] };
@@ -47,9 +50,10 @@ async function writeBytes(bytes: Buffer): Promise<void> {
 
 const ev = (e: Record<string, unknown>) => writeOut({ k: "ev", ev: e });
 
+/** Re-checks every waiter; each one removes itself once its condition holds. */
 function wake(t: Running): void {
-  for (const w of t.wakers) w();
-  t.wakers.clear();
+  // Clearing them all here lost a sleep's waiter on a steer, so a later Stop never reached it.
+  for (const w of [...t.wakers]) w();
 }
 
 /** Resolves when `ready()` is true or the turn is interrupted. */
@@ -87,7 +91,11 @@ async function runStep(s: FakeStep, t: Running): Promise<void> {
     case "start":
       return ev({ type: "turn.started", providerTurnId: `fake-turn-${t.n}` });
     case "text": {
-      const id = s.id ?? `msg-${t.n}`;
+      // Like Claude and Codex, words after a tool call or a steer are a new message, not more
+      // of the last one; joining them ran sentences together ("…run it.Understood…").
+      if (!t.inText) t.message += 1;
+      t.inText = true;
+      const id = s.id ?? (t.message === 1 ? `msg-${t.n}` : `msg-${t.n}-${t.message}`);
       const chunk = s.chunk && s.chunk > 0 ? s.chunk : s.text.length || 1;
       const chars = Array.from(s.text);
       for (let i = 0; i < chars.length; i += chunk) {
@@ -222,11 +230,14 @@ async function runTurn(spec: FakeTurn, n: number): Promise<void> {
     wakers: new Set(),
     steers: [],
     answers: new Map(),
+    message: 0,
+    inText: false,
   };
   current = t;
   if ((spec.start ?? "auto") === "auto") await runStep({ op: "start" }, t);
   for (const step of spec.steps) {
     if (t.interrupted && !t.ended) break;
+    if (step.op !== "text" && step.op !== "sleep" && step.op !== "usage") t.inText = false;
     await runStep(step, t);
   }
   await endTurn(t, t.interrupted ? { status: "interrupted" } : { status: "completed" });
@@ -281,6 +292,7 @@ function handle(op: Record<string, unknown>): void {
         return;
       }
       t.steers.push(String((op.input as { text?: string })?.text ?? ""));
+      t.inText = false;
       void ev({ type: "steer.accepted", steerId });
       wake(t);
       return;

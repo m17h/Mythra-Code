@@ -174,7 +174,7 @@ function FolderField({
         <TextField
           data-autofocus=""
           label={label}
-          placeholder="C:\\dev\\my-app"
+          placeholder={"C:\\dev\\my-app"}
           value={value}
           spellCheck={false}
           autoComplete="off"

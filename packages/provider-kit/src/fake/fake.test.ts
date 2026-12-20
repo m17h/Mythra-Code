@@ -63,6 +63,56 @@ describe("fake provider", () => {
     await expect.poll(() => seen.some((e) => e.type === "exited")).toBe(true);
   });
 
+  // Seen in the Alpha 1 QA pass: "Checking before I run it.Understood, I won't push." Claude and
+  // Codex start a new message after a tool call or a steer; the fake used one item for the turn.
+  it("starts a new text item after a tool call and after a steer", async () => {
+    const s = await open({
+      turns: [
+        turn()
+          .text("Checking ")
+          .text("first.")
+          .tool("t1", "command", "Run tests")
+          .toolEnd("t1")
+          .text("Before I run it.")
+          .step({ op: "waitSteer" })
+          .text("Understood, I won't push."),
+      ],
+    });
+    try {
+      const r = new TurnReader(s.send({ text: "go" }));
+      await r.waitFor("tool.completed", 5_000);
+      expect(await s.steer?.({ text: "don't push" })).toMatchObject({ accepted: true });
+      const events = await r.finish(5_000);
+      const ids = new Map<string, string>();
+      for (const e of events) {
+        if (e.type === "text.delta") ids.set(e.itemId, (ids.get(e.itemId) ?? "") + e.delta);
+      }
+      expect([...ids.values()]).toEqual([
+        "Checking first.",
+        "Before I run it.",
+        "Understood, I won't push.",
+      ]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  // Seen in the Alpha 1 QA pass: Stop after a steer waited out T_stopGrace ("stopped by force"),
+  // because the steer's wake-up dropped the sleeping step's waiter.
+  it("still hears a Stop after a steer woke the turn", async () => {
+    const s = await open({ turns: [turn().text("Working on it.").sleep(60_000)] });
+    try {
+      const r = new TurnReader(s.send({ text: "go" }));
+      await r.waitFor("text.delta", 5_000);
+      expect(await s.steer?.({ text: "and the docs" })).toMatchObject({ accepted: true });
+      await s.interrupt();
+      await r.finish(2_000);
+      expect(r.terminal()).toMatchObject({ status: "interrupted" });
+    } finally {
+      await s.close();
+    }
+  });
+
   it("reports a garbage line as a diagnostic and keeps going", async () => {
     const events = await runTurn({
       turns: [turn().step({ op: "garbage", line: "Warning: something odd" }).text("fine")],

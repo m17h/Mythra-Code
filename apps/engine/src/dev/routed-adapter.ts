@@ -20,12 +20,18 @@ export class RoutedSlot {
   readonly adapter: ProviderAdapter;
   readonly #queue: Queued[] = [];
 
-  constructor(base: FakeScript, models: ProviderModel[]) {
+  /** `brand` is the name and logo the slot reports, so the UI draws the real marks (rule 22). */
+  constructor(
+    base: FakeScript,
+    models: ProviderModel[],
+    brand: { displayName: string; logo: string },
+  ) {
     const make = (script: FakeScript) =>
       createFakeAdapter({ script: { ...base, ...script }, models, closeGraceMs: 300 });
     const fallback = make(base);
     this.adapter = {
       ...fallback,
+      ...brand,
       detect: (ctx) => fallback.detect(ctx),
       models: (ctx) => fallback.models(ctx),
       capabilities: (m, a) => fallback.capabilities(m, a),

@@ -41,18 +41,26 @@ const base = (billing: "apiKey" | "subscription", model: string): FakeScript => 
 });
 const slots = {
   codex: {
-    model: "gpt-6.3",
-    slot: new RoutedSlot(base("apiKey", "gpt-6.3"), [
-      { id: "gpt-6.3", label: "GPT-6.3", default: true },
-      { id: "gpt-6-luna", label: "GPT-6 Luna" },
-    ]),
+    model: "gpt-6.3-astra",
+    slot: new RoutedSlot(
+      base("apiKey", "gpt-6.3-astra"),
+      [
+        { id: "gpt-6.3-astra", label: "GPT-6.3", default: true },
+        { id: "gpt-6-luna", label: "GPT-6 Luna" },
+      ],
+      { displayName: "Codex", logo: "codex" },
+    ),
   },
   claude: {
     model: "opus",
-    slot: new RoutedSlot(base("subscription", "opus"), [
-      { id: "opus", label: "Opus 5.5", default: true },
-      { id: "haiku", label: "Haiku 5.5" },
-    ]),
+    slot: new RoutedSlot(
+      base("subscription", "opus"),
+      [
+        { id: "opus", label: "Opus 5.5", default: true },
+        { id: "haiku", label: "Haiku 5.5" },
+      ],
+      { displayName: "Claude Code", logo: "claude" },
+    ),
   },
 };
 

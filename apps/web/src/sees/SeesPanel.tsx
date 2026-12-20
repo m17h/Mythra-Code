@@ -4,8 +4,9 @@
 import { selectRelayStatus } from "@mythra/client";
 import type { AgentContext, ProjectId, ThreadId } from "@mythra/protocol";
 import { useEffect } from "react";
-import { ACCESS } from "../composer/binding.ts";
+import { ACCESS, agentName } from "../composer/binding.ts";
 import { ProviderLogo, providerName } from "../composer/ProviderLogo.tsx";
+import { useModels } from "../composer/useModels.ts";
 import { useCommand } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 import { useSettingsNav } from "../routes/nav.ts";
@@ -87,6 +88,8 @@ function Body({
   const settings = useSettingsNav();
   const provider = useSelector((s) => s.entities.provider.get(c.provider));
   const name = providerName(provider ?? { id: c.provider });
+  const models = useModels([String(c.provider)]);
+  const model = agentName(models.get(String(c.provider)), c.model);
   const files = c.layers.filter((l) => FILE_KINDS.has(l.kind));
   const added = c.layers.filter((l) => !FILE_KINDS.has(l.kind));
   const moved = (f: AgentContext["bindingChanges"][number]) =>
@@ -113,7 +116,7 @@ function Body({
         <dd className={styles.model}>
           <ProviderLogo provider={provider ?? { id: c.provider }} size={12} />
           <span>
-            {name} · {c.model}
+            {name} · {model}
             {c.effort ? ` · ${c.effort} effort` : ""} {moved("model") ?? moved("effort")}
           </span>
         </dd>

@@ -2,6 +2,8 @@ import type { EntityOf } from "@mythra/client";
 import { ThreadId } from "@mythra/protocol";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
+import { agentName } from "../composer/binding.ts";
+import { useModels } from "../composer/useModels.ts";
 import { useClient, useSelector, useThread } from "../data/hooks.ts";
 import { threadPath } from "../routes/nav.ts";
 import { Button } from "../ui/Button.tsx";
@@ -116,9 +118,16 @@ function ReceiptFor({
   );
 }
 
+/** The model's label ("Opus 5.5"), as the composer names it, not its id. */
+function useModelLabel(receipt: Receipt): string {
+  const models = useModels([String(receipt.provider)]);
+  return agentName(models.get(String(receipt.provider)), receipt.model);
+}
+
 /** The outcome line: how the run ended, how long it took, which model, what it cost. */
 function Outcome({ receipt, label }: { receipt: Receipt; label: string }) {
   const cost = receipt.usage?.estimatedCostUsd;
+  const model = useModelLabel(receipt);
   return (
     <div className={styles.outcome}>
       {label && <span className={styles.letter}>{label}</span>}
@@ -127,7 +136,7 @@ function Outcome({ receipt, label }: { receipt: Receipt; label: string }) {
         {duration(receipt.durationMs)}
       </span>
       <span>
-        <span className={styles.lbl}>Model</span> {receipt.model}
+        <span className={styles.lbl}>Model</span> {model}
       </span>
       {typeof cost === "number" && (
         <span>
@@ -179,10 +188,11 @@ function Risks({ receipt }: { receipt: Receipt }) {
 /** What the agent reported, visibly separate from what Mythra observed. */
 function AgentSays({ receipt }: { receipt: Receipt }) {
   const r = receipt.agentReport;
+  const model = useModelLabel(receipt);
   return (
     <section className={styles.sec} aria-labelledby="rc-says">
       <h2 className={styles.secHead} id="rc-says">
-        Agent says <span className={styles.meta}>{receipt.model}</span>
+        Agent says <span className={styles.meta}>{model}</span>
       </h2>
       {!r ? (
         <p className={styles.quiet}>The agent didn't file a report for this run.</p>

@@ -40,10 +40,12 @@ export function Checks({
           ))}
         </div>
       )}
-      <p className={styles.note}>
-        Checks ran on this computer, in the attempt's checkout. An agent with full access could have
-        changed what they saw.
-      </p>
+      {runs.length > 0 && (
+        <p className={styles.note}>
+          Checks ran on this computer, in the attempt's checkout. An agent with full access could
+          have changed what they saw.
+        </p>
+      )}
     </section>
   );
 }

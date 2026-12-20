@@ -4,6 +4,8 @@
 // rest of the UI reads capabilities. Logos sit next to a model or provider name, so they're
 // aria-hidden.
 import type { EntityOf } from "@mythra/client";
+import { useEffect } from "react";
+import { useClient, useSelector } from "../data/hooks.ts";
 import { CLAUDE_SPARK, CODEX_MARK } from "./logos/marks.generated.ts";
 
 type ProviderRef = Partial<Pick<EntityOf<"provider">, "id" | "displayName" | "logo">>;
@@ -33,7 +35,19 @@ export function ProviderLogo({
   provider: ProviderRef | undefined;
   size?: 12 | 14 | 16 | undefined;
 }) {
-  const brand = MARKS[provider?.logo ?? ""];
+  // Many callers know only the provider's id (an agent's row, a usage group, a role default): the
+  // logo then comes from the provider the engine reports under that id.
+  const needsLookup = provider?.logo === undefined && provider?.id !== undefined;
+  const client = useClient();
+  useEffect(
+    () => (needsLookup ? client.subscribe("providers").unsubscribe : undefined),
+    [client, needsLookup],
+  );
+  const known = useSelector((s) =>
+    needsLookup && provider?.id ? s.entities.provider.get(provider.id) : undefined,
+  );
+  const logo = provider?.logo ?? known?.logo;
+  const brand = MARKS[logo ?? ""];
   if (!brand) {
     // No logo, or one this build doesn't bundle (a newer engine's provider): a neutral tile.
     return (
@@ -63,7 +77,7 @@ export function ProviderLogo({
       height={size}
       viewBox={brand.mark.viewBox}
       aria-hidden="true"
-      data-logo={provider?.logo}
+      data-logo={logo}
       style={{ flex: "none", display: "block" }}
     >
       <path

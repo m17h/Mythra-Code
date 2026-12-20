@@ -1443,3 +1443,100 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     out against the test's deliberately busy reader. Not seen with 8 workers; the budget is left as
     it is. `provider-kit/src/process/process.test.ts` (PLATFORM-001) measures from before its child
     starts and allows 2 s against a 3 s grandchild: a thin margin under load, not seen failing.
+
+- **Alpha 1 integration QA pass (2026-12-20, branch `t3/alpha1-integration-qa-pass`, no plan box):**
+  - **Walked** the whole app with `pnpm dev:ui` in light and dark, covering every area the brief listed:
+    - new thread and first send; streaming, the work log, command output, visuals and image at full size;
+    - queue, steer, Stop (Ctrl+.), held then "Send now"; the Agents panel, a sub-agent and Back;
+    - About this thread and Hand off; the Inbox (j/k, Ctrl+Enter allow, Keep); the Receipt;
+    - the drawer (Run with F5/Shift+F5, a PowerShell terminal, links); Settings (six sections); Usage;
+    - project setup, instructions and per-project agents; "What this agent sees"; voice with no key;
+      clicking links; every shortcut in keyboard.md except Ctrl+K (see below).
+
+    There were no console errors. Shots are in `%LOCALAPPDATA%\mythra-dev\shots\alpha1-qa\`: 13 scenes ×
+    light/dark × 1280×800 and 1920×1080 (`NN-scene-{light|dark}-{W}x{H}.png`), plus three
+    `live-*` shots from the live smoke.
+  - **Fixed:**
+    - **Run-together text** ("Checking before I run it.Understood, I won't push."). The fake child
+      sent every text of a turn as one item (`msg-N`), so text after a tool call or a steer was
+      appended to the last sentence. It now starts a new item after anything but text, like Claude
+      (`messageId:blockIndex`) and Codex (server item ids). The pipeline was right. Test in
+      `provider-kit/src/fake/fake.test.ts`; it fails without the fix.
+    - **Stop after a steer was forced** (8–10 s, "stopped by force"). The fake child's `wake()`
+      cleared every waiter, so a sleeping step lost its waiter on a steer and never heard the
+      interrupt. Test in `fake.test.ts`; it fails without the fix.
+    - **Sub-agents showed on the Inbox** as running and ready to review, against feedback rule 17.
+      `deskEntriesFor` now leaves out a `child` thread's running and review entries; its parent
+      reports for it. Its requests and held results still route as before.
+      Test: `core/src/engine/desk.test.ts`; it fails without the fix.
+    - **The whole frame was scrolled 40 px sideways:** `.app` was `overflow: hidden`, which can
+      still scroll programmatically. It is now `clip` (`Frame.module.css`).
+    - **Neutral logo tiles:** `ProviderLogo` now finds the logo from the providers topic when it's
+      given an id only (Agents panel, agent lines, role picker, Settings, Usage).
+    - **Raw model ids** ("opus") in the Agents panel, agent lines, Receipt and "What this agent
+      sees" are now labels ("Opus 5.5"), through `useModels` and `agentName`.
+    - **Held showed a spinner;** it now shows the needs-you dot (`LiveLine.tsx`).
+    - **Small fixes:**
+      - Receipt: the "Checks ran on this computer" note shows only when checks ran.
+      - Viewer: no stray separator without actions; its header pads the caption zone only under
+        `data-caption="app"`, like every other header.
+      - A missing thread says "This thread isn't here any more." with "Start a new thread", not
+        the raw code.
+      - Setup's folder placeholder shows `C:\dev\my-app`, not doubled backslashes.
+    - **dev:ui seed:** the fake providers carry Codex and Claude names and logos, and the Codex
+      model is a priced one, so Usage shows amounts, not "Unknown".
+  - **Live smoke** (Claude Code 2.1.346, codex-cli 0.177.1, subscriptions, engine from source on
+    a throwaway repo):
+    - Titles generated: "Reading greet.js exports" and "Export Uppercase Greeting Function".
+    - A read-only question (Haiku 5.5) and a small edit (GPT-6-Luna) worked. Real command output
+      shows in the work log.
+    - Steer (Ctrl+Enter) landed in the running Codex turn: the reply was "finished BANANA".
+    - Stop (Ctrl+.) ended a Codex turn in about 1 s: "Interrupted. You stopped it."
+    - Delegation from Claude to Codex worked twice. The second child ran in the asking mode, and
+      its command request went to the parent: "Haiku 5.5 answered 1 request from them:
+      1 allowed". Nothing reached the Inbox.
+    - Usage shows the plan limits (Claude Ultra 96% this week, Fable 0%, ChatGPT 23%).
+    - `~/.claude/settings.json` and `~/.codex/auth.json` were unchanged. `~/.codex/config.toml`
+      gained `[projects.'…\alpha1-qa-live\sample'] trust_level`, written by Codex on the first
+      command (CODEX-048, still open). I removed that entry, and the file is byte-identical to
+      before again.
+  - **Left, by severity:**
+    1. **High: on this PC, Codex commands in Ask first and Edit files run in `C:\`, not the
+       worktree.** Morgan's `config.toml` has `[windows] sandbox = "elevated"`. Under a
+       `workspaceWrite` policy, Codex reports the worktree as `cwd` but the process starts in
+       `C:\`, so relative paths fail (`Get-Location` printed `C:\`; `node` looked for
+       `C:\greet.js`). Full access (no sandbox) runs in the worktree. Codex worked around it with
+       absolute paths, so its edit still landed. This needs a quirk entry with a recording, and a
+       decision: override the Windows sandbox per thread, or tell the user.
+    2. **Medium: Ctrl+K (the command palette) doesn't exist,** although keyboard.md and
+       Settings › Keyboard list it and layout.md has its ⌕ in the brand row.
+    3. **Medium: the desktop shell uses native Windows decorations.** Nothing sets
+       `data-caption="app"`, so layout.md's app-drawn caption buttons aren't there.
+    4. **Medium: Keep on an attempt with no file changes makes an empty commit** ("Kept as …").
+    5. **Low: lines above the chat:**
+       - "Waiting for a fresh snapshot. Showing the last known state." and "Loading thread…" are
+         unstyled lines above the chat (rule 18).
+       - A missing thread still shows an empty title chevron and Run in the toolbar.
+    6. **Low: Codex command cards show doubled backslashes**
+       (`"C:\\Windows\\System32\\…\\powershell.exe" -Command …`). That's Codex's quoted
+       `command` string, shown as sent; the title line is clean.
+    7. **Low: the timeline doesn't stay at the bottom when the drawer opens,** so the last lines
+       sit under the composer until you scroll.
+    8. **Low: wording and duplication:**
+       - The sidebar says "unknown today" when a price is unknown; it's unclear.
+       - "Working for 1m" in the header repeats "Working · 1m 36s" in the live line.
+    9. **Low: Codex reasoning summary parts stream with no break** until the item completes,
+       which joins them with a blank line. It's only visible for a moment.
+    10. **Note: `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`.** The engine log warns that bare
+        `mcp__mythra` in `allowedTools` skips `canUseTool` for Mythra's own tools. That's
+        intended, but it's worth a comment or a narrower allow list.
+  - **`pnpm check`:** lint, types, boundaries, sizes and quirk citations pass. Tests: 1121 passed,
+    1 skipped, and 1 failed in some full runs:
+    `apps/engine/src/mcp/followup-checks.test.ts` › "waits through failed checks…". It waits
+    10 s for a `checksFailed` entry while three real check runs share the machine with 126 test
+    files. It passes alone (3 of 3) and takes about 17 s in a full run with or without this
+    branch. Over full runs it failed 4 of 7 on this branch and 0 of 6 on the base, so it's
+    load-sensitive. It isn't a child thread and its scripts don't steer, so it doesn't reach the
+    changed code. The suite-reliability work should still look at it. Targeted suites
+    (`provider-kit`, `core/src/engine`, `apps/web`, `apps/engine/src/dev` and that file):
+    32 files, 149 tests passed.

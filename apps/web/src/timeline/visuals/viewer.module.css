@@ -40,8 +40,8 @@
   padding: 0 var(--sp-12) 0 var(--sp-20);
 }
 
-/* The window's caption buttons sit top right */
-.bar {
+/* With the app drawing its own caption buttons (Windows), they sit top right, as every header */
+:global([data-caption="app"]) .bar {
   padding-right: calc(var(--caption-zone) + var(--sp-8));
 }
 
