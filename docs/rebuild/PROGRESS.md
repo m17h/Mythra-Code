@@ -1401,3 +1401,45 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       covers the UI).
     - `host.openInEditor` runs while the engine is busy only between global-lane commands (the
       launch is in `command`); a slow `spawn` would hold the lane briefly.
+- **Load flakes in the Git- and process-heavy tests (branch `t3/fix-flaky-followup-checks-test`, no
+  plan item):** `pnpm check` failed on main (d232158d) on a quiet PC: followup-checks "waits through
+  failed checks", followups "launches a top-level thread", handoff "builds the same briefing", exec
+  checks "times out and kills the check". Under load from other agents more Git tests failed.
+  - **No ordering bug.** The followup-checks test failed at its first wait (the launched thread's
+    Desk entry showing `checksFailed`) in 30 of 30 runs under heavy load. With that wait unbounded
+    and every step timed, the steps all came, in order, only slower: launch to `checksFailed` took
+    2.9-3.3 s on a quiet PC and 45 s under 32 CPU stress workers plus three copies; the run ended,
+    the check failed, the second run ended, the check passed and the follow-up fired once. The
+    lease release and the turn-end hooks commit in one transaction (`turns.ts`), so post-run checks
+    always see a free lease.
+  - **Cause 1, a clock inside each wait:** every test harness's `until` had its own 8-10 s budget,
+    nested inside the 30 s per-test limit. One wait spans a worktree, a provider process, Git
+    snapshots and a check process, which load slows several times over. Now `until` (core's
+    harness, the features harness, engine test-support, `/mcp` testing, and the exec tests' local
+    ones) has no clock of its own inside a test: it polls the state until the test's limit ends the
+    test, then logs which wait never came true (Vitest itself only says "Test timed out"). A wait
+    given an explicit time keeps it. The followup-checks test alone, under 16 stress workers with
+    four copies at once: 4 of 20 passed before, 16 of 20 after (the 4 hit the 30 s test limit at
+    the last wait).
+  - **Cause 2, one worker per core:** Vitest ran 31 workers on this 32-thread PC, so a dozen
+    Git- and process-heavy files ran at once and slowed each other: the slowest test took 31 s on a
+    quiet PC. `maxWorkers` is now 8 (`MYTHRA_TEST_WORKERS` overrides it). Quiet PC: the suite takes
+    26-29 s instead of 44 s, and the slowest test about 7 s. Two `pnpm check` runs at once (another
+    agent's check): with 31 workers both failed in 4 of 4 runs (2-3 tests each, 53-56 s); with 8,
+    4 of 4 passed (47-50 s). Vitest 5 refuses projects with different worker caps in one group, so
+    there is one cap; Vitest starts the slowest files first, and the cheap ones fill in.
+  - **Cause 3, wall-clock assertions:** exec's timeout test gave the check 1 s and expected its
+    output, but Node can take longer than that to start on a busy machine, and it asserted the
+    whole run (two Git snapshots included) took under 5 s. `runCheck` takes a `setTimer` port (as it
+    takes `now`); the test fires the timeout once the check has printed, and a kill that never
+    lands hangs the test.
+  - **Result:** `pnpm check` passed 10 runs in a row on a quiet PC (28.6-49.7 s; the slow one
+    overlapped another agent's check), 3 of 3 under 8 CPU stress workers (51-55 s; with 31 workers
+    1 of 2 failed).
+  - **Open:** under 16 stress workers (half the CPUs pinned) the suite takes about 94 s with 8
+    workers, past the 90 s step limit, and followup-checks can reach its 30 s limit; 31 workers
+    finish in 69 s there but with timeouts. Bootstrap's "replaces engine.json while another process
+    keeps reading it" failed once with 31 workers under load: PLATFORM-029's 3 s rename budget ran
+    out against the test's deliberately busy reader. Not seen with 8 workers; the budget is left as
+    it is. `provider-kit/src/process/process.test.ts` (PLATFORM-001) measures from before its child
+    starts and allows 2 s against a 3 s grandchild: a thin margin under load, not seen failing.

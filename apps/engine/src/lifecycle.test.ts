@@ -136,7 +136,7 @@ describe("engine lifecycle", () => {
     expect(e.stops).toEqual([]);
 
     c.close();
-    await until(() => e.stops.includes("idle"), 4_000);
+    await until(() => e.stops.includes("idle"));
     expect(e.composed.lifecycle.state).toBe("stopping");
   });
 });

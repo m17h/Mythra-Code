@@ -90,7 +90,6 @@ const liveOf = (live: Map<string, DeskEntry>, threadId: string) =>
   [...live.values()].filter((e) => e.threadId === threadId);
 
 describe("checks-passed follow-ups and the Desk", () => {
-  // A worktree, two provider runs and three real check runs: slower than the default limit allows.
   it("waits through failed checks and fires once, after a later run's checks pass", async () => {
     f = await McpFixture.start({ parent: blocking, child: twoRuns, git: true, checks: true });
     const fx = f;
@@ -147,7 +146,7 @@ describe("checks-passed follow-ups and the Desk", () => {
     expect((await deskOf(f, parent.threadId)).some((e) => e.waitingOn)).toBe(false);
     await until(() => liveOf(live, parent.threadId).every((e) => !e.waitingOn));
     expect(f.errors).toEqual([]);
-  }, 30_000);
+  });
 
   it("falls back to finished when the project has no checks, and an idle launcher shows it waiting", async () => {
     f = await McpFixture.start({

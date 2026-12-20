@@ -34,6 +34,8 @@ export interface CheckRunRequest {
   /** Toolchain versions; default probes allowlisted tools through the spawner. */
   probeToolchain?: (command: string, cwd: string) => Promise<Record<string, string>>;
   now?: () => number;
+  /** Arms the timeout (default `setTimeout`); tests fire it when they choose. Returns a cancel. */
+  setTimer?: (ms: number, fire: () => void) => () => void;
 }
 
 export interface CheckRunRecord {
@@ -150,14 +152,22 @@ async function run(req: CheckRunRequest, output: OutputBuffer): Promise<CheckRun
     ended ??= why;
     void proc.killTree();
   };
-  const timer = setTimeout(() => stop("timedOut"), (def.timeoutSec ?? DEFAULT_TIMEOUT_SEC) * 1000);
+  const setTimer =
+    req.setTimer ??
+    ((ms: number, fire: () => void) => {
+      const t = setTimeout(fire, ms);
+      return () => clearTimeout(t);
+    });
+  const cancelTimer = setTimer((def.timeoutSec ?? DEFAULT_TIMEOUT_SEC) * 1000, () =>
+    stop("timedOut"),
+  );
   const onAbort = () => stop("cancelled");
   req.signal?.addEventListener("abort", onAbort, { once: true });
   let info: ExitInfo;
   try {
     info = await proc.exited;
   } finally {
-    clearTimeout(timer);
+    cancelTimer();
     req.signal?.removeEventListener("abort", onAbort);
   }
   const tail = decoder.decode();

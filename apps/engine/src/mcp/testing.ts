@@ -28,6 +28,7 @@ import {
   type ProviderAdapter,
 } from "@mythra/provider-kit";
 import { memoryBackend } from "@mythra/voice";
+import { TestRunner } from "vitest";
 import { createFeaturePorts } from "../features/index.ts";
 import { createMcpEndpoint, type McpEndpoint } from "./endpoint.ts";
 
@@ -308,13 +309,29 @@ export async function call<T = Record<string, unknown>>(
   return { isError: r.isError === true, body: JSON.parse(r.content[0]?.text ?? "null") as T };
 }
 
-/** Polls until `fn` returns a truthy value (never a fixed sleep). */
-export async function until<T>(fn: () => T | Promise<T>, ms = 10_000): Promise<NonNullable<T>> {
-  const end = Date.now() + ms;
+/**
+ * Polls until `fn` returns a truthy value (never a fixed sleep). Inside a test, and without `ms`, it
+ * has no clock of its own: the test's limit (vitest.config.ts) is the one hang detector, and when it
+ * ends the test this names the wait that never came true. These waits span Git and processes, which
+ * a busy machine slows several times over; a fixed budget per wait failed there although every step
+ * arrived (PROGRESS.md, the load flakes). `ms` is for waits that end in a known time; outside a
+ * test the default is 10 s.
+ */
+export async function until<T>(fn: () => T | Promise<T>, ms?: number): Promise<NonNullable<T>> {
+  // A bounded wait keeps its own clock, also in an afterEach that runs after the test timed out.
+  const signal = ms === undefined ? TestRunner.getCurrentTest()?.context.signal : undefined;
+  const limit = ms ?? (signal ? null : 10_000);
+  const end = limit === null ? Number.POSITIVE_INFINITY : Date.now() + limit;
+  const at = new Error("until() was called here");
   for (;;) {
     const v = await fn();
     if (v) return v as NonNullable<T>;
-    if (Date.now() > end) throw new Error(`timed out after ${ms} ms`);
+    if (signal?.aborted) {
+      // Vitest reports only "Test timed out", so say which wait it was.
+      console.error(`The test ended while waiting for: ${String(fn)}\n${at.stack ?? ""}`);
+      throw new Error("the test ended while waiting");
+    }
+    if (Date.now() > end) throw new Error(`timed out after ${limit} ms`);
     await new Promise((r) => setTimeout(r, 20));
   }
 }

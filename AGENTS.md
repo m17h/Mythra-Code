@@ -69,6 +69,9 @@ These rules apply to every agent and every session, whatever the provider. `CLAU
   no UI snapshot tests.
 - **The whole suite stays under 90 seconds.** A test that pushes it over gets cut.
 - **A flaky test is deleted or quarantined the same day.** Never retry it and never wait on it.
+- **Waits poll state with no clock of their own** (the `until` helpers): the per-test limit is the one
+  hang detector. Don't add a time budget per wait. Assert a duration only against something that
+  would take far longer (a sleep the stop should cut short), never as a bare budget.
 - Paid live tests against real providers are opt-in only and never part of `pnpm check`.
 - CI is advisory and never blocks a release.
 

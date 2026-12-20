@@ -227,16 +227,26 @@ describe("runCheck", () => {
     const dir = repo({ "package.json": pkg({}) });
     const command = `node -e "console.log('started'); setInterval(() => {}, 1000)"`;
     const def = { ...(await approved(dir, command)), timeoutSec: 1 };
+    // The timeout fires once the check has printed, not after a second of wall time: on a busy
+    // machine Node can take longer than that to start. A kill that never lands hangs the test.
+    let armed: { ms: number; fire: () => void } | null = null;
     const r = await runCheck({
       spawner,
       git,
       checkoutDir: dir,
       definition: def,
       probeToolchain: probe,
+      setTimer: (ms, fire) => {
+        armed = { ms, fire };
+        return () => {};
+      },
+      onOutput: (text) => {
+        if (text.includes("started")) armed?.fire();
+      },
     });
+    expect(armed).toMatchObject({ ms: 1_000 });
     expect(r.status).toBe("timedOut");
     expect(r.output).toContain("started");
-    expect(r.durationMs).toBeLessThan(5_000);
   });
 });
 

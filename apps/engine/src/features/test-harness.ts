@@ -20,6 +20,7 @@ import {
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend } from "@mythra/voice";
+import { TestRunner } from "vitest";
 import type { Launcher } from "./host-open.ts";
 import { createFeaturePorts } from "./index.ts";
 
@@ -215,19 +216,34 @@ export class FeatureHarness {
   }
 }
 
-/** Polls `fn` until it returns a truthy value (never a fixed sleep). */
+/**
+ * Polls `fn` until it returns a truthy value (never a fixed sleep). Inside a test, and without
+ * `timeoutMs`, it has no clock of its own: the test's limit (vitest.config.ts) is the one hang
+ * detector, and when it ends the test this names the wait that never came true. These waits span
+ * Git and processes, which a busy machine slows several times over; a fixed budget per wait failed
+ * there although every step arrived (PROGRESS.md, the load flakes). `timeoutMs` is for waits that
+ * end in a known time; outside a test the default is 10 s.
+ */
 export async function until<T>(
   fn: () => Promise<T> | T,
-  timeoutMs = 10_000,
+  timeoutMs?: number,
 ): Promise<NonNullable<T>> {
-  const end = Date.now() + timeoutMs;
+  // A bounded wait keeps its own clock, also in an afterEach that runs after the test timed out.
+  const signal = timeoutMs === undefined ? TestRunner.getCurrentTest()?.context.signal : undefined;
+  const end = Date.now() + (timeoutMs ?? (signal ? Number.POSITIVE_INFINITY : 10_000));
+  const at = new Error("until() was called here");
   let last: T | undefined;
-  while (Date.now() < end) {
+  for (;;) {
     last = await fn();
     if (last) return last as NonNullable<T>;
+    if (signal?.aborted) {
+      // Vitest reports only "Test timed out", so say which wait it was.
+      console.error(`The test ended while waiting for: ${String(fn)}\n${at.stack ?? ""}`);
+      throw new Error("the test ended while waiting");
+    }
+    if (Date.now() > end) throw new Error(`timed out; last value: ${JSON.stringify(last)}`);
     await new Promise((r) => setTimeout(r, 20));
   }
-  throw new Error(`timed out; last value: ${JSON.stringify(last)}`);
 }
 
 /** A Git repository with one commit, so turns and checks get snapshots. */
