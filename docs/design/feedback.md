@@ -108,3 +108,19 @@ we're much closer now than we were before."
     opens that sub-agent's thread in the main window (rule 20). It is for watching and jumping, never for
     approving (rule 17), and it must stay readable with 10+ sub-agents. This is the one panel that earns a
     permanent spot; it must not reintroduce the mystery panel of rule 19.
+
+## Round 3.1 feedback (2026-12-19)
+
+22. **Real provider logos.** "For the icon next to models, we should be showing the real logos of Claude
+    and Codex." Use the official Claude and OpenAI/Codex marks wherever a model or provider appears.
+23. **Agents can show their work visually.** "We should be able to render really nice graphs and html/css
+    stuff that models produce to explain or visually display the work they did and we should be able to
+    display images if models generate images or want to show screenshots they took." Charts, diagrams,
+    HTML pages and images are first-class timeline items: beautiful inline, one click to full size
+    (decisions/0007).
+24. **Names must explain themselves.** "What is desk in the left sidebar?" If Morgan has to ask what a
+    sidebar item is, its name is wrong. "Desk" becomes a plain name for "things waiting on you".
+25. **Settings Morgan asked for:** generated thread titles with a chosen model, and what closing the
+    window does (default: quit completely) (decisions/0007).
+26. **Clips must play on the phone.** T3 Code mobile doesn't play webm. Every motion clip also ships as an
+    animated GIF (or MP4) that plays there.

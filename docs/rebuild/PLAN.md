@@ -181,7 +181,8 @@ Each of these is listed in the release notes.
   - **One engine per user and profile,** enforced by an OS file lock.
   - **Idle exit:** the engine stops after 10 idle minutes with no clients, no running work, and nothing
     waiting on a decision. The exception is "Keep running in background", which phone access needs.
-  - **Quitting from the tray** asks whether to wait for running work, stop it, or leave it running.
+  - **Closing the window** quits the app and the engine by default; a setting keeps it running in the tray
+    instead (decisions/0007). Quitting while agents work asks once: stop them and quit, or cancel.
 - **Engine: TypeScript on Node 24 LTS (pinned), bundled with esbuild, shipped as a Tauri sidecar.**
   The reason is the Claude Agent SDK, which is TypeScript-only and tracks the control protocol that
   1.x hand-rolled and kept breaking. The engine and the UI also share one schema package.
@@ -589,6 +590,9 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [ ] M3.18 [P] Per-project agent configuration and presets: role defaults (provider, model), permissions, skills, sub-agent limits, follow-up policy.
 - [ ] M3.19 Thread launch and follow-ups: `mythra_thread_launch` and `mythra_followup_*` tools; follow-up records with conditions (on finish, after a time, when checks pass); waking the launching thread; follow-ups on the Desk.
 - [ ] M3.20 [P] Appearance settings: themes, accent, fonts and density on the design tokens.
+- [ ] M3.21 [P] Visuals in the chat: `mythra_show` and fenced html/svg/mermaid blocks rendered as sandboxed timeline items (inline, full size, source), plus inline images from agents (generated, screenshots, tool results) (decisions/0007).
+- [ ] M3.22 [P] Generated thread titles: on by default, the model chosen in Settings, never overwriting a title the user edited (decisions/0007).
+- [ ] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007).
 - [ ] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [ ] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
