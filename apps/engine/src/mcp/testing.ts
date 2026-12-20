@@ -209,6 +209,7 @@ export class McpFixture {
   /** A parent thread in the project folder whose first turn is running with its `/mcp` token. */
   async parentRunning(
     text = "go",
+    permissionMode: string = BINDING.permissionMode,
   ): Promise<{ threadId: string; turnId: string; server: McpServerConfig }> {
     const { projectId } = await this.ok<{ projectId: string }>("project.add", {
       path: this.projectDir,
@@ -224,7 +225,7 @@ export class McpFixture {
     const before = this.parentServers.length;
     const t = await this.ok<{ threadId: string; turnId: string }>("thread.create", {
       projectId,
-      binding: BINDING,
+      binding: { ...BINDING, permissionMode },
       checkout: { kind: "projectFolder" },
       message: { text },
     });

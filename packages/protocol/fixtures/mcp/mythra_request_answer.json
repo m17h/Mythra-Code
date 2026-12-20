@@ -1,0 +1,15 @@
+{
+  "input": {
+    "requestId": "req_01JFX0REQUEST00000000001",
+    "decision": "allow",
+    "note": "Tests only; don't touch the lockfile."
+  },
+  "result": {
+    "requestId": "req_01JFX0REQUEST00000000001",
+    "taskId": "dlg_f41e12c4bef4365ac2e547924d419fad",
+    "childThreadId": "thr_01JFX0THREADCH1LD0000001",
+    "kind": "approval",
+    "decision": "allow",
+    "next": "The child continues. Its result wakes you; don't poll."
+  }
+}

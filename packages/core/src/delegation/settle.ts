@@ -15,6 +15,7 @@ import {
   reduceChildTask,
 } from "../lifecycle/child-task.ts";
 import { accessRank } from "./access.ts";
+import { taskRequests } from "./child-requests.ts";
 import { activeTurn, commit, type DelegationCtx, ToolError } from "./context.ts";
 import { startApprovedChild } from "./launch.ts";
 import { expireLaunchRequest } from "./requests.ts";
@@ -288,16 +289,16 @@ export async function acknowledge(
   return next;
 }
 
-/** Facts the TaskView derives: the child's live turn and open requests. */
+/** Facts the TaskView derives: the child's live turn and open requests (for the parent to answer). */
 export async function viewFacts(ctx: DelegationCtx, task: TaskRecord) {
   const turn = await activeTurn(ctx, task.childThreadId);
-  const reqs = await ctx.core.store.all<{ kind: string }>(
-    "SELECT kind FROM requests WHERE thread_id = ? AND state = 'open'",
-    [task.childThreadId],
-  );
+  // Only requests already routed to the parent count, so a `blocked` view always lists what to
+  // answer (a request is routed on the lane just after the child's step opens it).
+  const requests = await taskRequests(ctx.core.store, task.id);
   return {
     turnStatus: turn?.status ?? null,
-    pendingQuestion: reqs.some((r) => r.kind === "question"),
-    pendingApproval: reqs.some((r) => r.kind === "approval"),
+    pendingQuestion: requests.some((r) => r.kind === "question"),
+    pendingApproval: requests.some((r) => r.kind === "approval"),
+    requests,
   };
 }

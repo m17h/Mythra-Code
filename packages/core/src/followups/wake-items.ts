@@ -15,6 +15,7 @@ interface WakeIds {
   state: string;
   task_ids: string;
   follow_up_ids?: string;
+  request_ids?: string;
 }
 
 export const followUpIdsOf = (w: { follow_up_ids?: string }): string[] =>
@@ -83,7 +84,8 @@ export async function followUpWakeBlock(
  */
 export function dropFollowUpFromWake(tx: Tx, w: WakeIds, followUpId: string, at: string): boolean {
   const rest = followUpIdsOf(w).filter((id) => id !== followUpId);
-  const empty = rest.length === 0 && (JSON.parse(w.task_ids) as string[]).length === 0;
+  const others = [w.task_ids, w.request_ids ?? "[]"].map((j) => (JSON.parse(j) as string[]).length);
+  const empty = rest.length === 0 && others.every((n) => n === 0);
   tx.write(
     updateRows(
       "parent_wakes",

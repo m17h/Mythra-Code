@@ -44,6 +44,7 @@ describe("/mcp delegation tools", () => {
     ["mythra_task_cancel", ["taskId"]],
     ["mythra_thread_send", ["threadId", "message"]],
     ["mythra_thread_read", ["threadId"]],
+    ["mythra_request_answer", ["requestId"]],
   ] as const)("%s advertises a closed JSON Schema requiring %j", (tool, required) => {
     const schema = toolInputJsonSchema(tool) as {
       additionalProperties?: boolean;

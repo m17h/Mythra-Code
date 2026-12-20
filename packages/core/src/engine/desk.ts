@@ -57,7 +57,8 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
     });
   }
   for (const r of v.requests) {
-    if (r.state !== "open") continue;
+    // A sub-agent's request goes to its parent agent, never to the Desk (decisions/0006).
+    if (r.state !== "open" || r.routedTo) continue;
     out.push({
       ...base,
       id: `request:${r.id}`,

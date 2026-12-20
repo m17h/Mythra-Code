@@ -77,8 +77,8 @@ export type ChildTaskEffect =
   | { readonly type: "expireChildLaunchRequest" }
   | { readonly type: "showNoticeCard" }
   | { readonly type: "startChildRun" }
-  | { readonly type: "parentTimelineCard" }
-  | { readonly type: "parentNotice"; readonly kind: "delegatedNotice" }
+  /** C4: the request goes to the parent agent (decisions/0006), never to the Desk. */
+  | { readonly type: "routeToParent"; readonly kind: "approval" | "question" }
   | { readonly type: "stopChildTurn"; readonly cause: ChildStopCause }
   | { readonly type: "cascadeStop"; readonly cause: "cascade" }
   | { readonly type: "recordResult" }
@@ -133,16 +133,12 @@ export function reduceChildTask(s: ChildTaskState, e: ChildTaskEvent): ChildStep
       if (s.status !== "queued" && s.status !== "starting") return bad();
       return settle(s, "failed", "launchFailed");
 
-    case "requestOpened": {
-      // C4
+    case "requestOpened":
+      // C4: blocked until the parent agent (or the engine, failing closed) answers.
       if (s.status !== "running" && s.status !== "blocked") return bad();
-      const fx: ChildTaskEffect[] = [
-        { type: "addDeskEntry", kind: "childRequest" },
-        { type: "parentTimelineCard" },
-      ];
-      if (e.kind === "question") fx.push({ type: "parentNotice", kind: "delegatedNotice" });
-      return ok({ ...s, status: "blocked", openRequests: s.openRequests + 1 }, fx);
-    }
+      return ok({ ...s, status: "blocked", openRequests: s.openRequests + 1 }, [
+        { type: "routeToParent", kind: e.kind },
+      ]);
     case "requestSettled": {
       // C5
       if (s.status !== "blocked") return bad();

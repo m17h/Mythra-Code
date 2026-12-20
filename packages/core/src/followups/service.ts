@@ -251,8 +251,14 @@ export class FollowUpService {
     }
     if (f.status === "cancelled") return f;
     const w = f.wakeId
-      ? await store.get<{ id: string; state: string; task_ids: string; follow_up_ids: string }>(
-          "SELECT id, state, task_ids, follow_up_ids FROM parent_wakes WHERE id = ?",
+      ? await store.get<{
+          id: string;
+          state: string;
+          task_ids: string;
+          follow_up_ids: string;
+          request_ids: string;
+        }>(
+          "SELECT id, state, task_ids, follow_up_ids, request_ids FROM parent_wakes WHERE id = ?",
           [f.wakeId],
         )
       : undefined;

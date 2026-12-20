@@ -24,11 +24,19 @@ import { parseDocs } from "../engine/rows.ts";
 import { Tx } from "../engine/tx.ts";
 import { toFollowUp } from "../followups/records.ts";
 import { FollowUpService } from "../followups/service.ts";
-import { settleWakeFollowUps } from "../followups/wake-items.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { updateRows } from "../store/sql.ts";
+import {
+  childRunEnded,
+  deadlinePassed,
+  markSeen,
+  parentRunEnded,
+  recoverRoutes,
+  routeOpened,
+} from "./child-requests.ts";
 import { commit, type DelegationCtx, ToolError } from "./context.ts";
 import { touchDesk } from "./desk-refresh.ts";
+import { heldWake } from "./held.ts";
 import {
   acknowledge,
   applyTaskEvents,
@@ -49,11 +57,21 @@ import {
   type WakeRow,
 } from "./wakes.ts";
 
+const TERMINAL: ReadonlySet<string> = new Set([
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+  "abandoned",
+]);
+
 export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
   readonly core: EngineCore;
   /** Follow-ups on launched threads (followups.md); they share this lane and its wakes. */
   readonly followUps: FollowUpService;
   readonly #waiters = new Map<string, Set<() => void>>();
+  /** Answer-window timers of routed child requests (decisions/0006); in memory, like the requests. */
+  readonly #deadlines = new Map<string, () => void>();
   /** While the engine recovers, every wake is planned held (I-C5). */
   #recovering = true;
 
@@ -176,6 +194,10 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
       }
       if (w.unknown) await settleWake(this, w.unknown, "deliveryUnknown");
       if (w.held) await settleWake(this, w.held, "held");
+      if (TERMINAL.has(e.status)) {
+        if (e.isChild) await childRunEnded(this, e.threadId);
+        await parentRunEnded(this, e.threadId, e.turnId, e.status);
+      }
       if (w.deliver) this.deliver(w.deliver);
       await this.followUps.onTurnChanged(e.threadId, e.status);
     });
@@ -191,6 +213,25 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
 
   cascadeStop(e: { threadId: ThreadId; turnId: TurnId }): void {
     this.post("cascade stop", () => onStop(this, this, e.threadId));
+  }
+
+  /** R9: a child's request goes to its parent agent, within a bounded answer window. */
+  childRequestOpened(e: { requestId: RequestId; childThreadId: ThreadId }): void {
+    this.post("child request", async () => {
+      const r = await routeOpened(this, e);
+      if (!r) return;
+      const cancel = this.core.ports.clock.setTimer(r.deadlineMs, () => {
+        this.#deadlines.delete(e.requestId);
+        this.post("request deadline", () => deadlinePassed(this, e.requestId));
+      });
+      this.#deadlines.set(e.requestId, cancel);
+      this.planWake(r.parentThreadId, false);
+    });
+  }
+
+  /** The parent read these requests in a tool result during `runId` (no wake repeats them). */
+  requestsSeen(requestIds: readonly string[], runId: string): Promise<void> {
+    return this.lane(() => markSeen(this, requestIds, runId));
   }
 
   launchAnswered(e: { requestId: RequestId; answer: RequestAnswer }): void {
@@ -216,9 +257,9 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
       case "child.approveAllFromRun":
         return { approved: await this.#approveAll(call, a.parentTurnId as TurnId) };
       case "child.deliverHeld":
-        return this.#held(a.parentThreadId ?? "", "deliver");
+        return heldWake(this, a.parentThreadId ?? "", "deliver", (r) => this.#dispatch(r));
       case "child.dismissHeld":
-        return this.#held(a.parentThreadId ?? "", "dismiss");
+        return heldWake(this, a.parentThreadId ?? "", "dismiss", (r) => this.#dispatch(r));
       case "followUp.cancel":
         // Morgan's cancel (FU6): any follow-up, at any state before its wake goes out.
         await this.followUps.cancel(a.followUpId ?? "", "user", { expectRev: call.expectRev });
@@ -246,55 +287,13 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
     return n;
   }
 
-  async #held(parentThreadId: string, action: "deliver" | "dismiss"): Promise<{ turnId?: TurnId }> {
-    const w = await this.core.store.get<WakeRow>(
-      "SELECT * FROM parent_wakes WHERE parent_thread_id = ? AND state = 'held' ORDER BY generation DESC LIMIT 1",
-      [parentThreadId],
-    );
-    if (!w) throw new EngineError("INVALID_STATE", "there are no held child results");
-    const at = new Date(this.core.ports.clock.now()).toISOString();
-    const tx = new Tx();
-    touchDesk(tx, parentThreadId);
-    const tasks = await loadTasks(this.core.store, "wake_id = ?", [w.id]);
-    if (action === "dismiss") {
-      tx.write(
-        updateRows(
-          "parent_wakes",
-          { state: "superseded", updated_at: at },
-          { id: w.id, state: "held" },
-          1,
-        ),
-      );
-      for (const t of tasks) updateTask(tx, t, { ...t, delivery: "disposed" });
-      await settleWakeFollowUps(tx, this.core.store, w.id, "disposed", at);
-      await commit(this, tx);
-      return {};
-    }
-    tx.write(
-      updateRows(
-        "parent_wakes",
-        { state: "planned", updated_at: at },
-        { id: w.id, state: "held" },
-        1,
-      ),
-    );
-    await commit(this, tx);
-    const r = await route(this, w.id);
-    if (r.kind === "newRun") {
-      const turnId = await startWakeRun(this, r.wake, r.text);
-      if (turnId) {
-        await settleWake(this, r.wake.id, "dispatched", turnId);
-        return { turnId };
-      }
-    } else await this.#dispatch(r);
-    return {};
-  }
-
   // ── engine restart (subagents.md §4.6, I-C5) ────────────────────────────────────────────────
 
   /** Children whose turn died with the engine end `interrupted`; open wakes are held. */
   async recover(): Promise<void> {
     await this.lane(async () => {
+      // Routed requests died with the child's session; none is re-delivered (§4.6).
+      await recoverRoutes(this);
       const live = await loadTasks(
         this.core.store,
         "status IN ('starting', 'running', 'blocked') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = child_thread_id AND t.status IN ('queued', 'starting', 'running', 'stopping'))",
@@ -341,6 +340,8 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
 
   async close(): Promise<void> {
     this.followUps.close();
+    for (const cancel of this.#deadlines.values()) cancel();
+    this.#deadlines.clear();
   }
 
   // ── helpers the agent tools use ─────────────────────────────────────────────────────────────

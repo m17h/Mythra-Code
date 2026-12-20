@@ -11,7 +11,8 @@ export const DEFAULT_LIMITS: SubagentLimits = {
   maxActiveChildren: 6,
   maxLaunchesPerRun: 12,
   allowedTargets: "any",
-  paidLaunch: "confirm",
+  // decisions/0006 §5: launch and show the cost source; spending limits still refuse at the budget.
+  paidLaunch: "notify",
 };
 
 export async function limitsFor(

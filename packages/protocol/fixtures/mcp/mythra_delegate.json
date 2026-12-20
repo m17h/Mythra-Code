@@ -17,7 +17,7 @@
     "link": "mythra://thread/thr_01JFX0THREADCH1LD0000001",
     "title": "Review auth changes",
     "role": "review",
-    "status": "running",
+    "status": "blocked",
     "target": {
       "providerId": "codex",
       "model": "gpt-6.3",
@@ -26,17 +26,31 @@
     "isolation": "worktree",
     "checkoutPath": "C:/m/wt/ab12",
     "baseSnapshot": "refs/mythra/snap/ab12",
-    "access": "read-only",
+    "access": "ask",
     "billing": {
       "source": "api_key",
       "label": "OPENAI_API_KEY"
     },
     "pending": {
       "question": false,
-      "approval": false
+      "approval": true,
+      "requests": [
+        {
+          "requestId": "req_01JFX0REQUEST00000000001",
+          "taskId": "dlg_f41e12c4bef4365ac2e547924d419fad",
+          "childThreadId": "thr_01JFX0THREADCH1LD0000001",
+          "kind": "approval",
+          "action": "command",
+          "title": "Run pnpm test",
+          "command": "pnpm test",
+          "cwd": "C:/m/wt/ab12",
+          "decisions": ["allow", "allow_for_task", "deny"],
+          "deadline": "2026-12-19T20:15:00.000Z"
+        }
+      ]
     },
     "result": null,
     "waitTimedOut": false,
-    "next": "Completion wakes this thread. Do not poll. Continue other work; end your turn when none is left."
+    "next": "The child is waiting for your answer. Call mythra_request_answer for each entry in pending.requests before you end your turn."
   }
 }

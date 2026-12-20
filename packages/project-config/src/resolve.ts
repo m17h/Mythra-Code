@@ -12,7 +12,10 @@ import {
 } from "@mythra/protocol";
 import { settingsFromRaw } from "./config-file.ts";
 
-/** subagents.md §5.4 and §6 defaults; `ask` is the narrowest mode that still lets an agent edit. */
+/**
+ * subagents.md §5.4 and §6 defaults; `ask` is the narrowest mode that still lets an agent edit.
+ * Paid sub-agent launches don't wait for Morgan (decisions/0006): `confirm` is an opt-in only.
+ */
 export const BUILTIN_DEFAULTS: EffectiveAgentSettings = {
   roles: Object.fromEntries(
     AgentRole.options.map((r) => [r, {}]),
@@ -24,7 +27,7 @@ export const BUILTIN_DEFAULTS: EffectiveAgentSettings = {
     maxActiveChildren: 6,
     maxLaunchesPerRun: 12,
     allowedTargets: "any",
-    paidLaunch: "confirm",
+    paidLaunch: "notify",
   },
   followUps: { agentsMayLaunch: true, defaultWhen: "finished", delayMinutes: 30, maxPending: 10 },
 };
@@ -39,7 +42,7 @@ export const BUILTIN_PRESETS: readonly AgentPreset[] = [
     settings: {
       access: "ask",
       roles: { main: { effort: "high" }, review: { effort: "high" } },
-      subagents: { maxDepth: 1, maxActiveChildren: 2, maxLaunchesPerRun: 4, paidLaunch: "confirm" },
+      subagents: { maxDepth: 1, maxActiveChildren: 2, maxLaunchesPerRun: 4 },
       followUps: { agentsMayLaunch: false },
     },
   },
@@ -57,8 +60,7 @@ export const BUILTIN_PRESETS: readonly AgentPreset[] = [
   {
     id: "autonomous",
     label: "Autonomous",
-    description:
-      "Full access, deeper delegation, launches and follows up on its own threads. Paid launches still ask.",
+    description: "Full access, deeper delegation, launches and follows up on its own threads.",
     builtin: true,
     settings: {
       access: "full",
@@ -66,7 +68,6 @@ export const BUILTIN_PRESETS: readonly AgentPreset[] = [
         maxDepth: 2,
         maxActiveChildren: 6,
         maxLaunchesPerRun: 20,
-        paidLaunch: "confirm",
       },
       followUps: { agentsMayLaunch: true, defaultWhen: "checksPassed" },
     },

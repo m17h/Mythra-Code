@@ -720,8 +720,11 @@ interface Request {
     | { kind: "childLaunch"; childTaskId: ChildTaskId; provider: ProviderId; model: string; effort?: string; billing: AuthSource["billing"]; billingLabel: string; priceHint?: string; budgetHeadroom?: { budgetId: string; remainingUsd: number }[]; isolation: "shared" | "worktree"; checkoutPath: string; access: AccessLevel; depth: number; taskPreview: string /* first 300 chars */ }
     | { kind: "runControl"; action: "start" | "stop" | "restart"; command?: string };
   options: { id: string; label: string; kind: "allow" | "allowSession" | "deny" | "other" }[];   // approval only
-  claim?: { by: string; at: Iso; answer: RequestAnswer };
+  claim?: { by: string; at: Iso; answer: RequestAnswer };   // by: a principal id, "agent:<parentThreadId>" or "engine"
   expiredReason?: "turnEnded" | "providerWithdrew" | "runtimeChanged" | "unsupportedDenied";
+  // A sub-agent's request goes to its parent agent, never to the user (decisions/0006, lifecycle.md R9):
+  // no Desk entry, notification or approval card. The child's transcript still shows it and who answered.
+  routedTo?: { kind: "parentAgent"; parentThreadId: ThreadId };
   createdAt: Iso;
 }
 type RequestAnswer =
@@ -917,6 +920,8 @@ interface DeskEntry {
   waitingOn?: { followUpId: FollowUpId; threadId: ThreadId; title: string; when: FollowUp["when"]; dueAt?: Iso }[];
                                                            // the thread's waiting follow-ups, on its first entry (followups.md §7)
 }
+// A request with `routedTo` (a sub-agent's, answered by its parent agent) never makes a Desk entry, so it
+// never reaches the shell's tray count or notifications either (decisions/0006).
 interface RelayStatus {
   configured: boolean; helperPresent: boolean; deployedSkills: number; lastSync: { at: Iso; source: "state.json" | "syncNow" } | null;
   libraryPath?: string; defaultInvocation?: string; manualMode?: string;
@@ -985,3 +990,8 @@ layer's `roles.main`; an explicit personal value wins.
   `view`, `host` and `stop` (never `answer` or `send`), and `agent: { threadId, turnId }` naming the run
   that made the call. Only those fixed tool handlers build it, so it never reaches Keep, Land, settings or
   credentials. Features use `kind === "agent"` to apply agent rules, such as the Run approval above.
+- **The one `answer` an agent principal gets** is `mythra_request_answer` (decisions/0006): scope `answer`
+  only, for `request.answer` on a request whose `routedTo.parentThreadId` is the principal's own thread.
+  Any other request is `NOT_FOUND` to it. The engine also requires `agent.turnId` to be that thread's
+  running turn, and refuses an answer above the thread's own access (`FORBIDDEN`). It goes through the same
+  claim-once compare-and-set as the UI (lifecycle.md R10).

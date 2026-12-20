@@ -2,7 +2,13 @@
 // wake text that delivers results into the parent (§4.4).
 import { Buffer } from "node:buffer";
 import type { AgentReport, Item, Turn } from "@mythra/protocol";
-import { accessToMcp, billingToMcp, childStatusToMcp, type TaskView } from "@mythra/protocol/mcp";
+import {
+  accessToMcp,
+  billingToMcp,
+  type ChildRequestView,
+  childStatusToMcp,
+  type TaskView,
+} from "@mythra/protocol/mcp";
 import { parseDocs } from "../engine/rows.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import type { Store } from "../store/store.ts";
@@ -70,11 +76,11 @@ export async function computeResult(
 
 const NEXT = {
   approval:
-    "Morgan must approve this paid launch. Completion or denial wakes this thread. End your turn if nothing else is left.",
+    "This project asks Morgan to approve paid launches. Completion or denial wakes this thread. End your turn if nothing else is left.",
   async:
     "Completion wakes this thread. Do not poll. Continue other work; end your turn when none is left.",
   blocked:
-    "The child is waiting on Morgan (a question or approval). You can't answer it; cancel and re-brief if needed.",
+    "The child is waiting for your answer. Call mythra_request_answer for each entry in pending.requests before you end your turn.",
   done: "This result is now acknowledged; no wake will repeat it.",
 } as const;
 
@@ -83,6 +89,8 @@ export interface ViewFacts {
   turnStatus: Turn["status"] | null;
   pendingQuestion: boolean;
   pendingApproval: boolean;
+  /** The child's open requests, routed to this parent (decisions/0006). */
+  requests?: ChildRequestView[];
   waitTimedOut?: boolean;
 }
 
@@ -128,7 +136,11 @@ export function taskView(t: TaskRecord, f: ViewFacts): TaskView {
     baseSnapshot: t.base?.ref ?? null,
     access: accessToMcp(t.access),
     billing: { source: billingToMcp(t.billing.source), label: t.billing.label },
-    pending: { question: f.pendingQuestion, approval: f.pendingApproval },
+    pending: {
+      question: f.pendingQuestion,
+      approval: f.pendingApproval,
+      ...(f.requests?.length ? { requests: f.requests } : {}),
+    },
     result,
     waitTimedOut: f.waitTimedOut ?? false,
     next,

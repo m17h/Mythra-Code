@@ -1,7 +1,8 @@
 // Requests (lifecycle.md §5): a provider's approval or question becomes a Request row and a timeline
 // item. `request.answer` is one compare-and-set inside the command's transaction, so two clients
 // racing get one claim and one REQUEST_ALREADY_CLAIMED (I-R1). The answer reaches the provider
-// after commit, exactly once; a failed respond is never retried (R7).
+// after commit, exactly once; a failed respond is never retried (R7). A sub-agent's request goes to
+// its parent agent instead of the user (decisions/0006, R9–R11): no Desk entry, no notification.
 import type {
   Principal,
   Request,
@@ -10,6 +11,7 @@ import type {
   RequestPrompt,
   Turn,
 } from "@mythra/protocol";
+import { answerRefusal } from "../delegation/access.ts";
 import {
   openRequest,
   type RequestEffect,
@@ -19,7 +21,7 @@ import {
 } from "../lifecycle/request.ts";
 import { EngineError, fromRejection, notFound } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
-import { loadRequest } from "./rows.ts";
+import { loadRequest, loadTurn } from "./rows.ts";
 import { clean } from "./support.ts";
 import type { ThreadStep } from "./view.ts";
 
@@ -61,12 +63,15 @@ export function openRequestInStep(
 ): Request | null {
   const id = step.env.next("RequestId");
   const kind = req ? (req.prompt.kind === "question" ? "question" : "approval") : null;
+  const lineage = step.thread.lineage;
+  const parentThreadId = lineage.kind === "child" ? lineage.parentThreadId : null;
   const r = openRequest({
     id,
     turnId: turn.id,
     runtimeGeneration: turn.runtime.generation,
     kind,
     turnStatus: turn.status,
+    routed: parentThreadId !== null,
   });
   if (!r.ok) return null;
   const prompt: RequestPrompt = req?.prompt ?? {
@@ -74,6 +79,11 @@ export function openRequestInStep(
     action: "other",
     title: `Denied a request Mythra doesn't support (${unsupportedMethod})`,
   };
+  // R9: a sub-agent's request goes to its parent agent. R2's fail-closed deny needs no one.
+  const routedTo =
+    parentThreadId && r.effects.some((e) => e.type === "routeToParent")
+      ? { kind: "parentAgent" as const, parentThreadId }
+      : null;
   const request = mergeRequest(
     {
       id,
@@ -86,6 +96,7 @@ export function openRequestInStep(
       state: r.state.state,
       prompt,
       options: req?.options ?? [],
+      ...(routedTo ? { routedTo } : {}),
       createdAt: step.at,
     },
     r.state,
@@ -93,7 +104,12 @@ export function openRequestInStep(
   step.create("request", request);
   step.setRequest(request);
   step.addItem({ type: "request", turnId: turn.id, requestId: id });
-  if (r.effects.some((e) => e.type === "notify")) {
+  if (routedTo) {
+    const childThreadId = step.thread.id;
+    step.tx.afterCommit(() =>
+      io.ports.features.delegation.childRequestOpened?.({ requestId: id, childThreadId }),
+    );
+  } else if (r.effects.some((e) => e.type === "notify")) {
     const thread = step.thread;
     step.tx.afterCommit(() =>
       io.ports.notify.notify({
@@ -152,6 +168,14 @@ export async function answerInStep(
   const request =
     step.view.requests.find((r) => r.id === requestId) ?? (await loadRequest(io.store, requestId));
   if (!request || request.threadId !== step.thread.id) throw notFound("request", requestId);
+  // R10: an agent answers only its own children's requests; anything else doesn't exist for it.
+  const agentThread = principal.kind === "agent" ? principal.agent?.threadId : undefined;
+  if (principal.kind === "agent") {
+    if (!agentThread || request.routedTo?.parentThreadId !== agentThread) {
+      throw notFound("request", requestId);
+    }
+    await checkParentAnswer(step, io, principal.agent?.turnId, request, answer);
+  }
   // Engine-answered requests (child launches) aren't tied to a provider session's generation.
   const engineAnswered = request.kind === "childLaunch";
   const r = reduceRequest(requestState(request), {
@@ -175,6 +199,14 @@ export async function answerInStep(
   }
   step.setRequest(mergeRequest(request, r.state));
   step.tx.result = { state: "claimed" };
+  if (agentThread) {
+    step.addItem({
+      type: "notice",
+      turnId: request.turnId,
+      notice: "info",
+      text: `The parent agent answered: ${summarize(answer)}${noteOf(answer)}`,
+    });
+  }
   for (const e of r.effects) {
     if (e.type === "respondToProvider") {
       step.tx.afterCommit(() => io.respond(requestId, e.answer));
@@ -187,4 +219,78 @@ export async function answerInStep(
       }
     }
   }
+}
+
+/** R10: from the parent's running turn, and within its access (decisions/0006 §3). */
+async function checkParentAnswer(
+  step: ThreadStep,
+  io: ActorIo,
+  turnId: string | undefined,
+  request: Request,
+  answer: RequestAnswer,
+): Promise<void> {
+  const run = turnId ? await loadTurn(io.store, turnId) : null;
+  if (run?.threadId !== request.routedTo?.parentThreadId || run?.status !== "running") {
+    throw new EngineError("FORBIDDEN", "only the parent agent's running turn can answer this");
+  }
+  const why = answerRefusal(
+    run.binding.accessLevel,
+    step.thread.binding.accessLevel,
+    request,
+    answer,
+  );
+  if (why) throw new EngineError("FORBIDDEN", why);
+}
+
+function noteOf(a: RequestAnswer): string {
+  return a.kind === "approval" && a.feedback ? ` (“${a.feedback}”)` : "";
+}
+
+/**
+ * R11 (fail closed): no parent agent can answer this routed request, so the engine denies it and
+ * says why on the child. Claimed like any answer, delivered once, never retried.
+ */
+export function denyRoutedInStep(
+  step: ThreadStep,
+  io: ActorIo,
+  request: Request,
+  reason: string,
+): boolean {
+  const answer = denialOf(request, reason);
+  if (!answer || request.state !== "open") return false;
+  const r = reduceRequest(requestState(request), {
+    type: "answer",
+    expectRev: request.rev,
+    currentGeneration: step.thread.providerSession?.runtimeGeneration ?? request.runtimeGeneration,
+    by: "engine",
+    at: step.at,
+    answer,
+  });
+  if (!r.ok) return false;
+  step.setRequest(mergeRequest(request, r.state));
+  step.addItem({
+    type: "notice",
+    turnId: request.turnId,
+    notice: "info",
+    text: `Mythra denied this request: ${reason}`,
+  });
+  for (const e of r.effects) {
+    if (e.type === "respondToProvider") step.tx.afterCommit(() => io.respond(request.id, e.answer));
+  }
+  return true;
+}
+
+/** A deny the provider understands: its own deny option, or every question declined with `reason`. */
+export function denialOf(request: Request, reason: string): RequestAnswer | null {
+  const p = request.prompt;
+  if (p.kind === "question") {
+    const text = `No answer: ${reason}`;
+    return {
+      kind: "question",
+      answers: p.questions.map((q) => ({ questionId: q.id, optionIds: [], text })),
+    };
+  }
+  if (p.kind !== "approval") return null;
+  const deny = request.options.find((o) => o.kind === "deny");
+  return deny ? { kind: "approval", optionId: deny.id, feedback: reason } : null;
 }

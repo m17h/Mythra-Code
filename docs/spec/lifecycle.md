@@ -190,6 +190,9 @@ Spend counts only `billing = apiKey` usage. Running turns are never stopped by a
 | R6 | `claimed` | provider respond RPC succeeds | — | `answered` | — |
 | R7 | `claimed` | respond RPC fails or the session is gone | — | `undelivered` | **not retried**; turn proceeds to its own outcome; visible notice |
 | R8 | `claimed` | owning turn terminal before respond completes | — | `undelivered` | — |
+| R9 | — | as R1, on a **child** thread (a delegated sub-agent) | turn `running`/`stopping` | `open`, `routedTo = parentAgent` | flush text first; route to the parent agent (subagents.md §4.5); **no** Desk entry, **no** notification |
+| R10 | `open` (routed) | `request.answer` by `agent:<parentThreadId>` | R3's guards **and** the principal's thread is `routedTo.parentThreadId` (else `NOT_FOUND`) **and** the call comes from the parent's running turn **and** the answer is within the parent's ceiling (subagents.md §5.2; else `FORBIDDEN`) | `claimed` | as R3; notice in the child's transcript naming the parent agent |
+| R11 | `open` (routed) | no parent agent can answer: the run it went to ended without answering, the parent's run failed or was stopped, the parent is archived or held, the deadline passed, or its wake would be held | — | `claimed` by `engine` with the provider's deny option (the reason as feedback; a question gets "No answer: *reason*") | then R6/R7; notice in the child's transcript with the reason. No deny option: the child's turn is stopped (R5) |
 
 `childLaunch` and `runControl` requests are answered by the engine itself (no provider RPC): R6 happens in the
 same transaction as R3 and triggers C3/C4 or S2.
@@ -199,7 +202,13 @@ Invariants:
 - **I-R2** A claimed answer never changes.
 - **I-R3** Requests from an older runtime generation can never be answered (they are `expired`).
 - **I-R4** Unknown permission requests fail closed and are shown, never silently approved.
-- **I-R5** Mythra never fakes a permission mode by auto-answering approvals (except R2's deny).
+- **I-R5** Mythra never fakes a permission mode by auto-answering approvals (except the denies of R2
+  and R11).
+- **I-R6** A request routed to a parent agent (R9) never reaches the user: no Desk entry, notification,
+  tray count, `waitingOnYou` activity or approval card. It's delivered to the parent at most once, and
+  never re-delivered after a restart (it expired, §10.4).
+- **I-R7** Only the parent thread's own running turn can answer a routed request, and never above its own
+  access.
 
 ---
 
@@ -276,10 +285,10 @@ the camelCase forms in `protocol.md` §5.7.
 
 | # | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- | --- |
-| C1 | — | parent tool `mythra_delegate` | parent turn `running`; depth, fan-out and launch limits; billing not ambiguous; no reached budget for a paid target | `awaitingLaunchApproval` (paid + policy `confirm`) or `queued` | access := `resolveChildAccess(parent, requested)`; else `launchDenied` with the reason |
+| C1 | — | parent tool `mythra_delegate` | parent turn `running`; depth, fan-out and launch limits; billing not ambiguous; no reached budget for a paid target | `awaitingLaunchApproval` (paid + the opt-in policy `confirm`) or `queued` | access := `resolveChildAccess(parent, requested)` (default `inherit`); else `launchDenied` with the reason |
 | C2 | `awaitingLaunchApproval` | `childLaunch` request approved / denied, or parent Stop | — | `queued` / `launchDenied` | — |
 | C3 | `queued` → `starting` → `running` | the child thread's first turn follows §2 (T1–T9) | shared: join parent's writer group (L2); worktree: new worktree from parent snapshot or HEAD | per §2 | — |
-| C4 | `running` | child has an open request | — | `blocked` | Desk + parent-timeline card; informational parent notice for questions |
+| C4 | `running` | child has an open request (R9) | — | `blocked` | route it to the parent agent (subagents.md §4.5); nothing for the user (I-R6) |
 | C5 | `blocked` | request settled | — | `running` | — |
 | C6 | `running` | child turn ends, own children still active | — | `waitingChildren` | — |
 | C7 | `running`/`waitingChildren` | child turn terminal and subtree settled | — | `completed`/`failed`/`interrupted` | record result; `delivery = pending` unless acknowledged; plan a **wake** (subagents.md §4) |
@@ -294,8 +303,9 @@ Invariants:
   the whole subtree.
 - **I-C2** User Stop on a parent cascades depth-first to every active descendant before the parent's turn
   reaches its terminal state; stop effects use the control lane.
-- **I-C3** No paid launch runs before the user saw its cost source and scope (approval under `confirm`, notice
-  card under `notify`); ambiguous billing never launches.
+- **I-C3** Every paid launch shows its cost source and scope: a notice card under `notify` (the default,
+  decisions/0006), an approval first under the opt-in `confirm`. Ambiguous billing never launches, and a
+  reached budget refuses it.
 - **I-C4** A `shared` child writes only inside its parent's writer group (I-L1 holds).
 - **I-C5** After an engine restart no wake starts a run by itself; held wakes wait for Deliver or Dismiss.
 - **I-C6** Each child is a normal task/thread: every turn, request, lease, check and delivery rule applies.
@@ -422,6 +432,7 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Run session non-terminal | — | `lost` |
 | Terminal non-terminal | — | `closed` |
 | Child task non-terminal | — | follows its turn's row; ended ones → `interrupted` (C9); open wakes → `held`; `queued`/`awaitingLaunchApproval` stay |
+| Child request route (`child_requests`) not closed | — | `closed`, outcome `expired` ("the engine restarted"), before any wake is planned or held: its request expired with the child's session (row above), so it's never re-delivered (I-R6) |
 | Lease `held` | writer not alive | `free` |
 | Snapshot/temp-index files, half-made worktrees | — | garbage-collected; worktree creation is restartable |
 
@@ -451,7 +462,7 @@ is absent.
 | Order | Condition | Activity |
 | --- | --- | --- |
 | 1 | active turn `unresolved` | `unresolved` |
-| 2 | an `open` request on the thread, or a child task `awaitingLaunchApproval` | `waitingOnYou` |
+| 2 | an `open` request on the thread not routed to a parent agent (R9), or a child task `awaitingLaunchApproval` | `waitingOnYou` |
 | 3 | thread hold set, or head queue entry `held` | `held` |
 | 4 | active turn `stopping` | `stopping` |
 | 5 | active turn `running` | `running` |

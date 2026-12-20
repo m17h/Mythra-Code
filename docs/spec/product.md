@@ -301,16 +301,20 @@ status); children nested under the parent in the sidebar and Desk; each child's 
 steerable like any other, with a "Delegated by *parent*" banner. Child results reach the parent as tool
 results (when it waits) or as a **wake**: a compact "2 children finished" message that steers the running
 parent or starts its next run. A wake is an ordinary send (queue binding, spending limits, delivery states).
-A child's approvals and questions show on the Desk and in the parent's timeline; only the user answers them.
+A child inherits the parent's access by default, and its approvals and questions go to the parent agent,
+which answers them within its own access; they never reach the user's Desk or notifications
+(decisions/0006). The child's thread shows each request and who answered it.
 
-**Does:** approve/reject a paid launch ("Approve all from this run" too), open a child, steer or message it,
-stop it (stops its subtree), and after an engine restart **Deliver** or **Dismiss** held child results.
+**Does:** open a child, steer or message it,
+stop it (stops its subtree), and after an engine restart **Deliver** or **Dismiss** held child results. A
+project that opts into `paidLaunch: confirm` also has Morgan approve or reject each paid launch ("Approve all
+from this run" too).
 
 | Child status | Meaning |
 | --- | --- |
-| `awaitingLaunchApproval` | Paid (API-key or unknown billing) launch under the default `confirm` policy. Shows provider/model, billing label, price hint, budget headroom, isolation, checkout, access, depth, task preview. |
+| `awaitingLaunchApproval` | Paid (API-key or unknown billing) launch under the opt-in `confirm` policy (the default, `notify`, launches at once with a notice). Shows provider/model, billing label, price hint, budget headroom, isolation, checkout, access, depth, task preview. |
 | `queued` → `starting` → `running` | Normal run states of the child. |
-| `blocked` | Child waits on an approval or question for the user. |
+| `blocked` | Child waits on its parent agent's answer to an approval or question. |
 | `waitingChildren` | Child's own run ended; its own children are still active. |
 | `completed` / `failed` / `interrupted` / `cancelled` | Terminal; a follow-up creates a new task on the same child thread. |
 | `launchDenied` | Rejected or refused (ambiguous billing, spending limit, limits). |
@@ -440,7 +444,8 @@ migration; their commands return `CAPABILITY_UNSUPPORTED` until built.
 4. The run ends; the check runs by itself; the Receipt shows files, diff, check result with tree hash, risk
    flags, and the agent's report separately.
 5. Hand off to Claude with an edited briefing; Claude's run asks it to have two child agents (one Opus, one
-   GPT) review the diff; approve any paid launch; Stop the parent and watch both children stop.
+   GPT) review the diff; the children's approvals go to Claude, not to you; Stop the parent and watch
+   both children stop.
 6. Press Run; click `http://localhost:<port>` in the output; it opens in the browser.
 7. Dictate a message; open the terminal; click a file path; it opens in the editor.
 8. Keep the attempt: a commit exists on `mythra/<slug>-A`, base branch untouched.

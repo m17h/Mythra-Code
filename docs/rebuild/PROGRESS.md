@@ -552,3 +552,27 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     hung-engine path, a real version-to-version upgrade through the reinstall page, and `/UPDATE`
     (no updater until M7.2/M7.5). `pnpm --filter @mythra/desktop stage` hits pnpm 12's own `stage`
     command; the README now says `run stage`.
+- **Decision 0006, sub-agent approvals go to the parent agent (branch `t3/subagent-approvals-to-parent`):**
+  - **What changed:** a child's approval or question opens on the child thread with
+    `routedTo = parentAgent` (lifecycle.md R9). It makes no Desk entry, notification, tray count,
+    `waitingOnYou` activity or approval card (the client's `selectRequests` leaves it out too). The
+    engine routes it on the global lane (`child_requests`, migration v4; `parent_wakes.request_ids`)
+    through the wake machinery: steered into the running parent, or a new run when it's idle, or listed
+    in `TaskView.pending.requests`. The parent answers with the new tool `mythra_request_answer`
+    (always loaded), which claims through `request.answer` as `agent:<parent>` with only the `answer`
+    scope (R10). Fail closed (R11): the engine denies it when the parent's turn ends without answering,
+    its run fails or is stopped, it's archived or held, a wake would be held, or 10 minutes pass.
+    `paidLaunch` now defaults to `notify`; `confirm` stays as a per-project opt-in (it was cheap to
+    keep: the launch request, "Approve all from this run" and C2 are unchanged under it).
+  - **Restart:** a routed request is never re-delivered. The child's provider session died with the
+    engine, so the request already expired (I-R3); recovery closes its route as `expired` before any
+    wake is planned.
+  - **Ceiling** (subagents.md §5.2, `delegation/access.ts`): deny is always allowed; a read-only
+    parent can only deny; a child Morgan raised above the parent can only be denied by it;
+    `outsideCheckout` needs full access; `allow_for_task` needs at least auto-edits, so an Ask-first
+    parent allows one request at a time. An option of unknown meaning counts as `allow_for_task`.
+  - **Open:** the answer deadline is an in-memory timer (a restart closes the routes anyway). A
+    `confirm` project still sees paid launches on the Desk, as an opt-in. The web UI has no child-request
+    UI of its own yet: the child's transcript shows notices for who answered (the M3.12 roster badge
+    is still to come). The fake provider doesn't skip approvals in full mode, so the full-access test
+    checks the inherited access, not a provider's silence.

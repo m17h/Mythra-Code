@@ -130,6 +130,19 @@ describe("requests (lifecycle.md §5)", () => {
     expect(openRequest({ ...base, kind: "question", turnStatus: "completed" }).ok).toBe(false);
   });
 
+  it("R9 routes a sub-agent's request to its parent agent: no Desk entry, no notification", () => {
+    const base = {
+      id: makeId("RequestId", "r1"),
+      turnId: makeId("TurnId", "t1"),
+      runtimeGeneration: 2,
+    };
+    const step = must(
+      openRequest({ ...base, kind: "approval", turnStatus: "running", routed: true }),
+    );
+    expect(step.state.state).toBe("open");
+    expect(types(step.effects)).toEqual(["flushText", "routeToParent"]);
+  });
+
   it("R2 denies an unknown kind and shows it (I-R4)", () => {
     const base = {
       id: makeId("RequestId", "r1"),

@@ -17,11 +17,13 @@ PLAN.md are listed in §11.
   shared checkout, or in its own worktree started from the parent's current snapshot.
 - Results flow back to the parent as tool results, or as a wake when the parent is idle or busy elsewhere.
 - The parent can wait on a child, check its status, cancel it, send it follow-ups, and read it.
-- Stop cascades to children. Children never exceed the parent's permission ceiling. A paid launch shows its
-  cost source and scope first. Depth and fan-out are capped by the engine, not by the prompt.
+- Stop cascades to children. Children inherit the parent's access and never exceed it. A child's approvals
+  and questions go to its parent agent, never to Morgan ([decisions/0006](../decisions/0006-subagent-approvals-go-to-the-parent.md)).
+  A paid launch shows its cost source and scope, without waiting for Morgan. Depth and fan-out are capped
+  by the engine, not by the prompt.
 
-**Non-goals for 2.0:** workflows and crews, delegation to another machine (§11), arbitrary output
-schemas, and a parent agent answering a child's questions or approvals. Agent-created top-level threads
+**Non-goals for 2.0:** workflows and crews, delegation to another machine (§11), and arbitrary output
+schemas. Agent-created top-level threads
 and follow-ups on them are in [followups.md](followups.md) (M3.19); they share this spec's credential,
 error body and wakes.
 
@@ -55,22 +57,25 @@ PLAN §2 says "a session token for each run". Claude's SDK and Codex's config fi
   maximum depth isn't given `delegate`.
 - **One handler per tool.** Each tool's handler lives in `packages/core/src/delegation/tools/<tool>.ts`,
   stays under 400 lines, and declares its access statically: `read`, `mutate` or `mutate-child`.
-- **Tools can't approve, Keep, Land or answer a request** (PLAN §2). Nothing here changes that.
+- **Tools can't Keep or Land, or answer Morgan's requests** (PLAN §2). The one exception is
+  `mythra_request_answer`: a parent answers its own children's approvals and questions, within its own
+  access (§4.5, decisions/0006).
 
 ### 2.2 Injection into each provider
 
 | | Claude (Agent SDK) | Codex (app-server) |
 | --- | --- | --- |
 | Server | `options.mcpServers.mythra = { type: "http", url, headers: { Authorization }, timeout: 3_900_000 }` | Thread config override `mcp_servers.mythra = { url, http_headers: { Authorization }, tool_timeout_sec: 3900 }` |
-| Pre-approval | `allowedTools` includes `mcp__mythra__*`. These tools take no privileged action. Any approval for a child happens at launch (§5.4), not at the tool call. | Approval policy for the `mythra` server: auto-approve, for the same reason |
-| Deferred tools | `_meta["anthropic/alwaysLoad"] = true` on `mythra_delegate`, `mythra_task_status` and `mythra_task_cancel` (quirk CLAUDE-MCP-DEFER) | If Code Mode nests blocking calls, add a direct-only second registration as T3 does (quirk CODEX-MCP-NESTED, to be verified in M3.5) |
+| Pre-approval | `allowedTools` includes `mcp__mythra__*`. These tools take no privileged action; a child's approvals go to its parent agent (§4.5), not to Morgan. | Approval policy for the `mythra` server: auto-approve, for the same reason |
+| Deferred tools | `_meta["anthropic/alwaysLoad"] = true` on `mythra_delegate`, `mythra_task_status`, `mythra_task_cancel` and `mythra_request_answer` (quirk CLAUDE-MCP-DEFER) | If Code Mode nests blocking calls, add a direct-only second registration as T3 does (quirk CODEX-MCP-NESTED, to be verified in M3.5) |
 | Instructions | Append §2.4 to `systemPrompt: { type: "preset", preset: "claude_code", append }` | `developer_instructions`. Each block stays under 4,000 bytes (quirk CODEX-DEVINSTR-4K) |
 
 The tool timeout (65 min) is far above any blocking wait (at most 45 s), so a wait never trips it.
 
 ### 2.3 Tools and JSON schemas
 
-There are six tools: the five named in M3.11, plus `mythra_delegate_targets` (see §11). Every input is
+There are seven tools: the five named in M3.11, `mythra_delegate_targets` (see §11), and
+`mythra_request_answer` (§4.5, decisions/0006). Every input is
 validated with Zod in `packages/protocol/src/mcp/delegation.ts`, and the JSON Schema each tool advertises is
 generated from that, so the two can't drift. Errors come back as tool results with `isError: true` and a body of
 `{ "code": string, "message": string, "next"?: string }`. Besides the codes named in this spec, `code` can
@@ -154,7 +159,7 @@ The result is a **TaskView**:
   "target": { "providerId": "codex", "model": "gpt-6.3", "executedModel": "gpt-6.3-2026-11" },
   "isolation": "worktree", "checkoutPath": "C:/m/wt/ab12", "baseSnapshot": "refs/mythra/snap/…",
   "access": "read-only", "billing": { "source": "api_key", "label": "OPENAI_API_KEY" },
-  "pending": { "question": false, "approval": false },
+  "pending": { "question": false, "approval": true, "requests": [ … ] },
   "result": null,
   "waitTimedOut": false,
   "next": "Completion wakes this thread. Do not poll. Continue other work; end your turn when none is left."
@@ -168,6 +173,13 @@ When the task is terminal, `result` is:
   "receiptId": "rcp_…", "truncated": false, "chars": 5321 }
 ```
 `summary` is capped at 16 KB in a tool result. If `truncated` is true, `mythra_thread_read` has the rest.
+
+While the child is `blocked`, `pending.requests` lists each request waiting for this parent (§4.5):
+`{ requestId, taskId, childThreadId, kind: "approval|question", action?, title, command?, cwd?, detail?,
+detailTruncated?, paths?, questions?, decisions, deadline }`. `detail` (a patch, for example) is cut to
+4 KB. `decisions` lists what `mythra_request_answer` accepts for that request. `blocked` counts only
+requests already routed to the parent, so a blocked TaskView always lists what to answer, and its `next`
+says to answer each before ending the turn.
 
 #### `mythra_task_status` (read; acknowledges)
 
@@ -249,6 +261,37 @@ Result:
   response is capped at 30 KB.
 - Reading a child's final result message acknowledges that task.
 
+#### `mythra_request_answer` (mutate-child)
+
+Answers an approval or question from one of the caller's own children (§4.5). Morgan is never asked.
+
+```json
+{
+  "type": "object", "additionalProperties": false, "required": ["requestId"],
+  "properties": {
+    "requestId": { "type": "string" },
+    "decision": { "enum": ["allow","allow_for_task","deny"],
+                  "description": "Approvals: required. Questions: omit and give answers, or deny to decline." },
+    "answers": { "type": "array", "maxItems": 20, "items": {
+      "type": "object", "additionalProperties": false, "required": ["questionId"],
+      "properties": { "questionId": { "type": "string" },
+                      "optionIds": { "type": "array", "maxItems": 20, "items": { "type": "string" }, "default": [] },
+                      "text": { "type": "string", "maxLength": 4000 } } } },
+    "note": { "type": "string", "maxLength": 2000, "description": "Sent to the child with your decision." }
+  }
+}
+```
+Result: `{ "requestId", "taskId", "childThreadId", "kind": "approval|question",
+"decision": "allow|allow_for_task|deny|answered", "next" }`.
+
+- `allow_for_task` picks the provider's allow-for-session option, so the child isn't asked again for the
+  same kind of action. A request that doesn't offer a decision returns `unsupported` with the ones it takes.
+- A question takes one `answers` entry per question (known option IDs, one unless `multiSelect`, `text` only
+  where `allowText`), or `decision: "deny"` to decline it. Anything else returns `refused`.
+- Errors: `not_found` (not a request from the caller's children), `parent_not_active`, `outside_ceiling`
+  (above the parent's own access, §5.2; the parent can still deny), and `invalid_state` (already answered,
+  denied or expired).
+
 ### 2.4 Instructions given to every agent that holds the tools
 
 Keep this under 2 KB, and generate it from the capability set. For example, leave out the delegation
@@ -265,6 +308,8 @@ lines at maximum depth.
   completion wakes you. Do not poll mythra_task_status or sleep.
 - Reviewers: access:"read-only". Writers in parallel: isolation:"worktree".
 - Stop children you no longer need with mythra_task_cancel.
+- Your children's approvals and questions come to you, never to Morgan. Answer each with
+  mythra_request_answer before you end your turn; unanswered ones are denied.
 ```
 
 Children also get: `You are a sub-agent (depth N of M). Report with mythra_report when done.`
@@ -332,6 +377,7 @@ There's an index on `(parent_thread_id, status)` and one on `(child_thread_id)`.
 | `parent_thread_id` | TEXT | |
 | `generation` | INTEGER | goes up by one for each wake on that thread |
 | `task_ids` | TEXT (JSON) | |
+| `request_ids` | TEXT (JSON) | child requests this wake carries (§4.5, §3.5). A wake is never held with requests in it. |
 | `state` | TEXT | `planned`, `dispatched`, `accepted`, `delivery_unknown`, `superseded` or `held` |
 | `run_id` | TEXT NULL | the parent run that carries it; null when it was steered into a run that already existed |
 | `via` | TEXT | `steer` or `new_run` |
@@ -350,9 +396,27 @@ awaiting_launch_approval ──approve──▶ queued ──▶ starting ──
 
 - `waiting_children` means the child's own turn has ended but its delegated tasks are still active. It isn't
   terminal. The result is reported only once the child's subtree settles.
-- `blocked` is shown while a child approval or question is pending.
+- `blocked` is shown while a child approval or question waits for the parent agent (§4.5).
 - Terminal states are `completed`, `failed`, `cancelled`, `interrupted` and `launch_denied`. A follow-up
   creates a new task, so a terminal task never reopens.
+- `awaiting_launch_approval` and `launch_denied` only happen when a project opts into
+  `paidLaunch: confirm` (§5.4).
+
+### 3.5 `child_requests` (a child's request routed to its parent agent, migration v4)
+
+| column | type | notes |
+| --- | --- | --- |
+| `request_id` | TEXT PK FK requests | the request on the child thread |
+| `parent_thread_id`, `child_thread_id`, `task_id` | TEXT FK | |
+| `state` | TEXT | `pending` (in no wake yet), `claimed` (in a wake), `delivered` (a parent run has it), `closed` |
+| `outcome` | TEXT NULL | `answered`, `denied` or `expired`; set exactly when `closed` |
+| `reason` | TEXT NULL | why it was denied or expired |
+| `wake_id` | TEXT NULL | the wake carrying it |
+| `delivered_run_id` | TEXT NULL | the parent run it was delivered to; set whenever `delivered` |
+| `deadline_at`, `created_at`, `closed_at` | TEXT | |
+
+There's an index on `(parent_thread_id, state)` and one on `(child_thread_id, state)`. Like the wakes, it's
+written only on the global lane. Each request is delivered to the parent at most once.
 
 ---
 
@@ -431,19 +495,55 @@ Results are added in completion order while they fit in 16,000 bytes. The rest g
 - This finalizer must run even if the HTTP request is aborted. Hook it to the request's `AbortSignal`, and
   wrap the wait in `try/finally`.
 
-### 4.5 Children's questions and approvals
+### 4.5 Children's questions and approvals (decisions/0006)
 
-- **Approvals.** A child's approval request is created on the **child** thread, as usual. It's also shown:
-  - as a card in the parent's timeline, labelled `Child "Write tests" (codex · gpt-6.3) wants to…`, and
-    answerable there;
-  - on the Desk under "questions and approvals".
-  Only Morgan can answer it.
-- **Questions.** A child's question blocks that child. The parent gets a one-line wake ("Delegated task
-  dlg_b2 is blocked on a question for Morgan"), so it doesn't wait forever.
-  - That wake uses the same mechanism but **doesn't claim** the task. It's an informational message with
-    `kind = delegated_notice` and isn't counted as result delivery.
-  - The parent agent can't answer questions or approvals in 2.0 (§1). It can cancel the task and send a
-    clearer brief.
+A child's approvals and questions go to **its parent agent**, never to Morgan. They never appear on the
+Desk, in notifications, in the shell's tray count or as approval cards ([lifecycle.md](lifecycle.md) R9).
+
+- **Opening.** The request is created on the child thread as usual, so it stays in the child's transcript,
+  with `routedTo = { kind: "parentAgent", parentThreadId }` ([protocol.md](protocol.md) Request). The task
+  shows `blocked`. On the global lane the engine records a route (§3.5) with a deadline 10 minutes out,
+  and plans a wake for the parent. A request whose parent can't take it now (archived, held, its last send
+  unresolved, its last run failed) is denied at once.
+- **Delivery, at most once,** through the parent's wake machinery (§4.3):
+  - parent running and steerable: steered into the running turn;
+  - parent running but not steerable: stays planned, and goes out as a new run when the turn ends;
+  - parent idle: a new run (`origin: childWake`);
+  - a TaskView the parent reads (`mythra_delegate` in wait mode, which returns as soon as the child is
+    `blocked`, or `mythra_task_status`) lists it in `pending.requests`. That counts as delivered to the
+    running turn and takes it out of a planned wake.
+
+  Requests are **never held.** A wake that would be held (restart, changed context, spending limit, a hold
+  on the parent) denies its requests and keeps only its results for Morgan.
+- **The wake text** is a `<mythra_child_requests>` block. For each request it gives the ID, the child's
+  title, task and thread; the action, title, command, cwd, paths and detail (cut to 4 KB), or the questions
+  with their options; the decisions it accepts; and the first 300 characters of the child's brief. It ends:
+  "Answer each now with mythra_request_answer, before you end your turn. Unanswered requests are denied when
+  your turn ends, or at *deadline*."
+- **Answering.** `mythra_request_answer` (§2.3) turns the decision into the `RequestAnswer` the UI would
+  send, and claims it through `request.answer`, the UI's claim-once path. The principal is
+  `agent:<parentThreadId>` with only the `answer` scope ([protocol.md](protocol.md) §6). The claim checks
+  that:
+  - the request is routed to the caller's thread. Otherwise `not_found`: a sibling, the child itself and
+    any other thread can't see it;
+  - the call comes from the parent's running turn (otherwise `parent_not_active`);
+  - the answer is within the parent's ceiling (§5.2, otherwise `outside_ceiling`);
+  - the request is still open (otherwise `invalid_state`; a second answer loses the claim).
+
+  The child's transcript gets a notice: "The parent agent answered: allowed (“note”)".
+- **Fail closed.** The engine denies the request (with the provider's deny option and the reason as
+  feedback; a question gets "No answer: *reason*"), claimed as `engine`, with a notice in the child's
+  transcript, when:
+  - the parent run it was delivered to ends without answering it;
+  - the parent's run fails, is stopped, interrupted or abandoned (every open request for that parent);
+  - the parent is archived or held, or its last send is unresolved, so no run can take it;
+  - the 10-minute deadline passes;
+  - its wake would be held.
+
+  If the request offers no deny option, the child's turn is stopped instead. Either way the child carries on
+  or ends as its provider decides, and nothing waits for Morgan.
+- **Morgan** can still open the child thread, see the request and who answered it, steer the child, or stop
+  it. Top-level threads an agent launches (followups.md) are Morgan's threads: their requests stay with him.
 
 ### 4.6 Engine restart
 
@@ -458,6 +558,10 @@ Results are added in completion order while they fit in 16,000 bytes. The rest g
     choice. It's never replayed silently.
 - Children that were `queued` or `awaiting_launch_approval` stay that way. Morgan can approve them or stop
   them.
+- **A child's request that was open when the engine stopped is never re-delivered.** The child's provider
+  session died with the engine, so the request has already expired ([lifecycle.md](lifecycle.md) §10.4,
+  I-R3). Recovery closes its route as `expired` before any wake is planned, so no wake carries it and
+  nothing reaches the parent or Morgan. The task ends `interrupted` like any other.
 
 ---
 
@@ -492,8 +596,10 @@ The ladder, narrowest first: `read-only` 0 < `ask` 1 < `auto-edits` 2 < `full` 3
 
 `resolveChildAccess(parentMode, requested, targetSupportedModes)` is a pure function with table tests:
 
-1. `requested` is `inherit` or missing: use the parent's mode. If the target doesn't support it, step down to
-   the broadest supported mode at or below it, or `ask` if none is.
+1. `requested` is `inherit` or missing, which is the default (decisions/0006): use the parent's mode, so a
+   parent on full access gets full-access children. If the target doesn't support it, step down to the
+   broadest supported mode at or below it. If there's none, refuse with `access_unsupported`: falling back
+   to `ask` could exceed a read-only parent.
 2. An explicit `requested` above the parent's mode is refused with `access_escalation_denied`.
 3. An explicit `requested` that the target doesn't support is refused with `access_unsupported`, listing the
    supported modes.
@@ -511,8 +617,22 @@ The ladder, narrowest first: `read-only` 0 < `ask` 1 < `auto-edits` 2 < `full` 3
 - `ceiling_at_launch` is stored on the task, and each grandchild resolves against its own parent's mode at
   launch.
 - If Morgan later raises a child's mode above its parent's, that's his decision. The parent agent then
-  loses control of that child: `mythra_thread_send` and `mythra_task_cancel` return `outside_ceiling`.
-  Morgan's Stop still cascades.
+  loses control of that child: `mythra_thread_send` and `mythra_task_cancel` return `outside_ceiling`, and
+  it can only deny the child's requests. Morgan's Stop still cascades.
+
+**Answering a child's approval** (decisions/0006 §3). The parent may only allow what it could do itself.
+`parentMayAllow(parent, child, action, decision)` and `answerRefusal` in `delegation/access.ts` are pure,
+with table tests:
+- Denying, and answering a question, grant nothing, so they're always allowed.
+- A read-only parent can only deny.
+- A child Morgan raised above the parent can only be denied by it.
+- `outsideCheckout` needs a parent on full access.
+- `allow_for_task` (the provider's allow-for-session option) needs at least `auto-edits`. A parent in "Ask
+  first" may allow one request at a time (Morgan, 2026-12-19).
+- An option whose meaning is unknown is judged as `allow_for_task`.
+
+The parent's level is the narrower of its credential's ceiling and its run's current mode. The tool checks
+it first, for a clear `outside_ceiling`, and the claim in `request.answer` checks it again (`FORBIDDEN`).
 
 ### 5.3 Cancel, Stop and archiving
 
@@ -552,15 +672,15 @@ paid, but still shows the notice without blocking.
 
 | Setting (engine, per project, overridable) | Default | Behavior |
 | --- | --- | --- |
-| `delegation.paidLaunch` | `confirm` | `confirm`: the task starts as `awaiting_launch_approval` and creates an approval request. `notify`: launch immediately and show the notice card. |
+| `delegation.paidLaunch` | `notify` | `notify` (decisions/0006 §5): launch immediately and show the notice card. `confirm` (opt-in per project): the task starts as `awaiting_launch_approval` and creates a launch request for Morgan. |
 
 - **Subscription targets** always launch immediately and show a non-blocking notice card.
 - **Ambiguous billing** (a subscription with an overriding API key source, per PLAN §2) is **refused** with
   `billing_ambiguous`. It never launches.
 - **If spending limits pause new paid turns** (M3.15), the launch is refused with `spending_limit` and the
-  budget that tripped.
+  budget that tripped. Spending limits are Morgan's control over cost; by default nothing else asks him.
 
-**The notice card and approval request show:**
+**The notice card (and, under `confirm`, the launch request) show:**
 - the provider, model and effort, and the billing label (for example "Anthropic API key from
   ANTHROPIC_API_KEY", "ChatGPT Pro subscription");
 - the price hint from the pricing table, and headroom on today's, this month's and this thread's budgets;
@@ -568,13 +688,13 @@ paid, but still shows the notice without blocking.
 - the access mode, depth (`2 of 2`) and the parent run;
 - the first 300 characters of the task, with "show all".
 
-**Approving:**
+**Approving (only under the opt-in `confirm`):**
 - It's a privileged action, so it happens in the UI, on the Desk or in the parent thread, never through a
   tool.
 - "Approve all from this run" approves every pending launch from the same parent run in one click.
 - A launch approval is a request like any other (PLAN: each request can be claimed once, atomically).
 
-**`mythra_delegate` itself returns at once,** with `status: awaiting_launch_approval` and a `next` that says:
+**Under `confirm`, `mythra_delegate` itself returns at once,** with `status: awaiting_launch_approval` and a `next` that says:
 "Morgan must approve this paid launch. Completion or denial wakes this thread. End your turn if nothing
 else is left." In wait mode, a pending approval ends the wait immediately. A denial delivers
 `launch_denied` through the normal wake.
@@ -612,9 +732,10 @@ the prompt.
    - a **status**, using the engine's status and never a timer;
    - the elapsed time;
    - the isolation (shared or worktree), access, and billing badge;
-   - a pending-question or approval badge;
+   - a badge while the child waits on the parent agent's answer to its request (§4.5);
    - a Receipt verdict once the task has one.
-   Chip actions: **Open**, **Stop**, and **Approve launch** when the launch is pending.
+   Chip actions: **Open**, **Stop**, and **Approve launch** when a project that opted into `confirm` has a
+   launch pending.
 3. **The timeline item.** At the point of the `mythra_delegate` call, a compact row reads "Delegated *title*
    to codex · gpt-6.3", with an expandable brief. Wakes show as a "2 children finished" row that expands to
    the inlined results.
@@ -623,17 +744,17 @@ the prompt.
    - a breadcrumb (`Parent › Child`) and a "Delegated by *parent* at depth N" banner with the brief;
    - the full timeline, Work log, diff and Receipt;
    - **its own composer**: Morgan can steer, queue or Stop the child directly.
-5. **Approvals and questions from children** show in three places: inline in the parent (labelled with the
-   child's name), in the child, and on the Desk. Answering in any one of them answers it everywhere, and the
-   request is claimed once.
-6. **The paid-launch notice:** a card in the parent timeline, plus a Desk item when the launch needs approval
-   (§5.4). It includes "Approve all from this run".
+5. **Approvals and questions from children** go to the parent agent (§4.5). There's no approval card for
+   Morgan, no Desk entry and no notification. The child's timeline shows the request and who answered it
+   (the parent agent, or Mythra with the reason it denied). The parent's timeline shows the wake row.
+6. **The paid-launch notice:** a card in the parent timeline. Under the opt-in `confirm`, also a Desk item
+   and "Approve all from this run" (§5.4).
 7. **Stop affordances.**
    - The parent's Stop button says "Stop (and 3 children)" when children are active.
    - Archive is disabled with a reason, with "Stop children and archive" offered.
 8. **The parent's status** shows "Waiting on 2 children" when its turn ended and tasks are active. This is a
    thread status reported by the engine (`waiting_children`), not something the UI infers.
-9. **The phone view** shows the roster, child approvals on the Desk, and Stop. No composer for children is
+9. **The phone view** shows the roster and Stop. No composer for children is
    needed there in 2.0.
 10. **Accessibility.** Status changes of tasks are announced politely, and every action is reachable by
     keyboard (`j/k` on the roster).
@@ -671,6 +792,11 @@ the prompt.
 | F25 | Two identical calls without `clientRequestId` in parallel | Both launch, with distinct `toolCallId`s and distinct tasks. The tool description tells agents to set `clientRequestId` for retries. |
 | F26 | Child edits in a shared checkout conflict with the parent's | Not prevented. It's a lease group by design. The Receipt flags "edited by children" and shows the cumulative diff. |
 | F27 | Disk full | New dispatches stop (PLAN §2), and `mythra_delegate` returns `disk_full`. |
+| F28 | The parent agent doesn't answer a child's request before its turn ends, or within 10 minutes | The engine denies it with the reason, and the child's transcript says so (§4.5). |
+| F29 | The parent is stopped, archived or held, or its run fails, while a child's request is open | Denied. When the stop cascades and ends the child's turn first, the request expires with it. Never sent to Morgan. |
+| F30 | A sibling, the child itself or another thread tries to answer | `not_found`. Only the parent's running turn can answer. |
+| F31 | The parent tries to allow above its own access | `outside_ceiling`. It can still deny. |
+| F32 | The engine restarts with a child's request open | It expired with the child's session. The route closes and nothing is re-delivered (§4.6). |
 
 ---
 
@@ -716,8 +842,9 @@ which fits PLAN's 90 s budget.
     - an engine crash with a running child and a dispatched wake;
     - after restart, the child is `interrupted`, the wake is `delivery_unknown`, and a held Desk item exists;
     - no run starts automatically.
-17. Paid launch: an `api_key` target with `confirm` gives `awaiting_launch_approval` and an approval request;
-    approving launches it, and denying delivers `launch_denied`. `billing_ambiguous` is refused.
+17. Paid launch: by default (`notify`) an `api_key` target launches at once with no request. With the
+    opt-in `confirm` it gives `awaiting_launch_approval` and a launch request; approving launches it, and
+    denying delivers `launch_denied`. `billing_ambiguous` is refused.
 18. Spending-limit refusal of a launch and of a wake-driven paid run.
 19. Archiving the parent with active children is refused.
 20. A child at maximum depth: its credential lacks `delegate`, its `tools/list` leaves the tools out, and a
@@ -729,6 +856,19 @@ which fits PLAN's 90 s budget.
     can't act on this thread (401 or `parent_not_active`).
 22. Schema fixtures: each tool's advertised JSON Schema matches the protocol fixture (PLAN: provider-event
     changes come with a fixture).
+
+**Child requests (decisions/0006, `apps/engine/src/mcp/child-requests.test.ts`)**
+
+28. A child's approval is steered into the running parent with the command, and never reaches the Desk or
+    the "needs you" activity. The parent's allow lets the child go on; the claim is `agent:<parent>`, and
+    a second answer is refused.
+29. Wait mode returns a blocked child with `pending.requests`; the parent denies with a note, and answers a
+    question (an unknown option is refused).
+30. A read-only parent can't allow (`outside_ceiling`) but can deny; a sibling's or the child's own token
+    gets `not_found`.
+31. Fail closed: the parent's turn ends without answering; the parent is stopped; the deadline passes.
+32. Restart: the request expires, its route closes, and nothing is re-delivered.
+33. A full-access parent's child inherits full access. `parentMayAllow` has its own table test.
 
 **Git (temporary repos, `packages/git`)**
 
@@ -764,6 +904,7 @@ which fits PLAN's 90 s budget.
 | Adapter capabilities `steer.midTurnSafe` and read-only mapping | `packages/provider-claude` and `packages/provider-codex` | M3.2 and M2.2 |
 | Launch pacer | `packages/core/src/delegation/pacer.ts` | M3.11 |
 | Roster, nesting, notice card, child view | `apps/web/src/features/delegation/` | M3.12 |
+| Child requests: routes, delivery, answer, fail-closed | `packages/core/src/delegation/{child-requests,request-views,answer,access}.ts`, `apps/engine/src/mcp/tools.ts` | decisions/0006 |
 
 M3.11 is large for one agent session. Split it as: (a) schemas, reducer and planner with their tests;
 (b) the tools, credential and launch; (c) delivery and wakes; (d) Stop, cancel and restart recovery.

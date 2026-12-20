@@ -1,7 +1,8 @@
 // The `/mcp` tool handlers (subagents.md §2.3, PLAN M3.5). Delegation and `mythra_report` go to
-// the engine's agent API; Run and checks go through the same commands the UI sends, as the agent
-// principal, so the features apply their own approval rules (lifecycle.md S2). Every call runs
-// once: a failure comes back as a tool error and nothing is retried (PLAN §2).
+// the engine's agent API; Run, checks and a parent's answer to its child's request go through the
+// same commands the UI sends, as the agent principal, so the engine applies its own rules
+// (lifecycle.md S2, R10). Every call runs once: a failure comes back as a tool error and nothing
+// is retried (PLAN §2).
 import { randomUUID } from "node:crypto";
 import type { engine } from "@mythra/core";
 import type { Principal, RpcError, RunSession, Scope, TopicName } from "@mythra/protocol";
@@ -10,6 +11,7 @@ import {
   type AgentToolName,
   type McpErrorCode,
   type McpToolError,
+  type RequestAnswerArgs,
 } from "@mythra/protocol/mcp";
 import { DELEGATE_ONLY } from "./descriptions.ts";
 import type { Credential } from "./registry.ts";
@@ -133,7 +135,38 @@ async function run(e: McpEngine, name: AgentToolName, a: any, ctx: CallContext):
       return checksRun(e, c, a);
     case "mythra_checks_status":
       return checksStatus(e, c, a);
+    case "mythra_request_answer":
+      return requestAnswer(e, c, a);
   }
+}
+
+// ── A parent answering its child's request (decisions/0006) ─────────────────────────────────────
+
+async function requestAnswer(e: McpEngine, c: engine.AgentCaller, a: RequestAnswerArgs) {
+  const p = await e.agent.prepareAnswer(c, a);
+  // Scoped to this one command: the handler only lets it claim this thread's children's requests.
+  const principal: Principal = {
+    id: `agent:${c.threadId}`,
+    kind: "agent",
+    scopes: ["answer"],
+    agent: { threadId: c.threadId, turnId: p.turnId },
+  };
+  await command(
+    e,
+    principal,
+    "request.answer",
+    { requestId: p.requestId, answer: p.answer },
+    p.rev,
+  );
+  await e.agent.requestAnswered(p.requestId);
+  return {
+    requestId: p.requestId,
+    taskId: p.taskId,
+    childThreadId: p.childThreadId,
+    kind: p.kind,
+    decision: p.decided,
+    next: "The child continues. Its result wakes you; don't poll.",
+  };
 }
 
 // ── Run and checks: engine commands as the agent principal ────────────────────────────────────
@@ -148,9 +181,16 @@ async function principalFor(e: McpEngine, c: engine.AgentCaller): Promise<Princi
   };
 }
 
-async function command<T>(e: McpEngine, p: Principal, method: string, args: object): Promise<T> {
+async function command<T>(
+  e: McpEngine,
+  p: Principal,
+  method: string,
+  args: object,
+  expectRev?: number,
+): Promise<T> {
   // A fresh command id per tool call: a write is sent once and never replayed (PLAN §2).
-  const r = await e.dispatch(p, { method, params: { cmd: { id: randomUUID() }, args } });
+  const cmd = { id: randomUUID(), ...(expectRev === undefined ? {} : { expectRev }) };
+  const r = await e.dispatch(p, { method, params: { cmd, args } });
   if (!r.ok) throw fromRpc(r.error);
   return (r.result as { result: T }).result;
 }
@@ -169,6 +209,9 @@ function fromRpc(err: RpcError): ToolFailure {
     METHOD_NOT_FOUND: "unsupported",
     FORBIDDEN: "refused",
     ENGINE_DRAINING: "refused",
+    REQUEST_ALREADY_CLAIMED: "invalid_state",
+    REQUEST_EXPIRED: "invalid_state",
+    REVISION_CONFLICT: "invalid_state",
   };
   return fail(map[err.data.code] ?? "refused", err.message);
 }
