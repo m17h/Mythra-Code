@@ -1,0 +1,169 @@
+/* Mythra Code 2.0 · round 3.2 · visuals in the conversation and their full-size view, the quit
+ * dialog, toasts, and the new Settings controls. Tokens only (tokens.css). */
+
+/* ───────── A visual in the conversation ─────────
+ * A quiet frame, like the request card's lighter cousin: a hairline, the raised surface, a title row
+ * that says what it is. The preview sits flush in the frame; the caption sits outside, as prose. */
+.t-vis { margin: var(--sp-12) 0 var(--sp-24); }
+.vis { margin: 0; }
+.vis-frame { overflow: hidden; border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-1); }
+.vis-head { display: flex; align-items: center; gap: var(--sp-8); height: 40px; padding: 0 var(--sp-6) 0 var(--sp-12); box-shadow: inset 0 -1px 0 var(--line-1); }
+.vis-kind { display: grid; place-items: center; width: var(--glyph-col); color: var(--text-3); flex: none; }
+.vis-title { min-width: 0; font-size: var(--fs-ui); font-weight: var(--fw-medium); color: var(--text-1); }
+.vis-meta { flex: none; font-size: var(--fs-meta); color: var(--text-3); white-space: nowrap; }
+.vis-acts { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex: none; }
+.vis-acts .ib { color: var(--text-3); opacity: 0; transition: opacity var(--dur-1) var(--ease-out); }
+/* Full size is always offered; the rest appear when you're on the frame */
+.vis-acts .ib:last-child, .vis:hover .vis-acts .ib, .vis:focus-within .vis-acts .ib { opacity: 1; }
+.vis-acts .ib:hover { color: var(--text-1); }
+.vis-done { display: inline-flex; align-items: center; gap: var(--sp-4); height: var(--control-h-sm); padding: 0 var(--sp-6); font-size: var(--fs-meta); color: var(--positive); }
+
+.vis-media { position: relative; display: block; width: 100%; background: var(--bg-raised); }
+.vis-media.k-screenshot, .vis-media.k-image { background: var(--bg-sunken); }
+.vis-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.vis-iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg-raised); color-scheme: normal; }
+.vis-hit { position: absolute; inset: 0; width: 100%; cursor: zoom-in; border-radius: 0; }
+.vis-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Open: the frame's picture has lifted into the full-size view (views-visuals.js grows it out) */
+.vis[data-open] .vis-media > :not(.vis-hit) { visibility: hidden; }
+.vis-cap { margin: var(--sp-8) var(--sp-2) 0; font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text-2); }
+.vis-cap code { font-size: 12px; padding: 0.05em 0.3em; border-radius: var(--r-xs); background: var(--fill-selected); color: var(--text-1); }
+
+/* Loading: the frame is already its final size, so nothing below it jumps when it arrives */
+.vis-media.loading { display: grid; place-items: center; overflow: hidden; }
+.vis-sk { position: absolute; inset: var(--sp-20); display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp-24); }
+.vis-sk i { border-radius: var(--r-md); background: var(--fill-quiet); }
+.vis-ld { position: relative; display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--sp-12); border-radius: var(--r-full); background: var(--bg-overlay); box-shadow: var(--shadow-2); font-size: var(--fs-ui); color: var(--text-2); }
+.vis-media.loading::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--fill-hover), transparent);
+  animation: vis-sheen 1.4s var(--ease-in-out) infinite;
+}
+@keyframes vis-sheen { to { transform: translateX(100%); } }
+
+/* Blocked: said plainly, with what to do next. Not red: nothing broke, the sandbox did its job. */
+.vis-media.blocked { display: grid; place-items: center; min-height: 176px; padding: var(--sp-24); box-sizing: border-box; background: var(--bg-sunken); }
+.vis-block { display: grid; justify-items: center; gap: var(--sp-6); max-width: 460px; text-align: center; }
+.vis-block > .ic { color: var(--text-3); margin-bottom: var(--sp-4); }
+.vis-block .t { font-size: var(--fs-row); line-height: var(--lh-row); color: var(--text-1); }
+.vis-block .d { font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text-2); }
+.vis-block .acts { display: flex; gap: var(--sp-8); margin-top: var(--sp-12); }
+.vis.is-blocked .vis-kind { color: var(--text-3); }
+
+/* The chart: the app draws it, in the app's type and inks. Before → after in one hue, two shades. */
+.viz { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font-ui); }
+.viz text { font-size: 12px; fill: var(--text-2); dominant-baseline: central; font-variant-numeric: tabular-nums; }
+.viz .c-lab { font-family: var(--font-mono); font-size: 12px; fill: var(--text-1); }
+.viz .c-tick, .viz .c-note { fill: var(--text-3); font-size: 11px; }
+.viz .c-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.viz .c-link { stroke: var(--viz-link); stroke-width: 2; stroke-linecap: round; }
+.viz .c-before { fill: var(--viz-before); stroke: var(--bg-raised); stroke-width: 2; }
+.viz .c-after { fill: var(--viz-after); stroke: var(--bg-raised); stroke-width: 2; }
+.viz .c-v-after { fill: var(--text-1); font-weight: var(--fw-semibold); }
+.viz .c-v-before { fill: var(--text-3); }
+.viz .c-delta { fill: var(--text-2); font-weight: var(--fw-medium); }
+.viz .c-hit { fill: transparent; }
+.viz .c-row:hover .c-hit { fill: var(--fill-hover); }
+.viz .c-legend text { fill: var(--text-2); }
+
+/* ───────── Full size ───────── */
+.lb { position: fixed; inset: 0; z-index: var(--z-lightbox); display: grid; grid-template-rows: 52px 1fr 64px; }
+.lb-scrim { position: absolute; inset: 0; background: var(--lb-bg); }
+.lb-bar, .lb-foot { position: relative; display: flex; align-items: center; gap: var(--sp-8); padding: 0 var(--sp-12) 0 var(--sp-20); }
+.lb-bar { padding-right: calc(var(--caption-zone) + var(--sp-8)); }
+.app[data-os="mac"] ~ #overlay .lb-bar { padding-right: var(--sp-12); padding-left: 88px; }
+.lb-bar .vis-kind { color: var(--text-2); }
+.lb-t { display: flex; align-items: baseline; gap: var(--sp-8); min-width: 0; }
+.lb-t .ell { font-size: var(--fs-row); font-weight: var(--fw-semibold); color: var(--text-1); }
+.lb-t .meta { flex: none; font-size: var(--fs-meta); color: var(--text-3); }
+.lb-seg { margin-left: var(--sp-16); }
+.lb-bar .spacer { flex: 1; }
+.lb-sep { width: 1px; height: 20px; margin: 0 var(--sp-4); background: var(--line-2); }
+.lb-body { position: relative; display: grid; place-items: center; min-height: 0; padding: var(--sp-20) var(--sp-48); }
+.lb-media {
+  position: relative; overflow: hidden; border-radius: var(--r-lg); background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-3); transform-origin: 50% 50%;
+}
+.lb-media .viz { width: 100%; height: 100%; }
+.lb-media.k-screenshot, .lb-media.k-image { background: var(--bg-sunken); }
+.lb-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lb-media.src { background: var(--bg-sunken); }
+.lb-src { margin: 0; height: 100%; overflow: auto; padding: var(--sp-16) 0; font: var(--fs-code) / var(--lh-code) var(--font-mono); color: var(--text-prose); }
+.lb-src .ln { display: grid; grid-template-columns: 48px 1fr; }
+.lb-src .g { padding-right: var(--sp-16); text-align: right; color: var(--text-4); user-select: none; }
+.lb-src .x { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: var(--sp-24); }
+.lb-src .h-k { color: var(--ansi-blue); }
+.lb-src .h-a { color: var(--ansi-magenta); }
+.lb-src .h-s { color: var(--ansi-green); }
+.lb-src .h-n { color: var(--ansi-yellow); }
+.lb-foot { justify-content: space-between; gap: var(--sp-24); padding: 0 var(--sp-20); }
+.lb-cap { min-width: 0; max-width: 820px; font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text-2); }
+.lb-cap code { font-size: 12px; }
+.lb-where { display: block; margin-top: 2px; font-size: var(--fs-meta); color: var(--text-3); }
+.lb-pager { display: flex; align-items: center; gap: var(--sp-4); flex: none; font-size: var(--fs-ui); color: var(--text-2); }
+.lb-pager .num { min-width: 52px; text-align: center; }
+.lb-pager .ib[disabled] { opacity: 0.35; pointer-events: none; }
+
+/* ───────── The quit dialog ───────── */
+.dlg-box {
+  position: fixed; inset: 0; z-index: var(--z-palette); margin: auto; width: min(440px, calc(100vw - 32px)); height: fit-content;
+  padding: var(--sp-24) var(--sp-24) var(--sp-20); border-radius: var(--r-lg); background: var(--bg-overlay);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-3);
+}
+.dlg-box h2 { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: var(--fw-semibold); color: var(--text-1); }
+.dlg-box p { margin-top: var(--sp-6); font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text-2); }
+.dq-list { margin: var(--sp-16) 0 0; padding: var(--sp-4) 0; list-style: none; border-radius: var(--r-md); background: var(--bg-sunken); box-shadow: inset 0 0 0 1px var(--line-1); }
+.dq-list li { display: flex; align-items: center; gap: var(--sp-8); height: 32px; padding: 0 var(--sp-12); font-size: var(--fs-ui); color: var(--text-1); }
+.dq-list .meta { margin-left: auto; flex: none; font-size: var(--fs-meta); color: var(--text-3); }
+.dlg-box .dq-hint { margin-top: var(--sp-12); font-size: var(--fs-meta); line-height: var(--lh-meta); color: var(--text-3); }
+.dq-hint .link-btn { font-size: inherit; }
+.dq-acts { display: flex; justify-content: flex-end; gap: var(--sp-8); margin-top: var(--sp-20); }
+/* Stopping work is the one thing here that can't be undone: it says so in colour, softly */
+.btn.danger { background: var(--negative-soft); border-color: transparent; color: var(--negative); }
+.btn.danger:hover { background-image: linear-gradient(var(--fill-hover), var(--fill-hover)); }
+
+/* ───────── A toast: one line, then gone ───────── */
+.toast {
+  position: fixed; left: 50%; bottom: var(--sp-24); z-index: var(--z-tip); translate: -50% 0;
+  display: inline-flex; align-items: center; gap: var(--sp-8); height: 36px; padding: 0 var(--sp-16) 0 var(--sp-12);
+  border-radius: var(--r-full); background: var(--tip-bg); color: var(--tip-fg); box-shadow: inset 0 0 0 1px var(--tip-line), var(--shadow-2);
+  font-size: var(--fs-ui); white-space: nowrap;
+}
+.toast .ic { opacity: 0.8; }
+
+/* ───────── Settings: choices, the title model, the sub-agent guidance ───────── */
+.choices { display: grid; gap: var(--sp-8); }
+.choice {
+  display: flex; align-items: flex-start; gap: var(--sp-12); padding: var(--sp-12); border-radius: var(--r-md); text-align: left;
+  box-shadow: inset 0 0 0 1px var(--line-2); background: var(--bg-raised);
+}
+.choice:hover { box-shadow: inset 0 0 0 1px var(--line-3); }
+.choice[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--text-1); }
+.choice .radio { position: relative; flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-3); }
+.choice[aria-checked="true"] .radio { box-shadow: inset 0 0 0 1.5px var(--text-1); }
+.choice .radio i { position: absolute; inset: 4px; border-radius: 50%; background: var(--text-1); }
+.choice .ct { display: grid; gap: 2px; min-width: 0; }
+.choice .t { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-row); line-height: var(--lh-row); color: var(--text-1); }
+.choice .d { font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text-2); }
+.srow[aria-disabled="true"] .l, .title-eg[aria-disabled="true"] { opacity: 0.5; }
+.select[disabled] { opacity: 0.5; pointer-events: none; }
+.model-select { min-width: 236px; justify-content: flex-start; }
+.model-select > .ic:last-child { margin-left: auto; }
+.logo-pair { display: inline-flex; flex: none; gap: 4px; }
+.title-eg { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); font-size: var(--fs-ui); color: var(--text-2); }
+.title-eg .lbl { flex: none; font-size: var(--fs-meta); color: var(--text-3); }
+.title-eg .ask { min-width: 0; color: var(--text-3); }
+.title-eg .ic { flex: none; color: var(--text-3); }
+.title-eg .out { flex: none; color: var(--text-1); font-weight: var(--fw-medium); }
+.field.guide label { font-size: var(--fs-row); color: var(--text-1); }
+.input.area { height: auto; min-height: 120px; padding: var(--sp-8) var(--sp-12); resize: vertical; font-size: var(--fs-row); line-height: var(--lh-row); font-family: var(--font-ui); }
+.field.guide .note { display: flex; align-items: center; gap: var(--sp-6); font-size: var(--fs-ui); color: var(--text-2); }
+.field.guide .note .ic { color: var(--text-3); }
+.models-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6) var(--sp-12); margin-top: var(--sp-6); font-size: var(--fs-meta); color: var(--text-2); }
+.models-hint .lbl { color: var(--text-3); }
+.models-hint .mh { display: inline-flex; align-items: center; gap: var(--sp-4); }
+
+/* The sub-agent's header and the request card carry the model's logo */
+.tb-logo { display: grid; place-items: center; flex: none; margin-right: var(--sp-6); }
+.req-head .logo { margin-right: -2px; }
+.dt-v .logo { display: inline-block; vertical-align: -2px; margin-right: var(--sp-6); }
