@@ -595,7 +595,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.22 [P] Generated thread titles: on by default, the model chosen in Settings, never overwriting a title the user edited (decisions/0007).
 - [x] M3.24 [P] Sub-agent guidance: a Settings text box on how and when to use other models as sub-agents, added to every delegating agent's instructions; chat instructions override it (decisions/0008).
 - [x] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007).
-- [ ] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
+- [x] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [x] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 

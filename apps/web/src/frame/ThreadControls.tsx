@@ -6,6 +6,7 @@ import { useCanCall, useCommand } from "../data/commands.ts";
 import { useSelector } from "../data/hooks.ts";
 import { HandoffHost, handoffBlocked } from "../handoff/HandoffHost.tsx";
 import { openHandoff } from "../handoff/open.ts";
+import { SeesButton } from "../sees/SeesButton.tsx";
 import { useCapability } from "../thread-about/data.ts";
 import { Button, IconButton } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -21,6 +22,7 @@ import styles from "./Toolbar.module.css";
  * The checkout chip, the Run control and About this thread join them with their own plan items.
  */
 export function ThreadControls({
+  projectId,
   threadId,
   drawerOf,
   agent,
@@ -36,6 +38,7 @@ export function ThreadControls({
   const shown = frame.drawer(drawerOf).open;
   return (
     <div className={styles.right}>
+      <SeesButton threadId={threadId} projectId={projectId} />
       <IconButton
         icon="terminal"
         label="Run and terminal"

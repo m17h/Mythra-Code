@@ -725,6 +725,8 @@ then turn boundaries, then platform, then cosmetics.
   also bypasses the snapshot on resume is not established. The M0.10 spike must resume a session with a
   changed `systemPrompt.append` and check what the model sees; pass the flag via `extraArgs` if needed.
 - Proof: spike fixture: session 1 with append "A", resume with append "B", ask the model to quote it.
+  The exactly-once fixture (`packages/provider-claude/src/exactly-once.test.ts`) proves each resumed
+  process gets the engine's blocks once, in its initialize request, never in a user message.
 - Last known versions: CLI 2.1.331.
 - Removal condition: the spike shows SDK resumes use the current append.
 - Source: 1x `src-tauri/src/lib.rs:6095-6100`, `lib.rs:6352-6382`, `lib.rs:7859`;

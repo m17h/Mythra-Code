@@ -1186,3 +1186,36 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       (`.column :global(button)`, `textarea`, `[role="alert"]` and more). It boxes every button in
       the conversation, "Worked for …" included. M2.8 and M2.9 have landed, so it can go; this
       item's links are two classes deep to stay clear of it.
+- **M3.6 "What this agent sees" and the skill picker (branch `t3/what-agent-sees-panel`):**
+  - **What landed:** a read-only query, `thread.agentContext` (protocol §5.10, fixture
+    `thread.agentContext.json`), served by core (`engine/agent-context.ts`). Each session the Runner
+    opens records what it was given: the binding, every instruction layer (global via Relay, project
+    and local files, the skills index and skill policy, Mythra's tool instructions, sub-agent
+    guidance) with source, origin (native or injected), size and digest, the skills with their roots,
+    and Mythra's MCP server (never its credential; `AgentToolsPort.preview`). The query compares
+    that record with what a session opened now would get, and marks each layer, skill, server and
+    binding field `same`, `changed`, `added` or `removed`. The UI is `apps/web/src/sees/`, an eye
+    button in the thread toolbar (`ThreadControls.tsx`) that opens a sheet. Its skill switches write
+    `skills.disabled` in the personal layer of the project agent config (`projectConfig.setPersonal`),
+    so they apply to you in this project from the next run.
+  - **Session reuse:** Relay's context digest now covers native instruction files too, so an edited
+    CLAUDE.md or AGENTS.md reopens (resumes) the session on the next run. That is what makes "Changes
+    apply on the next run" true.
+  - **Exactly-once fixtures:** `apps/engine/src/features/agent-context.test.ts` (both providers through
+    the engine: each injected layer and skill once, native files never, no re-send on reuse, resume
+    after an edit and after an engine restart); `provider-claude/src/exactly-once.test.ts` (fake CLI
+    log, CLAUDE-040: each marker once in `appendSystemPrompt` on open and on resume, never in user
+    messages or argv); `provider-codex/src/exactly-once.test.ts` (fake app-server log: once in
+    `developerInstructions` on `thread/start` and `thread/resume`, never in `turn/start`). New quirk
+    CODEX-055 (unverified).
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m3.6\`.
+  - **Open:**
+    - The session record lives in memory, so after an engine restart the panel shows "what the next
+      run gets" until a run opens a session.
+    - CODEX-055: whether Codex keeps one copy of the developer instructions across resumes, and
+      whether it re-reads an edited AGENTS.md on resume, needs a live check.
+    - The provider's own MCP servers (from the user's setup) aren't listed; the panel says so.
+    - No per-thread skill toggle (the engine has none). No link to the M3.17 instructions manager
+      yet, because it has no route; add one when it lands. About this thread could host the panel
+      too once it exists.
+    - `relay.preview` stays for the handoff code; it can move to `thread.agentContext` later.
