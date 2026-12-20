@@ -1,0 +1,28 @@
+/* Bundled faces. Nothing loads from a CDN.
+ *
+ * The interface uses the system's own faces (Segoe UI Variable on Windows 11, SF Pro on macOS): they
+ * are what a native pro app looks like, they cost nothing to load, and their licences don't allow
+ * redistribution anyway. Only the code faces are bundled, so code looks the same on Windows 10, on a
+ * Windows 11 without them, and on macOS.
+ *
+ * Cascadia Mono and Cascadia Code v2407.24, variable weight, upright, unmodified, from
+ * github.com/microsoft/cascadia-code (SIL Open Font License 1.1, see fonts/OFL.txt).
+ * The bundled file always wins over an installed copy (no local()): a local match can be a single
+ * static weight, and with font-synthesis off, bold code would then render regular. Same face, every
+ * machine. font-display: block, because the file ships inside the app and arrives within a frame: a
+ * swap would only add a visible re-layout of every code block.
+ */
+@font-face {
+  font-family: "Cascadia Mono";
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: block;
+  src: url("./fonts/CascadiaMono.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cascadia Code";
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: block;
+  src: url("./fonts/CascadiaCode.woff2") format("woff2");
+}

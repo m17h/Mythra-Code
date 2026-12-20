@@ -531,7 +531,7 @@ for the TypeScript engine is recorded.
 - [x] M0.10 Spike: an Agent SDK session against the installed `claude`, plus a `codex app-server` handshake, from the packaged engine. Write the go/no-go in `docs/decisions/0001-engine-stack.md`.
 - [x] M0.11 [P] T3 Code audit against the current release: list what it does now that 2.0 must match or deliberately skip.
 - [x] M0.12 [P] Design exploration: 3–4 distinct directions as clickable prototypes (new thread, running thread, Desk, Receipt, Run). Morgan picks one.
-- [ ] M0.13 Write the chosen direction down in `docs/design/`: tokens, primitives, rules. Needs M0.12.
+- [x] M0.13 Write the chosen direction down in `docs/design/`: tokens, primitives, rules. Needs M0.12.
 
 ### M1 · A fake turn that survives everything
 Deliverable: a scripted fake provider asks for approval. The shell is killed and reopened, the approval is

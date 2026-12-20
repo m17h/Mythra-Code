@@ -576,3 +576,23 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     UI of its own yet: the child's transcript shows notices for who answered (the M3.12 roster badge
     is still to come). The fake provider doesn't skip approvals in full mode, so the full-access test
     checks the inherited access, not a provider's silence.
+- **M0.13 design system and tokens (branch `t3/design-system-tokens-m0-13`):**
+  - **What landed:** `docs/design/system/` writes down the approved round 3.1 direction: tokens,
+    motion (every open and close, reduced motion, the 60 fps budget), layout (frame, widths, the
+    520 px rule, under 800 px), primitives with states and keys, screen notes, one keyboard table, and
+    the 26 rules as a checklist. It uses "Inbox" and drops machine grouping (decision 0008). Round
+    3.2's logos, visuals, Settings and Inbox details are marked placeholders.
+  - **Token code:** `apps/web/src/styles/tokens.css` is the one source of values, wired from
+    `main.tsx` through `styles/index.css`. Every colour is `light-dark()`, so System mode is pure CSS
+    (no first-paint flash) and a `data-scope` subtree previews the other mode. Probed in Chrome: it
+    resolves to exactly the prototype's colours in 12 mode/theme/accent/scope cases, before and after
+    the production build's Lightning CSS pass (which polyfills `light-dark()`). Tailwind's theme is
+    replaced by the tokens (`tailwind-theme.css`); components use CSS modules. `src/theme/` has typed
+    readers (`timing()`, `readToken()`) and `applyAppearance()`, the hook M3.20 calls. Cascadia Mono
+    and Code (OFL, variable woff2, about 210 KB each) are bundled; the UI font stays the system's.
+  - **Outside the item's files:** `biome.json` gained `css.parser.tailwindDirectives` (Biome can't
+    parse `@theme` without it). `style.css` is now the M1.8 placeholder on tokens; M2.7 deletes it.
+  - **Open:** toasts are specified but not in the prototype, so review them in the real app. The
+    legacy animated logo reads only the OS reduced-motion setting and sizes itself; M2.7 should drive
+    it from `data-motion` and `--mark-new`. Vitest returns `.css?raw` empty in this config, so there
+    is no test tying `TOKENS` to the CSS.

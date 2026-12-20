@@ -1,0 +1,635 @@
+/* Mythra Code 2.0 · design tokens.
+ *
+ * The one source of every colour, size, radius, shadow, layer, duration and easing in the app.
+ * Values are the approved round 3.1 prototype's (docs/design/round3.1/tokens.css); the system is
+ * explained in docs/design/system/. Components use var(--token) and nothing else: no hex, no px
+ * that a token already names.
+ *
+ * Appearance flips attributes on <html> (theme/appearance.ts); every value follows:
+ *   data-mode     (absent) = System · light · dark      resolved by CSS, so no first-paint flash
+ *   data-theme    mythra | warm | slate | contrast       the canvas tint
+ *   data-accent   orange | amber | teal | blue | violet | magenta | graphite
+ *   data-density  compact | default | comfortable
+ *   data-ui-font, data-code-font, data-text-size, data-motion (full | reduced, always resolved)
+ * A custom accent sets --accent-h and --accent-c inline (M3.20).
+ *
+ * Colour: every colour token is light-dark(<light>, <dark>), so the two values sit side by side and
+ * the element's color-scheme picks one. The dark palette is Astra's (feedback rule 13). An element
+ * with data-scope="light" or "dark" (the Appearance preview) re-derives its own palette.
+ */
+
+/* ───────────────────────── 1. Inputs (the hooks Appearance writes) ───────────────────────── */
+:root {
+  --canvas-h: 264; /* hue of every neutral: Astra's cool grey */
+  --canvas-c: 0.0042; /* how much of it */
+  --accent-h: 50; /* Mythra orange */
+  --accent-c: 0.165;
+  /* Accent lightness per mode: graphics (dots, rings: 3:1 on the sidebar) and text (4.5:1) */
+  --accent-l-lt: 0.655;
+  --accent-tl-lt: 0.55;
+  --accent-l-dk: 0.762;
+  --accent-tl-dk: 0.815;
+  --density: 1;
+  --text-body-size: 15px;
+  --text-code-size: 13px;
+
+  --font-ui:
+    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont,
+    "SF Pro Text", system-ui, sans-serif;
+  --font-display:
+    "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont,
+    "SF Pro Display", system-ui, sans-serif;
+  /* Cascadia Mono is bundled (fonts.css), so code looks the same on every machine */
+  --font-mono: "Cascadia Mono", "SF Mono", ui-monospace, Consolas, monospace;
+}
+
+/* ───────────────────────── 2. Type ─────────────────────────
+ * Native faces. Chrome is 13 (controls) and 14 (rows people read); the conversation is 15, because
+ * it is read, not scanned. Three weights. Never all caps. */
+:root {
+  --fs-caption: 11px; /* keycaps, axis ticks */
+  --lh-caption: 14px;
+  --fs-meta: 12px; /* timestamps, secondary facts, field hints */
+  --lh-meta: 16px;
+  --fs-ui: 13px; /* buttons, chips, toolbar, inputs, table cells */
+  --lh-ui: 18px;
+  --fs-row: 14px; /* sidebar and list rows, menus, labels, popover text */
+  --lh-row: 20px;
+  --fs-body: var(--text-body-size); /* conversation prose */
+  --lh-body: calc(var(--text-body-size) * 1.6);
+  --fs-title: 16px; /* section and dialog titles */
+  --lh-title: 22px;
+  --fs-heading: 22px; /* page titles: Inbox, Usage, Settings, a project */
+  --lh-heading: 28px;
+  --fs-display: 28px; /* the new-thread question */
+  --lh-display: 34px;
+  --fs-hero: 40px; /* the one hero figure on Usage */
+  --lh-hero: 44px;
+  --fs-code: var(--text-code-size);
+  --lh-code: calc(var(--text-code-size) * 1.55);
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --tracking-tight: -0.011em; /* headings 20 px and up */
+}
+
+/* ───────────────────────── 3. Space, size, radius, layers ─────────────────────────
+ * A 4 px grid. 2 and 6 exist only for icon-to-text gaps and hairline insets. */
+:root {
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-6: 6px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-40: 40px;
+  --sp-48: 48px;
+  --sp-64: 64px;
+
+  /* Density scales the things you click, never the gaps between ideas. */
+  --row-h: calc(30px * var(--density)); /* sidebar, menu and list rows */
+  --control-h: calc(28px * var(--density)); /* buttons, chips, inputs */
+  --control-h-sm: calc(24px * var(--density));
+  --control-h-lg: calc(32px * var(--density)); /* the primary answer in a card */
+  --list-pad-y: calc(10px * var(--density)); /* Inbox and table rows */
+
+  --toolbar-h: 44px;
+  --banner-h: 36px; /* the engine-away banner */
+  --pane-head-h: 40px; /* the drawer's tab row */
+  --caption-w: 46px; /* one Windows caption button */
+  --caption-zone: 138px; /* three of them: every header leaves this free */
+
+  --sidebar-w: 256px; /* resizable 220–360 */
+  --sidebar-min: 220px;
+  --sidebar-max: 360px;
+  --agents-w: clamp(280px, 21vw, 336px); /* the Agents panel: resizable 260–420 */
+  --agents-min: 260px;
+  --agents-max: 420px;
+  --drawer-h: clamp(200px, 32vh, 360px); /* Run and Terminal: resizable 160 to 70% */
+  --drawer-min: 160px;
+  --conv-min: 520px; /* the conversation never gets narrower: the sidebar leaves first */
+  --measure: 720px; /* the conversation column */
+  --page-max: 960px; /* Inbox, Usage */
+  --receipt-max: 1080px;
+  --form-max: 720px;
+  --nav-w: 200px; /* section list in Settings, Project and Setup */
+  --palette-w: 640px;
+  --pop-w: 320px;
+  --sheet-w: 400px; /* About this thread */
+  --menu-min-w: 224px;
+  --menu-max-w: 440px;
+  --tip-max-w: 300px;
+  --fade-top: 16px; /* the conversation's top edge fade */
+  --fade-composer: 24px; /* the fade above the composer */
+  --fade-drawer: 14px; /* output fading under the drawer's tab row */
+
+  --r-xs: 4px; /* keycaps, checkboxes, tiny tags */
+  --r-sm: 6px; /* buttons, chips, inputs, rows */
+  --r-md: 8px; /* menus, popovers, code wells, panes */
+  --r-lg: 12px; /* request card, landing card, bubbles, dialogs */
+  --r-xl: 16px; /* the composer, the palette */
+  --r-full: 999px;
+
+  --icon-xs: 12px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --icon-xl: 32px;
+
+  --hairline: 1px;
+  --dot-needs: 7px; /* needs you (accent) */
+  --dot-review: 6px; /* ready to review (ink) */
+  --dot-live: 6px; /* Run is up (positive) */
+  --glyph-col: 16px; /* the status glyph column in every list */
+  --tile: 16px; /* project icon, attempt letter */
+  --badge-h: 18px;
+  --kbd-h: 18px;
+  --ghost: 0.45; /* stale evidence is drawn at this opacity; also disabled controls */
+  --mark-new: 120px; /* the new-thread mark: 88 / 120 / 152 by window size */
+
+  /* Layers, low to high. Nothing else sets a z-index above 1. */
+  --z-sticky: 5;
+  --z-panel: 10;
+  --z-sidebar-peek: 20;
+  --z-layer: 30;
+  --z-dialog: 40;
+  --z-popover: 50;
+  --z-palette: 60;
+  --z-toast: 65;
+  --z-tip: 70;
+  --z-caption: 80;
+}
+@media (max-height: 760px) {
+  :root {
+    --mark-new: 88px;
+  }
+}
+@media (min-height: 1000px) and (min-width: 1700px) {
+  :root {
+    --mark-new: 152px;
+  }
+}
+
+/* ───────────────────────── 4. Motion ─────────────────────────
+ * Quick, smooth, interruptible. Only transform and opacity move. CSS transitions and the Web
+ * Animations the app starts (theme/tokens.ts mirrors these) read the same values, so reduced motion
+ * is one switch. Every curve that answers a click starts at full speed. */
+:root {
+  --dur-1: 100ms; /* tooltips, hover reveals, small fades */
+  --dur-2: 150ms; /* menus and popovers in, view cross-fades */
+  --dur-3: 200ms; /* arrivals: cards, rows, sheets, layers, the palette */
+  --dur-4: 280ms; /* moves: sidebar, panel, drawer, anything that reflows (FLIP) */
+  --dur-5: 420ms; /* pops: a tick, a badge, a dot (the overshoot needs time to settle) */
+  --dur-exit: 120ms; /* everything leaves faster than it came */
+  --dur-layer-exit: 170ms; /* a layer (Settings, a project) drops 6 px and fades */
+  --dur-sheen: 900ms; /* one sweep of light across a landing; never loops */
+  --stagger: 40ms; /* between items that arrive together */
+  --stagger-line: 24ms; /* between streamed output lines */
+  --delay-room: 90ms; /* an arrival in the middle of a list waits this long for room */
+  --delay-push: 72ms; /* the arriving view starts this long after the leaving one */
+  --tip-delay: 450ms;
+  --tip-warm: 600ms; /* after a tooltip, the next one shows at once for this long */
+
+  /* Moves: quart-out. 80% there at 33% of the time, 99% at 71%. */
+  --ease-glide: cubic-bezier(0.25, 1, 0.5, 1);
+  /* Arrivals that fade, rise or scale in: expo-out, even faster off the mark. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Exits that move accelerate away; exit fades are linear. */
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  /* The sheen across a landing card: slow in, slow out, once. */
+  --ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+  /* Springs released with velocity (zeta 0.8 and 0.62, v = 6): they leave at once, then settle.
+   * snap: 2.7% overshoot, for a knob, a chevron, a card dropping into place.
+   * pop: 10.6% overshoot, for small things that appear: a status dot, a count, a tick. */
+  --spring-snap: linear(
+    0,
+    0.117 2%,
+    0.215 3.8%,
+    0.307 5.5%,
+    0.38 7%,
+    0.461 8.8%,
+    0.524 10.3%,
+    0.592 12%,
+    0.653 13.8%,
+    0.709 15.5%,
+    0.758 17.3%,
+    0.801 19%,
+    0.84 20.8%,
+    0.873 22.5%,
+    0.906 24.5%,
+    0.933 26.5%,
+    0.958 28.7%,
+    0.986 32%,
+    1.007 35.8%,
+    1.02 40%,
+    1.027 44.8%,
+    1.026 52.5%,
+    1.005 79%,
+    1
+  );
+  --spring-pop: linear(
+    0,
+    0.109 1.8%,
+    0.384 6%,
+    0.522 8.3%,
+    0.608 9.8%,
+    0.674 11%,
+    0.736 12.3%,
+    0.793 13.5%,
+    0.844 14.8%,
+    0.899 16.3%,
+    0.939 17.5%,
+    0.98 19%,
+    1.009 20.3%,
+    1.038 21.8%,
+    1.061 23.3%,
+    1.079 24.8%,
+    1.093 26.5%,
+    1.103 28.5%,
+    1.106 30.8%,
+    1.104 33%,
+    1.089 37%,
+    1.041 46.3%,
+    1.02 51%,
+    1.004 56.3%,
+    0.995 61.8%,
+    0.991 70.5%,
+    1
+  );
+
+  /* Distances: motion shows where something came from; it never travels far. */
+  --rise: 8px; /* new items rise this far into place */
+  --nudge: 12px; /* layers and cards arrive from this far */
+  --push: 24px; /* a pushed view (a sub-agent) comes in from this far */
+  --pop-from: 0.96; /* menus and popovers grow from this scale */
+}
+[data-motion="reduced"] {
+  /* Nothing travels: positions change at once, and things fade quickly in place. */
+  --rise: 0px;
+  --nudge: 0px;
+  --push: 0px;
+  --pop-from: 1;
+  --dur-4: 1ms;
+  --dur-5: 1ms;
+  --dur-sheen: 1ms;
+  --stagger: 0ms;
+  --stagger-line: 0ms;
+  --delay-room: 0ms;
+  --delay-push: 0ms;
+  --dur-2: 90ms;
+  --dur-3: 90ms;
+  --dur-exit: 60ms;
+  --dur-layer-exit: 60ms;
+}
+
+/* ───────────────────────── 5. Colour ─────────────────────────
+ * Declared on :root and on any [data-scope] element, so a theme preview re-derives its palette.
+ * light-dark(light, dark): the element's color-scheme picks one. */
+:root {
+  color-scheme: light dark; /* System */
+}
+[data-mode="light"],
+[data-scope="light"] {
+  color-scheme: light;
+}
+[data-mode="dark"],
+[data-scope="dark"] {
+  color-scheme: dark;
+}
+
+:root,
+[data-scope] {
+  --ink-c: calc(var(--canvas-c) * 2.4);
+
+  /* Surfaces, recessed → raised (dark hex: Astra's) */
+  --bg-app: light-dark(
+    oklch(0.967 var(--canvas-c) var(--canvas-h)),
+    oklch(0.2 var(--canvas-c) var(--canvas-h))
+  ); /* sidebar, window base · #151618 */
+  --bg-panel: light-dark(
+    oklch(0.981 var(--canvas-c) var(--canvas-h)),
+    oklch(0.218 var(--canvas-c) var(--canvas-h))
+  ); /* Agents panel, drawer, page wells · #191a1c */
+  --bg-content: light-dark(
+    oklch(1 0 0),
+    oklch(0.231 var(--canvas-c) var(--canvas-h))
+  ); /* #1c1d1f */
+  --bg-raised: light-dark(oklch(1 0 0), oklch(0.268 var(--canvas-c) var(--canvas-h))); /* #252628 */
+  --bg-sunken: light-dark(
+    oklch(0.972 var(--canvas-c) var(--canvas-h)),
+    oklch(0.207 var(--canvas-c) var(--canvas-h))
+  ); /* code, commands, terminal wells */
+  --bg-bubble: light-dark(
+    oklch(0.958 calc(var(--canvas-c) * 0.7) var(--canvas-h)),
+    oklch(0.292 calc(var(--canvas-c) * 1.4) var(--canvas-h))
+  ); /* your messages · #2a2c2f */
+  --bg-overlay: light-dark(oklch(1 0 0), oklch(0.262 var(--canvas-c) var(--canvas-h))); /* menus */
+  --scrim: light-dark(oklch(0.2 0.01 var(--canvas-h) / 0.2), oklch(0.08 0 0 / 0.5));
+
+  /* Text */
+  --text-1: light-dark(
+    oklch(0.248 var(--ink-c) var(--canvas-h)),
+    oklch(0.961 calc(var(--canvas-c) * 0.3) var(--canvas-h))
+  ); /* titles, primary, ink · #f2f2f3 */
+  --text-prose: light-dark(
+    oklch(0.355 var(--ink-c) var(--canvas-h)),
+    oklch(0.863 var(--ink-c) var(--canvas-h))
+  ); /* long reading */
+  --text-2: light-dark(
+    oklch(0.47 var(--ink-c) var(--canvas-h)),
+    oklch(0.749 var(--ink-c) var(--canvas-h))
+  ); /* secondary */
+  --text-3: light-dark(
+    oklch(0.54 var(--ink-c) var(--canvas-h)),
+    oklch(0.668 var(--ink-c) var(--canvas-h))
+  ); /* meta, placeholders: 4.5:1 even on the sidebar */
+  --text-4: light-dark(
+    oklch(0.72 var(--ink-c) var(--canvas-h)),
+    oklch(0.52 var(--ink-c) var(--canvas-h))
+  ); /* disabled only */
+
+  /* Lines: quiet, translucent so they sit on any surface */
+  --line-1: light-dark(
+    oklch(0.25 var(--ink-c) var(--canvas-h) / 0.09),
+    oklch(0.98 0.004 var(--canvas-h) / 0.075)
+  ); /* dividers */
+  --line-2: light-dark(
+    oklch(0.25 var(--ink-c) var(--canvas-h) / 0.15),
+    oklch(0.98 0.004 var(--canvas-h) / 0.13)
+  ); /* control and card borders */
+  --line-3: light-dark(
+    oklch(0.25 var(--ink-c) var(--canvas-h) / 0.26),
+    oklch(0.98 0.004 var(--canvas-h) / 0.22)
+  ); /* hover borders, handles */
+
+  /* Interaction fills (instant: hover and press never animate) */
+  --fill-hover: light-dark(
+    oklch(0.25 var(--ink-c) var(--canvas-h) / 0.05),
+    oklch(0.98 0.006 var(--canvas-h) / 0.055)
+  );
+  --fill-press: light-dark(
+    oklch(0.25 var(--ink-c) var(--canvas-h) / 0.09),
+    oklch(0.98 0.006 var(--canvas-h) / 0.1)
+  );
+  --fill-selected: light-dark(
+    oklch(0.25 var(--ink-c) var(--canvas-h) / 0.075),
+    oklch(0.98 0.006 var(--canvas-h) / 0.095)
+  );
+  --fill-quiet: light-dark(
+    oklch(0.25 var(--ink-c) var(--canvas-h) / 0.045),
+    oklch(0.98 0.006 var(--canvas-h) / 0.05)
+  ); /* keycaps, tracks, tags */
+
+  /* The primary button is ink, never the accent */
+  --key: light-dark(oklch(0.276 var(--ink-c) var(--canvas-h)), oklch(0.944 0.003 var(--canvas-h)));
+  --key-hover: light-dark(oklch(0.36 var(--ink-c) var(--canvas-h)), oklch(1 0 0));
+  --on-key: light-dark(oklch(1 0 0), oklch(0.231 0.006 var(--canvas-h)));
+
+  /* Accent: needs you, and nothing else on a working screen */
+  --accent: light-dark(
+    oklch(var(--accent-l-lt) var(--accent-c) var(--accent-h)),
+    oklch(var(--accent-l-dk) var(--accent-c) var(--accent-h))
+  );
+  --accent-text: light-dark(
+    oklch(var(--accent-tl-lt) calc(var(--accent-c) * 0.94) calc(var(--accent-h) - 6)),
+    oklch(var(--accent-tl-dk) calc(var(--accent-c) * 0.74) calc(var(--accent-h) - 6))
+  );
+  --accent-soft: light-dark(
+    color-mix(in srgb, var(--accent) 6%, var(--bg-content)),
+    color-mix(in srgb, var(--accent) 7%, var(--bg-content))
+  ); /* request card */
+  --accent-line: color-mix(in srgb, var(--accent) 30%, var(--bg-content)); /* its border */
+  --on-accent: light-dark(oklch(1 0 0), oklch(0.2 0.02 var(--accent-h)));
+
+  /* Status: green and red only. Stale is ghosted, never yellow. */
+  --positive: light-dark(oklch(0.5 0.086 166), oklch(0.789 0.091 164.5));
+  --positive-soft: light-dark(oklch(0.959 0.017 163), oklch(0.317 0.035 169));
+  --negative: light-dark(oklch(0.532 0.15 28), oklch(0.766 0.118 27.8));
+  --negative-soft: light-dark(oklch(0.966 0.017 27), oklch(0.302 0.032 19));
+  --live: light-dark(oklch(0.62 0.13 158), oklch(0.78 0.13 158)); /* the Run dot: it's up */
+
+  /* Focus and links: a blue that is never the accent */
+  --focus: light-dark(oklch(0.554 0.114 255), oklch(0.793 0.088 254));
+  --link: light-dark(oklch(0.49 0.106 253), oklch(0.825 0.082 251));
+  --selection: color-mix(in srgb, var(--focus) 30%, transparent);
+
+  /* Tooltips are inverted in light mode, lifted in dark */
+  --tip-bg: light-dark(
+    oklch(0.27 var(--ink-c) var(--canvas-h)),
+    oklch(0.335 var(--canvas-c) var(--canvas-h))
+  );
+  --tip-fg: light-dark(oklch(0.97 0 0), var(--text-1));
+  --tip-line: light-dark(transparent, var(--line-2));
+
+  /* Code, diff, terminal */
+  --diff-add: light-dark(
+    color-mix(in srgb, var(--positive) 10%, var(--bg-raised)),
+    color-mix(in srgb, var(--positive) 12%, var(--bg-raised))
+  );
+  --diff-del: light-dark(
+    color-mix(in srgb, var(--negative) 9%, var(--bg-raised)),
+    color-mix(in srgb, var(--negative) 11%, var(--bg-raised))
+  );
+  --ansi-green: light-dark(oklch(0.52 0.12 150), oklch(0.79 0.12 150));
+  --ansi-red: light-dark(oklch(0.55 0.17 27), oklch(0.74 0.13 25));
+  --ansi-yellow: light-dark(oklch(0.6 0.12 80), oklch(0.83 0.11 85));
+  --ansi-blue: light-dark(oklch(0.52 0.13 250), oklch(0.76 0.1 250));
+  --ansi-magenta: light-dark(oklch(0.52 0.14 330), oklch(0.76 0.11 330));
+  --ansi-cyan: light-dark(oklch(0.55 0.09 205), oklch(0.8 0.08 205));
+
+  /* Charts: one neutral series, the current period in ink (the accent stays for "needs you") */
+  --chart-bar: light-dark(
+    oklch(0.86 var(--ink-c) var(--canvas-h)),
+    oklch(0.4 var(--ink-c) var(--canvas-h))
+  );
+  --chart-grid: var(--line-1);
+
+  /* Elevation (light): borders do the work, shadows hint. Never animated. */
+  --shadow-1: 0 1px 2px oklch(0.2 0.01 var(--canvas-h) / 0.05);
+  --shadow-2:
+    0 1px 3px oklch(0.2 0.01 var(--canvas-h) / 0.06),
+    0 10px 28px oklch(0.2 0.01 var(--canvas-h) / 0.11);
+  --shadow-3:
+    0 2px 8px oklch(0.2 0.01 var(--canvas-h) / 0.06),
+    0 24px 64px oklch(0.2 0.01 var(--canvas-h) / 0.18);
+  --shadow-composer:
+    0 1px 2px oklch(0.2 0.01 var(--canvas-h) / 0.04),
+    0 6px 20px oklch(0.2 0.01 var(--canvas-h) / 0.06);
+}
+
+/* ───────────────────────── 6. Themes (the canvas tint) ───────────────────────── */
+[data-theme="mythra"] {
+  --canvas-h: 264;
+  --canvas-c: 0.0042;
+}
+[data-theme="warm"] {
+  --canvas-h: 75;
+  --canvas-c: 0.007;
+}
+[data-theme="slate"] {
+  --canvas-h: 252;
+  --canvas-c: 0.012;
+}
+[data-theme="contrast"] {
+  --canvas-h: 264;
+  --canvas-c: 0;
+}
+[data-theme="contrast"],
+[data-theme="contrast"] [data-scope] {
+  --bg-app: light-dark(oklch(0.967 0 0), oklch(0.1 0 0));
+  --bg-panel: light-dark(oklch(0.981 0 0), oklch(0.12 0 0));
+  --bg-content: light-dark(oklch(1 0 0), oklch(0.135 0 0));
+  --bg-raised: light-dark(oklch(1 0 0), oklch(0.18 0 0));
+  --bg-sunken: light-dark(oklch(0.972 0 0), oklch(0.11 0 0));
+  --bg-bubble: light-dark(oklch(0.958 0 0), oklch(0.22 0 0));
+  --text-prose: light-dark(oklch(0.25 0 0), oklch(0.95 0 0));
+  --text-2: light-dark(oklch(0.36 0 0), oklch(0.86 0 0));
+  --text-3: light-dark(oklch(0.44 0 0), oklch(0.78 0 0));
+  --line-1: light-dark(oklch(0.2 0 0 / 0.16), oklch(1 0 0 / 0.18));
+  --line-2: light-dark(oklch(0.2 0 0 / 0.32), oklch(1 0 0 / 0.32));
+  --line-3: light-dark(oklch(0.2 0 0 / 0.5), oklch(1 0 0 / 0.5));
+}
+
+/* ───────────────────────── 7. Accents ─────────────────────────
+ * None sits on a status hue (passed is 165, failed is 28), so "needs you" never reads as either.
+ * Each preset sets the lightnesses that keep its text at 4.5:1 and its dots at 3:1, even on the
+ * sidebar, in both modes. */
+[data-accent="orange"] {
+  --accent-h: 50;
+  --accent-c: 0.165;
+  --accent-l-lt: 0.655;
+  --accent-tl-lt: 0.55;
+  --accent-l-dk: 0.762;
+  --accent-tl-dk: 0.815;
+}
+[data-accent="amber"] {
+  --accent-h: 72;
+  --accent-c: 0.15;
+  --accent-l-lt: 0.65;
+  --accent-tl-lt: 0.53;
+  --accent-l-dk: 0.8;
+  --accent-tl-dk: 0.84;
+}
+[data-accent="teal"] {
+  --accent-h: 200;
+  --accent-c: 0.11;
+  --accent-l-lt: 0.62;
+  --accent-tl-lt: 0.51;
+  --accent-l-dk: 0.74;
+  --accent-tl-dk: 0.8;
+}
+[data-accent="blue"] {
+  --accent-h: 256;
+  --accent-c: 0.16;
+  --accent-l-lt: 0.6;
+  --accent-tl-lt: 0.52;
+  --accent-l-dk: 0.72;
+  --accent-tl-dk: 0.8;
+}
+[data-accent="violet"] {
+  --accent-h: 295;
+  --accent-c: 0.16;
+  --accent-l-lt: 0.6;
+  --accent-tl-lt: 0.52;
+  --accent-l-dk: 0.72;
+  --accent-tl-dk: 0.8;
+}
+[data-accent="magenta"] {
+  --accent-h: 338;
+  --accent-c: 0.17;
+  --accent-l-lt: 0.62;
+  --accent-tl-lt: 0.53;
+  --accent-l-dk: 0.72;
+  --accent-tl-dk: 0.8;
+}
+[data-accent="graphite"] {
+  --accent-h: 264;
+  --accent-c: 0;
+  --accent-l-lt: 0.45;
+  --accent-tl-lt: 0.34;
+  --accent-l-dk: 0.82;
+  --accent-tl-dk: 0.9;
+}
+
+/* Shadows differ in shape, not only colour, so dark mode restates them (deeper and blacker: a lighter
+ * surface already says "raised"). Kept in step by hand: System-dark, forced dark and dark previews. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]),
+  :root:not([data-mode="light"]) [data-scope]:not([data-scope="light"]) {
+    --shadow-1: 0 1px 2px oklch(0 0 0 / 0.25);
+    --shadow-2: 0 2px 6px oklch(0 0 0 / 0.28), 0 12px 32px oklch(0 0 0 / 0.36);
+    --shadow-3: 0 4px 12px oklch(0 0 0 / 0.3), 0 28px 72px oklch(0 0 0 / 0.5);
+    --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.2);
+  }
+}
+[data-mode="dark"],
+[data-mode="dark"] [data-scope]:not([data-scope="light"]),
+[data-scope="dark"] {
+  --shadow-1: 0 1px 2px oklch(0 0 0 / 0.25);
+  --shadow-2: 0 2px 6px oklch(0 0 0 / 0.28), 0 12px 32px oklch(0 0 0 / 0.36);
+  --shadow-3: 0 4px 12px oklch(0 0 0 / 0.3), 0 28px 72px oklch(0 0 0 / 0.5);
+  --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.2);
+}
+
+/* The brand mark keeps the brand's own colours whatever the accent. */
+:root {
+  --mark-a1: #ffc15e;
+  --mark-a2: #ff9a2e;
+  --mark-b1: #ff7a1f;
+  --mark-b2: #e8480c;
+  --mark-f1: #f96a16;
+  --mark-f2: #d9480a;
+  --mark-caret: #fff4e6;
+  /* The legacy AnimatedMythraLogo reads these names (src/brand/MythraMarkColors.css). */
+  --mythra-mark-cyan-a: var(--mark-a1);
+  --mythra-mark-cyan-b: var(--mark-a2);
+  --mythra-mark-blue-a: var(--mark-b1);
+  --mythra-mark-blue-b: var(--mark-b2);
+  --mythra-mark-fold-a: var(--mark-f1);
+  --mythra-mark-fold-b: var(--mark-f2);
+}
+
+/* ───────────────────────── 8. Density, fonts, text size ───────────────────────── */
+[data-density="compact"] {
+  --density: 0.875;
+}
+[data-density="comfortable"] {
+  --density: 1.125;
+}
+
+[data-ui-font="segoe"] {
+  --font-ui: "Segoe UI", -apple-system, system-ui, sans-serif;
+}
+[data-ui-font="bahnschrift"] {
+  --font-ui: Bahnschrift, "Segoe UI", system-ui, sans-serif;
+}
+[data-code-font="cascadia-code"] {
+  --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
+}
+[data-code-font="consolas"] {
+  --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
+[data-code-font="system"] {
+  --font-mono: "SF Mono", ui-monospace, Consolas, "Cascadia Mono", monospace;
+}
+
+[data-text-size="13"] {
+  --text-body-size: 13px;
+  --text-code-size: 12px;
+}
+[data-text-size="14"] {
+  --text-body-size: 14px;
+  --text-code-size: 12.5px;
+}
+[data-text-size="16"] {
+  --text-body-size: 16px;
+  --text-code-size: 13.5px;
+}
+[data-text-size="17"] {
+  --text-body-size: 17px;
+  --text-code-size: 14px;
+}

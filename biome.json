@@ -8,6 +8,11 @@
   "files": {
     "includes": ["**", "!!legacy", "!!docs", "!!assets", "!**/*.md", "!!**/dist", "!!**/target"]
   },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",

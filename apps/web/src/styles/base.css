@@ -1,0 +1,71 @@
+/* The global base: the few rules every screen shares. Component styles live in CSS modules next to
+ * their component (docs/design/system/README.md, "How styles are written"). Values come from
+ * tokens.css only. In @layer base, so a utility class still overrides it. */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    /* Tailwind's preflight reads these for code and the root font */
+    --default-font-family: var(--font-ui);
+    --default-mono-font-family: var(--font-mono);
+  }
+  body {
+    margin: 0;
+    font: var(--fw-regular) var(--fs-ui) / var(--lh-ui) var(--font-ui);
+    color: var(--text-1);
+    background: var(--bg-content);
+    -webkit-font-smoothing: antialiased;
+    font-synthesis: none;
+    font-kerning: normal;
+    text-rendering: optimizeLegibility;
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--line-2);
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+  a {
+    color: var(--link);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  /* A focus ring only for keyboard focus: 2 px of the focus blue, 1 px out. Never the accent. */
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  ::selection {
+    background: var(--selection);
+  }
+  ::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+  }
+  /* Still: for screenshots and tests. Every transition and loop rests at its end state. */
+  [data-still] *,
+  [data-still] *::before,
+  [data-still] *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: still mode must beat every component's motion */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: still mode must beat every component's motion */
+    animation: none !important;
+  }
+}

@@ -1,0 +1,147 @@
+# Motion
+
+Feedback rules 8, 15 and 16: beautiful motion on every open and close, quick, smooth, interruptible,
+never in the way, and only `transform` and `opacity`. The round 3.1 clips
+([`../round3.1/motion/`](../round3.1/motion/)) show these values at real speed.
+
+## Tokens
+
+| Token | Value | For |
+| --- | --- | --- |
+| `--dur-1` | 100 ms | tooltips, hover reveals, small fades |
+| `--dur-2` | 150 ms | menus and popovers in, view and tab cross-fades |
+| `--dur-3` | 200 ms | arrivals: rows, cards, sheets, layers, the palette, dialogs |
+| `--dur-4` | 280 ms | moves: sidebar, Agents panel, drawer, a pushed view, FLIP, shared elements |
+| `--dur-5` | 420 ms | pops (a dot, a tick, a count): the overshoot needs time to settle |
+| `--dur-exit` | 120 ms | every exit |
+| `--dur-layer-exit` | 170 ms | a layer closing: a 6 px drop and fade |
+| `--dur-sheen` | 900 ms | the one sweep of light across a landing card, once |
+| `--stagger` · `--stagger-line` | 40 · 24 ms | items arriving together · streamed output lines |
+| `--delay-room` | 90 ms | an arrival that waits for room (below) |
+| `--delay-push` | 72 ms | the arriving view starts this long after the leaving one |
+| `--tip-delay` · `--tip-warm` | 450 · 600 ms | tooltip delay · then instant while warm |
+| `--rise` · `--nudge` · `--push` | 8 · 12 · 24 px | how far things travel in |
+| `--pop-from` | 0.96 | menus and popovers grow from this scale |
+
+**Curves.** Every curve that answers a click starts at full speed: nothing waits a frame to begin.
+
+| Curve | For | Shape |
+| --- | --- | --- |
+| `--ease-glide` cubic-bezier(.25, 1, .5, 1) | moves | 4× start speed; 80% there at 33% of the time, 99% at 71% |
+| `--ease-out` cubic-bezier(.16, 1, .3, 1) | arrivals that fade, rise or scale | 6.2× start speed; 80% at 23% |
+| `--ease-in` cubic-bezier(.5, 0, .75, 0) | exits that move | accelerates away; exit fades are linear |
+| `--ease-in-out` cubic-bezier(.45, 0, .25, 1) | the landing sheen only | |
+| `--spring-snap` `linear(…)` ζ 0.8 | a knob, a chevron, a card settling | peaks at 102.7% |
+| `--spring-pop` `linear(…)` ζ 0.62 | a dot, a tick, a count appearing | peaks at 110.6% |
+
+Measured in the prototype, the sidebar after a click: 21% of the way at 16 ms, 141 px at 50 ms,
+213 px at 100 ms, done at 233 ms. That is the feel to match.
+
+**In code.** CSS transitions use the tokens directly. Web Animations read them through
+`timing("dur-4", "ease-glide")` from `src/theme/tokens.ts`, so both run on one clock and reduced motion
+is one switch.
+
+## The rules
+
+1. **Animate only `transform` and `opacity`.** The sidebar, the Agents panel and the drawer slide with
+   transforms. What they uncover moves with **FLIP**: measure, change the layout once, then transform
+   from the old place to the new. Nothing animates width, height, top, left, colour, shadow or blur.
+2. **Every animation can be interrupted.** A new change cancels a running move and starts from where
+   things are on screen (measure including running transforms). No animation blocks input; no code
+   waits for an animation to end before acting.
+3. **Exits are faster than arrivals** (120 ms) and their fades are linear, so a departure is mostly gone
+   before anything takes its place. A whole view that is pushed away fades on `--ease-out`, and its
+   replacement starts `--delay-push` (72 ms) later, so the two are never drawn over each other.
+4. **Nothing is drawn over anything else in passing:**
+   - **ride:** an arrival right after an item that moves travels with it. New content at the end of a
+     scrolling list comes in with the list as one piece; a sent message never crosses the text above it.
+   - **room:** an arrival in the middle of a list waits `--delay-room` while the items after it make
+     room, and draws above them (the request card arriving).
+   - **gap:** items that close a departure's gap wait `--delay-room` for it to fade (an Inbox row
+     answered).
+5. **A move inside a moving container only adds its own part**, so nested FLIPs never double.
+6. **Hover and press fills are instant.** A fill that fades in feels slow. Hover-revealed actions fade in
+   at `--dur-1` so sweeping the pointer down a list doesn't flicker.
+7. **Nothing loops forever** except a spinner while something really runs, and every spinner turns in
+   step (one shared phase): ten working agents read as one rhythm. The idle brand mark animates only
+   while on screen and the window is visible.
+8. **While a resize handle is dragged, nothing animates,** so the edge follows the pointer exactly.
+9. **Appearance changes are instant.** Cross-fading every colour repaints the whole window.
+10. **The UI never animates a state the engine didn't report.** A timer may count up from an engine
+    timestamp; it never decides that something started, finished or failed.
+
+## Every open and close
+
+| Surface | Opens | Closes |
+| --- | --- | --- |
+| **Sidebar** (Ctrl+B) | slides in 256 px from the left, `--dur-4` glide; the toolbar's left group and the conversation column FLIP in the same frames | the reverse; then hidden from the accessibility tree |
+| **Sidebar peek** (narrow window) | the same slide, over the content, `--shadow-3` | the reverse, on an outside click or Esc |
+| **Agents panel** (its button, Ctrl+Shift+A) | slides in from the right edge, `--dur-4` glide; the conversation re-centres with FLIP in the same frames (both 83% there at 100 ms); the button's pressed fill is instant | the reverse |
+| **Agents panel, under 800 px** | slides over the conversation with `--shadow-3` | the reverse; a row click also closes it |
+| **Run / Terminal drawer** (Ctrl+J, Ctrl+`, Run) | rises from the bottom edge, `--dur-4` glide; the composer rides up in the same frames and the conversation keeps its last line in view | the reverse |
+| **Drawer tab change** | the body cross-fades in place, `--dur-2` | |
+| **Sub-agent (push)** | the thread slides 12 px left and clears (120 ms, ease-out); the agent's view comes in from `--push` (24 px) right, `--dur-4` glide, 72 ms later; the thread's title travels from the crumb into the Back button (translate only), the back arrow fades in once the title has passed; the thread's own toolbar controls leave with it and the agent's arrive with its view | **Back (pop):** the mirror image; the thread returns at the scroll position you left, the row you came from glows once (`--fill-selected`, 1.4 s, opacity only) and takes keyboard focus |
+| **Layer** (Settings, a project, Add project) | fades in (`--dur-2`) and settles from 12 px (`--dur-3`, out); the sidebar row of what it shows becomes current | a 6 px drop and fade, `--dur-layer-exit` |
+| **Section change in a layer** | the selection glides to the new row (shared element, `--dur-4`); the content cross-fades (`--dur-2`) | |
+| **Menu, popover, picker, sheet** | grows from `--pop-from` at its anchor's corner and fades, `--dur-2` out | fades, 120 ms |
+| **Palette** (Ctrl+K) | the scrim fades; the palette drops 8 px and grows from 0.98, `--dur-3`. Results re-rank with no motion: typing must feel instant | fades, 120 ms |
+| **Dialog** | the scrim fades in (`--dur-2`); the dialog rises `--rise` and grows from 0.98, `--dur-3` out | fades and shrinks to 0.98, 120 ms |
+| **Toast** | rises `--rise` and fades, `--dur-3` out | fades, 120 ms; the rest close the gap after `--delay-room` |
+| **Tooltip** | fades in, `--dur-1`, after 450 ms; instantly while warm | disappears at once |
+| **Disclosure** (work log, agents record, project fold) | the chevron turns (`--dur-3`, snap); rows fade in (`--dur-2`, 24 ms apart) and what follows moves down (FLIP, `--dur-4` glide) | the reverse |
+
+## Moments inside a thread
+
+| Moment | Motion |
+| --- | --- |
+| Sending a message | the field clears in the same frame; the bubble rises 8 px (`--dur-3`, out). A queued message flies from its queue row to its place in the timeline (shared element, `--dur-4` × 1.2) |
+| New thread → first send | the composer glides from the middle to the bottom (shared element); the thread appears in the sidebar |
+| A request arriving (the thread's own agent) | room opens (`--dur-4`); the card drops in 12 px with snap after 90 ms; one accent ring pulses (1.1 s); the sidebar dot and Inbox count pop |
+| Answering a request | the card shrinks to 0.98 and fades (120 ms); the record line fades in where it was; the rest close the gap after 90 ms |
+| Checks running → passed | each spinner fades and its tick pops (`--dur-5`, pop), as the engine reports them |
+| Run landing | the landing card rides in with the conversation (`--dur-4`); one sheen crosses it 260 ms later; the sidebar glyph pops from spinner to ink dot |
+| Run started (F5) | the Run control morphs ▶ Run → ◌ Starting 0:00 → ● Running; the drawer opens on Run if closed; output lines arrive 24 ms apart; the live dot pops |
+| Agents at work change | a new row rises 8 px (`--dur-3`); a finished row fades (120 ms) and the rows below close the gap after 90 ms; the "5 done" line takes the count; the Agents button's count pops |
+| A status glyph changes | the new glyph pops in (spring-pop); a spinner fades out. The pop is how the eye finds the change |
+| Inbox: answer, move | the answered row slides 16 px left and fades (120 ms), the rest close the gap after 90 ms; J/K moves the selection at once |
+| Usage chart | bars grow from the baseline (scaleY, 420 ms glide), 40 ms apart, once per visit |
+
+## Reduced motion
+
+Settings › Appearance › Motion is System (follows `prefers-reduced-motion`), Full or Reduced; the app
+resolves it to `data-motion="full" | "reduced"` on `<html>`. Under Reduced, `tokens.css` changes the
+tokens, so most components need nothing:
+
+- nothing travels: `--rise`, `--nudge`, `--push` are 0 and `--pop-from` is 1; moves (`--dur-4`, `--dur-5`)
+  take 1 ms, so positions change at once;
+- arrivals and exits are quick cross-fades (90 ms and 60 ms); nothing staggers or waits for room;
+- components must also: make the request card's ring blink once instead of growing; make spinners pulse
+  instead of turning; keep the brand mark still (no assembly, no idle); drop the landing sheen.
+  In a CSS module: `:global([data-motion="reduced"]) .spinner { … }`; in Tailwind: `motion-reduce:`.
+
+## Performance budget
+
+| What | Budget |
+| --- | --- |
+| Input to the next paint | under 50 ms, typically one frame |
+| Animation | 60 fps, with no long task over 50 ms while anything moves |
+| Switching threads | under 100 ms to the first paint of the new thread |
+| Opening the app | first paint under 500 ms, on the last thread you had open (no splash) |
+
+How to stay inside it:
+
+1. `transform` and `opacity` only; `will-change` only while something moves, then removed.
+2. **Read, then write:** measure every rect first, change the DOM once, then start animations. Never
+   interleave measuring and writing in a loop.
+3. **Virtualize everything that grows:** the timeline, the sidebar, Run output and terminal scrollback,
+   diffs, the Inbox, palette results. A long thread costs what a short one does.
+4. **Stream by appending:** tokens append to the last text node; markdown is parsed per block,
+   incrementally; Shiki highlights in a worker.
+5. `content-visibility: auto` for off-screen blocks with a `contain-intrinsic-size` from their last
+   height; `contain: layout paint` on the sidebar, the Agents panel, the drawer and each timeline item.
+6. **Timers update text, not trees:** "Running 4:13" changes one text node once a second. Relative ages
+   update once a minute, all together; the Agents panel's ages are coarse ("3m").
+7. No blur or `backdrop-filter` on large surfaces; shadows only on small floating things.
+8. Batch engine events per animation frame; never one bridge message per token.
+9. Test on an integrated GPU at 150% scaling, the common Windows laptop. A 2,000-item thread must scroll
+   end to end at 60 fps.
