@@ -40,6 +40,11 @@ export const SHELL_COMMANDS = {
   revealPath: "shell_reveal_path",
   /** Args `ShellOpenUrl`. Opens an http(s) URL in the user's default browser. */
   openUrl: "shell_open_url",
+  /**
+   * Args `ShellPickFolder`. The native folder picker over the window; resolves to the chosen
+   * folder's absolute path, or null when the user cancels. Never rejects.
+   */
+  pickFolder: "shell_pick_folder",
 } as const;
 
 export const ShellActiveThread = z.object({ threadId: ThreadId.nullable() });
@@ -65,6 +70,9 @@ export const ShellOpenUrl = z.object({
     .regex(/^https?:\/\/[^\s"<>\\^`{|}\x00-\x1f\x7f]+$/i),
 });
 export type ShellOpenUrl = z.infer<typeof ShellOpenUrl>;
+
+export const ShellPickFolder = z.object({ title: z.string().max(200).optional() });
+export type ShellPickFolder = z.infer<typeof ShellPickFolder>;
 
 /** What the open commands reject with. */
 export const ShellError = z.object({

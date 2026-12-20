@@ -347,6 +347,8 @@ interface Commands {
   // ── Projects [A1] ───────────────────────────────────────────── target       exp   scope
   "project.add":        { args: { path: string; name?: string };                                       // —      —    host
                           result: { projectId: ProjectId } };
+  "project.create":     { args: { parent: string; name: string; git?: boolean };                       // —      —    host
+                          result: { projectId: ProjectId; path: string } };                          // new empty folder `name` in `parent` (absolute, existing), `git init` if asked, then adopted; an existing target only when empty
   "project.update":     { args: { projectId: ProjectId; patch: Partial<Pick<Project,
                             "name" | "worktreeSetupCommand" | "defaultProvider" | "defaultModel">> };   // project opt  host
                           result: {} };
@@ -497,7 +499,7 @@ interface Commands {
 
   // ── Host actions (local principal only) [A1] ──
   "host.openUrl":       { args: { url: string /* http/https only */ }; result: {} };
-  "host.openInEditor":  { args: { path: string; line?: number; column?: number; checkoutId?: CheckoutId }; result: {} }; // path must resolve inside a known checkout/project, or be absolute and exist
+  "host.openInEditor":  { args: { path: string; line?: number; column?: number; checkoutId?: CheckoutId }; result: {} }; // real path (links and junctions resolved) must lie inside a known project or checkout; a relative path needs checkoutId
   "host.openTerminal":  { args: { checkoutId: CheckoutId }; result: {} };                             // launches the user's own terminal app
 }
 ```

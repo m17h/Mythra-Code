@@ -3,6 +3,7 @@ import { useCallback, useRef } from "react";
 import { age } from "../frame/threads.ts";
 import { Button } from "../ui/Button.tsx";
 import { type GlyphKind, StateGlyph } from "../ui/StateGlyph.tsx";
+import type { HeldActions } from "./data.ts";
 import { type Shown, useDeparting } from "./departing.ts";
 import styles from "./Inbox.module.css";
 import type { DeskEntry } from "./model.ts";
@@ -30,6 +31,18 @@ export interface RowContext {
   select: (id: string) => void;
   open: (entry: DeskEntry) => void;
   bindKeys: (keys: CardKeys | null) => void;
+  /** Deliver or dismiss a `childResultsHeld` entry's results. */
+  held: HeldActions;
+}
+
+/**
+ * The follow-ups a thread waits on, for the row of its first entry (followups.md §7). A
+ * `followUpWaiting` entry says it itself, in its detail.
+ */
+export function waitingLine(entry: DeskEntry): string {
+  const w = entry.waitingOn ?? [];
+  if (w.length === 0 || entry.kind === "followUpWaiting") return "";
+  return w.length === 1 ? `Waiting on “${w[0]?.title}”` : `Waiting on ${w.length} follow-ups`;
 }
 
 /** A section: its head with a count, then its rows. Appears only when it has something. */
@@ -88,13 +101,16 @@ function Row({ shown, kind, ctx }: { shown: Shown; kind: SectionKind; ctx: RowCo
   } else if (kind === "running") {
     what = runningWord(entry.detail);
   } else if (kind === "followUps") {
-    const names = entry.waitingOn?.map((w) => w.title).join(", ");
-    what = names ? `Follow-up waiting on ${names}` : entry.detail;
+    // "Waiting on “Fix the upload test” — when its checks pass" (the engine's words).
+    what = entry.detail;
   } else if (kind === "needs") {
     where = `${project} › ${entry.title}`;
     bold = entry.detail;
     what = "";
   }
+  const waiting = waitingLine(entry);
+  if (waiting) where = `${where} · ${waiting}`;
+  if (entry.kind === "childResultsHeld" && on && ctx.held.error) where = ctx.held.error;
   const card = on && request && phrase !== undefined;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox's keys (J/K, Enter) drive the selection
@@ -149,6 +165,26 @@ function RowActions({
   entry: DeskEntry;
   ctx: RowContext;
 }) {
+  const threadId = entry.threadId;
+  if (entry.kind === "childResultsHeld" && threadId) {
+    const off = !ctx.held.ready(threadId);
+    return (
+      <div className={styles.acts}>
+        <Button size="sm" tabIndex={-1} disabled={off} onClick={() => ctx.held.dismiss(threadId)}>
+          Dismiss
+        </Button>
+        <Button
+          size="sm"
+          variant="key"
+          tabIndex={-1}
+          disabled={off}
+          onClick={() => ctx.held.deliver(threadId)}
+        >
+          Deliver
+        </Button>
+      </div>
+    );
+  }
   const label =
     kind === "failed" || kind === "review"
       ? entry.refs.receiptId

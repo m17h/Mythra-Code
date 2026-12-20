@@ -8,7 +8,7 @@ import { threadPath } from "../routes/nav.ts";
 import { Button, Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { matches, typingTarget } from "../ui/keys.ts";
-import { useAgentNames, useThreadTopics } from "./data.ts";
+import { useAgentNames, useHeldActions, useThreadTopics } from "./data.ts";
 import styles from "./Inbox.module.css";
 import { type RowContext, Section } from "./InboxList.tsx";
 import {
@@ -62,7 +62,16 @@ export function InboxPage() {
     () => sections.needs.flatMap((e) => (e.threadId && e.refs.requestId ? [e.threadId] : [])),
     [sections.needs],
   );
-  useThreadTopics(needsThreads);
+  // Held results are delivered at the thread's revision, so their threads are open too.
+  const heldThreads = useMemo(
+    () =>
+      sections.needs.flatMap((e) =>
+        e.threadId && e.kind === "childResultsHeld" ? [e.threadId] : [],
+      ),
+    [sections.needs],
+  );
+  useThreadTopics([...needsThreads, ...heldThreads]);
+  const held = useHeldActions();
   const names = useAgentNames(needsThreads);
   const requests = useSelector((s) => s.entities.request);
   const topics = useSelector((s) => s.topics);
@@ -94,6 +103,7 @@ export function InboxPage() {
     select: selected.set,
     open: openEntry,
     bindKeys,
+    held,
   };
 
   const movedByKey = useRef(false);

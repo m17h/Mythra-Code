@@ -1,9 +1,11 @@
 // What the Inbox reads besides the Desk: the threads of entries that need you (for the request
-// itself and the agent's name), kept open only while those entries are on screen.
-import type { ProviderId } from "@mythra/protocol";
+// itself, the agent's name and the revision held results are delivered at), kept open only while
+// those entries are on screen.
+import type { ProviderId, ThreadId } from "@mythra/protocol";
 import { useEffect, useMemo } from "react";
 import { agentName } from "../composer/binding.ts";
 import { useModels } from "../composer/useModels.ts";
+import { useCommand } from "../data/commands.ts";
 import { useClient, useSelector } from "../data/hooks.ts";
 
 /** Opens the thread topic of each id (shared with any other view that has it open). */
@@ -39,4 +41,33 @@ export function useAgentNames(threadIds: readonly string[]): ReadonlyMap<string,
     }
     return names;
   }, [threads, threadIds, models]);
+}
+
+export interface HeldActions {
+  /** The thread's revision is known and both commands may run. */
+  ready: (threadId: string) => boolean;
+  deliver: (threadId: string) => void;
+  dismiss: (threadId: string) => void;
+  error: string | undefined;
+}
+
+/**
+ * A `childResultsHeld` entry's Deliver and Dismiss (`child.deliverHeld` / `child.dismissHeld`), at
+ * the thread's revision from its open topic. One press, one command; a refusal shows its reason.
+ */
+export function useHeldActions(): HeldActions {
+  const threads = useSelector((s) => s.entities.thread);
+  const deliver = useCommand("child.deliverHeld");
+  const dismiss = useCommand("child.dismissHeld");
+  const act = (cmd: typeof deliver | typeof dismiss, threadId: string) => {
+    const rev = threads.get(threadId)?.rev;
+    if (rev === undefined) return;
+    void cmd.run({ parentThreadId: threadId as ThreadId }, { expectRev: rev });
+  };
+  return {
+    ready: (id) => threads.get(id) !== undefined && !deliver.disabled && !dismiss.disabled,
+    deliver: (id) => act(deliver, id),
+    dismiss: (id) => act(dismiss, id),
+    error: deliver.error ?? dismiss.error,
+  };
 }

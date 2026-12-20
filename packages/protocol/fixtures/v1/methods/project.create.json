@@ -1,0 +1,25 @@
+{
+  "params": {
+    "cmd": {
+      "id": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0a5c"
+    },
+    "args": {
+      "parent": "C:\\Users\\morgan\\code",
+      "name": "new-app",
+      "git": true
+    }
+  },
+  "result": {
+    "commandId": "0193f2a4-7c1e-7001-8a5b-3c9d2e1f0a5c",
+    "duplicate": false,
+    "appliedAt": "2026-12-19T10:08:00.000Z",
+    "watermark": "inst-7f3a.1043",
+    "revs": {
+      "project:prj_01JFX0PR0JECT0000000000002": 1
+    },
+    "result": {
+      "projectId": "prj_01JFX0PR0JECT0000000000002",
+      "path": "C:\\Users\\morgan\\code\\new-app"
+    }
+  }
+}

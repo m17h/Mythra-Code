@@ -12,6 +12,8 @@ import type { ProjectId, ProviderId, ThreadId, TopicRef, UsageQuery } from "@myt
 import { AgentConfigFeature } from "./agent-config.ts";
 import { Attached, unsupported } from "./base.ts";
 import { ChecksFeature } from "./checks-port.ts";
+import { HostActions } from "./host-actions.ts";
+import { hostPlatform, type Launcher, nodeLauncher } from "./host-open.ts";
 import { Outputs } from "./outputs.ts";
 import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
 import { RunSessions } from "./run.ts";
@@ -45,6 +47,8 @@ export interface FeatureDeps {
   worktreeSetupTimeoutMs?: number | undefined;
   /** A generated title call's time limit (default 30 s). */
   titleTimeoutMs?: number | undefined;
+  /** Starts the browser or editor for `host.open*` (default: a detached child, no shell). */
+  launcher?: Launcher | undefined;
 }
 
 type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort & engine.TitlesPort;
@@ -86,6 +90,10 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     ...(deps.titleTimeoutMs === undefined ? {} : { timeoutMs: deps.titleTimeoutMs }),
   });
 
+  const hostActions = new HostActions(a, {
+    launcher: deps.launcher ?? nodeLauncher,
+    platform: hostPlatform(),
+  });
   const toolOutputs = new ToolOutputs(a, outputs);
   const setups = new WorktreeSetups(a, outputs, {
     spawner: deps.spawner,
@@ -235,6 +243,14 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     titles: port,
     // Core answers `checkout.remove` itself (M2.4).
     host: {
+      // `host.openUrl` and `host.openInEditor`; other `host.*` and `blob.*` stay unsupported.
+      async prepare(call) {
+        return HostActions.handles(call.method) ? hostActions.prepare(call) : undefined;
+      },
+      async command(call) {
+        if (HostActions.handles(call.method)) return hostActions.command(call);
+        throw unsupported(call.method);
+      },
       startWorktreeSetup: (req) => setups.start(req),
       startToolOutput: (req) => toolOutputs.start(req),
       appendToolOutput: (id, data) => toolOutputs.append(id, data),

@@ -81,7 +81,11 @@ export const systemCommands = {
 
   // Host actions: local principal only (scope `host` is never granted to a device).
   "host.openUrl": command("host", none, z.object({ url: z.url({ protocol: /^https?$/ }) }), Empty),
-  /** `path` must resolve inside a known checkout/project, or be absolute and exist. */
+  /**
+   * Opens a file or folder in the user's editor (else the OS default app). Its real path, links
+   * and junctions resolved, must lie inside a known project or checkout; a relative `path`
+   * resolves against `checkoutId`.
+   */
   "host.openInEditor": command(
     "host",
     none,
