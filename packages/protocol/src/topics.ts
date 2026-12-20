@@ -188,6 +188,18 @@ export const TOPICS = {
     ops: ENTITY_OPS,
     tag: "A1",
   },
+  /**
+   * Every sub-agent at work, across all threads, for the Agents panel and its count (M3.12):
+   * non-terminal child tasks, plus the finished ones from a busy parent's latest launching turn,
+   * with their parent and child threads. Read-only.
+   */
+  agents: {
+    ref: ref("agents"),
+    snapshot: z.object({ children: z.array(ChildTask), threads: z.array(Thread) }),
+    entityTypes: ["childTask", "thread"],
+    ops: ENTITY_OPS,
+    tag: "A1",
+  },
   settings: {
     ref: ref("settings"),
     snapshot: z.object({ settings: Settings }),
@@ -217,6 +229,7 @@ export const TopicRef = z.discriminatedUnion("topic", [
   TOPICS.thread.ref,
   TOPICS.output.ref,
   TOPICS.usage.ref,
+  TOPICS.agents.ref,
   TOPICS.settings.ref,
   TOPICS.relay.ref,
 ]);
@@ -233,6 +246,7 @@ export const TopicSnapshot = z.union([
   TOPICS.thread.snapshot,
   TOPICS.output.snapshot,
   TOPICS.usage.snapshot,
+  TOPICS.agents.snapshot,
   TOPICS.settings.snapshot,
   TOPICS.relay.snapshot,
 ]);

@@ -18,6 +18,7 @@ import {
   LandPreview,
   ModelInfo,
   Receipt,
+  Request,
   Thread,
   Turn,
   UsageQuery,
@@ -85,6 +86,14 @@ export const queries = {
       limit: z.int().min(1).max(500).optional(),
     }),
     z.object({ followUps: z.array(FollowUp) }),
+  ),
+  /**
+   * Requests routed to a parent agent (decisions/0006), any state, oldest first: those a thread's
+   * sub-agents sent it, or, for a sub-agent's own thread, those it sent. Read-only (M3.12).
+   */
+  "child.requests": query(
+    z.object({ threadId: ThreadId, limit: z.int().min(1).max(500).optional() }),
+    z.object({ requests: z.array(Request) }),
   ),
   "receipt.list": query(
     z.object({ threadId: ThreadId, limit: z.int().min(1).optional() }),

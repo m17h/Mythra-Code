@@ -1,0 +1,56 @@
+{
+  "params": {
+    "threadId": "thr_01JFX0THREAD0000000000001"
+  },
+  "result": {
+    "requests": [
+      {
+        "id": "req_01JFX0REQVEST00000000001",
+        "rev": 1,
+        "threadId": "thr_01JFX0THREAD0000000000002",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "runtimeGeneration": 1,
+        "kind": "approval",
+        "blocking": true,
+        "state": "answered",
+        "prompt": {
+          "kind": "approval",
+          "action": "command",
+          "title": "Run pnpm install",
+          "command": "pnpm install",
+          "cwd": "C:\\mw\\ab12"
+        },
+        "options": [
+          {
+            "id": "allow",
+            "label": "Allow",
+            "kind": "allow"
+          },
+          {
+            "id": "allow-session",
+            "label": "Allow for this session",
+            "kind": "allowSession"
+          },
+          {
+            "id": "deny",
+            "label": "Deny",
+            "kind": "deny"
+          }
+        ],
+        "createdAt": "2026-12-19T10:02:00.000Z",
+        "routedTo": {
+          "kind": "parentAgent",
+          "parentThreadId": "thr_01JFX0THREAD0000000000001"
+        },
+        "claim": {
+          "by": "agent:thr_01JFX0THREAD0000000000001",
+          "at": "2026-12-19T10:03:00.000Z",
+          "answer": {
+            "kind": "approval",
+            "optionId": "allow"
+          }
+        }
+      }
+    ]
+  }
+}

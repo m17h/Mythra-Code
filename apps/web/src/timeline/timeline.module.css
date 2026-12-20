@@ -387,11 +387,13 @@ code.wlText {
 /* ── The agents record ── */
 .dlg {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   padding: var(--sp-4) 0 var(--sp-16);
 }
 
 .dlgHead {
+  position: relative;
   display: grid;
   grid-template-columns: 12px auto;
   align-items: center;
@@ -433,6 +435,7 @@ code.wlText {
 .dlgRows {
   justify-self: stretch;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: var(--sp-4) 0 var(--sp-4) 7px;
   padding-left: var(--sp-16);
   box-shadow: inset 1px 0 0 var(--line-2);
@@ -440,6 +443,7 @@ code.wlText {
 }
 
 .arow {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--sp-8);
@@ -498,6 +502,56 @@ code.wlText {
 .arow:hover .go,
 .arow:focus-visible .go {
   opacity: 1;
+}
+
+/* Unfolded record: "Requests Opus answered", then one line per request (M3.12) */
+.dlgSub {
+  padding: var(--sp-8) 0 var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.dlgReq {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: calc(26px * var(--density));
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+
+.dlgReq code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--text-1);
+}
+
+/* Back in a thread, the agent row you came from glows once (motion.md › Back) */
+.arow::after,
+.dlgHead::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--fill-selected);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.arow[data-came]::after,
+.dlgHead[data-came]::after {
+  animation: came var(--dur-came) var(--ease-out) 1 both;
+}
+
+@keyframes came {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .glyph {

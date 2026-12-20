@@ -15,6 +15,7 @@ import {
   reduceChildTask,
 } from "../lifecycle/child-task.ts";
 import { accessRank } from "./access.ts";
+import { taskState } from "./blocked.ts";
 import { taskRequests } from "./child-requests.ts";
 import { activeTurn, commit, type DelegationCtx, ToolError } from "./context.ts";
 import { startApprovedChild } from "./launch.ts";
@@ -34,19 +35,6 @@ export interface FollowUps {
   planWake(parentThreadId: string, held: boolean): void;
 }
 
-function stateOf(t: TaskRecord, openRequests: number): ChildTaskState {
-  const live = !isChildTerminal(t.status);
-  return {
-    status: t.status,
-    delivery: t.delivery,
-    launchApproval: t.launchApproval,
-    paid: t.billing.source === "apiKey" || t.billing.source === "unknown",
-    ...(t.stopCause && !live ? { stopCause: t.stopCause } : {}),
-    ...(t.stopCause && live ? { stopPending: t.stopCause } : {}),
-    openRequests,
-  };
-}
-
 /** Applies events in order, writes the task once, then runs the effects. */
 export async function applyTaskEvents(
   ctx: DelegationCtx,
@@ -56,7 +44,7 @@ export async function applyTaskEvents(
   lastTurn: Turn | null = null,
   seed: Partial<ChildTaskState> = {},
 ): Promise<TaskRecord> {
-  let state: ChildTaskState = { ...stateOf(task, 0), ...seed };
+  let state: ChildTaskState = { ...taskState(task, 0), ...seed };
   const effects: ChildTaskEffect[] = [];
   for (const e of events) {
     const r = reduceChildTask(state, e);

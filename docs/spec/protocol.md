@@ -203,6 +203,7 @@ type TopicRef =
   | { topic: "thread"; threadId: ThreadId }          // [A1]
   | { topic: "output"; outputId: OutputId }          // [A1]
   | { topic: "usage" }                               // [A1]
+  | { topic: "agents" }                              // [A1] M3.12
   | { topic: "settings" }                            // [A1]
   | { topic: "relay" };                              // [A1]
 ```
@@ -218,6 +219,7 @@ type TopicRef =
 | `thread` | `ThreadSnapshot` (below) | `thread`, `turn`, `queueEntry`, `request`, `item`, `draft`, `receipt`, `checkRun`, `childTask`, `followUp`, `threadLaunch`, `runSession`, `terminal`, `checkout` + `text` ops |
 | `output` | `{output: OutputInfo, tail: string, tailOffset: number}` (last 256 KiB) | `output` ops; `upsert` of `runSession`/`terminal`/`checkRun` when the source ends |
 | `usage` | `{summary: UsageSummary, budgets: Budget[], limits: ProviderLimit[]}` | `usageSummary`, `budget`, `providerLimit` |
+| `agents` | `{children: ChildTask[], threads: Thread[]}`: every non-terminal child task across all threads, plus the finished ones from a busy parent's latest launching turn, and their parent and child threads (the Agents panel, M3.12). A task whose threads it doesn't hear yet resnapshots it (`scopeChanged`) | `childTask`, `thread` |
 | `settings` | `{settings: Settings}` | `settings` |
 | `relay` | `{status: RelayStatus}` | `relayStatus` |
 
@@ -517,6 +519,9 @@ interface Queries {
                           result: FileDiff };                 // ≤ 2 MiB; else truncated: true
   "receipt.get":        { params: { receiptId: ReceiptId }; result: { receipt: Receipt; checkRuns: CheckRun[] } };
   "receipt.list":       { params: { threadId: ThreadId; limit?: number }; result: { receipts: Receipt[] } };
+  // Requests routed to a parent agent (decisions/0006), any state, oldest first: those a thread's
+  // sub-agents sent it, or those a sub-agent sent. For the agents record's tally (M3.12).
+  "child.requests":     { params: { threadId: ThreadId; limit?: number /* ≤ 500, default 200 */ }; result: { requests: Request[] } };
   "checks.suggest":     { params: { projectId: ProjectId }; result: { suggestions: CheckDraft[] } };
   "checkRun.get":       { params: { checkRunId: CheckRunId }; result: { checkRun: CheckRun } };
   "output.read":        { params: { outputId: OutputId; offset: number; length: number /* ≤ 1 MiB */ }; result: { data: string; offset: number; eof: boolean } };

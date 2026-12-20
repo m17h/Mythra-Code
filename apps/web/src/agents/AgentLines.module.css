@@ -1,0 +1,34 @@
+/* A sub-agent's own timeline: the line that says who started it, and its brief's sender. */
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  color: var(--text-1);
+  text-decoration-color: currentColor;
+}
+
+/* In an agent's thread, its parent agent is the one asking, not you: the bubble says who */
+.from {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding-right: var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-2);
+}
+
+.ell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

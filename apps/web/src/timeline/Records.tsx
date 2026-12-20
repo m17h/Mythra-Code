@@ -2,6 +2,7 @@
 // an agent's report. Each says what the engine reported, in words, with a glyph; none of them is
 // inferred from time passing.
 import type { EntityOf } from "@mythra/client";
+import { AnsweredNotice, AskedLine } from "../agents/AgentLines.tsx";
 import { useSelector } from "../data/hooks.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { clockTime, type ItemOf, type Turn } from "./rows.ts";
@@ -19,6 +20,15 @@ const NOTICE_ICON: Record<string, IconName> = {
 };
 
 export function NoticeRow({ item }: { item: ItemOf<"notice"> }) {
+  const plain = <PlainNotice item={item} />;
+  // A sub-agent's request its parent agent answered: drawn from the request (agents/).
+  if (item.refs?.some((r) => r.type === "request")) {
+    return <AnsweredNotice item={item} fallback={plain} />;
+  }
+  return plain;
+}
+
+function PlainNotice({ item }: { item: ItemOf<"notice"> }) {
   const warn = item.notice === "deliveryUnknown" || item.notice === "limitWarning";
   return (
     <div
@@ -146,15 +156,10 @@ export function RequestRecord({ item }: { item: ItemOf<"request"> }) {
       );
     }
     if (!byParent) return null; // the open card is below the timeline
-    return (
-      <div className={styles.rec}>
-        <Icon name="clock" className={styles.recIcon} />
-        <span className={styles.recText}>
-          Waiting for its thread's agent: <code>{what}</code>
-        </span>
-      </div>
-    );
+    return <AskedLine request={request} />;
   }
+  // The engine's notice records who answered a routed request (AnsweredNotice); don't say it twice.
+  if (byParent) return null;
   return (
     <div className={styles.rec}>
       <Icon
@@ -162,7 +167,6 @@ export function RequestRecord({ item }: { item: ItemOf<"request"> }) {
         className={answered.ok ? styles.positive : styles.negative}
       />
       <span className={styles.recText}>
-        {byParent ? "Its thread's agent: " : ""}
         {answered.words}: <code>{what}</code>
       </span>
       <span className={styles.meta}>{clockTime(request.claim?.at)}</span>

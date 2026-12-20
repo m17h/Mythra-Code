@@ -23,6 +23,7 @@ import {
   type TopicRef,
   type Turn,
 } from "@mythra/protocol";
+import { readAgents } from "../delegation/agents-topic.ts";
 import { fromRow, toChildTask } from "../delegation/tasks.ts";
 import { followUpFromRow, launchFromRow, toFollowUp, toLaunch } from "../followups/records.ts";
 import { parseWatermark } from "../store/hash.ts";
@@ -127,6 +128,10 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
       return threadSnapshot(store, String(ref.threadId));
     case "desk":
       return deskSnapshot(ctx);
+    case "agents": {
+      const r = await readAgents(store);
+      return done(r.snapshot, r.watermark, r.interest);
+    }
     case "settings": {
       const watermark = await store.watermark();
       const { settings } = await loadSettings(store, ctx.worktreeRoot);

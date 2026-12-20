@@ -69,6 +69,7 @@ const SNAPSHOT_FIELDS: Record<TopicName, Record<string, EntityType>> = {
   },
   output: {},
   usage: { summary: "usageSummary", budgets: "budget", limits: "providerLimit" },
+  agents: { children: "childTask", threads: "thread" },
   settings: { settings: "settings" },
   relay: { status: "relayStatus" },
 };

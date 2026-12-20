@@ -37,6 +37,7 @@ import {
 import { commit, type DelegationCtx, ToolError } from "./context.ts";
 import { touchDesk } from "./desk-refresh.ts";
 import { heldWake } from "./held.ts";
+import { routedRequests } from "./routed-list.ts";
 import {
   acknowledge,
   applyTaskEvents,
@@ -327,8 +328,12 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
     await this.lane(() => this.followUps.armAll());
   }
 
-  /** `followUp.list` (protocol.md §4.4). */
+  /** `followUp.list` and `child.requests` (protocol.md §4.4). */
   async query(method: QueryName, params: unknown): Promise<unknown> {
+    if (method === "child.requests") {
+      const p = params as { threadId: string; limit?: number };
+      return { requests: await routedRequests(this.core.store, p.threadId, p.limit ?? 200) };
+    }
     if (method !== "followUp.list") throw new EngineError("CAPABILITY_UNSUPPORTED", method);
     const p = params as { projectId?: string; statuses?: FollowUpStatus[]; limit?: number };
     const rows = await this.followUps.list({

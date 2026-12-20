@@ -1,6 +1,7 @@
 import { ProjectId, ThreadId } from "@mythra/protocol";
 import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { cameBack } from "../agents/back.ts";
 import { Drawer } from "../frame/Drawer.tsx";
 import { useFrame } from "../frame/state.tsx";
 import { Thread } from "../Thread.tsx";
@@ -31,6 +32,14 @@ export function ThreadPage() {
   const [shownAgent, setShownAgent] = useState(pushed);
   if (pushed && pushed !== shownAgent) setShownAgent(pushed);
   const agentView = usePresence(pushed !== undefined, "dur-exit");
+
+  // Back in the thread: focus returns to the row that opened the agent, which glows once.
+  const was = useRef(pushed);
+  useEffect(() => {
+    const left = was.current;
+    was.current = pushed;
+    if (left && !pushed) cameBack(left);
+  }, [pushed]);
 
   if (!projectId.success || !threadId.success) {
     return <p className={styles.notice}>This link doesn't point at a thread.</p>;

@@ -1,82 +1,64 @@
-// The agents record (screens.md, running thread 4): one record per turn that started sub-agents.
-// Folded: "Started 12 agents · 3 working · 1 waiting · …" and the trust line, who answered their
-// requests (never the user, decisions/0006). Unfolded: a row per agent that opens its thread. A basic
-// version; M3.12 finishes it (provider logos, the Agents panel, steering).
+// The agents record (screens.md, running thread 4; round 3.1 ia.md §5): one record per turn that
+// started sub-agents, folded to two lines. "Started 12 agents · 3 working · 1 waiting · …", then who
+// answered their requests: "Opus 5.5 answered 5 requests from them: 4 allowed, 1 denied" (never
+// the user, decisions/0006), each count from the engine (`child.requests`). Unfolded: one row per
+// agent that opens its thread, then the requests its agent answered, one line each.
+import { selectThread } from "@mythra/client";
+import { answered, useAgentNames, useRoutedRequests } from "../agents/data.ts";
+import { AGENT_GLYPH, agentState, stateCounts } from "../agents/model.ts";
 import { useSelector } from "../data/hooks.ts";
+import { StateGlyph } from "../ui/StateGlyph.tsx";
 import { useOpen, useTimelineEnv } from "./context.ts";
-import { Icon, type IconName, Spinner } from "./icons.tsx";
+import { Icon } from "./icons.tsx";
 import { useElapsed } from "./RunRow.tsx";
-import type { Child } from "./rows.ts";
+import { type Child, clockTime } from "./rows.ts";
 import styles from "./timeline.module.css";
 
-type State = "working" | "waiting" | "queued" | "done" | "stopped" | "failed";
-
-const STATE: Record<string, State> = {
-  starting: "working",
-  running: "working",
-  waitingChildren: "working",
-  blocked: "waiting",
-  queued: "queued",
-  awaitingLaunchApproval: "queued",
-  completed: "done",
-  cancelled: "stopped",
-  interrupted: "stopped",
-  launchDenied: "stopped",
-  failed: "failed",
-};
-
-const ORDER: State[] = ["working", "waiting", "queued", "done", "stopped", "failed"];
-const GLYPH: Record<State, IconName | null> = {
-  working: null,
-  waiting: "clock",
-  queued: "clock",
-  done: "check",
-  stopped: "stop",
-  failed: "xCircle",
-};
-
-const stateOf = (c: Child): State => STATE[c.status] ?? "working";
-
-function useTrustLine(threadId: string, childThreadIds: ReadonlySet<string>): string {
-  const tally = useSelector((s) => {
-    let allowed = 0;
-    let denied = 0;
-    for (const r of s.entities.request.values()) {
-      if (r.routedTo?.parentThreadId !== threadId || !childThreadIds.has(r.threadId)) continue;
-      const a = r.claim?.answer;
-      if (!a) continue;
-      const option = a.kind === "approval" ? r.options.find((o) => o.id === a.optionId) : undefined;
-      if (option?.kind === "deny" || ("approve" in a && a.approve === false)) denied++;
-      else allowed++;
-    }
-    return `${allowed}:${denied}`;
-  });
-  const [allowed = 0, denied = 0] = tally.split(":").map(Number);
-  const total = allowed + denied;
-  if (!total) return "Their requests go to this thread's agent, not to you";
-  const parts = [allowed && `${allowed} allowed`, denied && `${denied} denied`].filter(Boolean);
-  return `This thread's agent answered ${total} ${total === 1 ? "request" : "requests"} from them: ${parts.join(", ")}`;
-}
+/** A launch is paid when it bills an API key, or nobody can tell (subagents.md §5.4). */
+const PAID: Record<string, string> = { apiKey: "API key", unknown: "billing unknown" };
 
 export function AgentsRecord({ rowKey, agents }: { rowKey: string; agents: readonly Child[] }) {
   const env = useTimelineEnv();
   const [open, toggle] = useOpen(rowKey);
-  const counts = new Map<State, number>();
-  for (const c of agents) counts.set(stateOf(c), (counts.get(stateOf(c)) ?? 0) + 1);
-  const summary = ORDER.flatMap((s) => (counts.get(s) ? [`${counts.get(s)} ${s}`] : [])).join(
-    " · ",
-  );
-  const trust = useTrustLine(env.threadId, new Set(agents.map((c) => c.childThreadId)));
+  const thread = useSelector((s) => selectThread(s, env.threadId));
+  const agent = useAgentNames([thread])(thread);
+  const ids = new Set(agents.map((c) => c.childThreadId));
+  // A task's revision moves whenever one of its requests is answered: read the tally again then.
+  const version = agents.map((c) => `${c.id}:${c.rev}`).join(",");
+  const requests = useRoutedRequests(env.threadId, version).filter((r) => ids.has(r.threadId));
+  const done = answered(requests);
+  const mine = done.filter((a) => !a.byEngine);
+  const allowed = mine.filter((a) => a.allowed).length;
+  const denied = mine.length - allowed;
+  const failedClosed = done.length - mine.length;
+  const trust = mine.length
+    ? `${agent} answered ${mine.length} ${mine.length === 1 ? "request" : "requests"} from them: ${[
+        allowed && `${allowed} allowed`,
+        denied && `${denied} denied`,
+      ]
+        .filter(Boolean)
+        .join(", ")}${failedClosed ? `; Mythra denied ${failedClosed} nobody answered` : ""}`
+    : failedClosed
+      ? `Mythra denied ${failedClosed} ${failedClosed === 1 ? "request" : "requests"} nobody answered`
+      : `Their requests go to ${agent}, never to you`;
+  const titleOf = new Map(agents.map((c) => [c.childThreadId, c.title]));
+
   return (
     <div className={styles.dlg}>
-      <button type="button" className={styles.dlgHead} aria-expanded={open} onClick={toggle}>
+      <button
+        type="button"
+        className={styles.dlgHead}
+        aria-expanded={open}
+        data-record-agents={[...ids].join(" ")}
+        onClick={toggle}
+      >
         <Icon name="chevron" size={12} className={styles.chev} />
         <span className={styles.dlgL1}>
           <span className={styles.dlgStarted}>
             Started {agents.length} {agents.length === 1 ? "agent" : "agents"}
           </span>
           <span className={styles.sepDot} aria-hidden="true" />
-          <span>{summary}</span>
+          <span>{stateCounts(agents)}</span>
         </span>
         <span className={styles.dlgL2}>
           <Icon name="shield" className={styles.recIcon} />
@@ -88,18 +70,52 @@ export function AgentsRecord({ rowKey, agents }: { rowKey: string; agents: reado
           {agents.map((c) => (
             <AgentRow key={c.id} child={c} />
           ))}
+          {done.length > 0 && (
+            <>
+              <div className={styles.dlgSub}>Requests {agent} answered</div>
+              {done.map(({ request: r, allowed: ok, byEngine }) => (
+                <div key={r.id} className={styles.dlgReq}>
+                  <Icon
+                    name={ok ? "check" : "x"}
+                    className={ok ? styles.positive : styles.negative}
+                  />
+                  <span className={styles.arowTitle} data-tip-overflow="">
+                    <span data-truncate="">
+                      {byEngine ? "Mythra denied" : ok ? "Allowed" : "Denied"}{" "}
+                      <code>{commandOf(r)}</code> for {titleOf.get(r.threadId) ?? "an agent"}
+                      {feedbackOf(r) && `: ${feedbackOf(r)}`}
+                    </span>
+                  </span>
+                  <span className={styles.st}>{clockTime(r.claim?.at)}</span>
+                </div>
+              ))}
+            </>
+          )}
         </div>
       )}
     </div>
   );
 }
 
+type Req = ReturnType<typeof useRoutedRequests>[number];
+
+function commandOf(r: Req): string {
+  const p = r.prompt;
+  if (p.kind === "approval") return p.command ?? p.title;
+  if (p.kind === "question") return p.questions[0]?.text ?? "a question";
+  return "a request";
+}
+
+function feedbackOf(r: Req): string {
+  const a = r.claim?.answer;
+  return a && "feedback" in a && a.feedback ? a.feedback : "";
+}
+
 function AgentRow({ child }: { child: Child }) {
   const env = useTimelineEnv();
-  const state = stateOf(child);
+  const state = agentState(child);
   const running = state === "working" || state === "waiting";
   const elapsed = useElapsed(child.startedAt, running ? undefined : child.endedAt, true);
-  const glyph = GLYPH[state];
   const end =
     state === "queued"
       ? "Queued"
@@ -111,22 +127,27 @@ function AgentRow({ child }: { child: Child }) {
             ? "Waiting"
             : elapsed;
   const model = child.executedModel ?? child.model;
-  const billing = child.billing.source === "apiKey" ? " · API key" : "";
+  // The cost source of a paid launch, where the design puts it: a notice, nothing waits on you.
+  const paid = PAID[child.billing.source];
   return (
     <button
       type="button"
       className={styles.arow}
+      data-arow={child.childThreadId}
       disabled={!env.openThread}
-      title="Open its thread"
+      data-tip="Open its thread"
       onClick={() => env.openThread?.(child.childThreadId)}
     >
-      <span className={styles.glyph}>
-        {glyph ? <Icon name={glyph} className={styles.recIcon} /> : <Spinner size={14} />}
-      </span>
+      <StateGlyph kind={AGENT_GLYPH[state]} />
       <span className={styles.arowTitle}>{child.title}</span>
       <span className={styles.who}>
         {model}
-        {billing}
+        {paid && (
+          <span data-tip={child.billing.label || paid}>
+            {" · "}
+            {paid}
+          </span>
+        )}
       </span>
       <span className={styles.st}>{end}</span>
       <Icon name="chevron" className={styles.go} />
