@@ -1,0 +1,27 @@
+/* Mythra Code 2.0 · round 3 · motion that CSS owns (loops and one-shots on pseudo-elements),
+ * plus the reduced and still modes. Arrivals, departures and moves are driven by core.js with
+ * the Web Animations API, from the same tokens. system.md §8 has the full table. */
+
+/* Hover-revealed actions fade; nothing else on hover animates. */
+.fade-in-hover { opacity: 0; transition: opacity var(--dur-1) linear; }
+:hover > .fade-in-hover, :focus-within > .fade-in-hover { opacity: 1; }
+
+/* Reduced motion: nothing travels, nothing loops forever. Changes cross-fade quickly or happen at once. */
+[data-motion="reduced"] .spin { animation: pulse 2s ease-in-out infinite; }
+[data-motion="reduced"] .ml-svg,
+[data-motion="reduced"] .ml-piece,
+[data-motion="reduced"] .ml-ghost path { transition: none !important; }
+[data-motion="reduced"] .ml-bob,
+[data-motion="reduced"] .ml-sheen,
+[data-motion="reduced"] .ml-cursor,
+[data-motion="reduced"] .cursor,
+[data-motion="reduced"] .land[data-x-sheen]::after { animation: none !important; }
+[data-motion="reduced"] .req[data-x-fresh]::after { animation: ring-still 900ms linear 1 both; }
+@keyframes ring-still { 0%, 100% { opacity: 0; } 30%, 60% { opacity: 1; } }
+[data-motion="reduced"] .switch::after,
+[data-motion="reduced"] .worked .chev,
+[data-motion="reduced"] .prow .chev { transition: none; }
+
+/* Still: used for screenshots. Every transition and loop is frozen at its resting state. */
+[data-still] *, [data-still] *::before, [data-still] *::after { transition: none !important; animation: none !important; }
+[data-still] .cursor { opacity: 1; }
