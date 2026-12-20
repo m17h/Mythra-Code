@@ -23,6 +23,7 @@ import {
   type UsageRecord,
 } from "@mythra/usage";
 import { type Attached, EngineError, type Tx } from "./base.ts";
+import { PlanLimits } from "./plan-limits.ts";
 
 interface RecordRow {
   id: string;
@@ -69,13 +70,16 @@ export class UsageFeature {
   readonly #timeZone: string;
   #budgets: Budget[] = [];
   #timer: (() => void) | null = null;
+  readonly #limits: PlanLimits;
 
   constructor(a: Attached, timeZone?: string) {
     this.#a = a;
+    this.#limits = new PlanLimits(a);
     this.#timeZone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   async attach(): Promise<void> {
+    this.#limits.attach();
     this.#budgets = await this.#evaluate();
   }
 
@@ -107,8 +111,10 @@ export class UsageFeature {
     const monthStart = rangePeriod("month", now, this.#timeZone).start.toISOString();
     const records = await this.#records(monthStart);
     const summary = summarize(records, { table: PRICING_TABLE, timeZone: this.#timeZone, now });
-    // Provider-reported limits (5h, weekly) reach the engine with provider detection; none yet.
-    return { snapshot: { summary, budgets: this.#budgets, limits: [] }, interest: ["usage"] };
+    // Provider-reported plan limits: what is known now; a stale read answers as a delta.
+    this.#limits.refreshStale();
+    const limits = this.#limits.list();
+    return { snapshot: { summary, budgets: this.#budgets, limits }, interest: ["usage"] };
   }
 
   /** `limits.set`: the full list of budgets; any not listed is removed. */
@@ -159,6 +165,7 @@ export class UsageFeature {
   }
 
   close(): void {
+    this.#limits.close();
     this.#timer?.();
     this.#timer = null;
   }

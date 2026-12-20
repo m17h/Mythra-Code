@@ -412,10 +412,15 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Status: active
 - Seen in: 1.x
 - Symptom: A valid update that carries no windows leaves a stale percentage on screen if ignored.
-- Handling: Parse push and poll (`account/rateLimits/read`) with one parser; an empty update clears.
-  Don't call `account/rateLimits/read` under API-key billing (no quota).
-- Proof: unit test of the parser with an empty payload.
-- Last known versions: Codex 0.172
+- Handling: Parse push and poll (`account/rateLimits/read`) with one parser. An empty **read**
+  clears; since 0.177 a push is sparse and an empty one changes nothing (CODEX-054). Don't call
+  `account/rateLimits/read` under API-key billing (no quota). Windows are named by
+  `windowDurationMins` (300 → `5h`, 10080 → `weekly`), never by `primary`/`secondary`: a ChatGPT
+  Pro Lite read has only a weekly `primary`.
+- Proof: `packages/provider-codex/src/limits.test.ts` on a scrubbed recording of
+  `account/rateLimits/read` (`fixtures/codex/rate-limits-read.json`), plus the empty read and the
+  API-key case through the fake app-server.
+- Last known versions: Codex 0.177.1 (read recorded 2026-12-20)
 - Removal condition: Never.
 - Source: src/lib/codexEvents.ts:591-598; lib.rs:11405-11408
 
@@ -796,3 +801,22 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: 0.177.1 (schema; not yet recorded live).
 - Removal condition: none expected; revisit if Codex accepts typed local files.
 - Source: `packages/provider-codex/src/config.ts` (`userInput`), `adapter.ts` (`textOnly`).
+
+### CODEX-054 — `account/rateLimits/updated` is sparse and names one metered bucket
+- Status: active
+- Seen in: `packages/provider-codex/src/generated/v2/AccountRateLimitsUpdatedNotification.ts` and
+  `v2/GetAccountRateLimitsResponse.ts` (codex-cli 0.177.1)
+- Symptom: The push is a "sparse rolling rate-limit update": clients merge it into the last
+  `account/rateLimits/read` or read again, and a null field doesn't clear what was seen. Each
+  snapshot carries a `limitId`; the read has the plan's own bucket (`codex`) as `rateLimits` plus
+  every bucket in `rateLimitsByLimitId` (per-model quotas). Replacing the display with each push
+  would blank a window the push left out, or show a per-model quota as the plan's.
+- Handling: `limitsReport(…, "update")` drops a push whose `limitId` is set and isn't `codex`, and
+  reports only the windows the push carries; the engine (`apps/engine/src/features/plan-limits.ts`)
+  merges updates and lets only a read replace. Per-model buckets aren't shown yet.
+- Proof: "a push updates only the windows it carries, and only for the plan's own bucket" and the
+  fake app-server push test in `packages/provider-codex/src/limits.test.ts`; the merge in
+  `apps/engine/src/features/plan-limits.test.ts`.
+- Last known versions: 0.177.1 (schema; the push not yet recorded live, since it needs a turn).
+- Removal condition: none expected.
+- Source: `packages/provider-codex/src/account.ts` (`limitsReport`).

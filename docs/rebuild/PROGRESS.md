@@ -1097,3 +1097,38 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     The untouched base commit failed `followup-checks.test.ts` the same way at the same time. The
     three follow-up and handoff files passed when run alone (11 tests). Re-run `pnpm check` on a
     quiet PC before merging.
+- **Provider-reported plan limits (rest of M3.14, ticked; branch `t3/wire-provider-usage-limits`):**
+  - **What each provider reports:** Codex (0.177.1): `account/rateLimits/read` gives the plan's
+    bucket (`limitId: "codex"`) with `primary`/`secondary` windows (`usedPercent` 0-100,
+    `windowDurationMins`, `resetsAt` epoch seconds), plus per-model buckets in
+    `rateLimitsByLimitId`, credits and `planType`; the `account/rateLimits/updated` push is sparse
+    and per bucket (CODEX-054). A live read on this PC (ChatGPT Pro Lite) had only a weekly
+    `primary` at 23%, no 5-hour window. Claude (CLI 2.1.346, SDK 0.3.353): the SDK's experimental
+    structured `/usage` answer (`five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
+    `model_scoped[]`, utilization 0-100, ISO resets; CLAUDE-048 now active), read on the passive
+    probe with no model request (~8 s here, a Max login: weekly 94%, "Fable" weekly 0%, no 5-hour
+    window); and `rate_limit_event` during turns (utilization 0-1, often absent; an undeclared
+    `unifiedWindows` map, CLAUDE-073). API-key logins report no plan limits from either.
+  - **What landed:** `provider-kit` `limits.ts` (`LimitsReport` snapshot/update, `LimitsEmitter`,
+    `windowName`) and an optional `ProviderAdapter.limits` (`read`, `subscribe`); core's provider
+    port gained `limitProviders`, `readLimits`, `onLimits`. Codex: `limitsReport` in `account.ts`,
+    pushes fanned out from every runtime by the supervisor. Claude: `limits.ts`, the probe's
+    `usage` option (own 15 s bound), the parser's `onLimits` (in or out of a turn). Engine:
+    `features/plan-limits.ts` keeps the last report per window, merges pushes, lets only a read
+    replace, and publishes `providerLimit` upserts and removes on the `usage` topic. Web: per-model
+    windows ("weekly Fable") read "Fable this week".
+  - **Freshness:** pushes apply at once; a read happens when the `usage` topic opens and the last
+    read is five minutes old or more, and 30 s after the soonest reported reset (timers past a day
+    re-arm). Never two reads of one provider within a minute, one in flight at a time. A failed
+    read keeps the last values; an API key, sign-out or uninstall clears them; a failed detection
+    keeps them.
+  - **Fixtures:** scrubbed recordings `provider-codex/fixtures/codex/rate-limits-read.json` and
+    `provider-claude/fixtures/claude/usage-read.json` (both free reads, no model request); the
+    Claude push is proven on the existing `stream.jsonl`; the Codex push through the fake
+    app-server. Tests: `provider-codex/src/limits.test.ts`, `provider-claude/src/limits.test.ts`,
+    `apps/engine/src/features/plan-limits.test.ts`.
+  - **Open:** (1) Codex per-model buckets (`rateLimitsByLimitId` other than `codex`) and credits
+    aren't shown. (2) Claude's `extra_usage` (paid credit) isn't shown. (3) The Claude read is an
+    experimental SDK method (CLAUDE-048 says to switch when a stable one ships). (4) No screenshot
+    of the real app with live limits: the UI change is one label; the Plans view itself was shot
+    on the FakeEngine in the M3.14/M3.15 UI note.

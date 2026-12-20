@@ -812,8 +812,10 @@ then turn boundaries, then platform, then cosmetics.
   expire at `resetsAt`, and are cleared by a terminal event or a **different** turn's `system/init` (a
   repeated init inside one turn does not clear it). Never restore a live notice from history. Name the
   five-hour limit only when `rateLimitType == "five_hour"`.
-- Proof: unit tests on recorded events (1x has them in `claudeContinuation` tests).
-- Last known versions: CLI 2.1.331.
+- Proof: unit tests on recorded events (1x has them in `claudeContinuation` tests); in 2.0 the plan
+  window it carries is read from `fixtures/claude/stream.jsonl` in
+  `packages/provider-claude/src/limits.test.ts` (utilization 0.77 → 77%).
+- Last known versions: CLI 2.1.346.
 - Removal condition: none expected.
 - Source: 1x `src/lib/claudeContinuation.ts:19-50`, `src/lib/claude.ts:65-70`,
   `docs/claude-wrap-up-allowance.md`; T3 `orchestration-v2/Adapters/ClaudeAdapter.ts:5476-5491`.
@@ -848,22 +850,26 @@ then turn boundaries, then platform, then cosmetics.
   `src-tauri/src/lib.rs:6142-6160`.
 
 ### CLAUDE-048 — Reading subscription quota
-- Status: deferred (M3.14: the usage panel)
-- Seen in: 1.x 1.37.3; T3 f04f0d90
-- Symptom: There is no stable quota API. 1.x ran `-p /usage` (a local command, not billed) and parsed
-  text lines like `Current session: 42% used · resets 3pm`. On Windows an uncached DNS lookup of
-  `api.anthropic.com` took about 11 s, past the CLI's own timeout. API-key sessions get no
-  `rate_limit_info` at all; a gateway's 429 carries its reset only as text.
-- Handling: Prefer T3's route: an initialize-only SDK query calling
-  `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })` (skip the transcript
-  scan, which outlasts any deadline with GBs of transcripts), with its own timeout, and the event stream
-  during turns. If falling back to `/usage`: stripped env, `--setting-sources ""`, `--strict-mcp-config`,
-  `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `--no-session-persistence`, `--max-turns 1`, `--model haiku`, 10 s
-  timeout, capped output, warm DNS first on Windows (skip when a proxy is set), and only for subscription
-  billing after confirming the login is a subscription.
-- Proof: parser test on recorded `/usage` text; spike check of the experimental call.
-- Last known versions: CLI 2.1.331; SDK 0.3.321.
-- Removal condition: a stable SDK usage API.
+- Status: active
+- Seen in: 1.x 1.37.3; T3 f04f0d90; CLI 2.1.346 with SDK 0.3.353 (recorded 2026-12-20)
+- Symptom: There is no stable quota API. The SDK's
+  `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET` answers with `rate_limits_available`
+  and `rate_limits` (`five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`, each null or
+  `{utilization 0-100, resets_at ISO}`, plus `model_scoped[]` per-model weekly windows and paid
+  `extra_usage`). Without `skipBehaviors` it scans every local transcript of the last week, which
+  outlasts any deadline. On Windows an uncached DNS lookup of `api.anthropic.com` took about 11 s.
+  API-key sessions get `rate_limits_available: false`. 1.x parsed `-p /usage` text instead.
+- Handling: `limits.read` runs the passive probe (CLAUDE-063, no model request) and asks
+  `usage_EXPERIMENTAL…({ skipBehaviors: true })` with its own 15 s bound, only under subscription
+  billing and after the running process confirms a subscription login. A missing method, a failure
+  or a timeout reads as "not reported", never as a value. `model_scoped` rows become `weekly <name>`
+  windows; overage and `extra_usage` are paid credit, not plan windows, and are left out. No
+  `/usage` text fallback. The engine reads rarely (`plan-limits.ts`: topic open when over five
+  minutes stale, and 30 s after a reported reset), relying on `rate_limit_event` pushes between.
+- Proof: `packages/provider-claude/src/limits.test.ts` on a scrubbed recording
+  (`fixtures/claude/usage-read.json`).
+- Last known versions: CLI 2.1.346; SDK 0.3.353.
+- Removal condition: a stable SDK usage API (then switch to it).
 - Source: 1x `src-tauri/src/lib.rs:6689-6797`, `lib.rs:6846-6930`;
   T3 `provider/ClaudeProvider.ts:634-668`, `orchestration-v2/Adapters/ClaudeAdapter.ts:5600-5610`.
 
@@ -1278,3 +1284,17 @@ then turn boundaries, then platform, then cosmetics.
 - Last known versions: n/a (not yet recorded).
 - Removal condition: Claude Code streams command output as events of its own.
 - Source: `packages/provider-claude/src/items.ts` (`toolResults`).
+
+### CLAUDE-073 — `rate_limit_info.unifiedWindows`: every window the event knows, undeclared
+- Status: active
+- Seen in: CLI 2.1.346 (all three recorded fixtures)
+- Symptom: Besides the declared `rateLimitType`/`utilization`/`resetsAt` for one window, the CLI
+  sends `unifiedWindows: { seven_day: { utilization, resetsAt, status, surpassedThreshold } }`,
+  keyed by the same window names, with utilization 0-1. The SDK's `SDKRateLimitInfo` doesn't
+  declare it.
+- Handling: `rateLimitReport` reads `unifiedWindows` first, then the declared window, one entry per
+  window, as an update the engine merges (it never clears windows the event leaves out).
+- Proof: "hears rate_limit_event in a recorded turn" in `packages/provider-claude/src/limits.test.ts`.
+- Last known versions: CLI 2.1.346; SDK 0.3.353.
+- Removal condition: the SDK declares the field or drops it (the declared fields still work alone).
+- Source: `packages/provider-claude/src/limits.ts` (`rateLimitReport`).

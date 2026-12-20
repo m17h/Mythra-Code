@@ -9,6 +9,9 @@ import { bridgeSpawn } from "./spawn-bridge.ts";
 /** Windows native startup and cloud-provider init can take over 20 s.
  * quirk: CLAUDE-063 */
 export const PROBE_TIMEOUT_MS = 25_000;
+/** The usage read has its own bound: an uncached DNS lookup on Windows can take 11 s.
+ * quirk: CLAUDE-048 */
+export const USAGE_TIMEOUT_MS = 15_000;
 
 export interface ProbeInput {
   executablePath: string;
@@ -18,12 +21,16 @@ export interface ProbeInput {
   platform: NodeJS.Platform;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Also read the plan's limits (the structured `/usage` answer). No model request. */
+  usage?: boolean;
 }
 
 export interface ProbeResult {
   account: unknown;
   models: ModelInfo[];
   version: string | null;
+  /** The `/usage` answer when asked for; null when the read failed or timed out. */
+  usage?: unknown;
 }
 
 /** A prompt that never yields: the CLI initializes and waits, so no turn ever starts. */
@@ -85,11 +92,13 @@ export async function probeClaude(input: ProbeInput): Promise<ProbeResult> {
   try {
     const init = await Promise.race([q.initializationResult(), deadline, aborted]);
     const raw = init as unknown as { account?: unknown; claude_code_version?: unknown };
-    return {
+    const result: ProbeResult = {
       account: raw.account ?? (await q.accountInfo().catch(() => null)),
       models: Array.isArray(init.models) ? init.models : [],
       version: typeof raw.claude_code_version === "string" ? raw.claude_code_version : null,
     };
+    if (input.usage) result.usage = await readUsage(q, aborted);
+    return result;
   } finally {
     clearTimeout(timer);
     stop.abort();
@@ -101,6 +110,30 @@ export async function probeClaude(input: ProbeInput): Promise<ProbeResult> {
       if (!gone) p.kill();
     }
     await Promise.race([drained, sleep(1_000)]);
+  }
+}
+
+/**
+ * The plan-limits read: skip the scan of local transcripts, which outlasts any deadline with
+ * large histories. Experimental in the SDK, so a missing method or a failure reads as unknown.
+ * quirk: CLAUDE-048
+ */
+async function readUsage(q: ReturnType<typeof query>, aborted: Promise<never>): Promise<unknown> {
+  const read = (q as Partial<typeof q>).usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
+  if (typeof read !== "function") return null;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      read.call(q, { skipBehaviors: true }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), USAGE_TIMEOUT_MS);
+      }),
+      aborted,
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

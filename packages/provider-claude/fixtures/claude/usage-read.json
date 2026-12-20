@@ -1,0 +1,46 @@
+{
+  "fixture": 1,
+  "provider": "claude",
+  "recordedAt": "2026-12-20T04:25:00.000Z",
+  "scenario": "usage-read",
+  "versions": {
+    "cli": "2.1.346",
+    "sdk": "0.3.353"
+  },
+  "note": "usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }) on an initialize-only query, Max plan. Trimmed to the fields Mythra reads; session totals dropped.",
+  "answer": {
+    "subscription_type": "max",
+    "rate_limits_available": true,
+    "rate_limits": {
+      "five_hour": null,
+      "seven_day": {
+        "utilization": 94,
+        "resets_at": "2026-12-20T22:00:00+00:00",
+        "utilization_precise": 93.9,
+        "limit_dollars": null,
+        "used_dollars": null,
+        "remaining_dollars": null,
+        "locked_reason": null
+      },
+      "seven_day_oauth_apps": null,
+      "seven_day_opus": null,
+      "seven_day_sonnet": null,
+      "extra_usage": {
+        "is_enabled": false,
+        "monthly_limit": null,
+        "used_credits": null,
+        "utilization": null,
+        "currency": null
+      },
+      "model_scoped": [
+        {
+          "display_name": "Fable",
+          "utilization": 0,
+          "utilization_precise": 0,
+          "resets_at": "2026-12-20T22:00:00+00:00"
+        }
+      ]
+    },
+    "behaviors": null
+  }
+}
