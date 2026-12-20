@@ -79,6 +79,7 @@ export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
     notifications: { enabled: true },
     titles: DEFAULT_TITLE_SETTINGS,
     window: { onClose: DEFAULT_WINDOW_CLOSE },
+    subagentGuidance: "",
   };
 }
 

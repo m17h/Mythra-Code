@@ -45,7 +45,8 @@
       },
       "window": {
         "onClose": "quit"
-      }
+      },
+      "subagentGuidance": "Use GPT for code review. Use Haiku for quick searches."
     }
   },
   "deltas": [

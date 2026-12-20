@@ -601,3 +601,17 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Open:** the settings screen (both items' UI). A title call isn't counted in `/admin/status`, so
     quitting doesn't wait for one (the engine's close ends it). A provider without a read-only mode
     can't write titles; both shipped adapters have one.
+- **M3.24 engine half and one-level sub-agents (decision 0008, same branch):**
+  - **Guidance:** `Settings.subagentGuidance` (≤ 2,000 characters, `""` by default, optional on the wire),
+    written with `settings.update` and read from the `settings` topic. `runner.ts` reads it before each
+    turn and, when the session's depth is below the maximum, appends a "Sub-agent guidance" block
+    (`delegation/guidance.ts`, trimmed under 3,800 bytes for Codex's 4,000-byte block) after Relay's
+    context and the `/mcp` block. It's part of the session reuse key, so a change reaches the next run
+    and never a running turn. `sessionProfile` now runs for every session open, not only when the
+    `/mcp` port is wired.
+  - **Depth:** the default `maxDepth` is 1 in `DEFAULT_LIMITS` and project-config's built-in defaults;
+    the Autonomous preset no longer raises it to 2. A child gets no `delegate` scope, no delegation
+    tools and no guidance; `mcp.test.ts` proves it on the default limits.
+  - **Open:** a project config can still set `subagents.maxDepth` up to 5 (the schema allows it); decision
+    0008 says the one-level limit "is enforced, not only an instruction", so if that means a hard cap,
+    the schema's maximum should drop to 1. The settings text box is M3.24's UI half.

@@ -592,6 +592,8 @@ interface Settings {
                                                            // M3.22; absent = { enabled: true, provider: null, model: null };
                                                            // null provider/model = the thread's provider, its cheapest model
   window?: { onClose: "quit" | "tray" };                   // M3.23, read by the desktop shell; absent = "quit"
+  subagentGuidance?: string;                               // M3.24, ≤ 2,000 chars; "" or absent = none. Added to the
+                                                           // instructions of sessions that can delegate, from their next run
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```

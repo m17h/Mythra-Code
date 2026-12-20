@@ -138,8 +138,15 @@ hooks pass (`${BUNDLEID}`).
     **Stop it** / **Leave it running**.
   - Escape and the close button pick the last of these, which is harmless (PLATFORM-022).
   - With no work running, Quit just closes the shell.
-- **Closing the window hides it.** The shell stays in the tray with its counts and notifications until
-  tray Quit. The engine keeps running in every case.
+- **Closing the window** follows Settings, "When I close the window" (`settings.window.onClose`, M3.23,
+  read from the shell's `settings` subscription):
+  - **Quit** (the default, also before the first settings snapshot arrives): the shell asks the engine
+    to stop and exits. With work running (`/admin/status`), one dialog first: **Stop them and quit**
+    (`drain(stop)`) or **Cancel** (Escape and the close button pick Cancel, PLATFORM-022). With nothing
+    running it sends `drain(wait)`, so the engine exits at once.
+  - **Keep running in the tray**: the window hides; the shell stays in the tray with its counts and
+    notifications until tray Quit, and the engine keeps running.
+  - Not yet verified by hand on the PC: the settings screen to switch it doesn't exist yet.
 - **The shell's own engine connection** (`watch.rs`, `attention.rs`). The shell holds one `desktop`
   WebSocket client, subscribed to `desk` and `settings`, so the tray and notifications work while the
   window is hidden and don't depend on the web view.

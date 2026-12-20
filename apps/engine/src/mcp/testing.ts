@@ -34,8 +34,15 @@ import { createMcpEndpoint, type McpEndpoint } from "./endpoint.ts";
 export const LOCAL: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
 export const BINDING = { provider: "codex", model: "fake-model", permissionMode: "ask" } as const;
 
-/** Records the `/mcp` server each opened session was given, in open order. */
-function recording(adapter: ProviderAdapter, opened: McpServerConfig[]): ProviderAdapter {
+/**
+ * Records the `/mcp` server each new session was given, and the instructions every session was
+ * opened or resumed with, in order.
+ */
+function recording(
+  adapter: ProviderAdapter,
+  opened: McpServerConfig[],
+  instructions: string[][],
+): ProviderAdapter {
   return {
     ...adapter,
     detect: (ctx) => adapter.detect(ctx),
@@ -43,9 +50,13 @@ function recording(adapter: ProviderAdapter, opened: McpServerConfig[]): Provide
     open: (o) => {
       const s = o.mcpServers?.[0];
       if (s) opened.push(s);
+      instructions.push(o.instructions ?? []);
       return adapter.open(o);
     },
-    resume: (id, o) => adapter.resume(id, o),
+    resume: (id, o) => {
+      instructions.push(o.instructions ?? []);
+      return adapter.resume(id, o);
+    },
   };
 }
 
@@ -107,6 +118,9 @@ export class McpFixture {
   readonly projectDir = join(this.root, "project");
   readonly parentServers: McpServerConfig[] = [];
   readonly childServers: McpServerConfig[] = [];
+  /** The instructions each parent (codex) and child (claude) session was opened with. */
+  readonly parentInstructions: string[][] = [];
+  readonly childInstructions: string[][] = [];
   readonly errors: unknown[] = [];
   projectId = "";
   /** Read on every launch, so a test can change it while the engine runs. */
@@ -140,10 +154,12 @@ export class McpFixture {
         codex: recording(
           createFakeAdapter({ script: o.parent, closeGraceMs: 300 }),
           this.parentServers,
+          this.parentInstructions,
         ),
         claude: recording(
           createFakeAdapter({ script: o.child, closeGraceMs: 300 }),
           this.childServers,
+          this.childInstructions,
         ),
       },
       launcher: createProcessLauncher(),

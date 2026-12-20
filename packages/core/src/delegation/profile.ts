@@ -5,9 +5,12 @@ import type { ActorIo } from "../engine/io.ts";
 import type { AgentConfigPort, AgentSessionProfile } from "../engine/ports.ts";
 import type { ThreadView } from "../engine/view.ts";
 
-/** subagents.md §6 defaults, used when no project config port is wired (tests). */
+/**
+ * subagents.md §6 defaults, used when no project config port is wired (tests). One level, like T3
+ * Code (decisions/0008): a child can't delegate.
+ */
 export const DEFAULT_LIMITS: SubagentLimits = {
-  maxDepth: 2,
+  maxDepth: 1,
   maxActiveChildren: 6,
   maxLaunchesPerRun: 12,
   allowedTargets: "any",

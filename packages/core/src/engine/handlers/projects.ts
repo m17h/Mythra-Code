@@ -48,6 +48,7 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     notifications: patch(s.notifications ?? { enabled: true }, p.notifications),
     titles: patch(s.titles ?? DEFAULT_TITLE_SETTINGS, p.titles),
     window: patch(s.window ?? { onClose: DEFAULT_WINDOW_CLOSE }, p.window),
+    subagentGuidance: p.subagentGuidance ?? s.subagentGuidance ?? "",
   };
 }
 

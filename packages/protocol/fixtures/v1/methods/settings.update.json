@@ -20,7 +20,8 @@
         },
         "window": {
           "onClose": "tray"
-        }
+        },
+        "subagentGuidance": ""
       }
     }
   },

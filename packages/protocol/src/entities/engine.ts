@@ -102,6 +102,17 @@ export const WindowCloseBehavior = z.enum(["quit", "tray"]);
 export type WindowCloseBehavior = z.infer<typeof WindowCloseBehavior>;
 export const DEFAULT_WINDOW_CLOSE: WindowCloseBehavior = "quit";
 
+/**
+ * The longest sub-agent guidance Settings keeps (M3.24), in characters: a few paragraphs, so the
+ * instructions block it becomes stays inside a provider's per-block limit (Codex: 4,000 bytes).
+ */
+export const SUBAGENT_GUIDANCE_MAX = 2_000;
+/**
+ * "How and when to use other models as sub-agents" (M3.24, decisions/0008): added to the
+ * instructions of every agent that can delegate. Empty = none. Absent (older stored settings) = "".
+ */
+export const SubagentGuidance = z.string().max(SUBAGENT_GUIDANCE_MAX);
+
 const VoiceProvider = z.enum(["openai", "openrouter"]);
 export const VoiceProviderId = VoiceProvider;
 
@@ -125,6 +136,8 @@ const settingsShape = {
   titles: TitleSettings.optional(),
   /** The desktop window (M3.23). Absent (older stored settings) = quit on close. */
   window: z.object({ onClose: WindowCloseBehavior }).optional(),
+  /** Sub-agent guidance (M3.24). Absent (older stored settings) = none. */
+  subagentGuidance: SubagentGuidance.optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -144,6 +157,7 @@ export const SettingsPatch = z
     notifications: z.object({ enabled: z.boolean() }).partial(),
     titles: TitleSettings.partial(),
     window: z.object({ onClose: WindowCloseBehavior }).partial(),
+    subagentGuidance: SubagentGuidance,
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

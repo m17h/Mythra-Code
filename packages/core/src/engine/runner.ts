@@ -7,6 +7,7 @@
 // is ever resent on its own (I-D2).
 import type { ItemId, RequestAnswer, RequestId, TurnId, TurnInput } from "@mythra/protocol";
 import { isProviderError, type NormalizedEvent, type TokenUsage } from "@mythra/provider-kit";
+import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 import { sessionProfile } from "../delegation/profile.ts";
 import { isResolved } from "./binding.ts";
 import type { ActorIo } from "./io.ts";
@@ -269,13 +270,15 @@ export class Runner implements PipelineHost {
   }
 
   /**
-   * Reuses the live session when the binding, folder and injected context match; otherwise opens
-   * (or resumes) one. A Relay folder change thus reaches a running thread on its next turn.
+   * Reuses the live session when the binding, folder, injected context and sub-agent guidance
+   * match; otherwise opens (or resumes) one. A Relay folder change or new guidance thus reaches a
+   * thread on its next turn, never a running one.
    */
   async #session(v: ThreadView): Promise<LiveSession> {
     const b = v.thread.binding;
     const cwd = workDir(v);
     const context = await this.#context(v, cwd);
+    const guidance = await readGuidance(this.io.store);
     const key = JSON.stringify([
       b.provider,
       b.model,
@@ -283,6 +286,7 @@ export class Runner implements PipelineHost {
       b.permissionMode,
       cwd,
       context?.digest ?? null,
+      guidance,
     ]);
     const cur = this.#live;
     if (cur && !cur.closed && cur.key === key) return cur;
@@ -290,8 +294,15 @@ export class Runner implements PipelineHost {
     const generation = (v.thread.providerSession?.runtimeGeneration ?? 0) + 1;
     const holder: { live: LiveSession | null } = { live: null };
     const resume = v.thread.providerSession?.sessionId;
-    const tools = await this.#agentTools(v, generation);
-    const instructions = [...(context?.instructions ?? []), ...(tools?.instructions ?? [])];
+    const profile = await sessionProfile(this.io, v, generation);
+    const tools = this.io.ports.agentTools?.sessionOpening(profile) ?? null;
+    // Only a session that can delegate gets the guidance (M3.24); a child at the limit can't.
+    const steer = guidanceBlock(guidance, profile);
+    const instructions = [
+      ...(context?.instructions ?? []),
+      ...(tools?.instructions ?? []),
+      ...(steer ? [steer] : []),
+    ];
     let opened: OpenedSession;
     try {
       opened = await this.io.ports.providers.open({
@@ -343,14 +354,6 @@ export class Runner implements PipelineHost {
       this.#host.log("resolving the injected context failed", err);
       return null;
     }
-  }
-
-  /** The session's `/mcp` credential and instructions, when the engine serves agent tools. */
-  async #agentTools(v: ThreadView, generation: number) {
-    const port = this.io.ports.agentTools;
-    if (!port) return null;
-    const profile = await sessionProfile(this.io, v, generation);
-    return port.sessionOpening(profile);
   }
 
   /** Delivers a claimed answer once; the outcome is recorded either way, never retried (R6/R7). */

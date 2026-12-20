@@ -2,12 +2,21 @@
 // (claude), and the official MCP SDK client as the agent. No paid calls.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ChildTask, Item } from "@mythra/protocol";
+import { engine } from "@mythra/core";
+import { type ChildTask, type Item, SUBAGENT_GUIDANCE_MAX } from "@mythra/protocol";
 import { checkToolDescription } from "@mythra/provider-claude";
 import type { FakeScript } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import { agentInstructions, TOOL_DESCRIPTIONS } from "./descriptions.ts";
 import { call, McpFixture, until } from "./testing.ts";
+
+const { GUIDANCE_INTRO } = engine;
+const GUIDANCE = "Use claude for reviews. Use codex for quick searches.";
+
+async function setGuidance(fx: McpFixture, text: string): Promise<void> {
+  const row = await fx.engine.store.get<{ rev: number }>("SELECT rev FROM settings WHERE id = 1");
+  await fx.ok("settings.update", { patch: { subagentGuidance: text } }, row?.rev ?? 0);
+}
 
 const blocking: FakeScript = {
   turns: [{ steps: [{ op: "waitSteer" }, { op: "end", status: "completed" }] }],
@@ -344,12 +353,16 @@ describe("/mcp managed sub-agents", () => {
   });
 
   it("enforces depth and fan-out limits, idempotency, and per-session tokens", async () => {
+    // The default depth: one level of sub-agents (decisions/0008).
     f = await McpFixture.start({
       parent: blocking,
       child: blocking,
-      limits: { maxDepth: 1, maxActiveChildren: 1 },
+      limits: { maxActiveChildren: 1 },
     });
+    await setGuidance(f, GUIDANCE);
     const parent = await f.parentRunning();
+    // The parent can delegate, so it gets the user's sub-agent guidance (M3.24).
+    expect(f.parentInstructions[0]?.join("\n")).toContain(`${GUIDANCE_INTRO}\n${GUIDANCE}`);
     const agent = await f.client(parent.server);
     const args = { task: "A", target: { providerId: "claude" }, clientRequestId: "req-1" };
     const first = await call<{ taskId: string }>(agent, "mythra_delegate", args);
@@ -363,8 +376,10 @@ describe("/mcp managed sub-agents", () => {
     });
     expect(fanout.body.code).toBe("fanout_limit");
 
-    // The child sits at the maximum depth: no delegation tools, and a direct call is refused.
+    // The child sits at the maximum depth: no delegation tools, and a direct call is refused. It
+    // can't delegate, so it doesn't get the guidance either.
     const childServer = await until(() => f?.childServers[0]);
+    expect(f.childInstructions[0]?.join("\n")).not.toContain(GUIDANCE_INTRO);
     const child = await f.client(childServer);
     expect((await child.listTools()).tools.map((t) => t.name)).not.toContain("mythra_delegate");
     const deep = await call<{ code: string }>(child, "mythra_delegate", { task: "C" });
@@ -385,6 +400,23 @@ describe("/mcp managed sub-agents", () => {
     await expect(f.client({ url: parent.server.url, headers: {} })).rejects.toThrow();
   });
 
+  it("gives new sub-agent guidance to the next run, never to a running one", async () => {
+    f = await McpFixture.start({ parent: blocking, child: quickChild });
+    const parent = await f.parentRunning();
+    expect(f.parentInstructions[0]?.join("\n")).not.toContain(GUIDANCE_INTRO);
+
+    await setGuidance(f, GUIDANCE);
+    await f.engine.settle();
+    expect(f.parentInstructions).toHaveLength(1);
+    const fx = f;
+    await f.ok("turn.steer", { ...parent, input: { text: "done" } });
+    await until(async () => (await fx.thread(parent.threadId)).thread.activeTurnId === null);
+
+    await f.ok("turn.send", { threadId: parent.threadId, input: { text: "next" } });
+    const next = await until(() => fx.parentInstructions[1]);
+    expect(next.join("\n")).toContain(`${GUIDANCE_INTRO}\n${GUIDANCE}`);
+  });
+
   it("revokes a session's token when the session closes", async () => {
     f = await McpFixture.start({ parent: blocking, child: quickChild });
     const parent = await f.parentRunning();
@@ -403,13 +435,21 @@ describe("/mcp tool definitions", () => {
 
   it("keep the instructions block under 2 KB at every depth", () => {
     for (const p of [
-      { depth: 0, maxDepth: 2, canDelegate: true },
-      { depth: 2, maxDepth: 2, canDelegate: false },
+      { depth: 0, maxDepth: 1, canDelegate: true },
+      { depth: 1, maxDepth: 1, canDelegate: false },
     ]) {
       expect(Buffer.byteLength(agentInstructions(p))).toBeLessThan(2048);
     }
     expect(agentInstructions({ depth: 1, maxDepth: 2, canDelegate: true })).toContain(
       "depth 1 of 2",
     );
+  });
+
+  it("keep the sub-agent guidance block inside Codex's per-block limit, even for emoji", () => {
+    const longest = "🧪".repeat(SUBAGENT_GUIDANCE_MAX);
+    const block = engine.guidanceBlock(longest, { depth: 0, maxDepth: 1 });
+    expect(Buffer.byteLength(block ?? "")).toBeLessThan(4000);
+    expect(block).toContain("🧪🧪");
+    expect(engine.guidanceBlock(longest, { depth: 1, maxDepth: 1 })).toBeNull();
   });
 });

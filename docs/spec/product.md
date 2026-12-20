@@ -307,7 +307,11 @@ which answers them within its own access; they never reach the user's Desk or no
 (decisions/0006). The child's thread shows each request and who answered it.
 
 **Does:** open a child, steer or message it,
-stop it (stops its subtree), and after an engine restart **Deliver** or **Dismiss** held child results. A
+stop it (stops its subtree), and after an engine restart **Deliver** or **Dismiss** held child results. In Settings, write
+**How and when to use other models as sub-agents** (for example "Use GPT for code review. Use Haiku for
+quick searches."): every agent that can delegate gets it in its instructions from its next run, and what
+the user says in the chat overrides it (M3.24, decisions/0008). Sub-agents are one level, like T3 Code: a
+child can't start children of its own. A
 project that opts into `paidLaunch: confirm` also has Morgan approve or reject each paid launch ("Approve all
 from this run" too).
 
