@@ -14,6 +14,7 @@ import {
   isGitError,
   keepTree,
   locateRepo,
+  pruneSnapshotRefs,
   readCommit,
   readStatus,
   removeWorktree,
@@ -45,7 +46,7 @@ export function createGitPort(git: Git = createGit()): GitPort {
       };
     },
     async forkWorktree(o) {
-      const snap = await captureSnapshot(git, o.from, { scope: "delegation" });
+      const snap = await captureSnapshot(git, o.from, { scope: o.scope ?? "delegation" });
       const wt = await restoreSnapshot(git, {
         repo: o.repo,
         snapshot: snap,
@@ -95,6 +96,9 @@ export function createGitPort(git: Git = createGit()): GitPort {
     filePatch: (p, from, to, file, contextLines) =>
       filePatch(git, p, from, to, file, { contextLines }),
     commitInfo: (p, commit) => readCommit(git, p, commit),
+    async pruneSnapshots(repo, o) {
+      return { deleted: (await pruneSnapshotRefs(git, repo, o)).deleted.length };
+    },
     applyChanges: (p, o) => applyTreeChanges(git, p, o),
     async keep(o) {
       const kept = await keepTree(git, {

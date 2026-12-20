@@ -159,6 +159,67 @@ describe("/mcp managed sub-agents", () => {
     expect(f.childServers).toHaveLength(1);
   });
 
+  it("refuses an agent's new paid runs while a budget is reached, never a subscription's (M3.15)", async () => {
+    let reached: string | null = null;
+    const paid: FakeScript = {
+      ...quickChild,
+      session: { billing: "apiKey", authLabel: "API key" },
+    };
+    // The child's result is steered into the parent's turn; the parent keeps running after it.
+    const steady: FakeScript = {
+      turns: [
+        { steps: [{ op: "waitSteer" }, { op: "waitSteer" }, { op: "end", status: "completed" }] },
+      ],
+    };
+    f = await McpFixture.start({
+      parent: steady,
+      child: paid,
+      limits: { paidLaunch: "notify" },
+      usage: { reachedBudgetId: (t) => (t.billing === "apiKey" ? reached : null) },
+    });
+    const fx = f;
+    const parent = await f.parentRunning();
+    const agent = await f.client(parent.server);
+    // Under the limit, a paid child launches and finishes.
+    const first = await call<{ childThreadId: string }>(agent, "mythra_delegate", {
+      task: "Review notes.txt",
+      target: { providerId: "claude" },
+    });
+    expect(first.isError).toBe(false);
+    await until(async () => (await childrenOf(fx, parent.threadId))[0]?.status === "completed");
+    const threadCount = async () => (await fx.engine.store.all("SELECT id FROM threads")).length;
+    const before = await threadCount();
+
+    reached = "budget_daily";
+    const delegated = await call<{ code: string; message: string }>(agent, "mythra_delegate", {
+      task: "Review it again",
+      target: { providerId: "claude" },
+    });
+    expect(delegated).toMatchObject({ isError: true, body: { code: "spending_limit" } });
+    expect(delegated.body.message).toContain("budget_daily");
+    const launched = await call(agent, "mythra_thread_launch", {
+      brief: "Fix notes.txt",
+      target: { providerId: "claude" },
+      isolation: "shared",
+    });
+    expect(launched).toMatchObject({ isError: true, body: { code: "spending_limit" } });
+    // A send that would start a new run on the idle paid child is refused too (F23).
+    const sent = await call(agent, "mythra_thread_send", {
+      threadId: first.body.childThreadId,
+      message: "one more thing",
+    });
+    expect(sent).toMatchObject({ isError: true, body: { code: "spending_limit" } });
+    expect(await threadCount()).toBe(before);
+    expect(await childrenOf(f, parent.threadId)).toHaveLength(1);
+
+    // A subscription target is never held by a budget.
+    const sub = await call(agent, "mythra_delegate", {
+      task: "Subscription child",
+      target: { providerId: "codex" },
+    });
+    expect(sub.isError).toBe(false);
+  });
+
   it("gives a worktree child its own checkout with the parent's uncommitted edits", async () => {
     f = await McpFixture.start({ parent: blocking, child: quickChild, git: true });
     writeFileSync(join(f.projectDir, "notes.txt"), "edited, not committed\n");

@@ -139,10 +139,15 @@ describe("Keep and the Desk", () => {
     expect(await desk(threadId)).toEqual([]);
   });
 
-  it("keeps only the task's changes when the folder had uncommitted work before it", async () => {
+  it("keeps only the task's changes, leaving the user's uncommitted and staged work as it was", async () => {
     const projectId = await start({ claude: approval });
     const dir = h.projectDir;
+    commitAll(dir, { "edited.txt": "v1\n" });
     writeFileSync(join(dir, "mine.txt"), "the user's own work, not committed\n");
+    // Staged by the user before the task: a new file and an edit. Keep must not unstage them.
+    writeFileSync(join(dir, "staged.txt"), "staged, not committed\n");
+    writeFileSync(join(dir, "edited.txt"), "v2, staged\n");
+    git(dir, "add", "staged.txt", "edited.txt");
     const { threadId } = await h.thread(projectId, "claude", "Replace the notes");
     const req = await until(async () =>
       (await snap(threadId)).requests.find((r) => r.state === "open"),
@@ -163,8 +168,16 @@ describe("Keep and the Desk", () => {
       { expectRev: (await snap(threadId)).thread.rev },
     );
 
-    expect(git(dir, "ls-tree", "--name-only", "HEAD")).toBe("agent.txt");
-    expect(git(dir, "status", "--porcelain")).toBe("?? mine.txt");
+    expect(git(dir, "ls-tree", "--name-only", "HEAD").split("\n")).toEqual([
+      "agent.txt",
+      "edited.txt",
+    ]);
+    expect(git(dir, "show", "HEAD:edited.txt")).toBe("v1");
+    expect(git(dir, "status", "--porcelain").split("\n").sort()).toEqual([
+      "?? mine.txt",
+      "A  staged.txt",
+      "M  edited.txt",
+    ]);
   });
 
   it("refuses Keep once HEAD moved", async () => {

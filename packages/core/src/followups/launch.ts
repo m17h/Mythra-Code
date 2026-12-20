@@ -7,7 +7,7 @@ import { accessFromMcp, type ThreadLaunchArgs } from "@mythra/protocol/mcp";
 import { accessRank, resolveChildAccess } from "../delegation/access.ts";
 import { type AgentCaller, commit, requireRun, ToolError } from "../delegation/context.ts";
 import { limitsFor } from "../delegation/profile.ts";
-import { resolveTarget } from "../delegation/targets.ts";
+import { refuseOverBudget, resolveTarget } from "../delegation/targets.ts";
 import { resolveBinding } from "../engine/binding.ts";
 import { leaseView } from "../engine/leases.ts";
 import { loadCheckout, loadProject, loadThread } from "../engine/rows.ts";
@@ -113,6 +113,11 @@ export async function launchThread(
     });
   }
   const target = await resolveTarget(core, launcher, args.target ?? {}, limits);
+  refuseOverBudget(
+    core,
+    { billing: target.info.auth.billing, provider: target.provider },
+    c.threadId,
+  );
   const paid = target.info.auth.billing === "apiKey" || target.info.auth.billing === "unknown";
   if (paid && limits.paidLaunch === "confirm") {
     // Launch approval exists for children only (subagents.md §5.4); a launch never skips it.

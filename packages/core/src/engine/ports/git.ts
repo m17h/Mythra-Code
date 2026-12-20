@@ -1,0 +1,93 @@
+// Git, behind a port: worktrees, snapshots, diffs and Keep.
+import type { DiffSummary as GitDiffSummary } from "@mythra/git";
+
+export interface RepoProbe {
+  kind: "git" | "folder";
+  /** The work tree's top for a repository, else the folder itself (real path). */
+  root: string;
+}
+
+export interface GitPort {
+  /** The physical path, junctions and symlinks resolved: the checkout lease identity. */
+  realPath(path: string): Promise<string>;
+  probe(path: string): Promise<RepoProbe>;
+  createWorktree(o: {
+    repo: string;
+    root: string;
+    slug: string;
+    base: string;
+  }): Promise<{ path: string; branch: string; baseCommit: string }>;
+  /**
+   * A new managed worktree holding `from`'s current snapshot (tracked, staged and non-ignored
+   * untracked files): a worktree child that starts from its parent's uncommitted edits.
+   */
+  forkWorktree?(o: {
+    repo: string;
+    root: string;
+    slug: string;
+    from: string;
+    /** The snapshot ref's scope (default `delegation`). */
+    scope?: string;
+  }): Promise<{ path: string; branch: string; baseCommit: string; snapshotRef: string }>;
+  /**
+   * A new managed worktree at `head` holding exactly `tree` (a pinned snapshot's files, verified
+   * after the restore; changes are left unstaged): a hand-off to a new worktree.
+   */
+  restoreWorktree?(o: {
+    repo: string;
+    root: string;
+    slug: string;
+    head: string;
+    tree: string;
+  }): Promise<{ path: string; branch: string; baseCommit: string }>;
+  /**
+   * Deletes the snapshot refs whose scope starts with `scopePrefix` (this engine's `<hostId>.`),
+   * whose tree isn't in `keepTrees`, and that are older than `minAgeMs`; at most `max` of them.
+   */
+  pruneSnapshots?(
+    repo: string,
+    o: {
+      scopePrefix: string;
+      keepTrees: ReadonlySet<string>;
+      minAgeMs: number;
+      max: number;
+      now: number;
+    },
+  ): Promise<{ deleted: number }>;
+  /** Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. */
+  snapshot(path: string, scope: string): Promise<{ head: string | null; tree: string }>;
+  /** The working tree's tree id right now, without pinning it. */
+  liveTree(path: string): Promise<string>;
+  diff(path: string, fromTree: string, toTree: string): Promise<GitDiffSummary>;
+  filePatch(
+    path: string,
+    fromTree: string,
+    toTree: string,
+    file: string,
+    contextLines: number,
+  ): Promise<{ patch: string; truncated: boolean; binary: boolean }>;
+  /** A commit's id, tree and parents (`rev` may be `HEAD`). */
+  commitInfo(path: string, rev: string): Promise<{ id: string; tree: string; parents: string[] }>;
+  /** `onto` with the paths that differ between `from` and `to` set as `to` has them. */
+  applyChanges(path: string, o: { onto: string; from: string; to: string }): Promise<string>;
+  /**
+   * Keep: commits `tree` exactly on top of `expectedHead` and moves HEAD's branch to it (compare
+   * and set), then sets the index entries of the paths that commit changed as it has them, leaving
+   * every other entry (what the user staged) alone. Runs no hook; never pushes.
+   */
+  keep(o: { path: string; tree: string; expectedHead: string; message: string }): Promise<{
+    commit: string;
+    /** Short branch name, or null when HEAD is detached. */
+    branch: string | null;
+    indexReset: boolean;
+  }>;
+  /**
+   * Removes a worktree Mythra created (never another). Refuses uncommitted changes unless
+   * `discardUncommitted`; deletes its branch only when no commit on it is missing elsewhere.
+   * Throws a GitError (`dirty`, `not-owned`, `not-found`, ...).
+   */
+  removeWorktree(o: { repo: string; path: string; discardUncommitted: boolean }): Promise<{
+    freedBytes: number;
+    branch: { name: string; deleted: boolean; keptReason?: string };
+  }>;
+}

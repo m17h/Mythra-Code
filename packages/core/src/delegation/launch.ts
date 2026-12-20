@@ -28,7 +28,7 @@ import { resolveChildAccess } from "./access.ts";
 import { type AgentCaller, commit, type DelegationCtx, requireRun, ToolError } from "./context.ts";
 import { limitsFor } from "./profile.ts";
 import { openLaunchRequest } from "./requests.ts";
-import { resolveTarget } from "./targets.ts";
+import { refuseOverBudget, resolveTarget } from "./targets.ts";
 import { activeChildCount, insertTask, loadTasks, type TaskRecord } from "./tasks.ts";
 
 export function taskIdFor(commandId: string): ChildTaskId {
@@ -66,6 +66,11 @@ export async function delegate(
   if (!parent || !project) throw new ToolError("not_found", "The calling thread is gone.");
   const limits = await limitsFor(core.ports.agentConfig, project.path);
   const target = await resolveTarget(core, parent, args.target ?? {}, limits);
+  refuseOverBudget(
+    core,
+    { billing: target.info.auth.billing, provider: target.provider },
+    c.threadId,
+  );
   const requested = args.access === "inherit" ? "inherit" : accessFromMcp(args.access);
   const levels = target.info.capabilities.permissionModes.map((m) => m.level);
   const access = resolveChildAccess(turn.binding.accessLevel, requested, levels);
@@ -86,7 +91,7 @@ export async function delegate(
     runLaunchesOk: launches.length < limits.maxLaunchesPerRun,
     billing: target.info.auth.billing,
     billingAmbiguous: false, // refused by resolveTarget (F2)
-    budgetReached: false, // spending limits arrive with M3.15
+    budgetReached: false, // refused above by refuseOverBudget, naming the budget (M3.15)
     paidLaunchPolicy: limits.paidLaunch,
   });
   if (!decision.ok) {

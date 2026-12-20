@@ -1,0 +1,103 @@
+// Snapshot ref garbage collection (PLAN §2 "Files, checks and Git"). Every snapshot the engine pins
+// is a private ref in the project's repository; nothing removed them, so they grew with every turn.
+//
+// Ownership: the repository is shared with other engines (a dev build next to the installed app,
+// each with its own database), and a database only knows its own snapshots. So every ref this
+// engine pins is scoped `<hostId>.<kind>` (`ownedGitPort`), and GC looks only at those. Refs of
+// other engines, and refs pinned before scopes named an owner, are never removed.
+//
+// A ref stays while its tree is the tree of a snapshot row that something still needs: a Receipt
+// (its tree or its base), a task's base, a hand-off lineage, or any snapshot of a checkout a live
+// (not archived) thread uses (its turn diffs). A ref younger than an hour stays too: its row may
+// not be committed yet. Each run removes at most `max` refs per repository.
+import type { HostId } from "@mythra/protocol";
+import type { EngineCore } from "./core.ts";
+import type { GitPort } from "./ports.ts";
+
+export const SNAPSHOT_GC = {
+  firstAfterMs: 60_000,
+  everyMs: 6 * 60 * 60_000,
+  minAgeMs: 60 * 60_000,
+  max: 500,
+};
+
+/** The engine's Git port, with every snapshot ref scoped to this engine (`<hostId>.<kind>`). */
+export function ownedGitPort(inner: GitPort, hostId: HostId): GitPort {
+  const owned = (scope: string) => `${hostId}.${scope}`;
+  const fork = inner.forkWorktree;
+  return {
+    ...inner,
+    snapshot: (path, scope) => inner.snapshot(path, owned(scope)),
+    ...(fork
+      ? {
+          forkWorktree: (o) => fork.call(inner, { ...o, scope: owned(o.scope ?? "delegation") }),
+        }
+      : {}),
+  };
+}
+
+/** The trees of every snapshot row still referenced (see the header). */
+async function referencedTrees(core: EngineCore): Promise<Set<string>> {
+  const rows = await core.store.all<{ tree: string }>(
+    `SELECT DISTINCT tree FROM snapshots
+      WHERE id IN (SELECT json_extract(doc, '$.snapshotId') FROM receipts)
+         OR id IN (SELECT json_extract(doc, '$.baseSnapshotId') FROM receipts)
+         OR id IN (SELECT json_extract(doc, '$.baseSnapshotId') FROM tasks)
+         OR id IN (SELECT json_extract(doc, '$.lineage.snapshotId') FROM threads)
+         OR checkout_id IN (SELECT checkout_id FROM threads
+                             WHERE state <> 'archived' AND checkout_id IS NOT NULL)`,
+  );
+  return new Set(rows.map((r) => r.tree));
+}
+
+/** One pass over every Git project's repository. Returns how many refs it removed. */
+export async function collectSnapshotGarbage(
+  core: EngineCore,
+  o: { minAgeMs?: number; max?: number } = {},
+): Promise<{ deleted: number }> {
+  const prune = core.ports.git.pruneSnapshots;
+  if (!prune) return { deleted: 0 };
+  const projects = await core.store.all<{ path: string }>(
+    "SELECT DISTINCT path FROM projects WHERE kind = 'git' AND state = 'ready'",
+  );
+  if (projects.length === 0) return { deleted: 0 };
+  const keepTrees = await referencedTrees(core);
+  let deleted = 0;
+  for (const { path } of projects) {
+    try {
+      const r = await prune.call(core.ports.git, path, {
+        scopePrefix: `${core.hostId}.`,
+        keepTrees,
+        minAgeMs: o.minAgeMs ?? SNAPSHOT_GC.minAgeMs,
+        max: o.max ?? SNAPSHOT_GC.max,
+        now: core.ports.clock.now(),
+      });
+      deleted += r.deleted;
+    } catch (err) {
+      core.log(`snapshot gc in ${path} failed`, err);
+    }
+  }
+  return { deleted };
+}
+
+/** Runs GC a minute after start, then every few hours; `stop` waits for a pass in progress. */
+export function scheduleSnapshotGc(core: EngineCore): { stop(): Promise<void> } {
+  let stopped = false;
+  let running: Promise<unknown> = Promise.resolve();
+  let cancel = core.ports.clock.setTimer(SNAPSHOT_GC.firstAfterMs, tick);
+  function tick(): void {
+    if (stopped) return;
+    running = collectSnapshotGarbage(core)
+      .catch((err) => core.log("snapshot gc failed", err))
+      .finally(() => {
+        if (!stopped) cancel = core.ports.clock.setTimer(SNAPSHOT_GC.everyMs, tick);
+      });
+  }
+  return {
+    async stop() {
+      stopped = true;
+      cancel();
+      await running;
+    },
+  };
+}

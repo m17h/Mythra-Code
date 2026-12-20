@@ -23,6 +23,7 @@ import {
   requireRun,
   ToolError,
 } from "../delegation/context.ts";
+import { refuseOverBudget } from "../delegation/targets.ts";
 import { enqueueInStep } from "../engine/queue.ts";
 import {
   LIVE_TURN_STATUSES,
@@ -280,6 +281,7 @@ export async function sendToLaunched(
   if (a.mode === "steer") throw new ToolError("invalid_state", "That thread isn't running.");
   if (target.state !== "open")
     throw new ToolError("invalid_state", `That thread is ${target.state}.`);
+  refuseOverBudget(h.core, target.binding, target.id);
   const started = await actor.step((s) => {
     if (s.view.activeTurn || s.thread.hold || s.view.queue.length > 0) return null;
     return createTurnInStep(s, actor, { input, origin: "delegated", binding: s.thread.binding });

@@ -1,0 +1,183 @@
+// The feature ports and the engine's port bundle. They refer to each other (a feature is handed
+// the engine's ports), so they share one file.
+import type {
+  Billing,
+  CheckoutId,
+  CheckRunId,
+  HostId,
+  ItemId,
+  OutputId,
+  ProjectId,
+  ProviderId,
+  QueryName,
+  RequestAnswer,
+  RequestId,
+  StreamName,
+  ThreadId,
+  TopicRef,
+  TurnId,
+} from "@mythra/protocol";
+import type { Store } from "../../store/store.ts";
+import type { Tx } from "../tx.ts";
+import type { ClockPort, ExecPort, IdPort, NotifyPort } from "./basics.ts";
+import type {
+  CommandCall,
+  FeatureLeaseReply,
+  FeatureLeaseRequest,
+  FeatureStep,
+  FeatureTopicRead,
+  TurnChangedEvent,
+  TurnEndedEvent,
+  TurnEndHooks,
+  WorktreeSetupResult,
+} from "./calls.ts";
+import type { GitPort } from "./git.ts";
+import type { AgentConfigPort, AgentToolsPort, ProviderPort, SessionContext } from "./provider.ts";
+
+/**
+ * What the engine hands a feature port once it exists, so the port can write and publish outside a
+ * command (process output, a Run session exiting, a Relay folder change).
+ */
+export interface FeatureHost {
+  readonly store: Store;
+  readonly hostId: HostId;
+  readonly ports: EnginePorts;
+  /** Commits a transaction the feature built; its changes publish after commit, then its hooks run. */
+  commit(tx: Tx): Promise<void>;
+  /**
+   * For a feature command guarded by the settings revision (`limits.set`): checks `expectRev`
+   * (REVISION_CONFLICT) and bumps the revision in `tx`, publishing settings like core does.
+   */
+  touchSettings(tx: Tx, expectRev: number | undefined, at: string): Promise<void>;
+  /**
+   * Changes the lease of a thread's checkout in that thread's actor, so it serializes with turn
+   * dispatch. A release that frees the lease wakes the turns waiting for it.
+   */
+  lease(req: FeatureLeaseRequest): Promise<FeatureLeaseReply>;
+  /**
+   * Runs `fn` as one step of the thread's actor, so rows a feature writes about a thread (its
+   * Receipt, its check runs) commit with the thread's derived activity and Desk entries. `fn` may
+   * run again on a lost revision race, so it must only build the step.
+   */
+  thread<T>(threadId: ThreadId, fn: (s: FeatureStep) => T | Promise<T>): Promise<T>;
+  /** The thread's checks settled (followups.md §4.3); call after the results committed. */
+  checksSettled(threadId: ThreadId, passed: boolean): void;
+  log(message: string, err?: unknown): void;
+}
+
+/**
+ * A feature outside the thread lifecycle (checks, Run, terminal, voice, usage, attempts, handoff,
+ * relay, host actions, engine control). Every method is optional; a missing one answers
+ * CAPABILITY_UNSUPPORTED.
+ */
+export interface FeaturePort {
+  /**
+   * Slow, read-only or idempotent work for a command (an upstream request, a helper script), run
+   * before the command enters the global lane so it never blocks other commands. A duplicate of an
+   * applied command never reaches it.
+   */
+  prepare?(call: Omit<CommandCall, "prepared">): Promise<unknown>;
+  command?(call: CommandCall, tx: Tx): Promise<unknown>;
+  query?(method: QueryName, params: unknown): Promise<unknown>;
+  /** A stream command: no receipt, dropped silently when its target is gone (protocol.md §4.1). */
+  stream?(method: StreamName, params: unknown): void | Promise<void>;
+  /** The snapshot of a topic this feature owns; core reads the watermark first. */
+  topic?(ref: TopicRef): Promise<FeatureTopicRead>;
+  /** Called once, after recovery and before the dispatch gate opens. */
+  attach?(host: FeatureHost): Promise<void>;
+  /** Engine stop: end the feature's processes and watchers. Nothing may be written after it. */
+  close?(): Promise<void>;
+  /**
+   * Live work this feature owns that keeps the engine from idling (§10.1: Run sessions, open
+   * terminals, running checks, I-S5). Read from memory, so it's cheap to poll.
+   */
+  activeWork?(): number;
+}
+
+/** Usage and spending limits (lifecycle.md §4.4). */
+export interface UsagePort extends FeaturePort {
+  /**
+   * The `reached` budget that holds a new paid turn (Q1b, Q7), or null. Read inside a thread step,
+   * so it answers from memory.
+   */
+  reachedBudgetId?(turn: { billing: Billing; threadId: ThreadId }): string | null;
+  /** A usage record committed for this thread's turn. */
+  usageRecorded?(e: { threadId: ThreadId; turnId: TurnId }): void;
+}
+
+export interface RelayPort extends FeaturePort {
+  sessionContext?(req: {
+    provider: ProviderId;
+    cwd: string;
+    isolated: boolean;
+    projectId: ProjectId;
+    projectPath: string;
+  }): Promise<SessionContext>;
+}
+
+export interface ChecksPort extends FeaturePort, TurnEndHooks {
+  /**
+   * L5/K8: a turn wants the checkout this check run holds. Cancel it (`superseded`, killing its
+   * tree) and release the lease; the turn waits for that release. Called again while it waits.
+   */
+  supersede?(e: { checkRunId: CheckRunId; threadId: ThreadId }): void;
+}
+
+/** Managed sub-agents (subagents.md); core's `delegation/` implements it. */
+export interface DelegationPort extends FeaturePort {
+  /** Any turn's status or delivery changed: child task status, and wake acceptance. */
+  turnChanged?(e: TurnChangedEvent): void;
+  /** A child thread's turn ended (§2.1 step 4). */
+  childTurnEnded?(e: TurnEndedEvent): void;
+  /** A user Stop on a running turn: stop its descendants (C8, I-C2). */
+  cascadeStop?(e: { threadId: ThreadId; turnId: TurnId }): void;
+  /** A `childLaunch` request was claimed and answered by the engine (R3 + R6). */
+  launchAnswered?(e: { requestId: RequestId; answer: RequestAnswer }): void;
+  /** A thread's checks settled: `checksPassed` follow-ups on it may fire. */
+  checksSettled?(e: { threadId: ThreadId; passed: boolean }): void;
+}
+
+/** Host actions, and the processes the engine starts for a checkout outside any turn. */
+export interface HostPort extends FeaturePort {
+  /**
+   * Starts a project's setup command in a new worktree, through mythra-spawn. Its output is a
+   * `tool` output of the timeline item `itemId` (core adds the item next), readable as `outputId`
+   * once this resolves. `done` settles when the command has ended; it never rejects.
+   */
+  startWorktreeSetup?(req: {
+    threadId: ThreadId;
+    checkoutId: CheckoutId;
+    itemId: ItemId;
+    cwd: string;
+    command: string;
+  }): Promise<{ outputId: OutputId; done: Promise<WorktreeSetupResult> }>;
+}
+
+export interface FeaturePorts {
+  checks: ChecksPort;
+  receipts: FeaturePort & TurnEndHooks;
+  runSessions: FeaturePort;
+  terminal: FeaturePort;
+  voice: FeaturePort;
+  usage: UsagePort;
+  handoff: FeaturePort;
+  relay: RelayPort;
+  /** Project instructions, per-project agent config and presets (M3.17, M3.18). */
+  agentConfig: FeaturePort;
+  host: HostPort;
+  engineControl: FeaturePort;
+  delegation: DelegationPort;
+}
+
+export interface EnginePorts {
+  providers: ProviderPort;
+  git: GitPort;
+  exec: ExecPort;
+  clock: ClockPort;
+  ids: IdPort;
+  notify: NotifyPort;
+  features: FeaturePorts;
+  /** Mythra's `/mcp` tools for each provider session; absent in tests that don't need them. */
+  agentTools?: AgentToolsPort;
+  agentConfig?: AgentConfigPort;
+}

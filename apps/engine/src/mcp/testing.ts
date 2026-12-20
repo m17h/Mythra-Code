@@ -60,6 +60,8 @@ export interface FixtureOptions {
   followUps?: Partial<FollowUpPolicy>;
   /** Wire the engine's checks feature (check runs, Receipts); `parentRunning` trusts the project. */
   checks?: boolean;
+  /** A usage port in place of the real one (a reached budget without recording spend). */
+  usage?: core.UsagePort;
 }
 
 /**
@@ -158,7 +160,10 @@ export class McpFixture {
         agentTools: this.endpoint.agentTools,
         agentConfig: { subagents: async () => limits, followUps: async () => this.followUpPolicy },
         ...(o.clock ? { clock: o.clock } : {}),
-        ...(o.checks ? { features: this.#features() } : {}),
+        features: {
+          ...(o.checks ? this.#features() : {}),
+          ...(o.usage ? { usage: o.usage } : {}),
+        },
         onError: (message, err) => this.errors.push({ message, err }),
       });
     this.engine = await this.#startEngine();

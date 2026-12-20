@@ -59,6 +59,8 @@ export {
   type GcResult,
   gcSnapshots,
   listSnapshotRefs,
+  type PruneOptions,
+  pruneSnapshotRefs,
   type SnapshotBudget,
   type SnapshotRefInfo,
   selectForDeletion,

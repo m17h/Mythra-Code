@@ -1,11 +1,13 @@
 // Delegation targets (subagents.md §2.3 `mythra_delegate_targets`, §8 F1/F2): which providers and
 // models a child can run on, what bills them, and the project's allowed-target list.
 import {
+  type Billing,
   type ModelInfo,
   ProviderId,
   type ProviderInfo,
   type SubagentLimits,
   type Thread,
+  type ThreadId,
 } from "@mythra/protocol";
 import {
   accessToMcp,
@@ -85,6 +87,30 @@ export async function resolveTarget(
   const efforts = info.capabilities.efforts;
   const effort = t.effort && efforts?.includes(t.effort) ? t.effort : null;
   return { provider, model, effort, info };
+}
+
+/**
+ * M3.15: a reached API-key budget refuses an agent's new paid run (a launch, or a send that would
+ * start a run on an idle thread), as Q1b/Q7 hold a new paid turn (subagents.md §5, F23:
+ * `spending_limit` naming the budget). Anything not billed to an API key is never refused.
+ * `threadId` is the thread whose own thread budget applies: the launcher's for a launch (the new
+ * thread has none yet), the target's for a send.
+ */
+export function refuseOverBudget(
+  core: EngineCore,
+  run: { billing: Billing; provider: string },
+  threadId: ThreadId,
+): void {
+  if (run.billing !== "apiKey") return;
+  const budgetId =
+    core.ports.features.usage.reachedBudgetId?.({ billing: run.billing, threadId }) ?? null;
+  if (budgetId === null) return;
+  throw new ToolError(
+    "spending_limit",
+    `New paid turns are paused: spending limit ${budgetId} is reached, and ${run.provider} bills an API key.`,
+    "Use a subscription target, or ask Morgan to raise the limit.",
+    { budgetId },
+  );
 }
 
 export async function listTargets(

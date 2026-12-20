@@ -1,0 +1,99 @@
+// Provider sessions, and what the engine adds to them (Relay context, Mythra's `/mcp` tools).
+import type {
+  AccessLevel,
+  FollowUpPolicy,
+  ModelInfo,
+  ProviderId,
+  ProviderInfo,
+  SubagentLimits,
+  ThreadId,
+} from "@mythra/protocol";
+import type { McpServerConfig, ProviderSession, SessionEvent } from "@mythra/provider-kit";
+import type { VerifiedProcess } from "./basics.ts";
+
+export interface OpenSessionRequest {
+  /**
+   * Absent for a session outside any thread (the Find run command's read-only pass): nothing that
+   * belongs to a thread, such as Mythra's agent tools, is injected into it.
+   */
+  threadId?: ThreadId;
+  provider: ProviderId;
+  model: string;
+  effort: string | null;
+  permissionMode: string;
+  cwd: string;
+  /** The provider-native session to resume; used only for resume, never as identity. */
+  resumeSessionId?: string;
+  /** The runtime generation this session will carry. */
+  generation: number;
+  /** Mythra's `/mcp` server for this session (per-session bearer token in its headers). */
+  mcpServers?: McpServerConfig[];
+  /**
+   * Blocks appended to the provider's instructions: Relay's injected layer (D1) and the
+   * sub-agent tool guidance.
+   */
+  instructions?: string[];
+  /** Skill folders the provider doesn't scan itself. */
+  skillRoots?: string[];
+  onSessionEvent(e: SessionEvent): void;
+}
+
+export interface OpenedSession {
+  session: ProviderSession;
+  /** The provider's process, verified by pid + start time + exe path (lease quarantine, L7). */
+  process?: VerifiedProcess;
+}
+
+/** The installed providers, behind the adapter interface. The engine never names a provider. */
+export interface ProviderPort {
+  /** Status, auth source and capabilities as last detected; null when the provider is unknown. */
+  info(provider: ProviderId): ProviderInfo | null;
+  /**
+   * Resolves once the first detection has ended (whatever it found). The port opens before
+   * detection does, so a command that captures a binding waits for it instead of answering
+   * PROVIDER_UNAVAILABLE for an installed provider.
+   */
+  whenDetected?(): Promise<void>;
+  /** Opens (or resumes) a session. Throws a ProviderError with a definite code. */
+  open(req: OpenSessionRequest): Promise<OpenedSession>;
+  models?(provider: ProviderId): Promise<ModelInfo[]>;
+}
+
+/** What the engine adds to a provider session: only what the provider can't load itself (D1). */
+export interface SessionContext {
+  instructions: string[];
+  skillRoots: string[];
+  /** Changes whenever the context does; a live session with another digest is reopened. */
+  digest: string;
+}
+
+/** Who a provider session is, when the engine opens it: what its `/mcp` credential binds. */
+export interface AgentSessionProfile {
+  threadId: ThreadId;
+  provider: ProviderId;
+  generation: number;
+  /** Top level is 0. */
+  depth: number;
+  maxDepth: number;
+  /** The thread's access level when the session opened: the ceiling for its children. */
+  ceiling: AccessLevel;
+}
+
+/** What a session gets from the `/mcp` server; `release` revokes its credential. */
+export interface AgentSessionTools {
+  mcpServers: McpServerConfig[];
+  instructions: string[];
+  release(): void;
+}
+
+/** The engine's `/mcp` server (apps/engine). Null: the session opens without Mythra's tools. */
+export interface AgentToolsPort {
+  sessionOpening(p: AgentSessionProfile): AgentSessionTools | null;
+}
+
+/** Effective per-project agent settings (packages/project-config): sub-agent limits and follow-ups. */
+export interface AgentConfigPort {
+  subagents(projectPath: string): Promise<SubagentLimits>;
+  /** The follow-up policy (M3.19); absent: the built-in defaults. */
+  followUps?(projectPath: string): Promise<FollowUpPolicy>;
+}

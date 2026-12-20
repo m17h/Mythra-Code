@@ -34,7 +34,7 @@ import { inSubtree, readThread } from "./read.ts";
 import { taskView } from "./results.ts";
 import type { Delegation } from "./service.ts";
 import { cancelByAgent, viewFacts } from "./settle.ts";
-import { listTargets } from "./targets.ts";
+import { listTargets, refuseOverBudget } from "./targets.ts";
 import { activeChildCount, insertTask, latestTaskOf, loadTasks, type TaskRecord } from "./tasks.ts";
 
 const MAX_WAIT = 45_000;
@@ -233,6 +233,7 @@ async function send(
     );
   }
   // A follow-up to a finished child is a new task on the same thread (I-C7), with the same limits.
+  refuseOverBudget(d.core, target.binding, target.id);
   const commandId = sha256Hex(`send\0${c.threadId}\0${a.clientRequestId ?? callId}`);
   const digest = sha256Hex(canonicalJson({ threadId: a.threadId, message: a.message }));
   const [prior] = await loadTasks(d.core.store, "command_id = ?", [commandId]);
