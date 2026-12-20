@@ -7,8 +7,9 @@ import {
 } from "@tanstack/react-router";
 import { lazy } from "react";
 import { Frame } from "../frame/Frame.tsx";
+import { InboxPage } from "../inbox/InboxPage.tsx";
 import { lastLocation } from "./last.ts";
-import { InboxPage, UsagePage } from "./pages.tsx";
+import { UsagePage } from "./pages.tsx";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts";
 
 /**
@@ -17,7 +18,8 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts"
  *   /new?project=…                          new thread
  *   /projects/$p/threads/$t                 a thread
  *   /projects/$p/threads/$t/agents/$agent   a sub-agent's thread, pushed over its thread (M3.12)
- *   /inbox                                  what waits on you (M2.11 fills it)
+ *   /projects/$p/threads/$t/receipt?from=   the attempt's Receipt (M2.11)
+ *   /inbox                                  what waits on you (M2.11)
  *   /usage                                  usage (its own item)
  *   ?settings=<section>                     Settings, a layer over whatever is on screen
  */
@@ -25,6 +27,9 @@ const NewThreadPage = lazy(() =>
   import("./NewThreadPage.tsx").then((m) => ({ default: m.NewThreadPage })),
 );
 const ThreadPage = lazy(() => import("./ThreadPage.tsx").then((m) => ({ default: m.ThreadPage })));
+const ReceiptPage = lazy(() =>
+  import("../receipt/ReceiptPage.tsx").then((m) => ({ default: m.ReceiptPage })),
+);
 
 export interface RootSearch {
   settings?: SettingsSection;
@@ -70,6 +75,15 @@ export const agentRoute = createRoute({
   path: "/agents/$agentId",
 });
 
+/** Its own page, not pushed over the thread: the thread's row stays current in the sidebar. */
+export const receiptRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/projects/$projectId/threads/$threadId/receipt",
+  validateSearch: (search: Record<string, unknown>): { from?: "inbox" } =>
+    search.from === "inbox" ? { from: "inbox" } : {},
+  component: ReceiptPage,
+});
+
 const inbox = createRoute({ getParentRoute: () => root, path: "/inbox", component: InboxPage });
 const usage = createRoute({ getParentRoute: () => root, path: "/usage", component: UsagePage });
 
@@ -77,6 +91,7 @@ const routeTree = root.addChildren([
   index,
   newThreadRoute,
   threadRoute.addChildren([agentRoute]),
+  receiptRoute,
   inbox,
   usage,
 ]);
