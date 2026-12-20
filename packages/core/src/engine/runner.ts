@@ -15,7 +15,7 @@ import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipe
 import type { OpenedSession, SessionContext } from "./ports.ts";
 import { requestEvent } from "./requests.ts";
 import { snapshot, turnEvent } from "./turns.ts";
-import { loadView, type ThreadStep, type ThreadView } from "./view.ts";
+import { loadView, type ThreadStep, type ThreadView, workDir } from "./view.ts";
 
 interface LiveSession {
   key: string;
@@ -41,11 +41,6 @@ export interface RunnerHost {
   /** The provider stream of `turnId` ended (or broke); its timers can go. */
   streamClosed(turnId: TurnId): void;
   log(message: string, err?: unknown): void;
-}
-
-function workDir(v: ThreadView): string {
-  const c = v.checkout;
-  return c && c.kind !== "conversationOnly" && c.path !== "" ? c.path : v.project.path;
 }
 
 export class Runner implements PipelineHost {

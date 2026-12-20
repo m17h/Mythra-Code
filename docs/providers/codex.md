@@ -757,3 +757,23 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: 0.177.1
 - Removal condition: Codex ends a turn's commands when the turn is interrupted.
 - Source: `packages/provider-codex/src/terminals.ts`, `session.ts` (`#endAfterCleanup`).
+
+### CODEX-052 — Image items carry a path, base64, or only a file id
+- Status: unverified (the generated 0.177.1 bindings; not yet recorded live)
+- Seen in: `packages/provider-codex/src/generated/v2/ThreadItem.ts` and `ImageGenerationItem.ts`
+  (codex-cli 0.177.1)
+- Symptom: Two thread items hold pictures, in different forms. `imageView {id, path}` names a
+  local file the agent looked at; the bytes never cross the wire. `imageGeneration` has `status`,
+  `revisedPrompt`, `failure` (e.g. `usageLimitExceeded`), an optional `savedPath`, and either
+  `result` (the image as base64) or only `fileId` (a server-side file, nothing to show).
+- Handling: On `item/completed`, `imageOf` emits an `image` event: `imageView` as a `path` (the
+  engine reads it only when its real path is inside the thread's checkout; otherwise the turn gets
+  one notice), `imageGeneration` with a `result` as base64 (a `data:` URL prefix is stripped),
+  source `generated`, the revised prompt as caption. A failed generation, or one with only a
+  `fileId`, shows nothing but its tool row. `savedPath` is ignored: it may be outside the checkout.
+- Proof: "maps imageView and imageGeneration items to image events" in
+  `packages/provider-codex/src/parser.test.ts` (frames built from the generated types); still
+  needed: a recorded turn with `view_image` and one with image generation.
+- Last known versions: n/a (schema only, 0.177.1).
+- Removal condition: Codex changes either item's shape (the generated bindings will say).
+- Source: `packages/provider-codex/src/items.ts` (`imageOf`); decisions/0007.

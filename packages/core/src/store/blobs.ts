@@ -8,6 +8,7 @@ import { createReadStream } from "node:fs";
 import {
   copyFile,
   mkdir,
+  open,
   readdir,
   readFile,
   rename,
@@ -65,6 +66,24 @@ export class BlobStore {
     return readFile(this.path(digest));
   }
 
+  /** Up to `length` bytes from `offset`, and the blob's total size. */
+  async readRange(
+    digest: string,
+    offset: number,
+    length: number,
+  ): Promise<{ data: Buffer; size: number }> {
+    const fh = await open(this.path(digest), "r");
+    try {
+      const size = (await fh.stat()).size;
+      const n = Math.max(0, Math.min(length, size - offset));
+      const data = Buffer.alloc(n);
+      if (n > 0) await fh.read(data, 0, n, offset);
+      return { data, size };
+    } finally {
+      await fh.close();
+    }
+  }
+
   async has(digest: string): Promise<boolean> {
     try {
       await stat(this.path(digest));
@@ -100,12 +119,18 @@ export class BlobStore {
   }
 }
 
-/** A transaction write that makes `owner` hold `digest`. Idempotent. */
-export function blobRef(digest: string, ownerType: string, ownerId: string, at: string): Write {
+/** A transaction write that makes `owner` hold `digest` (stored as `mime`). Idempotent. */
+export function blobRef(
+  digest: string,
+  ownerType: string,
+  ownerId: string,
+  at: string,
+  mime?: string,
+): Write {
   return {
-    sql: `INSERT INTO blob_refs (digest, owner_type, owner_id, created_at) VALUES (?, ?, ?, ?)
-          ON CONFLICT DO NOTHING`,
-    params: [digest, ownerType, ownerId, at],
+    sql: `INSERT INTO blob_refs (digest, owner_type, owner_id, created_at, mime)
+          VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    params: [digest, ownerType, ownerId, at, mime ?? null],
   };
 }
 

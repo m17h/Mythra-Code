@@ -110,7 +110,8 @@ type Principal = {
 type Scope = "view" | "answer" | "stop" | "send" | "host";  // local principal has all five
 type EngineCapability =
   | "subagents" | "runSessions" | "runFind" | "terminal" | "voice" | "usage" | "spendingLimits" | "relay"
-  | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "land" | "plans" | "pairing";
+  | "handoff" | "checks" | "criteria" | "staleness" | "tryAnother" | "reproChecks" | "land" | "plans" | "pairing"
+  | "visuals";                                // visual and image items, and blob.read (§5.5a)
 ```
 
 No common version → error `PROTOCOL_UNSUPPORTED` with `data.details = {supported:[N-1,N]}`, then close `4003`.
@@ -511,6 +512,8 @@ interface Queries {
   "checkRun.get":       { params: { checkRunId: CheckRunId }; result: { checkRun: CheckRun } };
   "output.read":        { params: { outputId: OutputId; offset: number; length: number /* ≤ 1 MiB */ }; result: { data: string; offset: number; eof: boolean } };
   "blob.read":          { params: { digest: string; offset?: number; length?: number /* ≤ 4 MiB */ }; result: { dataBase64: string; size: number; mime: string } };
+                          // only blobs a row still references (else NOT_FOUND); `mime` is what the owner stored it as.
+                          // The only way a client gets image bytes or a large visual's content: never a file path.
   "checkout.list":      { params: { projectId: ProjectId }; result: { checkouts: Checkout[] } };
   "handoff.preview":    { params: { sourceThreadId: ThreadId; target: BindingInput; excerptItemIds?: ItemId[] }; result: HandoffPreview };
   "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
@@ -743,9 +746,56 @@ type Item = { id: ItemId; threadId: ThreadId; turnId: TurnId | null; seq: number
   | { type: "request"; requestId: RequestId }
   | { type: "report"; report: AgentReport }
   | { type: "notice"; notice: "handoffIn" | "handoffOut" | "childResult" | "deliveryUnknown" | "checksDone" | "queueHeld" | "limitWarning" | "engineRestart" | "info"; text: string; refs?: EntityRef[] }
+  | { type: "visual"; title: string; kind: VisualKind; content?: string /* ≤ 16 KiB */; blob?: BlobRef /* exactly one of the two */;
+      size: number /* bytes of the content */; height?: number /* preferred CSS px, 40–4000 */ }     // §5.5a
+  | { type: "image"; source: ImageSource; mime: ImageMime; blob: BlobRef; width?: number; height?: number;
+      title?: string; alt?: string; caption?: string }                                                  // §5.5a
 );
 interface Draft { threadId: ThreadId; draftRev: number; text: string; attachments: BlobRef[]; updatedAt: Iso; updatedBy: string }
 ```
+
+### 5.5a Visuals and images [A1] (decisions/0007)
+
+Agents show Morgan charts, diagrams, HTML/CSS pages and pictures inside the conversation. Both kinds are
+items of the turn that made them, stored with it, so they reach every client through the normal thread
+snapshot and `item` deltas and survive reloads and restarts.
+
+```ts
+type VisualKind = "html" | "svg" | "mermaid" | "chart";
+type ImageSource = "generated" | "screenshot" | "toolResult" | "file";
+type ImageMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp";   // raster only; SVG is a visual
+// A visual of kind "chart" holds a ChartSpec as JSON text: one value per label, pie/doughnut one series.
+interface ChartSpec {
+  type: "bar" | "line" | "area" | "pie" | "doughnut";
+  labels: string[];                                        // ≤ 2000
+  series: { name: string; values: (number | null)[] }[];   // 1–20, ≤ 20,000 values in all
+  xLabel?: string; yLabel?: string; unit?: string; stacked?: boolean; horizontal?: boolean;
+}
+```
+
+- **Where they come from.** `mythra_show` on `/mcp` (a title plus exactly one of `html`, `svg`, `mermaid`,
+  `chart` or `imagePath`), and provider images: Claude's image blocks in tool results (CLAUDE-071), Codex's
+  `imageView` and `imageGeneration` items (CODEX-052). Fenced `html`, `svg` and `mermaid` blocks in an
+  assistant reply are not items: clients find them in the text (`apps/web/src/visuals/fenced.ts`) and render
+  them through the same frame.
+- **Storage.** Visual content up to 16 KiB rides in the item; larger content and every image is a blob
+  (`<dataDir>/blobs`, content-addressed) referenced by its item in `blob_refs` in the same transaction, so
+  blob GC keeps it exactly as long as the item. Clients read blobs with `blob.read`.
+- **Limits** (`VISUAL_LIMITS` in `@mythra/protocol`): HTML and SVG 512 KiB, Mermaid 64 KiB, a chart 256 KiB
+  and 20,000 values, an image 10 MiB; per turn 24 visuals and images and 40 MiB. `mythra_show` refuses an
+  over-limit item with `visual_limit`; a provider image over a limit is skipped and the turn gets one
+  `info` notice.
+- **Image paths** (`mythra_show.imagePath`, Codex `imageView`) are read only when their real path, every
+  symlink and junction resolved, is inside the thread's checkout (or, for `mythra_show`, the engine's blob
+  store). Anything else is `path_outside`. The engine trusts no name or MIME hint: the bytes must be PNG,
+  JPEG, GIF or WebP, and width and height come from the header.
+- **Rendering rules for every client.** A visual renders only inside an `<iframe sandbox="allow-scripts">`
+  (never `allow-same-origin`) whose `srcdoc` starts with a CSP meta tag: `default-src 'none'`, inline script
+  and style only, `img-src data: blob:`, no connect, frames, workers, forms or base URL. Mermaid and Chart.js
+  run inside the frame from the pinned copies in the client build, never from a CDN. The host page's own
+  CSP keeps `frame-src` free of http(s) so the frame can't navigate itself out. Images render as `<img>`
+  from a `blob:` URL of the bytes, never by opening the bytes as a document. `apps/web/src/visuals/` builds
+  the frame (`buildVisualFrame`) and reads its size and error messages (`readFrameMessage`).
 
 ### 5.6 Receipts, diffs, handoff, land
 
@@ -990,6 +1040,9 @@ layer's `roles.main`; an explicit personal value wins.
   `view`, `host` and `stop` (never `answer` or `send`), and `agent: { threadId, turnId }` naming the run
   that made the call. Only those fixed tool handlers build it, so it never reaches Keep, Land, settings or
   credentials. Features use `kind === "agent"` to apply agent rules, such as the Run approval above.
+- **`mythra_show`** needs the caller's running turn (`parent_not_active` otherwise) and attaches a visual
+  or image item to it (§5.5a). Errors: `visual_limit` (an item or the turn's budget), `path_outside`,
+  `not_found` (no such file), `refused` (not a raster image). It is always loaded, at every depth.
 - **The one `answer` an agent principal gets** is `mythra_request_answer` (decisions/0006): scope `answer`
   only, for `request.answer` on a request whose `routedTo.parentThreadId` is the principal's own thread.
   Any other request is `NOT_FOUND` to it. The engine also requires `agent.turnId` to be that thread's

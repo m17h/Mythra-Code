@@ -6,6 +6,7 @@ import type { Item, ItemId, RequestId, Turn, TurnId } from "@mythra/protocol";
 import type { NormalizedEvent, TokenUsage } from "@mythra/provider-kit";
 import type { TurnEvent } from "../lifecycle/turn-types.ts";
 import { insertRow } from "../store/sql.ts";
+import { providerImage } from "../visuals/provider-images.ts";
 import type { ActorIo } from "./io.ts";
 import { openRequestInStep, requestEvent } from "./requests.ts";
 import { clean } from "./support.ts";
@@ -28,6 +29,9 @@ export class TurnStream {
   /** Mythra request id → the provider's own id, for `respond`. */
   readonly nativeRequests = new Map<RequestId, string>();
   readonly byNative = new Map<string, RequestId>();
+  /** Provider image ids already handled, and whether this turn said it skipped one. */
+  readonly images = new Set<string>();
+  imageSkipNoticed = false;
   ended = false;
   #pending: Pending = new Map();
   #cancelFlush: (() => void) | null = null;
@@ -191,6 +195,9 @@ export async function handleEvent(
       });
       return;
     }
+    case "image":
+      await providerImage(host, stream, ev, (s) => activate(s, io, stream));
+      return;
     case "request.opened":
     case "request.unsupported":
       await host.step(async (s) => {

@@ -25,6 +25,7 @@ export * from "./run.ts";
 export * from "./tasks.ts";
 export * from "./threads.ts";
 export * from "./usage.ts";
+export * from "./visuals.ts";
 
 /**
  * The full entity carried by `{op:"upsert", ref:{type}}`. `ref.id` is the entity's own `id`, except for

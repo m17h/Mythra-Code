@@ -182,6 +182,19 @@ Requests:
 
 Unknown provider request types are denied automatically and shown as "denied: unsupported request".
 
+**Visuals and images in the run (decisions/0007).** An agent can show its work visually, inside the
+conversation:
+
+- **Charts, diagrams and pages.** It calls `mythra_show` with a title and HTML, SVG, Mermaid or a small
+  chart spec, or writes a fenced `html`, `svg` or `mermaid` block in its reply. Each shows as a titled item
+  with an inline preview, a full-size view and "view source".
+- **Pictures.** Images it generates, screenshots it takes and images it reads or views (from provider tool
+  results, or a file in the checkout) show inline, open full size and can be saved.
+- **Safe by construction.** Agent HTML runs in a sandboxed frame with no access to the app, the engine, its
+  token or the user's files, and no network. An image path outside the thread's checkout is refused.
+  Size limits keep one run from flooding the store; when an image is skipped, the run says so once.
+- Visuals are stored with the run, so they survive reloads and restarts and show on every client.
+
 ### 2.6 Receipt [A1 basic, M4 full]
 
 Produced whenever a run ends (`completed`, `interrupted`, `failed`) in a Git checkout; one current Receipt
@@ -429,7 +442,8 @@ Windows only, installed as `com.mythra.code.beta` next to 1.x.
 | Voice dictation | Cursor/ACP (2.1) |
 | Agent Relay detection, Isolated switch, What this agent sees, Sync now | |
 | Usage panel with estimated cost; spending limits | |
-| `/mcp` tools: `mythra_report`, Run control, checks, sub-agent tools | |
+| `/mcp` tools: `mythra_report`, `mythra_show`, Run control, checks, sub-agent tools | |
+| Visuals (charts, diagrams, HTML) and images in the conversation, sandboxed | |
 | Tray counts, notifications, open in editor/terminal | |
 | The new UI from the chosen design direction | |
 

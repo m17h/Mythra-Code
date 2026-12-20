@@ -117,6 +117,8 @@ async function run(e: McpEngine, name: AgentToolName, a: any, ctx: CallContext):
       return e.agent.threadRead(c, a);
     case "mythra_report":
       return e.agent.report(c, a);
+    case "mythra_show":
+      return e.agent.show(c, a);
     case "mythra_thread_launch":
       return e.agent.threadLaunch(c, a, { callId: randomUUID() });
     case "mythra_followup_create":

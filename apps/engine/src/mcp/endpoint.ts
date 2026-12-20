@@ -5,7 +5,7 @@
 // before this handler runs; the handler checks the token itself (route auth "none").
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { engine } from "@mythra/core";
-import { ALWAYS_LOAD, agentInstructions } from "./descriptions.ts";
+import { ALWAYS_LOAD, ALWAYS_LOAD_FOR_ALL, agentInstructions } from "./descriptions.ts";
 import {
   bearerOf,
   createTokenRegistry,
@@ -58,7 +58,7 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
             url,
             headers: { Authorization: `Bearer ${token}` },
             toolTimeoutSec: TOOL_TIMEOUT_SEC,
-            alwaysLoad: canDelegate ? [...ALWAYS_LOAD] : [],
+            alwaysLoad: canDelegate ? [...ALWAYS_LOAD] : [...ALWAYS_LOAD_FOR_ALL],
           },
         ],
         instructions: [agentInstructions({ depth: p.depth, maxDepth: p.maxDepth, canDelegate })],

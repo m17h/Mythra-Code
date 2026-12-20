@@ -56,6 +56,8 @@ export const EngineCapability = z.enum([
   "land",
   "plans",
   "pairing",
+  /** Visual and image items, and `blob.read` for their content (decisions/0007). */
+  "visuals",
 ]);
 export type EngineCapability = z.infer<typeof EngineCapability>;
 

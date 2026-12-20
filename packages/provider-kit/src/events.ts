@@ -2,7 +2,7 @@
 // The engine's lifecycle reducer (docs/spec/lifecycle.md §2) consumes these and turns them into the
 // items of protocol.md §5.5. Every event belongs to the turn whose iterable carries it, so no event
 // repeats the Mythra turn id.
-import { RequestAnswer, RequestPrompt, ToolKind } from "@mythra/protocol";
+import { ImageSource, RequestAnswer, RequestPrompt, ToolKind } from "@mythra/protocol";
 import { z } from "zod";
 
 /** A provider-native id (item, tool call, request). Unique within one session. */
@@ -148,6 +148,29 @@ export const RequestUnsupported = z.object({
   detail: z.string().optional(),
 });
 
+// ── Images ─────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A picture the provider produced or looked at: a generated image, a screenshot or image a tool
+ * returned, or an image file the agent viewed. The adapter passes bytes it got on the wire
+ * (`base64`, the MIME type only a hint) or a path it was told about (`path`); the engine reads,
+ * checks and stores it, and refuses a path outside the thread's checkout (decisions/0007).
+ */
+export const ImageProduced = z.object({
+  type: z.literal("image"),
+  /** Unique per image within the session (an item id, or a tool call id plus an index). */
+  itemId: NativeId,
+  source: ImageSource,
+  image: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("base64"), data: z.string().min(1), mime: z.string().optional() }),
+    z.object({ kind: z.literal("path"), path: z.string().min(1) }),
+  ]),
+  /** The tool call it came from, when there is one. */
+  toolItemId: NativeId.optional(),
+  alt: z.string().optional(),
+  caption: z.string().optional(),
+});
+
 // ── Steer, plan, usage, diagnostics ────────────────────────────────────────────────────────────
 
 /** A steer was confirmed delivered into the running turn (CLAUDE-011). */
@@ -199,6 +222,7 @@ export const NormalizedEvent = z.discriminatedUnion("type", [
   ToolStarted,
   ToolUpdated,
   ToolCompleted,
+  ImageProduced,
   RequestOpened,
   RequestWithdrawn,
   RequestUnsupported,

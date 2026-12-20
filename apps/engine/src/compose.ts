@@ -191,9 +191,15 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
           hostId: engine.hostId,
           hostName: hostname(),
           platform: process.platform === "darwin" ? "darwin" : "win32",
-          // createEngine installs delegation and core serves hand-off, so both are added by hand.
+          // createEngine installs delegation and core serves hand-off and visuals, so those are
+          // added by hand.
           capabilities: o.capabilities ?? [
-            ...new Set<EngineCapability>(["subagents", "handoff", ...capabilitiesOf(features)]),
+            ...new Set<EngineCapability>([
+              "subagents",
+              "handoff",
+              "visuals",
+              ...capabilitiesOf(features),
+            ]),
           ],
         },
         ...(o.ws?.versions ? { versions: o.ws.versions } : {}),

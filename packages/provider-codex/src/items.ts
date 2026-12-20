@@ -86,6 +86,8 @@ export function toolStarted(item: JsonObject): ToolStarted {
         tool: "read",
         title: `View ${str(item.path) ?? "image"}`,
       };
+    case "imageGeneration":
+      return { type: "tool.started", itemId, tool: "other", title: "Generate image" };
     case "collabAgentToolCall":
     case "subAgentActivity":
       return {
@@ -117,6 +119,37 @@ export function toolCompleted(item: JsonObject): ToolCompleted {
     out.summary = firstLine(item.error.message, 300);
   }
   return out;
+}
+
+/**
+ * The picture a finished image item carries. `imageView` names a file the agent looked at (the
+ * engine reads it, and only inside the checkout); `imageGeneration` carries the image as base64
+ * in `result`, or only a `fileId` (nothing to show). A failed generation shows nothing.
+ * quirk: CODEX-052
+ */
+export function imageOf(item: JsonObject): EventOf<"image"> | null {
+  const itemId = str(item.id);
+  if (!itemId) return null;
+  if (item.type === "imageView") {
+    const path = str(item.path);
+    return path ? { type: "image", itemId, source: "file", image: { kind: "path", path } } : null;
+  }
+  if (item.type !== "imageGeneration" || item.failure || str(item.status) === "failed") return null;
+  const raw = str(item.result);
+  if (!raw) return null;
+  // A data URL or bare base64; the engine checks the bytes either way.
+  const m = /^data:([^;,]+);base64,(.*)$/s.exec(raw);
+  const prompt = str(item.revisedPrompt);
+  return {
+    type: "image",
+    itemId,
+    source: "generated",
+    image: m
+      ? { kind: "base64", data: m[2] ?? "", mime: m[1] ?? "" }
+      : { kind: "base64", data: raw },
+    toolItemId: itemId,
+    ...(prompt ? { caption: prompt } : {}),
+  };
 }
 
 /** Text of a finished reasoning item: its summary parts. */

@@ -137,6 +137,53 @@ describe("turn boundaries", () => {
     expect(root).toEqual(["root words"]);
   });
 
+  // quirk: CLAUDE-071
+  it("maps images in a root tool result to image events, never a native child's", () => {
+    const PNG =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const p = new ClaudeParser();
+    const call = (
+      id: string,
+      name: string,
+      input: Record<string, unknown>,
+      parent: string | null,
+    ) =>
+      out({
+        type: "assistant",
+        parent_tool_use_id: parent,
+        message: { id: `msg_${id}`, content: [{ type: "tool_use", id, name, input }] },
+      });
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: PNG } };
+    const result = (id: string, content: unknown, parent: string | null) =>
+      out({
+        type: "user",
+        parent_tool_use_id: parent,
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] },
+      });
+    const frames = [
+      ...begin,
+      call("toolu_read", "Read", { file_path: "C:\\work\\shot.png" }, null),
+      result("toolu_read", [image], null),
+      call("toolu_shot", "mcp__playwright__browser_take_screenshot", {}, null),
+      result("toolu_shot", [{ type: "text", text: "Took a screenshot" }, image], null),
+      call("toolu_task", "Task", { description: "look around", prompt: "x" }, null),
+      call("toolu_child", "Read", { file_path: "c.png" }, "toolu_task"),
+      result("toolu_child", [image], "toolu_task"),
+    ];
+    const images = frames.flatMap((f) => p.push(f)).filter((e) => e.type === "image");
+    expect(images).toEqual([
+      {
+        type: "image",
+        itemId: "toolu_read:image:0",
+        source: "toolResult",
+        image: { kind: "base64", data: PNG, mime: "image/png" },
+        toolItemId: "toolu_read",
+        alt: "Read C:\\work\\shot.png",
+      },
+      expect.objectContaining({ itemId: "toolu_shot:image:1", source: "screenshot" }),
+    ]);
+  });
+
   it("settles a run whose result never came, only after the quiet spell (CLAUDE-017)", () => {
     const p = new ClaudeParser();
     const events = [...begin, ...say("msg_x", "Done."), lifecycle(P, "completed")].flatMap((f) =>

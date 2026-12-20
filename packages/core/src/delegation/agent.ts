@@ -10,6 +10,8 @@ import {
   type DelegateTargetsArgs,
   type ReportArgs,
   type RequestAnswerArgs,
+  type ShowArgs,
+  type ShowResult,
   type TaskCancelArgs,
   type TaskCancelOutcome,
   type TaskStatusArgs,
@@ -27,6 +29,7 @@ import { createFollowUpApi, type FollowUpApi, sendToLaunched } from "../followup
 import { launchedBy } from "../followups/records.ts";
 import { isChildTerminal } from "../lifecycle/child-task.ts";
 import { canonicalJson, sha256Hex } from "../store/hash.ts";
+import { show } from "../visuals/show.ts";
 import { accessRank } from "./access.ts";
 import { type PreparedAnswer, prepareAnswer } from "./answer.ts";
 import { closeRoute } from "./child-requests.ts";
@@ -54,6 +57,8 @@ export interface AgentApi extends FollowUpApi {
   threadSend(c: AgentCaller, a: ThreadSendArgs, o: { callId: string }): Promise<ThreadSendOutcome>;
   threadRead(c: AgentCaller, a: ThreadReadArgs): Promise<ThreadReadOutcome>;
   report(c: AgentCaller, a: ReportArgs): Promise<{ recorded: true; report: AgentReport }>;
+  /** mythra_show: a visual or image on the caller's running turn (decisions/0007). */
+  show(c: AgentCaller, a: ShowArgs): Promise<ShowResult>;
   /** The caller's running turn, or `parent_not_active` (for tools that dispatch commands). */
   activeRun(c: AgentCaller): Promise<{ turnId: TurnId }>;
   /** mythra_request_answer, checked before `/mcp` dispatches `request.answer` (decisions/0006). */
@@ -186,6 +191,10 @@ export function createAgentApi(d: Delegation): AgentApi {
         s.addItem({ type: "report", turnId: turn.id, report });
       });
       return { recorded: true, report };
+    },
+
+    show(c, a) {
+      return show(d, c, a);
     },
 
     async activeRun(c) {

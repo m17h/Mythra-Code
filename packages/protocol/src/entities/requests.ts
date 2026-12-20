@@ -13,6 +13,7 @@ import {
 } from "../primitives.ts";
 import { AgentReport } from "./receipts.ts";
 import { TurnOrigin } from "./threads.ts";
+import { ImageMime, ImageSource, VISUAL_LIMITS, VisualKind } from "./visuals.ts";
 
 export const RequestKind = z.enum(["approval", "question", "childLaunch", "runControl"]);
 export type RequestKind = z.infer<typeof RequestKind>;
@@ -189,6 +190,39 @@ export const Item = z.discriminatedUnion("type", [
     notice: NoticeKind,
     text: z.string(),
     refs: z.array(EntityRef).optional(),
+  }),
+  /**
+   * Agent-made HTML, SVG, Mermaid or a chart (`content` is then a ChartSpec as JSON). Exactly one of
+   * `content` (up to VISUAL_LIMITS.inlineBytes) or `blob` (`blob.read`) holds it; `size` is its
+   * length in bytes either way. Clients render it only in a sandboxed frame (protocol.md §5.5a).
+   */
+  z
+    .object({
+      ...itemBase,
+      type: z.literal("visual"),
+      title: z.string().max(VISUAL_LIMITS.titleChars),
+      kind: VisualKind,
+      content: z.string().optional(),
+      blob: BlobRef.optional(),
+      size: Count,
+      /** The agent's preferred inline height in CSS pixels; clients may ignore it. */
+      height: z.int().min(40).max(4_000).optional(),
+    })
+    .refine((v) => (v.content === undefined) !== (v.blob === undefined), {
+      message: "a visual has exactly one of content or blob",
+    }),
+  /** A raster picture stored as a blob; dimensions when the engine could read them. */
+  z.object({
+    ...itemBase,
+    type: z.literal("image"),
+    source: ImageSource,
+    mime: ImageMime,
+    blob: BlobRef,
+    width: z.int().positive().optional(),
+    height: z.int().positive().optional(),
+    title: z.string().max(VISUAL_LIMITS.titleChars).optional(),
+    alt: z.string().max(VISUAL_LIMITS.textChars).optional(),
+    caption: z.string().max(VISUAL_LIMITS.textChars).optional(),
   }),
 ]);
 export type Item = z.infer<typeof Item>;

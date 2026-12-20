@@ -2,6 +2,7 @@
 // shared by the desktop UI and the phone view. Framework-agnostic; React binds to `client.store`
 // with useSyncExternalStore.
 
+export { readBlob, readBlobText } from "./blobs.ts";
 export type { CallArgs, CallOptions, CallResult } from "./calls.ts";
 export {
   type BootstrapOptions,
