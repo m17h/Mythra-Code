@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 // What actually reaches the DOM for an agent's visual: React must render the frame with
 // sandbox="allow-scripts" only (never allow-same-origin) and the CSP as the document's first word,
-// and the shared Mermaid renderer must be built the same way. A wrong prop name or spread order
-// here would silently hand agent HTML the app's origin.
+// in a browser as srcdoc and in the desktop app from the shell's frame origin, and the shared
+// Mermaid renderer must be built the same way. A wrong prop name or spread order here would
+// silently hand agent HTML the app's origin.
+import { SHELL_FRAME_ORIGIN_GLOBAL } from "@mythra/protocol";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -52,9 +54,45 @@ it("renders agent HTML in a frame sandboxed to scripts only, CSP first", async (
   await act(async () => root.unmount());
 });
 
+it("in the desktop app, loads the shell's frame origin and posts the document, never srcdoc", async () => {
+  // A srcdoc frame there would inherit the app's CSP, which runs no inline script (PLATFORM-032).
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(SHELL_FRAME_ORIGIN_GLOBAL, "http://mythra-frame.localhost");
+  // Not in the document: happy-dom would try to load the src (and log that it can't).
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(
+      <TimelineContext value={ENV}>
+        <VisualFrame frameKey="k" kind="html" title="Page" content="<p>hi</p>" />
+      </TimelineContext>,
+    );
+  });
+  const frame = host.querySelector("iframe");
+  if (!frame) throw new Error("no frame");
+  expect(frame.getAttribute("sandbox")?.split(/\s+/)).toEqual(["allow-scripts"]);
+  expect(frame.getAttribute("src")).toBe("http://mythra-frame.localhost/");
+  expect(frame.hasAttribute("srcdoc")).toBe(false);
+  const postMessage = vi.fn();
+  Object.defineProperty(frame, "contentWindow", { value: { postMessage } });
+  frame.dispatchEvent(new Event("load"));
+  expect(postMessage).toHaveBeenCalledTimes(1);
+  expect(postMessage).toHaveBeenCalledWith(
+    { mythraFrameDocument: expect.stringMatching(CSP_FIRST) },
+    "*",
+  );
+  // The host page writing the document fires load again: that's the visual, which must not be sent
+  // its own source. A load after that is the host page reloading, and gets the document again.
+  frame.dispatchEvent(new Event("load"));
+  expect(postMessage).toHaveBeenCalledTimes(1);
+  frame.dispatchEvent(new Event("load"));
+  expect(postMessage).toHaveBeenCalledTimes(2);
+  await act(async () => root.unmount());
+});
+
 it("builds the shared Mermaid renderer the same way, and refuses a library it can't inline", () => {
   const f = rendererFrame("globalThis.mermaid={initialize(){},render(){}};");
   expect(f.sandbox).toBe("allow-scripts");
-  expect(f.srcDoc).toMatch(CSP_FIRST);
+  expect(f.doc).toMatch(CSP_FIRST);
   expect(() => rendererFrame("x</script><script>alert(1)")).toThrow();
 });

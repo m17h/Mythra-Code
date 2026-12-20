@@ -854,12 +854,29 @@ interface ChartSpec {
   store). Anything else is `path_outside`. The engine trusts no name or MIME hint: the bytes must be PNG,
   JPEG, GIF or WebP, and width and height come from the header.
 - **Rendering rules for every client.** A visual renders only inside an `<iframe sandbox="allow-scripts">`
-  (never `allow-same-origin`) whose `srcdoc` starts with a CSP meta tag: `default-src 'none'`, inline script
-  and style only, `img-src data: blob:`, no connect, frames, workers, forms or base URL. Mermaid and Chart.js
-  run inside the frame from the pinned copies in the client build, never from a CDN. The host page's own
-  CSP keeps `frame-src` free of http(s) so the frame can't navigate itself out. Images render as `<img>`
-  from a `blob:` URL of the bytes, never by opening the bytes as a document. `apps/web/src/visuals/` builds
-  the frame (`buildVisualFrame`) and reads its size and error messages (`readFrameMessage`).
+  (never `allow-same-origin`, so its origin is opaque) under the frame policy: `default-src 'none'`,
+  inline script and style only, `img-src data: blob:`, no connect, frames, workers, forms or base URL. The
+  document starts with that policy as a meta tag. Mermaid and Chart.js run inside the frame from the
+  pinned copies in the client build, never from a CDN. How the frame gets its document depends on the
+  page that shows it:
+  - **Where that page has a CSP of its own** (the desktop app), the frame must not be `srcdoc`, `blob:` or
+    `data:`: those inherit the page's policy, and the app's allows no inline script but its own (quirk
+    PLATFORM-032).
+    The frame loads a fixed host page from an origin of its own instead: the shell's `mythra-frame`
+    scheme, `http://mythra-frame.localhost` on Windows and `mythra-frame://localhost` on macOS, named
+    by the global `__MYTHRA_FRAME_ORIGIN__`. Every response from that origin carries the frame policy plus
+    `sandbox allow-scripts` as a header, so the page is sandboxed wherever it loads. The client posts
+    `{ mythraFrameDocument }` to the frame when the host page loads. The host page takes one document,
+    only from its parent, and writes it into itself, which keeps the header's policy and sandbox. The
+    origin serves nothing else (quirk PLATFORM-033).
+  - **Where the page has no CSP** (a plain browser, `pnpm dev:ui`), the document goes in as `srcdoc`, and
+    its meta tag is the frame's policy.
+  - The showing page's own CSP limits `frame-src` to the frame origin, so a visual can't navigate its
+    frame to the app's pages or the web.
+
+  Images render as `<img>` from a `blob:` URL of the bytes, never by opening the bytes as a document.
+  `apps/web/src/visuals/` builds the frame (`buildVisualFrame`), hands it its document (`host.ts`) and
+  reads its size and error messages (`readFrameMessage`).
 
 ### 5.6 Receipts, diffs, handoff, land
 

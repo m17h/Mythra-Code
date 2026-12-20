@@ -21,6 +21,15 @@ export const SHELL_EVENTS = {
  */
 export const SHELL_CHROME_GLOBAL = "__MYTHRA_CHROME__";
 
+/**
+ * Where agent visuals load their sandboxed frame from (protocol.md §5.5a). The shell serves a fixed
+ * host page on a scheme of its own and defines `globalThis[SHELL_FRAME_ORIGIN_GLOBAL]` as that
+ * scheme's origin before any page script runs: `http://mythra-frame.localhost` on Windows (WebView2
+ * serves a custom scheme as `http://<scheme>.localhost`), `mythra-frame://localhost` on macOS.
+ * Absent (a browser): visuals fall back to `srcdoc`.
+ */
+export const SHELL_FRAME_ORIGIN_GLOBAL = "__MYTHRA_FRAME_ORIGIN__";
+
 export const ShellNavigateReason = z.enum(["needsYou", "checksFailed", "finished", "followUp"]);
 export type ShellNavigateReason = z.infer<typeof ShellNavigateReason>;
 

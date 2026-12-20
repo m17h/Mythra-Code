@@ -72,7 +72,9 @@ pub fn create_main_window(app: &App) -> tauri::Result<WebviewWindow> {
         .find(|w| w.label == MAIN)
         .cloned()
         .ok_or(tauri::Error::WindowNotFound)?;
-    let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
+        // Where agent visuals load their frame from (frame_host.rs), on every platform.
+        .initialization_script(crate::frame_host::init_script());
     // No title bar; Tauri keeps the resize borders, and the default `shadow` keeps the system's
     // shadow and Windows 11's rounded corners.
     #[cfg(windows)]

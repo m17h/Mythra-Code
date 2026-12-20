@@ -478,3 +478,61 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Removal condition: tao clears its flag when no move loop follows.
 - Source: tao src/platform_impl/windows/window.rs (`handle_os_dragging`), event_loop.rs
   (WM_EXITSIZEMOVE)
+
+### PLATFORM-032 — A srcdoc frame inherits the app's CSP, so no visual's script runs in the desktop app
+- Status: active (shell)
+- Seen in: Windows 11 (10.0.26300), Tauri 2.13.1 with WebView2, 2026-12-20. Every chart, Mermaid diagram
+  and agent page stayed at "Drawing the chart…" in the built app; `pnpm dev:ui` drew them.
+- Symptom: A `srcdoc`, `blob:` or `data:` frame inherits the policy container of the page that made it,
+  so the desktop app's own CSP applies inside the visual's frame on top of the frame's meta CSP. A meta
+  tag can only add restrictions, and the app's `script-src` (`'self'` plus Tauri's hashes) allows no
+  inline script, so every script in the frame is blocked. A browser page with no CSP hides it.
+- Handling: in the shell the frame loads a fixed host page from an origin of its own, the `mythra-frame`
+  scheme (apps/desktop/src-tauri/src/frame_host.rs). The response sends the frame's CSP and
+  `sandbox allow-scripts` as a header, and the client posts the document to it
+  (apps/web/src/visuals/host.ts). The app's `frame-src` allows that origin only. Where the page has no CSP,
+  the frame still uses `srcdoc`.
+- Proof: scripts/desktop-csp.test.mjs (the app never allows inline or eval'd script, `frame-src` is only
+  the frame origin, the host page's CSP is the client's `FRAME_CSP`); frame_host.rs unit tests (the
+  header and the sandbox on every response); apps/web/src/timeline/visuals/VisualFrame.test.tsx ("in the
+  desktop app, loads the shell's frame origin and posts the document, never srcdoc"). Manual QA in the
+  built app on 2026-12-20: charts, Mermaid diagrams and agent pages draw inline and full size, in light
+  and dark.
+- Last known versions: Windows 11 10.0.26300, Tauri 2.13.1 (wry 0.58.2), WebView2 159.0.4402.72
+- Removal condition: Never while the app's page has a CSP without inline script (CSP inheritance is
+  specified behaviour).
+- Source: new in 2.0 (HTML: policy containers of `about:srcdoc`, `blob:` and `data:` documents)
+
+### PLATFORM-033 — Tauri treats the frame scheme as a local page and runs its IPC script in every frame
+- Status: active (shell)
+- Seen in: Windows 11 (10.0.26300), Tauri 2.13.1 (wry 0.58.2), 2026-12-20
+- Symptom: two Tauri behaviours that matter for any page on a custom scheme:
+  - Tauri counts the pages of a registered custom scheme (`http://<scheme>.localhost` on Windows) as
+    local. For local pages it checks app commands against the ACL only when the app has an ACL app
+    manifest, and this app has none. A frame page that reached the IPC could call every shell command,
+    `engine_connection` (the engine's URL and token) included.
+  - On Windows wry adds every initialization script to every frame, whatever "main frame only" says.
+    Tauri's IPC script (`__TAURI_INTERNALS__`, `window.ipc`, the invoke key in its closure) and the shell's
+    scripts run inside each visual's frame, and `chrome.webview` exists there.
+- Handling: nothing a visual can do reaches the IPC:
+  - The custom-protocol IPC (`fetch` to `http://ipc.localhost`) is blocked by the frame's
+    `connect-src 'none'`. Tauri would refuse it anyway, because a sandboxed frame sends `Origin: null`.
+  - The postMessage fallback from an iframe goes to WebView2's per-frame `WebMessageReceived`, which
+    neither wry nor Tauri subscribes to.
+  - The frame can't navigate to the app's pages (`frame-src`), and the sandbox and
+    `form-action 'none'` stop windows, forms and top navigation.
+  - frame_host.rs serves only its fixed host page, never a file or app asset.
+  - Keep it that way: never subscribe to frame events or frame web messages, never serve app content or
+    anything a visual supplies on the frame scheme, never grant `allow-same-origin`, and never widen the
+    frame's `connect-src`.
+- Proof: manual QA in the built app on 2026-12-20, from inside a visual's frame over CDP:
+  - `invoke('engine_connection')` and `invoke('shell_window_toggle_maximize')` got no answer, and the
+    window didn't change.
+  - A raw `chrome.webview.postMessage` did nothing, and `fetch('http://ipc.localhost')` failed.
+  - The frame navigating itself to `http://tauri.localhost/` ended on an error page.
+- Last known versions: Tauri 2.13.1, tauri-runtime-wry 2.14.0, wry 0.58.2, WebView2 159.0.4402.72
+- Removal condition: Tauri checks the ACL for custom-scheme pages and wry honours main-frame-only
+  scripts on Windows, or the shell stops serving a custom scheme.
+- Source: tauri src/webview/mod.rs (`is_local_url`, `on_message`), wry src/lib.rs
+  (`with_initialization_script_for_main_only`: "scripts are always added to subframes"), tauri
+  scripts/ipc-protocol.js (falls back to postMessage)

@@ -17,8 +17,8 @@ const KINDS: VisualSource[] = [
 ];
 
 /** The policies the document declares, in order. */
-function policies(srcDoc: string): string[] {
-  return [...srcDoc.matchAll(/http-equiv="Content-Security-Policy" content="([^"]*)"/gi)].map((m) =>
+function policies(doc: string): string[] {
+  return [...doc.matchAll(/http-equiv="Content-Security-Policy" content="([^"]*)"/gi)].map((m) =>
     (m[1] ?? "").replace(/&#39;|&apos;/g, "'"),
   );
 }
@@ -28,7 +28,7 @@ describe("visual frames", () => {
     const f = buildVisualFrame(v, LIBS, OPTS);
     expect(f.sandbox).toBe(FRAME_SANDBOX);
     expect(f.sandbox.split(/\s+/)).toEqual(["allow-scripts"]);
-    const csp = policies(f.srcDoc)[0] ?? "";
+    const csp = policies(f.doc)[0] ?? "";
     const directive = (name: string) =>
       csp
         .split(";")
@@ -47,17 +47,17 @@ describe("visual frames", () => {
       '</head><meta http-equiv="Content-Security-Policy" content="default-src *">' +
       '<script>fetch("https://example.com")</script>';
     const f = buildVisualFrame({ kind: "html", title: "x", content: hostile }, LIBS, OPTS);
-    const ours = f.srcDoc.indexOf("Content-Security-Policy");
+    const ours = f.doc.indexOf("Content-Security-Policy");
     expect(ours).toBeGreaterThan(-1);
-    expect(ours).toBeLessThan(f.srcDoc.indexOf(hostile));
-    expect(policies(f.srcDoc)[0]).toMatch(/^default-src 'none'/);
+    expect(ours).toBeLessThan(f.doc.indexOf(hostile));
+    expect(policies(f.doc)[0]).toMatch(/^default-src 'none'/);
   });
 
   it("keeps agent text inside the script it's passed to", () => {
     const evil = "A-->B</script><script>alert(1)</script><!--";
     const f = buildVisualFrame({ kind: "mermaid", title: "t", content: evil }, LIBS, OPTS);
-    expect(f.srcDoc).not.toContain("</script><script>alert(1)");
-    expect(f.srcDoc).toContain("\\u003c/script>");
+    expect(f.doc).not.toContain("</script><script>alert(1)");
+    expect(f.doc).toContain("\\u003c/script>");
   });
 
   it("can inline the pinned Mermaid and Chart.js builds", async () => {

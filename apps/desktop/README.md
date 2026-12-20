@@ -10,7 +10,8 @@ Cargo.toml            workspace: mythra-spawn + src-tauri (shared CARGO_TARGET_D
 mythra-spawn/         --detach trampoline, run-in-Job-Object, --secure-dir
 src-tauri/            the shell: window, tray and counts, notifications, open-in-editor/terminal,
                       single instance, engine bootstrap, engine_connection, setup's drain helper,
-                      the app-drawn window frame on Windows (chrome.rs, snap.rs)
+                      the app-drawn window frame on Windows (chrome.rs, snap.rs), the agent
+                      visuals' frame origin (frame_host.rs)
 src-tauri/nsis/       hooks.nsh: drain-then-install and drain-then-uninstall (M7.3)
 scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; build (NSIS)
 ```
@@ -190,6 +191,19 @@ hooks pass (`${BUNDLEID}`).
   - Terminal: Windows Terminal (`wt -d .` in the folder) with `settings.terminal.shell` if set, else
     a new console running that shell, `pwsh`, `powershell` or `cmd`.
   - Reveal: `%SystemRoot%\explorer.exe /select,"<path>"`.
+- **Visual frames** (`frame_host.rs`, PLATFORM-032 and PLATFORM-033). Agent charts, diagrams and pages
+  render in a sandboxed frame (protocol.md §5.5a). A `srcdoc` frame would inherit the app's CSP, which
+  allows no inline script, so the shell gives the frames an origin of their own. It registers the
+  `mythra-frame` scheme (`http://mythra-frame.localhost` on Windows, `mythra-frame://localhost` on
+  macOS), and the main window's init script names it in `__MYTHRA_FRAME_ORIGIN__`.
+  - `GET /` returns one fixed host page, and anything else is an empty 404. Every response carries the
+    frame's CSP plus `sandbox allow-scripts`, and `nosniff`, `no-referrer` and `no-store`.
+  - The web view posts the visual's document to the host page, which writes it into itself
+    (`apps/web/src/visuals/host.ts`).
+  - The app's CSP allows only this origin in `frame-src`, and never inline or eval'd script in
+    `script-src` (`scripts/desktop-csp.test.mjs` checks both).
+  - Tauri treats the scheme's pages as the app's own, and on Windows its IPC script runs in every
+    frame. So the scheme must never serve app content or anything a visual supplies (PLATFORM-033).
 - **Single instance**: a second launch focuses the running window.
 - **Engine bootstrap** (`apps/engine/src/bootstrap/`): the singleton lock, the state folder's DACL,
   `engine.json`, `/health`, tickets and shutdown. `createEngineHttpServer()` is the seam for the
@@ -256,7 +270,8 @@ bar's `--caption-zone` (layout.md › Platform). The window is built in code
 - macOS: `mythra-spawn` type-checks for `aarch64-apple-darwin`, using process groups, `setsid` and
   mode 0700. The shell can't be checked from this PC (no `cc` for objc2). Neither has run on a Mac,
   and the Mac PID check is liveness only. The window keeps its native title bar there; layout.md's
-  traffic lights in the brand row wait for M3.8.
+  traffic lights in the brand row wait for M3.8. The visual frames' `mythra-frame://localhost`
+  origin hasn't been tried in WKWebView either.
 
 ## Verified on the PC (2026-12-19, Windows 11 Home 10.0.26300, installed NSIS build)
 
@@ -349,3 +364,24 @@ Clicks and drags were real mouse input. Shots in light and dark, restored and ma
 | Close | ✔ The app-drawn Close quits like the system's close: the engine logged `drain(wait)` and shut down, and no process was left. Keep running in the tray takes the same function but wasn't tried by hand. |
 | Full-size viewer | ✔ The caption buttons stay above it and work; it can be maximized while open. The app behind it is inert, Tab stays inside, ← and → step, and Esc closes it and gives focus back. |
 | Ctrl+K palette (rebuilt after merging main) | ✔ The brand row's ⌕ opens the palette without moving the window, and the row's empty space still drags it. With the palette open, the caption buttons stay above its scrim, and Maximize and Restore work. |
+
+## Verified on the PC for visuals in the built app (2026-12-20)
+
+Windows 11 Home 10.0.26300, WebView2 159.0.4402.72. The shell was built with `tauri build --debug
+--no-bundle --config src-tauri/tauri.dev.conf.json` against the shared Cargo target. `MYTHRA_HOME`
+pointed it at a fake engine seeded with the dev-ui threads plus one QA thread: an agent page sent
+through `mythra_show`, and two hostile probes written as fenced `html`. No paid provider turn ran.
+Checks inside the frames went through WebView2's debugging port. Shots in light and dark are in
+`%LOCALAPPDATA%\mythra-dev\shots\visuals-built\`.
+
+| Check | Result |
+| --- | --- |
+| Chart, Mermaid diagram, agent page | ✔ All three draw inline and full size, in light and dark. Every frame, the hidden Mermaid renderer included, has `src="http://mythra-frame.localhost/"`, `sandbox="allow-scripts"` and no `srcdoc`. Before the fix all three stayed at "Drawing the chart…". |
+| Inside a frame | ✔ `location` is the host page and `origin` is `null`. `parent.document`, `localStorage`, `document.cookie` and `top.location` throw `SecurityError`. `fetch` to the web and to `http://ipc.localhost` fails, and a WebSocket to 127.0.0.1 never opens. |
+| The shell's IPC from a frame | ✔ Tauri's IPC script is there (PLATFORM-033), but `invoke('engine_connection')` and `invoke('shell_window_toggle_maximize')` got no answer, and the window didn't change. A raw `chrome.webview.postMessage` did nothing. |
+| A frame navigating to the app | ✔ `location = "http://tauri.localhost/"` ended on an error page (`frame-src`). |
+| Reports to the app | ✔ The frames' heights (320, 209 and 152 px), a thrown error ("Its script reported an error: …") and a blocked fetch ("This page tried to load data from example.com. Visuals have no network access.") all reach the app. |
+| The document goes in once | ✔ A visual that counts messages got none from the app after it loaded. Writing the document fires `load` again, and before the fix that load sent the document into the visual a second time. |
+| Theme switch | ✔ Switching light to dark live rebuilt each visual in a new frame. |
+| Browser fallback | ✔ The same UI in headless Chrome, with Vite started the way `pnpm dev:ui` starts it: the three visuals draw from `srcdoc` with `sandbox="allow-scripts"`. |
+| Quit | ✔ The app-drawn Close, then "Stop them and quit": the engine drained and exited, and no process was left. |

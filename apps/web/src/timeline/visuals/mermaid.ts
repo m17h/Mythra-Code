@@ -1,10 +1,11 @@
 // One shared, hidden renderer frame for Mermaid. mermaid.min.js is 5.7 MB; inlining it into every
 // diagram's frame would parse it once per diagram. Instead it is inlined once, into one sandboxed
 // frame built by the same `buildVisualFrame` (its CSP, `allow-scripts` only, never
-// `allow-same-origin`), which turns Mermaid source into SVG. Each diagram then shows that SVG in its
-// own sandboxed svg frame, like any other visual. Renders run one at a time (Mermaid's render isn't
-// re-entrant) and results are cached by theme and source.
-import { buildVisualFrame, loadFrameLibraries } from "../../visuals/index.ts";
+// `allow-same-origin`) and loaded the same way (the frame origin, or srcdoc in a browser), which
+// turns Mermaid source into SVG. Each diagram then shows that SVG in its own sandboxed svg frame,
+// like any other visual. Renders run one at a time (Mermaid's render isn't re-entrant) and results
+// are cached by theme and source.
+import { buildVisualFrame, loadFrameDocument, loadFrameLibraries } from "../../visuals/index.ts";
 
 export const RENDERER_ID = "mythra-mermaid-renderer";
 const READY_TIMEOUT_MS = 30_000;
@@ -24,7 +25,7 @@ const r=await mermaid.render("mythra-d"+(++n),d.source);post({type:"mermaid",req
 catch(err){post({type:"mermaid",req:d.req,error:String(err&&err.message||err)});}});
 post({type:"ready"});})();`;
 
-/** The renderer frame's srcdoc and attributes (exported for the attribute test). */
+/** The renderer frame's document and attributes (exported for the attribute test). */
 export function rendererFrame(mermaidSource: string) {
   // Inlined as a classic script, so it must not end or confuse the element (frame.ts does the same).
   if (/<\/?script/i.test(mermaidSource)) throw new Error("Mermaid can't be inlined safely.");
@@ -79,6 +80,7 @@ function ensureRenderer(): Promise<Window> {
     const f = document.createElement("iframe");
     f.setAttribute("sandbox", attrs.sandbox);
     f.setAttribute("referrerpolicy", attrs.referrerPolicy);
+    f.setAttribute("allow", attrs.allow);
     f.setAttribute("aria-hidden", "true");
     f.tabIndex = -1;
     f.title = attrs.title;
@@ -97,7 +99,7 @@ function ensureRenderer(): Promise<Window> {
       onReady = resolve;
     });
     window.addEventListener("message", onMessage);
-    f.srcdoc = attrs.srcDoc;
+    loadFrameDocument(f, attrs.doc);
     frame = f;
     document.body.append(f);
     await timeout(loaded, READY_TIMEOUT_MS, "Loading the diagram renderer");

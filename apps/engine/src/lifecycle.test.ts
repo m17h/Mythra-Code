@@ -105,9 +105,14 @@ describe("engine lifecycle", () => {
     expect(refused).toMatchObject({ code: "ENGINE_DRAINING" });
     await until(() => c.store.getSnapshot().lastNotice?.kind === "draining");
 
-    await until(async () => (await turnOf(e, threadId, turnId))?.status === "completed");
     await until(() => e.stops.includes("drain(wait)"));
     await until(() => c.store.getSnapshot().connection.lastClose?.code === 4009);
+    // The engine stops, closing its store, the moment the turn ends, so polling the turn here
+    // raced the stop and failed under load with StoreClosed. Read it from a fresh engine on the
+    // same home instead: the turn finished, it wasn't interrupted.
+    await e.stop();
+    const after = await start({ script: { turns: [] }, home: e.home });
+    expect(await turnOf(after, threadId, turnId)).toMatchObject({ status: "completed" });
   });
 
   it("drain(stop) interrupts the running turn and stops well before it would end", async () => {

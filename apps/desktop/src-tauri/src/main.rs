@@ -8,6 +8,7 @@ mod bootstrap;
 mod chrome;
 mod engine;
 mod engine_http;
+mod frame_host;
 mod installer;
 mod notify;
 mod open;
@@ -35,6 +36,10 @@ fn main() {
             tray::show_main(app)
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Agent visuals load their sandboxed frame from this scheme's fixed host page.
+        .register_uri_scheme_protocol(frame_host::SCHEME, |_ctx, request| {
+            frame_host::respond(request.method(), request.uri().path())
+        })
         .invoke_handler(tauri::generate_handler![
             engine::engine_connection,
             watch::shell_set_active_thread,

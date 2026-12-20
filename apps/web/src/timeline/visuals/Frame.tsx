@@ -1,7 +1,9 @@
 // The sandboxed <iframe> behind every chart, diagram, SVG and page, inline and full size. The
 // document comes from `buildVisualFrame` (sandbox="allow-scripts", never allow-same-origin, CSP
-// first); Mermaid goes through the shared renderer and shows as SVG. The frame reports its own
-// height, script errors and anything the CSP blocked by postMessage, checked by `readFrameMessage`.
+// first); Mermaid goes through the shared renderer and shows as SVG. In the desktop app the frame
+// loads the shell's frame origin and is handed the document by postMessage; in a browser it gets
+// the document as srcdoc (visuals/host.ts). The frame reports its own height, script errors and
+// anything the CSP blocked by postMessage, checked by `readFrameMessage`.
 import type { VisualKind } from "@mythra/protocol";
 import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import {
@@ -9,8 +11,11 @@ import {
   type FrameAttributes,
   type FrameLibraries,
   type FrameMessage,
+  frameHostUrl,
+  frameOrigin,
   loadFrameLibraries,
   readFrameMessage,
+  sendFrameDocument,
 } from "../../visuals/index.ts";
 import { renderMermaid } from "./mermaid.ts";
 import { useColorMode } from "./useColorMode.ts";
@@ -79,8 +84,46 @@ export function Frame({
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
   }, [frameId]);
+  const { doc, ...frameAttrs } = attrs;
+  const origin = frameOrigin();
   // Not tabbable: the frame is a picture here; full size is where you use it.
-  return <iframe ref={ref} className={className} style={style} tabIndex={-1} {...attrs} />;
+  if (!origin) {
+    return (
+      <iframe
+        ref={ref}
+        className={className}
+        style={style}
+        tabIndex={-1}
+        {...frameAttrs}
+        srcDoc={doc}
+      />
+    );
+  }
+  return (
+    <iframe
+      // The host page takes one document, so a new one (theme, size, content) gets a new frame.
+      key={generation(attrs)}
+      ref={ref}
+      className={className}
+      style={style}
+      tabIndex={-1}
+      {...frameAttrs}
+      src={frameHostUrl(origin)}
+      onLoad={(e) => sendFrameDocument(e.currentTarget, doc)}
+    />
+  );
+}
+
+const generations = new WeakMap<FrameAttributes, number>();
+let lastGeneration = 0;
+/** A number per built document, for the frame's key. */
+function generation(attrs: FrameAttributes): number {
+  let n = generations.get(attrs);
+  if (n === undefined) {
+    n = ++lastGeneration;
+    generations.set(attrs, n);
+  }
+  return n;
 }
 
 /** What the CSP refused, said plainly: "a script from cdn.jsdelivr.net". */
