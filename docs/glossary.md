@@ -20,7 +20,7 @@ most one writer. Checked by resolved path, so junctions and symlinks count.
 **Delivery state.** Whether a send reached the provider: *never sent*, *accepted* or *delivery
 unknown*. Unknown freezes dependent work and asks Morgan; nothing is replayed silently.
 
-**Desk.** The home screen: a queue of what needs Morgan across both machines, in order: questions
+**Desk** (shown as **Inbox** in the UI, decisions/0008). The home screen: a queue of what needs Morgan across both machines, in order: questions
 and approvals, failed checks, attempts ready to review, then running work.
 
 **Done criteria.** Sentences, commands or manual checks pinned to a task. Versioned and inherited by
