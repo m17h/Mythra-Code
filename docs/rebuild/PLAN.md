@@ -563,7 +563,7 @@ practical.**
 - [x] M2.5 [P] Snapshots via a temporary index and private refs; per-turn and cumulative diffs; untracked and binary files.
 - [x] M2.6 [P] `packages/relay`: detection, resolution, invocation modes, dedupe by real path. Codex runs with the user's `CODEX_HOME`, with the Isolated switch.
 - [x] M2.7 [P] App frame: routing, layout, light/dark/accent theme, the animated logo on new threads, the sidebar grouped by project.
-- [ ] M2.8 [P] Timeline: virtualized, with streaming text, a condensed one-line run plus the Work log, and command output.
+- [x] M2.8 [P] Timeline: virtualized, with streaming text, a condensed one-line run plus the Work log, and command output.
 - [x] M2.9 [P] Composer: send, queue, steer, stop, images, model/permission/effort pickers.
 - [x] M2.10 Checks runner v1: suggest from project files, approve, run after the agent stops, record against the tree hash, detect mutations.
 - [ ] M2.11 Basic Receipt (diff stats, checks, risk flags) and Desk (needs you / ready / running), with Keep making a reviewed commit.

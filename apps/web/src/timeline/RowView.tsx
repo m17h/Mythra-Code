@@ -1,0 +1,84 @@
+// One timeline row, by kind. Rows are memoized on their row object, which `buildRows` keeps
+// identical while nothing in it changed, so a streaming reply re-renders only itself.
+import { memo } from "react";
+import { AgentsRecord } from "./AgentsRecord.tsx";
+import { useTimelineEnv } from "./context.ts";
+import { Icon } from "./icons.tsx";
+import { Markdown } from "./markdown/Markdown.tsx";
+import { EndedRow, NoticeRow, ReportRow, RequestRecord } from "./Records.tsx";
+import { RunRow } from "./RunRow.tsx";
+import type { ItemOf, Row } from "./rows.ts";
+import styles from "./timeline.module.css";
+import { useVisualContent } from "./visuals/content.ts";
+import { ImageItem } from "./visuals/ImageItem.tsx";
+import { VisualFrame } from "./visuals/VisualFrame.tsx";
+
+export const RowView = memo(function RowView({ row }: { row: Row }) {
+  switch (row.kind) {
+    case "user":
+      return <UserMessage item={row.item} />;
+    case "run":
+      return <RunRow rowKey={row.key} turn={row.turn} work={row.work} />;
+    case "text":
+      return <AssistantText item={row.item} />;
+    case "visual":
+      return <VisualRow item={row.item} />;
+    case "image":
+      return <ImageItem item={row.item} />;
+    case "notice":
+      return <NoticeRow item={row.item} />;
+    case "request":
+      return <RequestRecord item={row.item} />;
+    case "report":
+      return <ReportRow item={row.item} />;
+    case "agents":
+      return <AgentsRecord rowKey={row.key} agents={row.children} />;
+    case "ended":
+      return <EndedRow turn={row.turn} />;
+    case "unknown":
+      return (
+        <div className={styles.rec}>
+          <Icon name="info" className={styles.recIcon} />
+          <span className={styles.recText}>Something this version can't show yet.</span>
+        </div>
+      );
+  }
+});
+
+function UserMessage({ item }: { item: ItemOf<"user"> }) {
+  const files = item.attachments.length;
+  return (
+    <div className={styles.user}>
+      <div className={styles.bubble}>{item.text}</div>
+      {files > 0 && (
+        <div className={styles.attached}>
+          {files} {files === 1 ? "attachment" : "attachments"}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AssistantText({ item }: { item: ItemOf<"assistant"> }) {
+  const env = useTimelineEnv();
+  return (
+    <div className={styles.reply}>
+      <Markdown text={item.text} itemKey={item.id} openUrl={env.openUrl} />
+    </div>
+  );
+}
+
+/** A `mythra_show` visual: its content rides in the item or, when large, in a blob. */
+function VisualRow({ item }: { item: ItemOf<"visual"> }) {
+  const content = useVisualContent(item);
+  return (
+    <VisualFrame
+      frameKey={item.id}
+      kind={item.kind}
+      title={item.title}
+      content={content.value ?? null}
+      preferredHeight={item.height}
+      loadError={content.error}
+    />
+  );
+}

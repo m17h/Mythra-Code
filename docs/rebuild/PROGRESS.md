@@ -754,3 +754,40 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       M2.8 and M2.9 replace it.
     - "Clone a repository" and the glow on the row you came from (M3.12) aren't built.
     - Toasts sit bottom-right of the main area, over the Agents panel when it's docked.
+- **M2.8 timeline (branch `t3/m2-8-virtualized-timeline`):**
+  - **What landed:** `apps/web/src/timeline/` replaces `Transcript.tsx` in `Thread.tsx`. It is
+    virtualized with TanStack Virtual (`anchorTo: "end"`, measured rows), and stick-to-bottom is a
+    pure reducer (`stick.ts`, with tests) that only wheel, keys or a scrollbar drag can unstick.
+    "Jump to latest" brings it back. Rows cover user messages, streaming markdown (its own small
+    parser, code through `ui/CodeBlock`), the one-line run that opens into the work log, command
+    output (ANSI, the last 1,000 lines, clickable links), notices, ended turns exactly as the engine
+    reports them, the agent record (no sub-agent approval cards, decision 0006), and the live line.
+    `Requests.tsx` keeps its logic and is restyled on tokens.
+  - **Visuals and images (round 3.2):** each has a frame with a head (icon, title, kind and one
+    fact, Source and Full size; Copy and Save for images) and a caption. Pages size from their own
+    `size` message, with "Show all" past 640 px, and keep a loading skeleton until it arrives. A
+    page whose script the CSP blocked shows the blocked state, with View source and "Ask the agent
+    to draw it without <host>" (sends `turn.send`). For this, `visuals/frame.ts` gained a
+    `securitypolicyviolation` reporter and a `blocked` frame message. The full-size view grows out
+    of the frame and shrinks back into it, steps with ← → through every visual in the thread
+    (fenced ones included), and has Preview and Source. Mermaid renders in one shared hidden frame,
+    so the 5.7 MB library loads once.
+  - **Shared link detector:** `detectTextLinks` is in `packages/client` (protocol §5.8), so M3.13
+    can reuse it.
+  - **Measured:** a 10,000-item thread (FakeEngine in the browser, all pages loaded) scrolled end to
+    end in headless Chrome: 2,327 frames, p50 4.2 ms, p99 4.4 ms, one frame over 33 ms (an SVG frame
+    being built), at most 22 rows in the DOM.
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m2.8\`.
+  - **Open:**
+    - The engine drops agent command output (`pipeline.ts` ignores `tool.updated` output and sets no
+      `outputId`), so command rows from real providers don't expand yet. The UI handles `outputId`
+      when present.
+    - The private stand-ins M2.7 should swap: `timeline/icons.tsx` (Icon, Spinner), the native
+      `<dialog>` in `visuals/Viewer.tsx`, and the button styles in the CSS modules.
+    - The full-size view covers the window's caption buttons, because the modal's top layer sits
+      over them.
+    - Opening and closing the work log has no FLIP motion yet. Shiki isn't wired (code is plain).
+      `openThread` uses the hash route until M2.7 passes its opener. Thread.tsx still shows its own
+      deliveryUnknown banner beside the timeline's record.
+    - `fake-engine.ts` runs with `dev: false`, so Vite on :5173 can't use it. This check used a
+      temporary copy, now deleted.
