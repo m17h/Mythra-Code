@@ -1,0 +1,93 @@
+// The UI dev harness's engine process (started by dev-ui.ts, never bundled): the composed engine
+// with the scripted fake provider in both slots and `dev: true`, so the Vite dev origin is allowed.
+// It seeds sample data, prints MYTHRA_DEV_UI_READY, and stops when its stdin closes (the harness
+// exited or was killed), ending its own provider processes on the way out.
+//
+//   MYTHRA_HOME=<run>/home MYTHRA_DEV_UI_RUN=<run> node apps/engine/src/dev/ui-engine.ts
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { FakeScript } from "@mythra/provider-kit";
+import { memoryBackend } from "@mythra/voice";
+import {
+  createFileLog,
+  createShutdown,
+  EXIT_LOCKED,
+  enginePaths,
+  resolveHome,
+} from "../bootstrap/index.ts";
+import { startComposedEngine } from "../compose.ts";
+import { createFeaturePorts } from "../features/index.ts";
+import { RoutedSlot } from "./routed-adapter.ts";
+import { DEFAULT_TURN } from "./scripts.ts";
+import { Seeder } from "./seed.ts";
+
+const run = process.env.MYTHRA_DEV_UI_RUN;
+if (!run || !process.env.MYTHRA_HOME) {
+  console.error("ui-engine.ts is started by `pnpm dev:ui` (MYTHRA_HOME and MYTHRA_DEV_UI_RUN).");
+  process.exit(64);
+}
+const paths = enginePaths(resolveHome());
+mkdirSync(paths.home, { recursive: true });
+const log = createFileLog(paths.logDir);
+const say = (line: string) => process.stdout.write(`${line}\n`);
+const shutdown = createShutdown({ log, budgetMs: 8_000 });
+shutdown.installSignalHandlers();
+process.stdin.on("end", () => void shutdown.shutdown("dev-ui harness ended"));
+process.stdin.resume();
+
+const base = (billing: "apiKey" | "subscription", model: string): FakeScript => ({
+  session: { billing, model, authLabel: billing === "apiKey" ? "API key" : "Subscription" },
+  turns: [DEFAULT_TURN, DEFAULT_TURN, DEFAULT_TURN],
+});
+const slots = {
+  codex: {
+    model: "gpt-6.3",
+    slot: new RoutedSlot(base("apiKey", "gpt-6.3"), [
+      { id: "gpt-6.3", label: "GPT-6.3", default: true },
+      { id: "gpt-6-luna", label: "GPT-6 Luna" },
+    ]),
+  },
+  claude: {
+    model: "opus",
+    slot: new RoutedSlot(base("subscription", "opus"), [
+      { id: "opus", label: "Opus 5.5", default: true },
+      { id: "haiku", label: "Haiku 5.5" },
+    ]),
+  },
+};
+
+const result = await startComposedEngine({
+  paths,
+  version: "0.0.0-dev-ui",
+  // The only place outside a dev build where the Vite origin is allowed.
+  dev: true,
+  secureDir: async (dir) => {
+    mkdirSync(dir, { recursive: true });
+  },
+  shutdown,
+  log,
+  spawnHelper: process.env.MYTHRA_SPAWN || null,
+  adapters: { codex: slots.codex.slot.adapter, claude: slots.claude.slot.adapter },
+  detectWaitMs: 5_000,
+  // Nobody may be connected for a while; the harness decides when the engine stops.
+  timings: { idleMs: 7 * 24 * 60 * 60_000 },
+  features: (ctx) =>
+    createFeaturePorts({
+      dataDir: paths.home,
+      spawner: ctx.spawner,
+      stopGraceMs: 300,
+      voice: { backend: memoryBackend() },
+      relay: { env: { home: join(run, "user-home"), platform: process.platform }, watch: false },
+    }),
+});
+if (result.kind === "locked") process.exit(EXIT_LOCKED);
+
+const seeder = new Seeder(result.composed.engine, slots, say);
+shutdown.onShutdown(() => seeder.close());
+try {
+  await seeder.run(join(run, "projects"));
+  say(`MYTHRA_DEV_UI_READY ${result.composed.running.info.port}`);
+} catch (err) {
+  say(`MYTHRA_DEV_UI_FAILED ${(err as Error).stack ?? err}`);
+  await shutdown.shutdown("seed failed", 1);
+}

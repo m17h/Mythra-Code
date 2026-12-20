@@ -1253,3 +1253,23 @@ then turn boundaries, then platform, then cosmetics.
 - Last known versions: n/a (not yet recorded).
 - Removal condition: Claude Code emits images as events of their own.
 - Source: `packages/provider-claude/src/items.ts` (`#images`); decisions/0007.
+
+### CLAUDE-072 — A command's output arrives only whole, in its tool result
+- Status: unverified (wire shape modelled on the recorded `tool_result` and `tool_use_result`
+  frames; no recorded Bash run yet)
+- Seen in: the CLI's `user` frames (`approval.jsonl` shows the shape for Write)
+- Symptom: Claude Code streams nothing while a Bash or PowerShell call runs. The output reaches the
+  SDK once the command ended, as the `tool_result`'s `content` (a string, or text blocks), with
+  `is_error: true` and an `Exit code N` first line when it failed; `tool_use_result` holds
+  `stdout`/`stderr` beside it. Without handling, an agent's command row has no output to show.
+- Handling: `ItemMapper.toolResults` emits the result text of a command tool (one whose input has a
+  `command`) as one `tool.updated` `output` just before its `tool.completed`. A result that came
+  back while we were stopping is our own refusal text, so it is skipped; other tools (Read, Write)
+  never get output. The engine turns it into a `tool` output linked from the row (the same path as
+  Codex's streamed deltas).
+- Proof: "streams each command's result text as its output (CLAUDE-072)" in
+  `packages/provider-claude/src/command-output.test.ts` (the real SDK against the fake CLI playing
+  the `commandOutput` scenario); still needed: a recorded turn that runs a command.
+- Last known versions: n/a (not yet recorded).
+- Removal condition: Claude Code streams command output as events of its own.
+- Source: `packages/provider-claude/src/items.ts` (`toolResults`).

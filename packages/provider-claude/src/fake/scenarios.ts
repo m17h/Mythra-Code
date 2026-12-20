@@ -145,7 +145,12 @@ function toolUse(id: string, name: string, input: Data): RawFrame {
   });
 }
 
-const toolResult = (id: string, content: string, isError = false): RawFrame =>
+const toolResult = (
+  id: string,
+  content: string | Data[],
+  isError = false,
+  extra: Data = {},
+): RawFrame =>
   out({
     type: "user",
     message: {
@@ -154,7 +159,19 @@ const toolResult = (id: string, content: string, isError = false): RawFrame =>
     },
     parent_tool_use_id: null,
     ...base,
+    ...extra,
   });
+
+/** A Bash result as the CLI relays it: the text in `content`, the streams in `tool_use_result`. */
+const bashResult = (id: string, stdout: string, stderr = "", code = 0): RawFrame =>
+  toolResult(id, code === 0 ? stdout : `Exit code ${code}\n${stdout}${stderr}`, code !== 0, {
+    tool_use_result: { stdout, stderr, interrupted: false, isImage: false },
+  });
+
+export const COMMAND_OUTPUT = {
+  test: "> sample@1.0.0 test\n> vitest run\n\n \u2713 adds numbers (2 ms)\n\nTests  1 passed (1)\n",
+  lint: "src/app.ts:3:7 unused variable 'x'\n",
+};
 
 const canUseTool = (requestId: string, tool: string, input: Data): RawFrame =>
   out({
@@ -187,6 +204,18 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
     permissionAnswer("toolu_write"),
     toolResult("toolu_write", "File created"),
     ...say("msg_after", "Done."),
+    result([PROMPT]),
+    lifecycle(PROMPT, "completed"),
+  ],
+  commandOutput: () => [
+    ...begin(PROMPT),
+    toolUse("toolu_test", "Bash", { command: "npm test", description: "Run the tests" }),
+    bashResult("toolu_test", COMMAND_OUTPUT.test),
+    toolUse("toolu_lint", "Bash", { command: "npm run lint" }),
+    bashResult("toolu_lint", "", COMMAND_OUTPUT.lint, 1),
+    toolUse("toolu_read", "Read", { file_path: "a.txt" }),
+    toolResult("toolu_read", [{ type: "text", text: "file text, not command output" }]),
+    ...say("msg_cmd", "Tests pass; lint has one warning."),
     result([PROMPT]),
     lifecycle(PROMPT, "completed"),
   ],

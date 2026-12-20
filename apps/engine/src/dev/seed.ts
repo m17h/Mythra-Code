@@ -1,0 +1,248 @@
+// Seeds the UI dev harness's engine: two Git sample projects and threads in every state the UI
+// draws (a finished work log with commands, a picture and a chart; a Q&A with a diagram; stopped,
+// failed, waiting on an approval or a question; running; a parent with sub-agents). Threads are
+// created one at a time, so each session takes the script queued for it. Agent tools are called
+// through `/mcp` with the session's own credential, exactly as a provider would.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { engine } from "@mythra/core";
+import { type Principal, Scope, type ThreadSnapshot } from "@mythra/protocol";
+import type { FakeTurn, McpServerConfig } from "@mythra/provider-kit";
+import type { RoutedSlot } from "./routed-adapter.ts";
+import * as S from "./scripts.ts";
+
+const PRINCIPAL: Principal = { id: "local:dev-ui", kind: "local", scopes: [...Scope.options] };
+
+export interface Slots {
+  codex: { slot: RoutedSlot; model: string };
+  claude: { slot: RoutedSlot; model: string };
+}
+
+type Provider = keyof Slots;
+type Wait = "completed" | "ended" | "running" | "request";
+
+export class Seeder {
+  readonly #e: engine.Engine;
+  readonly #slots: Slots;
+  readonly #log: (line: string) => void;
+  readonly #clients: Client[] = [];
+
+  constructor(e: engine.Engine, slots: Slots, log: (line: string) => void) {
+    this.#e = e;
+    this.#slots = slots;
+    this.#log = log;
+  }
+
+  async run(projectsDir: string): Promise<void> {
+    const web = await this.#project(join(projectsDir, "acme-web"), WEB_FILES);
+    const api = await this.#project(join(projectsDir, "billing-api"), API_FILES);
+    const png = S.samplePng();
+
+    const dark = await this.#thread(web, "codex", "Add a dark mode toggle", S.darkModeTurns(png), {
+      wait: "request",
+    });
+    await this.#tool(dark.server, "mythra_show", {
+      title: "Bundle size by route",
+      chart: {
+        type: "bar",
+        labels: ["/", "/settings", "/billing", "/reports"],
+        series: [
+          { name: "Before", values: [182, 96, 141, 220] },
+          { name: "After", values: [176, 92, 139, 205] },
+        ],
+        unit: " kB",
+      },
+      caption: "The toggle added 1 kB; the theme refactor saved more.",
+    });
+    await this.#allow(dark.threadId);
+    await this.#until(dark.threadId, "completed");
+    await this.#send(dark.threadId, "Make System the default for new visitors.");
+    await this.#until(dark.threadId, "completed", 2);
+
+    await this.#thread(api, "claude", "Explain the invoice model", [S.INVOICE_TURN]);
+    await this.#thread(api, "codex", "Rate limit the public API", [S.RATE_LIMIT_TURN], {
+      worktree: true,
+      wait: "ended",
+    });
+    await this.#thread(web, "claude", "Fix the flaky login test", [S.FLAKY_TURN], {
+      worktree: true,
+      wait: "ended",
+    });
+    await this.#thread(web, "codex", "Upgrade dependencies", [S.UPGRADE_TURN], {
+      worktree: true,
+      wait: "request",
+    });
+    await this.#thread(api, "claude", "Pick a chart library", [S.CHART_QUESTION_TURN], {
+      worktree: true,
+      wait: "request",
+    });
+    await this.#subagents(web);
+    const router = await this.#thread(api, "claude", "Refactor the router", [S.ROUTER_TURN], {
+      worktree: true,
+      wait: "running",
+    });
+    await this.#send(router.threadId, "Also update the docs when you're done.");
+  }
+
+  async close(): Promise<void> {
+    for (const c of this.#clients) await c.close().catch(() => {});
+  }
+
+  /** A parent on Codex delegating three tasks to Claude children: done, running, failed. */
+  async #subagents(projectId: string): Promise<void> {
+    const parent = await this.#thread(projectId, "codex", "Plan the 2.1 release", S.PARENT_TURNS, {
+      worktree: true,
+      wait: "request",
+    });
+    const tasks = [
+      ["done", "Audit open issues for 2.1", "research"],
+      ["running", "Draft the release notes", "general"],
+      ["failed", "Check the bundle size", "test"],
+    ] as const;
+    for (const [kind, title, role] of tasks) {
+      const opened = this.#slots.claude.slot.next({ turns: [S.CHILD_TURNS[kind]] });
+      await this.#tool(parent.server, "mythra_delegate", {
+        task: `${title}. Report what you find.`,
+        title,
+        role,
+        target: { providerId: "claude", model: this.#slots.claude.model },
+        clientRequestId: `dev-ui-${kind}`,
+      });
+      await opened;
+    }
+    await this.#allow(parent.threadId);
+  }
+
+  /** Allows the thread's open approval once (the turn waited there for an agent tool call). */
+  async #allow(threadId: string): Promise<void> {
+    const s = (await this.#e.snapshot("thread", { threadId })).snapshot as ThreadSnapshot;
+    const r = s.requests.find((x) => x.state === "open");
+    const option = r?.options.find((o) => o.kind === "allow");
+    if (!r || !option) throw new Error(`seed: ${threadId} has no approval to allow`);
+    await this.#ok(
+      "request.answer",
+      { requestId: r.id, answer: { kind: "approval", optionId: option.id } },
+      r.rev,
+    );
+  }
+
+  async #project(dir: string, files: Record<string, string>): Promise<string> {
+    for (const [rel, body] of Object.entries(files)) {
+      mkdirSync(join(dir, rel, ".."), { recursive: true });
+      writeFileSync(join(dir, rel), body);
+    }
+    const git = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: dir,
+        stdio: "pipe",
+        env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
+      });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "dev-ui@example.invalid");
+    git("config", "user.name", "Dev UI");
+    git("config", "commit.gpgsign", "false");
+    git("add", ".");
+    git("commit", "-q", "-m", "Initial commit");
+    const { projectId } = await this.#ok<{ projectId: string }>("project.add", { path: dir });
+    const row = await this.#e.store.get<{ rev: number }>("SELECT rev FROM projects WHERE id = ?", [
+      projectId,
+    ]);
+    await this.#ok("project.trust", { projectId, trusted: true }, row?.rev);
+    return projectId;
+  }
+
+  async #thread(
+    projectId: string,
+    provider: Provider,
+    title: string,
+    turns: FakeTurn[],
+    o: { worktree?: boolean; wait?: Wait } = {},
+  ): Promise<{ threadId: string; server: McpServerConfig | null }> {
+    const { slot, model } = this.#slots[provider];
+    const opened = slot.next({ turns });
+    const { threadId } = await this.#ok<{ threadId: string }>("thread.create", {
+      projectId,
+      title,
+      binding: { provider, model, permissionMode: "ask" },
+      checkout: o.worktree ? { kind: "newWorktree" } : { kind: "projectFolder" },
+      message: { text: firstMessage(title) },
+    });
+    const server = await opened;
+    await this.#until(threadId, o.wait ?? "completed");
+    this.#log(`seeded: ${title}`);
+    return { threadId, server };
+  }
+
+  async #send(threadId: string, text: string): Promise<void> {
+    await this.#ok("turn.send", { threadId, input: { text } });
+  }
+
+  /** Waits until the thread's turns reach `wait` (`count` turns for `completed`). */
+  async #until(threadId: string, wait: Wait, count = 1): Promise<void> {
+    const end = Date.now() + 30_000;
+    for (;;) {
+      const s = (await this.#e.snapshot("thread", { threadId })).snapshot as ThreadSnapshot;
+      const st = s.turns.map((t) => t.status);
+      const ok =
+        wait === "completed"
+          ? st.filter((x) => x === "completed").length >= count
+          : wait === "ended"
+            ? st.some((x) => ["failed", "interrupted", "cancelled", "completed"].includes(x))
+            : wait === "running"
+              ? st.includes("running")
+              : s.requests.length > 0;
+      if (ok) return;
+      if (Date.now() > end) throw new Error(`seed: ${threadId} never reached ${wait} (${st})`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
+  async #tool(server: McpServerConfig | null, name: string, args: unknown): Promise<void> {
+    if (!server) throw new Error(`seed: no /mcp server for ${name}`);
+    const c = new Client({ name: "mythra-dev-ui", version: "1.0.0" });
+    await c.connect(
+      new StreamableHTTPClientTransport(new URL(server.url), {
+        requestInit: { headers: server.headers },
+      }),
+    );
+    this.#clients.push(c);
+    const r = (await c.callTool({ name, arguments: args as Record<string, unknown> })) as {
+      isError?: boolean;
+      content: { text?: string }[];
+    };
+    if (r.isError) throw new Error(`seed: ${name} failed: ${r.content[0]?.text ?? ""}`);
+  }
+
+  async #ok<T = unknown>(method: string, args: unknown, expectRev?: number): Promise<T> {
+    const cmd = { id: randomUUID(), ...(expectRev === undefined ? {} : { expectRev }) };
+    const r = await this.#e.dispatch(PRINCIPAL, { method, params: { cmd, args } });
+    if (!r.ok) throw new Error(`seed: ${method}: ${r.error.message}`);
+    return (r.result as { result: T }).result;
+  }
+}
+
+function firstMessage(title: string): string {
+  return `${title}. Keep the change small and run the tests.`;
+}
+
+const WEB_FILES: Record<string, string> = {
+  "package.json": `${JSON.stringify({ name: "acme-web", version: "0.4.0", private: true, scripts: { dev: "vite", test: "vitest run" } }, null, 2)}\n`,
+  "README.md": "# acme-web\n\nThe Acme customer dashboard.\n",
+  "src/theme.ts":
+    'export type Mode = "light" | "dark" | "system";\n\nexport let mode: Mode = "system";\n',
+  "src/components/Header.tsx":
+    'export function Header() {\n  return <header className="header">Acme</header>;\n}\n',
+  "src/login.test.ts": 'import { it } from "vitest";\n\nit("remembers the session", () => {});\n',
+};
+
+const API_FILES: Record<string, string> = {
+  "package.json": `${JSON.stringify({ name: "billing-api", version: "1.2.0", private: true }, null, 2)}\n`,
+  "README.md": "# billing-api\n\nInvoices, payments and customers.\n",
+  "src/invoice.ts":
+    "export interface Invoice {\n  id: string;\n  lines: { unitPrice: number; quantity: number }[];\n}\n",
+  "src/router.ts": "export const routes = [];\n",
+};

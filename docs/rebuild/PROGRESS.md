@@ -791,3 +791,65 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       deliveryUnknown banner beside the timeline's record.
     - `fake-engine.ts` runs with `dev: false`, so Vite on :5173 can't use it. This check used a
       temporary copy, now deleted.
+- **UI dev harness, and agent command output (branch `t3/ui-dev-harness-command-output`, no plan
+  box):**
+  - **Every UI agent: run the UI with `pnpm dev:ui`.** Don't copy `fake-engine.ts` or write seed
+    scripts. It makes a throwaway run folder under `%LOCALAPPDATA%\mythra-dev\dev-ui\` (two Git
+    sample projects and an engine home), starts `apps/engine/src/dev/ui-engine.ts` (the composed
+    engine, the fake provider in both slots, `dev: true`), seeds it, starts Vite in the same process
+    pointed at that engine, and prints `http://localhost:5173/`. Seeding takes about 15 s.
+    - **Ctrl+C** closes Vite and the engine's stdin. The engine shuts down on its own and ends its
+      provider processes. Only an engine that hasn't exited after 15 s is killed, through the
+      handle the harness spawned it with. The run folder is deleted unless you pass `--keep`
+      (`pnpm dev:ui --keep`). If the harness itself is killed, the engine still sees its stdin close
+      and stops. The next start deletes earlier run folders whose engine is gone.
+    - **One at a time per PC:** the engine allows only the `http://localhost:5173` dev origin, and
+      Vite uses a strict port. Stop `pnpm dev:web` first.
+    - **Seeded data:** `acme-web` and `billing-api`, each a real Git repo with one commit.
+      - "Add a dark mode toggle": a finished work log with reasoning, a search, reads, edits,
+        commands with ANSI output, a failed type check, a link, a screenshot image, a
+        `mythra_show` chart and an allowed approval, then a second turn.
+      - "Explain the invoice model": a Q&A with code, a fenced Mermaid diagram and a table.
+      - Stopped ("Rate limit the public API") and failed ("Fix the flaky login test").
+      - Waiting on an approval ("Upgrade dependencies") or a question ("Pick a chart library"),
+        which are the two Inbox entries.
+      - A parent ("Plan the 2.1 release") with three Claude sub-agents (done, running, failed) and
+        its wake turns.
+      - "Refactor the router", running for hours: dev-server output arrives for a minute, and a
+        message is queued behind it.
+      - Usage on both billings: Codex is an API key with costs, Claude a subscription.
+
+      Threads you create in the UI get a short default turn (`DEFAULT_TURN` in
+      `apps/engine/src/dev/scripts.ts`). To change the stories, edit `scripts.ts` and `seed.ts`.
+      `RoutedSlot` hands each new thread session the next queued script. The harness calls the
+      agent tools (`mythra_show`, `mythra_delegate`) over `/mcp` with that session's own
+      credential, while the turn waits on an approval it then allows. No timing windows.
+    - **Kept out of production:** `dev: true` appears only in `ui-engine.ts`, which only the harness
+      starts. `desktop.mjs` bundles `main.ts`, which still reads `DEV_BUILD`. `pnpm check` runs no
+      part of the harness; it only type-checks and lints the files.
+  - **Agent command output now reaches the UI.** Provider `tool.updated` output becomes a `tool`
+    output (protocol §5.8) linked from the item's `outputId`.
+    - **Core:** `engine/tool-output.ts` creates the output on a tool's first output, appends each
+      chunk and ends it with the tool or the turn's stream. It goes through three new optional
+      `HostPort` methods: `startToolOutput`, `appendToolOutput` and `endToolOutput`.
+    - **Engine:** `features/tool-outputs.ts` keeps it by Run's rules: a 256 KiB tail in memory
+      (exec's `OutputBuffer`), every byte in `outputs/<id>/tool.log`, served by `output.read` after
+      the tool ended or the engine restarted. Restart marks open tool outputs ended.
+    - **Codex** already streamed `outputDelta`. **Claude** streams nothing: the result text of a
+      command tool becomes one output chunk just before `tool.completed` (new quirk CLAUDE-072,
+      `unverified` until a recorded Bash run). A result that arrives while we're stopping is our
+      own refusal text, so it's skipped.
+    - **Proof:**
+      - `provider-claude/src/command-output.test.ts`: the real SDK against the fake CLI's new
+        `commandOutput` scenario.
+      - `engine/src/features/tool-outputs.test.ts`: the tool events the Codex parser makes from the
+        recorded `approval.jsonl`, played through the engine, end up in the topic tail, the spill
+        file and `output.read`. A Claude-shaped whole chunk links too, and a silent tool gets no
+        `outputId`.
+  - **Seen while checking (PC busy with other agents, about 100 node processes):** `pnpm check`
+    failed in tests only, with a different set of timing-bound Git, worktree and follow-up tests
+    each run. These included `followup-checks.test.ts` "waits through failed checks…",
+    `handoff.test.ts`, `followups.test.ts`, the snapshot-GC refs test, and the check-timeout test.
+    The untouched base commit failed `followup-checks.test.ts` the same way at the same time. The
+    three follow-up and handoff files passed when run alone (11 tests). Re-run `pnpm check` on a
+    quiet PC before merging.
