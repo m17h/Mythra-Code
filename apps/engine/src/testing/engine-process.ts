@@ -1,7 +1,7 @@
 // The engine as a real child process, for the kill-and-reopen tests (M1.9) and the opt-in live
 // smoke: start an entry point on a MYTHRA_HOME, wait for `/health` ready, connect the real client
 // the way the shell does, and kill only the PID this process spawned. Process-tree checks compare
-// PID *and* creation time, so a reused PID never counts as a survivor.
+// PID *and* creation time, so a reused PID never counts as a descendant or a survivor.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { request } from "node:http";
@@ -226,39 +226,62 @@ export interface ProcInfo {
   pid: number;
   ppid: number;
   name: string;
+  /** Creation time as a Windows FILETIME (UTC, 100 ns ticks), in decimal. */
   created: string;
+  /** Empty when Windows won't say (a protected or already-exiting process). */
+  commandLine: string;
 }
 
-/** Every process on Windows, by PID, with its creation time. */
+/** Every process on Windows, by PID, with its creation time and command line. */
 export function processTable(): Map<number, ProcInfo> {
   const out = execFileSync(
     "powershell.exe",
     [
       "-NoProfile",
       "-Command",
-      "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId,$_.ParentProcessId,$_.Name,$_.CreationDate.ToString('o') }",
+      "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate,CommandLine | Where-Object { $_.CreationDate } | ForEach-Object { '{0}|{1}|{2}|{3}|{4}' -f $_.ProcessId,$_.ParentProcessId,$_.Name,$_.CreationDate.ToFileTimeUtc(),($_.CommandLine -replace '[\\r\\n]+',' ') }",
     ],
     { encoding: "utf8", windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
   );
   const map = new Map<number, ProcInfo>();
   for (const line of out.split(/\r?\n/)) {
-    const [pid, ppid, name, created] = line.trim().split("|");
-    if (!pid || !created) continue;
-    map.set(Number(pid), { pid: Number(pid), ppid: Number(ppid), name: name ?? "", created });
+    const [pid, ppid, name, created, ...rest] = line.trim().split("|");
+    if (!pid || !created || !/^\d+$/.test(created)) continue;
+    const commandLine = rest.join("|");
+    map.set(Number(pid), {
+      pid: Number(pid),
+      ppid: Number(ppid),
+      name: name ?? "",
+      created,
+      commandLine,
+    });
   }
   return map;
 }
 
-/** The descendants of `root` by parent PID, as they are now. */
+/**
+ * The descendants of `root` by parent PID, as they are now. Windows keeps a dead parent's PID in
+ * `ParentProcessId`, and that PID can be handed to a new process, so a child only counts when it was
+ * created after its parent: otherwise a recycled engine PID adopts unrelated older processes, which
+ * then "survive" the engine's kill.
+ * quirk: PLATFORM-002
+ */
 export function descendants(root: number, table = processTable()): ProcInfo[] {
+  const rootInfo = table.get(root);
+  if (!rootInfo) return [];
   const found: ProcInfo[] = [];
-  const queue = [root];
+  const queue = [rootInfo];
   while (queue.length) {
-    const p = queue.shift() as number;
+    const parent = queue.shift() as ProcInfo;
     for (const proc of table.values()) {
-      if (proc.ppid === p && proc.pid !== p && !found.some((f) => f.pid === proc.pid)) {
+      if (
+        proc.ppid === parent.pid &&
+        proc.pid !== parent.pid &&
+        BigInt(proc.created) >= BigInt(parent.created) &&
+        !found.some((f) => f.pid === proc.pid)
+      ) {
         found.push(proc);
-        queue.push(proc.pid);
+        queue.push(proc);
       }
     }
   }
@@ -280,6 +303,13 @@ export function anyPidAlive(recorded: ProcInfo[]): boolean {
       return false;
     }
   });
+}
+
+/** One line per process, for a failure message: what it is and how it was started. */
+export function describeProcs(procs: ProcInfo[]): string {
+  return procs
+    .map((p) => `  ${p.pid} (parent ${p.ppid}) ${p.name}: ${p.commandLine || "(no command line)"}`)
+    .join("\n");
 }
 
 /** Until every recorded process is gone (PID and creation time), or the list of orphans. */
