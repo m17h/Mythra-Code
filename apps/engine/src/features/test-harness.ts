@@ -20,6 +20,7 @@ import {
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend } from "@mythra/voice";
+import type { Launcher } from "./host-open.ts";
 import { createFeaturePorts } from "./index.ts";
 
 export const principal: Principal = { id: "local:test", kind: "local", scopes: [...Scope.options] };
@@ -37,6 +38,8 @@ export interface HarnessOptions {
   titleTimeoutMs?: number;
   /** Mythra's agent tools as the engine hands them to sessions (none otherwise). */
   agentTools?: engine.AgentToolsPort;
+  /** Starts programs for `host.open*` (the real detached launcher otherwise). */
+  launcher?: Launcher;
 }
 
 /** A provider session the engine opened or resumed, as the adapter received it. */
@@ -133,6 +136,7 @@ export class FeatureHarness {
       timeZone: "UTC",
       findTimeoutMs: 15_000,
       titleTimeoutMs: this.#o.titleTimeoutMs,
+      launcher: this.#o.launcher,
     });
     // One object serves the ports; catch the host it's attached to.
     const port = this.features.checks as engine.FeaturePort;

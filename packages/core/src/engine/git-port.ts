@@ -37,6 +37,9 @@ export function createGitPort(git: Git = createGit()): GitPort {
         throw err;
       }
     },
+    async init(p) {
+      await git.run(["init", "-q"], { cwd: p });
+    },
     async createWorktree(o) {
       const wt = await createWorktree(git, o);
       return {

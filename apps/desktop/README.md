@@ -175,6 +175,9 @@ hooks pass (`${BUNDLEID}`).
     (`ShellNavigate` in `packages/protocol/src/shell.ts`).
   - Installed builds use the bundle identifier as the AppUserModelID. Dev builds borrow PowerShell's,
     so their toasts say "Windows PowerShell".
+- **Folder picker** (`pick.rs`): `shell_pick_folder {title?}` shows the native folder dialog over
+  the window and resolves to the chosen path, or `null` on cancel. It's the only dialog the web
+  view can open: the dialog plugin's own commands aren't granted (no `dialog:*` permission).
 - **Open in editor, terminal, Explorer** (`open.rs`): `shell_open_in_editor {path, line?, column?}`,
   `shell_open_terminal {path}` and `shell_reveal_path {path}`.
   - The path must be absolute and exist, with no quotes or control characters, or the command

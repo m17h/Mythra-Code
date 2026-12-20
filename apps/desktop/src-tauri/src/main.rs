@@ -11,6 +11,7 @@ mod installer;
 mod notify;
 mod open;
 mod paths;
+mod pick;
 mod process;
 mod tray;
 mod watch;
@@ -38,6 +39,7 @@ fn main() {
             open::shell_open_terminal,
             open::shell_reveal_path,
             open::shell_open_url,
+            pick::shell_pick_folder,
         ])
         // Closing the window quits the app and the engine, or hides it to the tray when the user
         // chose that in Settings (M3.23). Either way the shell decides, so the close is held here.

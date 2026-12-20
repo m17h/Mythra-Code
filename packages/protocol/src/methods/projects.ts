@@ -12,6 +12,20 @@ export const projectCommands = {
     z.object({ path: z.string().min(1), name: z.string().optional() }),
     z.object({ projectId: ProjectId }),
   ),
+  /**
+   * Creates the empty folder `name` in `parent` (absolute, existing), optionally runs `git init`
+   * in it, and adopts it as `project.add` would. An existing folder is used only when it's empty.
+   */
+  "project.create": command(
+    "host",
+    none,
+    z.object({
+      parent: z.string().min(1),
+      name: z.string().min(1).max(255),
+      git: z.boolean().optional(),
+    }),
+    z.object({ projectId: ProjectId, path: z.string() }),
+  ),
   "project.update": command(
     "host",
     opt("project"),

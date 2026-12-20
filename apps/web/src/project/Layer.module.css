@@ -232,3 +232,23 @@
 .form {
   margin-top: var(--sp-32);
 }
+
+/* A path field with "Browse…" beside its input; the note goes under both */
+.pathRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-8);
+  align-items: end;
+}
+
+.note,
+.noteError {
+  margin: var(--sp-6) 0 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.noteError {
+  color: var(--negative);
+}

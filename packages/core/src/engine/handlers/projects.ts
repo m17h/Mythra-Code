@@ -12,8 +12,9 @@ import { upsertRow } from "../../store/sql.ts";
 import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
 import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
 import { patch } from "../support.ts";
-import { putAggregate, putSettings } from "../tx.ts";
+import { putAggregate, putSettings, type Tx } from "../tx.ts";
 import { type HandlerCtx, type HandlerTable, onGlobal } from "./context.ts";
+import { createProjectFolder } from "./project-folder.ts";
 
 async function project(ctx: HandlerCtx, id: string): Promise<Project> {
   const p = await loadProject(ctx.core.store, id);
@@ -52,42 +53,59 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
   };
 }
 
+/** The live project at `path`'s root, or a new one written in `tx`. */
+async function adopt(
+  ctx: HandlerCtx,
+  tx: Tx,
+  at: string,
+  path: string,
+  name: string | undefined,
+): Promise<Project> {
+  const { git, ids } = ctx.core.ports;
+  let probe: Awaited<ReturnType<typeof git.probe>>;
+  try {
+    probe = await git.probe(path);
+  } catch (err) {
+    throw new EngineError("INVALID_PARAMS", `can't open ${path} as a project folder`, {
+      cause: err,
+    });
+  }
+  const existing = parseDoc<Project>(
+    await ctx.core.store.get("SELECT doc FROM projects WHERE path = ? AND state != 'removed'", [
+      probe.root,
+    ]),
+  );
+  if (existing) return existing;
+  const p: Project = {
+    id: ids.next("ProjectId"),
+    rev: 0,
+    name: name ?? basename(probe.root),
+    path: probe.root,
+    hostId: ctx.core.hostId,
+    kind: probe.kind,
+    state: "ready",
+    trusted: false,
+    worktreeSetupCommand: null,
+    createdAt: at,
+  };
+  putAggregate(tx, "project", p, null);
+  return p;
+}
+
 export const projectHandlers: HandlerTable = {
   "project.add": (ctx, a: { path: string; name?: string }) =>
     onGlobal(ctx, async (tx, at) => {
-      const { git, ids } = ctx.core.ports;
-      let probe: Awaited<ReturnType<typeof git.probe>>;
-      try {
-        probe = await git.probe(a.path);
-      } catch (err) {
-        throw new EngineError("INVALID_PARAMS", `can't open ${a.path} as a project folder`, {
-          cause: err,
-        });
-      }
-      const existing = parseDoc<Project>(
-        await ctx.core.store.get("SELECT doc FROM projects WHERE path = ? AND state != 'removed'", [
-          probe.root,
-        ]),
-      );
-      if (existing) {
-        tx.result = { projectId: existing.id };
-        return;
-      }
-      const p: Project = {
-        id: ids.next("ProjectId"),
-        rev: 0,
-        name: a.name ?? basename(probe.root),
-        path: probe.root,
-        hostId: ctx.core.hostId,
-        kind: probe.kind,
-        state: "ready",
-        trusted: false,
-        worktreeSetupCommand: null,
-        createdAt: at,
-      };
-      putAggregate(tx, "project", p, null);
-      tx.result = { projectId: p.id };
+      tx.result = { projectId: (await adopt(ctx, tx, at, a.path, a.name)).id };
     }),
+
+  /** M3.16: a new folder (and repository), then adopted like `project.add`. */
+  "project.create": async (ctx, a: { parent: string; name: string; git?: boolean }) => {
+    const folder = await createProjectFolder(ctx.core.ports.git, a);
+    return onGlobal(ctx, async (tx, at) => {
+      const p = await adopt(ctx, tx, at, folder, a.name);
+      tx.result = { projectId: p.id, path: p.path };
+    });
+  },
 
   "project.update": (ctx, a: { projectId: string; patch: Partial<Project> }) =>
     onGlobal(ctx, async (tx) => {

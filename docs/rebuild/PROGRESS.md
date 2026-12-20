@@ -1343,3 +1343,61 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     different clip under the same id is refused). A slow upstream refusal is shared and then
     replayed from the receipt. `relay.syncNow` with a slow stand-in helper runs it once, and both
     callers get the same report. Without the join, all three fail.
+- **Host open actions, new project folders, follow-ups in the Inbox (M3.16 and M3.19 closed;
+  branch `t3/host-open-project-folder-followups`):**
+  - **`host.openUrl` and `host.openInEditor` now have an engine handler**
+    (`apps/engine/src/features/host-actions.ts`, routed through the `host` feature port), so links
+    in the conversation and the project screens' "Open in editor" work.
+    - `prepare` (outside the global lane) checks the request and resolves a program plus argument
+      list; `command` starts it. The launcher is `spawn` with `shell: false`, detached, no stdio
+      (`host-open.ts`, the engine's one platform module for this; tests pass a fake launcher).
+    - URLs: plain http(s) only, no whitespace, quotes or control characters, at most 2048
+      characters; opened with `rundll32 url.dll,FileProtocolHandler` on Windows, `open` / `xdg-open`
+      elsewhere (the same rules as the shell's `shell_open_url`).
+    - Paths: resolved with `GitPort.realPath` (PLATFORM-010: network and device paths refused,
+      each link and junction checked before it's followed) and opened only when the real path lies
+      inside a live project folder or checkout, also resolved. A relative path needs `checkoutId`.
+    - Editor: `settings.editor.command`, then `code`, `cursor`, `windsurf`, `codium`, `zed`,
+      `subl` on PATH, as the shell does. Node can't start a `.cmd` without a shell, so a VS
+      Code-style launcher (`code.cmd`, `cursor.cmd`) is followed to the app it starts
+      (`"%~dp0..\Code.exe"`), which takes the same `-g path:line:col`. With no editor, the OS
+      default app opens it, except files the OS would run (`.exe`, `.bat`, `.ps1`, `.lnk`, ...),
+      which are refused.
+    - Tests: `host-actions.test.ts` (other schemes refused; a path outside every project refused,
+      also through a junction and through `..`; the launcher gets an argument list, with `-g` for a
+      VS Code-named editor and a checkout-relative path).
+  - **M3.16 ticked: create a new project folder.**
+    - Engine: `project.create {parent, name, git?}` (protocol, fixture, protocol.md) makes
+      `<parent>/<name>` (the parent's real path, PLATFORM-010 safe), runs `git init` through the new
+      optional `GitPort.init`, and adopts it as `project.add` does (the two share `adopt` in
+      `handlers/projects.ts`). An existing target is used only when it's an empty folder, so a
+      retry after a failed `git init` works and nothing is adopted by accident. Names that can't be
+      one folder on Windows (separators, `<>:"|?*`, `CON`, a trailing dot) are refused.
+      Test: `core/src/engine/project-create.test.ts`.
+    - Shell: `shell_pick_folder {title?}` (`src-tauri/src/pick.rs`, `SHELL_COMMANDS.pickFolder`)
+      shows the native folder dialog through the dialog plugin's Rust API. The plugin was already
+      a dependency (for the quit dialog); it's now pinned `=2.9.0`. No `dialog:*` permission is
+      granted, so the web view can open this one dialog and nothing else. Built and tested with the
+      shared `CARGO_TARGET_DIR` (`cargo check`, `cargo test -p mythra-code`: 15 passed).
+    - UI: setup's Folder step offers "A folder you have" or "A new folder" (Create in, Folder name,
+      "Start a Git repository", on by default), each path with "Browse…" in the desktop app
+      (`project/pickFolder.ts`). `frame/AddProject.tsx` already only opens this step, so it's
+      unchanged.
+    - Checked live with `pnpm dev:ui` (the composed engine): "A new folder" with Git created
+      `new-app` with its `.git`, adopted it and went on to Instructions. Shots (light and dark) in
+      `%LOCALAPPDATA%\mythra-dev\shots\m3.16\`. The Inbox's held row wasn't shot (the seed has no
+      held wake); its test covers the command.
+  - **M3.19 ticked: follow-ups in the Inbox.** A `childResultsHeld` row (Needs you) has Deliver and
+    Dismiss (`child.deliverHeld` / `dismissHeld` at the thread's revision, from its topic, which the
+    Inbox now opens for these rows too; a refusal shows on the selected row). A row whose thread
+    waits on follow-ups says so after its place ("· Waiting on “Fix the upload test”"), and a
+    `followUpWaiting` row uses the engine's sentence ("Waiting on “…” — when its checks pass").
+    Launched threads are top-level threads with no `parentThreadId`, so they already show like any
+    other. Test: `inbox/held.test.tsx` (Deliver sends the thread's revision).
+  - **Open:**
+    - The drawer still opens links through the shell (`shell_open_url`, `shell_open_in_editor`);
+      it can move to `host.*` now, so there's one path.
+    - `host.openTerminal` is still unsupported in the engine (the shell's `shell_open_terminal`
+      covers the UI).
+    - `host.openInEditor` runs while the engine is busy only between global-lane commands (the
+      launch is in `command`); a slow `spawn` would hold the lane briefly.

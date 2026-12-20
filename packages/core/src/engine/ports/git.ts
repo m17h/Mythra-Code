@@ -11,6 +11,8 @@ export interface GitPort {
   /** The physical path, junctions and symlinks resolved: the checkout lease identity. */
   realPath(path: string): Promise<string>;
   probe(path: string): Promise<RepoProbe>;
+  /** `git init` in an existing empty folder (`project.create`). */
+  init?(path: string): Promise<void>;
   createWorktree(o: {
     repo: string;
     root: string;
