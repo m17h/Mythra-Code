@@ -909,3 +909,53 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - Signing in or out of a provider happens in the provider's own app; the row says so.
     - `routes/SettingsLayer.module.css` still holds the M2.7 placeholder classes (`setTitle`,
       `rows`, `later` and so on), now unused; the frame's owner can drop them.
+- **M2.11 Inbox and Receipt (branch `t3/inbox-and-receipt-ui`):**
+  - **What landed:** `apps/web/src/inbox/` is the Inbox page (the Desk; decision 0008). It shows
+    Needs you, Failed checks and Ready to review, then Running and Follow-ups waiting as folds.
+    Sub-agent entries never show (decision 0006).
+    - **Keys:** J/K move. Enter opens the entry's surface: the Receipt for failed or ready entries,
+      the thread otherwise. Ctrl+Enter allows the selected approval once; Ctrl+Backspace denies it.
+      Opening accepts nothing.
+    - **The selected request expands in place** as a card: the command and cwd, the paths or the
+      question, Allow once / Allow for this thread / Deny, and Open thread. Questions are answered
+      in the thread.
+    - **Selection:** when an entry leaves (answered, kept, discarded), the selection moves to the
+      next surviving entry (`nextSelection`, tested). Leaving rows animate out, then the rest FLIP.
+      The empty state is round 3.2's `k-inbox-empty`.
+  - **Receipt:** `apps/web/src/receipt/` is the route
+    `/projects/$projectId/threads/$threadId/receipt` (`?from=inbox` returns to the Inbox after an
+    action). It shows:
+    - the outcome line;
+    - Checks, with the engine's state, exit code, time and an Output toggle;
+    - risk flags with their paths;
+    - the agent's report;
+    - Changes: the file list with a basic full diff per file;
+    - a sticky action bar. **Keep** opens a commit-message dialog. It goes committing → kept (with
+      the short commit) or failed (with the engine's reason, and can be retried). It is blocked,
+      with the reason shown, while the agent works, while checks run, or when a newer Receipt
+      exists. **Mark reviewed** and **Discard** (confirmed) are there too.
+
+    Each action sends one command with `expectRev` and is never retried. `keepState` is a pure
+    function, tested.
+  - **For M2.8:** use `receiptPath(projectId, threadId)` from `receipt/path.ts` for "Review
+    changes".
+  - **Outside the item's files:**
+    - `ui/Icon.tsx` gained `arrow-right`, `flag` and `file`.
+    - `routes/router.tsx` wires `/inbox` and the Receipt route.
+    - `routes/pages.tsx` dropped the placeholder Inbox. `pages.module.css` still holds its classes,
+      left for whoever next edits that file.
+  - **Open:**
+    - **Hand off isn't wired:** M3.7 isn't done.
+    - **The engine refuses `diff.file` with the `receipt` scope** ("receipt diffs come with
+      receipts"), so the diff reads `snapshots` from `baseSnapshotId` to `snapshotId`.
+    - **Check output** shows the first 64 KiB only.
+    - **Duplicate request card:** the inline request card in `inbox/RequestCard.tsx` should merge
+      with M2.8's timeline card once that lands.
+    - **The agent name in Inbox rows** is the model's label ("Fake model" in fakes), because
+      threads have no agent name of their own.
+    - **The toolbar crumb** shows no project on the Receipt route (frame code).
+    - **The first Keep in a fresh worktree** took over 2.5 s on this PC. The dialog says
+      Committing until the reply arrives.
+  - **Screenshots:** `%LOCALAPPDATA%\mythra-dev\shots\m2.11\`, light and dark at 1280×800, from a
+    seeded fake engine. Port 5173 was taken by another agent's Vite, so the shots used a dev-mode
+    engine and Vite on 5174, with the browser routing the 5173 origin to it.
