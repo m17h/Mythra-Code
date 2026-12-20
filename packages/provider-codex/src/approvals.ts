@@ -1,6 +1,7 @@
 // Codex server requests to normalized approval and question requests, and answers back to the
 // response shape each method expects. Methods not listed here are refused with an error reply.
 import { type EventOf, type ProviderAnswer, ProviderError } from "@mythra/provider-kit";
+import { typedArgv, typedCommand } from "./command.ts";
 import type { RequestId } from "./generated/index.ts";
 import { displayCommand } from "./items.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
@@ -134,7 +135,8 @@ export function mapServerRequest(
               ? "Allow network access?"
               : "Run a command?",
           ...opt(reason && { detail: reason }),
-          ...opt(command && { command }),
+          // As typed, not as Codex quotes it for a POSIX shell (quirk: CODEX-057).
+          ...opt(command && { command: typedCommand(command) }),
           ...opt(cwd && { cwd }),
         },
         commandDecisions(p, network),
@@ -161,7 +163,8 @@ export function mapServerRequest(
     }
     case "execCommandApproval":
     case "applyPatchApproval": {
-      const cmd = Array.isArray(p.command) ? p.command.join(" ") : undefined;
+      const argv = Array.isArray(p.command) ? p.command.map(String) : undefined;
+      const cmd = argv && typedArgv(argv);
       const cwd = str(p.cwd);
       const reason = str(p.reason);
       return approval(

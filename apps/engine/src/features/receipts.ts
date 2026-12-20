@@ -86,7 +86,7 @@ export class Receipts {
       durationMs: Math.max(0, ended - started),
       provider: turn.binding.provider,
       model: turn.binding.model,
-      keepMessage: keepMessage(task?.title || thread.title, report),
+      keepMessage: keepMessage(keepSubject(thread, task), report),
       createdAt: new Date(host.ports.clock.now()).toISOString(),
     };
   }
@@ -169,7 +169,21 @@ export class Receipts {
   }
 }
 
-/** Keep's draft: the task's title as the subject, the agent's summary as the body. */
+/**
+ * Keep's subject: the thread's own title (generated, or the user's), which names the request in a
+ * few words; the request's first line only while the thread has no title of its own.
+ */
+export function keepSubject(
+  thread: Pick<Thread, "title" | "titleSource">,
+  task: Pick<Task, "title" | "request"> | undefined,
+): string {
+  const own = thread.titleSource === "generated" || thread.titleSource === "user";
+  if (own && thread.title.trim()) return thread.title;
+  const first = task?.request.text.split(/\r?\n/)[0]?.trim();
+  return first || task?.title || thread.title;
+}
+
+/** Keep's draft: the subject above, the agent's summary as the body. */
 export function keepMessage(title: string, report: AgentReport | null): string {
   const line = title.replace(/\s+/g, " ").trim() || "Changes made with Mythra Code";
   const subject = line.length > SUBJECT_MAX ? `${line.slice(0, SUBJECT_MAX - 1).trimEnd()}…` : line;

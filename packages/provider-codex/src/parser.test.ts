@@ -11,6 +11,7 @@ import {
 } from "@mythra/provider-kit";
 import { describe, expect, it } from "vitest";
 import { requestKey } from "./approvals.ts";
+import { typedCommand } from "./command.ts";
 import { CodexParser } from "./parser.ts";
 import { FIXTURES_DIR } from "./testing/fake-script.ts";
 
@@ -274,5 +275,45 @@ describe("codex.md parser cases", () => {
     const err = { message: "limit", codexErrorInfo: "usageLimitExceeded" };
     const events = run([turnStart(), reply(), completed("u1", "failed", err)]);
     expect(events.at(-1)).toMatchObject({ status: "failed", error: { kind: "usageLimit" } });
+  });
+
+  // The recorded Windows wrapper is pinned by the approval and interrupt fixtures above; these are
+  // the other shapes POSIX quoting takes. quirk: CODEX-057
+  it("shows a command as typed, not as Codex quotes it for a POSIX shell", () => {
+    const ps = String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Item "a b"'`;
+    expect(typedCommand(ps)).toBe('Get-Item "a b"');
+    expect(typedCommand(`/bin/zsh -lc 'echo "it'"'"'s done"'`)).toBe(`echo "it's done"`);
+    expect(typedCommand(String.raw`"C:\\tools\\my app.exe" --flag 'x y'`)).toBe(
+      String.raw`"C:\tools\my app.exe" --flag "x y"`,
+    );
+    expect(typedCommand("echo 'unclosed")).toBe("echo 'unclosed");
+  });
+
+  // Delta shape from the generated 0.177.1 bindings (ReasoningSummaryTextDeltaNotification).
+  // quirk: CODEX-058
+  it("starts each reasoning summary part on its own paragraph while streaming", () => {
+    const part = (summaryIndex: number, delta: string) =>
+      n("item/reasoning/summaryTextDelta", { turnId: "u1", itemId: "r", delta, summaryIndex });
+    const events = run([
+      turnStart(),
+      reply(),
+      part(0, "**Reading the file**"),
+      part(0, " first."),
+      part(1, "**Planning the edit**"),
+      n("item/completed", {
+        turnId: "u1",
+        item: {
+          type: "reasoning",
+          id: "r",
+          summary: ["**Reading the file** first.", "**Planning the edit**"],
+          content: [],
+        },
+      }),
+      completed(),
+    ]);
+    const streamed = events.flatMap((e) => (e.type === "text.delta" ? [e.delta] : [])).join("");
+    const done = events.find((e) => e.type === "text.completed");
+    expect(streamed).toBe("**Reading the file** first.\n\n**Planning the edit**");
+    expect(done).toMatchObject({ channel: "reasoning", text: streamed });
   });
 });

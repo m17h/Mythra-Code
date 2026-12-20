@@ -156,10 +156,8 @@ export function buildSessionOptions(input: SessionOptionsInput): Options {
     mcpServers: servers,
     mcpServersDelivery: "initialize",
     ...(input.isolated && !managedMcpPresent(input.platform) ? { strictMcpConfig: true } : {}),
-    // Mythra's own tools take no privileged action, so they don't ask (subagents.md §2.2).
-    ...(Object.keys(servers).length
-      ? { allowedTools: Object.keys(servers).map((n) => `mcp__${n}`) }
-      : {}),
+    // No `allowedTools`: Mythra's own tools are allowed by the permission callback (autoDecision),
+    // which an allow-list entry would make the SDK skip.
   };
 }
 

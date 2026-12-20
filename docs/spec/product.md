@@ -275,7 +275,9 @@ push or deletion.
 
 States: `available` → `committing` → `kept` | `failed` (reason shown: e.g. hooks failed, HEAD moved in a
 shared folder). Keeping a stale receipt [M4] requires an explicit "keep anyway"; the attempt records
-`keptStale`.
+`keptStale`. Keep never makes an empty commit: an attempt that changed no files has nothing to keep (the
+Receipt says so and offers Mark reviewed instead), and changes the agent already committed are kept at
+that commit.
 
 ### 2.10 Land [M4.8, not in A1]
 
@@ -432,6 +434,8 @@ skill folders.
 
 After the first message, a thread shows that message's first line at once. Once the first turn reaches
 its provider, the engine asks a small model for a 3–7 word title and puts it in place of the first line.
+The title names the request as a complete phrase ("Fix the flaky login test"), not what the agent will
+do. A longer answer is cut at a word boundary, never mid-word and never ending on "and", "to" or "the".
 
 - **Settings:** on by default. The user can turn it off, or choose the provider and model that writes
   titles. Unset, it's the thread's own provider and that provider's cheapest model, picked from the

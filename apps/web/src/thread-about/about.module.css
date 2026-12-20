@@ -285,3 +285,20 @@
   flex: none;
   color: var(--text-3);
 }
+
+/* Loading: a bar where the title will be (primitives.md, a 1.6 s pulse) */
+.titleSkeleton {
+  flex: none;
+  width: 160px;
+  height: 12px;
+  margin: 0 var(--sp-6);
+  border-radius: var(--r-xs);
+  background: var(--fill-press);
+  animation: title-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes title-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}

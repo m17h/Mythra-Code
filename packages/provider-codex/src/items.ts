@@ -1,6 +1,7 @@
 // Codex thread items to normalized tool events. Messages and reasoning are text, handled by the
 // parser; every other item that does something becomes a tool.
 import type { EventOf, NormalizedEvent, TurnFailure } from "@mythra/provider-kit";
+import { typedCommand } from "./command.ts";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
 type ToolStarted = EventOf<"tool.started">;
@@ -34,7 +35,7 @@ function changedPaths(item: JsonObject): string[] {
 export function displayCommand(o: JsonObject): string {
   const actions = Array.isArray(o.commandActions) ? o.commandActions.filter(isObject) : [];
   const inner = actions.map((a) => str(a.command)).filter((c): c is string => !!c);
-  return inner.length > 0 ? inner.join(" && ") : (str(o.command) ?? "");
+  return inner.length > 0 ? inner.join(" && ") : typedCommand(str(o.command) ?? "");
 }
 
 /** `tool.started` for a tool item. */
@@ -43,7 +44,8 @@ export function toolStarted(item: JsonObject): ToolStarted {
   const type = str(item.type) ?? "unknown";
   switch (type) {
     case "commandExecution": {
-      const cmd = str(item.command) ?? "";
+      // As typed, not as Codex quotes it for a POSIX shell (quirk: CODEX-057).
+      const cmd = typedCommand(str(item.command) ?? "");
       const actions = Array.isArray(item.commandActions) ? item.commandActions : [];
       const kinds = new Set(actions.map((a) => (isObject(a) ? str(a.type) : undefined)));
       const tool =
@@ -157,6 +159,28 @@ export function reasoningSummary(item: JsonObject): string {
   return Array.isArray(item.summary)
     ? item.summary.filter((s) => typeof s === "string").join("\n\n")
     : "";
+}
+
+/**
+ * Reasoning summary deltas, each new part (`summaryIndex`) starting its own paragraph, as the
+ * finished item joins them; without this the parts ran together until the item completed.
+ * quirk: CODEX-058
+ */
+export class SummaryParts {
+  readonly #part = new Map<string, number>();
+
+  delta(itemId: string, index: unknown, delta: string): string {
+    if (typeof index !== "number") return delta;
+    const last = this.#part.get(itemId);
+    this.#part.set(itemId, index);
+    return last !== undefined && index > last ? `\n\n${delta}` : delta;
+  }
+
+  /** The item finished, or (no id) the turn did. */
+  done(itemId?: string): void {
+    if (itemId === undefined) this.#part.clear();
+    else this.#part.delete(itemId);
+  }
 }
 
 /** Classifies a failed turn's error. */

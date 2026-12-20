@@ -1540,3 +1540,43 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     changed code. The suite-reliability work should still look at it. Targeted suites
     (`provider-kit`, `core/src/engine`, `apps/web`, `apps/engine/src/dev` and that file):
     32 files, 149 tests passed.
+
+- **Alpha 1 QA findings fixed (2026-12-20, branch `t3/fix-alpha1-qa-findings`, no plan box):**
+  - **Keep never makes an empty commit.** With no changed files the engine refuses
+    (`INVALID_STATE nothingToKeep`) and the Receipt doesn't offer Keep: it says "Nothing to keep",
+    and Mark reviewed becomes the key action. Changes the agent already committed are kept at HEAD,
+    with no new commit. Tests in `review.test.ts` (both fail without the fix) and `keep.test.ts`;
+    protocol.md §6 and product.md §2.9 updated.
+  - **Thread states:**
+    - Loading shows skeleton bars in the conversation's shape, and a bar for the title in the crumb.
+    - A missing or unopenable thread is one quiet card, and the toolbar drops its title, slash and
+      controls.
+    - The "fresh snapshot" line is gone; the engine banner covers that case.
+    - The "Delivery unknown" line above the chat is still there (`Thread.test.tsx` guards it) and
+      needs its own home.
+  - **Codex commands as typed (CODEX-057).** Codex quotes `command` for a POSIX shell even on
+    Windows; that quoting is the doubled backslashes. The card, the title fallback and the approval
+    show the script inside the shell wrapper. Proof: the recorded fixtures' pinned events and a
+    parser case.
+  - **Codex reasoning parts (CODEX-058).** A delta for a new `summaryIndex` starts a new paragraph.
+  - **Timeline:** it stays at the end when the drawer opens. In dev:ui, Ctrl+` used to leave the
+    end 288 px out of view; it is now 0.
+  - **Duplicates:** the sidebar shows no spend while a price is unknown. While running, the run line
+    lists the work so far and no time, because the live line keeps the clock (screens.md updated).
+  - **Claude:** Mythra's tools are allowed in `autoDecision`, in every mode, instead of by a bare
+    `allowedTools` entry, which made the SDK skip `canUseTool` and warn. Behaviour is unchanged;
+    subagents.md §2.2 updated.
+  - **Coordinator additions:**
+    - "Written by" in Settings names providers by their reported display name
+      (`Settings.test.tsx`).
+    - Keep's draft subject is the thread's own title, else the request's first line
+      (`receipts.test.ts`).
+    - Generated titles are cut at a word boundary without a dangling "and"/"to"/"the", and the
+      prompt asks for 3–6 words that name the request (`titles.test.ts`, product.md §2.19).
+  - **Quirk IDs:** CODEX-057 and 058. That's two above the highest (055), because another branch is
+    adding one now.
+  - **Shots** are in `%LOCALAPPDATA%\mythra-dev\shots\polish\`, light and dark: receipt-nothing,
+    thread-loading, thread-missing, thread-running, drawer. dev:ui can't show Codex quoting, an
+    unknown price, the titles summary or a Keep dialog (its fake turns change no files); the tests
+    cover those.
+  - **`pnpm check`:** passed in 30.8 s (127 test files, 1133 tests).

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// Settings' real risks: a dictation key showing up on screen once saved (or in an error), and the
+// Settings' real risks: a dictation key showing up on screen once saved (or in an error), the
 // sub-agent guidance losing what the user typed: on a failed save, past the 2,000-character limit,
-// or when the engine's copy changes while they're still typing.
+// or when the engine's copy changes while they're still typing; and a provider shown by its raw id.
 import type { MythraClient } from "@mythra/client";
 import { FakeEngine, FakeRpcError, makeSettings, waitFor } from "@mythra/client/test-support";
 import { act } from "react";
@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { connectWeb } from "../data/connect.ts";
 import { EngineContext } from "../data/hooks.ts";
+import { General } from "./General.tsx";
 import { GUIDANCE_MAX, guidanceReducer, initialGuidance } from "./guidance.ts";
 import { Subagents } from "./Subagents.tsx";
 import { VoiceKey } from "./VoiceKey.tsx";
@@ -176,4 +177,42 @@ it("doesn't let the engine's copy replace guidance that's still being typed", ()
   s = guidanceReducer(s, { type: "saveOk", text: "Use Haiku for searches." });
   s = guidanceReducer(s, { type: "engine", value: "Changed elsewhere." });
   expect(s.draft).toBe("Changed elsewhere.");
+});
+
+it("says who writes titles by each provider's reported name, never its id", async () => {
+  // QA saw "Haiku 5.5 for claude threads, GPT-6-Luna for codex threads".
+  for (const [id, displayName] of [
+    ["claude", "Claude Code"],
+    ["codex", "Codex"],
+  ]) {
+    engine.put("provider", {
+      id,
+      displayName,
+      status: "ready",
+      minVersion: "1.0.0",
+      auth: { billing: "subscription", label: "Plan", fingerprint: `fp-${id}` },
+      isolated: false,
+      capabilities: {
+        ...{ steer: true, interrupt: true, resume: true, approvals: true, questions: true },
+        ...{
+          images: true,
+          efforts: [],
+          mythraTools: true,
+          nativeSubagents: true,
+          skills: "native",
+        },
+        permissionModes: [{ id: "ask", label: "Ask", level: "ask" }],
+      },
+    });
+  }
+  engine.handle("titles.models", () => ({
+    providers: [
+      { provider: "claude", models: [{ id: "h", label: "Haiku 5.5" }], suggested: "h" },
+      { provider: "codex", models: [{ id: "l", label: "GPT-6-Luna" }], suggested: "l" },
+    ],
+  }));
+  await mount(<General />);
+  const said = "Haiku 5.5 for Claude Code threads, GPT-6-Luna for Codex threads.";
+  while (!host.textContent?.includes(said)) await settle();
+  expect(host.textContent).not.toMatch(/for (claude|codex) threads/);
 });

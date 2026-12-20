@@ -90,13 +90,22 @@ const modelLabel = (list: readonly TitleProvider[] | undefined, v: TitleModel) =
   v.model ??
   "";
 
+/** A provider's product name as its adapter reports it ("Claude Code"), never its id. */
+function useProviderNames(): (id: ProviderId) => string {
+  const { providers } = useProviders();
+  return (id) => providerName(providers.get(id) ?? { id });
+}
+
 /** "Haiku 5.5 for Claude Code threads, gpt-6.3-mini for Codex threads." */
-function autoSummary(list: readonly TitleProvider[] | undefined): string {
+function autoSummary(
+  list: readonly TitleProvider[] | undefined,
+  nameOf: (id: ProviderId) => string,
+): string {
   const parts = (list ?? [])
     .filter((p) => p.suggested)
     .map((p) => {
       const label = p.models.find((m) => m.id === p.suggested)?.label ?? p.suggested;
-      return `${label} for ${providerName({ id: p.provider })} threads`;
+      return `${label} for ${nameOf(p.provider)} threads`;
     });
   return parts.length
     ? `${parts.join(", ")}.`
@@ -117,6 +126,7 @@ function TitleModelPicker({
   onChange: (v: TitleModel) => void;
 }) {
   const { providers } = useProviders();
+  const nameOf = useProviderNames();
   const auto = value.provider === null;
   const name = auto ? "Same provider as the thread" : modelLabel(list, value);
   return (
@@ -148,7 +158,7 @@ function TitleModelPicker({
         </span>
         Same provider as the thread
       </PickerItem>
-      <PickerFoot>{autoSummary(list)}</PickerFoot>
+      <PickerFoot>{autoSummary(list, nameOf)}</PickerFoot>
       {(list ?? []).map((p) => {
         const info = providers.get(p.provider);
         const account = info?.auth.label;
@@ -156,11 +166,7 @@ function TitleModelPicker({
           <div key={p.provider}>
             <PickerSeparator />
             <PickerSection
-              label={
-                account
-                  ? `${providerName({ id: p.provider })} · ${account}`
-                  : providerName({ id: p.provider })
-              }
+              label={account ? `${nameOf(p.provider)} · ${account}` : nameOf(p.provider)}
             >
               {p.models.map((m) => (
                 <PickerItem
@@ -193,6 +199,7 @@ function TitlesGroup({ settings }: { settings: Settings | null }) {
   const on = useSettingsWrite<boolean>(settings);
   const who = useSettingsWrite<TitleModel>(settings);
   const models = useTitleModels();
+  const nameOf = useProviderNames();
   const enabled = on.shown(engine.enabled);
   const value = who.shown({ provider: engine.provider, model: engine.model });
   const fixedMissing =
@@ -203,7 +210,7 @@ function TitlesGroup({ settings }: { settings: Settings | null }) {
     );
   const desc =
     value.provider === null
-      ? autoSummary(models.providers)
+      ? autoSummary(models.providers, nameOf)
       : fixedMissing
         ? `${modelLabel(models.providers, value)} can't write titles right now, so new threads keep their first message as the title.`
         : "For every thread, through your own plan or key.";

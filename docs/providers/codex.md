@@ -842,3 +842,51 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: n/a (not recorded live).
 - Removal condition: a recording shows Codex keeps one copy across resumes and re-reads AGENTS.md.
 - Source: `packages/provider-codex/src/config.ts` (`threadParams`); `packages/core/src/engine/runner.ts`.
+
+### CODEX-057 — A command comes quoted for a POSIX shell, even on Windows
+- Status: active
+- Seen in: the Alpha 1 QA pass (command cards showed doubled backslashes), and in the recorded
+  `approval` and `interrupt` fixtures (codex-cli 0.177.1, Windows)
+- Symptom: `commandExecution.command` and the `command` of `item/commandExecution/requestApproval`
+  are one string quoted for a POSIX shell, whatever the platform. On Windows that is the PowerShell
+  wrapper, with the program path in double quotes and every backslash escaped, and the script in
+  single quotes: `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command
+  'New-Item -ItemType File hello.txt'`. The JSON is fine; the doubling is the shell quoting, so
+  shown as is it reads as doubled backslashes. `cwd` is a plain path, and
+  `commandActions[].command` holds the script without the wrapper.
+- Handling: `command.ts` parses the POSIX quoting: single quotes are literal; inside double quotes
+  a backslash escapes only `\`, `"`, `$`, `` ` `` and a newline; an unquoted backslash stays, as in
+  a Windows path. A shell wrapper (`powershell`, `pwsh`, `bash`, `sh`, `zsh` or `cmd`, with
+  `-Command`, `-c`, `-lc` or `/c` before its last word) shows as its script, the way the user would
+  type it at that shell. Any other command shows its words, quoted only where needed. Quotes that
+  don't close leave the string unchanged. This applies to the tool card (`command.cmd`), the title
+  fallback and the approval prompt's `command`; the legacy `execCommandApproval` argv gets the
+  same.
+- Proof: the recorded `approval` and `interrupt` fixtures replay to pinned events showing `New-Item
+  -ItemType File hello.txt` and `Start-Sleep -Seconds 60` (`packages/provider-codex/src/
+  parser.test.ts`, "recorded fixtures"), and the contract suite replays both through the fake
+  app-server. The parser case "shows a command as typed, not as Codex quotes it for a POSIX shell"
+  covers `pwsh` with flags, `zsh -lc` with a quoted quote, a plain program with a quoted path, and
+  quotes that don't close.
+- Last known versions: 0.177.1 (Windows, recorded).
+- Removal condition: Codex reports the command as an argument list, or as the script it runs.
+- Source: `packages/provider-codex/src/command.ts`; `items.ts` (`toolStarted`, `displayCommand`);
+  `approvals.ts`.
+
+### CODEX-058 — Reasoning summary parts stream with no break between them
+- Status: active
+- Seen in: the Alpha 1 QA pass (codex-cli 0.177.1); the shape is
+  `packages/provider-codex/src/generated/v2/ReasoningSummaryTextDeltaNotification.ts`
+- Symptom: `item/reasoning/summaryTextDelta` carries `summaryIndex`, the summary part a delta
+  belongs to, but no separator: a new part's first delta follows the last part's text directly
+  ("…first.**Planning the edit**"). The parts only came apart once the item completed, because the
+  completed `reasoning` item lists them in `summary[]`, which Mythra joins with a blank line.
+- Handling: The parser remembers each reasoning item's last `summaryIndex`. A delta for a later
+  part starts with a blank line, so the streamed text matches the completed text. The memory is
+  dropped when the item completes or the turn ends.
+- Proof: parser case "starts each reasoning summary part on its own paragraph while streaming"
+  (`packages/provider-codex/src/parser.test.ts`). Still needed: a recording of a turn whose
+  reasoning summary has several parts.
+- Last known versions: 0.177.1 (seen live; not yet in a recording).
+- Removal condition: Codex sends the separator itself, or an event that marks a new part.
+- Source: `packages/provider-codex/src/items.ts` (`SummaryParts`); `parser.ts`.

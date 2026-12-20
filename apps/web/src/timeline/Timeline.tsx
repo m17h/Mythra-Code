@@ -133,6 +133,17 @@ export function Timeline({
   useLayoutEffect(() => {
     if (stickRef.current.stuck) toEnd();
   }, [total, rows, live?.text]);
+  // A smaller view (the drawer opening, the window shrinking) changes no content, so the effect
+  // above doesn't run and the browser keeps the top in place: keep the end in view if it was.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (stickRef.current.stuck) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     const up = () => dispatch({ type: "pointer", down: false });
     window.addEventListener("pointerup", up);
