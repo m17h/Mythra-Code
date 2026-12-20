@@ -38,6 +38,23 @@ function requestActions(request: Pending) {
   return { prompt, choices };
 }
 
+/**
+ * "Allow once" for Ctrl+Enter (keyboard.md): only an exact allow the engine offered, never a guess.
+ * A question has no allow, and a sub-agent's request goes to its parent agent (decisions/0006).
+ */
+export function allowOnceAnswer(request: Pending): RequestAnswer | undefined {
+  if (request.state !== "open" || request.routedTo) return;
+  const { prompt, choices } = requestActions(request);
+  if (!prompt) return;
+  if (prompt.kind === "childLaunch" || prompt.kind === "runControl")
+    return { kind: prompt.kind, approve: true };
+  if (prompt.kind !== "approval") return;
+  const allow = request.options.filter((o) => o.kind === "allow" && o.id);
+  if (allow.length !== 1) return;
+  return choices.find((c) => c.answer.kind === "approval" && c.answer.optionId === allow[0]?.id)
+    ?.answer;
+}
+
 // Key cards by request id and revision so the form and submission guard belong
 // to exactly the version shown to the user.
 export function useRequest(request: Pending, live: boolean) {

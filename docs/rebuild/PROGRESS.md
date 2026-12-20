@@ -686,3 +686,39 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     run too) passed, every recorded tree was the
     expected 11 processes (engine conhost, three mythra-spawn with their conhosts, two fake
     providers, the Run's cmd.exe and node.exe), and every tree member was gone after the kill.
+- **M2.9 composer (branch `t3/build-composer-ui-m2-9`):**
+  - **What landed:** `apps/web/src/composer/` (the thread composer, the new-thread composer, the
+    queue row, image thumbnails, model/effort and access pickers, `ProviderLogo`) and
+    `apps/web/src/ui/Picker/` (the menu primitive: anchored, flips upward, ↑/↓/Home/End/letter keys,
+    an inline segmented row with ←/→, Esc/Tab return focus, a 120 ms exit fade). Wired into
+    `Thread.tsx` (replaces the M1.8 draft editor) and `NewThread.tsx` (replaces the create form; the
+    first message goes in `thread.create`'s `message`).
+  - **Sending rules:** one `Gate` covers Enter, Ctrl+Enter and Send now, so a gesture sends at most one
+    command, once; a draft that just went out can't go again until the field is edited. The field
+    clears at once, and the engine draft is cleared only after the engine accepted the send; on a
+    refusal the text comes back (ahead of anything typed since). Ctrl+Enter with text steers only a
+    turn the engine reports `running` on a provider with `capabilities.steer`; otherwise it queues and
+    says why. Empty Ctrl+Enter answers the first open request with its single `allow` option at the
+    shown revision (`allowOnceAnswer` in `data/requests.ts`); key repeat is ignored. Stop and Ctrl+.
+    call `turn.stop`; "Stopping" comes from the turn's state.
+  - **Queue row:** pending entries' Send now is `queue.remove` then `turn.steer` (two commands, each
+    once; a failed steer puts the text back in the draft). Held entries' Send now is
+    `queue.release(rebind)`. × is `queue.remove`. All with the entry's `expectRev`.
+  - **Drafts:** `data/draft.ts` now keeps edits made while the engine is away and saves them when it's
+    back, carries attachments, and prefers the local edit's attachments over the echoed draft's.
+  - **Logos (round 3.2):** the official SVGs are copied untouched to `composer/logos/`;
+    `marks.generated.ts` holds their paths verbatim. Claude in Clay (`--logo-claude`, added to
+    `tokens.css`), Codex in the text ink. `biome.json` now skips `*.svg` so the official files are
+    never reformatted.
+  - **Verified live** against the composed engine with the fake provider (both slots, images on):
+    new thread → send, steer into a running turn, queue while running, Send now (steer), Ctrl+.
+    → interrupted → the queued message held (Q6) → Send now released it into a new turn, model and
+    effort and access changes, image attach (fails, see below), engine away and back.
+  - **Open:** (1) the engine has no `blob.put` handler, so attaching answers "blob.put is not
+    available in this engine build yet"; drafts and turns also don't add `blob_refs`, so blob GC and
+    `blob.read` won't keep or serve draft images. (2) There is no atomic "send this queued message
+    now": Send now is remove-then-steer. A `queue.steer` command would close the gap. (3)
+    `ProviderInfo` has no display name; `ProviderLogo.tsx` maps `provider.id` to its name and mark (the
+    one place that does). (4) The sub-agent access picker ("Asks <parent>", Same as / Read only) is
+    built but not exercised live (needs a delegated child). (5) Private stand-ins until M2.7: the
+    tooltip (`Tip`) and icons in `composer/`. Dictation is inert until M3.10.

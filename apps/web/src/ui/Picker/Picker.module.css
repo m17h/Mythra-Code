@@ -1,0 +1,130 @@
+/* Menus and pickers (primitives.md › Menus, Pickers). Tokens only. */
+.menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  min-width: var(--menu-min-w);
+  max-width: var(--menu-max-w);
+  padding: var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  outline: none;
+  animation: pop-in var(--dur-2) var(--ease-out) both;
+}
+.menu[data-phase="closing"] {
+  pointer-events: none;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--pop-from));
+  }
+}
+
+.item,
+.seg button {
+  border: 0;
+  background: none;
+  font: inherit;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  color: var(--text-1);
+  font-size: var(--fs-row);
+  text-align: left;
+  white-space: nowrap;
+}
+.item:hover,
+.item:focus-visible {
+  background: var(--fill-hover);
+}
+.item:focus-visible {
+  outline: none;
+}
+.item[aria-disabled="true"] {
+  opacity: var(--ghost);
+}
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-2);
+  flex: none;
+}
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sub {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+.tick {
+  margin-left: auto;
+  padding-left: var(--sp-8);
+  box-sizing: content-box;
+  color: var(--text-1);
+  flex: none;
+}
+
+.section {
+  padding: var(--sp-8) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+.foot {
+  padding: var(--sp-8) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+  white-space: normal;
+  max-width: calc(var(--menu-max-w) - var(--sp-16));
+}
+.sep {
+  border: 0;
+  height: 1px;
+  margin: var(--sp-4) calc(var(--sp-4) * -1);
+  background: var(--line-1);
+}
+
+/* The inline segmented row (effort) */
+.seg {
+  display: flex;
+  gap: 2px;
+  margin: 0 var(--sp-4) var(--sp-4);
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--fill-quiet);
+}
+.seg button {
+  flex: 1;
+  height: calc(var(--control-h) - 2px);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+.seg button:hover {
+  color: var(--text-1);
+}
+.seg button[aria-checked="true"] {
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-weight: var(--fw-medium);
+  box-shadow: var(--shadow-1);
+}
+.seg button[aria-disabled="true"] {
+  opacity: var(--ghost);
+}
