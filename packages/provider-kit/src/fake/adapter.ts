@@ -36,7 +36,7 @@ export function fakeCapabilities(script: FakeScript): AdapterCapabilities {
     resume: script.caps?.resume ?? true,
     approvals: true,
     questions: true,
-    images: false,
+    images: script.caps?.images ?? false,
     permissionModes: script.permissionModes ?? [
       { id: "ask", label: "Ask", level: "ask" },
       { id: "full", label: "Full access", level: "full" },
@@ -118,6 +118,7 @@ export function createFakeAdapter(options: FakeAdapterOptions): ProviderAdapter 
 
   return {
     id: "fake",
+    displayName: "Fake provider",
     detect: async () => ({
       status: "ready",
       version: script.session?.version ?? "fake-1.0.0",

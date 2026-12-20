@@ -563,10 +563,10 @@ practical.**
 - [x] M2.5 [P] Snapshots via a temporary index and private refs; per-turn and cumulative diffs; untracked and binary files.
 - [x] M2.6 [P] `packages/relay`: detection, resolution, invocation modes, dedupe by real path. Codex runs with the user's `CODEX_HOME`, with the Isolated switch.
 - [x] M2.7 [P] App frame: routing, layout, light/dark/accent theme, the animated logo on new threads, the sidebar grouped by project.
-- [ ] M2.8 [P] Timeline: virtualized, with streaming text, a condensed one-line run plus the Work log, and command output.
+- [x] M2.8 [P] Timeline: virtualized, with streaming text, a condensed one-line run plus the Work log, and command output.
 - [x] M2.9 [P] Composer: send, queue, steer, stop, images, model/permission/effort pickers.
 - [x] M2.10 Checks runner v1: suggest from project files, approve, run after the agent stops, record against the tree hash, detect mutations.
-- [ ] M2.11 Basic Receipt (diff stats, checks, risk flags) and Desk (needs you / ready / running), with Keep making a reviewed commit.
+- [x] M2.11 Basic Receipt (diff stats, checks, risk flags) and Desk (needs you / ready / running), with Keep making a reviewed commit.
 - [x] M2.12 Shell: tray counts, notifications, open in editor/terminal.
 - [x] M2.13 [P] Run v1: saved Run and "Before each run" commands per project, run in the thread's checkout, a Run panel with live output, Stop, and survival across a window close.
 - [ ] M2.14 Dogfood week on the PC. Log every friction point as plan items, and hold a **re-scope review** with Morgan.
@@ -585,16 +585,16 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [ ] M3.12 [P] Managed sub-agents, UI: child threads nested under the parent; a persistent, hideable Agents window listing every active sub-agent, each opening its thread in the main window with a back control (design feedback rules 20 and 21); opening and steering a child; no sub-agent approvals for the user (decisions/0006); cost source shown for paid launches.
 - [x] M3.13 [P] Optional terminal panel (xterm + node-pty in the engine) in the thread's checkout, with clickable URLs and file paths; the same link detection in Run output.
 - [ ] M3.14 [P] Usage panel: provider-reported usage and limits, plus a pricing table and estimated cost per provider, model, project and thread.
-- [ ] M3.15 Spending limits for API-key billing only, off by default: warn at 80%, pause new paid turns at the limit.
+- [x] M3.15 Spending limits for API-key billing only, off by default: warn at 80%, pause new paid turns at the limit.
 - [ ] M3.16 [P] Project setup flow: create or adopt a folder or repo; guided setup of instructions, agents, permissions, checks, Run and skills; re-runnable.
-- [ ] M3.17 [P] Project instructions manager: layered view and editing of AGENTS.md and CLAUDE.md (global read-only via Relay), with optional sync between the two files.
-- [ ] M3.18 [P] Per-project agent configuration and presets: role defaults (provider, model), permissions, skills, sub-agent limits, follow-up policy.
+- [x] M3.17 [P] Project instructions manager: layered view and editing of AGENTS.md and CLAUDE.md (global read-only via Relay), with optional sync between the two files.
+- [x] M3.18 [P] Per-project agent configuration and presets: role defaults (provider, model), permissions, skills, sub-agent limits, follow-up policy.
 - [ ] M3.19 Thread launch and follow-ups: `mythra_thread_launch` and `mythra_followup_*` tools; follow-up records with conditions (on finish, after a time, when checks pass); waking the launching thread; follow-ups on the Desk.
-- [ ] M3.20 [P] Appearance settings: themes, accent, fonts and density on the design tokens.
+- [x] M3.20 [P] Appearance settings: themes, accent, fonts and density on the design tokens.
 - [ ] M3.21 [P] Visuals in the chat: `mythra_show` and fenced html/svg/mermaid blocks rendered as sandboxed timeline items (inline, full size, source), plus inline images from agents (generated, screenshots, tool results) (decisions/0007).
-- [ ] M3.22 [P] Generated thread titles: on by default, the model chosen in Settings, never overwriting a title the user edited (decisions/0007). Engine, protocol and shell done; UI: settings screen pending.
-- [ ] M3.24 [P] Sub-agent guidance: a Settings text box on how and when to use other models as sub-agents, added to every delegating agent's instructions; chat instructions override it (decisions/0008).
-- [ ] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007). Engine, protocol and shell done; UI: settings screen pending.
+- [x] M3.22 [P] Generated thread titles: on by default, the model chosen in Settings, never overwriting a title the user edited (decisions/0007).
+- [x] M3.24 [P] Sub-agent guidance: a Settings text box on how and when to use other models as sub-agents, added to every delegating agent's instructions; chat instructions override it (decisions/0008).
+- [x] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007).
 - [ ] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
 - [ ] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.

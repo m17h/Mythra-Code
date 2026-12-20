@@ -28,6 +28,7 @@ import {
   type SteerResult,
   type TurnSend,
 } from "@mythra/provider-kit";
+import { refuseImages, unconfirmed, userContent } from "./content.ts";
 import { classifySlash, claudeEffort } from "./options.ts";
 import { ClaudeParser, type Parsed } from "./parser.ts";
 import {
@@ -69,7 +70,7 @@ export class ClaudeSession implements ProviderSession {
   readonly #input = new AsyncQueue<SDKUserMessage>();
   readonly #tracker = new RequestTracker();
   readonly #pending = new Map<string, Pending>();
-  readonly #steers = new Map<string, (r: SteerResult) => void>();
+  readonly #steers = new Map<string, (r: SteerResult | ProviderError) => void>();
   #q: Query | null = null;
   #proc: ProviderProcess | null = null;
   #turn: AsyncQueue<NormalizedEvent> | null = null;
@@ -164,10 +165,7 @@ export class ClaudeSession implements ProviderSession {
   send(input: TurnSend): AsyncIterable<NormalizedEvent> {
     if (this.#closed) throw new ProviderError("closed", "the session is closed");
     if (this.#turn) throw new ProviderError("busy", "a turn is already running; nothing was sent");
-    if (input.attachments?.length) {
-      // Attachments need the engine's blob store; until then, refuse before writing. CLAUDE-064
-      throw new ProviderError("unsupported", "attachments aren't supported yet; nothing was sent");
-    }
+    refuseImages(input);
     const q = new AsyncQueue<NormalizedEvent>();
     this.#turn = q;
     this.#promptQueued = false;
@@ -189,16 +187,15 @@ export class ClaudeSession implements ProviderSession {
     if (classifySlash(input.text) === "command") {
       return Promise.resolve({ accepted: false, reason: "unsupported" });
     }
-    return new Promise<SteerResult>((resolve) => {
+    return new Promise<SteerResult>((resolve, reject) => {
       let steerId = "";
-      const timer = setTimeout(
-        () => settle({ accepted: false, reason: "notRunning" }),
-        STEER_ACK_MS,
-      );
-      const settle = (r: SteerResult) => {
+      // Written but never confirmed: Claude may still read it, so it isn't "not taken".
+      const timer = setTimeout(() => settle(unconfirmed()), STEER_ACK_MS);
+      const settle = (r: SteerResult | ProviderError) => {
         clearTimeout(timer);
         this.#steers.delete(steerId);
-        resolve(r);
+        if (r instanceof ProviderError) reject(r);
+        else resolve(r);
       };
       // `next`: read between the parent's steps, without interrupting a reply.
       // quirk: CLAUDE-012
@@ -265,7 +262,7 @@ export class ClaudeSession implements ProviderSession {
   #write(input: TurnSend, priority: "later" | "next", uuid: string = randomUUID()): string {
     const msg: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: input.text },
+      message: { role: "user", content: userContent(input) },
       parent_tool_use_id: null,
       uuid: uuid as NonNullable<SDKUserMessage["uuid"]>,
       ...(priority === "next" ? { priority } : {}),
@@ -320,8 +317,8 @@ export class ClaudeSession implements ProviderSession {
   #endTurn(): void {
     this.#tracker.settleAll();
     this.#denyPending("The run ended.");
-    for (const settle of [...this.#steers.values()])
-      settle({ accepted: false, reason: "notRunning" });
+    // Unanswered steers were written; the run ended before Claude said what it did with them.
+    for (const settle of [...this.#steers.values()]) settle(unconfirmed());
     this.#clearTimers();
     this.#turn?.close();
     this.#turn = null;

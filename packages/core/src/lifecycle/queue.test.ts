@@ -51,6 +51,10 @@ const dispatch: QueueEvent = {
   threadHasHold: false,
 };
 const apiKey = { ...binding, billing: "apiKey" as const };
+const running = makeId("TurnId", "t1");
+const steering = (o: Partial<QueueEntryState> = {}) =>
+  entry({ state: "dispatching", steerTurnId: running, ...o });
+const steer: QueueEvent = { type: "steer", expectRev: 3, turnId: running, turnBinding: binding };
 
 interface Row {
   row: string;
@@ -177,6 +181,48 @@ const rows: Row[] = [
     effects: [],
   },
   {
+    row: "Q13 steer claims the entry for the running turn",
+    from: entry(),
+    event: steer,
+    to: { state: "dispatching", steerTurnId: running },
+    effects: ["steer"],
+  },
+  {
+    row: "Q14 steer taken",
+    from: steering(),
+    event: { type: "steerOutcome", outcome: "accepted" },
+    to: { state: "dispatched", steerTurnId: undefined },
+    effects: ["addUserItem"],
+  },
+  {
+    row: "Q15 steer refused: still queued",
+    from: steering(),
+    event: { type: "steerOutcome", outcome: "refused" },
+    to: { state: "pending", steerTurnId: undefined },
+    effects: [],
+  },
+  {
+    row: "Q16 steer never confirmed: held, never resent",
+    from: steering(),
+    event: { type: "steerOutcome", outcome: "unknown" },
+    to: { state: "held", hold: { reason: "deliveryUnknown" }, steerTurnId: undefined },
+    effects: ["addDeskEntry"],
+  },
+  {
+    row: "Q17 send now on an idle thread",
+    from: entry(),
+    event: { type: "sendNow", expectRev: 3, threadHasActiveTurn: false, threadHasHold: false },
+    to: { state: "dispatching", requires: { afterTurnId: null, status: "completed" } },
+    effects: ["revalidate"],
+  },
+  {
+    row: "§10.4 steering: the steer may have been written",
+    from: steering(),
+    event: { type: "engineRecovered", cleanShutdown: true, threadHadNonTerminalTurn: true },
+    to: { state: "held", hold: { reason: "deliveryUnknown" }, steerTurnId: undefined },
+    effects: [],
+  },
+  {
     row: "§10.4 dispatching",
     from: entry({ state: "dispatching" }),
     event: { type: "engineRecovered", cleanShutdown: false, threadHadNonTerminalTurn: false },
@@ -216,6 +262,22 @@ describe("queue entries (lifecycle.md §4)", () => {
       entry({ state: "held", hold: { reason: "contextChanged" } }),
       { type: "allowOnce", expectRev: 3 },
       "illegalTransition",
+    ],
+    ["Q13 stale rev", entry(), { ...steer, expectRev: 2 } as QueueEvent, "REVISION_CONFLICT"],
+    [
+      "Q13 queued with other settings",
+      entry(),
+      { ...steer, turnBinding: { ...binding, model: "gpt-7" } } as QueueEvent,
+      "guardFailed",
+    ],
+    ["Q13 twice", steering(), steer, "illegalTransition"],
+    ["Q10 while steering", steering(), { type: "remove", expectRev: 3 }, "illegalTransition"],
+    ["Q4 while steering", steering(), revalidated(), "illegalTransition"],
+    [
+      "Q17 with a turn running",
+      entry(),
+      { type: "sendNow", expectRev: 3, threadHasActiveTurn: true, threadHasHold: false },
+      "guardFailed",
     ],
     [
       "Q10 after dispatch",

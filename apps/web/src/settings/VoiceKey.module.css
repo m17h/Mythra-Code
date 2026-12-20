@@ -1,0 +1,50 @@
+/* The dictation key while it's being entered: label above, fields in one line */
+.form {
+  display: grid;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-16);
+}
+
+.title {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  color: var(--text-1);
+}
+
+.desc {
+  margin-top: 2px;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.input {
+  flex: 1;
+  min-width: 200px;
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+  font-family: var(--font-ui);
+}
+
+.input:focus {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}

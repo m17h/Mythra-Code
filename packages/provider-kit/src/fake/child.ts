@@ -276,7 +276,7 @@ function handle(op: Record<string, unknown>): void {
     case "steer": {
       const t = current;
       const steerId = String(op.steerId);
-      if (!t || t.ended) {
+      if (!t || t.ended || script.caps?.steerReply === "refuse") {
         void writeOut({ k: "steerRejected", steerId });
         return;
       }

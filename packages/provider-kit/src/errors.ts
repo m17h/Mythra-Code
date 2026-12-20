@@ -20,6 +20,8 @@ export type ProviderErrorCode =
   | "unsupported"
   /** A stdin write didn't complete in time; delivery of that write is unknown. */
   | "writeTimeout"
+  /** The input was written, but the provider never confirmed or refused it: delivery unknown. */
+  | "deliveryUnknown"
   | "startTimeout"
   | "protocol";
 

@@ -1,0 +1,88 @@
+// Plain words for what the engine reports on a Receipt: check results and risk flags.
+import type { EntityOf } from "@mythra/client";
+import type { GlyphKind } from "../ui/StateGlyph.tsx";
+
+type CheckRun = EntityOf<"checkRun">;
+type RiskKind = EntityOf<"receipt">["risks"][number]["kind"];
+
+export function checkWord(status: CheckRun["status"]): string {
+  switch (status) {
+    case "queued":
+      return "Queued";
+    case "preparing":
+      return "Preparing";
+    case "running":
+      return "Running";
+    case "verifying":
+      return "Verifying";
+    case "passed":
+      return "Passed";
+    case "failed":
+      return "Failed";
+    case "errored":
+      return "Couldn't run";
+    case "timedOut":
+      return "Timed out";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return String(status);
+  }
+}
+
+export function checkGlyph(status: CheckRun["status"]): GlyphKind {
+  switch (status) {
+    case "passed":
+      return "passed";
+    case "failed":
+    case "errored":
+    case "timedOut":
+      return "failed";
+    case "queued":
+      return "queued";
+    case "cancelled":
+      return "stopped";
+    default:
+      return "working";
+  }
+}
+
+const RISK: Partial<Record<RiskKind, string>> = {
+  testsDeleted: "Tests deleted",
+  testsModified: "Tests changed",
+  testsSkipped: "Tests skipped",
+  dependencyChanged: "Dependencies changed",
+  lockfileChanged: "Lockfile changed",
+  ciChanged: "CI configuration changed",
+  secretFileTouched: "A secrets file was touched",
+  checkInputChanged: "A file a check depends on changed",
+  configChanged: "Tooling configuration changed",
+  filesDeleted: "Files deleted",
+  secretAdded: "Something that looks like a credential was added",
+  largeDiff: "Large change",
+  binaryChanged: "Binary files changed",
+  outsideCheckoutWrite: "Wrote outside its checkout",
+  reproScriptEdited: "A reproduction script was edited",
+};
+
+export function riskWord(kind: RiskKind): string {
+  return RISK[kind] ?? String(kind);
+}
+
+/** "4.2 s", "1m 05s", "2h 3m". */
+export function duration(ms: number | undefined): string {
+  if (ms === undefined || !Number.isFinite(ms)) return "";
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  const s = ms / 1000;
+  if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${String(Math.floor(s % 60)).padStart(2, "0")}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+export function outcomeWord(outcome: EntityOf<"receipt">["outcome"]): string {
+  if (outcome === "completed") return "Finished";
+  if (outcome === "interrupted") return "Stopped";
+  if (outcome === "failed") return "Failed";
+  return String(outcome);
+}

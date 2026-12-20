@@ -754,6 +754,249 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       M2.8 and M2.9 replace it.
     - "Clone a repository" and the glow on the row you came from (M3.12) aren't built.
     - Toasts sit bottom-right of the main area, over the Agents panel when it's docked.
+- **M2.8 timeline (branch `t3/m2-8-virtualized-timeline`):**
+  - **What landed:** `apps/web/src/timeline/` replaces `Transcript.tsx` in `Thread.tsx`. It is
+    virtualized with TanStack Virtual (`anchorTo: "end"`, measured rows), and stick-to-bottom is a
+    pure reducer (`stick.ts`, with tests) that only wheel, keys or a scrollbar drag can unstick.
+    "Jump to latest" brings it back. Rows cover user messages, streaming markdown (its own small
+    parser, code through `ui/CodeBlock`), the one-line run that opens into the work log, command
+    output (ANSI, the last 1,000 lines, clickable links), notices, ended turns exactly as the engine
+    reports them, the agent record (no sub-agent approval cards, decision 0006), and the live line.
+    `Requests.tsx` keeps its logic and is restyled on tokens.
+  - **Visuals and images (round 3.2):** each has a frame with a head (icon, title, kind and one
+    fact, Source and Full size; Copy and Save for images) and a caption. Pages size from their own
+    `size` message, with "Show all" past 640 px, and keep a loading skeleton until it arrives. A
+    page whose script the CSP blocked shows the blocked state, with View source and "Ask the agent
+    to draw it without <host>" (sends `turn.send`). For this, `visuals/frame.ts` gained a
+    `securitypolicyviolation` reporter and a `blocked` frame message. The full-size view grows out
+    of the frame and shrinks back into it, steps with ← → through every visual in the thread
+    (fenced ones included), and has Preview and Source. Mermaid renders in one shared hidden frame,
+    so the 5.7 MB library loads once.
+  - **Shared link detector:** `detectTextLinks` is in `packages/client` (protocol §5.8), so M3.13
+    can reuse it.
+  - **Measured:** a 10,000-item thread (FakeEngine in the browser, all pages loaded) scrolled end to
+    end in headless Chrome: 2,327 frames, p50 4.2 ms, p99 4.4 ms, one frame over 33 ms (an SVG frame
+    being built), at most 22 rows in the DOM.
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m2.8\`.
+  - **Open:**
+    - The engine drops agent command output (`pipeline.ts` ignores `tool.updated` output and sets no
+      `outputId`), so command rows from real providers don't expand yet. The UI handles `outputId`
+      when present.
+    - The private stand-ins M2.7 should swap: `timeline/icons.tsx` (Icon, Spinner), the native
+      `<dialog>` in `visuals/Viewer.tsx`, and the button styles in the CSS modules.
+    - The full-size view covers the window's caption buttons, because the modal's top layer sits
+      over them.
+    - Opening and closing the work log has no FLIP motion yet. Shiki isn't wired (code is plain).
+      `openThread` uses the hash route until M2.7 passes its opener. Thread.tsx still shows its own
+      deliveryUnknown banner beside the timeline's record.
+    - `fake-engine.ts` runs with `dev: false`, so Vite on :5173 can't use it. This check used a
+      temporary copy, now deleted.
+- **Composer engine gaps: images, `queue.steer`, provider names (branch
+  `t3/composer-engine-gaps-images-steer`; M2.9 and M3.21 follow-up, no PLAN box):**
+  - **Images end to end:** `blob.put` (core `handlers/blobs.ts`, `visuals/attachments.ts`) checks
+    the bytes (PNG, JPEG, GIF, WebP; never SVG; `INVALID_PARAMS`), caps them at
+    `ATTACHMENT_LIMITS.imageBytes` (6 MiB, `TOO_LARGE`) and stores them in M3.21's content-addressed
+    store, so the same bytes are one file and a retry returns the same blob; `mime` comes from the
+    bytes. `draft.set`, `turn.send`, `turn.steer`, `queue.edit` and `thread.create` re-read each
+    attachment's type and size from the file (at most 10 per message) and refuse a provider without
+    `capabilities.images` (`CAPABILITY_UNSUPPORTED`). A draft (owner `draft`), a queue entry
+    (`queueEntry`) and a turn (`turn`) hold their images in `blob_refs`, so GC keeps them and
+    `blob.read` serves a draft's thumbnails after a reload. The user item is followed by one `image`
+    item per attachment (new `ImageSource` `attachment`, same blob, outside the per-turn visual
+    budget). The runner reads the bytes before `writeBegin` (a missing file fails as never sent) and
+    passes them as `TurnSend.images`. Claude: base64 image blocks before the text (CLAUDE-064, now
+    active; `provider-claude/src/content.ts`); Codex: `data:` URL `image` inputs, and models whose
+    `inputModalities` lack "image" report `images: false` and refuse before writing (CODEX-053,
+    new). Fixtures: the Claude fake CLI's `images` scenario echoes the blocks it read off stdin
+    through the real SDK; the Codex fake app-server logs `turn/start`.
+  - **`queue.steer`:** one claim-once command (lifecycle.md Q13–Q17). With a running turn on a
+    provider that steers, the entry goes `dispatching` with `steer.turnId` in the command's
+    transaction (nothing else can edit, remove or dispatch it), the steer goes out once after
+    commit, and a later step records the outcome: taken → `dispatched` and the user item joins that
+    turn; provably not taken → `pending` again with a notice; never confirmed → `held`
+    (`deliveryUnknown`, new hold reason). Recovery holds a steering entry the same way. The entry
+    joins the turn only with the binding it was queued with (I-Q1). Idle thread: it dispatches now,
+    revalidated (Q4–Q7), accepting how earlier turns ended as release does. Steer outcomes are now
+    three-way (`engine/steer.ts`): a new `ProviderError("deliveryUnknown")` marks a steer that was
+    written but never answered; Claude's ack timeout and an unanswered steer at the turn's end now
+    raise it instead of "not running". `turn.steer`'s notice says which happened. The composer's
+    Send now calls `queue.steer`.
+  - **Provider names:** `ProviderAdapter.displayName` and `logo` reach `ProviderInfo.displayName`
+    and `logo` (optional on the wire). `ProviderLogo.tsx` draws the mark for `logo` and names the
+    provider from `displayName`; it no longer reads `id`. The fake provider is "Fake provider" with
+    no logo (a neutral tile).
+  - **Open:** neither image path is recorded live yet (CLAUDE-064 and CODEX-053 rest on the fake
+    CLI and the generated 0.177.1 schema). A Claude steer acknowledged as `queued` and then dropped
+    by Stop still counts as taken (CLAUDE-011 says to requeue it; not done). Send now on a thread
+    whose head entry is held still steers or dispatches the chosen entry past it. The engine keeps
+    no image dimensions for attachments (the items have none). The fake adapter doesn't refuse
+    images itself when `caps.images` is off (the engine does). `Composer.test.tsx`'s provider
+    fixture has no `displayName`, so a group label there would read "claude".
+- **M3.14 / M3.15 UI: Usage page and spending limits (branch `t3/usage-panel-spending-limits-ui`):**
+  - **What landed:** `apps/web/src/usage/`, mounted at `/usage` from `routes/pages.tsx`, and the
+    sidebar footer's "$x today" (`SpendToday`, the same `useSpendToday` number as the page's Today
+    headline; `useUsageToday` left `data/frame.ts`). The page: API-key spend for the range (Today,
+    7 days, 30 days, this month), the closest budget under it, subscription plans with exactly what
+    the provider reports ("isn't reported" when nothing is), spend per local day as a single-series
+    bar chart (today in ink, a dashed daily-limit line, values as text or tooltip and accessible
+    name), Spending limits (daily, monthly, existing thread budgets: set, change, raise, turn off;
+    80% warning and the paused state in the accent with a dot and words; held runs from the Desk's
+    `spendingLimit` entries with Allow once / Resume through `limits.allowOnce`), and a breakdown by
+    model, provider, project or thread where plan rows say "in plan" and unpriced ones "unknown".
+  - **Rules kept:** a subscription's "equivalent" price never counts as spend (`spentUsd`); limits
+    are offered only when a provider bills an API key; `limits.set` gets the whole budget list
+    back (it deletes what it isn't sent), and nothing is sent while a budget has a scope this build
+    doesn't know. Tests: `usage/math.test.ts` (half-cent rounding, sum-before-round, `1000K`, day
+    lists across month and year ends, the 80% percent floor, the budget list).
+  - **Verified** on a seeded FakeEngine (Claude Max plan with 5-hour and weekly windows, Codex on an
+    API key, three projects, a daily $20 limit at 85%, and a reached $15 limit holding one run):
+    shots in `%LOCALAPPDATA%\mythra-dev\shots\usage\`. Raise limit → the held run offers Resume.
+  - **M3.14 stays open:** the engine never reports provider limits (`usage.ts` topic: `limits: []`),
+    so plans always read "isn't reported" until provider detection feeds them.
+  - **Open:** (1) Budgets have no provider or account (protocol `BudgetInput` is daily, monthly or
+    thread across every API key); per-account budgets need a protocol field and Morgan's sign-off.
+    (2) The engine doesn't announce the `spendingLimits` capability (`compose.ts` maps the usage
+    port to `usage` only); the page treats `usage` as enough. (3) No way to create a thread budget
+    from the UI yet. (4) Thread titles in the breakdown come from one `threads.list` page of 200.
+- **Settings screens: M3.20, and the UI halves of M3.22, M3.23 and M3.24 (branch
+  `t3/settings-screens-ui`):**
+  - **What landed:** `apps/web/src/settings/`, mounted by `routes/SettingsSections.tsx`. General
+    (When I close the window → `window.onClose`; Name new threads for me and Written by →
+    `titles`, models from `titles.models` with the real logos and the example row; Notifications →
+    `notifications.enabled`, which the shell already reads). Appearance (mode, theme cards, accent
+    swatches, interface and code font, conversation text size, density, motion, and a two-mode
+    preview, all through `setAppearance()` → `applyAppearance()`). Providers (each provider's logo,
+    sign-in state, account label and version from the `providers` topic, with Check again →
+    `providers.refresh`; the dictation key). Sub-agents (the guidance box, empty by default, the
+    example placeholder, "What you say in a chat overrides this", a 2,000-character counter, the
+    models you can name). Agent Relay (the `relay` topic: set up or not, last sync, library folder,
+    skills, what each agent gets; Sync now → `relay.syncNow`). Keyboard (keyboard.md, read-only).
+  - **Writes:** every settings write is one `settings.update` per gesture with the settings revision
+    the client holds, never retried. A control shows the value it asked for only while the write is
+    in flight, then the engine's; a refusal says why under the control. The guidance saves on blur
+    and after an 800 ms pause in typing (`settings/guidance.ts`, a pure reducer): an engine update
+    never replaces unsaved text, a failed save keeps the text and waits for a new edit or Try again,
+    and text over the limit is never sent.
+  - **Dictation key:** typed into an uncontrolled password field (never React state, so never
+    mirrored into a `value` attribute), sent once with `voice.setKey`, then the field is emptied.
+    After that the screen shows only "Saved · OpenAI" (from `voice.status`), Replace and Remove
+    (`voice.clearKey`, asked once). A refusal's message has the key cut out if the engine echoes it.
+  - **Tests:** `settings/Settings.test.tsx`: the key is never on the page after saving or in a
+    refusal; a failed guidance save keeps the text and isn't resent on its own, and Try again sends
+    it with the revision; past the limit nothing is sent; an engine update doesn't replace typing.
+  - **Verified** in the real web app against the composed engine with the fake provider in both
+    slots (a temporary `dev: true` copy of `testing/fake-engine.ts` with model lists and a read-only
+    mode, deleted afterwards) and a seeded Agent Relay setup. Screenshots of every section, light
+    and dark at 1280 × 800, are in `%LOCALAPPDATA%\mythra-dev\shots\settings\`.
+  - **Outside the item's files:** `routes/SettingsLayer.module.css`: the layer's rise animation
+    now fills `backwards` instead of `both`. With `both`, the finished animation left a transform on
+    the layer, which made it the containing block of every `position: fixed` menu inside, so
+    Settings' pickers opened a sidebar-width to the right (off screen).
+  - **Decisions:** no "Start when you sign in" (not in the plan). Provider rows offer Check again
+    instead of round 3.2's Manage, which had nothing to open. Sub-agents shows Access as a fact and
+    leaves out "At most at once" (that limit is per project, in project config). The title picker
+    marks the engine's suggested model "cheapest", which is how the engine picks it. Voice
+    language, read-aloud and the update channel (round 3.2's Voice and Updates groups) aren't
+    engine settings, so they aren't shown.
+  - **Open:**
+    - The quit dialog stays native (`tray.rs`, PLATFORM-022): the shell decides before the web view
+      is involved, and there's no event to hand it to the web view. A web dialog matching
+      `o-quit-dialog` (threads and sub-agent counts) needs a shell event and a reply command first.
+    - Provider API keys ("Claude API key", "Codex API key") and the weekly spending limit in round
+      3.2's Providers shot have no engine support: there's no command to store a provider key, and
+      budgets are `daily`, `monthly` or `thread`, not weekly. Spending limits are left to the Usage
+      screen.
+    - Signing in or out of a provider happens in the provider's own app; the row says so.
+    - `routes/SettingsLayer.module.css` still holds the M2.7 placeholder classes (`setTitle`,
+      `rows`, `later` and so on), now unused; the frame's owner can drop them.
+- **M2.11 Inbox and Receipt (branch `t3/inbox-and-receipt-ui`):**
+  - **What landed:** `apps/web/src/inbox/` is the Inbox page (the Desk; decision 0008). It shows
+    Needs you, Failed checks and Ready to review, then Running and Follow-ups waiting as folds.
+    Sub-agent entries never show (decision 0006).
+    - **Keys:** J/K move. Enter opens the entry's surface: the Receipt for failed or ready entries,
+      the thread otherwise. Ctrl+Enter allows the selected approval once; Ctrl+Backspace denies it.
+      Opening accepts nothing.
+    - **The selected request expands in place** as a card: the command and cwd, the paths or the
+      question, Allow once / Allow for this thread / Deny, and Open thread. Questions are answered
+      in the thread.
+    - **Selection:** when an entry leaves (answered, kept, discarded), the selection moves to the
+      next surviving entry (`nextSelection`, tested). Leaving rows animate out, then the rest FLIP.
+      The empty state is round 3.2's `k-inbox-empty`.
+  - **Receipt:** `apps/web/src/receipt/` is the route
+    `/projects/$projectId/threads/$threadId/receipt` (`?from=inbox` returns to the Inbox after an
+    action). It shows:
+    - the outcome line;
+    - Checks, with the engine's state, exit code, time and an Output toggle;
+    - risk flags with their paths;
+    - the agent's report;
+    - Changes: the file list with a basic full diff per file;
+    - a sticky action bar. **Keep** opens a commit-message dialog. It goes committing → kept (with
+      the short commit) or failed (with the engine's reason, and can be retried). It is blocked,
+      with the reason shown, while the agent works, while checks run, or when a newer Receipt
+      exists. **Mark reviewed** and **Discard** (confirmed) are there too.
+
+    Each action sends one command with `expectRev` and is never retried. `keepState` is a pure
+    function, tested.
+  - **For M2.8:** use `receiptPath(projectId, threadId)` from `receipt/path.ts` for "Review
+    changes".
+  - **Outside the item's files:**
+    - `ui/Icon.tsx` gained `arrow-right`, `flag` and `file`.
+    - `routes/router.tsx` wires `/inbox` and the Receipt route.
+    - `routes/pages.tsx` dropped the placeholder Inbox. `pages.module.css` still holds its classes,
+      left for whoever next edits that file.
+  - **Open:**
+    - **Hand off isn't wired:** M3.7 isn't done.
+    - **The engine refuses `diff.file` with the `receipt` scope** ("receipt diffs come with
+      receipts"), so the diff reads `snapshots` from `baseSnapshotId` to `snapshotId`.
+    - **Check output** shows the first 64 KiB only.
+    - **Duplicate request card:** the inline request card in `inbox/RequestCard.tsx` should merge
+      with M2.8's timeline card once that lands.
+    - **The agent name in Inbox rows** is the model's label ("Fake model" in fakes), because
+      threads have no agent name of their own.
+    - **The toolbar crumb** shows no project on the Receipt route (frame code).
+    - **The first Keep in a fresh worktree** took over 2.5 s on this PC. The dialog says
+      Committing until the reply arrives.
+  - **Screenshots:** `%LOCALAPPDATA%\mythra-dev\shots\m2.11\`, light and dark at 1280×800, from a
+    seeded fake engine. Port 5173 was taken by another agent's Vite, so the shots used a dev-mode
+    engine and Vite on 5174, with the browser routing the 5173 origin to it.
+- **M3.16-M3.18 UI: project setup, instructions manager, agent config (branch
+  `t3/project-setup-instructions-agent-config-ui`):**
+  - **What landed:** `apps/web/src/project/`. The project's "More" menu in the sidebar opens a
+    Project settings layer (`?projectSettings=<id>&section=`), with Instructions, Agents, Checks & Run,
+    Skills and General. "Add project" and "Set up again" open the setup layer (`?setup=new|<id>&step=`):
+    Folder, Instructions, Agents, Checks & Run and Skills, every step skippable. `AddProject.tsx` now
+    only opens it. `Frame.tsx` mounts `ProjectLayers` and makes the main column inert while it's open.
+  - **Instructions (M3.17, ticked):** every layer the engine reports, in reading order: global files
+    (read only, Agent Relay), files above the project, the project's AGENTS.md and CLAUDE.md, and
+    nested ones. Each file lists which providers load it. Project files are edited against their
+    revision: a stale save writes nothing, keeps the draft, and offers "Load the file's version" or
+    "Save mine over it" (re-read, then write). The sync switch links CLAUDE.md to AGENTS.md; turning
+    it off writes AGENTS.md's text into CLAUDE.md, so Claude keeps reading the same rules. Diverged
+    files offer Use AGENTS.md, Use CLAUDE.md or Keep both.
+  - **Agents (M3.18, ticked):** a scope switch (the project file, or "Only me" for the personal layer),
+    presets (built-ins and the user's own, save and remove), role models with provider logos, access,
+    sub-agent limits and follow-up policy. Choosing a preset keeps your overrides and says how many win;
+    "Use the preset's values" clears them. Depth is a switch between 0 and 1 (decision 0008); a file that
+    asks for more shows a note. Paid launches offer only "Launch and show the cost" (decision 0006, and
+    the engine refuses `confirm`); a file set to `confirm` gets a link back to notify. Skills can be
+    turned off per project (`skills.disabled`).
+  - **Setup (M3.16, stays open):** it only adopts a folder that exists, typed as a path. Creating a new
+    folder or repo needs an engine method (there's none) and the shell needs a folder picker. The rest
+    of the flow works: starter AGENTS.md from what the engine found (or a copy from another project),
+    preset and models, Find run command, check suggestions, trust, skills.
+  - **Trust:** the engine runs Run, checks and worktree setup only in trusted projects. Checks & Run
+    asks for trust while the project isn't trusted, and General keeps the switch.
+  - **Verified** in Chromium against FakeEngine with two sample folders; screenshots in
+    `%LOCALAPPDATA%\mythra-dev\shots\project\`.
+  - **Open:**
+    - `SettingsLayer.module.css` animates `transform` with fill-mode `both`, so the finished layer
+      stays the containing block for `position: fixed` menus and pickers open off-screen. The project
+      layer uses `backwards`; Settings needs the same one-word fix.
+    - There's no push for agent-config or instruction changes; the layer re-reads after each write and
+      when it opens, so an edit made elsewhere shows after reopening.
+    - The setup flow's Find run command and the model pickers need a ready provider.
+    - The protocol still allows `subagents.maxDepth` up to 5 (see M3.24's note); the UI never writes
+      more than 1.
 - **M2.13 Run v1 and M3.13 terminal, UI halves (branch `t3/run-control-and-terminal-drawer`):**
   - **What landed:** `apps/web/src/drawer/`.
     - The toolbar Run control: Run (F5), the state with elapsed time, Stop (Shift+F5) or Run again,
@@ -771,8 +1014,13 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       reloading the window, because both re-read the engine's output by byte offset. Checked live
       against the fake engine with a real `pnpm dev` and a real PowerShell.
   - **Decisions:**
-    - M2.8 hadn't merged, so `drawer/links.ts` is a browser port of `packages/exec/src/links.ts`
-      (same rules; UNC paths refused, PLATFORM-010). Merge the two once M2.8's detector lands.
+    - Links use M2.8's shared `detectTextLinks` from `@mythra/client`. `drawer/links.ts` only turns
+      a file link into an absolute path in the checkout, because the shell's open-in-editor needs
+      one.
+    - Links open through the shell (`shell_open_url`, `shell_open_in_editor`), not `host.openUrl`
+      or `host.openInEditor`, which no engine handler serves yet. The timeline calls the `host.*`
+      commands, so its links won't open until the engine serves them; the two should end up on
+      one path.
     - Fixed a real client bug: `appendOutput` compared byte offsets with UTF-16 lengths, so output
       with non-ASCII text was dropped or repeated after a resnapshot. `OutputBuffer` now carries
       `endOffset` in bytes (`client/src/utf8.ts`, `output.test.ts`).

@@ -1,6 +1,6 @@
-import { type EntityOf, selectDesk, selectUsage } from "@mythra/client";
-import { useEffect, useMemo } from "react";
-import { useClient, useDesk, useSelector } from "./hooks.ts";
+import { type EntityOf, selectDesk } from "@mythra/client";
+import { useMemo } from "react";
+import { useDesk, useSelector } from "./hooks.ts";
 
 /** The frame's live facts: the Inbox count, agents at work, usage today. */
 
@@ -49,12 +49,4 @@ const AT_WORK = new Set([
 export function useAgentsAtWork(): number {
   const tasks = useSelector((s) => s.entities.childTask);
   return useMemo(() => [...tasks.values()].filter((t) => AT_WORK.has(t.status)).length, [tasks]);
-}
-
-/** Today's estimated spend, or null while unknown. */
-export function useUsageToday(): number | null {
-  const client = useClient();
-  useEffect(() => client.subscribe("usage").unsubscribe, [client]);
-  const usage = useSelector(selectUsage);
-  return usage.summary?.today.estimatedCostUsd ?? null;
 }

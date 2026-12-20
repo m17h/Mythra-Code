@@ -168,7 +168,8 @@ export class Delegation implements DelegationPort, DelegationCtx, FollowUps {
         });
         return true;
       });
-      if (placed.value) accepted = await actor.runner.steer({ text: r.text });
+      if (placed.value)
+        accepted = (await actor.runner.steerOutcome({ text: r.text })) === "accepted";
     } catch (err) {
       this.core.log("delegation: wake steer failed", err);
     }

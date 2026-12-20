@@ -91,10 +91,22 @@ export const ChartSpec = z
   });
 export type ChartSpec = z.infer<typeof ChartSpec>;
 
-/** Where a picture came from. `toolResult`: an image a provider tool returned (Read, a browser tool). */
-export const ImageSource = z.enum(["generated", "screenshot", "toolResult", "file"]);
+/**
+ * Where a picture came from. `toolResult`: an image a provider tool returned (Read, a browser tool).
+ * `attachment`: an image the user attached to their message (`blob.put`), shown after it.
+ */
+export const ImageSource = z.enum(["generated", "screenshot", "toolResult", "file", "attachment"]);
 export type ImageSource = z.infer<typeof ImageSource>;
 
 /** Raster formats only: SVG is markup and is shown as a visual, inside the sandbox. */
 export const ImageMime = z.enum(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 export type ImageMime = z.infer<typeof ImageMime>;
+
+/**
+ * Images the user attaches to a message (`blob.put`, protocol.md §4.3). The engine checks the bytes
+ * themselves (PNG, JPEG, GIF or WebP; never SVG) and stores each image once, by its sha256.
+ */
+export const ATTACHMENT_LIMITS = {
+  imageBytes: 6 * MiB,
+  perMessage: 10,
+} as const;

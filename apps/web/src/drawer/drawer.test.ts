@@ -63,27 +63,17 @@ describe("the Run log", () => {
   });
 });
 
-describe("links", () => {
-  const win = { cwd: "C:\\dev\\app" };
-
-  it("finds dev-server URLs and drops sentence punctuation", () => {
-    const found = findLinks("Local: http://localhost:5173/, or 0.0.0.0:8080.", win);
-    expect(found.map((l) => [l.text, l.target])).toEqual([
-      ["http://localhost:5173/", "http://localhost:5173/"],
-      ["0.0.0.0:8080", "http://localhost:8080"],
-    ]);
-  });
-
+// Detection is tested with the shared detector (packages/client/src/links.test.ts); here, only
+// that file links become absolute paths in the checkout, which open-in-editor needs.
+describe("link targets", () => {
   it("resolves relative and absolute Windows paths with a position", () => {
-    const found = findLinks("src/app.ts:12:5 - error; see C:\\dev\\app\\README.md(3,1)", win);
+    const found = findLinks("src/app.ts:12:5 - error; see C:\\dev\\app\\README.md(3,1)", {
+      cwd: "C:\\dev\\app",
+    });
     expect(found.map(({ target, line, column }) => ({ target, line, column }))).toEqual([
       { target: "C:\\dev\\app\\src\\app.ts", line: 12, column: 5 },
       { target: "C:\\dev\\app\\README.md", line: 3, column: 1 },
     ]);
-  });
-
-  it("never links UNC paths or bare words", () => {
-    expect(findLinks("\\\\server\\share\\x.ts:1 and version 1.2.3", win)).toEqual([]);
   });
 
   it("resolves POSIX paths against a POSIX checkout", () => {

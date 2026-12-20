@@ -60,12 +60,13 @@ export interface TurnUsage {
   bytes: number;
 }
 
-/** What a turn's visuals and images already take up. */
+/** What a turn's visuals and images already take up (the user's attachments don't count). */
 export async function turnUsage(store: Store, turnId: TurnId): Promise<TurnUsage> {
   const row = await store.get<{ n: number; b: number }>(
     `SELECT count(*) AS n,
             coalesce(sum(coalesce(json_extract(doc, '$.size'), json_extract(doc, '$.blob.size'))), 0) AS b
-       FROM items WHERE turn_id = ? AND type IN ('visual', 'image')`,
+       FROM items WHERE turn_id = ? AND type IN ('visual', 'image')
+        AND coalesce(json_extract(doc, '$.source'), '') <> 'attachment'`,
     [turnId],
   );
   return { items: row?.n ?? 0, bytes: row?.b ?? 0 };

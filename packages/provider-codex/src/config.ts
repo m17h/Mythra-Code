@@ -4,7 +4,12 @@
 import { readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, parse, resolve } from "node:path";
 import type { PermissionMode } from "@mythra/protocol";
-import { type McpServerConfig, type OpenOptions, ProviderError } from "@mythra/provider-kit";
+import {
+  type McpServerConfig,
+  type OpenOptions,
+  ProviderError,
+  type TurnSend,
+} from "@mythra/provider-kit";
 import type { AskForApproval, SandboxMode, SandboxPolicy } from "./generated/index.ts";
 import { isObject, type JsonObject } from "./wire.ts";
 
@@ -160,9 +165,24 @@ export function threadParams(o: OpenOptions): JsonObject {
  * and a resume drops a pinned one; the sandbox policy is explicit every time.
  * quirk: CODEX-021, CODEX-032
  */
+/**
+ * A message as `UserInput[]`: each attached image as a `data:` URL (`image`), then the text.
+ * `localImage` would make Codex read a file by path, and the engine's blob files have no extension
+ * to tell it the type, so the bytes travel inline. quirk: CODEX-053
+ */
+export function userInput(input: Pick<TurnSend, "text" | "images">): JsonObject[] {
+  return [
+    ...(input.images ?? []).map((i) => ({
+      type: "image",
+      url: `data:${i.mime};base64,${i.dataBase64}`,
+    })),
+    { type: "text", text: input.text, text_elements: [] },
+  ];
+}
+
 export function turnParams(
   threadId: string,
-  text: string,
+  input: Pick<TurnSend, "text" | "images">,
   o: Pick<OpenOptions, "model" | "effort" | "cwd" | "permissionMode">,
   effort: string | null | undefined,
 ): JsonObject {
@@ -171,7 +191,7 @@ export function turnParams(
   const mode = modeSettings(o.permissionMode);
   return {
     threadId,
-    input: [{ type: "text", text, text_elements: [] }],
+    input: userInput(input),
     model: o.model,
     effort: e,
     approvalPolicy: mode.approvalPolicy,

@@ -1,4 +1,4 @@
-// Queue entries and dispatch (lifecycle.md §4.1–§4.3). Rows Q1…Q12.
+// Queue entries and dispatch (lifecycle.md §4.1–§4.3). Rows Q1…Q12, and "Send now" (Q13–Q17).
 import {
   BINDING_KEYS,
   type Binding,
@@ -24,6 +24,8 @@ export interface QueueEntryState {
   readonly state: QueueEntry["state"];
   readonly hold?: QueueHold;
   readonly allowOnce?: boolean;
+  /** Set while `queue.steer` delivers the entry into this running turn (Q13). */
+  readonly steerTurnId?: TurnId;
 }
 
 export type QueueEvent =
@@ -54,6 +56,23 @@ export type QueueEvent =
     }
   | { readonly type: "allowOnce"; readonly expectRev: number }
   | { readonly type: "remove"; readonly expectRev: number }
+  /** Q13: "Send now" while a turn runs on a provider that steers: claimed for this turn. */
+  | {
+      readonly type: "steer";
+      readonly expectRev: number;
+      readonly turnId: TurnId;
+      /** The running turn's binding: the entry joins it only with the context it was queued in. */
+      readonly turnBinding: Binding;
+    }
+  /** Q14–Q16: how the steer went. `unknown`: written, never confirmed or refused. */
+  | { readonly type: "steerOutcome"; readonly outcome: "accepted" | "refused" | "unknown" }
+  /** Q17: "Send now" on an idle thread: dispatched now, past the head, revalidated as at Q4. */
+  | {
+      readonly type: "sendNow";
+      readonly expectRev: number;
+      readonly threadHasActiveTurn: boolean;
+      readonly threadHasHold: boolean;
+    }
   | {
       readonly type: "engineRecovered";
       readonly cleanShutdown: boolean;
@@ -63,7 +82,10 @@ export type QueueEvent =
 export type QueueEffect =
   | CommonEffect
   | { readonly type: "revalidate" }
-  | { readonly type: "createTurn"; readonly origin: "queue"; readonly queueEntryId: QueueEntryId };
+  | { readonly type: "createTurn"; readonly origin: "queue"; readonly queueEntryId: QueueEntryId }
+  | { readonly type: "steer"; readonly turnId: TurnId }
+  /** The steer was taken: the user's message joins the running turn. */
+  | { readonly type: "addUserItem"; readonly turnId: TurnId };
 
 type QueueStep = Step<QueueEntryState, QueueEffect>;
 const M = "queueEntry";
@@ -120,7 +142,7 @@ export function reduceQueueEntry(s: QueueEntryState, e: QueueEvent): QueueStep {
       return ok({ ...s, state: "dispatching" }, [{ type: "revalidate" }]);
 
     case "revalidated": {
-      if (s.state !== "dispatching") return bad();
+      if (s.state !== "dispatching" || s.steerTurnId !== undefined) return bad();
       const diff = bindingDiff(s.binding, e.currentBinding);
       if (diff !== null) {
         return held(s, { reason: "contextChanged", diff }, "queueHeld"); // Q5
@@ -161,7 +183,41 @@ export function reduceQueueEntry(s: QueueEntryState, e: QueueEvent): QueueStep {
     case "remove": // Q10
       return editable(s) ? ok({ ...s, state: "removed" }) : bad();
 
+    case "steer": // Q13: claimed once; nothing else can take, edit or remove it meanwhile
+      if (s.state !== "pending") return bad();
+      if (bindingDiff(s.binding, e.turnBinding) !== null) {
+        return bad("guardFailed", "it was queued with other settings than the running turn's");
+      }
+      return ok({ ...s, state: "dispatching", steerTurnId: e.turnId }, [
+        { type: "steer", turnId: e.turnId },
+      ]);
+
+    case "steerOutcome": {
+      const turnId = s.steerTurnId;
+      if (s.state !== "dispatching" || turnId === undefined) return bad();
+      const { steerTurnId: _, ...rest } = s;
+      if (e.outcome === "accepted") {
+        return ok({ ...rest, state: "dispatched" }, [{ type: "addUserItem", turnId }]); // Q14
+      }
+      if (e.outcome === "refused") return ok({ ...rest, state: "pending" }); // Q15: still queued
+      // Q16: never resent on its own (I-D2); the user releases or removes it.
+      return held(rest, { reason: "deliveryUnknown" }, "queueHeld");
+    }
+
+    case "sendNow": // Q17: the user's choice accepts how the turns before it ended (as Q8 does)
+      if (s.state !== "pending") return bad();
+      if (e.threadHasActiveTurn || e.threadHasHold) return bad("guardFailed");
+      return ok(
+        { ...s, state: "dispatching", requires: { afterTurnId: null, status: "completed" } },
+        [{ type: "revalidate" }],
+      );
+
     case "engineRecovered":
+      if (s.state === "dispatching" && s.steerTurnId !== undefined) {
+        // §10.4: the steer may have been written before the engine died. Q16.
+        const { steerTurnId: _, ...rest } = s;
+        return ok({ ...rest, state: "held", hold: { reason: "deliveryUnknown" } });
+      }
       if (s.state === "dispatching") return ok({ ...s, state: "pending" }); // §10.4: never committed
       if (s.state !== "pending") return ok(s);
       if (!e.cleanShutdown && e.threadHadNonTerminalTurn) {

@@ -6,6 +6,7 @@ import type {
   HostId,
   ItemId,
   Principal,
+  QueueEntryId,
   RequestAnswer,
   RequestId,
   ThreadId,
@@ -21,6 +22,7 @@ import { notFound } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
 import { applyLease } from "./leases.ts";
 import type { EnginePorts } from "./ports.ts";
+import { steerQueuedOutcome } from "./queue.ts";
 import { Runner } from "./runner.ts";
 import { iso, Mailbox } from "./support.ts";
 import { turnEvent } from "./turns.ts";
@@ -196,19 +198,33 @@ export class ThreadActor implements ActorIo {
 
   /** Sends a steer once; a refusal shows as a notice (the input is not queued silently). */
   steer(input: TurnInput): void {
-    this.runner.steer(input).then(
-      (accepted) => {
-        if (accepted) return;
+    this.runner.steerOutcome(input).then(
+      (outcome) => {
+        if (outcome === "accepted") return;
         this.#post((s) => {
           s.addItem({
             type: "notice",
             turnId: s.view.activeTurn?.id ?? null,
             notice: "info",
-            text: "The provider didn't take the steer. Send it again as a new message.",
+            text:
+              outcome === "refused"
+                ? "The provider didn't take the steer. Send it again as a new message."
+                : "The provider didn't confirm the steer; it may still read it. Check before " +
+                  "sending it again.",
           });
         });
       },
       (err) => this.#host.log("steer failed", err),
+    );
+  }
+
+  steerQueued(entryId: QueueEntryId, turnId: TurnId, input: TurnInput): void {
+    this.runner.steerOutcome(input, turnId).then(
+      (outcome) => this.#post((s) => steerQueuedOutcome(s, this, entryId, outcome)),
+      (err) => {
+        this.#host.log("queued steer failed", err);
+        this.#post((s) => steerQueuedOutcome(s, this, entryId, "unknown"));
+      },
     );
   }
 

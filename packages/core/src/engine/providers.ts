@@ -47,6 +47,8 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       const model = models.find((m) => m.default)?.id ?? models[0]?.id ?? "";
       infos.set(id, {
         id,
+        displayName: adapter.displayName,
+        ...(adapter.logo === undefined ? {} : { logo: adapter.logo }),
         status: d.status,
         ...(d.version === undefined ? {} : { version: d.version }),
         minVersion: o.minVersion?.[id] ?? "0.0.0",

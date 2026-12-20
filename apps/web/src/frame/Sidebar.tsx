@@ -1,12 +1,13 @@
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { MythraMark } from "../brand/MythraMark.tsx";
-import { useInbox, useUsageToday } from "../data/frame.ts";
+import { useInbox } from "../data/frame.ts";
 import { useProjects } from "../data/hooks.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { NeedsCount } from "../ui/Badge.tsx";
 import { Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { SpendToday } from "../usage/SpendToday.tsx";
 import { useAddProject } from "./AddProject.tsx";
 import { ProjectList } from "./ProjectList.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
@@ -25,7 +26,6 @@ export function Sidebar() {
   const { settings } = useSearch({ strict: false }) as { settings?: string };
   const { needs } = useInbox();
   const { projects, status } = useProjects();
-  const today = useUsageToday();
   const addProject = useAddProject();
   const settingsNav = useSettingsNav();
   const state = frame.layout.sidebar;
@@ -73,7 +73,7 @@ export function Sidebar() {
           label="Usage"
           current={here("/usage")}
           onClick={() => void navigate({ to: "/usage" })}
-          end={today !== null && <span className={styles.meta}>${today.toFixed(2)} today</span>}
+          end={<SpendToday className={styles.meta} />}
         />
         <NavRow
           icon="gear"

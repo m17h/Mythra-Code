@@ -8,10 +8,12 @@
   background: var(--bg-content);
 }
 
-/* motion.md › Layer: in, rise --nudge on the arrival curve while it fades; out, drop 6 px and fade */
+/* motion.md › Layer: in, rise --nudge on the arrival curve while it fades; out, drop 6 px and fade.
+ * The rise fills backwards only: a transform left on the layer would make it the containing block
+ * of every position: fixed menu inside it, and Settings' pickers would open a sidebar-width off. */
 .layer[data-state="open"] {
   animation:
-    layer-rise var(--dur-3) var(--ease-out) both,
+    layer-rise var(--dur-3) var(--ease-out) backwards,
     layer-fade var(--dur-2) linear both;
 }
 

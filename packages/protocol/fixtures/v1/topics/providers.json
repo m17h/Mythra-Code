@@ -6,6 +6,8 @@
     "providers": [
       {
         "id": "codex",
+        "displayName": "Codex",
+        "logo": "codex",
         "status": "ready",
         "version": "0.140.0",
         "minVersion": "0.120.0",

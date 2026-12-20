@@ -238,6 +238,8 @@ export const QueueHoldReason = z.enum([
   "priorTurnNotCompleted",
   "spendingLimit",
   "engineRestart",
+  /** `queue.steer` wrote it to the running turn and the provider never confirmed or refused it. */
+  "deliveryUnknown",
 ]);
 
 export const QueueEntry = z.object({
@@ -264,6 +266,11 @@ export const QueueEntry = z.object({
     .optional(),
   allowOnce: z.boolean().optional(),
   dispatchedTurnId: TurnId.optional(),
+  /**
+   * Set while `queue.steer` delivers the entry into this running turn (state `dispatching`). It
+   * then becomes `dispatched` (taken), `pending` again (refused) or `held` (`deliveryUnknown`).
+   */
+  steer: z.object({ turnId: TurnId }).optional(),
   createdAt: Iso,
 });
 export type QueueEntry = z.infer<typeof QueueEntry>;

@@ -19,6 +19,7 @@ export type {
   HelloAuth,
 } from "./connection.ts";
 export { CallError, type ClientErrorCode } from "./errors.ts";
+export { detectTextLinks, type TextLink } from "./links.ts";
 export { topicKey } from "./normalize.ts";
 export * from "./selectors.ts";
 export { defaultSocketFactory, type SocketFactory, type SocketLike } from "./socket.ts";

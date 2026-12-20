@@ -1,7 +1,16 @@
 // The thread's queue (lifecycle.md §4): entries capture their binding when queued, and the head is
 // revalidated against the thread's current binding in the same transaction that dispatches it
-// (Q3–Q7). A held entry moves only when the user releases it with a rebind (I-Q1).
-import type { Binding, QueueEntry, QueueEntryId, ThreadId, TurnInput } from "@mythra/protocol";
+// (Q3–Q7). A held entry moves only when the user releases it with a rebind (I-Q1). "Send now"
+// (`queue.steer`, Q13–Q17) claims an entry once and steers it into the running turn, or starts a
+// turn with it when nothing runs.
+import type {
+  Binding,
+  QueueEntry,
+  QueueEntryId,
+  ThreadId,
+  TurnId,
+  TurnInput,
+} from "@mythra/protocol";
 import {
   enqueue,
   type QueueEntryState,
@@ -9,15 +18,22 @@ import {
   reduceQueueEntry,
 } from "../lifecycle/queue.ts";
 import { isTerminalTurn } from "../lifecycle/turn-types.ts";
+import { blobUnref } from "../store/blobs.ts";
+import {
+  ATTACHMENT_OWNER,
+  addUserMessage,
+  holdAttachments,
+  requireImages,
+} from "../visuals/attachments.ts";
 import { bindingInput, resolveBinding } from "./binding.ts";
-import { EngineError, fromRejection, notFound } from "./errors.ts";
+import { EngineError, fromRejection, invalidState, notFound } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
 import type { EnginePorts } from "./ports.ts";
 import { clean } from "./support.ts";
 import { createTurnInStep } from "./turn-create.ts";
 import type { ThreadStep } from "./view.ts";
 
-function queueState(q: QueueEntry): QueueEntryState {
+export function queueState(q: QueueEntry): QueueEntryState {
   return clean({
     id: q.id,
     threadId: q.threadId,
@@ -28,11 +44,12 @@ function queueState(q: QueueEntry): QueueEntryState {
     state: q.state,
     hold: q.hold,
     allowOnce: q.allowOnce,
+    steerTurnId: q.steer?.turnId,
   });
 }
 
-function mergeQueue(q: QueueEntry, s: QueueEntryState): QueueEntry {
-  const { hold: _h, allowOnce: _a, ...rest } = q;
+export function mergeQueue(q: QueueEntry, s: QueueEntryState): QueueEntry {
+  const { hold: _h, allowOnce: _a, steer: _s, ...rest } = q;
   return clean({
     ...rest,
     position: s.position,
@@ -41,6 +58,7 @@ function mergeQueue(q: QueueEntry, s: QueueEntryState): QueueEntry {
     state: s.state,
     ...(s.hold === undefined ? {} : { hold: s.hold }),
     ...(s.allowOnce === undefined ? {} : { allowOnce: s.allowOnce }),
+    ...(s.steerTurnId === undefined ? {} : { steer: { turnId: s.steerTurnId } }),
   });
 }
 
@@ -90,8 +108,11 @@ export function enqueueInStep(
   );
   step.create("queueEntry", entry);
   step.setQueueEntry(entry);
+  holdAttachments(step.tx, owner(id), input.attachments, step.at);
   return entry;
 }
+
+const owner = (id: QueueEntryId) => ({ type: ATTACHMENT_OWNER.queueEntry, id });
 
 /** The thread's binding as it would be captured right now (Q4's `currentBinding`). */
 function currentBinding(step: ThreadStep, io: ActorIo): Binding | null {
@@ -118,26 +139,135 @@ export function dispatchQueue(step: ThreadStep, io: ActorIo): void {
     threadHasActiveTurn: false,
     threadHasHold: false,
   });
-  if (!offered.ok) return;
+  if (offered.ok) revalidateAndDispatch(step, io, head, offered.state);
+}
+
+/** Q4–Q7 on an entry in `dispatching`: a turn, or a hold. Null when it waits (no provider). */
+function revalidateAndDispatch(
+  step: ThreadStep,
+  io: ActorIo,
+  q: QueueEntry,
+  offered: QueueEntryState,
+): QueueEntry | null {
+  const v = step.view;
   const binding = currentBinding(step, io);
-  if (!binding) return;
-  const checked = reduceQueueEntry(offered.state, {
+  if (!binding) return null;
+  const checked = reduceQueueEntry(offered, {
     type: "revalidated",
     currentBinding: binding,
     priorTurnStatus: v.latestTurn?.status ?? null,
-    reachedBudgetId: reachedBudget(io.ports, head.binding, v.thread.id),
+    reachedBudgetId: reachedBudget(io.ports, q.binding, v.thread.id),
   });
-  if (!checked.ok) return;
-  const entry = mergeQueue(head, checked.state);
+  if (!checked.ok) return null;
+  const entry = mergeQueue(q, checked.state);
   step.setQueueEntry(entry);
-  if (!checked.effects.some((e) => e.type === "createTurn")) return;
+  if (!checked.effects.some((e) => e.type === "createTurn")) return entry;
   const turn = createTurnInStep(step, io, {
     input: entry.input,
     origin: "queue",
     binding: entry.binding,
     queueEntryId: entry.id,
   });
-  step.setQueueEntry({ ...entry, dispatchedTurnId: turn.id });
+  const dispatched = { ...entry, dispatchedTurnId: turn.id };
+  step.setQueueEntry(dispatched);
+  return dispatched;
+}
+
+/** What `queue.steer` answers. */
+export type SteerQueuedResult = { via: "steer" | "turn" | "held"; turnId?: TurnId };
+
+/**
+ * `queue.steer` (Q13, Q17). With a running turn on a provider that steers, the entry is claimed
+ * for that turn in this transaction and the steer goes out once, after commit (`steerQueued`);
+ * its outcome is a later step (`steerQueuedOutcome`). With nothing running, the entry dispatches
+ * now, revalidated like the head of the queue.
+ */
+export function steerQueuedInStep(
+  step: ThreadStep,
+  io: ActorIo,
+  entryId: QueueEntryId,
+  expectRev: number,
+): SteerQueuedResult {
+  const v = step.view;
+  const entry = v.queue.find((q) => q.id === entryId);
+  if (!entry) throw notFound("queue entry", entryId);
+  if (v.thread.state !== "open") throw invalidState(v.thread.state, "the thread isn't open");
+  // One steer out at a time (`queue_one_dispatching`): the next waits for the first's outcome.
+  if (v.queue.some((q) => q.id !== entryId && q.state === "dispatching")) {
+    throw invalidState("dispatching", "another queued message is being sent; try again shortly");
+  }
+  const t = v.activeTurn;
+  if (t) {
+    if (t.status !== "running") {
+      throw invalidState(t.status, "a message can join a run only while it's running");
+    }
+    const info = io.ports.providers.info(t.binding.provider);
+    if (!info?.capabilities.steer) {
+      throw new EngineError(
+        "CAPABILITY_UNSUPPORTED",
+        `${info?.displayName ?? t.binding.provider} can't take a message during a run`,
+      );
+    }
+    requireImages(io.ports, t.binding.provider, entry.input);
+    const r = reduceQueueEntry(queueState(entry), {
+      type: "steer",
+      expectRev,
+      turnId: t.id,
+      turnBinding: t.binding,
+    });
+    if (!r.ok) throw fromRejection(r.rejection, entry);
+    step.setQueueEntry(mergeQueue(entry, r.state));
+    step.tx.afterCommit(() => io.steerQueued(entry.id, t.id, entry.input));
+    return { via: "steer", turnId: t.id };
+  }
+  const r = reduceQueueEntry(queueState(entry), {
+    type: "sendNow",
+    expectRev,
+    threadHasActiveTurn: false,
+    threadHasHold: v.thread.hold !== null,
+  });
+  if (!r.ok) throw fromRejection(r.rejection, entry);
+  requireImages(io.ports, entry.binding.provider, entry.input);
+  const next = revalidateAndDispatch(step, io, entry, r.state);
+  if (!next) {
+    throw new EngineError("PROVIDER_UNAVAILABLE", "the thread's provider is not available", {
+      details: { provider: v.thread.binding.provider },
+    });
+  }
+  return next.dispatchedTurnId ? { via: "turn", turnId: next.dispatchedTurnId } : { via: "held" };
+}
+
+/** Q14–Q16: records how the steer went. A refused entry is still queued and may dispatch now. */
+export function steerQueuedOutcome(
+  step: ThreadStep,
+  io: ActorIo,
+  entryId: QueueEntryId,
+  outcome: "accepted" | "refused" | "unknown",
+): void {
+  const entry = step.view.queue.find((q) => q.id === entryId);
+  if (!entry?.steer) return; // recovery got there first
+  const r = reduceQueueEntry(queueState(entry), { type: "steerOutcome", outcome });
+  if (!r.ok) return;
+  let next = mergeQueue(entry, r.state);
+  const turnId = entry.steer.turnId;
+  if (outcome === "accepted") {
+    next = { ...next, dispatchedTurnId: turnId };
+    const { text, attachments = [] } = entry.input;
+    addUserMessage(step, { turnId, text, attachments, origin: "queue" });
+  } else {
+    step.addItem({
+      type: "notice",
+      turnId: step.view.activeTurn?.id ?? null,
+      notice: "info",
+      text:
+        outcome === "refused"
+          ? "The provider didn't take the message, so it's still queued."
+          : "The provider didn't confirm the message. It's held so it can't be sent twice: " +
+            "release it to send it again, or remove it.",
+    });
+  }
+  step.setQueueEntry(next);
+  dispatchQueue(step, io);
 }
 
 export type QueueAction =
@@ -188,7 +318,12 @@ export function queueCommand(
   const r = reduceQueueEntry(s, event);
   if (!r.ok) throw fromRejection(r.rejection, entry);
   let next = mergeQueue(entry, r.state);
-  if (action.type === "edit") next = { ...next, input: action.input };
+  if (action.type === "edit") {
+    requireImages(io.ports, entry.binding.provider, action.input);
+    next = { ...next, input: action.input };
+    holdAttachments(step.tx, owner(entry.id), action.input.attachments, step.at, { replace: true });
+  }
+  if (action.type === "remove") step.tx.write(blobUnref(ATTACHMENT_OWNER.queueEntry, entry.id));
   step.setQueueEntry(next);
   if (action.type === "move") reorder(step, next, action.toIndex);
   dispatchQueue(step, io);
