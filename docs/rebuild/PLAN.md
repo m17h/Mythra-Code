@@ -585,7 +585,7 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [ ] M3.12 [P] Managed sub-agents, UI: child threads nested under the parent; a persistent, hideable Agents window listing every active sub-agent, each opening its thread in the main window with a back control (design feedback rules 20 and 21); opening and steering a child; no sub-agent approvals for the user (decisions/0006); cost source shown for paid launches.
 - [ ] M3.13 [P] Optional terminal panel (xterm + node-pty in the engine) in the thread's checkout, with clickable URLs and file paths; the same link detection in Run output.
 - [ ] M3.14 [P] Usage panel: provider-reported usage and limits, plus a pricing table and estimated cost per provider, model, project and thread.
-- [ ] M3.15 Spending limits for API-key billing only, off by default: warn at 80%, pause new paid turns at the limit.
+- [x] M3.15 Spending limits for API-key billing only, off by default: warn at 80%, pause new paid turns at the limit.
 - [ ] M3.16 [P] Project setup flow: create or adopt a folder or repo; guided setup of instructions, agents, permissions, checks, Run and skills; re-runnable.
 - [ ] M3.17 [P] Project instructions manager: layered view and editing of AGENTS.md and CLAUDE.md (global read-only via Relay), with optional sync between the two files.
 - [ ] M3.18 [P] Per-project agent configuration and presets: role defaults (provider, model), permissions, skills, sub-agent limits, follow-up policy.

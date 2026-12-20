@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useInbox, useUsageToday } from "../data/frame.ts";
+import { useInbox } from "../data/frame.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import styles from "./pages.module.css";
@@ -51,16 +51,5 @@ export function InboxPage() {
   );
 }
 
-export function UsagePage() {
-  const today = useUsageToday();
-  return (
-    <div className={styles.scroll}>
-      <div className={styles.page} data-flip="page" data-flip-x="center">
-        <h1 className={styles.title}>Usage</h1>
-        <p className={styles.lead}>
-          {today === null ? "No usage recorded today." : `$${today.toFixed(2)} estimated today.`}
-        </p>
-      </div>
-    </div>
-  );
-}
+// Usage is M3.14/M3.15, in src/usage/.
+export { UsagePage } from "../usage/UsagePage.tsx";
