@@ -1,7 +1,7 @@
 // Who pays: Codex's `account/read`, the thread's native model provider, and rate-limit windows.
 import { createHash } from "node:crypto";
 import type { AuthSource } from "@mythra/protocol";
-import { ProviderError } from "@mythra/provider-kit";
+import { type LimitsReport, ProviderError, windowName } from "@mythra/provider-kit";
 import { isObject, type JsonObject, str } from "./wire.ts";
 
 export type CodexMode = "shared" | "isolated";
@@ -110,7 +110,9 @@ export interface RateWindow {
 }
 
 export interface RateLimits {
-  /** Empty means "no quota known": a valid update with no windows clears the display. */
+  /** The metered bucket; null on servers that don't name it. */
+  limitId: string | null;
+  /** In a read, empty means "no quota known" and clears the display; in a push, "no change". */
   windows: RateWindow[];
   reached: string | null;
   creditsBalance: string | null;
@@ -136,8 +138,30 @@ export function parseRateLimits(payload: unknown): RateLimits {
   }
   const credits = isObject(snap.credits) ? str(snap.credits.balance) : undefined;
   return {
+    limitId: str(snap.limitId) ?? null,
     windows,
     reached: str(snap.rateLimitReachedType) ?? null,
     creditsBalance: credits ?? null,
+  };
+}
+
+/** The bucket the legacy single-bucket view carries: ordinary included usage. */
+const DEFAULT_LIMIT_ID = "codex";
+
+/**
+ * Codex windows as plan limits. A read is the whole picture (an empty one clears, CODEX-028); a
+ * push is sparse and names one metered bucket, so it only updates the windows it carries, and a
+ * push for another bucket (a per-model quota) never overwrites the plan's own windows.
+ * quirk: CODEX-028, CODEX-054
+ */
+export function limitsReport(r: RateLimits, kind: LimitsReport["kind"]): LimitsReport | null {
+  if (kind === "update" && r.limitId !== null && r.limitId !== DEFAULT_LIMIT_ID) return null;
+  return {
+    kind,
+    windows: r.windows.map((w) => ({
+      window: w.windowMinutes === null ? w.id : windowName(w.windowMinutes),
+      usedPercent: w.usedPercent,
+      ...(kind === "snapshot" || w.resetsAt !== null ? { resetsAt: w.resetsAt } : {}),
+    })),
   };
 }

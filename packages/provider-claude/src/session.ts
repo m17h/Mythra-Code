@@ -15,6 +15,7 @@ import {
   AsyncQueue,
   type EventOf,
   type FrameRecorder,
+  type LimitsReport,
   type NormalizedEvent,
   type OpenOptions,
   type ProcessLauncher,
@@ -53,6 +54,8 @@ export interface ClaudeSessionConfig {
   modeId: string;
   recorder: FrameRecorder | null;
   onSessionEvent: OpenOptions["onSessionEvent"];
+  /** Plan-limit pushes from this session's stream. */
+  onLimits?: (r: LimitsReport) => void;
   /** How long close() lets the CLI save and exit before killing the tree.
    * quirk: CLAUDE-015 */
   closeGraceMs: number;
@@ -83,6 +86,7 @@ export class ClaudeSession implements ProviderSession {
 
   constructor(c: ClaudeSessionConfig) {
     this.#c = c;
+    if (c.onLimits) this.parser.onLimits = c.onLimits;
   }
 
   /** The streaming input the SDK reads; the session opens before any user content exists. */

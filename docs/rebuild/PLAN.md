@@ -580,23 +580,23 @@ Deliverable: Claude and Codex both work end to end on both machines, with Hand o
 - [x] M3.4 (PC) Record and scrub Claude replay fixtures; pass the contract suite.
 - [x] M3.5 [P] `/mcp` agent tools: `mythra_report` with per-run tokens, plus Run start/stop/read and the checks tools (approval unless full access), wired into both providers.
 - [x] M3.9 [P] "Find run command": a model inspects the project and suggests Run/Before-each-run commands without launching anything.
-- [ ] M3.10 [P] Voice input: dictation into the composer via the user's OpenAI or OpenRouter key (stored in the OS keychain), with push-to-talk and a visible recording state.
+- [x] M3.10 [P] Voice input: dictation into the composer via the user's OpenAI or OpenRouter key (stored in the OS keychain), with push-to-talk and a visible recording state.
 - [x] M3.11 Managed sub-agents, engine side: the tool surface in `docs/spec/subagents.md` over `/mcp` (`mythra_delegate`, `mythra_delegate_targets`, `mythra_task_status`, `mythra_task_cancel`, `mythra_thread_send`, `mythra_thread_read`); child threads linked to the parent; shared or worktree isolation; any provider and model; inherited permission ceiling; cascading Stop; results delivered back to the parent turn.
 - [ ] M3.12 [P] Managed sub-agents, UI: child threads nested under the parent; a persistent, hideable Agents window listing every active sub-agent, each opening its thread in the main window with a back control (design feedback rules 20 and 21); opening and steering a child; no sub-agent approvals for the user (decisions/0006); cost source shown for paid launches.
 - [x] M3.13 [P] Optional terminal panel (xterm + node-pty in the engine) in the thread's checkout, with clickable URLs and file paths; the same link detection in Run output.
-- [ ] M3.14 [P] Usage panel: provider-reported usage and limits, plus a pricing table and estimated cost per provider, model, project and thread.
+- [x] M3.14 [P] Usage panel: provider-reported usage and limits, plus a pricing table and estimated cost per provider, model, project and thread.
 - [x] M3.15 Spending limits for API-key billing only, off by default: warn at 80%, pause new paid turns at the limit.
 - [ ] M3.16 [P] Project setup flow: create or adopt a folder or repo; guided setup of instructions, agents, permissions, checks, Run and skills; re-runnable.
 - [x] M3.17 [P] Project instructions manager: layered view and editing of AGENTS.md and CLAUDE.md (global read-only via Relay), with optional sync between the two files.
 - [x] M3.18 [P] Per-project agent configuration and presets: role defaults (provider, model), permissions, skills, sub-agent limits, follow-up policy.
-- [ ] M3.19 Thread launch and follow-ups: `mythra_thread_launch` and `mythra_followup_*` tools; follow-up records with conditions (on finish, after a time, when checks pass); waking the launching thread; follow-ups on the Desk.
 - [x] M3.20 [P] Appearance settings: themes, accent, fonts and density on the design tokens.
+- [ ] M3.19 Thread launch and follow-ups: `mythra_thread_launch` and `mythra_followup_*` tools; follow-up records with conditions (on finish, after a time, when checks pass); waking the launching thread; follow-ups on the Desk. Engine done; UI: footnotes, About this thread and the launch line done; its Desk entries in the Inbox pending.
 - [ ] M3.21 [P] Visuals in the chat: `mythra_show` and fenced html/svg/mermaid blocks rendered as sandboxed timeline items (inline, full size, source), plus inline images from agents (generated, screenshots, tool results) (decisions/0007).
 - [x] M3.22 [P] Generated thread titles: on by default, the model chosen in Settings, never overwriting a title the user edited (decisions/0007).
 - [x] M3.24 [P] Sub-agent guidance: a Settings text box on how and when to use other models as sub-agents, added to every delegating agent's instructions; chat instructions override it (decisions/0008).
 - [x] M3.23 [P] Closing the window: a setting, Quit (default) or Keep running in the tray; quitting while agents work asks once (decisions/0007).
 - [ ] M3.6 [P] "What this agent sees" panel and skill picker, plus the exactly-once fixture for both providers.
-- [ ] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
+- [x] M3.7 Hand off: an editable, deterministic briefing; continue on the other provider; refuse a stale source.
 - [ ] M3.8 (Mac) Mac daily-use pass: build, sign locally, fix platform gaps, and do the dogfood week.
 
 ### M4 · The evidence layer (what makes Mythra better than T3)

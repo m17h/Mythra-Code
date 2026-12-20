@@ -4,6 +4,7 @@
 import type { AuthSource, BlobRef, ImageMime, ProviderInfo } from "@mythra/protocol";
 import type { AdapterCapabilities } from "./capabilities.ts";
 import type { NormalizedEvent, ProviderAnswer } from "./events.ts";
+import type { LimitsListener, LimitsReport } from "./limits.ts";
 import type { ProcessLauncher } from "./process/spawn.ts";
 import type { FrameRecorder } from "./recorder.ts";
 
@@ -162,4 +163,17 @@ export interface ProviderAdapter {
   open(options: OpenOptions): Promise<ProviderSession>;
   /** Rejects with `resumeFailed` when the provider no longer has the session. */
   resume(sessionId: string, options: OpenOptions): Promise<ProviderSession>;
+  /** Present when the provider reports its plan's limits. */
+  readonly limits?: ProviderLimitsSource;
+}
+
+/**
+ * Plan limits as the provider reports them. Reads are free (no model request) but not instant, so
+ * the engine reads rarely and relies on pushes between reads.
+ */
+export interface ProviderLimitsSource {
+  /** The plan's limits now. Null: the account has none (API-key billing, signed out). */
+  read(ctx: DetectContext): Promise<LimitsReport | null>;
+  /** Pushes the provider sends on its own (during turns). Returns the unsubscribe. */
+  subscribe(listener: LimitsListener): () => void;
 }

@@ -30,6 +30,12 @@
   animation: rise var(--dur-3) var(--ease-out) both;
 }
 
+.wide {
+  width: min(640px, 100%);
+  max-height: calc(100vh - var(--sp-48));
+  overflow-y: auto;
+}
+
 .host[data-state="closed"] .scrim {
   animation: fade-out var(--dur-exit) linear both;
 }

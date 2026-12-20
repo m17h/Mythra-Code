@@ -25,6 +25,7 @@ export function Box({
   attachWhy,
   addFiles,
   thumbs,
+  recording,
   children,
 }: {
   fieldRef?: RefObject<HTMLTextAreaElement | null> | undefined;
@@ -39,6 +40,8 @@ export function Box({
   attachWhy: string | undefined;
   addFiles: (files: File[]) => void;
   thumbs: ReactNode;
+  /** The microphone is on (dictation): the box says so with a red edge. */
+  recording?: boolean | undefined;
   /** The controls after +: chips, spacer, mic, stop, send. */
   children: ReactNode;
 }) {
@@ -76,6 +79,7 @@ export function Box({
       className={styles.box}
       data-away={away || undefined}
       data-drop={dropping || undefined}
+      data-recording={recording || undefined}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();

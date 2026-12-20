@@ -18,6 +18,7 @@ import {
   billingRefusal,
   type CodexBilling,
   type CodexMode,
+  limitsReport,
   parseRateLimits,
   type RateLimits,
   threadAuth,
@@ -205,6 +206,16 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
     }
   };
 
+  async function rateLimits(ctx: DetectContext): Promise<RateLimits | null> {
+    const p = await detectProfile(ctx);
+    const account = accountFromRead(
+      await supervisor.read(p, "account/read", { refreshToken: false }),
+    );
+    // No quota under API-key billing. quirk: CODEX-028
+    if (account.auth?.billing !== "subscription") return null;
+    return parseRateLimits(await supervisor.read(p, "account/rateLimits/read", {}));
+  }
+
   return {
     id: "codex",
     displayName: "Codex",
@@ -298,14 +309,14 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       return begin(lease, o, "thread/resume", sessionId);
     },
 
-    async rateLimits(ctx) {
-      const p = await detectProfile(ctx);
-      const account = accountFromRead(
-        await supervisor.read(p, "account/read", { refreshToken: false }),
-      );
-      // No quota under API-key billing. quirk: CODEX-028
-      if (account.auth?.billing !== "subscription") return null;
-      return parseRateLimits(await supervisor.read(p, "account/rateLimits/read", {}));
+    rateLimits,
+
+    limits: {
+      async read(ctx) {
+        const r = await rateLimits(ctx);
+        return r ? limitsReport(r, "snapshot") : null;
+      },
+      subscribe: (listener) => supervisor.limits.subscribe(listener),
     },
 
     profileKey: async (env, launcher) => (await profile(env, launcher)).key,

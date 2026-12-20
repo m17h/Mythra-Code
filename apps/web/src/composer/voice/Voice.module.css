@@ -1,0 +1,85 @@
+/* Dictation in the composer's row (product.md §2.16): always visibly recording. Tokens only; red is
+   the status red, used only while the microphone is on. */
+.strip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  padding: 0 var(--sp-2) 0 var(--sp-8);
+  margin-right: var(--sp-2);
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+  white-space: nowrap;
+  animation: rise var(--dur-3) var(--ease-out) both;
+}
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-full);
+  background: var(--negative);
+}
+.time {
+  flex: none;
+  min-width: 3ch;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Five bars scaled from --level (0 to 1), written about 20 times a second. */
+.meter {
+  --level: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: var(--sp-16);
+}
+.meter > span {
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--text-2);
+  transform: scaleY(calc(0.18 + var(--level) * var(--k) * 0.82));
+  transition: transform 50ms linear;
+}
+:global([data-motion="reduced"]) .meter > span {
+  transition: none;
+}
+
+.mic[data-on] {
+  background: var(--negative);
+  color: var(--bg-raised);
+}
+.mic[data-on]:hover {
+  background: color-mix(in srgb, var(--negative) 88%, var(--text-1));
+  color: var(--bg-raised);
+}
+.mic[aria-busy="true"] {
+  opacity: var(--ghost);
+}
+
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--text-1);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}

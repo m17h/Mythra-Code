@@ -997,6 +997,195 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - The setup flow's Find run command and the model pickers need a ready provider.
     - The protocol still allows `subagents.maxDepth` up to 5 (see M3.24's note); the UI never writes
       more than 1.
+- **M3.10 voice input, UI half (branch `t3/composer-voice-input-ui`; the box stays open until the
+  Settings › Providers key entry merges, then tick it):**
+  - **What landed:** `apps/web/src/composer/voice/`: `recorder.ts` (MediaRecorder, Opus at 32 kbps
+    in 1 s chunks, stops at 5 minutes or near the 6 MiB cap, an AnalyserNode for the level),
+    `useVoice.ts` (the states unavailable / setup / idle / starting / recording / transcribing),
+    `VoiceControl.tsx` (the strip: red dot, elapsed time, a five-bar meter written to one CSS
+    variable about 20 times a second, ×; the mic button), `messages.ts` (every error in words) and
+    `text.ts` (insert at the cursor, the hold key). Both composers use it; the box gets a red edge
+    while the microphone is on.
+  - **Gestures:** the mic button and Ctrl+Space work alike: hold to talk and let go to transcribe,
+    or tap (under 350 ms) to start and tap again to finish. Let go while the microphone is still
+    opening (a permission prompt), it keeps recording until the next press. Esc cancels and drops
+    the audio, or drops a transcript that's still coming (the upstream call still completes).
+    The key comes from `settings.voice.pushToTalkKey` (default Ctrl+Space); the shortcut only acts
+    for a composer that isn't under `[inert]` or a modal dialog. keyboard.md says all this.
+  - **Key and errors:** the web reads only `voice.status`'s `configured` and `provider`
+    (`pickStatus` drops anything else) and asks again on connect, on a settings change, on window
+    focus, and before explaining a missing key. No key: the mic says "Set up dictation" and a press
+    shows "Dictation uses your own OpenAI or OpenRouter key. Add one in Settings › Providers" with
+    a link that opens `?settings=providers`. Mic denied, no device, busy, too long, timeout (75 s
+    client wait over the engine's 60 s), lost connection and provider errors each have a plain
+    note; the draft is never touched on a failure.
+  - **Shell:** `main.rs` allows `PermissionKind::Microphone` for the app's own page only
+    (`tauri.localhost`, `tauri://localhost`, or the dev server in a debug build); everything else
+    gets WebView2's default. Checked in the real dev shell over CDP: `getUserMedia` resolved at once
+    with no prompt, and `audio/webm;codecs=opus` is supported.
+  - **Verified** in headless Chrome with a fake microphone against the composed engine (fake
+    provider, a memory key and a local fake upstream, no paid calls): hold, record, let go,
+    "Transcribing…", text inserted at the cursor; no key; mic denied. Shots:
+    `%LOCALAPPDATA%\mythra-dev\shots\m3.10\`.
+  - **Also:** `@mythra/client/test-support`'s fake hello now lists the `voice` capability.
+  - **Open:** (1) The legacy `ThreadPage.module.css` shim (`.column :global(button)`) still draws
+    borders on every composer button and on the Settings link, and shrinks them to 24 px. (2) A
+    reconnect while `voice.transcribe` is in flight makes the client re-send it. The engine's
+    receipt check only catches a re-send that arrives after the first one finished, so an overlap
+    can bill the provider twice. (3) On some Windows IMEs Ctrl+Space switches input mode; the
+    setting lets the user pick another key once Settings › Keyboard exposes it. (4) The new-thread
+    composer drops a recording when the project changes, like a thread change.
+- **UI dev harness, and agent command output (branch `t3/ui-dev-harness-command-output`, no plan
+  box):**
+  - **Every UI agent: run the UI with `pnpm dev:ui`.** Don't copy `fake-engine.ts` or write seed
+    scripts. It makes a throwaway run folder under `%LOCALAPPDATA%\mythra-dev\dev-ui\` (two Git
+    sample projects and an engine home), starts `apps/engine/src/dev/ui-engine.ts` (the composed
+    engine, the fake provider in both slots, `dev: true`), seeds it, starts Vite in the same process
+    pointed at that engine, and prints `http://localhost:5173/`. Seeding takes about 15 s.
+    - **Ctrl+C** closes Vite and the engine's stdin. The engine shuts down on its own and ends its
+      provider processes. Only an engine that hasn't exited after 15 s is killed, through the
+      handle the harness spawned it with. The run folder is deleted unless you pass `--keep`
+      (`pnpm dev:ui --keep`). If the harness itself is killed, the engine still sees its stdin close
+      and stops. The next start deletes earlier run folders whose engine is gone.
+    - **One at a time per PC:** the engine allows only the `http://localhost:5173` dev origin, and
+      Vite uses a strict port. Stop `pnpm dev:web` first.
+    - **Seeded data:** `acme-web` and `billing-api`, each a real Git repo with one commit.
+      - "Add a dark mode toggle": a finished work log with reasoning, a search, reads, edits,
+        commands with ANSI output, a failed type check, a link, a screenshot image, a
+        `mythra_show` chart and an allowed approval, then a second turn.
+      - "Explain the invoice model": a Q&A with code, a fenced Mermaid diagram and a table.
+      - Stopped ("Rate limit the public API") and failed ("Fix the flaky login test").
+      - Waiting on an approval ("Upgrade dependencies") or a question ("Pick a chart library"),
+        which are the two Inbox entries.
+      - A parent ("Plan the 2.1 release") with three Claude sub-agents (done, running, failed) and
+        its wake turns.
+      - "Refactor the router", running for hours: dev-server output arrives for a minute, and a
+        message is queued behind it.
+      - Usage on both billings: Codex is an API key with costs, Claude a subscription.
+
+      Threads you create in the UI get a short default turn (`DEFAULT_TURN` in
+      `apps/engine/src/dev/scripts.ts`). To change the stories, edit `scripts.ts` and `seed.ts`.
+      `RoutedSlot` hands each new thread session the next queued script. The harness calls the
+      agent tools (`mythra_show`, `mythra_delegate`) over `/mcp` with that session's own
+      credential, while the turn waits on an approval it then allows. No timing windows.
+    - **Kept out of production:** `dev: true` appears only in `ui-engine.ts`, which only the harness
+      starts. `desktop.mjs` bundles `main.ts`, which still reads `DEV_BUILD`. `pnpm check` runs no
+      part of the harness; it only type-checks and lints the files.
+  - **Agent command output now reaches the UI.** Provider `tool.updated` output becomes a `tool`
+    output (protocol §5.8) linked from the item's `outputId`.
+    - **Core:** `engine/tool-output.ts` creates the output on a tool's first output, appends each
+      chunk and ends it with the tool or the turn's stream. It goes through three new optional
+      `HostPort` methods: `startToolOutput`, `appendToolOutput` and `endToolOutput`.
+    - **Engine:** `features/tool-outputs.ts` keeps it by Run's rules: a 256 KiB tail in memory
+      (exec's `OutputBuffer`), every byte in `outputs/<id>/tool.log`, served by `output.read` after
+      the tool ended or the engine restarted. Restart marks open tool outputs ended.
+    - **Codex** already streamed `outputDelta`. **Claude** streams nothing: the result text of a
+      command tool becomes one output chunk just before `tool.completed` (new quirk CLAUDE-072,
+      `unverified` until a recorded Bash run). A result that arrives while we're stopping is our
+      own refusal text, so it's skipped.
+    - **Proof:**
+      - `provider-claude/src/command-output.test.ts`: the real SDK against the fake CLI's new
+        `commandOutput` scenario.
+      - `engine/src/features/tool-outputs.test.ts`: the tool events the Codex parser makes from the
+        recorded `approval.jsonl`, played through the engine, end up in the topic tail, the spill
+        file and `output.read`. A Claude-shaped whole chunk links too, and a silent tool gets no
+        `outputId`.
+  - **Seen while checking (PC busy with other agents, about 100 node processes):** `pnpm check`
+    failed in tests only, with a different set of timing-bound Git, worktree and follow-up tests
+    each run. These included `followup-checks.test.ts` "waits through failed checks…",
+    `handoff.test.ts`, `followups.test.ts`, the snapshot-GC refs test, and the check-timeout test.
+    The untouched base commit failed `followup-checks.test.ts` the same way at the same time. The
+    three follow-up and handoff files passed when run alone (11 tests). Re-run `pnpm check` on a
+    quiet PC before merging.
+- **Provider-reported plan limits (rest of M3.14, ticked; branch `t3/wire-provider-usage-limits`):**
+  - **What each provider reports:** Codex (0.177.1): `account/rateLimits/read` gives the plan's
+    bucket (`limitId: "codex"`) with `primary`/`secondary` windows (`usedPercent` 0-100,
+    `windowDurationMins`, `resetsAt` epoch seconds), plus per-model buckets in
+    `rateLimitsByLimitId`, credits and `planType`; the `account/rateLimits/updated` push is sparse
+    and per bucket (CODEX-054). A live read on this PC (ChatGPT Pro Lite) had only a weekly
+    `primary` at 23%, no 5-hour window. Claude (CLI 2.1.346, SDK 0.3.353): the SDK's experimental
+    structured `/usage` answer (`five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
+    `model_scoped[]`, utilization 0-100, ISO resets; CLAUDE-048 now active), read on the passive
+    probe with no model request (~8 s here, a Max login: weekly 94%, "Fable" weekly 0%, no 5-hour
+    window); and `rate_limit_event` during turns (utilization 0-1, often absent; an undeclared
+    `unifiedWindows` map, CLAUDE-073). API-key logins report no plan limits from either.
+  - **What landed:** `provider-kit` `limits.ts` (`LimitsReport` snapshot/update, `LimitsEmitter`,
+    `windowName`) and an optional `ProviderAdapter.limits` (`read`, `subscribe`); core's provider
+    port gained `limitProviders`, `readLimits`, `onLimits`. Codex: `limitsReport` in `account.ts`,
+    pushes fanned out from every runtime by the supervisor. Claude: `limits.ts`, the probe's
+    `usage` option (own 15 s bound), the parser's `onLimits` (in or out of a turn). Engine:
+    `features/plan-limits.ts` keeps the last report per window, merges pushes, lets only a read
+    replace, and publishes `providerLimit` upserts and removes on the `usage` topic. Web: per-model
+    windows ("weekly Fable") read "Fable this week".
+  - **Freshness:** pushes apply at once; a read happens when the `usage` topic opens and the last
+    read is five minutes old or more, and 30 s after the soonest reported reset (timers past a day
+    re-arm). Never two reads of one provider within a minute, one in flight at a time. A failed
+    read keeps the last values; an API key, sign-out or uninstall clears them; a failed detection
+    keeps them.
+  - **Fixtures:** scrubbed recordings `provider-codex/fixtures/codex/rate-limits-read.json` and
+    `provider-claude/fixtures/claude/usage-read.json` (both free reads, no model request); the
+    Claude push is proven on the existing `stream.jsonl`; the Codex push through the fake
+    app-server. Tests: `provider-codex/src/limits.test.ts`, `provider-claude/src/limits.test.ts`,
+    `apps/engine/src/features/plan-limits.test.ts`.
+  - **Open:** (1) Codex per-model buckets (`rateLimitsByLimitId` other than `codex`) and credits
+    aren't shown. (2) Claude's `extra_usage` (paid credit) isn't shown. (3) The Claude read is an
+    experimental SDK method (CLAUDE-048 says to switch when a stable one ships). (4) No screenshot
+    of the real app with live limits: the UI change is one label; the Plans view itself was shot
+    on the FakeEngine in the M3.14/M3.15 UI note.
+- **About this thread, footnotes, launched threads and Hand off, UI (M3.19 and M3.7 UI halves;
+  branch `t3/thread-about-and-handoff-ui`):**
+  - **What landed:** `apps/web/src/thread-about/` and `apps/web/src/handoff/`.
+    - Footnotes under the message that set them (`Footnotes.tsx`). "Done when" lists the task's
+      criteria whose `sourceItemId` is that message, each with its latest evaluation for this thread
+      at the criterion's version. An override or a claim never shows as a pass, and a stale pass
+      says so. "Follow-up" lists the follow-ups whose `ownerTurnId` is that message's turn: the
+      watched thread (a link) and when it reports back ("when it finishes", "when its checks pass",
+      "at 11:20"), from `when`, `status`, `delivery` and `firedLate` only.
+    - The launch line (`LaunchRecord.tsx`, a new `launched` row in `timeline/rows.ts`): "Started
+      <thread> in this project · 10:47", after the turn that called `mythra_thread_launch`.
+    - About this thread (`AboutThread.tsx` in a 400 px `Sheet`, opened by the toolbar title, now a
+      button). It holds the title with Rename, the original request (task topic), Done when (Re-run
+      through `checks.run` for a command criterion with a check, Sign off, Add a criterion),
+      follow-ups (Open, and Cancel with the follow-up's `rev` as expectRev), linked threads (started
+      by, handed off from, continued as A2, threads its agent started), a `SeesSlot` for M3.6 to
+      fill, and Hand off… and Archive. Linked threads' titles come from one shared `threads.list`
+      per project (`thread-about/threads.ts`).
+    - Hand off (`HandoffDialog.tsx`, opened from ⋯ or About; one dialog through `handoff/open.ts`).
+      It uses the composer's model and access pickers with the real logos, and defaults to the other
+      ready provider at the source's access level. Where: This checkout or New worktree, from
+      `sameCheckoutAllowed` and `newWorktreeAllowed`. The engine's briefing is editable, with "Undo
+      my edits" and the sections it was built from. `handoff.start` goes out once per press.
+      STALE_SOURCE shows "Not handed off: the thread changed" with the reason (`ran` or `files`);
+      THREAD_BUSY and other refusals say theirs. Continue stays off until Rebuild briefing, which
+      replaces edits and says so. Success opens the new attempt.
+  - **Outside the item's folders:** `ui/Dialog.tsx` gained `wide` (640 px) and optional `actions`;
+    `frame/Toolbar.tsx` mounts the title button; `frame/ThreadControls.tsx` adds "Hand off…" to ⋯
+    and mounts the dialog; the timeline gained the `launched` row and the footnotes in
+    `UserMessage`.
+  - **Tests:** `handoff/HandoffDialog.test.tsx` (a stale source is refused with its reason, opens
+    nothing, and a second press sends nothing until the briefing is rebuilt) and
+    `thread-about/FollowUps.test.tsx` (Cancel sends the follow-up's revision).
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m3.19\`, taken on the real App against a seeded
+    in-browser FakeEngine (the engine serves no criteria yet), light and dark at 1280 × 800.
+  - **M3.7 ticked. M3.19 stays open** for its Desk entries (`childResultsHeld`,
+    `followUpWaiting`, `waitingOn`), which the Inbox draws.
+  - **Open:**
+    - The engine has no command to start a follow-up now or to edit one, so About offers Open and
+      Cancel only (the prototype also had Start now and Edit). Morgan can't create a follow-up
+      either; only agents can, and the empty state says so.
+    - Wording: a follow-up "reports back" rather than "starts". The engine's follow-up wakes this
+      thread with the watched thread's result; it doesn't start a thread (the prototype said
+      "starts when").
+    - Criteria are M4 in the engine (`criteria.*` unsupported, and the task snapshot sends none), so
+      the Done-when footnotes and About's actions are proven only against the FakeEngine. Sign off
+      needs the thread's latest Receipt tree and is disabled without one. Add pins a statement only.
+    - About's Agents section (screens.md) is M3.12's, and so is About this agent.
+    - Hand off from a Receipt: call `openHandoff(threadId)` from `handoff/open.ts`; the dialog is
+      mounted with the thread's toolbar controls.
+    - **Bug outside this item:** `routes/ThreadPage.module.css` still has M2.7's interim shim
+      (`.column :global(button)`, `textarea`, `[role="alert"]` and more). It boxes every button in
+      the conversation, "Worked for …" included. M2.8 and M2.9 have landed, so it can go; this
+      item's links are two classes deep to stay clear of it.
 - **M2.13 Run v1 and M3.13 terminal, UI halves (branch `t3/run-control-and-terminal-drawer`):**
   - **What landed:** `apps/web/src/drawer/`.
     - The toolbar Run control: Run (F5), the state with elapsed time, Stop (Shift+F5) or Run again,

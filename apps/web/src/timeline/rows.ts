@@ -7,6 +7,7 @@ import type { EntityOf } from "@mythra/client";
 export type Item = EntityOf<"item">;
 export type Turn = EntityOf<"turn">;
 export type Child = EntityOf<"childTask">;
+export type Launch = EntityOf<"threadLaunch">;
 // Store types are Lenient: every discriminant also allows "unknown" (a newer engine's value).
 export type ItemOf<T extends string> = Extract<Item, { type: T | "unknown" }>;
 export type WorkItem = ItemOf<"tool"> | ItemOf<"reasoning">;
@@ -21,6 +22,7 @@ export type Row =
   | { kind: "request"; key: string; item: ItemOf<"request"> }
   | { kind: "report"; key: string; item: ItemOf<"report"> }
   | { kind: "agents"; key: string; children: readonly Child[] }
+  | { kind: "launched"; key: string; launches: readonly Launch[] }
   | { kind: "ended"; key: string; turn: Turn }
   | { kind: "unknown"; key: string; item: Item };
 
@@ -45,6 +47,8 @@ export interface RowInput {
   items: readonly Item[];
   turns: ReadonlyMap<string, Turn>;
   children: readonly Child[];
+  /** Top-level threads this thread's agent started (`mythra_thread_launch`). */
+  launches?: readonly Launch[];
 }
 
 /** Rows in timeline order. `previous` lends unchanged rows their identity, so memoized rows skip. */
@@ -65,6 +69,13 @@ export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>):
     const list = childrenOf.get(c.parentTurnId);
     if (list) list.push(c);
     else childrenOf.set(c.parentTurnId, [c]);
+  }
+
+  const launchesOf = new Map<string, Launch[]>();
+  for (const l of input.launches ?? []) {
+    const list = launchesOf.get(l.launcherTurnId);
+    if (list) list.push(l);
+    else launchesOf.set(l.launcherTurnId, [l]);
   }
 
   const rows: Row[] = [];
@@ -91,6 +102,9 @@ export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>):
       }
       const kids = childrenOf.get(turnId);
       if (kids?.length) push({ kind: "agents", key: `agents:${turnId}`, children: kids });
+      const launched = launchesOf.get(turnId);
+      if (launched?.length)
+        push({ kind: "launched", key: `launched:${turnId}`, launches: launched });
       if (turn && endedWithNote(turn)) push({ kind: "ended", key: `end:${turnId}`, turn });
     }
   });

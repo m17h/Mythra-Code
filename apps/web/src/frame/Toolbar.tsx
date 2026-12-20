@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useAgentsAtWork, useDeskByThread, useInbox } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { threadPath } from "../routes/nav.ts";
+import { TitleButton } from "../thread-about/TitleButton.tsx";
 import { CountPill } from "../ui/Badge.tsx";
 import { IconButton } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -144,9 +145,8 @@ function Crumb({
             <span className={styles.slash}>/</span>
           </>
         )}
-        <span className={styles.here} data-tip-overflow="">
-          {thread?.title ?? ""}
-        </span>
+        {/* The title opens About this thread (screens.md › Running thread › Toolbar). */}
+        <TitleButton threadId={params.threadId} />
       </>
     );
   } else {

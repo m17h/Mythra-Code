@@ -26,6 +26,7 @@ export function Dialog({
   alert,
   children,
   actions,
+  wide,
 }: {
   open: boolean;
   onClose: () => void;
@@ -34,8 +35,10 @@ export function Dialog({
   /** It interrupts: role="alertdialog". */
   alert?: boolean;
   children?: ReactNode;
-  /** Right-aligned; the primary (key) last. */
-  actions: ReactNode;
+  /** Right-aligned; the primary (key) last. Absent when the body lays out its own. */
+  actions?: ReactNode;
+  /** For a dialog that holds a document to edit (Hand off's briefing): 640 px. */
+  wide?: boolean;
 }) {
   const { mounted, state } = usePresence(open);
   const box = useRef<HTMLDivElement>(null);
@@ -90,7 +93,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? bodyId : undefined}
-        className={styles.dialog}
+        className={wide ? `${styles.dialog} ${styles.wide}` : styles.dialog}
         onKeyDown={onKey}
       >
         <h2 id={titleId} className={styles.title}>
@@ -102,7 +105,7 @@ export function Dialog({
           </div>
         )}
         {children}
-        <div className={styles.actions}>{actions}</div>
+        {actions && <div className={styles.actions}>{actions}</div>}
       </div>
     </div>,
     document.body,

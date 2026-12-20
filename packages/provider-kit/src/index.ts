@@ -9,6 +9,7 @@ export * from "./fake/adapter.ts";
 export * from "./fake/parser.ts";
 export * from "./fake/scenarios.ts";
 export * from "./fake/script.ts";
+export * from "./limits.ts";
 export * from "./process/env.ts";
 export * from "./process/lines.ts";
 export * from "./process/path.ts";

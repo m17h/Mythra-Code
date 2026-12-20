@@ -1,0 +1,190 @@
+/* Hand off: a wide dialog (the briefing is a document to read and edit). Labels left in --text-3,
+ * controls beside them; the briefing is a plain, resizable field; refusals are an inline card. */
+.body {
+  display: grid;
+  gap: var(--sp-16);
+  margin-top: var(--sp-20);
+}
+
+.field {
+  display: grid;
+  gap: var(--sp-6);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  padding: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--text-3);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: var(--control-h);
+  margin-left: calc(var(--sp-6) * -1);
+}
+
+.quiet {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-8);
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.choice:hover {
+  background: var(--fill-hover);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--line-3);
+  background: var(--fill-selected);
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.choice[data-disabled] {
+  cursor: default;
+  opacity: var(--ghost);
+}
+
+.choice[data-disabled]:hover {
+  background: none;
+}
+
+.choice input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--key);
+}
+
+.choiceTitle {
+  display: block;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.choiceHint {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.briefHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.briefHead .quiet {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linkBtn {
+  flex: none;
+  margin-left: auto;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 2px;
+}
+
+.linkBtn:hover {
+  color: var(--text-1);
+}
+
+.briefing {
+  width: 100%;
+  min-height: 240px;
+  max-height: 50vh;
+  padding: var(--sp-8) var(--sp-12);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-ui);
+  color: var(--text-1);
+  resize: vertical;
+}
+
+.briefing:focus {
+  border-color: var(--line-3);
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.briefing:disabled {
+  color: var(--text-3);
+}
+
+/* A refusal or a blocker: what happened, that nothing was sent, and the one way on */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.noticeText {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.noticeText strong {
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+  margin-top: var(--sp-8);
+}
+
+@media (max-width: 560px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
+}

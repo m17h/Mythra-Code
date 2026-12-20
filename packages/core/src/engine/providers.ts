@@ -98,6 +98,22 @@ export function createAdapterProviderPort(o: AdapterProviderOptions): AdapterPro
       return { session: await adapter.open(opts) };
     },
 
+    limitProviders: () => entries().flatMap(([id, a]) => (a.limits ? [id] : [])),
+
+    async readLimits(provider) {
+      const source = o.adapters[provider]?.limits;
+      return source ? source.read(ctx()) : null;
+    },
+
+    onLimits(listener) {
+      const offs = entries().flatMap(([id, a]) =>
+        a.limits ? [a.limits.subscribe((r) => listener(id, r))] : [],
+      );
+      return () => {
+        for (const off of offs) off();
+      };
+    },
+
     async models(provider): Promise<ModelInfo[]> {
       const adapter = o.adapters[provider];
       if (!adapter) return [];
