@@ -273,10 +273,34 @@ interface CommandResult<R> {
 | --- | --- |
 | New `cmd.id` | Execute; store receipt (applied **or** domain-rejected outcome). |
 | Same `cmd.id`, same `payloadHash` | Return stored outcome, `duplicate: true`. No re-execution. |
-| Same `cmd.id`, different `payloadHash` | Error `COMMAND_ID_REUSED`. |
+| Same `cmd.id`, same `payloadHash`, first attempt **still running** | Join it: wait for the first attempt and return its outcome (result with `duplicate: true`, or the same error). No re-execution. |
+| Same `cmd.id`, different `payloadHash` (stored or still running) | Error `COMMAND_ID_REUSED`. |
 | Failure before a decision (auth, parse, schema, `ENGINE_DRAINING`, `DISK_FULL`, `INTERNAL` before commit) | Error; **no** receipt stored; safe to retry with the same `cmd.id`. |
 
 Receipts are kept 7 days. Identity comes from the connection's principal, never from `args`.
+
+**In flight.** A resend after a lost response can arrive before the first attempt has stored its
+receipt, for example while a `prepare` step waits on an upstream (`voice.transcribe`,
+`relay.syncNow`, `checks.run`) or a handler writes a blob. The bus joins such a resend to the first
+attempt (`packages/core/src/engine/inflight.ts`), for every command in one place, so no handler
+needs its own guard. The join is in memory and lasts until the first attempt settles; after that
+the receipt answers. If the engine dies mid-command there is neither a join nor a receipt, so a
+resend after a restart runs the command again.
+
+**What a result may hold.** The receipt stores the command's `result` (or its refusal, with
+`retryable`) and replays it to every duplicate for 7 days. So:
+
+- A result **never carries a secret** (an API key, a token, a ticket, a credential). A command that
+  takes one, like `voice.setKey`, returns `{}`; receipts store only the payload's hash, never `args`.
+  A secret the client must read back comes through a query or the HTTP ticket path, never a command.
+- A result **stays small**. Large output goes to a blob or an output file by digest, and the result
+  carries the reference (`blob.put` returns the blob's ref, not its bytes).
+- What the user produced is fine to keep. A transcript is the user's own words, about to go into a
+  draft, so `voice.transcribe` keeps `{text}` in its receipt and a duplicate gets the same text
+  instead of a second paid transcription.
+
+A joined duplicate gets the first attempt's live result, which never outlives the flight, but it
+returns exactly what the receipt stores, so the same rules cover both.
 
 **Expected revision.** Every aggregate (`project`, `checkDefinition`, `checkout`, `task`, `criterion`,
 `thread`, `queueEntry`, `request`, `settings`, `childTask`, `runSession`) has `rev: number`, incremented on each

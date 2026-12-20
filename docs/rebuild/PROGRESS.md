@@ -1032,7 +1032,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     borders on every composer button and on the Settings link, and shrinks them to 24 px. (2) A
     reconnect while `voice.transcribe` is in flight makes the client re-send it. The engine's
     receipt check only catches a re-send that arrives after the first one finished, so an overlap
-    can bill the provider twice. (3) On some Windows IMEs Ctrl+Space switches input mode; the
+    can bill the provider twice (fixed by the in-flight join, below). (3) On some Windows IMEs Ctrl+Space switches input mode; the
     setting lets the user pick another key once Settings › Keyboard exposes it. (4) The new-thread
     composer drops a recording when the project changes, like a thread change.
 - **UI dev harness, and agent command output (branch `t3/ui-dev-harness-command-output`, no plan
@@ -1219,3 +1219,27 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       yet, because it has no route; add one when it lands. About this thread could host the panel
       too once it exists.
     - `relay.preview` stays for the handoff code; it can move to `thread.agentContext` later.
+- **In-flight duplicate commands join the first attempt (branch
+  `t3/join-inflight-duplicate-command-ids`, no plan box; closes M3.10 UI open item 2):**
+  - **Audit:** every command goes through `dispatch` in `core/src/engine/bus.ts`. The receipt was
+    checked once up front and again inside the commit transaction, so a duplicate never wrote twice
+    and never ran after-commit hooks (Run and terminal spawns, Relay refresh). But anything before
+    the commit ran again for a resend that overlapped the first attempt: feature `prepare` steps
+    (`voice.transcribe`'s paid upstream call, `relay.syncNow`'s helper script, `checks.run`'s tree
+    capture), I/O inside a feature's `command.call` (`voice.setKey`/`clearKey` on the key store),
+    and core handlers' work before their transaction (`blob.put`'s file write, worktree creation).
+  - **Fix:** `core/src/engine/inflight.ts`. The bus registers a flight per (principal, cmd.id)
+    before its first `await`. A resend with the same payload waits for that flight and gets its
+    result as `duplicate: true`, or the same error; a different payload gets `COMMAND_ID_REUSED`.
+    The flight ends when the first attempt settles, and then the receipt answers. It's in memory
+    only, so a resend after an engine restart runs again (documented).
+  - **Also:** a rejected receipt now stores `retryable`, so a duplicate of an `UPSTREAM_FAILED` 503
+    says `retryable: true` like the first answer did (it said `false` before).
+  - **Rule for results** (protocol.md §4.1, "What a result may hold"): a receipt replays the result
+    for 7 days, so a result never carries a secret and stays small (large output by digest). A
+    transcript is fine to keep.
+  - **Tests:** `apps/engine/src/features/inflight.test.ts`. `voice.transcribe` sent twice with one
+    id while the fake upstream is slow calls it once, and both callers get the text (and a
+    different clip under the same id is refused). A slow upstream refusal is shared and then
+    replayed from the receipt. `relay.syncNow` with a slow stand-in helper runs it once, and both
+    callers get the same report. Without the join, all three fail.
