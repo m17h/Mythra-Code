@@ -524,3 +524,31 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     turn-only snapshots can go, so after unarchiving, a turn diff whose start tree no Receipt or
     base shares fails once Git has pruned the objects (Receipts and the cumulative diff still
     work). Tests that move a `TestClock` past an hour make a pass treat fresh refs as old.
+- **M7.3 NSIS drain-then-install, uninstall that keeps data, beta identity (branch
+  `t3/nsis-drain-then-install-beta`):**
+  - **How Morgan installs the alpha:** run
+    `%LOCALAPPDATA%\mythra-dev\cargo-target\release\bundle\nsis\Mythra Code Beta_2.0.0-alpha.1_x64-setup.exe`
+    (built by `pnpm desktop:build`; SmartScreen says "Unknown publisher": More info → Run anyway). It
+    installs per user into `%LOCALAPPDATA%\Mythra Code Beta\` next to 1.x, with the Start menu entry
+    "Mythra Code Beta"; data goes to `~/.mythra/code-beta`. To update, run a newer installer over it:
+    if agents are working it asks wait / stop / cancel, drains the engine, then replaces the files.
+    Uninstall from Settings → Apps; it keeps `~/.mythra/code-beta` and the voice key (the desktop
+    README says how to remove them by hand).
+  - **How:** `src-tauri/nsis/hooks.nsh` (Tauri `installerHooks`) runs a copy of the shell binary with
+    `--installer-status` / `--installer-drain` (`src-tauri/src/installer.rs`) before files change. The
+    shell is asked to quit through a named event it listens on, so it can't start a new engine after
+    the old one exits (QA saw an open shell do exactly that); the engine gets `/admin/drain` and its
+    verified exit is awaited with hard limits (600 s wait, 90 s stop); at a limit setup stops with
+    nothing changed. Silent setup with work running refuses (exit 2). Details and the QA table:
+    apps/desktop/README.md, "Setup" and "Verified on the PC for M7.3".
+  - **Data roots agree:** shell `paths::data_root` maps `com.mythra.code.beta` → `~/.mythra/code-beta`
+    and passes it as `MYTHRA_HOME`; the engine only falls back to `~/.mythra/code` without it; the
+    setup helper uses the same function with the identifier from the hooks. Tauri's "Delete app
+    data" box only clears the WebView2 profile.
+  - **Open:** the engine picks its keychain service from `DEV_BUILD` (dev or beta), so a future
+    production build (`com.kiwi.harness`) would share the beta's voice key; fix when the 2.0
+    identity is wired. An older shell that lacks the quit event (any alpha.1 install from before
+    this change) can't be closed by setup: it says to quit from the tray and stops. Not tested: the
+    hung-engine path, a real version-to-version upgrade through the reinstall page, and `/UPDATE`
+    (no updater until M7.2/M7.5). `pnpm --filter @mythra/desktop stage` hits pnpm 12's own `stage`
+    command; the README now says `run stage`.

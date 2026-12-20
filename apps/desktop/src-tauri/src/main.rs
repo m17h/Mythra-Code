@@ -7,6 +7,7 @@ mod attention;
 mod bootstrap;
 mod engine;
 mod engine_http;
+mod installer;
 mod notify;
 mod open;
 mod paths;
@@ -20,6 +21,10 @@ use crate::engine::Engine;
 use crate::watch::Watch;
 
 fn main() {
+    // Setup runs a copy of this binary to drain the engine before it replaces any file (M7.3).
+    if let Some(code) = installer::from_args() {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         // First, so a second launch only focuses the running window.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -53,6 +58,7 @@ fn main() {
                 window.set_title(&app.package_info().name)?;
             }
             tray::install(&handle)?;
+            installer::listen_for_setup(handle.clone());
             // Attach or start in the background so the window shows at once; the webview's first
             // engine_connection call waits for it.
             std::thread::spawn(move || {

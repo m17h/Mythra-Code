@@ -9,7 +9,8 @@ The Tauri 2 shell and the `mythra-spawn` helper, built to the recipes in
 Cargo.toml            workspace: mythra-spawn + src-tauri (shared CARGO_TARGET_DIR, never a local target/)
 mythra-spawn/         --detach trampoline, run-in-Job-Object, --secure-dir
 src-tauri/            the shell: window, tray and counts, notifications, open-in-editor/terminal,
-                      single instance, engine bootstrap, engine_connection
+                      single instance, engine bootstrap, engine_connection, setup's drain helper
+src-tauri/nsis/       hooks.nsh: drain-then-install and drain-then-uninstall (M7.3)
 scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; build (NSIS)
 ```
 
@@ -19,7 +20,7 @@ scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; build (NSI
 | --- | --- |
 | `pnpm desktop:dev` | Stages the sidecars (engine bundled as a dev build), then `tauri dev` with `tauri.dev.conf.json`: identity `com.mythra.code.dev`, data in `~/.mythra/code-dev`, the Vite dev server. |
 | `pnpm desktop:build` | Stages the sidecars, deletes this product's older installers, then `tauri build`: `<CARGO_TARGET_DIR>\release\bundle\nsis\Mythra Code Beta_<version>_x64-setup.exe`. |
-| `pnpm --filter @mythra/desktop stage` | Only the staging step. |
+| `pnpm --filter @mythra/desktop run stage` | Only the staging step (`run` is needed: pnpm 12 has its own `stage` command). |
 
 Staging puts everything in `src-tauri/binaries/` (git-ignored, removed by `pnpm clean`):
 
@@ -43,6 +44,73 @@ Staging puts everything in `src-tauri/binaries/` (git-ignored, removed by `pnpm 
 The beta installs per user into `%LOCALAPPDATA%\Mythra Code Beta\`, next to 1.x. The production
 continuity values (PLAN.md section 4) are not used anywhere yet. `MYTHRA_HOME` overrides the data
 root, for QA. Icons come from `legacy/brand/icons` (referenced, not copied).
+
+## Setup: install, update, uninstall (M7.3)
+
+The NSIS installer comes from Tauri's template plus `src-tauri/nsis/hooks.nsh`
+(`bundle.windows.nsis.installerHooks`). Before any file is replaced or removed, the hooks drain the
+engine, because a running engine locks `mythra-node.exe`, `mythra-spawn.exe` and the native modules
+in `engine\node_modules`. Nothing is ever killed.
+
+1. **Ask.** The installer extracts the *new* shell binary to its temp folder as
+   `mythra-setup-helper.exe` (the uninstaller copies the installed one there) and runs
+   `--installer-status <identifier>`. The exit code is the engine's running work from
+   `/admin/status` (turns, checks, Run sessions; the same count tray Quit uses), or 201 if an engine
+   is alive but doesn't answer `/health`.
+2. **Choose.** With work running, setup asks: **Yes** waits for it (no new work starts; up to
+   10 minutes), **No** stops it now, **Cancel** quits setup with nothing changed (exit code 1, so the
+   reinstall page treats a cancelled uninstaller as cancelled). Escape and the close button give
+   Cancel. With no work, there is no prompt. A **silent** install or uninstall (`/S`) with work
+   running stops with exit code 2 and changes nothing: work is never stopped without asking.
+3. **Drain.** `--installer-drain <identifier> <wait|stop> <seconds> <exe>...`:
+   - Signals the running shell to quit through the named event `Local\<identifier>.quit-for-setup`
+     (the shell listens from start-up, `installer.rs`), then waits up to 20 s for the shell's exe to
+     come free. The shell goes first because it would otherwise start a new engine the moment the
+     old one exits (seen in QA: a shell left open did exactly that).
+   - `POST /admin/drain` with the chosen mode (a stop upgrades a wait already under way), then waits
+     for the **verified** exit of the PID in `engine.json` (start time and image path), printing
+     progress into setup's details every 10 s.
+   - Waits up to 15 s for the given executables to come free (PLATFORM-025).
+   - Exit codes: 0 done; 20 the app is still open (an older shell without the event: quit it from
+     the tray); 21 the engine doesn't answer; 22 still working at the limit; 23 files still in use.
+     Each has its own message, and setup stops with nothing changed. After a wait times out, setup
+     offers to stop the work instead. The hard limits are 600 s (wait) and 90 s (stop), with an
+     `nsExec` timeout 60 s above each as a backstop.
+4. **Install.** Only then does Tauri's template replace the files. Its own "app is running" check
+   (Restart Manager on the shell's exe path) finds nothing left to close.
+
+**Uninstall** drains the same way, then removes the program folder, the Start menu and desktop
+shortcuts and the uninstall entry. It leaves the user's data alone and says so in its details:
+
+- the data root, `~/.mythra/code-beta` for the beta (threads, settings, logs, outputs);
+- the voice key in Credential Manager (service `com.mythra.code.beta`, account `voice-api-key`);
+- snapshot refs (`refs/mythra/snapshots/...`) and worktrees in the user's own repositories.
+
+Tauri's **Delete app data** checkbox removes only the window's WebView2 profile
+(`%LOCALAPPDATA%\com.mythra.code.beta`) and the installer's own registry key.
+
+**Removing everything by hand**, after uninstalling:
+
+```powershell
+Remove-Item -Recurse -Force "$env:USERPROFILE\.mythra\code-beta"
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\com.mythra.code.beta" -ErrorAction SilentlyContinue
+Remove-Item -Recurse "HKCU:\Software\mythra\Mythra Code Beta" -ErrorAction SilentlyContinue
+cmdkey /delete:voice-api-key.com.mythra.code.beta   # only if a voice key was saved
+```
+
+The voice key's Windows target name is `voice-api-key.com.mythra.code.beta` (checked with
+`cmdkey /list`); Control Panel → Credential Manager → Windows Credentials can delete it too. Snapshot refs can be removed per repository with
+`git for-each-ref --format="%(refname)" refs/mythra/ | ForEach-Object { git update-ref -d $_ }`.
+
+**Beta identity** (PLAN.md section 4): installs per user (`currentUser`) into
+`%LOCALAPPDATA%\Mythra Code Beta\`; Start menu `Mythra Code Beta.lnk` with the AppUserModelID
+`com.mythra.code.beta` (so toasts say "Mythra Code Beta"); uninstall entry
+`HKCU\...\Uninstall\Mythra Code Beta`; no updater plugin and no update feed. 1.x (`com.kiwi.harness`,
+`%LOCALAPPDATA%\Mythra Code\`, uninstall entry `Mythra Code`) shares none of these, so neither
+installer nor 1.x's updater sees the other. The shell, the installer hooks and the engine agree on
+the data root: the shell maps the identifier to `~/.mythra/code-beta` (`paths::data_root`) and passes
+it to the engine as `MYTHRA_HOME`; the setup helper uses the same function with the identifier the
+hooks pass (`${BUNDLEID}`).
 
 ## How the pieces fit
 
@@ -176,3 +244,33 @@ inherited std handles).
 
 Not checked live: the notifications toggle (the fake engine's turns were held by the project
 folder's writer lease during the attempt), and macOS (toasts aren't built there yet).
+
+## Verified on the PC for M7.3 (2026-12-19)
+
+`pnpm desktop:build` (1 min 30 s for the shell): `Mythra Code Beta_2.0.0-alpha.1_x64-setup.exe`,
+26.0 MiB. The app was always started through `explorer.exe`, so the engine ran outside the agent
+terminal's job (no `no-breakaway` warning in `shell.log`). Running work was a real Run session
+started over the engine's WebSocket (`project.add`, `thread.create` without a message,
+`runConfig.set`, `runSession.start`). The installer was driven through UI Automation.
+
+| Check | Result |
+| --- | --- |
+| Fresh silent install | ✔ Exit 0, no prompt. Files, Start menu entry and uninstall entry as above. |
+| `--installer-status` with a Run going | ✔ Exit code 1. |
+| Silent install over running work | ✔ Exit 2; engine, Run, shell and every file unchanged. |
+| Interactive install, **Cancel** | ✔ The prompt "Mythra Code Beta: 1 run is still working." with Yes/No/Cancel; Cancel quit setup, and the engine, the shell and the Run kept going. |
+| Interactive install, **No** (stop) | ✔ The shell quit on the event (≈100 ms), `drain(stop)` stopped the Run, the engine's verified exit came 0.3 s later, then every file was replaced. No `mythra-*` or Run process was left. |
+| Interactive install, **Yes** (wait), Run ending by itself after 40 s | ✔ The details showed "asked the engine (pid …) to wait" and "still waiting: 1 running (10s)"; the engine exited when the Run ended (17 s), then setup installed. |
+| No running work | ✔ No prompt; the idle engine was stopped and setup went on. |
+| Hard limit | ✔ `--installer-drain … wait 5` returned 22 after 5.2 s and left the engine draining with its Run (nothing killed). A following install with **No** logged "drain(wait) upgraded to drain(stop)" and completed. |
+| Interactive uninstall with a Run going | ✔ Same prompt worded for uninstall; **No** stopped the Run, then the folder, shortcuts and uninstall entry went. The details end with "Kept your threads and settings in C:\Users\…\.mythra\code-beta, and the voice key in Credential Manager." `mythra.db`, logs and outputs were still there. |
+| Silent uninstall with a Run going | ✔ Refused: files and uninstall entry stayed. |
+| Silent uninstall, app open, engine just drained by hand | ✔ The still-open shell had already started a new engine (the race the shell-first order exists for); the uninstaller quit the shell, stopped that engine and removed everything, including the folder. |
+| 1.x | ✔ `%LOCALAPPDATA%\Mythra Code\` and its uninstall entry untouched throughout. |
+
+Not checked: the "app still open" (20) and "engine not answering" (21/201) paths, which need an
+old shell without the quit event or a hung engine; the reinstall page's "uninstall before
+installing" on a real upgrade between two versions, and `/UPDATE` (no updater yet, M7.2/M7.5); the
+wait-timeout prompt inside setup (only the helper's exit code, at a 5 s limit). An installer window
+left open on its Finish page keeps `%LOCALAPPDATA%\Mythra Code Beta` as its working directory, so an
+uninstall run meanwhile leaves the empty folder behind (PLATFORM-028); that only happened in QA.

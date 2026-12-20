@@ -629,7 +629,7 @@ Deliverable: 2.0.0 promoted to latest, with 1.x installs updated or clearly told
 
 - [ ] M7.1 [P] Import 1.x: backup-API copy, `app_state` and `local_transcript_*` tables, fixture tests, the report of what didn't come over, the old-data panel.
 - [ ] M7.2 [P] Release tooling: `release:build` (Mac/PC), `release:publish` with minisign verification, `release:promote`, `release:status`.
-- [ ] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
+- [x] M7.3 [P] (PC) NSIS: drain-then-install flow, uninstall that leaves `~/.mythra/code` intact, beta identity.
 - [ ] M7.4 [P] (Mac) Signing, notarizing and stapling the app with its sidecars, and the DMG.
 - [ ] M7.5 Staging kit and update drill on (PC) and (Mac), plus the fallback 1.38.0 bridge if needed.
 - [ ] M7.6 [P] Performance: 8 parallel streams and a 10,000-message thread on both webviews; input p95 under 100 ms.
