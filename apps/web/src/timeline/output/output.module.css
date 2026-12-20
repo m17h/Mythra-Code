@@ -1,0 +1,75 @@
+/* primitives.md › Log and terminal: --font-mono, --text-prose, pre-wrap, a 4ch hanging indent,
+ * --ansi-* colours, links in --link with a 40% underline. Inline in the work log it is a sunken well
+ * that scrolls on its own after a few hundred pixels. */
+.log {
+  max-height: 40vh;
+  overflow: auto;
+  margin: var(--sp-4) 0 var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-1);
+  font: var(--fs-code) / var(--lh-code) var(--font-mono);
+  font-variant-ligatures: none;
+  color: var(--text-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.ln {
+  min-height: var(--lh-code);
+  padding-left: 4ch;
+  text-indent: -4ch;
+}
+
+.cut {
+  margin-bottom: var(--sp-4);
+  font-family: var(--font-ui);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.red {
+  color: var(--ansi-red);
+}
+.green {
+  color: var(--ansi-green);
+}
+.yellow {
+  color: var(--ansi-yellow);
+}
+.blue {
+  color: var(--ansi-blue);
+}
+.magenta {
+  color: var(--ansi-magenta);
+}
+.cyan {
+  color: var(--ansi-cyan);
+}
+.bold {
+  font-weight: var(--fw-semibold);
+}
+.dim {
+  color: var(--text-3);
+}
+
+.link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-indent: 0;
+  color: var(--link);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link > span {
+  color: inherit;
+}

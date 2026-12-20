@@ -1,0 +1,183 @@
+// The timeline's rows, built from the thread's items, turns and child tasks. Each row is one
+// virtualized element. An agent turn condenses its work (tool calls, reasoning) into one run row
+// above its reply; a sub-agent launch becomes the turn's agents record instead of a work-log line.
+// How a turn ended comes from the engine's Turn, never from a timer.
+import type { EntityOf } from "@mythra/client";
+
+export type Item = EntityOf<"item">;
+export type Turn = EntityOf<"turn">;
+export type Child = EntityOf<"childTask">;
+// Store types are Lenient: every discriminant also allows "unknown" (a newer engine's value).
+export type ItemOf<T extends string> = Extract<Item, { type: T | "unknown" }>;
+export type WorkItem = ItemOf<"tool"> | ItemOf<"reasoning">;
+
+export type Row =
+  | { kind: "user"; key: string; item: ItemOf<"user"> }
+  | { kind: "run"; key: string; turn: Turn | undefined; work: readonly WorkItem[] }
+  | { kind: "text"; key: string; item: ItemOf<"assistant"> }
+  | { kind: "visual"; key: string; item: ItemOf<"visual"> }
+  | { kind: "image"; key: string; item: ItemOf<"image"> }
+  | { kind: "notice"; key: string; item: ItemOf<"notice"> }
+  | { kind: "request"; key: string; item: ItemOf<"request"> }
+  | { kind: "report"; key: string; item: ItemOf<"report"> }
+  | { kind: "agents"; key: string; children: readonly Child[] }
+  | { kind: "ended"; key: string; turn: Turn }
+  | { kind: "unknown"; key: string; item: Item };
+
+/** Turn statuses that end a turn with something to say about it. */
+const ENDED: ReadonlySet<string> = new Set([
+  "interrupted",
+  "failed",
+  "cancelled",
+  "unresolved",
+  "abandoned",
+]);
+export const ACTIVE: ReadonlySet<string> = new Set(["starting", "running", "stopping"]);
+
+export function endedWithNote(turn: Turn): boolean {
+  return ENDED.has(turn.status) || turn.delivery === "unknown";
+}
+
+const isWork = (i: Item): i is WorkItem =>
+  (i.type === "tool" && !i.childTaskId && i.tool !== "subagent") || i.type === "reasoning";
+
+export interface RowInput {
+  items: readonly Item[];
+  turns: ReadonlyMap<string, Turn>;
+  children: readonly Child[];
+}
+
+/** Rows in timeline order. `previous` lends unchanged rows their identity, so memoized rows skip. */
+export function buildRows(input: RowInput, previous?: ReadonlyMap<string, Row>): Row[] {
+  const { items, turns } = input;
+  const work = new Map<string, WorkItem[]>();
+  const lastIndex = new Map<string, number>();
+  items.forEach((item, i) => {
+    if (!item.turnId) return;
+    lastIndex.set(item.turnId, i);
+    if (!isWork(item)) return;
+    const list = work.get(item.turnId);
+    if (list) list.push(item);
+    else work.set(item.turnId, [item]);
+  });
+  const childrenOf = new Map<string, Child[]>();
+  for (const c of input.children) {
+    const list = childrenOf.get(c.parentTurnId);
+    if (list) list.push(c);
+    else childrenOf.set(c.parentTurnId, [c]);
+  }
+
+  const rows: Row[] = [];
+  const runShown = new Set<string>();
+  const push = (row: Row) => rows.push(reuse(row, previous));
+
+  items.forEach((item, i) => {
+    const turnId = item.turnId;
+    const turn = turnId ? turns.get(turnId) : undefined;
+    // The run line goes above the turn's first reply, or right after its message while it works.
+    if (turnId && item.type !== "user" && !runShown.has(turnId)) {
+      runShown.add(turnId);
+      const done = work.get(turnId);
+      if (done?.length || (turn && ACTIVE.has(turn.status))) {
+        push({ kind: "run", key: `run:${turnId}`, turn, work: done ?? [] });
+      }
+    }
+    const row = itemRow(item);
+    if (row) push(row);
+    if (turnId && lastIndex.get(turnId) === i) {
+      if (item.type === "user" && turn && ACTIVE.has(turn.status) && !runShown.has(turnId)) {
+        runShown.add(turnId);
+        push({ kind: "run", key: `run:${turnId}`, turn, work: [] });
+      }
+      const kids = childrenOf.get(turnId);
+      if (kids?.length) push({ kind: "agents", key: `agents:${turnId}`, children: kids });
+      if (turn && endedWithNote(turn)) push({ kind: "ended", key: `end:${turnId}`, turn });
+    }
+  });
+  return rows;
+}
+
+function itemRow(item: Item): Row | null {
+  switch (item.type) {
+    case "user":
+      return { kind: "user", key: item.id, item };
+    case "assistant":
+      return item.text || item.streaming ? { kind: "text", key: item.id, item } : null;
+    case "visual":
+      return { kind: "visual", key: item.id, item };
+    case "image":
+      return { kind: "image", key: item.id, item };
+    case "notice":
+      return { kind: "notice", key: item.id, item };
+    case "request":
+      return { kind: "request", key: item.id, item };
+    case "report":
+      return { kind: "report", key: item.id, item };
+    case "tool":
+    case "reasoning":
+      return null; // in the run row's work log, or the agents record
+    default:
+      return { kind: "unknown", key: item.id, item };
+  }
+}
+
+/** The previous row object when nothing it shows changed (shallow, one level into arrays). */
+function reuse(row: Row, previous?: ReadonlyMap<string, Row>): Row {
+  const old = previous?.get(row.key);
+  if (!old || old.kind !== row.kind) return row;
+  const a = row as Record<string, unknown>;
+  const b = old as Record<string, unknown>;
+  for (const k of Object.keys(a)) {
+    const x = a[k];
+    const y = b[k];
+    if (x === y) continue;
+    if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return row;
+    if (x.some((v, i) => v !== y[i])) return row;
+  }
+  return old;
+}
+
+/** "read 9 files, 2 edits, 2 commands": what a turn did, by kind, in a fixed order. */
+export function workSummary(work: readonly WorkItem[]): string {
+  const counts = new Map<string, number>();
+  const add = (k: string, n = 1) => counts.set(k, (counts.get(k) ?? 0) + n);
+  for (const w of work) {
+    if (!("tool" in w)) continue;
+    if (w.tool === "read") add("read", Math.max(1, w.paths?.length ?? 1));
+    else add(w.tool);
+  }
+  const parts: string[] = [];
+  const say = (k: string, one: string, many: string) => {
+    const n = counts.get(k);
+    if (n) parts.push(`${n} ${n === 1 ? one : many}`);
+  };
+  const read = counts.get("read");
+  if (read) parts.push(`read ${read} ${read === 1 ? "file" : "files"}`);
+  say("edit", "edit", "edits");
+  say("command", "command", "commands");
+  say("search", "search", "searches");
+  say("web", "web lookup", "web lookups");
+  say("mcp", "tool call", "tool calls");
+  say("mythra", "Mythra call", "Mythra calls");
+  say("other", "other step", "other steps");
+  say("unknown", "other step", "other steps");
+  return parts.join(", ");
+}
+
+/** "2m 40s", "12s", "1h 04m". */
+export function formatDuration(ms: number, coarse = false): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return coarse ? `${m}m` : `${m}m ${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+/** "10:47", local time. */
+export function clockTime(iso: string | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}

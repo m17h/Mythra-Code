@@ -88,13 +88,17 @@ function inlineLibrary(name: string, source: string | undefined): string {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-/** Reports the content's height and any script error to the parent, tagged with the frame id. */
+/**
+ * Reports the content's height, any script error and anything the CSP blocked (a page that tried the
+ * network) to the parent, tagged with the frame id.
+ */
 function prelude(frameId: string): string {
   return `<script>(()=>{const id=${scriptJson(frameId)};let last=-1;
 const post=(m)=>parent.postMessage(Object.assign({mythraFrame:id},m),"*");
 const size=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h!==last){last=h;post({type:"size",height:h});}};
 new ResizeObserver(size).observe(document.documentElement);addEventListener("load",size);
 addEventListener("error",(e)=>post({type:"error",message:String(e.message||"Script error")}));
+addEventListener("securitypolicyviolation",(e)=>post({type:"blocked",url:String(e.blockedURI||""),directive:String(e.effectiveDirective||"")}));
 globalThis.__mythraFail=(m)=>{post({type:"error",message:String(m)});const p=document.createElement("pre");p.className="mythra-error";p.textContent=String(m);document.body.append(p);};
 })();</script>`;
 }
@@ -162,7 +166,11 @@ ${body(v, libs, o)}
   };
 }
 
-export type FrameMessage = { type: "size"; height: number } | { type: "error"; message: string };
+export type FrameMessage =
+  | { type: "size"; height: number }
+  | { type: "error"; message: string }
+  /** The CSP refused something: `url` is what the page asked for, `directive` the rule it hit. */
+  | { type: "blocked"; url: string; directive: string };
 
 /**
  * A message from a visual frame, or null. Only messages whose source is that frame's window, with
@@ -181,6 +189,9 @@ export function readFrameMessage(
   }
   if (d.type === "error" && typeof d.message === "string") {
     return { type: "error", message: d.message.slice(0, 2_000) };
+  }
+  if (d.type === "blocked" && typeof d.url === "string" && typeof d.directive === "string") {
+    return { type: "blocked", url: d.url.slice(0, 2_000), directive: d.directive.slice(0, 64) };
   }
   return null;
 }
