@@ -95,3 +95,7 @@ we're much closer now than we were before."
     a sub-agent thread which we shouldn't be showing there and in another it's a terminal? I just don't
     get it." A panel must have one obvious purpose, a clear label, and appear only because the user asked
     for it. Sub-agents are threads: they open in the main area like any thread, not in a side panel.
+20. **Sub-agent threads open in the main chat window, with an easy way back.** "Users should be able to
+    look at sub agent threads if they want but it should be displayed in the main chat window with an
+    easy button to go back to the parent thread." One obvious "back to <parent>" control, always visible
+    while viewing a sub-agent (and the keyboard equivalent), and the parent's place is kept on return.
