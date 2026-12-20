@@ -79,3 +79,58 @@ export async function gcSnapshots(git: Git, at: string, budget: SnapshotBudget):
   }
   return { deleted: doomed.map((r) => r.ref), kept: refs.length - doomed.length };
 }
+
+export interface PruneOptions {
+  /**
+   * Only refs whose scope starts with this are considered (`<owner>.` for
+   * `refs/mythra/snapshots/<owner>.<kind>/<id>`): another engine's refs in the same repository,
+   * and refs from before scopes named an owner, are never touched.
+   */
+  scopePrefix: string;
+  /** Trees still referenced: a ref whose commit holds one of them is never deleted. */
+  keepTrees: ReadonlySet<string>;
+  /** A ref younger than this is never deleted: its snapshot row may not be committed yet. */
+  minAgeMs: number;
+  /** At most this many deletions per call (oldest first). */
+  max: number;
+  now?: number;
+}
+
+/**
+ * Deletes this owner's snapshot refs whose tree nothing references any more, in one transaction,
+ * each bound to the commit it was seen at. Objects go with the user's next `git gc`.
+ */
+export async function pruneSnapshotRefs(git: Git, at: string, o: PruneOptions): Promise<GcResult> {
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9_-]*\.$/.test(o.scopePrefix)) {
+    throw new Error(`pruneSnapshotRefs needs an owner prefix ending in ".": ${o.scopePrefix}`);
+  }
+  const loc = await locateRepo(git, at);
+  const out = await git.text(
+    [
+      "for-each-ref",
+      "--sort=committerdate",
+      "--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(tree)",
+      `${SNAPSHOT_REF_PREFIX}`,
+    ],
+    { cwd: loc.root },
+  );
+  const prefix = `${SNAPSHOT_REF_PREFIX}${o.scopePrefix}`;
+  const now = o.now ?? Date.now();
+  const doomed: { ref: string; commit: string }[] = [];
+  let kept = 0;
+  for (const line of out.split("\n")) {
+    const [ref, commit, time, tree] = line.split("\0");
+    if (!ref?.startsWith(prefix) || !commit || !time || !tree) continue;
+    const young = now - Number(time) * 1000 < o.minAgeMs;
+    if (young || o.keepTrees.has(tree) || doomed.length >= o.max) kept++;
+    else doomed.push({ ref, commit });
+  }
+  if (doomed.length > 0) {
+    const input = doomed.map((r) => `delete ${r.ref}\0${r.commit}\0`).join("");
+    await git.run(["update-ref", "-m", "mythra snapshot gc", "--stdin", "-z"], {
+      cwd: loc.root,
+      input,
+    });
+  }
+  return { deleted: doomed.map((r) => r.ref), kept };
+}

@@ -21,6 +21,7 @@ import type { EnginePorts, ExecPort, FeaturePorts, GitPort, ProviderPort } from 
 import type { Subscription, SubscriptionSink } from "./publish.ts";
 import { markRunning, recover } from "./recovery.ts";
 import { parseDoc } from "./rows.ts";
+import { collectSnapshotGarbage, ownedGitPort, scheduleSnapshotGc } from "./snapshot-gc.ts";
 import { unsupportedFeatures } from "./stubs.ts";
 import { realClock, ulidIds } from "./support.ts";
 import { Tx } from "./tx.ts";
@@ -87,6 +88,11 @@ export interface Engine {
    * hears it, and queued turns retry T2.
    */
   providersChanged(): Promise<void>;
+  /**
+   * One snapshot-ref GC pass now (it also runs a minute after start and every few hours). Removes
+   * only this engine's refs that nothing references, older than `minAgeMs` (default an hour).
+   */
+  collectSnapshotGarbage(o?: { minAgeMs?: number }): Promise<{ deleted: number }>;
   /** Resolves once every actor has drained the work posted so far (tests, shutdown). */
   settle(): Promise<void>;
   /** A clean stop: provider sessions close, then the store. */
@@ -126,6 +132,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     ...(o.storeWorkerUrl === undefined ? {} : { workerUrl: o.storeWorkerUrl }),
   });
   const hostId = await loadHostId(store, ports);
+  ports.git = ownedGitPort(ports.git, hostId);
   const core = new EngineCore({
     store,
     ports,
@@ -142,6 +149,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   for (const port of core.featurePorts()) await port.attach?.(host);
   await delegation.recover();
   core.state = "ready";
+  const gc = scheduleSnapshotGc(core);
   const closeFeatures = () =>
     Promise.all(
       core.featurePorts().map((p) => p.close?.().catch((err) => core.log("feature close", err))),
@@ -177,11 +185,13 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       );
       for (const { id } of rows) core.actor(id).kick();
     },
+    collectSnapshotGarbage: (gcOptions) => collectSnapshotGarbage(core, gcOptions),
     settle: () => core.settle(),
     async close() {
       if (closed) return;
       closed = true;
       core.state = "draining";
+      await gc.stop();
       await core.settle();
       await closeFeatures();
       await core.settle();
@@ -192,6 +202,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     async halt() {
       if (closed) return;
       closed = true;
+      void gc.stop();
       await core.halt();
       await closeFeatures();
       await store.close();

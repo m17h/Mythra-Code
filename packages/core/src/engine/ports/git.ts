@@ -26,6 +26,8 @@ export interface GitPort {
     root: string;
     slug: string;
     from: string;
+    /** The snapshot ref's scope (default `delegation`). */
+    scope?: string;
   }): Promise<{ path: string; branch: string; baseCommit: string; snapshotRef: string }>;
   /**
    * A new managed worktree at `head` holding exactly `tree` (a pinned snapshot's files, verified
@@ -38,6 +40,20 @@ export interface GitPort {
     head: string;
     tree: string;
   }): Promise<{ path: string; branch: string; baseCommit: string }>;
+  /**
+   * Deletes the snapshot refs whose scope starts with `scopePrefix` (this engine's `<hostId>.`),
+   * whose tree isn't in `keepTrees`, and that are older than `minAgeMs`; at most `max` of them.
+   */
+  pruneSnapshots?(
+    repo: string,
+    o: {
+      scopePrefix: string;
+      keepTrees: ReadonlySet<string>;
+      minAgeMs: number;
+      max: number;
+      now: number;
+    },
+  ): Promise<{ deleted: number }>;
   /** Hashes the working tree (tracked + non-ignored untracked) and pins it under a private ref. */
   snapshot(path: string, scope: string): Promise<{ head: string | null; tree: string }>;
   /** The working tree's tree id right now, without pinning it. */
