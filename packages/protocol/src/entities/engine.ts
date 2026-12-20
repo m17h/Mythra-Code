@@ -53,6 +53,16 @@ export type Capabilities = z.infer<typeof Capabilities>;
 
 export const ProviderInfo = z.object({
   id: ProviderId,
+  /**
+   * The provider's product name as its adapter reports it ("Claude Code", "Codex"). Clients show
+   * this, never a name derived from `id`. Optional on the wire only for older engines.
+   */
+  displayName: z.string().min(1).optional(),
+  /**
+   * Which bundled logo a client draws ("claude", "codex"). A key the client doesn't know, or none,
+   * gets a neutral mark. It names artwork, not a provider: clients still read capabilities.
+   */
+  logo: z.string().min(1).optional(),
   status: z.enum(["ready", "notInstalled", "tooOld", "signedOut", "billingAmbiguous", "error"]),
   version: z.string().optional(),
   minVersion: z.string(),

@@ -21,6 +21,7 @@ import {
   type FakeScript,
   type ProviderAdapter,
   type ProviderSession,
+  type TurnSend,
 } from "@mythra/provider-kit";
 import type { DispatchReply } from "../bus.ts";
 import { createEngine, type Engine } from "../engine.ts";
@@ -30,6 +31,9 @@ export interface Counts {
   opens: number;
   sends: number;
   responds: number;
+  steers: number;
+  /** Every send's input, as the adapter got it (images included). */
+  sent: TurnSend[];
 }
 
 function counted(
@@ -43,9 +47,17 @@ function counted(
     },
     send(input) {
       counts.sends++;
+      counts.sent.push(input);
       return s.send(input);
     },
-    ...(s.steer ? { steer: s.steer.bind(s) } : {}),
+    ...(s.steer
+      ? {
+          steer(input: TurnSend) {
+            counts.steers++;
+            return s.steer?.(input) ?? Promise.reject(new Error("no steer"));
+          },
+        }
+      : {}),
     interrupt: () => s.interrupt(),
     respond(id, answer) {
       counts.responds++;
@@ -81,7 +93,7 @@ export const BINDING = { provider: "codex", model: "fake-model", permissionMode:
 export class Harness {
   readonly dataDir: string;
   readonly projectDir: string;
-  readonly counts: Counts = { opens: 0, sends: 0, responds: 0 };
+  readonly counts: Counts = { opens: 0, sends: 0, responds: 0, steers: 0, sent: [] };
   readonly errors: unknown[] = [];
   engine!: Engine;
   readonly #script: FakeScript;

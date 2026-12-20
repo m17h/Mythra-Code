@@ -6,7 +6,7 @@
 // steer folded into the next result, an extra interrupt ends the run as cancelled.
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { REC_SESSION, syntheticFrames } from "./scenarios.ts";
+import { describeContent, REC_SESSION, say, syntheticFrames } from "./scenarios.ts";
 
 type Data = Record<string, unknown>;
 interface Frame {
@@ -68,6 +68,8 @@ let prompt: { rec: string; live: string; started: boolean } | null = null;
 const steers: string[] = [];
 let pos = 0;
 let waiting: Kind | null = null;
+/** The last user message read off stdin, exactly as the SDK wrote it. */
+let lastUser: Data | null = null;
 
 const notify = () => {
   const w = wake;
@@ -206,6 +208,7 @@ async function run(): Promise<void> {
         continue;
       }
       if (kind === "user") {
+        lastUser = got;
         ids.set(String(d.uuid), String(got.uuid));
         prompt ??= { rec: String(d.uuid), live: String(got.uuid), started: false };
       }
@@ -215,6 +218,11 @@ async function run(): Promise<void> {
     if (d.type === "mythra_fake") {
       if (d.op === "exit") process.exit(Number(d.code ?? 1));
       if (d.op === "restart") break;
+      // Answers with what the prompt carried, so a test sees the bytes that crossed stdin.
+      if (d.op === "describePrompt") {
+        const text = describeContent((lastUser?.message as Data | undefined)?.content);
+        for (const f of say(String(d.msg ?? "msg_describe"), text)) emit(f.data);
+      }
       continue;
     }
     if (lastT !== null) await sleep(Math.min(MAX_GAP_MS, Math.max(0, f.t - lastT)));

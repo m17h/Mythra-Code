@@ -100,7 +100,8 @@ export type HelloResult = z.infer<typeof HelloResult>;
 
 /** Limits from §1.2 and §3.3, as the engine reports them in `hello`. */
 export const WIRE_LIMITS = {
-  maxInboundFrame: 8 * 1024 * 1024,
+  // 6 MiB of image or audio is exactly 8 MiB of base64; the 64 KiB covers the JSON-RPC envelope.
+  maxInboundFrame: 8 * 1024 * 1024 + 64 * 1024,
   maxOutboundFrame: 4 * 1024 * 1024,
   maxOutboundBuffer: 16 * 1024 * 1024,
   maxSubscriptionPending: 2 * 1024 * 1024,

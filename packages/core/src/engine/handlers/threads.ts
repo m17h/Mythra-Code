@@ -12,6 +12,13 @@ import type {
   TurnInput,
 } from "@mythra/protocol";
 import { FREE_LEASE } from "../../lifecycle/lease.ts";
+import {
+  ATTACHMENT_OWNER,
+  holdAttachments,
+  requireImages,
+  verifyAttachments,
+  verifyInput,
+} from "../../visuals/attachments.ts";
 import { bindingInput, resolveBinding } from "../binding.ts";
 import { checkRev, invalidState, notFound } from "../errors.ts";
 import { leaseView } from "../leases.ts";
@@ -91,7 +98,9 @@ function titleOf(a: CreateArgs): { title: string; titleSource: ThreadTitleSource
     : { title: "New task", titleSource: "placeholder" };
 }
 
-function createThread(ctx: HandlerCtx, a: CreateArgs) {
+async function createThread(ctx: HandlerCtx, args: CreateArgs) {
+  const message = await verifyInput(ctx.core.ports.blobs, args.message);
+  const a: CreateArgs = { ...args, ...(message ? { message } : {}) };
   return onGlobal(ctx, async (tx, at) => {
     const { core } = ctx;
     const ids = core.ports.ids;
@@ -100,6 +109,7 @@ function createThread(ctx: HandlerCtx, a: CreateArgs) {
     if (project.state !== "ready") throw invalidState(project.state, "the project isn't ready");
     const { checkout, isNew } = await pickCheckout(ctx, project, a.checkout, at);
     const binding = resolveBinding(core.ports.providers, a.binding, checkout);
+    requireImages(core.ports, binding.provider, a.message);
     const threadId = ids.next("ThreadId");
     const taskId = ids.next("TaskId");
     const itemId = ids.next("ItemId");
@@ -224,18 +234,26 @@ export const threadHandlers: HandlerTable = {
       else dispatchQueue(s, actor);
     }),
 
-  "draft.set": (ctx, a: { threadId: string; text: string; attachments: Draft["attachments"] }) =>
-    onThread(ctx, a.threadId, async (s) => {
+  /** The draft holds its images (`blob_refs`), so they survive blob GC and a reload. */
+  "draft.set": async (
+    ctx,
+    a: { threadId: string; text: string; attachments: Draft["attachments"] },
+  ) => {
+    const attachments = await verifyAttachments(ctx.core.ports.blobs, a.attachments);
+    return onThread(ctx, a.threadId, async (s) => {
       const prev = await loadDraft(ctx.core.store, a.threadId);
       const draft: Draft = {
         threadId: s.thread.id,
         draftRev: (prev?.draftRev ?? 0) + 1,
         text: a.text,
-        attachments: a.attachments,
+        attachments,
         updatedAt: s.at,
         updatedBy: ctx.cmd.principal.id,
       };
       putDraft(s.tx, draft);
+      const owner = { type: ATTACHMENT_OWNER.draft, id: s.thread.id };
+      holdAttachments(s.tx, owner, attachments, s.at, { replace: true });
       s.tx.result = { draftRev: draft.draftRev };
-    }),
+    });
+  },
 };

@@ -18,7 +18,7 @@ import {
 } from "@mythra/provider-kit";
 import { accountFromRead, billingRefusal, type CodexBilling, type CodexMode } from "./account.ts";
 import { responseFor } from "./approvals.ts";
-import { redactFrame, turnParams } from "./config.ts";
+import { redactFrame, turnParams, userInput } from "./config.ts";
 import { isDeliveryUnknown, RpcReplyError } from "./connection.ts";
 import { configStamp } from "./home.ts";
 import type { CodexParsed } from "./parser.ts";
@@ -111,7 +111,8 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     if (malformedString(input.text) !== null) {
       throw new ProviderError("protocol", "the message has malformed text; nothing was sent");
     }
-    const params = turnParams(this.#threadId, input.text, this.#d.options, input.effort);
+    this.#refuseImages(input);
+    const params = turnParams(this.#threadId, input, this.#d.options, input.effort);
     const turn: Turn = {
       queue: new AsyncQueue<NormalizedEvent>(),
       stop: "none",
@@ -127,6 +128,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
     const turnId = this.parser.turnId;
     if (!this.#turn || this.#closed) return { accepted: false, reason: "notRunning" };
     if (!turnId) return { accepted: false, reason: "notRunning" };
+    this.#refuseImages(input);
     await this.#checkAccount();
     const steerId = `steer-${++this.#steerSeq}`;
     const settled = new Promise<SteerResult>((resolve) => this.#steers.set(steerId, resolve));
@@ -138,7 +140,7 @@ export class CodexSession implements ProviderSession, RuntimeSink {
         {
           threadId: this.#threadId,
           clientUserMessageId: steerId,
-          input: [{ type: "text", text: input.text, text_elements: [] }],
+          input: userInput(input),
           expectedTurnId: turnId,
         },
         this,
@@ -197,6 +199,17 @@ export class CodexSession implements ProviderSession, RuntimeSink {
   }
 
   // ── Internals ──────────────────────────────────────────────────────────────────────────────
+
+  /** A model that takes no image input gets none: refused before anything is written. */
+  #refuseImages(input: TurnSend): void {
+    if (input.images?.length && !this.init.capabilities.images) {
+      // quirk: CODEX-053
+      throw new ProviderError(
+        "unsupported",
+        `${this.init.model} doesn't take images; nothing was sent`,
+      );
+    }
+  }
 
   async #start(turn: Turn, params: Record<string, unknown>): Promise<void> {
     try {

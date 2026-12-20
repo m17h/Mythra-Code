@@ -146,6 +146,11 @@ checkoutId, checkoutIdentity, isolated`, plus `requires = {afterTurnId, status: 
 | Q10 | `pending`/`held` | `queue.remove` | expected rev | `removed` | — |
 | Q11 | `pending` | engine recovery after a crash | thread had a turn in `starting`/`running` | `held` (`engineRestart`) | — |
 | Q12 | `pending` | engine start after a **clean drain** | — | `pending` | dispatch resumes normally (revalidated at Q4) |
+| Q13 | `pending` | `queue.steer` ("Send now") | expected rev; the thread's active turn is `running` on a provider with `capabilities.steer`; the entry's binding equals that turn's (I-Q1) | `dispatching` with `steer = {turnId}` | after commit: steer it into that turn, once (a write RPC, never retried); nothing else can edit, remove or dispatch it meanwhile |
+| Q14 | `dispatching` (steer) | the provider took the steer | — | `dispatched` (`dispatchedTurnId` = that turn) | the user item (and its image items) joins that turn |
+| Q15 | `dispatching` (steer) | the provider provably didn't take it (refused, or nothing was written: the turn changed, an attachment is gone) | — | `pending` | an `info` notice; the queue gets a chance to dispatch (Q3) |
+| Q16 | `dispatching` (steer) | written, never confirmed or refused | — | `held` (`deliveryUnknown`) | Desk entry `queueHeld`; only Q8 (release) or Q10 sends or drops it (I-D2) |
+| Q17 | `pending` | `queue.steer` on an idle thread | expected rev; no active turn, no thread hold | `dispatching` | `requires.afterTurnId` := none (the user's choice accepts how earlier turns ended, as Q8 does); then Q4–Q7 in the same transaction, past the head of the queue |
 
 Thread-level **dispatch hold** (`thread.hold`) blocks Q3 for the whole thread: `deliveryUnknown` (cleared by
 T23–T27), `engineRestart` (cleared by `thread.releaseHold`), `checkoutQuarantined` (cleared by L7/L8),
@@ -174,7 +179,9 @@ Spend counts only `billing = apiKey` usage. Running turns are never stopped by a
   rebinds it.
 - **I-Q2** A queue entry dispatches only after the turn it follows `completed`.
 - **I-Q3** Held entries never auto-release. Gate waits (§4.3) always auto-resume.
-- **I-Q4** Dispatch is FIFO by `position`; at most one entry per thread is `dispatching`.
+- **I-Q4** Dispatch is FIFO by `position`, except an entry the user sends now (Q13, Q17); at most one entry
+  per thread is `dispatching` when a transaction commits. An entry whose steer is out (Q13) at the head of
+  the queue holds dispatch (Q3) until Q14–Q16 says how it went.
 
 ---
 
@@ -438,6 +445,7 @@ changed and never kills. Details: [apps/desktop/README.md](../../apps/desktop/RE
 | Queue entry `pending` | thread had a non-terminal turn | `held` (`engineRestart`) |
 | Queue entry `pending` after clean drain | — | `pending` (Q12) |
 | Queue entry `dispatching` | — | `pending` (the transaction never committed a turn) |
+| Queue entry `dispatching` with `steer` | — | `held` (`deliveryUnknown`): the steer may have been written (Q16) |
 | Check run non-terminal | — | `cancelled` (`engineStopped`) |
 | Run session non-terminal | — | `lost` |
 | Terminal non-terminal | — | `closed` |

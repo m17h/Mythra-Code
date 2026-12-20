@@ -1126,20 +1126,25 @@ then turn boundaries, then platform, then cosmetics.
   1x `src-tauri/src/lib.rs:6932-6960`.
 
 ### CLAUDE-064 — Attachments
-- Status: deferred (M2.9 and the blob store; until then the adapter refuses attachments before sending)
-- Seen in: 1.x 1.37.3
+- Status: active (images; other files aren't attachments in 2.0)
+- Seen in: 1.x 1.37.3; the Agent SDK's `SDKUserMessage` (Messages API content blocks)
 - Symptom: Images must be base64 content blocks with a supported media type; non-image files are not
   content. A file outside the project is unreadable unless its folder is granted. Granting a file's parent
   can hand over `/`, a drive root, or a top-level system folder.
-- Handling: Images: `png`, `jpg`/`jpeg`, `gif`, `webp` as `{type:"image", source:{type:"base64",…}}`;
-  anything else is refused. Other files: a text block "Attached file available at: <path>" plus
-  `--add-dir <canonical parent>` (SDK `additionalDirectories`), refused when the parent is too broad
-  (depth check on the canonical path; `/private/<x>` counts one extra level on macOS). Read attachments
-  before spawning, so a missing file fails as **never sent**.
-- Proof: unit tests on the add-dir check.
-- Last known versions: CLI 2.1.331.
+- Handling: Only images are attachments. The engine checks each one's bytes (PNG, JPEG, GIF or WebP;
+  never SVG) when it's uploaded and again when it reads it for the send, before `writeBegin`, so a
+  missing or bad file fails as **never sent**. The adapter writes the user message's `content` as
+  `{type:"image", source:{type:"base64", media_type, data}}` blocks followed by one text block
+  (`content.ts` `userContent`); a steer carries them the same way. A slash command can't carry
+  images and is refused before writing. Other files (1.x's "Attached file available at" text plus
+  `additionalDirectories`) aren't offered.
+- Proof: "sends attached images as base64 blocks before the text, and refuses them on a slash
+  command" in `packages/provider-claude/src/images.test.ts` (the real SDK and the fake CLI, which
+  answers with the blocks it read off stdin).
+- Last known versions: CLI 2.1.346 (fake CLI in its wire shapes); not yet recorded live.
 - Removal condition: none expected.
-- Source: 1x `src-tauri/src/lib.rs:7376-7392`, `lib.rs:7579-7601`, `lib.rs:7603-7637`, `lib.rs:8313-8336`.
+- Source: 1x `src-tauri/src/lib.rs:7376-7392`, `lib.rs:7579-7601`, `lib.rs:7603-7637`, `lib.rs:8313-8336`;
+  `packages/provider-claude/src/content.ts`.
 
 ---
 

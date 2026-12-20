@@ -10,6 +10,7 @@ import type {
   TurnOrigin,
 } from "@mythra/protocol";
 import { createTurn } from "../lifecycle/turn.ts";
+import { ATTACHMENT_OWNER, addUserMessage, holdAttachments } from "../visuals/attachments.ts";
 import { fromRejection } from "./errors.ts";
 import type { ActorIo } from "./io.ts";
 import type { ThreadStep, ThreadView } from "./view.ts";
@@ -75,14 +76,10 @@ export function createTurnInStep(step: ThreadStep, io: ActorIo, n: NewTurn): Tur
   };
   step.create("turn", turn);
   step.setTurn(turn);
-  step.addItem(
-    {
-      type: "user",
-      turnId: id,
-      text: n.input.text,
-      attachments: n.input.attachments ?? [],
-      origin: n.origin,
-    },
+  holdAttachments(step.tx, { type: ATTACHMENT_OWNER.turn, id }, n.input.attachments, step.at);
+  addUserMessage(
+    step,
+    { turnId: id, text: n.input.text, attachments: n.input.attachments ?? [], origin: n.origin },
     n.itemId,
   );
   step.tx.afterCommit(() => io.kick());

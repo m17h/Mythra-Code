@@ -20,6 +20,7 @@ import type { CommandMeta } from "./actor.ts";
 import type { AppliedReceipt, EngineCore } from "./core.ts";
 import { EngineError, type StoredRefusal, toEngineError, unsupported } from "./errors.ts";
 import { attemptHandlers } from "./handlers/attempts.ts";
+import { blobHandlers } from "./handlers/blobs.ts";
 import { checkoutHandlers } from "./handlers/checkouts.ts";
 import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts";
 import { projectHandlers } from "./handlers/projects.ts";
@@ -43,6 +44,7 @@ const HANDLERS: HandlerTable = {
   ...handoffHandlers,
   ...attemptHandlers,
   ...checkoutHandlers,
+  ...blobHandlers,
 };
 
 /**
@@ -68,6 +70,7 @@ const CAPTURES_BINDING: ReadonlySet<string> = new Set([
   "turn.send",
   "turn.resolve",
   "queue.release",
+  "queue.steer",
   "handoff.start",
   "attempt.tryAnother",
   "attempt.requestChanges",
