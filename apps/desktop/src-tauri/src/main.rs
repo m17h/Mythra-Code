@@ -1,17 +1,23 @@
-//! Mythra Code desktop shell. Thin on purpose (PLAN.md §2): a window, a tray, single-instance, and
-//! attach-or-start for the engine, which lives in its own process and outlives this one.
+//! Mythra Code desktop shell. Thin on purpose (PLAN.md §2): a window, a tray with counts,
+//! notifications, open-in-editor/terminal, single-instance, and attach-or-start for the engine,
+//! which lives in its own process and outlives this one.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod attention;
 mod bootstrap;
 mod engine;
 mod engine_http;
+mod notify;
+mod open;
 mod paths;
 mod process;
 mod tray;
+mod watch;
 
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 use crate::engine::Engine;
+use crate::watch::Watch;
 
 fn main() {
     tauri::Builder::default()
@@ -20,7 +26,20 @@ fn main() {
             tray::show_main(app)
         }))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![engine::engine_connection])
+        .invoke_handler(tauri::generate_handler![
+            engine::engine_connection,
+            watch::shell_set_active_thread,
+            open::shell_open_in_editor,
+            open::shell_open_terminal,
+            open::shell_reveal_path,
+        ])
+        // Closing the window hides it; the tray keeps the shell (and its counts) going until Quit.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let engine = Engine::from_app(&handle)?;
@@ -29,6 +48,7 @@ fn main() {
                 &format!("shell {} starting", app.package_info().version),
             );
             app.manage(engine);
+            app.manage(Watch::new());
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&app.package_info().name)?;
             }
@@ -37,6 +57,7 @@ fn main() {
             // engine_connection call waits for it.
             std::thread::spawn(move || {
                 let _ = handle.state::<Engine>().ensure();
+                watch::start(handle);
             });
             Ok(())
         })

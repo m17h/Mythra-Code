@@ -51,6 +51,12 @@ interface EngineJson {
 Webviews never see `bootstrapSecret`. The shell exchanges it for a ticket (`POST /auth/ticket`) and passes the
 ticket to the webview via a Tauri command. A reconnecting webview asks the shell for a fresh ticket.
 
+The shell's own contract with its webview (Tauri commands such as `engine_connection` and
+`shell_open_in_editor`, and the `mythra:navigate` event a clicked notification sends) is in
+`packages/protocol/src/shell.ts`. It is not part of this protocol and never bumps its version. The shell
+itself is a client too: it holds one `desktop` connection subscribed to `desk` and `settings` for the
+tray count and notifications.
+
 ### 1.2 Framing
 
 - One JSON-RPC 2.0 object per WebSocket **text** frame. No batches.
@@ -579,6 +585,7 @@ interface Settings {
   relay: { hintDismissed: boolean };
   worktrees: { root: string /* short path on Windows, e.g. C:\mw */; diskBudgetBytes?: number };
   remote: { hosts: string[]; origins: string[] };          // [M6]
+  notifications?: { enabled: boolean };                    // desktop shell toasts; absent = on
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```

@@ -404,3 +404,31 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     reports `freedBytes`); Desk follow-ups waiting on the user (M3.19). Keep resets the index, so
     anything the user had staged in a project-folder checkout is unstaged (files are untouched).
     Repo-configured clean filters still run in snapshots and Keep's index reset, as before.
+- **Shell tray, notifications, open in editor (M2.12):** `apps/desktop/src-tauri` holds its own
+  `desktop` WebSocket client (`watch.rs`) subscribed to `desk` and `settings`. The tray count is Desk
+  buckets 1–3, and toasts are derived from Desk deltas (`attention.rs`). Closing the window now hides
+  it to the tray; tray Quit is how the shell exits. The details are in `apps/desktop/README.md`.
+  - **For the Desk agent (M2.11):** the shell keys on `DeskEntry.kind`. `checksFailed` and
+    `readyToReview` each toast when a new entry id appears. A `running` entry that disappears counts
+    as "finished", and one whose `refs.turnId` changes counts as "follow-up started". Keep ids stable
+    per thing (as `request:<id>` is), or every resnapshot looks new. Nothing else in the shell
+    depends on the M2.11 work.
+  - **Protocol additions:** `settings.notifications?: {enabled}` is optional (absent = on), and core
+    defaults and merges it. `packages/protocol/src/shell.ts` holds the shell ↔ web view contract: the
+    `mythra:navigate` event (`ShellNavigate`), the `shell_set_active_thread` and `shell_open_*`
+    commands, and `ShellError`. Fixtures are in `fixtures/v1/shell/`, and the Rust tests serialize
+    against the same files. **For the web app:** listen for `mythra:navigate`, call
+    `shell_set_active_thread` on route changes, and use `shell_open_*` for checkout paths.
+  - **Engine heartbeat bug (fixed by the coordinator at merge: the engine now drops a connection only
+    when a ping goes a whole tick unanswered; `ws/heartbeat.test.ts` reproduces the old drop):** in `apps/engine/src/ws/socket.ts`
+    the interval ticks every 30 s. It pings only when `quiet > every` and terminates when
+    `quiet > 2 * every`. A client that only answers pings is pinged on every other tick, so on the
+    tick that terminates, `quiet` is about 60 s minus the round trip, and normal setInterval drift
+    pushes it over. The engine then drops a healthy idle connection ("Connection reset without
+    closing handshake"). Seen once live, after 180 s.
+    - Suggested fix: ping when `quiet > every / 2`, or terminate only after an unanswered ping.
+    - The shell works around it by pinging every 15 s. The web client may hit it too; it reconnects.
+  - **Not done:** macOS toasts (`notify.rs` returns an error off Windows; the tray count still
+    works). There's no settings UI for `notifications.enabled`, `editor.command` or
+    `terminal.shell`, and the web app doesn't call the shell commands yet. Toast text uses the
+    thread title and Desk detail, so user content goes to the OS notification history.
