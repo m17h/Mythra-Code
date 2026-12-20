@@ -1,6 +1,7 @@
 // Keeps app-server processes: one per compatible profile, shared by its sessions, restarted after
 // a crash under a strict policy, and never used to replay a write.
-import { ProviderError } from "@mythra/provider-kit";
+import { LimitsEmitter, ProviderError } from "@mythra/provider-kit";
+import { limitsReport } from "./account.ts";
 import { RetryableReadError } from "./connection.ts";
 import { CodexRuntime, type RuntimeProfile } from "./runtime.ts";
 import type { JsonObject } from "./wire.ts";
@@ -48,6 +49,8 @@ export class CodexSupervisor {
   readonly #dedicated = new Set<CodexRuntime>();
   /** Shutdowns in progress, so dispose() waits for every process to be gone. */
   readonly #stopping = new Set<Promise<void>>();
+  /** Rate-limit pushes from every runtime: the account's quota is one, whichever process saw it. */
+  readonly limits = new LimitsEmitter();
 
   constructor(o: SupervisorOptions = {}) {
     this.#o = {
@@ -214,6 +217,10 @@ export class CodexSupervisor {
 
   async #spawn(profile: RuntimeProfile): Promise<CodexRuntime> {
     const rt = this.#o.create ? this.#o.create(profile) : new CodexRuntime(profile);
+    rt.onRateLimits = (r) => {
+      const report = limitsReport(r, "update");
+      if (report) this.limits.emit(report);
+    };
     try {
       await rt.start();
       return rt;

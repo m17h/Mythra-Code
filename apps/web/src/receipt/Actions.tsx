@@ -1,0 +1,206 @@
+import { CallError, type EntityOf } from "@mythra/client";
+import type { ReceiptId, ThreadId } from "@mythra/protocol";
+import { useRef, useState } from "react";
+import { useCanCall } from "../data/commands.ts";
+import { useClient } from "../data/hooks.ts";
+import { Button } from "../ui/Button.tsx";
+import { Dialog } from "../ui/Dialog.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { canStart, keepState } from "./keep.ts";
+import styles from "./Receipt.module.css";
+
+type Thread = EntityOf<"thread">;
+type Receipt = EntityOf<"receipt">;
+type CheckRun = EntityOf<"checkRun">;
+type Act = "keep" | "discard" | "markReviewed";
+
+/**
+ * The action bar (screens.md › Receipt): Keep (key), Mark reviewed, and Discard. Each gesture sends
+ * one command, once, at the thread revision on screen; the states shown are the engine's (the
+ * thread's review state) plus the one command in flight. `done` runs after an accepted command.
+ */
+export function Actions({
+  thread,
+  receipt,
+  checkRuns,
+  done,
+}: {
+  thread: Thread;
+  receipt: Receipt;
+  checkRuns: readonly CheckRun[];
+  done: (act: Act, text: string) => void;
+}) {
+  const client = useClient();
+  const canCall = useCanCall("attempt.keep");
+  const lock = useRef(false);
+  const [pending, setPending] = useState<Act | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Act, string>>>({});
+  const [dialog, setDialog] = useState<"keep" | "discard" | null>(null);
+  const [message, setMessage] = useState(receipt.keepMessage ?? thread.title);
+
+  const keep = keepState({
+    thread,
+    receiptId: receipt.id,
+    checkRuns,
+    canCall,
+    committing: pending === "keep",
+    error: errors.keep,
+  });
+  const open = canStart(keep) && pending === null;
+
+  async function run(act: Act) {
+    if (lock.current) return;
+    lock.current = true;
+    setPending(act);
+    setErrors((e) => ({ ...e, [act]: undefined }));
+    const threadId = thread.id as ThreadId;
+    const receiptId = receipt.id as ReceiptId;
+    const at = { expectRev: thread.rev };
+    try {
+      if (act === "keep") {
+        const r = await client.call("attempt.keep", { threadId, receiptId, message }, at);
+        setDialog(null);
+        done(act, `Kept as ${r.result.commit.slice(0, 7)} on ${r.result.branch}`);
+      } else if (act === "discard") {
+        await client.call("attempt.discard", { threadId }, at);
+        setDialog(null);
+        done(act, `Discarded attempt ${thread.label}`);
+      } else {
+        await client.call("attempt.markReviewed", { threadId, receiptId }, at);
+        done(act, "Marked reviewed");
+      }
+    } catch (err) {
+      const reason = err instanceof CallError ? err.message : String(err);
+      setErrors((e) => ({ ...e, [act]: reason }));
+    } finally {
+      lock.current = false;
+      setPending(null);
+    }
+  }
+
+  const label = thread.label || "this attempt";
+  return (
+    <div className={styles.actbar}>
+      {keep.phase === "kept" ? (
+        <span className={styles.state}>
+          <Icon name="check-circle" size={14} />
+          Kept{keep.commit ? ` as ${keep.commit.slice(0, 7)}` : ""}. Nothing was pushed or merged.
+        </span>
+      ) : keep.phase === "discarded" ? (
+        <span className={styles.state}>Discarded. The worktree stays until you remove it.</span>
+      ) : (
+        <>
+          <Button
+            variant="key"
+            busy={keep.phase === "committing"}
+            disabled={!open}
+            onClick={() => setDialog("keep")}
+          >
+            {keep.phase === "committing" ? "Committing" : `Keep ${label}`}
+          </Button>
+          {thread.review === "unreviewed" && (
+            <Button
+              busy={pending === "markReviewed"}
+              disabled={!open}
+              onClick={() => void run("markReviewed")}
+            >
+              Mark reviewed
+            </Button>
+          )}
+          {thread.review === "reviewed" && <span className={styles.stateQuiet}>Reviewed</span>}
+          {errors.markReviewed && (
+            <span className={styles.reasonNeg} role="status">
+              {errors.markReviewed}
+            </span>
+          )}
+          {(keep.phase === "blocked" || keep.phase === "failed") && (
+            <span
+              className={keep.phase === "failed" ? styles.reasonNeg : styles.reason}
+              role="status"
+            >
+              {keep.phase === "failed" ? `Keep failed: ${keep.reason}` : keep.reason}
+            </span>
+          )}
+          <span className={styles.end}>
+            <Button
+              variant="ghost"
+              negative
+              disabled={!open}
+              busy={pending === "discard"}
+              onClick={() => setDialog("discard")}
+            >
+              Discard {label}
+            </Button>
+          </span>
+        </>
+      )}
+
+      <Dialog
+        open={dialog === "keep"}
+        onClose={() => setDialog(null)}
+        title={`Keep attempt ${label}`}
+        description="Makes a reviewed commit on this attempt's branch with exactly the files this Receipt shows. Changes made after it stay uncommitted. Nothing is pushed or merged."
+        actions={
+          <>
+            <Button onClick={() => setDialog(null)}>Cancel</Button>
+            <Button
+              variant="key"
+              busy={keep.phase === "committing"}
+              disabled={!message.trim() || !canStart(keep) || pending !== null}
+              onClick={() => void run("keep")}
+            >
+              {keep.phase === "committing" ? "Committing" : "Keep"}
+            </Button>
+          </>
+        }
+      >
+        <label className={styles.msgLabel} htmlFor="keep-message">
+          Commit message
+        </label>
+        <textarea
+          id="keep-message"
+          data-autofocus=""
+          className={styles.msg}
+          value={message}
+          rows={5}
+          onChange={(e) => setMessage(e.target.value)}
+        />
+        {errors.keep && (
+          <p className={styles.error} role="alert">
+            {errors.keep}
+          </p>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={dialog === "discard"}
+        onClose={() => setDialog(null)}
+        alert
+        title={`Discard attempt ${label}?`}
+        description="Records that you won't keep it. Nothing is deleted: the worktree and its branch stay until you remove them."
+        actions={
+          <>
+            <Button data-autofocus="" onClick={() => setDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="key"
+              negative
+              busy={pending === "discard"}
+              disabled={pending !== null}
+              onClick={() => void run("discard")}
+            >
+              Discard
+            </Button>
+          </>
+        }
+      >
+        {errors.discard && (
+          <p className={styles.error} role="alert">
+            {errors.discard}
+          </p>
+        )}
+      </Dialog>
+    </div>
+  );
+}

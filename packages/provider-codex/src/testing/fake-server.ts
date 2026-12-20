@@ -86,9 +86,13 @@ function handle(msg: Record<string, unknown>): undefined {
         },
       );
     case "account/rateLimits/read":
-      return reply({
-        rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1797800000 } },
-      });
+      return reply(
+        script.rateLimits ?? {
+          rateLimits: {
+            primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1797800000 },
+          },
+        },
+      );
     case "model/list":
       return reply(
         script.models ?? {

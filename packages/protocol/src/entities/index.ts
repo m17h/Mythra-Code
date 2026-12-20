@@ -13,6 +13,7 @@ import { Criterion, CriterionEvaluation, Task } from "./tasks.ts";
 import { QueueEntry, Thread, Turn } from "./threads.ts";
 import { Budget, ProviderLimit, UsageSummary } from "./usage.ts";
 
+export * from "./agent-context.ts";
 export * from "./children.ts";
 export * from "./desk.ts";
 export * from "./engine.ts";

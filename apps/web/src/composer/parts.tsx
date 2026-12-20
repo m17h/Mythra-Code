@@ -223,17 +223,6 @@ export function StopButton({ busy, onStop }: { busy: boolean; onStop: () => void
   );
 }
 
-/** Dictation arrives with M3.10; until then the button is present and inert. */
-export function MicButton() {
-  return (
-    <Tip label="Dictation isn't available yet">
-      <button type="button" className={styles.ib} aria-label="Dictate" aria-disabled="true">
-        <Icon name="mic" />
-      </button>
-    </Tip>
-  );
-}
-
 export function AttachButton({ why, pick }: { why?: string | undefined; pick: () => void }) {
   return (
     <Tip label={why ?? "Attach images"}>

@@ -858,3 +858,364 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     (2) The engine doesn't announce the `spendingLimits` capability (`compose.ts` maps the usage
     port to `usage` only); the page treats `usage` as enough. (3) No way to create a thread budget
     from the UI yet. (4) Thread titles in the breakdown come from one `threads.list` page of 200.
+- **Settings screens: M3.20, and the UI halves of M3.22, M3.23 and M3.24 (branch
+  `t3/settings-screens-ui`):**
+  - **What landed:** `apps/web/src/settings/`, mounted by `routes/SettingsSections.tsx`. General
+    (When I close the window → `window.onClose`; Name new threads for me and Written by →
+    `titles`, models from `titles.models` with the real logos and the example row; Notifications →
+    `notifications.enabled`, which the shell already reads). Appearance (mode, theme cards, accent
+    swatches, interface and code font, conversation text size, density, motion, and a two-mode
+    preview, all through `setAppearance()` → `applyAppearance()`). Providers (each provider's logo,
+    sign-in state, account label and version from the `providers` topic, with Check again →
+    `providers.refresh`; the dictation key). Sub-agents (the guidance box, empty by default, the
+    example placeholder, "What you say in a chat overrides this", a 2,000-character counter, the
+    models you can name). Agent Relay (the `relay` topic: set up or not, last sync, library folder,
+    skills, what each agent gets; Sync now → `relay.syncNow`). Keyboard (keyboard.md, read-only).
+  - **Writes:** every settings write is one `settings.update` per gesture with the settings revision
+    the client holds, never retried. A control shows the value it asked for only while the write is
+    in flight, then the engine's; a refusal says why under the control. The guidance saves on blur
+    and after an 800 ms pause in typing (`settings/guidance.ts`, a pure reducer): an engine update
+    never replaces unsaved text, a failed save keeps the text and waits for a new edit or Try again,
+    and text over the limit is never sent.
+  - **Dictation key:** typed into an uncontrolled password field (never React state, so never
+    mirrored into a `value` attribute), sent once with `voice.setKey`, then the field is emptied.
+    After that the screen shows only "Saved · OpenAI" (from `voice.status`), Replace and Remove
+    (`voice.clearKey`, asked once). A refusal's message has the key cut out if the engine echoes it.
+  - **Tests:** `settings/Settings.test.tsx`: the key is never on the page after saving or in a
+    refusal; a failed guidance save keeps the text and isn't resent on its own, and Try again sends
+    it with the revision; past the limit nothing is sent; an engine update doesn't replace typing.
+  - **Verified** in the real web app against the composed engine with the fake provider in both
+    slots (a temporary `dev: true` copy of `testing/fake-engine.ts` with model lists and a read-only
+    mode, deleted afterwards) and a seeded Agent Relay setup. Screenshots of every section, light
+    and dark at 1280 × 800, are in `%LOCALAPPDATA%\mythra-dev\shots\settings\`.
+  - **Outside the item's files:** `routes/SettingsLayer.module.css`: the layer's rise animation
+    now fills `backwards` instead of `both`. With `both`, the finished animation left a transform on
+    the layer, which made it the containing block of every `position: fixed` menu inside, so
+    Settings' pickers opened a sidebar-width to the right (off screen).
+  - **Decisions:** no "Start when you sign in" (not in the plan). Provider rows offer Check again
+    instead of round 3.2's Manage, which had nothing to open. Sub-agents shows Access as a fact and
+    leaves out "At most at once" (that limit is per project, in project config). The title picker
+    marks the engine's suggested model "cheapest", which is how the engine picks it. Voice
+    language, read-aloud and the update channel (round 3.2's Voice and Updates groups) aren't
+    engine settings, so they aren't shown.
+  - **Open:**
+    - The quit dialog stays native (`tray.rs`, PLATFORM-022): the shell decides before the web view
+      is involved, and there's no event to hand it to the web view. A web dialog matching
+      `o-quit-dialog` (threads and sub-agent counts) needs a shell event and a reply command first.
+    - Provider API keys ("Claude API key", "Codex API key") and the weekly spending limit in round
+      3.2's Providers shot have no engine support: there's no command to store a provider key, and
+      budgets are `daily`, `monthly` or `thread`, not weekly. Spending limits are left to the Usage
+      screen.
+    - Signing in or out of a provider happens in the provider's own app; the row says so.
+    - `routes/SettingsLayer.module.css` still holds the M2.7 placeholder classes (`setTitle`,
+      `rows`, `later` and so on), now unused; the frame's owner can drop them.
+- **M2.11 Inbox and Receipt (branch `t3/inbox-and-receipt-ui`):**
+  - **What landed:** `apps/web/src/inbox/` is the Inbox page (the Desk; decision 0008). It shows
+    Needs you, Failed checks and Ready to review, then Running and Follow-ups waiting as folds.
+    Sub-agent entries never show (decision 0006).
+    - **Keys:** J/K move. Enter opens the entry's surface: the Receipt for failed or ready entries,
+      the thread otherwise. Ctrl+Enter allows the selected approval once; Ctrl+Backspace denies it.
+      Opening accepts nothing.
+    - **The selected request expands in place** as a card: the command and cwd, the paths or the
+      question, Allow once / Allow for this thread / Deny, and Open thread. Questions are answered
+      in the thread.
+    - **Selection:** when an entry leaves (answered, kept, discarded), the selection moves to the
+      next surviving entry (`nextSelection`, tested). Leaving rows animate out, then the rest FLIP.
+      The empty state is round 3.2's `k-inbox-empty`.
+  - **Receipt:** `apps/web/src/receipt/` is the route
+    `/projects/$projectId/threads/$threadId/receipt` (`?from=inbox` returns to the Inbox after an
+    action). It shows:
+    - the outcome line;
+    - Checks, with the engine's state, exit code, time and an Output toggle;
+    - risk flags with their paths;
+    - the agent's report;
+    - Changes: the file list with a basic full diff per file;
+    - a sticky action bar. **Keep** opens a commit-message dialog. It goes committing → kept (with
+      the short commit) or failed (with the engine's reason, and can be retried). It is blocked,
+      with the reason shown, while the agent works, while checks run, or when a newer Receipt
+      exists. **Mark reviewed** and **Discard** (confirmed) are there too.
+
+    Each action sends one command with `expectRev` and is never retried. `keepState` is a pure
+    function, tested.
+  - **For M2.8:** use `receiptPath(projectId, threadId)` from `receipt/path.ts` for "Review
+    changes".
+  - **Outside the item's files:**
+    - `ui/Icon.tsx` gained `arrow-right`, `flag` and `file`.
+    - `routes/router.tsx` wires `/inbox` and the Receipt route.
+    - `routes/pages.tsx` dropped the placeholder Inbox. `pages.module.css` still holds its classes,
+      left for whoever next edits that file.
+  - **Open:**
+    - **Hand off isn't wired:** M3.7 isn't done.
+    - **The engine refuses `diff.file` with the `receipt` scope** ("receipt diffs come with
+      receipts"), so the diff reads `snapshots` from `baseSnapshotId` to `snapshotId`.
+    - **Check output** shows the first 64 KiB only.
+    - **Duplicate request card:** the inline request card in `inbox/RequestCard.tsx` should merge
+      with M2.8's timeline card once that lands.
+    - **The agent name in Inbox rows** is the model's label ("Fake model" in fakes), because
+      threads have no agent name of their own.
+    - **The toolbar crumb** shows no project on the Receipt route (frame code).
+    - **The first Keep in a fresh worktree** took over 2.5 s on this PC. The dialog says
+      Committing until the reply arrives.
+  - **Screenshots:** `%LOCALAPPDATA%\mythra-dev\shots\m2.11\`, light and dark at 1280×800, from a
+    seeded fake engine. Port 5173 was taken by another agent's Vite, so the shots used a dev-mode
+    engine and Vite on 5174, with the browser routing the 5173 origin to it.
+- **M3.16-M3.18 UI: project setup, instructions manager, agent config (branch
+  `t3/project-setup-instructions-agent-config-ui`):**
+  - **What landed:** `apps/web/src/project/`. The project's "More" menu in the sidebar opens a
+    Project settings layer (`?projectSettings=<id>&section=`), with Instructions, Agents, Checks & Run,
+    Skills and General. "Add project" and "Set up again" open the setup layer (`?setup=new|<id>&step=`):
+    Folder, Instructions, Agents, Checks & Run and Skills, every step skippable. `AddProject.tsx` now
+    only opens it. `Frame.tsx` mounts `ProjectLayers` and makes the main column inert while it's open.
+  - **Instructions (M3.17, ticked):** every layer the engine reports, in reading order: global files
+    (read only, Agent Relay), files above the project, the project's AGENTS.md and CLAUDE.md, and
+    nested ones. Each file lists which providers load it. Project files are edited against their
+    revision: a stale save writes nothing, keeps the draft, and offers "Load the file's version" or
+    "Save mine over it" (re-read, then write). The sync switch links CLAUDE.md to AGENTS.md; turning
+    it off writes AGENTS.md's text into CLAUDE.md, so Claude keeps reading the same rules. Diverged
+    files offer Use AGENTS.md, Use CLAUDE.md or Keep both.
+  - **Agents (M3.18, ticked):** a scope switch (the project file, or "Only me" for the personal layer),
+    presets (built-ins and the user's own, save and remove), role models with provider logos, access,
+    sub-agent limits and follow-up policy. Choosing a preset keeps your overrides and says how many win;
+    "Use the preset's values" clears them. Depth is a switch between 0 and 1 (decision 0008); a file that
+    asks for more shows a note. Paid launches offer only "Launch and show the cost" (decision 0006, and
+    the engine refuses `confirm`); a file set to `confirm` gets a link back to notify. Skills can be
+    turned off per project (`skills.disabled`).
+  - **Setup (M3.16, stays open):** it only adopts a folder that exists, typed as a path. Creating a new
+    folder or repo needs an engine method (there's none) and the shell needs a folder picker. The rest
+    of the flow works: starter AGENTS.md from what the engine found (or a copy from another project),
+    preset and models, Find run command, check suggestions, trust, skills.
+  - **Trust:** the engine runs Run, checks and worktree setup only in trusted projects. Checks & Run
+    asks for trust while the project isn't trusted, and General keeps the switch.
+  - **Verified** in Chromium against FakeEngine with two sample folders; screenshots in
+    `%LOCALAPPDATA%\mythra-dev\shots\project\`.
+  - **Open:**
+    - `SettingsLayer.module.css` animates `transform` with fill-mode `both`, so the finished layer
+      stays the containing block for `position: fixed` menus and pickers open off-screen. The project
+      layer uses `backwards`; Settings needs the same one-word fix.
+    - There's no push for agent-config or instruction changes; the layer re-reads after each write and
+      when it opens, so an edit made elsewhere shows after reopening.
+    - The setup flow's Find run command and the model pickers need a ready provider.
+    - The protocol still allows `subagents.maxDepth` up to 5 (see M3.24's note); the UI never writes
+      more than 1.
+- **M3.10 voice input, UI half (branch `t3/composer-voice-input-ui`; the box stays open until the
+  Settings › Providers key entry merges, then tick it):**
+  - **What landed:** `apps/web/src/composer/voice/`: `recorder.ts` (MediaRecorder, Opus at 32 kbps
+    in 1 s chunks, stops at 5 minutes or near the 6 MiB cap, an AnalyserNode for the level),
+    `useVoice.ts` (the states unavailable / setup / idle / starting / recording / transcribing),
+    `VoiceControl.tsx` (the strip: red dot, elapsed time, a five-bar meter written to one CSS
+    variable about 20 times a second, ×; the mic button), `messages.ts` (every error in words) and
+    `text.ts` (insert at the cursor, the hold key). Both composers use it; the box gets a red edge
+    while the microphone is on.
+  - **Gestures:** the mic button and Ctrl+Space work alike: hold to talk and let go to transcribe,
+    or tap (under 350 ms) to start and tap again to finish. Let go while the microphone is still
+    opening (a permission prompt), it keeps recording until the next press. Esc cancels and drops
+    the audio, or drops a transcript that's still coming (the upstream call still completes).
+    The key comes from `settings.voice.pushToTalkKey` (default Ctrl+Space); the shortcut only acts
+    for a composer that isn't under `[inert]` or a modal dialog. keyboard.md says all this.
+  - **Key and errors:** the web reads only `voice.status`'s `configured` and `provider`
+    (`pickStatus` drops anything else) and asks again on connect, on a settings change, on window
+    focus, and before explaining a missing key. No key: the mic says "Set up dictation" and a press
+    shows "Dictation uses your own OpenAI or OpenRouter key. Add one in Settings › Providers" with
+    a link that opens `?settings=providers`. Mic denied, no device, busy, too long, timeout (75 s
+    client wait over the engine's 60 s), lost connection and provider errors each have a plain
+    note; the draft is never touched on a failure.
+  - **Shell:** `main.rs` allows `PermissionKind::Microphone` for the app's own page only
+    (`tauri.localhost`, `tauri://localhost`, or the dev server in a debug build); everything else
+    gets WebView2's default. Checked in the real dev shell over CDP: `getUserMedia` resolved at once
+    with no prompt, and `audio/webm;codecs=opus` is supported.
+  - **Verified** in headless Chrome with a fake microphone against the composed engine (fake
+    provider, a memory key and a local fake upstream, no paid calls): hold, record, let go,
+    "Transcribing…", text inserted at the cursor; no key; mic denied. Shots:
+    `%LOCALAPPDATA%\mythra-dev\shots\m3.10\`.
+  - **Also:** `@mythra/client/test-support`'s fake hello now lists the `voice` capability.
+  - **Open:** (1) The legacy `ThreadPage.module.css` shim (`.column :global(button)`) still draws
+    borders on every composer button and on the Settings link, and shrinks them to 24 px. (2) A
+    reconnect while `voice.transcribe` is in flight makes the client re-send it. The engine's
+    receipt check only catches a re-send that arrives after the first one finished, so an overlap
+    can bill the provider twice. (3) On some Windows IMEs Ctrl+Space switches input mode; the
+    setting lets the user pick another key once Settings › Keyboard exposes it. (4) The new-thread
+    composer drops a recording when the project changes, like a thread change.
+- **UI dev harness, and agent command output (branch `t3/ui-dev-harness-command-output`, no plan
+  box):**
+  - **Every UI agent: run the UI with `pnpm dev:ui`.** Don't copy `fake-engine.ts` or write seed
+    scripts. It makes a throwaway run folder under `%LOCALAPPDATA%\mythra-dev\dev-ui\` (two Git
+    sample projects and an engine home), starts `apps/engine/src/dev/ui-engine.ts` (the composed
+    engine, the fake provider in both slots, `dev: true`), seeds it, starts Vite in the same process
+    pointed at that engine, and prints `http://localhost:5173/`. Seeding takes about 15 s.
+    - **Ctrl+C** closes Vite and the engine's stdin. The engine shuts down on its own and ends its
+      provider processes. Only an engine that hasn't exited after 15 s is killed, through the
+      handle the harness spawned it with. The run folder is deleted unless you pass `--keep`
+      (`pnpm dev:ui --keep`). If the harness itself is killed, the engine still sees its stdin close
+      and stops. The next start deletes earlier run folders whose engine is gone.
+    - **One at a time per PC:** the engine allows only the `http://localhost:5173` dev origin, and
+      Vite uses a strict port. Stop `pnpm dev:web` first.
+    - **Seeded data:** `acme-web` and `billing-api`, each a real Git repo with one commit.
+      - "Add a dark mode toggle": a finished work log with reasoning, a search, reads, edits,
+        commands with ANSI output, a failed type check, a link, a screenshot image, a
+        `mythra_show` chart and an allowed approval, then a second turn.
+      - "Explain the invoice model": a Q&A with code, a fenced Mermaid diagram and a table.
+      - Stopped ("Rate limit the public API") and failed ("Fix the flaky login test").
+      - Waiting on an approval ("Upgrade dependencies") or a question ("Pick a chart library"),
+        which are the two Inbox entries.
+      - A parent ("Plan the 2.1 release") with three Claude sub-agents (done, running, failed) and
+        its wake turns.
+      - "Refactor the router", running for hours: dev-server output arrives for a minute, and a
+        message is queued behind it.
+      - Usage on both billings: Codex is an API key with costs, Claude a subscription.
+
+      Threads you create in the UI get a short default turn (`DEFAULT_TURN` in
+      `apps/engine/src/dev/scripts.ts`). To change the stories, edit `scripts.ts` and `seed.ts`.
+      `RoutedSlot` hands each new thread session the next queued script. The harness calls the
+      agent tools (`mythra_show`, `mythra_delegate`) over `/mcp` with that session's own
+      credential, while the turn waits on an approval it then allows. No timing windows.
+    - **Kept out of production:** `dev: true` appears only in `ui-engine.ts`, which only the harness
+      starts. `desktop.mjs` bundles `main.ts`, which still reads `DEV_BUILD`. `pnpm check` runs no
+      part of the harness; it only type-checks and lints the files.
+  - **Agent command output now reaches the UI.** Provider `tool.updated` output becomes a `tool`
+    output (protocol §5.8) linked from the item's `outputId`.
+    - **Core:** `engine/tool-output.ts` creates the output on a tool's first output, appends each
+      chunk and ends it with the tool or the turn's stream. It goes through three new optional
+      `HostPort` methods: `startToolOutput`, `appendToolOutput` and `endToolOutput`.
+    - **Engine:** `features/tool-outputs.ts` keeps it by Run's rules: a 256 KiB tail in memory
+      (exec's `OutputBuffer`), every byte in `outputs/<id>/tool.log`, served by `output.read` after
+      the tool ended or the engine restarted. Restart marks open tool outputs ended.
+    - **Codex** already streamed `outputDelta`. **Claude** streams nothing: the result text of a
+      command tool becomes one output chunk just before `tool.completed` (new quirk CLAUDE-072,
+      `unverified` until a recorded Bash run). A result that arrives while we're stopping is our
+      own refusal text, so it's skipped.
+    - **Proof:**
+      - `provider-claude/src/command-output.test.ts`: the real SDK against the fake CLI's new
+        `commandOutput` scenario.
+      - `engine/src/features/tool-outputs.test.ts`: the tool events the Codex parser makes from the
+        recorded `approval.jsonl`, played through the engine, end up in the topic tail, the spill
+        file and `output.read`. A Claude-shaped whole chunk links too, and a silent tool gets no
+        `outputId`.
+  - **Seen while checking (PC busy with other agents, about 100 node processes):** `pnpm check`
+    failed in tests only, with a different set of timing-bound Git, worktree and follow-up tests
+    each run. These included `followup-checks.test.ts` "waits through failed checks…",
+    `handoff.test.ts`, `followups.test.ts`, the snapshot-GC refs test, and the check-timeout test.
+    The untouched base commit failed `followup-checks.test.ts` the same way at the same time. The
+    three follow-up and handoff files passed when run alone (11 tests). Re-run `pnpm check` on a
+    quiet PC before merging.
+- **Provider-reported plan limits (rest of M3.14, ticked; branch `t3/wire-provider-usage-limits`):**
+  - **What each provider reports:** Codex (0.177.1): `account/rateLimits/read` gives the plan's
+    bucket (`limitId: "codex"`) with `primary`/`secondary` windows (`usedPercent` 0-100,
+    `windowDurationMins`, `resetsAt` epoch seconds), plus per-model buckets in
+    `rateLimitsByLimitId`, credits and `planType`; the `account/rateLimits/updated` push is sparse
+    and per bucket (CODEX-054). A live read on this PC (ChatGPT Pro Lite) had only a weekly
+    `primary` at 23%, no 5-hour window. Claude (CLI 2.1.346, SDK 0.3.353): the SDK's experimental
+    structured `/usage` answer (`five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
+    `model_scoped[]`, utilization 0-100, ISO resets; CLAUDE-048 now active), read on the passive
+    probe with no model request (~8 s here, a Max login: weekly 94%, "Fable" weekly 0%, no 5-hour
+    window); and `rate_limit_event` during turns (utilization 0-1, often absent; an undeclared
+    `unifiedWindows` map, CLAUDE-073). API-key logins report no plan limits from either.
+  - **What landed:** `provider-kit` `limits.ts` (`LimitsReport` snapshot/update, `LimitsEmitter`,
+    `windowName`) and an optional `ProviderAdapter.limits` (`read`, `subscribe`); core's provider
+    port gained `limitProviders`, `readLimits`, `onLimits`. Codex: `limitsReport` in `account.ts`,
+    pushes fanned out from every runtime by the supervisor. Claude: `limits.ts`, the probe's
+    `usage` option (own 15 s bound), the parser's `onLimits` (in or out of a turn). Engine:
+    `features/plan-limits.ts` keeps the last report per window, merges pushes, lets only a read
+    replace, and publishes `providerLimit` upserts and removes on the `usage` topic. Web: per-model
+    windows ("weekly Fable") read "Fable this week".
+  - **Freshness:** pushes apply at once; a read happens when the `usage` topic opens and the last
+    read is five minutes old or more, and 30 s after the soonest reported reset (timers past a day
+    re-arm). Never two reads of one provider within a minute, one in flight at a time. A failed
+    read keeps the last values; an API key, sign-out or uninstall clears them; a failed detection
+    keeps them.
+  - **Fixtures:** scrubbed recordings `provider-codex/fixtures/codex/rate-limits-read.json` and
+    `provider-claude/fixtures/claude/usage-read.json` (both free reads, no model request); the
+    Claude push is proven on the existing `stream.jsonl`; the Codex push through the fake
+    app-server. Tests: `provider-codex/src/limits.test.ts`, `provider-claude/src/limits.test.ts`,
+    `apps/engine/src/features/plan-limits.test.ts`.
+  - **Open:** (1) Codex per-model buckets (`rateLimitsByLimitId` other than `codex`) and credits
+    aren't shown. (2) Claude's `extra_usage` (paid credit) isn't shown. (3) The Claude read is an
+    experimental SDK method (CLAUDE-048 says to switch when a stable one ships). (4) No screenshot
+    of the real app with live limits: the UI change is one label; the Plans view itself was shot
+    on the FakeEngine in the M3.14/M3.15 UI note.
+- **About this thread, footnotes, launched threads and Hand off, UI (M3.19 and M3.7 UI halves;
+  branch `t3/thread-about-and-handoff-ui`):**
+  - **What landed:** `apps/web/src/thread-about/` and `apps/web/src/handoff/`.
+    - Footnotes under the message that set them (`Footnotes.tsx`). "Done when" lists the task's
+      criteria whose `sourceItemId` is that message, each with its latest evaluation for this thread
+      at the criterion's version. An override or a claim never shows as a pass, and a stale pass
+      says so. "Follow-up" lists the follow-ups whose `ownerTurnId` is that message's turn: the
+      watched thread (a link) and when it reports back ("when it finishes", "when its checks pass",
+      "at 11:20"), from `when`, `status`, `delivery` and `firedLate` only.
+    - The launch line (`LaunchRecord.tsx`, a new `launched` row in `timeline/rows.ts`): "Started
+      <thread> in this project · 10:47", after the turn that called `mythra_thread_launch`.
+    - About this thread (`AboutThread.tsx` in a 400 px `Sheet`, opened by the toolbar title, now a
+      button). It holds the title with Rename, the original request (task topic), Done when (Re-run
+      through `checks.run` for a command criterion with a check, Sign off, Add a criterion),
+      follow-ups (Open, and Cancel with the follow-up's `rev` as expectRev), linked threads (started
+      by, handed off from, continued as A2, threads its agent started), a `SeesSlot` for M3.6 to
+      fill, and Hand off… and Archive. Linked threads' titles come from one shared `threads.list`
+      per project (`thread-about/threads.ts`).
+    - Hand off (`HandoffDialog.tsx`, opened from ⋯ or About; one dialog through `handoff/open.ts`).
+      It uses the composer's model and access pickers with the real logos, and defaults to the other
+      ready provider at the source's access level. Where: This checkout or New worktree, from
+      `sameCheckoutAllowed` and `newWorktreeAllowed`. The engine's briefing is editable, with "Undo
+      my edits" and the sections it was built from. `handoff.start` goes out once per press.
+      STALE_SOURCE shows "Not handed off: the thread changed" with the reason (`ran` or `files`);
+      THREAD_BUSY and other refusals say theirs. Continue stays off until Rebuild briefing, which
+      replaces edits and says so. Success opens the new attempt.
+  - **Outside the item's folders:** `ui/Dialog.tsx` gained `wide` (640 px) and optional `actions`;
+    `frame/Toolbar.tsx` mounts the title button; `frame/ThreadControls.tsx` adds "Hand off…" to ⋯
+    and mounts the dialog; the timeline gained the `launched` row and the footnotes in
+    `UserMessage`.
+  - **Tests:** `handoff/HandoffDialog.test.tsx` (a stale source is refused with its reason, opens
+    nothing, and a second press sends nothing until the briefing is rebuilt) and
+    `thread-about/FollowUps.test.tsx` (Cancel sends the follow-up's revision).
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m3.19\`, taken on the real App against a seeded
+    in-browser FakeEngine (the engine serves no criteria yet), light and dark at 1280 × 800.
+  - **M3.7 ticked. M3.19 stays open** for its Desk entries (`childResultsHeld`,
+    `followUpWaiting`, `waitingOn`), which the Inbox draws.
+  - **Open:**
+    - The engine has no command to start a follow-up now or to edit one, so About offers Open and
+      Cancel only (the prototype also had Start now and Edit). Morgan can't create a follow-up
+      either; only agents can, and the empty state says so.
+    - Wording: a follow-up "reports back" rather than "starts". The engine's follow-up wakes this
+      thread with the watched thread's result; it doesn't start a thread (the prototype said
+      "starts when").
+    - Criteria are M4 in the engine (`criteria.*` unsupported, and the task snapshot sends none), so
+      the Done-when footnotes and About's actions are proven only against the FakeEngine. Sign off
+      needs the thread's latest Receipt tree and is disabled without one. Add pins a statement only.
+    - About's Agents section (screens.md) is M3.12's, and so is About this agent.
+    - Hand off from a Receipt: call `openHandoff(threadId)` from `handoff/open.ts`; the dialog is
+      mounted with the thread's toolbar controls.
+    - **Bug outside this item:** `routes/ThreadPage.module.css` still has M2.7's interim shim
+      (`.column :global(button)`, `textarea`, `[role="alert"]` and more). It boxes every button in
+      the conversation, "Worked for …" included. M2.8 and M2.9 have landed, so it can go; this
+      item's links are two classes deep to stay clear of it.
+- **M3.6 "What this agent sees" and the skill picker (branch `t3/what-agent-sees-panel`):**
+  - **What landed:** a read-only query, `thread.agentContext` (protocol §5.10, fixture
+    `thread.agentContext.json`), served by core (`engine/agent-context.ts`). Each session the Runner
+    opens records what it was given: the binding, every instruction layer (global via Relay, project
+    and local files, the skills index and skill policy, Mythra's tool instructions, sub-agent
+    guidance) with source, origin (native or injected), size and digest, the skills with their roots,
+    and Mythra's MCP server (never its credential; `AgentToolsPort.preview`). The query compares
+    that record with what a session opened now would get, and marks each layer, skill, server and
+    binding field `same`, `changed`, `added` or `removed`. The UI is `apps/web/src/sees/`, an eye
+    button in the thread toolbar (`ThreadControls.tsx`) that opens a sheet. Its skill switches write
+    `skills.disabled` in the personal layer of the project agent config (`projectConfig.setPersonal`),
+    so they apply to you in this project from the next run.
+  - **Session reuse:** Relay's context digest now covers native instruction files too, so an edited
+    CLAUDE.md or AGENTS.md reopens (resumes) the session on the next run. That is what makes "Changes
+    apply on the next run" true.
+  - **Exactly-once fixtures:** `apps/engine/src/features/agent-context.test.ts` (both providers through
+    the engine: each injected layer and skill once, native files never, no re-send on reuse, resume
+    after an edit and after an engine restart); `provider-claude/src/exactly-once.test.ts` (fake CLI
+    log, CLAUDE-040: each marker once in `appendSystemPrompt` on open and on resume, never in user
+    messages or argv); `provider-codex/src/exactly-once.test.ts` (fake app-server log: once in
+    `developerInstructions` on `thread/start` and `thread/resume`, never in `turn/start`). New quirk
+    CODEX-055 (unverified).
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m3.6\`.
+  - **Open:**
+    - The session record lives in memory, so after an engine restart the panel shows "what the next
+      run gets" until a run opens a session.
+    - CODEX-055: whether Codex keeps one copy of the developer instructions across resumes, and
+      whether it re-reads an edited AGENTS.md on resume, needs a live check.
+    - The provider's own MCP servers (from the user's setup) aren't listed; the panel says so.
+    - No per-thread skill toggle (the engine has none). No link to the M3.17 instructions manager
+      yet, because it has no route; add one when it lands. About this thread could host the panel
+      too once it exists.
+    - `relay.preview` stays for the handoff code; it can move to `thread.agentContext` later.

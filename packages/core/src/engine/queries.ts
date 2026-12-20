@@ -3,6 +3,7 @@
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
 import { previewHandoff } from "../handoff/preview.ts";
 import { readBlob } from "../visuals/blob-read.ts";
+import { agentContext } from "./agent-context.ts";
 import type { EngineCore } from "./core.ts";
 import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
 import { unsupported } from "./errors.ts";
@@ -61,6 +62,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return diffSummary(store, ports.git, p.threadId, p.scope as DiffScope);
     case "diff.file":
       return diffFile(store, ports.git, p);
+    case "thread.agentContext":
+      return agentContext(core, p);
     case "handoff.preview":
       return previewHandoff(core, p);
     case "blob.read":

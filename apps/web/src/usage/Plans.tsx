@@ -61,6 +61,14 @@ const WINDOWS: Record<string, string> = {
   monthly: "this month",
 };
 
+/** "weekly Opus" is a provider's per-model weekly window. */
+function windowLabel(window: string): string {
+  const known = WINDOWS[window];
+  if (known) return known;
+  const scoped = /^weekly (.+)$/.exec(window);
+  return scoped ? `${scoped[1]} this week` : window;
+}
+
 function resetLabel(iso: string | undefined, now = new Date()): string | null {
   if (!iso) return null;
   const at = new Date(iso);
@@ -111,7 +119,7 @@ export function Plans({
         return own.map((l, i) => {
           const pct = l.usedPercent === null ? null : Math.round(l.usedPercent);
           const reset = resetLabel(l.resetsAt);
-          const window = WINDOWS[l.window] ?? l.window;
+          const window = windowLabel(l.window);
           return (
             <div key={`${p.id}:${l.window}`} className={styles.plan}>
               {i === 0 ? name : <span className={styles.windowName}>{window}</span>}

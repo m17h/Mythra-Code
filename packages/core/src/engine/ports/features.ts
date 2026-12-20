@@ -159,6 +159,14 @@ export interface HostPort extends FeaturePort {
     cwd: string;
     command: string;
   }): Promise<{ outputId: OutputId; done: Promise<WorktreeSetupResult> }>;
+  /**
+   * A provider tool's streamed output (an agent's command): a `tool` output of the timeline item
+   * `itemId`, kept like Run output (a bounded tail in memory, every byte in a spill file).
+   * `append` and `end` are fire-and-forget; nothing is appended after `end`.
+   */
+  startToolOutput?(req: { itemId: ItemId }): Promise<OutputId>;
+  appendToolOutput?(outputId: OutputId, data: string): void;
+  endToolOutput?(outputId: OutputId): void;
 }
 
 export interface FeaturePorts {

@@ -52,6 +52,8 @@ export class CodexRuntime {
   readonly exited: Promise<ExitInfo>;
   readonly health: RuntimeHealth = { configWarnings: [], rateLimits: null, runtimeNotices: [] };
   readonly startedAt = Date.now();
+  /** Rate-limit pushes, set by the supervisor. */
+  onRateLimits: ((r: RateLimits) => void) | null = null;
   version = "";
   codexHome = "";
   account: AccountInfo | null = null;
@@ -204,9 +206,12 @@ export class CodexRuntime {
         if (!this.health.configWarnings.includes(text)) this.health.configWarnings.push(text);
         return;
       }
-      case "account/rateLimits/updated":
-        this.health.rateLimits = parseRateLimits(p);
+      case "account/rateLimits/updated": {
+        const r = parseRateLimits(p);
+        this.health.rateLimits = r;
+        this.onRateLimits?.(r);
         return;
+      }
       case "account/updated":
       case "account/login/completed": {
         // Sign-out is `authMode: null`; anything else is confirmed by reading the account.

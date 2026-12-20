@@ -4,6 +4,7 @@ import { type ClientState, type EntityOf, selectChildren, selectThread } from "@
 import type { ThreadId } from "@mythra/protocol";
 import { useMemo, useRef } from "react";
 import { useSelector, useTranscript } from "../data/hooks.ts";
+import { useLaunches } from "../thread-about/data.ts";
 import { buildRows, type Row, type Turn } from "./rows.ts";
 
 type TurnTable = ClientState["entities"]["turn"];
@@ -31,15 +32,16 @@ export function useTimeline(threadId: ThreadId) {
   const turnTable = useSelector((s) => s.entities.turn);
   const children = useSelector((s) => selectChildren(s, threadId));
   const thread = useSelector((s) => selectThread(s, threadId));
+  const { launches } = useLaunches(threadId);
   const previous = useRef<ReadonlyMap<string, Row>>(new Map());
   const { items } = transcript;
 
   const turns = threadTurns(turnTable, threadId);
   const rows = useMemo(() => {
-    const next = buildRows({ items, turns, children }, previous.current);
+    const next = buildRows({ items, turns, children, launches }, previous.current);
     previous.current = new Map(next.map((r) => [r.key, r]));
     return next;
-  }, [items, turns, children]);
+  }, [items, turns, children, launches]);
 
   const activeTurn = thread?.activeTurnId ? turns.get(thread.activeTurnId) : undefined;
   return { ...transcript, rows, thread, activeTurn, childCount: countAtWork(children) };

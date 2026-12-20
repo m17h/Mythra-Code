@@ -45,26 +45,33 @@ export function createMcpEndpoint(o: McpEndpointOptions): McpEndpoint {
   const log = o.log ?? (() => {});
   let attached: McpEngine | null = null;
 
+  /** What a session with this profile gets, minus its credential. */
+  const describe = (p: engine.AgentSessionProfile): engine.AgentToolsPreview | null => {
+    const url = o.url();
+    if (!url || !attached) return null;
+    const canDelegate = p.depth < p.maxDepth;
+    return {
+      mcpServers: [
+        {
+          name: SERVER_NAME,
+          url,
+          toolTimeoutSec: TOOL_TIMEOUT_SEC,
+          alwaysLoad: canDelegate ? [...ALWAYS_LOAD] : [...ALWAYS_LOAD_FOR_ALL],
+        },
+      ],
+      instructions: [agentInstructions({ depth: p.depth, maxDepth: p.maxDepth, canDelegate })],
+    };
+  };
+
   const agentTools: engine.AgentToolsPort = {
     sessionOpening(p) {
-      const url = o.url();
-      if (!url || !attached) return null;
+      const d = describe(p);
+      if (!d) return null;
       const { token, release } = tokens.mint(p);
-      const canDelegate = p.depth < p.maxDepth;
-      return {
-        mcpServers: [
-          {
-            name: SERVER_NAME,
-            url,
-            headers: { Authorization: `Bearer ${token}` },
-            toolTimeoutSec: TOOL_TIMEOUT_SEC,
-            alwaysLoad: canDelegate ? [...ALWAYS_LOAD] : [...ALWAYS_LOAD_FOR_ALL],
-          },
-        ],
-        instructions: [agentInstructions({ depth: p.depth, maxDepth: p.maxDepth, canDelegate })],
-        release,
-      };
+      const headers = { Authorization: `Bearer ${token}` };
+      return { ...d, mcpServers: d.mcpServers.map((s) => ({ ...s, headers })), release };
     },
+    preview: describe,
   };
 
   async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {

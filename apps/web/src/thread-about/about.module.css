@@ -1,0 +1,287 @@
+/* About this thread (screens.md, primitives.md › Sheets): a 400 px sheet under the title button.
+ * Sections with 12 px semibold heads, glyph rows with their actions on the right. It grows from its
+ * corner like a menu (motion.md) and scrolls when the window is short. */
+.sheet {
+  position: fixed;
+  z-index: var(--z-popover);
+  top: 0;
+  left: 0;
+  width: min(var(--sheet-w), calc(100vw - var(--sp-16)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  color: var(--text-1);
+  transform-origin: left top;
+  animation: grow var(--dur-2) var(--ease-out) both;
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.sheet[data-state="closed"] {
+  pointer-events: none;
+  animation: leave var(--dur-exit) linear both;
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scale(var(--pop-from));
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-semibold);
+}
+
+.meta {
+  flex: none;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  color: var(--text-3);
+}
+
+.sec {
+  padding: var(--sp-4) 0 var(--sp-8);
+}
+
+.sec + .sec {
+  padding-top: var(--sp-8);
+  box-shadow: inset 0 1px 0 var(--line-1);
+}
+
+.secHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: var(--sp-4) var(--sp-8);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--text-3);
+}
+
+.none {
+  padding: 0 var(--sp-8) var(--sp-6);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-8);
+  padding: var(--sp-6) var(--sp-8);
+  border-radius: var(--r-sm);
+}
+
+.row:hover {
+  background: var(--fill-hover);
+}
+
+.row > :first-child {
+  margin-top: 2px;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+}
+
+.t {
+  overflow-wrap: anywhere;
+  line-height: var(--lh-row);
+  color: var(--text-1);
+}
+
+.t code {
+  padding: 0.05em 0.3em;
+  border-radius: var(--r-xs);
+  background: var(--fill-selected);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+}
+
+.d {
+  margin-top: 1px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.acts {
+  display: flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.add {
+  margin: var(--sp-2) 0 0 var(--sp-4);
+}
+
+.linkBtn {
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 2px;
+}
+
+.linkBtn:hover {
+  color: var(--text-1);
+  text-decoration-color: currentColor;
+}
+
+.linkBtn:disabled {
+  color: var(--text-4);
+  text-decoration: none;
+}
+
+/* The original request: four lines, then "Show all" */
+.request {
+  margin: 0 var(--sp-8) var(--sp-4);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.request[data-clamped] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.more {
+  margin: 0 0 var(--sp-4) var(--sp-4);
+}
+
+/* Threads it's linked to: one row each, the title a link */
+.threadLink {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: var(--r-xs);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+
+.threadLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.linkBtn:focus-visible,
+.threadLink:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Inline edits: rename, add a criterion */
+.edit {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  padding: var(--sp-4) var(--sp-8);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  font-size: var(--fs-ui);
+  color: var(--text-1);
+}
+
+.input:focus {
+  border-color: var(--line-3);
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.err {
+  padding: var(--sp-2) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--negative);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+  padding: var(--sp-8) var(--sp-4) var(--sp-4);
+  box-shadow: inset 0 1px 0 var(--line-1);
+}
+
+.footEnd {
+  margin-left: auto;
+}
+
+/* The title in the toolbar is the opener (screens.md: "title ⌄ opens About this thread") */
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--sp-6);
+  border-radius: var(--r-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-1);
+}
+
+.title:hover,
+.title[aria-expanded="true"] {
+  background: var(--fill-hover);
+}
+
+.title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.titleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chev {
+  flex: none;
+  color: var(--text-3);
+}

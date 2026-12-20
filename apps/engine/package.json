@@ -8,7 +8,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "dev:ui": "node src/dev/dev-ui.ts"
   },
   "dependencies": {
     "@mythra/core": "workspace:*",

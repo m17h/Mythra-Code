@@ -1,6 +1,8 @@
 // One timeline row, by kind. Rows are memoized on their row object, which `buildRows` keeps
 // identical while nothing in it changed, so a streaming reply re-renders only itself.
 import { memo } from "react";
+import { MessageFootnotes } from "../thread-about/Footnotes.tsx";
+import { LaunchRecord } from "../thread-about/LaunchRecord.tsx";
 import { AgentsRecord } from "./AgentsRecord.tsx";
 import { useTimelineEnv } from "./context.ts";
 import { Icon } from "./icons.tsx";
@@ -33,6 +35,8 @@ export const RowView = memo(function RowView({ row }: { row: Row }) {
       return <ReportRow item={row.item} />;
     case "agents":
       return <AgentsRecord rowKey={row.key} agents={row.children} />;
+    case "launched":
+      return <LaunchRecord launches={row.launches} />;
     case "ended":
       return <EndedRow turn={row.turn} />;
     case "unknown":
@@ -46,6 +50,7 @@ export const RowView = memo(function RowView({ row }: { row: Row }) {
 });
 
 function UserMessage({ item }: { item: ItemOf<"user"> }) {
+  const env = useTimelineEnv();
   const files = item.attachments.length;
   return (
     <div className={styles.user}>
@@ -55,6 +60,11 @@ function UserMessage({ item }: { item: ItemOf<"user"> }) {
           {files} {files === 1 ? "attachment" : "attachments"}
         </div>
       )}
+      <MessageFootnotes
+        threadId={env.threadId}
+        itemId={item.id}
+        turnId={item.turnId ?? undefined}
+      />
     </div>
   );
 }

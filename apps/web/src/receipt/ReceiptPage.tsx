@@ -1,0 +1,214 @@
+import type { EntityOf } from "@mythra/client";
+import { ThreadId } from "@mythra/protocol";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useEffect, useMemo } from "react";
+import { useClient, useSelector, useThread } from "../data/hooks.ts";
+import { threadPath } from "../routes/nav.ts";
+import { Button } from "../ui/Button.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { useToast } from "../ui/Toast.tsx";
+import { Actions } from "./Actions.tsx";
+import { Changes } from "./Changes.tsx";
+import { Checks } from "./Checks.tsx";
+import styles from "./Receipt.module.css";
+import { duration, outcomeWord, riskWord } from "./words.ts";
+
+type Receipt = EntityOf<"receipt">;
+
+/**
+ * An attempt's Receipt (product.md §2.6, screens.md › Receipt), basic for alpha 1: one attempt,
+ * its outcome, checks with their states, risk flags, what the agent says (kept apart from what
+ * Mythra observed), and the files it changed. Opening it never marks anything reviewed.
+ */
+export function ReceiptPage() {
+  const params = useParams({ strict: false }) as { projectId: string; threadId: string };
+  const { from } = useSearch({ strict: false }) as { from?: string };
+  const parsed = ThreadId.safeParse(params.threadId);
+  if (!parsed.success) {
+    return <p className={styles.notice}>This link doesn't point at an attempt.</p>;
+  }
+  return (
+    <ReceiptFor projectId={params.projectId} threadId={parsed.data} fromInbox={from === "inbox"} />
+  );
+}
+
+function ReceiptFor({
+  projectId,
+  threadId,
+  fromInbox,
+}: {
+  projectId: string;
+  threadId: ThreadId;
+  fromInbox: boolean;
+}) {
+  const client = useClient();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { thread, status } = useThread(threadId);
+  // Check names come from the project's check definitions.
+  useEffect(() => client.subscribe("project", { projectId }).unsubscribe, [client, projectId]);
+  const receipt = useSelector((s) =>
+    thread?.latestReceiptId ? s.entities.receipt.get(thread.latestReceiptId) : undefined,
+  );
+  const allRuns = useSelector((s) => s.entities.checkRun);
+  const defs = useSelector((s) => s.entities.checkDefinition);
+  const runs = useMemo(
+    () => (receipt?.checkRunIds ?? []).flatMap((id) => allRuns.get(id) ?? []),
+    [receipt, allRuns],
+  );
+  const names = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const d of defs.values()) m.set(d.id, d.name);
+    return m;
+  }, [defs]);
+
+  const loading = status?.phase !== "live" && status?.phase !== "stale";
+  if (!thread || !receipt) {
+    return (
+      <div className={styles.scroll}>
+        <div className={styles.page}>
+          <h1 className={styles.title}>Receipt</h1>
+          {loading && !thread ? (
+            <div
+              className={styles.skeleton}
+              role="status"
+              aria-busy="true"
+              aria-label="Loading the Receipt"
+            />
+          ) : (
+            <p className={styles.quiet}>
+              {status?.reason ?? "No Receipt yet. One is made when a run ends in a Git checkout."}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const done = (_act: string, text: string) => {
+    // Opened from the Inbox: go back there, where the selection has moved on to the next entry.
+    toast({ text });
+    if (fromInbox) void navigate({ to: "/inbox" });
+  };
+
+  return (
+    <div className={styles.scroll}>
+      <div className={styles.page} data-flip="page" data-flip-x="center">
+        <div className={styles.head}>
+          <h1 className={styles.title}>Receipt</h1>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void navigate(threadPath(projectId, threadId))}
+          >
+            Open thread
+            <Icon name="arrow-right" size={14} />
+          </Button>
+        </div>
+        <Outcome receipt={receipt} label={thread.label} />
+        <Checks runs={runs} names={names} />
+        <Risks receipt={receipt} />
+        <AgentSays receipt={receipt} />
+        <Changes receipt={receipt} />
+        <Actions thread={thread} receipt={receipt} checkRuns={runs} done={done} />
+      </div>
+    </div>
+  );
+}
+
+/** The outcome line: how the run ended, how long it took, which model, what it cost. */
+function Outcome({ receipt, label }: { receipt: Receipt; label: string }) {
+  const cost = receipt.usage?.estimatedCostUsd;
+  return (
+    <div className={styles.outcome}>
+      {label && <span className={styles.letter}>{label}</span>}
+      <span>
+        <span className={styles.lbl}>Run</span> {outcomeWord(receipt.outcome)} in{" "}
+        {duration(receipt.durationMs)}
+      </span>
+      <span>
+        <span className={styles.lbl}>Model</span> {receipt.model}
+      </span>
+      {typeof cost === "number" && (
+        <span>
+          <span className={styles.lbl}>Estimated</span> ${cost.toFixed(2)}
+        </span>
+      )}
+      <span>
+        <span className={styles.lbl}>Tree</span>{" "}
+        <code className={styles.mono}>{receipt.tree.slice(0, 7)}</code>
+      </span>
+    </div>
+  );
+}
+
+function Risks({ receipt }: { receipt: Receipt }) {
+  return (
+    <section className={styles.sec} aria-labelledby="rc-risks">
+      <h2 className={styles.secHead} id="rc-risks">
+        Risks
+        {receipt.risks.length > 0 && <span className={styles.meta}>{receipt.risks.length}</span>}
+      </h2>
+      {receipt.risks.length === 0 ? (
+        <p className={styles.quiet}>None found.</p>
+      ) : (
+        <div className={styles.rows}>
+          {receipt.risks.map((r) => (
+            <div key={r.kind} className={styles.risk}>
+              <span className={styles.flag}>
+                <Icon name="flag" size={14} />
+                {riskWord(r.kind)}
+              </span>
+              {r.detail && <span className={styles.riskDetail}>{r.detail}</span>}
+              {r.paths.length > 0 && (
+                <span className={styles.riskPaths}>
+                  {r.paths.slice(0, 6).map((p) => (
+                    <code key={p}>{p}</code>
+                  ))}
+                  {r.paths.length > 6 && <span>and {r.paths.length - 6} more</span>}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What the agent reported, visibly separate from what Mythra observed. */
+function AgentSays({ receipt }: { receipt: Receipt }) {
+  const r = receipt.agentReport;
+  return (
+    <section className={styles.sec} aria-labelledby="rc-says">
+      <h2 className={styles.secHead} id="rc-says">
+        Agent says <span className={styles.meta}>{receipt.model}</span>
+      </h2>
+      {!r ? (
+        <p className={styles.quiet}>The agent didn't file a report for this run.</p>
+      ) : (
+        <div className={styles.says}>
+          <p>{r.summary}</p>
+          <ReportList title="Verified" items={r.verified} />
+          <ReportList title="Not verified" items={r.notVerified} />
+          <ReportList title="Risks it sees" items={r.risks} />
+          <ReportList title="Follow-ups" items={r.followUps} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ReportList({ title, items }: { title: string; items: readonly string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <h3 className={styles.listHead}>{title}</h3>
+      <ul>
+        {items.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </>
+  );
+}

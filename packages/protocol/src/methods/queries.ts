@@ -1,6 +1,7 @@
 // Queries: plain params, side-effect free, safe to retry (protocol.md §4.4).
 import { z } from "zod";
 import {
+  AgentContext,
   BindingInput,
   CheckDraft,
   Checkout,
@@ -134,6 +135,12 @@ export const queries = {
     ]),
     ContextPreview,
   ),
+  /**
+   * What this thread's agent was given when its session opened (instructions, skills, Mythra's
+   * tools, sub-agent guidance, MCP servers, access and model), each layer marked with how the next
+   * run's would differ (M3.6).
+   */
+  "thread.agentContext": query(z.object({ threadId: ThreadId }), AgentContext),
   "providers.models": query(
     z.object({ provider: ProviderId }),
     z.object({ models: z.array(ModelInfo) }),

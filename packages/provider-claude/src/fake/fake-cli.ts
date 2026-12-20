@@ -4,7 +4,7 @@
 // it waits for the matching input. Recorded UUIDs and the session id become the live ones.
 // Inputs the script didn't record are handled the way the CLI does: an extra user message is a
 // steer folded into the next result, an extra interrupt ends the run as cancelled.
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { describeContent, REC_SESSION, say, syntheticFrames } from "./scenarios.ts";
 
@@ -256,9 +256,15 @@ async function run(): Promise<void> {
   // Like the CLI, stay up until stdin closes.
 }
 
+// `MYTHRA_CLAUDE_FAKE_LOG`: one line per process with its argv, then every stdin line, so a test can
+// see everything the SDK handed this "CLI" (the exactly-once fixture).
+const wireLog = process.env.MYTHRA_CLAUDE_FAKE_LOG;
+if (wireLog) appendFileSync(wireLog, `argv ${JSON.stringify(process.argv.slice(2))}\n`);
+
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   if (!line.trim()) return;
+  if (wireLog) appendFileSync(wireLog, `in ${line}\n`);
   try {
     onInput(JSON.parse(line) as Data);
   } catch {
