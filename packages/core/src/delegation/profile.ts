@@ -24,7 +24,9 @@ export async function limitsFor(
 ): Promise<SubagentLimits> {
   if (!config) return DEFAULT_LIMITS;
   try {
-    return await config.subagents(projectPath);
+    const limits = await config.subagents(projectPath);
+    // decisions/0008: one level, enforced. A project config can lower the depth, never raise it.
+    return { ...limits, maxDepth: Math.min(limits.maxDepth, DEFAULT_LIMITS.maxDepth) };
   } catch {
     // An unreadable config never widens anything: the defaults are the narrowest common ground.
     return DEFAULT_LIMITS;
