@@ -1132,3 +1132,57 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     experimental SDK method (CLAUDE-048 says to switch when a stable one ships). (4) No screenshot
     of the real app with live limits: the UI change is one label; the Plans view itself was shot
     on the FakeEngine in the M3.14/M3.15 UI note.
+- **About this thread, footnotes, launched threads and Hand off, UI (M3.19 and M3.7 UI halves;
+  branch `t3/thread-about-and-handoff-ui`):**
+  - **What landed:** `apps/web/src/thread-about/` and `apps/web/src/handoff/`.
+    - Footnotes under the message that set them (`Footnotes.tsx`). "Done when" lists the task's
+      criteria whose `sourceItemId` is that message, each with its latest evaluation for this thread
+      at the criterion's version. An override or a claim never shows as a pass, and a stale pass
+      says so. "Follow-up" lists the follow-ups whose `ownerTurnId` is that message's turn: the
+      watched thread (a link) and when it reports back ("when it finishes", "when its checks pass",
+      "at 11:20"), from `when`, `status`, `delivery` and `firedLate` only.
+    - The launch line (`LaunchRecord.tsx`, a new `launched` row in `timeline/rows.ts`): "Started
+      <thread> in this project · 10:47", after the turn that called `mythra_thread_launch`.
+    - About this thread (`AboutThread.tsx` in a 400 px `Sheet`, opened by the toolbar title, now a
+      button). It holds the title with Rename, the original request (task topic), Done when (Re-run
+      through `checks.run` for a command criterion with a check, Sign off, Add a criterion),
+      follow-ups (Open, and Cancel with the follow-up's `rev` as expectRev), linked threads (started
+      by, handed off from, continued as A2, threads its agent started), a `SeesSlot` for M3.6 to
+      fill, and Hand off… and Archive. Linked threads' titles come from one shared `threads.list`
+      per project (`thread-about/threads.ts`).
+    - Hand off (`HandoffDialog.tsx`, opened from ⋯ or About; one dialog through `handoff/open.ts`).
+      It uses the composer's model and access pickers with the real logos, and defaults to the other
+      ready provider at the source's access level. Where: This checkout or New worktree, from
+      `sameCheckoutAllowed` and `newWorktreeAllowed`. The engine's briefing is editable, with "Undo
+      my edits" and the sections it was built from. `handoff.start` goes out once per press.
+      STALE_SOURCE shows "Not handed off: the thread changed" with the reason (`ran` or `files`);
+      THREAD_BUSY and other refusals say theirs. Continue stays off until Rebuild briefing, which
+      replaces edits and says so. Success opens the new attempt.
+  - **Outside the item's folders:** `ui/Dialog.tsx` gained `wide` (640 px) and optional `actions`;
+    `frame/Toolbar.tsx` mounts the title button; `frame/ThreadControls.tsx` adds "Hand off…" to ⋯
+    and mounts the dialog; the timeline gained the `launched` row and the footnotes in
+    `UserMessage`.
+  - **Tests:** `handoff/HandoffDialog.test.tsx` (a stale source is refused with its reason, opens
+    nothing, and a second press sends nothing until the briefing is rebuilt) and
+    `thread-about/FollowUps.test.tsx` (Cancel sends the follow-up's revision).
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m3.19\`, taken on the real App against a seeded
+    in-browser FakeEngine (the engine serves no criteria yet), light and dark at 1280 × 800.
+  - **M3.7 ticked. M3.19 stays open** for its Desk entries (`childResultsHeld`,
+    `followUpWaiting`, `waitingOn`), which the Inbox draws.
+  - **Open:**
+    - The engine has no command to start a follow-up now or to edit one, so About offers Open and
+      Cancel only (the prototype also had Start now and Edit). Morgan can't create a follow-up
+      either; only agents can, and the empty state says so.
+    - Wording: a follow-up "reports back" rather than "starts". The engine's follow-up wakes this
+      thread with the watched thread's result; it doesn't start a thread (the prototype said
+      "starts when").
+    - Criteria are M4 in the engine (`criteria.*` unsupported, and the task snapshot sends none), so
+      the Done-when footnotes and About's actions are proven only against the FakeEngine. Sign off
+      needs the thread's latest Receipt tree and is disabled without one. Add pins a statement only.
+    - About's Agents section (screens.md) is M3.12's, and so is About this agent.
+    - Hand off from a Receipt: call `openHandoff(threadId)` from `handoff/open.ts`; the dialog is
+      mounted with the thread's toolbar controls.
+    - **Bug outside this item:** `routes/ThreadPage.module.css` still has M2.7's interim shim
+      (`.column :global(button)`, `textarea`, `[role="alert"]` and more). It boxes every button in
+      the conversation, "Worked for …" included. M2.8 and M2.9 have landed, so it can go; this
+      item's links are two classes deep to stay clear of it.
