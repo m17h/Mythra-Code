@@ -9,10 +9,16 @@ export default defineConfig({
     ],
     environment: "node",
     // The whole suite has to stay under 90 s (PLAN.md section 6), and `pnpm check` enforces that.
-    // The per-test limit only catches hangs: the engine tests drive real git repos and processes,
-    // take 2-4 s alone, and run several times slower when the full suite shares a busy machine.
+    // The per-test limit is the one hang detector: test waits poll engine state with no clock of
+    // their own (the `until` helpers), because Git and processes run several times slower when the
+    // machine is busy.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // The engine, core, Git and exec tests drive real Git repositories, worktrees and processes.
+    // With a worker per core (31 here) they slowed each other so much that single tests took 30 s
+    // on a quiet PC; a few workers finish sooner, and leave room for the other agents' checks.
+    // Vitest starts the slowest files first, so the heavy files lead and the cheap ones fill in.
+    maxWorkers: Number(process.env.MYTHRA_TEST_WORKERS ?? 8),
     // Flaky tests are deleted or quarantined the same day, never retried.
     retry: 0,
   },

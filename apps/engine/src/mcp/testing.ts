@@ -311,11 +311,11 @@ export async function call<T = Record<string, unknown>>(
 
 /**
  * Polls until `fn` returns a truthy value (never a fixed sleep). Inside a test, and without `ms`, it
- * has no deadline of its own: it waits on the engine state until the test's limit (vitest.config.ts)
- * ends the test, then names the wait that never came true. These waits span real processes (a
- * worktree, a provider run, a check run) that a busy machine slows several times over, and a fixed
- * 10 s budget per wait failed there although every step arrived, in order (PROGRESS.md, the
- * followup-checks flake). `ms` is for waits that end in a known time, and outside a test.
+ * has no clock of its own: the test's limit (vitest.config.ts) is the one hang detector, and when it
+ * ends the test this names the wait that never came true. These waits span Git and processes, which
+ * a busy machine slows several times over; a fixed budget per wait failed there although every step
+ * arrived (PROGRESS.md, the load flakes). `ms` is for waits that end in a known time; outside a
+ * test the default is 10 s.
  */
 export async function until<T>(fn: () => T | Promise<T>, ms?: number): Promise<NonNullable<T>> {
   // A bounded wait keeps its own clock, also in an afterEach that runs after the test timed out.
