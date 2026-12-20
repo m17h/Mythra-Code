@@ -64,7 +64,7 @@ async function leaseStep(
     s.tx.afterCommit(() => core.wakeLeaseWaiters(c.identity));
   }
   const checkout = s.view.checkout ?? c;
-  req.write?.(s.tx, s.at, checkout);
+  req.write?.(s.tx, s.at, checkout, s);
   return { ok: true, checkout, lease: checkout.lease };
 }
 

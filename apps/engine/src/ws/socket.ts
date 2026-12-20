@@ -75,10 +75,21 @@ export class WsSocket {
     socket.on("close", () => this.#finish());
     if (options.heartbeatMs > 0) {
       const every = options.heartbeatMs;
+      // Drop a connection only when a ping went a whole tick without any reply. Comparing quiet
+      // time against a multiple of the interval dropped healthy idle clients when timer drift
+      // pushed a ping-only client just past the limit.
+      let pingSentAt: number | null = null;
       this.#heartbeat = setInterval(() => {
-        const quiet = Date.now() - this.#heard;
-        if (quiet > 2 * every) this.terminate();
-        else if (quiet > every) this.#write(OP.ping, Buffer.alloc(0));
+        const now = Date.now();
+        if (pingSentAt !== null && this.#heard < pingSentAt) {
+          this.terminate();
+          return;
+        }
+        pingSentAt = null;
+        if (now - this.#heard >= every / 2) {
+          pingSentAt = now;
+          this.#write(OP.ping, Buffer.alloc(0));
+        }
       }, every);
       this.#heartbeat.unref();
     }

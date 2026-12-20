@@ -19,6 +19,7 @@ export { ThreadCheckoutChoice } from "./methods/threads.ts";
 export * from "./primitives.ts";
 export * from "./registry.ts";
 export * from "./rpc.ts";
+export * from "./shell.ts";
 export * from "./subscriptions.ts";
 export * from "./topics.ts";
 export * from "./version.ts";

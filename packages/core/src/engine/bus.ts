@@ -19,6 +19,8 @@ import type { TransactionResult } from "../store/store.ts";
 import type { CommandMeta } from "./actor.ts";
 import type { AppliedReceipt, EngineCore } from "./core.ts";
 import { EngineError, type StoredRefusal, toEngineError, unsupported } from "./errors.ts";
+import { attemptHandlers } from "./handlers/attempts.ts";
+import { checkoutHandlers } from "./handlers/checkouts.ts";
 import { type Handled, type HandlerTable, onGlobal } from "./handlers/context.ts";
 import { projectHandlers } from "./handlers/projects.ts";
 import { threadHandlers } from "./handlers/threads.ts";
@@ -39,6 +41,8 @@ const HANDLERS: HandlerTable = {
   ...threadHandlers,
   ...turnHandlers,
   ...handoffHandlers,
+  ...attemptHandlers,
+  ...checkoutHandlers,
 };
 
 /**

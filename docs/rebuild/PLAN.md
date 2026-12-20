@@ -556,7 +556,7 @@ practical.**
 - [x] M2.1 [P] Codex detect, version, auth source, `model/list`, rate limits, and app-server supervision without blind write retries.
 - [x] M2.2 Codex thread start/resume, turns, item normalization, approvals, interrupt, steer.
 - [ ] M2.3 (PC) Record and scrub Codex replay fixtures, including the large Windows login. Pass the contract suite.
-- [ ] M2.4 [P] Projects, trust, worktree create/list/remove (setup command, short paths), and the shared-folder writer lease.
+- [x] M2.4 [P] Projects, trust, worktree create/list/remove (setup command, short paths), and the shared-folder writer lease.
 - [x] M2.5 [P] Snapshots via a temporary index and private refs; per-turn and cumulative diffs; untracked and binary files.
 - [x] M2.6 [P] `packages/relay`: detection, resolution, invocation modes, dedupe by real path. Codex runs with the user's `CODEX_HOME`, with the Isolated switch.
 - [ ] M2.7 [P] App frame: routing, layout, light/dark/accent theme, the animated logo on new threads, the sidebar grouped by project.
@@ -564,7 +564,7 @@ practical.**
 - [ ] M2.9 [P] Composer: send, queue, steer, stop, images, model/permission/effort pickers.
 - [x] M2.10 Checks runner v1: suggest from project files, approve, run after the agent stops, record against the tree hash, detect mutations.
 - [ ] M2.11 Basic Receipt (diff stats, checks, risk flags) and Desk (needs you / ready / running), with Keep making a reviewed commit.
-- [ ] M2.12 Shell: tray counts, notifications, open in editor/terminal.
+- [x] M2.12 Shell: tray counts, notifications, open in editor/terminal.
 - [ ] M2.13 [P] Run v1: saved Run and "Before each run" commands per project, run in the thread's checkout, a Run panel with live output, Stop, and survival across a window close.
 - [ ] M2.14 Dogfood week on the PC. Log every friction point as plan items, and hold a **re-scope review** with Morgan.
 

@@ -15,7 +15,16 @@ export {
   filePatch,
   type PatchOptions,
 } from "./diffs.ts";
+export { type FolderBytes, folderBytes } from "./disk.ts";
 export { GitError, type GitErrorCode, isGitError } from "./errors.ts";
+export {
+  applyTreeChanges,
+  type CommitInfo,
+  type KeepTreeOptions,
+  type KeptTree,
+  keepTree,
+  readCommit,
+} from "./keep.ts";
 export { parseStatusZ, type StatusEntry, splitNul } from "./parse.ts";
 export {
   checkoutLeaseKey,

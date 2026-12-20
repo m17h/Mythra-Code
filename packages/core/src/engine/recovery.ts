@@ -14,7 +14,7 @@ import { LIVE_TURN_STATUSES, parseDoc } from "./rows.ts";
 import { clean } from "./support.ts";
 import { turnEvent } from "./turns.ts";
 import { Tx } from "./tx.ts";
-import { pendingBase, setupWorktree } from "./worktree.ts";
+import { pendingBase, setupInterrupted, setupWorktree } from "./worktree.ts";
 
 const CLEAN_KEY = "cleanShutdown";
 
@@ -37,7 +37,7 @@ export async function recover(core: EngineCore): Promise<void> {
      UNION SELECT thread_id FROM requests WHERE state IN ('open', 'claimed')
      UNION SELECT thread_id FROM queue_entries WHERE state IN ('pending', 'dispatching')
      UNION SELECT id FROM threads WHERE checkout_id IN
-       (SELECT id FROM checkouts WHERE setup = 'pending')`,
+       (SELECT id FROM checkouts WHERE setup IN ('pending', 'running'))`,
   );
   for (const { id } of threads) {
     await recoverThread(core, id, cleanShutdown, quarantined).catch((err) =>
@@ -133,6 +133,11 @@ async function recoverThread(
     if (c?.kind === "worktree" && c.setup === "pending") {
       const base = await pendingBase(core, s.thread);
       s.tx.afterCommit(() => setupWorktree(core, threadId, c.id, base));
+    }
+    if (c?.kind === "worktree" && c.setup === "running") {
+      s.tx.afterCommit(() =>
+        setupInterrupted(core, threadId, c.id).catch((err) => core.log("setup recovery", err)),
+      );
     }
   });
 }

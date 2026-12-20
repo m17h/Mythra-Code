@@ -1,11 +1,17 @@
 // Managed worktrees for threads. The checkout row is committed first, unresolved (setup pending,
-// identity `pending:<id>`); Git creates the worktree after that commit, and a step resolves the
-// checkout. Until then the thread's turn waits (T3), and recovery re-runs a pending setup.
-import type { CheckoutId, Task, Thread, ThreadId } from "@mythra/protocol";
+// identity `pending:<id>`); Git creates the worktree after that commit. When the project has a
+// setup command ("Before each worktree") and is trusted, it runs next, through mythra-spawn, with
+// its output in the timeline (setup `running`, still unresolved). Then a step resolves the
+// checkout and pins the task's base. Until then the thread's turn waits (T3). A failed setup stops
+// that first turn before anything is sent; recovery re-runs a pending creation and fails a setup
+// the engine died in. A hand-off's worktree restores the source's pinned snapshot exactly.
+import type { CheckoutId, Item, Project, Task, Thread, ThreadId } from "@mythra/protocol";
 import type { ThreadActor } from "./actor.ts";
 import type { EngineCore } from "./core.ts";
-import { loadSettings, loadTask } from "./rows.ts";
+import type { WorktreeSetupResult } from "./ports.ts";
+import { loadSettings, loadTask, parseDoc } from "./rows.ts";
 import { snapshot, turnEvent } from "./turns.ts";
+import type { ThreadStep } from "./view.ts";
 
 /** Branch slugs are lower-case; a thread id's body is a ULID. */
 export function slugFor(threadId: string): string {
@@ -18,6 +24,14 @@ export function slugFor(threadId: string): string {
  */
 export type WorktreeBase = string | { snapshotOf: string } | { head: string; tree: string };
 
+interface Made {
+  path: string;
+  branch: string;
+  baseCommit: string;
+}
+
+type Outcome = { ok: true } | { ok: false; reason: string };
+
 export async function setupWorktree(
   core: EngineCore,
   threadId: ThreadId,
@@ -26,15 +40,17 @@ export async function setupWorktree(
 ): Promise<void> {
   const actor = core.actor(threadId);
   try {
-    const project = await core.store.get<{ path: string }>(
-      "SELECT path FROM projects WHERE id = (SELECT project_id FROM checkouts WHERE id = ?)",
-      [checkoutId],
+    const project = parseDoc<Project>(
+      await core.store.get(
+        "SELECT doc FROM projects WHERE id = (SELECT project_id FROM checkouts WHERE id = ?)",
+        [checkoutId],
+      ),
     );
     if (!project) return;
     const { settings } = await loadSettings(core.store, core.worktreeRoot);
     const { git } = core.ports;
     const where = { repo: project.path, root: settings.worktrees.root, slug: slugFor(threadId) };
-    const wt =
+    const made =
       typeof base === "string"
         ? await git.createWorktree({ ...where, base })
         : "tree" in base
@@ -46,26 +62,125 @@ export async function setupWorktree(
           : git.forkWorktree
             ? await git.forkWorktree({ ...where, from: base.snapshotOf })
             : await Promise.reject(new Error("this engine can't fork a worktree from a snapshot"));
-    const identity = await git.realPath(wt.path);
-    await actor.step(async (s) => {
-      const c = s.view.checkout;
-      if (!c || c.id !== checkoutId || c.setup !== "pending") return;
-      s.setCheckout({
-        ...c,
-        path: wt.path,
-        identity,
-        branch: wt.branch,
-        baseCommit: wt.baseCommit,
-        setup: "done",
+    const wt: Made = { path: made.path, branch: made.branch, baseCommit: made.baseCommit };
+    const command = project.worktreeSetupCommand?.trim() || null;
+    const start = core.ports.features.host.startWorktreeSetup;
+    let outcome: Outcome = { ok: true };
+    let skipped: string | null = null;
+    if (command && !project.trusted) {
+      skipped = "The project isn't trusted, so its worktree setup command didn't run.";
+    } else if (command && start) {
+      const placed = await actor.step((s) => {
+        const c = s.view.checkout;
+        if (!c || c.id !== checkoutId || c.setup !== "pending") return false;
+        s.setCheckout({ ...c, ...wt, setup: "running" });
+        return true;
       });
-      s.view.thread = { ...s.thread, binding: { ...s.thread.binding, checkoutIdentity: identity } };
-      await pinBase(s, actor, core);
-      s.tx.afterCommit(() => actor.kick());
-    });
+      if (!placed.value) return;
+      outcome = await runSetup(core, actor, { threadId, checkoutId, cwd: wt.path, command });
+    }
+    await resolve(core, actor, checkoutId, wt, outcome, skipped);
   } catch (err) {
     core.log(`worktree for ${threadId} failed`, err);
-    await failSetup(actor, checkoutId, err).catch((e) => core.log("worktree failure step", e));
+    const message = err instanceof Error ? err.message : String(err);
+    await actor
+      .step((s) => fail(s, actor, checkoutId, `Mythra couldn't create the worktree: ${message}`))
+      .catch((e) => core.log("worktree failure step", e));
   }
+}
+
+/** Runs the setup command with a timeline item for it; never throws. */
+async function runSetup(
+  core: EngineCore,
+  actor: ThreadActor,
+  req: { threadId: ThreadId; checkoutId: CheckoutId; cwd: string; command: string },
+): Promise<Outcome> {
+  let result: WorktreeSetupResult;
+  let item: Item | null = null;
+  try {
+    const itemId = core.ports.ids.next("ItemId");
+    const started = await core.ports.features.host.startWorktreeSetup?.({ ...req, itemId });
+    if (!started) return { ok: true };
+    const tool = {
+      type: "tool" as const,
+      turnId: null,
+      tool: "command" as const,
+      status: "running" as const,
+      title: "Worktree setup",
+      command: { cmd: req.command, cwd: req.cwd },
+      outputId: started.outputId,
+    };
+    item = (await actor.step((s) => s.addItem(tool, itemId))).value;
+    result = await started.done;
+  } catch (err) {
+    result = { status: "errored", durationMs: 0, message: String(err) };
+  }
+  const done = item;
+  if (done?.type === "tool") {
+    await actor
+      .step((s) =>
+        s.updateItem({
+          ...done,
+          status: result.status === "ok" ? "done" : "failed",
+          command: {
+            cmd: req.command,
+            cwd: req.cwd,
+            ...(result.exitCode === undefined ? {} : { exitCode: result.exitCode }),
+          },
+        }),
+      )
+      .catch((err) => core.log("setup item step", err));
+  }
+  if (result.status === "ok") return { ok: true };
+  const why =
+    result.status === "timedOut"
+      ? "timed out"
+      : result.status === "errored"
+        ? `couldn't start (${result.message ?? "unknown error"})`
+        : `exited with code ${result.exitCode ?? "?"}`;
+  return { ok: false, reason: `The worktree's setup command ${why}.` };
+}
+
+/** The checkout is ready (or failed): its identity resolves, the task's base is pinned. */
+async function resolve(
+  core: EngineCore,
+  actor: ThreadActor,
+  checkoutId: CheckoutId,
+  wt: Made,
+  outcome: Outcome,
+  skipped: string | null,
+): Promise<void> {
+  const identity = await core.ports.git.realPath(wt.path);
+  await actor.step(async (s) => {
+    const c = s.view.checkout;
+    if (!c || c.id !== checkoutId || (c.setup !== "pending" && c.setup !== "running")) return;
+    s.setCheckout({ ...c, ...wt, identity, setup: outcome.ok ? "done" : "failed" });
+    s.view.thread = { ...s.thread, binding: { ...s.thread.binding, checkoutIdentity: identity } };
+    await pinBase(s, actor, core);
+    if (skipped) s.addItem({ type: "notice", turnId: null, notice: "info", text: skipped });
+    if (!outcome.ok) {
+      await stopFirstTurn(
+        s,
+        actor,
+        `${outcome.reason} The message wasn't sent; send it again to go on anyway.`,
+      );
+    }
+    s.tx.afterCommit(() => actor.kick());
+  });
+}
+
+/** Recovery: the engine stopped while the setup command ran (its job ended with the engine). */
+export async function setupInterrupted(
+  core: EngineCore,
+  threadId: ThreadId,
+  checkoutId: CheckoutId,
+): Promise<void> {
+  const actor = core.actor(threadId);
+  const c = (await actor.step((s) => s.view.checkout)).value;
+  if (!c || c.id !== checkoutId || c.setup !== "running" || !c.path || !c.branch) return;
+  const wt = { path: c.path, branch: c.branch, baseCommit: c.baseCommit ?? "" };
+  const reason = "The engine stopped while the worktree's setup command ran.";
+  await resolve(core, actor, checkoutId, wt, { ok: false, reason }, null);
 }
 
 /**
@@ -83,11 +198,7 @@ export async function pendingBase(core: EngineCore, thread: Thread): Promise<Wor
 }
 
 /** The task's base snapshot, which cumulative diffs start from. */
-async function pinBase(
-  s: Parameters<Parameters<ThreadActor["step"]>[0]>[0],
-  actor: ThreadActor,
-  core: EngineCore,
-): Promise<void> {
+async function pinBase(s: ThreadStep, actor: ThreadActor, core: EngineCore): Promise<void> {
   const task = await loadTask(core.store, s.thread.taskId);
   if (!task || task.baseSnapshotId) return;
   const id = await snapshot(s, actor, "base");
@@ -96,19 +207,16 @@ async function pinBase(
   s.put("task", { ...task, baseSnapshotId: id } satisfies Task);
 }
 
-async function failSetup(actor: ThreadActor, checkoutId: CheckoutId, err: unknown): Promise<void> {
-  const message = err instanceof Error ? err.message : String(err);
-  await actor.step(async (s) => {
-    const c = s.view.checkout;
-    if (!c || c.id !== checkoutId || c.setup !== "pending") return;
-    s.setCheckout({ ...c, setup: "failed" });
-    s.addItem({
-      type: "notice",
-      turnId: s.view.activeTurn?.id ?? null,
-      notice: "info",
-      text: `Mythra couldn't create the worktree: ${message}`,
-    });
-    const t = s.view.activeTurn;
-    if (t?.status === "queued") await turnEvent(s, actor, t, { type: "stop", by: "user" });
-  });
+async function fail(s: ThreadStep, actor: ThreadActor, checkoutId: CheckoutId, text: string) {
+  const c = s.view.checkout;
+  if (!c || c.id !== checkoutId || (c.setup !== "pending" && c.setup !== "running")) return;
+  s.setCheckout({ ...c, setup: "failed" });
+  await stopFirstTurn(s, actor, text);
+}
+
+/** A notice, and the queued first turn ends before anything was sent (T4). */
+async function stopFirstTurn(s: ThreadStep, actor: ThreadActor, text: string): Promise<void> {
+  s.addItem({ type: "notice", turnId: s.view.activeTurn?.id ?? null, notice: "info", text });
+  const t = s.view.activeTurn;
+  if (t?.status === "queued") await turnEvent(s, actor, t, { type: "stop", by: "user" });
 }

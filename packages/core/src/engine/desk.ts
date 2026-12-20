@@ -1,5 +1,6 @@
 // The Desk (protocol.md §5.10, lifecycle.md §11): derived from each thread's state, never stored.
 // The same function feeds the `desk` snapshot and the per-step deltas, so they can't disagree.
+// Bucket 1 needs you (requests, holds), 2 failed checks, 3 ready to review, 4 running.
 import type {
   Checkout,
   DeskEntry,
@@ -10,6 +11,7 @@ import type {
   Thread,
   Turn,
 } from "@mythra/protocol";
+import { EMPTY_REVIEW, FAILED_CHECK, type ReviewView } from "./review.ts";
 
 export interface DeskInput {
   thread: Thread;
@@ -18,6 +20,7 @@ export interface DeskInput {
   activeTurn: Turn | null;
   requests: readonly Request[];
   queue: readonly QueueEntry[];
+  review?: ReviewView;
 }
 
 const RUNNING = new Set(["queued", "starting", "running", "stopping"]);
@@ -103,7 +106,10 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       refs: { queueEntryId: head.id, ...(head.hold.budgetId && { budgetId: head.hold.budgetId }) },
     });
   }
-  if (turn && RUNNING.has(turn.status)) {
+  const review = v.review ?? EMPTY_REVIEW;
+  // Bucket 4 follows the thread's activity, and needing the user outranks running (§11).
+  const needsYou = out.some((e) => e.bucket === 1);
+  if (!needsYou && turn && RUNNING.has(turn.status)) {
     out.push({
       ...base,
       id: `running:${t.id}`,
@@ -114,8 +120,70 @@ export function deskEntriesFor(v: DeskInput, hostId: HostId): DeskEntry[] {
       since: turn.startedAt ?? turn.createdAt,
       refs: { turnId: turn.id },
     });
+  } else if (!needsYou && !turn && review.live.length > 0) {
+    // The run ended and its checks are running (activity `checking`).
+    out.push({
+      ...base,
+      id: `running:${t.id}`,
+      bucket: 4,
+      kind: "running",
+      title: t.title,
+      detail: "checking",
+      since: review.receipt?.createdAt ?? t.createdAt,
+      refs: review.receipt ? { receiptId: review.receipt.id } : {},
+    });
   }
+  out.push(...reviewEntries(t, turn, review, base));
   return out;
+}
+
+/**
+ * Bucket 2 (the latest Receipt has a failed, errored or timed-out check) or else bucket 3 (it's
+ * unreviewed and nothing runs any more): only while the attempt is unreviewed and idle.
+ */
+function reviewEntries(
+  t: Thread,
+  turn: Turn | null,
+  review: ReviewView,
+  base: Omit<DeskEntry, "id" | "bucket" | "kind" | "title" | "detail" | "since" | "refs">,
+): DeskEntry[] {
+  const r = review.receipt;
+  if (!r || r.id !== t.latestReceiptId || t.review !== "unreviewed" || turn) return [];
+  const failed = review.checks.filter((c) => FAILED_CHECK.has(c.status)).length;
+  const refs = { receiptId: r.id };
+  if (failed > 0) {
+    const of = review.checks.length;
+    return [
+      {
+        ...base,
+        id: `review:${t.id}`,
+        bucket: 2,
+        kind: "checksFailed",
+        title: t.title,
+        detail: of === 1 ? "The check failed" : `${failed} of ${of} checks failed`,
+        since: r.createdAt,
+        refs,
+      },
+    ];
+  }
+  if (review.live.length > 0) return [];
+  const changes =
+    r.files === 0
+      ? "No file changes"
+      : `${r.files} ${r.files === 1 ? "file" : "files"} changed, +${r.insertions} -${r.deletions}`;
+  const risks = r.risks === 0 ? "" : ` · ${r.risks} ${r.risks === 1 ? "risk flag" : "risk flags"}`;
+  return [
+    {
+      ...base,
+      id: `review:${t.id}`,
+      bucket: 3,
+      kind: "readyToReview",
+      title: t.title,
+      detail: changes + risks,
+      since: r.createdAt,
+      refs,
+    },
+  ];
 }
 
 /** Desk entries ordered as the snapshot sends them: bucket, then `since` ascending. */

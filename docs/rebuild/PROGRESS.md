@@ -269,7 +269,7 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     frees check and Git-op writers and zeroes shared holders.
   - Checks run in the thread's checkout under the writer lease, one at a time, and go stale or
     current from the live tree on every read. Post-run checks queue at turn end, and the Receipt
-    lists them. Receipt risk flags cover only `checkInputChanged` (M2.11 owns the rest). Results
+    lists them. Receipt risk flags covered only `checkInputChanged` here; M2.11 added the rest (below). Results
     aren't pushed when the tree changes; that needs a file watcher (M4).
   - Find runs a detector (package scripts, Cargo, Make, Compose, Python, Go, Deno, Procfile), then
     an optional model pass only through a provider mode with `level: "readOnly"`. The model runs
@@ -369,6 +369,69 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - `threadSnapshot` reads results by position (0–15). Three branches have collided there already;
     when someone next touches it, switch to named queries.
   - `followUp.cancel` is now allowed while draining.
+- **Projects, worktrees, Receipt, Desk and Keep (M2.4; engine side of M2.11, box stays open for its
+  UI):** all through core's command bus, with tests in `apps/engine/src/features/review.test.ts`.
+  - **Worktrees.** A new worktree runs the project's "Before each worktree" command once, before the
+    first turn, only when the project is trusted (untrusted: a notice, nothing runs). It runs through
+    the feature port's spawner (the Job Object in the app), as a `Worktree setup` tool item whose
+    output is a `tool` output. If it fails or times out (15 min), the first message isn't sent; the
+    user sends it again to go on. The task's base snapshot is taken after setup, so its files never
+    show in a Receipt. Recovery marks a setup the engine died in as failed.
+  - **`checkout.remove`** (core `handlers/checkouts.ts`): refused while a turn, check, Run session
+    or terminal is live (`THREAD_BUSY`/`LEASE_BUSY`, via the Git-op writer lease) and, without
+    `discardUncommitted`, while the worktree has uncommitted changes (`INVALID_STATE dirty`). It
+    closes the threads' idle provider sessions first (PLATFORM-028: Windows can't delete a process's
+    working folder). The branch is deleted only when none of its commits are missing elsewhere;
+    otherwise the result says why it stayed. The row stays with `removedAt`; its threads can't send.
+  - **Receipt** (`features/receipts.ts`, `features/risks.ts`): diffs the task's base snapshot to the
+    turn's end, carries the turn's last `report` item and a Keep message draft, and flags risks from
+    a small set (secrets added or secret files touched, tests deleted/skipped/modified, check inputs,
+    CI, dependencies, lockfiles, config, deleted files, large or binary diffs). Secret values are
+    never copied. Receipts and check-run changes are written in the thread's actor
+    (`FeatureHost.thread`, the lease `write`'s step), so review state and the Desk follow them.
+  - **Desk** (`engine/desk.ts`, `engine/review.ts`): bucket 1 for requests and holds (a thread there
+    isn't also in "running"), 2 when the latest unreviewed Receipt has a failed check, 3 when it's
+    unreviewed and idle, 4 for a live turn or running checks. `attempt.markReviewed` and
+    `attempt.discard` are served.
+  - **Keep** (`attempt.keep`, core `engine/keep.ts`, `@mythra/git` `keepTree`/`applyTreeChanges`):
+    commits HEAD with the Receipt's changed paths set as its tree has them (exactly the Receipt's
+    tree when the task started clean; the user's earlier uncommitted work stays uncommitted), with
+    `commit-tree` (no hooks), on HEAD's branch by compare-and-set, never pushed. Refused when HEAD
+    moved or when the live tree differs from the Receipt (`STALE_EVIDENCE` unless `acceptStale`). A
+    retry that finds the commit already made records it without committing again. A file both the
+    user (before the task) and the agent changed is committed as the agent left it, with both.
+  - **Not built:** `project.relink` and the `missing` project state; `Checkout.diskBytes` (removal
+    reports `freedBytes`); Desk follow-ups waiting on the user (M3.19). Keep resets the index, so
+    anything the user had staged in a project-folder checkout is unstaged (files are untouched).
+    Repo-configured clean filters still run in snapshots and Keep's index reset, as before.
+- **Shell tray, notifications, open in editor (M2.12):** `apps/desktop/src-tauri` holds its own
+  `desktop` WebSocket client (`watch.rs`) subscribed to `desk` and `settings`. The tray count is Desk
+  buckets 1–3, and toasts are derived from Desk deltas (`attention.rs`). Closing the window now hides
+  it to the tray; tray Quit is how the shell exits. The details are in `apps/desktop/README.md`.
+  - **For the Desk agent (M2.11):** the shell keys on `DeskEntry.kind`. `checksFailed` and
+    `readyToReview` each toast when a new entry id appears. A `running` entry that disappears counts
+    as "finished", and one whose `refs.turnId` changes counts as "follow-up started". Keep ids stable
+    per thing (as `request:<id>` is), or every resnapshot looks new. Nothing else in the shell
+    depends on the M2.11 work.
+  - **Protocol additions:** `settings.notifications?: {enabled}` is optional (absent = on), and core
+    defaults and merges it. `packages/protocol/src/shell.ts` holds the shell ↔ web view contract: the
+    `mythra:navigate` event (`ShellNavigate`), the `shell_set_active_thread` and `shell_open_*`
+    commands, and `ShellError`. Fixtures are in `fixtures/v1/shell/`, and the Rust tests serialize
+    against the same files. **For the web app:** listen for `mythra:navigate`, call
+    `shell_set_active_thread` on route changes, and use `shell_open_*` for checkout paths.
+  - **Engine heartbeat bug (fixed by the coordinator at merge: the engine now drops a connection only
+    when a ping goes a whole tick unanswered; `ws/heartbeat.test.ts` reproduces the old drop):** in `apps/engine/src/ws/socket.ts`
+    the interval ticks every 30 s. It pings only when `quiet > every` and terminates when
+    `quiet > 2 * every`. A client that only answers pings is pinged on every other tick, so on the
+    tick that terminates, `quiet` is about 60 s minus the round trip, and normal setInterval drift
+    pushes it over. The engine then drops a healthy idle connection ("Connection reset without
+    closing handshake"). Seen once live, after 180 s.
+    - Suggested fix: ping when `quiet > every / 2`, or terminate only after an unanswered ping.
+    - The shell works around it by pinging every 15 s. The web client may hit it too; it reconnects.
+  - **Not done:** macOS toasts (`notify.rs` returns an error off Windows; the tray count still
+    works). There's no settings UI for `notifications.enabled`, `editor.command` or
+    `terminal.shell`, and the web app doesn't call the shell commands yet. Toast text uses the
+    thread title and Desk detail, so user content goes to the OS notification history.
 - **Hand-off, engine side (M3.7; branch `t3/handoff-engine-briefing`):** core's `handoff/` holds
   `facts.ts` (one store read plus the cumulative diff), `briefing.ts` (pure rendering: fixed section
   order, no clock or locale, code-unit sorting, every cut marked, 24 000 characters at most),

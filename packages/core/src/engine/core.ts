@@ -148,6 +148,7 @@ export class EngineCore implements ActorHost {
         putSettings(tx, settings, stored, this.hostId, at);
       },
       lease: (req) => featureLease(this, req),
+      thread: async (threadId, fn) => (await this.actor(threadId).step(fn)).value,
       log: this.log,
     };
   }

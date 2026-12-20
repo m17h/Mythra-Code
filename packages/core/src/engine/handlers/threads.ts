@@ -57,6 +57,7 @@ async function pickCheckout(
   if (choice.kind === "existing") {
     const c = await loadCheckout(store, choice.checkoutId);
     if (!c || c.projectId !== project.id) throw notFound("checkout", choice.checkoutId);
+    if (c.removedAt) throw invalidState("checkoutRemoved", "that worktree was removed");
     return { checkout: c, isNew: false };
   }
   if (choice.kind === "projectFolder") {

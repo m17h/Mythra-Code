@@ -32,6 +32,7 @@ import { deskEntriesFor, sortDesk } from "./desk.ts";
 import { notFound, unsupported } from "./errors.ts";
 import type { FeaturePorts, ProviderPort } from "./ports.ts";
 import type { TopicSnapshotRead } from "./publish.ts";
+import { parseReview, reviewReadsFor } from "./review.ts";
 import { featureForTopic } from "./routes.ts";
 import { LIVE_TURN_STATUSES, loadSettings, parseDoc, parseDocs } from "./rows.ts";
 
@@ -263,8 +264,12 @@ async function threadSnapshot(store: Store, id: string): Promise<TopicSnapshotRe
   return done(snapshot, watermark, interest);
 }
 
-/** Threads with any Desk entry are never idle (lifecycle.md §11), so only those are read. */
-const BUSY = `SELECT id FROM threads WHERE state = 'open' AND json_extract(doc, '$.activity') != 'idle'`;
+/**
+ * Threads that can have a Desk entry: not idle (lifecycle.md §11), or with a Receipt to review.
+ * Only those are read.
+ */
+const BUSY = `SELECT id FROM threads WHERE state = 'open' AND (json_extract(doc, '$.activity') != 'idle'
+  OR (json_extract(doc, '$.review') = 'unreviewed' AND json_extract(doc, '$.latestReceiptId') IS NOT NULL))`;
 
 async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
   const { watermark, results } = await ctx.store.read([
@@ -286,6 +291,7 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
       sql: `SELECT doc FROM queue_entries WHERE state IN ('pending', 'held', 'dispatching')
               AND thread_id IN (${BUSY}) ORDER BY position, created_at`,
     },
+    ...reviewReadsFor(BUSY),
   ]);
   const byId = <T extends { id: string }>(rows: Row[] | undefined) =>
     new Map(parseDocs<T>(rows ?? []).map((x) => [x.id, x]));
@@ -307,6 +313,7 @@ async function deskSnapshot(ctx: SnapshotContext): Promise<TopicSnapshotRead> {
           activeTurn: turns.find((x) => x.threadId === thread.id) ?? null,
           requests: requests.filter((x) => x.threadId === thread.id),
           queue: queue.filter((x) => x.threadId === thread.id),
+          review: parseReview(thread.id, results[6] ?? [], results[7] ?? []),
         },
         ctx.hostId,
       ),

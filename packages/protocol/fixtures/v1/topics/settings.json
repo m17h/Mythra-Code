@@ -34,6 +34,9 @@
       "remote": {
         "hosts": [],
         "origins": []
+      },
+      "notifications": {
+        "enabled": true
       }
     }
   },
@@ -80,6 +83,9 @@
             "remote": {
               "hosts": [],
               "origins": []
+            },
+            "notifications": {
+              "enabled": false
             }
           }
         }

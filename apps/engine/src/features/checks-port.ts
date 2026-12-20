@@ -171,12 +171,19 @@ export class ChecksFeature {
       : null;
     const runs = planned?.runs ?? [];
     if (!receipt && runs.length === 0) return;
-    await this.#a.write((tx, at) => {
+    if (this.#a.closed) return;
+    // One step of the thread's actor, so its review state, activity and Desk entries follow.
+    await this.#a.host.thread(e.threadId, (s) => {
       if (planned && runs.length) {
-        this.runs.insert(tx, planned, at);
-        tx.afterCommit(() => this.runs.launch(planned));
+        this.runs.insert(s.tx, planned, s.at);
+        s.tx.afterCommit(() => this.runs.launch(planned));
       }
-      if (receipt) this.receipts.insert(tx, { ...receipt, checkRunIds: runs.map((r) => r.id) });
+      if (receipt) {
+        const r = { ...receipt, checkRunIds: runs.map((x) => x.id) };
+        this.receipts.insert(s.tx, r, s, runs);
+      } else {
+        for (const run of runs) s.checkRunChanged(run);
+      }
     });
   }
 

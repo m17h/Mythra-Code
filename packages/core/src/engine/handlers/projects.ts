@@ -38,6 +38,7 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     relay: patch(s.relay, p.relay),
     worktrees: patch(s.worktrees, p.worktrees),
     remote: patch(s.remote, p.remote),
+    notifications: patch(s.notifications ?? { enabled: true }, p.notifications),
   };
 }
 

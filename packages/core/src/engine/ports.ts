@@ -5,7 +5,9 @@ import type {
   AccessLevel,
   Billing,
   Checkout,
+  CheckoutId,
   CheckoutLease,
+  CheckRun,
   CheckRunId,
   CommandName,
   Delivery,
@@ -13,12 +15,15 @@ import type {
   HostId,
   IdKind,
   IdOf,
+  ItemId,
   ModelInfo,
+  OutputId,
   Principal,
   ProjectId,
   ProviderId,
   ProviderInfo,
   QueryName,
+  Receipt,
   RequestAnswer,
   RequestId,
   SnapshotId,
@@ -162,6 +167,29 @@ export interface GitPort {
     file: string,
     contextLines: number,
   ): Promise<{ patch: string; truncated: boolean; binary: boolean }>;
+  /** A commit's id, tree and parents (`rev` may be `HEAD`). */
+  commitInfo(path: string, rev: string): Promise<{ id: string; tree: string; parents: string[] }>;
+  /** `onto` with the paths that differ between `from` and `to` set as `to` has them. */
+  applyChanges(path: string, o: { onto: string; from: string; to: string }): Promise<string>;
+  /**
+   * Keep: commits `tree` exactly on top of `expectedHead` and moves HEAD's branch to it (compare
+   * and set), then resets the index to it. Runs no hook; never pushes.
+   */
+  keep(o: { path: string; tree: string; expectedHead: string; message: string }): Promise<{
+    commit: string;
+    /** Short branch name, or null when HEAD is detached. */
+    branch: string | null;
+    indexReset: boolean;
+  }>;
+  /**
+   * Removes a worktree Mythra created (never another). Refuses uncommitted changes unless
+   * `discardUncommitted`; deletes its branch only when no commit on it is missing elsewhere.
+   * Throws a GitError (`dirty`, `not-owned`, `not-found`, ...).
+   */
+  removeWorktree(o: { repo: string; path: string; discardUncommitted: boolean }): Promise<{
+    freedBytes: number;
+    branch: { name: string; deleted: boolean; keptReason?: string };
+  }>;
 }
 
 /** A command routed to a feature port. The port fills `tx`; the bus commits it with the receipt. */
@@ -195,14 +223,25 @@ export type FeatureLeaseOp =
   | { type: "sharedAcquire" | "sharedRelease"; kind: "runSession" | "terminal" }
   | { type: "acquireGitOp"; op: "keep" | "handoff" | "remove" | "land"; opId: string };
 
+/** What a feature sees of a thread's step: its transaction and time, and what it reports. */
+export interface FeatureStep {
+  readonly tx: Tx;
+  readonly at: string;
+  /** A Receipt (and the check runs it queued) was written in this step. */
+  receiptAdded(r: Receipt, runs: readonly CheckRun[]): void;
+  /** One of the thread's check runs was written in this step. */
+  checkRunChanged(run: CheckRun): void;
+}
+
 export interface FeatureLeaseRequest {
   threadId: ThreadId;
   op: FeatureLeaseOp;
   /**
    * Rows to commit in the same transaction as the lease change, only when it succeeds. It may run
-   * again on a lost revision race, so it must only build `tx`.
+   * again on a lost revision race, so it must only build `tx`. `step` is the thread's step, for
+   * telling it about a check run that changed (the Desk and the thread's activity follow).
    */
-  write?(tx: Tx, at: string, checkout: Checkout): void;
+  write?(tx: Tx, at: string, checkout: Checkout, step: FeatureStep): void;
 }
 
 export type FeatureLeaseReply =
@@ -233,6 +272,12 @@ export interface FeatureHost {
    * dispatch. A release that frees the lease wakes the turns waiting for it.
    */
   lease(req: FeatureLeaseRequest): Promise<FeatureLeaseReply>;
+  /**
+   * Runs `fn` as one step of the thread's actor, so rows a feature writes about a thread (its
+   * Receipt, its check runs) commit with the thread's derived activity and Desk entries. `fn` may
+   * run again on a lost revision race, so it must only build the step.
+   */
+  thread<T>(threadId: ThreadId, fn: (s: FeatureStep) => T | Promise<T>): Promise<T>;
   log(message: string, err?: unknown): void;
 }
 
@@ -371,6 +416,31 @@ export interface DelegationPort extends FeaturePort {
   launchAnswered?(e: { requestId: RequestId; answer: RequestAnswer }): void;
 }
 
+/** How a new worktree's setup command ended (product.md §2.1 "Before each worktree"). */
+export interface WorktreeSetupResult {
+  status: "ok" | "failed" | "timedOut" | "errored";
+  exitCode?: number;
+  durationMs: number;
+  /** Why it couldn't start, for `errored`. */
+  message?: string;
+}
+
+/** Host actions, and the processes the engine starts for a checkout outside any turn. */
+export interface HostPort extends FeaturePort {
+  /**
+   * Starts a project's setup command in a new worktree, through mythra-spawn. Its output is a
+   * `tool` output of the timeline item `itemId` (core adds the item next), readable as `outputId`
+   * once this resolves. `done` settles when the command has ended; it never rejects.
+   */
+  startWorktreeSetup?(req: {
+    threadId: ThreadId;
+    checkoutId: CheckoutId;
+    itemId: ItemId;
+    cwd: string;
+    command: string;
+  }): Promise<{ outputId: OutputId; done: Promise<WorktreeSetupResult> }>;
+}
+
 export interface FeaturePorts {
   checks: ChecksPort;
   receipts: FeaturePort & TurnEndHooks;
@@ -382,7 +452,7 @@ export interface FeaturePorts {
   relay: RelayPort;
   /** Project instructions, per-project agent config and presets (M3.17, M3.18). */
   agentConfig: FeaturePort;
-  host: FeaturePort;
+  host: HostPort;
   engineControl: FeaturePort;
   delegation: DelegationPort;
 }

@@ -47,7 +47,8 @@ async function steerRunning(fx: McpFixture, threadId: string, text: string): Pro
   await fx.ok("turn.steer", { threadId, turnId: turn.id, input: { text } });
 }
 
-describe("/mcp thread launch and follow-ups", () => {
+// Real git repos and worktrees: 2-4 s each alone, slower under the full parallel suite.
+describe("/mcp thread launch and follow-ups", { timeout: 30_000 }, () => {
   it("launches a top-level thread on a brief and wakes the launcher once when it finishes", async () => {
     f = await McpFixture.start({ parent: blocking, child: worker, git: true });
     const fx = f;
