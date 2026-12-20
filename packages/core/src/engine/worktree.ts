@@ -4,8 +4,8 @@
 // its output in the timeline (setup `running`, still unresolved). Then a step resolves the
 // checkout and pins the task's base. Until then the thread's turn waits (T3). A failed setup stops
 // that first turn before anything is sent; recovery re-runs a pending creation and fails a setup
-// the engine died in.
-import type { CheckoutId, Item, Project, Task, ThreadId } from "@mythra/protocol";
+// the engine died in. A hand-off's worktree restores the source's pinned snapshot exactly.
+import type { CheckoutId, Item, Project, Task, Thread, ThreadId } from "@mythra/protocol";
 import type { ThreadActor } from "./actor.ts";
 import type { EngineCore } from "./core.ts";
 import type { WorktreeSetupResult } from "./ports.ts";
@@ -18,8 +18,11 @@ export function slugFor(threadId: string): string {
   return threadId.slice(threadId.indexOf("_") + 1).toLowerCase();
 }
 
-/** A commit-ish, or `snapshotOf`: a folder whose current snapshot the worktree starts from. */
-export type WorktreeBase = string | { snapshotOf: string };
+/**
+ * A commit-ish; `snapshotOf`, a folder whose current snapshot the worktree starts from; or a pinned
+ * snapshot's `head` and `tree` (a hand-off), restored exactly.
+ */
+export type WorktreeBase = string | { snapshotOf: string } | { head: string; tree: string };
 
 interface Made {
   path: string;
@@ -50,9 +53,15 @@ export async function setupWorktree(
     const made =
       typeof base === "string"
         ? await git.createWorktree({ ...where, base })
-        : git.forkWorktree
-          ? await git.forkWorktree({ ...where, from: base.snapshotOf })
-          : await Promise.reject(new Error("this engine can't fork a worktree from a snapshot"));
+        : "tree" in base
+          ? git.restoreWorktree
+            ? await git.restoreWorktree({ ...where, head: base.head, tree: base.tree })
+            : await Promise.reject(
+                new Error("this engine can't restore a snapshot into a worktree"),
+              )
+          : git.forkWorktree
+            ? await git.forkWorktree({ ...where, from: base.snapshotOf })
+            : await Promise.reject(new Error("this engine can't fork a worktree from a snapshot"));
     const wt: Made = { path: made.path, branch: made.branch, baseCommit: made.baseCommit };
     const command = project.worktreeSetupCommand?.trim() || null;
     const start = core.ports.features.host.startWorktreeSetup;
@@ -172,6 +181,20 @@ export async function setupInterrupted(
   const wt = { path: c.path, branch: c.branch, baseCommit: c.baseCommit ?? "" };
   const reason = "The engine stopped while the worktree's setup command ran.";
   await resolve(core, actor, checkoutId, wt, { ok: false, reason }, null);
+}
+
+/**
+ * What a pending worktree starts from when recovery sets it up again: a hand-off's pinned snapshot,
+ * else HEAD.
+ */
+export async function pendingBase(core: EngineCore, thread: Thread): Promise<WorktreeBase> {
+  const l = thread.lineage;
+  if (l.kind !== "handoff" || !l.snapshotId) return "HEAD";
+  const snap = await core.store.get<{ head: string; tree: string }>(
+    "SELECT head, tree FROM snapshots WHERE id = ?",
+    [l.snapshotId],
+  );
+  return snap ? { head: snap.head, tree: snap.tree } : "HEAD";
 }
 
 /** The task's base snapshot, which cumulative diffs start from. */

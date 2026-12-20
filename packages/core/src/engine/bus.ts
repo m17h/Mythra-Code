@@ -13,6 +13,7 @@ import {
   requiredScope,
   type StreamName,
 } from "@mythra/protocol";
+import { handoffHandlers } from "../handoff/start.ts";
 import { commandPayloadHash } from "../store/hash.ts";
 import type { TransactionResult } from "../store/store.ts";
 import type { CommandMeta } from "./actor.ts";
@@ -39,6 +40,7 @@ const HANDLERS: HandlerTable = {
   ...projectHandlers,
   ...threadHandlers,
   ...turnHandlers,
+  ...handoffHandlers,
   ...attemptHandlers,
   ...checkoutHandlers,
 };

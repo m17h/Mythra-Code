@@ -50,19 +50,28 @@ export const attemptCommands = {
     z.object({ threadId: ThreadId, turnId: TurnId }),
     "M4",
   ),
+  /**
+   * Continues the source as a new attempt (`A2`) whose first message is `briefing`, verbatim.
+   * STALE_SOURCE when the source ran, queued or changed its tree since `previewId`; THREAD_BUSY
+   * while it runs. `turnId` is null when a reached spending limit holds the first message.
+   */
   "handoff.start": command(
     "send",
     req("thread"),
     z.object({
       sourceThreadId: ThreadId,
       previewId: z.string().min(1),
-      sourceTree: GitOid,
+      /** `HandoffPreview.sourceTree`; null for a source without a Git checkout. */
+      sourceTree: GitOid.nullable(),
       /** The edited text. */
-      briefing: z.string(),
+      briefing: z
+        .string()
+        .min(1)
+        .max(256 * 1024),
       target: BindingInput,
       checkout: z.enum(["same", "newWorktree"]),
     }),
-    z.object({ threadId: ThreadId, turnId: TurnId }),
+    z.object({ threadId: ThreadId, turnId: TurnId.nullable() }),
   ),
   "land.start": command(
     "host",

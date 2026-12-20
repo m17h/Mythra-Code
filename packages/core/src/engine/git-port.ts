@@ -59,6 +59,31 @@ export function createGitPort(git: Git = createGit()): GitPort {
         snapshotRef: snap.ref,
       };
     },
+    async restoreWorktree(o) {
+      // restoreSnapshot reads only head, tree and indexTree; a null index leaves changes unstaged.
+      const loc = await locateRepo(git, o.repo);
+      const wt = await restoreSnapshot(git, {
+        repo: o.repo,
+        root: o.root,
+        slug: o.slug,
+        snapshot: {
+          objectFormat: loc.objectFormat,
+          head: o.head,
+          indexTree: null,
+          tree: o.tree,
+          id: "handoff",
+          ref: "",
+          commit: "",
+          createdAt: 0,
+          label: null,
+        },
+      });
+      return {
+        path: wt.path,
+        branch: wt.branch.replace(/^refs\/heads\//, ""),
+        baseCommit: wt.base,
+      };
+    },
     async snapshot(p, scope) {
       const s = await captureSnapshot(git, p, { scope });
       return { head: s.head, tree: s.tree };

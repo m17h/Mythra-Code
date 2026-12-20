@@ -6,9 +6,9 @@
     },
     "args": {
       "sourceThreadId": "thr_01JFX0THREAD0000000000001",
-      "previewId": "hpv_1",
+      "previewId": "hp1_5c1f0e9a7b3d2c4e8f6a1b0d9c7e5a3f",
       "sourceTree": "23503d7adb268576bc8892fd4a05bec88840903a",
-      "briefing": "## Request\nFix the login redirect…",
+      "briefing": "# Hand-off briefing\n\n## Goal\nFix the login redirect, and keep the session cookie…",
       "target": {
         "provider": "codex",
         "model": "gpt-6.3",

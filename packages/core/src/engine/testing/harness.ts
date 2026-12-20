@@ -85,17 +85,23 @@ export class Harness {
   readonly errors: unknown[] = [];
   engine!: Engine;
   readonly #script: FakeScript;
+  /** A second fake provider, registered as `claude` (hand-off between providers). */
+  readonly #claude: FakeScript | undefined;
   #gate: Promise<void> = Promise.resolve();
 
-  private constructor(script: FakeScript, root: string) {
+  private constructor(script: FakeScript, root: string, claude?: FakeScript) {
     this.#script = script;
+    this.#claude = claude;
     this.dataDir = join(root, "data");
     this.projectDir = join(root, "project");
     mkdirSync(this.projectDir, { recursive: true });
   }
 
-  static async start(script: FakeScript, o: { git?: boolean } = {}): Promise<Harness> {
-    const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")));
+  static async start(
+    script: FakeScript,
+    o: { git?: boolean; claude?: FakeScript } = {},
+  ): Promise<Harness> {
+    const h = new Harness(script, mkdtempSync(join(tmpdir(), "mythra-engine-")), o.claude);
     if (o.git) initRepo(h.projectDir);
     else writeFileSync(join(h.projectDir, "notes.txt"), "hello\n");
     await h.boot();
@@ -110,6 +116,9 @@ export class Harness {
           this.counts,
           () => this.#gate,
         ),
+        ...(this.#claude
+          ? { claude: createFakeAdapter({ script: this.#claude, closeGraceMs: 300 }) }
+          : {}),
       },
       launcher: createProcessLauncher(),
       env: buildProviderEnv({ parent: process.env }),

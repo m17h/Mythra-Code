@@ -14,7 +14,7 @@ import { LIVE_TURN_STATUSES, parseDoc } from "./rows.ts";
 import { clean } from "./support.ts";
 import { turnEvent } from "./turns.ts";
 import { Tx } from "./tx.ts";
-import { setupInterrupted, setupWorktree } from "./worktree.ts";
+import { pendingBase, setupInterrupted, setupWorktree } from "./worktree.ts";
 
 const CLEAN_KEY = "cleanShutdown";
 
@@ -131,7 +131,7 @@ async function recoverThread(
       };
     }
     if (c?.kind === "worktree" && c.setup === "pending") {
-      const base = "HEAD";
+      const base = await pendingBase(core, s.thread);
       s.tx.afterCommit(() => setupWorktree(core, threadId, c.id, base));
     }
     if (c?.kind === "worktree" && c.setup === "running") {

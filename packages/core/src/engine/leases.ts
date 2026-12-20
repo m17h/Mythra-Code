@@ -76,26 +76,32 @@ export function leaseView(s: LeaseState, since?: string): CheckoutLease {
 
 /**
  * Applies a lease event inside a thread step: writes the row (compare-and-set), mirrors the lease
- * onto every checkout with that identity, and returns the reducer's effects.
+ * onto every checkout with that identity, and returns the reducer's effects. Several events (L1
+ * then L10 for a hand-off) are reduced in order and written once.
  */
 export async function applyLease(
   step: ThreadStep,
   store: Store,
   checkout: Checkout,
-  event: LeaseEvent,
+  event: LeaseEvent | readonly LeaseEvent[],
   own?: { threadId: ThreadId; turnId: TurnId },
 ): Promise<{ ok: boolean; effects: readonly LeaseEffect[]; state: LeaseState }> {
   if (!isResolved(checkout)) return { ok: false, effects: [], state: FREE_LEASE };
   const row = await loadLeaseRow(store, checkout.identity);
   const prev = leaseState(row, own);
-  const result = reduceLease(prev, event);
-  if (!result.ok) {
-    if (event.type === "release") return { ok: false, effects: [], state: prev };
-    throw fromRejection(result.rejection);
+  let next = prev;
+  const effects: LeaseEffect[] = [];
+  for (const e of Array.isArray(event) ? event : [event as LeaseEvent]) {
+    const result = reduceLease(next, e);
+    if (!result.ok) {
+      if (e.type === "release") return { ok: false, effects: [], state: prev };
+      throw fromRejection(result.rejection);
+    }
+    next = result.state;
+    effects.push(...result.effects);
   }
-  const next = result.state;
   if (JSON.stringify(next) === JSON.stringify(prev)) {
-    return { ok: true, effects: result.effects, state: next };
+    return { ok: true, effects, state: next };
   }
   const at = step.at;
   const writerRef = !next.writer
@@ -150,7 +156,7 @@ export async function applyLease(
       step.put("checkout", { ...c, lease });
     }
   }
-  return { ok: true, effects: result.effects, state: next };
+  return { ok: true, effects, state: next };
 }
 
 /** Records the provider process on the lease the turn holds, for recovery's verification (L7). */

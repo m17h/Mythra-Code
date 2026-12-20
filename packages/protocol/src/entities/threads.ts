@@ -89,7 +89,9 @@ export const ThreadLineage = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("handoff"),
     from: ThreadId,
-    snapshotId: SnapshotId,
+    /** The source's checkout as `handoff.start` pinned it; null without a Git commit to pin. */
+    snapshotId: SnapshotId.nullable(),
+    /** sha256 of the briefing the new thread started from (as sent, edits included). */
     briefingDigest: Sha256Hex,
   }),
   z.object({ kind: z.literal("child"), parentThreadId: ThreadId, childTaskId: ChildTaskId }),

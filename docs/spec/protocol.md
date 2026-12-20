@@ -324,7 +324,7 @@ interface RpcError { code: number; message: string; data: { code: ErrorCode; ret
 | 3004 | `LEASE_BUSY` | Checkout held by another writer group (`details: {holder}`) |
 | 3005 | `CHECKOUT_QUARANTINED` | Owner unknown after engine death |
 | 3006 | `STALE_EVIDENCE` | Keep on a stale receipt without `acceptStale` [M4] |
-| 3007 | `STALE_SOURCE` | Handoff source changed since preview |
+| 3007 | `STALE_SOURCE` | Handoff source changed since preview (`details: {reason: "ran" \| "files"}`) |
 | 3008 | `PROJECT_UNTRUSTED` | Checks/Run/setup in an untrusted project |
 | 3009 | `NOT_GIT` | Git-only action in a non-Git project |
 | 3010 | `GIT_FAILED` | Git command failed (`details: {command, stderrTail}`) |
@@ -413,9 +413,9 @@ interface Commands {
                           result: { turnId: TurnId } | { queueEntryId: QueueEntryId } };
   "attempt.tryAnother": { args: { sourceThreadId: ThreadId; binding: BindingInput };                  // task    req  send  [M4]
                           result: { threadId: ThreadId; turnId: TurnId } };
-  "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string;    // thread  req  send
-                            briefing: string /* edited text */; target: BindingInput; checkout: "same" | "newWorktree" };
-                          result: { threadId: ThreadId; turnId: TurnId } };
+  "handoff.start":      { args: { sourceThreadId: ThreadId; previewId: string; sourceTree: string | null; // thread  req  send
+                            briefing: string /* edited text, ≤ 256 KiB */; target: BindingInput; checkout: "same" | "newWorktree" };
+                          result: { threadId: ThreadId; turnId: TurnId | null /* null: a spending limit holds it queued */ } };
   "land.start":         { args: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string; previewId: string };
                           result: { landId: string } };                                                // thread  req  host  [M4]
 
@@ -672,7 +672,7 @@ interface Thread {
   id: ThreadId; rev: number; projectId: ProjectId; taskId: TaskId; label: string /* "A", "B", "A2" */; title: string;
   binding: Binding;                                        // applies to the next send
   checkoutId: CheckoutId | null;
-  lineage: { kind: "root" } | { kind: "sibling"; of: ThreadId } | { kind: "handoff"; from: ThreadId; snapshotId: SnapshotId; briefingDigest: string }
+  lineage: { kind: "root" } | { kind: "sibling"; of: ThreadId } | { kind: "handoff"; from: ThreadId; snapshotId: SnapshotId | null /* null: no Git checkout */; briefingDigest: string /* of the briefing as sent */ }
          | { kind: "child"; parentThreadId: ThreadId; childTaskId: ChildTaskId };
   state: "open" | "handedOff" | "archived";
   review: "unreviewed" | "reviewed" | "kept" | "discarded"; keptCommit?: string; keptStale?: boolean;
@@ -768,13 +768,16 @@ interface DiffSummary { from: { snapshotId: SnapshotId; tree: string }; to: { sn
 interface FileDiff { path: string; binary: boolean; truncated: boolean; oldMode?: string; newMode?: string;
   hunks: { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: { t: " " | "+" | "-"; s: string }[] }[] }
 
-interface HandoffPreview {
-  previewId: string; sourceThreadId: ThreadId; sourceSnapshotId: SnapshotId; sourceTree: string;
-  briefing: string; briefingDigest: string;               // deterministic for the same inputs
-  sections: { id: "request" | "criteria" | "changes" | "checks" | "report" | "openQuestions" | "excerpts" | "snapshot"; title: string; included: boolean }[];
+interface HandoffPreview {                                 // a pure read: pins nothing
+  previewId: string;                                       // the source's revision (latest run, queued messages); opaque
+  sourceThreadId: ThreadId; sourceTree: string | null;     // the live working tree; null without a Git checkout
+  briefing: string; briefingDigest: string;               // deterministic for the same inputs; ≤ 24 000 characters, cuts marked
+  sections: { id: "request" | "criteria" | "progress" | "changes" | "checks" | "report" | "state" | "openQuestions" | "excerpts" | "snapshot"; title: string; included: boolean }[];
   target: { provider: ProviderId; model: string; billing: AuthSource["billing"]; authLabel: string };
-  context: ContextPreview;                                 // what the target agent will load
-  sameCheckoutAllowed: boolean;                            // false while the source has an active turn or children
+  context: ContextPreview | null;                          // what the target agent will load; null when Relay can't say
+  sourceBusy: boolean;                                     // an active turn or children: handoff.start is refused
+  sameCheckoutAllowed: boolean;                            // false while busy or while another holder has the lease
+  newWorktreeAllowed: boolean;                             // false while busy or without a Git checkout
 }
 interface LandPreview { previewId: string; mode: "squash" | "merge" | "pr"; target: string; patchStat: Receipt["stats"]; conflicts: boolean; message: string }  // [M4]
 type ReviewRef = { kind: "diffLine"; path: string; line: number; side: "old" | "new"; comment: string } | { kind: "checkRun"; checkRunId: CheckRunId } | { kind: "criterion"; criterionId: CriterionId };
@@ -962,9 +965,14 @@ layer's `roles.main`; an explicit personal value wins.
   terminal is live (`THREAD_BUSY` / `LEASE_BUSY`) and, unless `discardUncommitted`, while it has uncommitted
   changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
   otherwise `branch.keptReason` says why it stayed. The checkout row stays with `removedAt`.
-- **`handoff.start`** re-derives the source tree; if it differs from `sourceTree`, or the source has run since
-  `previewId`, → `STALE_SOURCE`. `checkout:"same"` transfers the writer lease atomically and sets the source
-  thread `handedOff`.
+- **`handoff.start`** refuses while the source or its children run (`THREAD_BUSY`). It pins a `handoff`
+  snapshot of the source checkout; if its tree differs from `sourceTree`, or the source has run or its queue
+  changed since `previewId`, → `STALE_SOURCE`. The new thread joins the source's task (next label, `A2`),
+  carries lineage `handoff`, and its first message is the briefing verbatim. `checkout:"same"` needs the
+  writer lease free (`LEASE_BUSY` otherwise), transfers it to the new thread's turn atomically, sets the source
+  `handedOff` and moves the source's queued messages out (the briefing lists them). `checkout:"newWorktree"`
+  restores the pinned snapshot, uncommitted edits included, into a new managed worktree and leaves the source
+  open. Child threads can't be handed off (`INVALID_STATE`).
 - **Agent-initiated Run** (via `/mcp`) creates a `RunSession` in `awaitingApproval` plus a `runControl` request
   unless the thread's `binding.accessLevel` is `full` or a `remember:"thread"` grant exists.
 - **Credentials, Keep, Land, settings, voice key, projects and checks** require scope `host`, which only the
