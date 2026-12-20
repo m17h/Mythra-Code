@@ -78,3 +78,20 @@ we're much closer now than we were before."
     smooth and interruptible. It never delays the user, and it respects reduced-motion settings.
 16. **The whole app has to be fast and efficient.** Animate only `transform` and `opacity`, no layout
     thrash, no heavy effects. Instant response to input matters more than decoration.
+
+## Round 3 feedback (2026-12-19)
+
+"I think overall the UI is getting there though."
+
+17. **The user never approves anything for a sub-agent.** Sub-agents inherit the parent's access; their
+    approvals and questions go to the parent agent (decisions/0006). No sub-agent approval cards, no
+    sub-agent entries in "needs you", no "Write restart recovery tests wants to run a command" in the
+    user's face. Picture someone running 10+ sub-agents at once.
+18. **Nothing above the chat that the user can't read at a glance.** "There's a bit too much happening
+    above the chat window and I can't make out what any of it is supposed to mean or why we need it." The
+    Done when / Agents / Follow-up strip goes. Whatever survives must explain itself in plain words, or
+    live where it happened (in the conversation) or one click away.
+19. **No mystery panel.** "What is the purpose of this huge sidebar on the right? In one screenshot I see
+    a sub-agent thread which we shouldn't be showing there and in another it's a terminal? I just don't
+    get it." A panel must have one obvious purpose, a clear label, and appear only because the user asked
+    for it. Sub-agents are threads: they open in the main area like any thread, not in a side panel.

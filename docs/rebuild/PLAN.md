@@ -284,7 +284,8 @@ The engine serves `/mcp` with a session token for each run:
 - `mythra_plan_read` (2.0 later) reads a plan.
 
 Claude receives these tools through the SDK; Codex receives them through its config for that thread. Tools
-can't take privileged actions such as Keep, Land or approvals.
+can't take privileged actions such as Keep or Land. The one exception: a parent agent answers its own
+sub-agents' approvals and questions, within its own access level (decisions/0006).
 
 Checks are labeled as observations made on the host. They are not tamper-proof against a full-access agent,
 and the UI says so honestly.
