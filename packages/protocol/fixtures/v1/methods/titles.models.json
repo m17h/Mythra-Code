@@ -1,0 +1,31 @@
+{
+  "params": {},
+  "result": {
+    "providers": [
+      {
+        "provider": "claude",
+        "models": [
+          {
+            "id": "claude-opus-5-5",
+            "provider": "claude",
+            "label": "Opus 5.5",
+            "default": true,
+            "pricingKey": "claude-opus-5-5"
+          },
+          {
+            "id": "claude-haiku-5-5",
+            "provider": "claude",
+            "label": "Haiku 5.5",
+            "pricingKey": "claude-haiku-5-5"
+          }
+        ],
+        "suggested": "claude-haiku-5-5"
+      },
+      {
+        "provider": "codex",
+        "models": [],
+        "suggested": null
+      }
+    ]
+  }
+}

@@ -8,6 +8,7 @@ import type {
   Project,
   Task,
   Thread,
+  ThreadTitleSource,
   TurnInput,
 } from "@mythra/protocol";
 import { FREE_LEASE } from "../../lifecycle/lease.ts";
@@ -76,9 +77,18 @@ async function pickCheckout(
   return made;
 }
 
-function titleOf(a: CreateArgs): string {
-  const first = a.message?.text.split(/\r?\n/)[0]?.trim();
-  return a.title ?? (first ? first.slice(0, 80) : "New task");
+/** The first line of a message, as a thread's first title; null when it has none. */
+export function firstMessageTitle(text: string | undefined): string | null {
+  const first = text?.split(/\r?\n/)[0]?.trim();
+  return first ? first.slice(0, 80) : null;
+}
+
+function titleOf(a: CreateArgs): { title: string; titleSource: ThreadTitleSource } {
+  if (a.title !== undefined) return { title: a.title, titleSource: "user" };
+  const first = firstMessageTitle(a.message?.text);
+  return first
+    ? { title: first, titleSource: "firstMessage" }
+    : { title: "New task", titleSource: "placeholder" };
 }
 
 function createThread(ctx: HandlerCtx, a: CreateArgs) {
@@ -93,11 +103,12 @@ function createThread(ctx: HandlerCtx, a: CreateArgs) {
     const threadId = ids.next("ThreadId");
     const taskId = ids.next("TaskId");
     const itemId = ids.next("ItemId");
+    const { title, titleSource } = titleOf(a);
     const task: Task = {
       id: taskId,
       rev: 0,
       projectId: project.id,
-      title: titleOf(a),
+      title,
       state: "open",
       baseSnapshotId: null,
       request: { itemId, text: a.message?.text ?? "" },
@@ -109,7 +120,8 @@ function createThread(ctx: HandlerCtx, a: CreateArgs) {
       projectId: project.id,
       taskId,
       label: "A",
-      title: task.title,
+      title,
+      titleSource,
       binding,
       checkoutId: checkout.id,
       lineage: { kind: "root" },
@@ -165,7 +177,9 @@ export const threadHandlers: HandlerTable = {
   ) =>
     onThread(ctx, a.threadId, (s) => {
       checkRev(s.thread.rev, ctx.expectRev);
-      let thread = { ...s.thread, ...(a.title === undefined ? {} : { title: a.title }) };
+      // A user rename is never overwritten by a generated title (M3.22).
+      let thread: Thread =
+        a.title === undefined ? s.thread : { ...s.thread, title: a.title, titleSource: "user" };
       if (a.binding) {
         const input = { ...bindingInput(thread.binding), ...a.binding };
         thread = {

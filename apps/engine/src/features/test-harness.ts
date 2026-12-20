@@ -29,6 +29,10 @@ export interface HarnessOptions {
   git?: boolean;
   /** Overrides for the claude fake's script (codex keeps the default "ok" turns). */
   claude?: Partial<FakeScript>;
+  /** Overrides for the codex fake's script. */
+  codex?: Partial<FakeScript>;
+  /** A generated title call's time limit (the feature's default otherwise). */
+  titleTimeoutMs?: number;
 }
 
 export interface UpstreamCall {
@@ -79,7 +83,10 @@ export class FeatureHarness {
         closeGraceMs: 300,
       });
     const providers = engine.createAdapterProviderPort({
-      adapters: { codex: fake("apiKey"), claude: fake("subscription", this.#o.claude) },
+      adapters: {
+        codex: fake("apiKey", this.#o.codex),
+        claude: fake("subscription", this.#o.claude),
+      },
       launcher: createProcessLauncher(),
       env: buildProviderEnv({ parent: process.env }),
     });
@@ -97,6 +104,7 @@ export class FeatureHarness {
       relay: { env: this.relayEnv, watch: false },
       timeZone: "UTC",
       findTimeoutMs: 15_000,
+      titleTimeoutMs: this.#o.titleTimeoutMs,
     });
     // One object serves the ports; catch the host it's attached to.
     const port = this.features.checks as engine.FeaturePort;

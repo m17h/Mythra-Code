@@ -516,6 +516,8 @@ interface Queries {
   "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
   "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
+  "titles.models":      { params: {}; result: { providers: { provider: ProviderId; models: ModelInfo[]; suggested: string | null }[] } };
+                                                           // M3.22: ready providers with a read-only mode; `suggested` = used when unset
   "usage.query":        { params: UsageQuery; result: { rows: UsageRow[]; pricingTableDate: string } };
   "voice.status":       { params: {}; result: { configured: boolean; provider?: "openai" | "openrouter" } };
   "instructions.overview": { params: { projectId: ProjectId }; result: InstructionsOverview };
@@ -586,6 +588,10 @@ interface Settings {
   worktrees: { root: string /* short path on Windows, e.g. C:\mw */; diskBudgetBytes?: number };
   remote: { hosts: string[]; origins: string[] };          // [M6]
   notifications?: { enabled: boolean };                    // desktop shell toasts; absent = on
+  titles?: { enabled: boolean; provider: ProviderId | null; model: string | null };
+                                                           // M3.22; absent = { enabled: true, provider: null, model: null };
+                                                           // null provider/model = the thread's provider, its cheapest model
+  window?: { onClose: "quit" | "tray" };                   // M3.23, read by the desktop shell; absent = "quit"
 }
 type SettingsPatch = DeepPartial<Omit<Settings, "rev">>;
 ```
@@ -670,6 +676,8 @@ interface Binding extends Required<BindingInput> {
 }
 interface Thread {
   id: ThreadId; rev: number; projectId: ProjectId; taskId: TaskId; label: string /* "A", "B", "A2" */; title: string;
+  titleSource?: "placeholder" | "firstMessage" | "generated" | "user";  // M3.22: only "firstMessage" is replaced by
+                                                           // a generated title; a rename sets "user"; absent = never regenerated
   binding: Binding;                                        // applies to the next send
   checkoutId: CheckoutId | null;
   lineage: { kind: "root" } | { kind: "sibling"; of: ThreadId } | { kind: "handoff"; from: ThreadId; snapshotId: SnapshotId | null /* null: no Git checkout */; briefingDigest: string /* of the briefing as sent */ }

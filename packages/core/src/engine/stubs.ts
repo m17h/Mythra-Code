@@ -16,5 +16,6 @@ export function unsupportedFeatures(): FeaturePorts {
     host: {},
     engineControl: {},
     delegation: {},
+    titles: {},
   };
 }

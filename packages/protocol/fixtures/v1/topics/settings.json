@@ -37,6 +37,14 @@
       },
       "notifications": {
         "enabled": true
+      },
+      "titles": {
+        "enabled": true,
+        "provider": null,
+        "model": null
+      },
+      "window": {
+        "onClose": "quit"
       }
     }
   },

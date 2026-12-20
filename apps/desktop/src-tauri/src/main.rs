@@ -38,11 +38,12 @@ fn main() {
             open::shell_open_terminal,
             open::shell_reveal_path,
         ])
-        // Closing the window hides it; the tray keeps the shell (and its counts) going until Quit.
+        // Closing the window quits the app and the engine, or hides it to the tray when the user
+        // chose that in Settings (M3.23). Either way the shell decides, so the close is held here.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                tray::window_close_requested(window.app_handle());
             }
         })
         .setup(|app| {

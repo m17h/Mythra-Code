@@ -1,15 +1,17 @@
 // Reading entities back. Every table keeps the full wire entity in `doc` (store/schema/v1-projects.ts),
 // so a read is one parse; the other columns exist for constraints, indexes and recovery queries.
-import type {
-  Checkout,
-  Draft,
-  Project,
-  QueueEntry,
-  Request,
-  Settings,
-  Task,
-  Thread,
-  Turn,
+import {
+  type Checkout,
+  DEFAULT_TITLE_SETTINGS,
+  DEFAULT_WINDOW_CLOSE,
+  type Draft,
+  type Project,
+  type QueueEntry,
+  type Request,
+  type Settings,
+  type Task,
+  type Thread,
+  type Turn,
 } from "@mythra/protocol";
 import type { Row } from "../store/messages.ts";
 import type { Store } from "../store/store.ts";
@@ -75,6 +77,8 @@ export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
     worktrees: { root: worktreeRoot },
     remote: { hosts: [], origins: [] },
     notifications: { enabled: true },
+    titles: DEFAULT_TITLE_SETTINGS,
+    window: { onClose: DEFAULT_WINDOW_CLOSE },
   };
 }
 

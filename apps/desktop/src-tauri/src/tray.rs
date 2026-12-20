@@ -1,7 +1,8 @@
 //! The tray: Open, the count of things that need the user (from `watch.rs`), and Quit that asks
-//! first while work is running (lifecycle.md §10.2).
+//! first while work is running (lifecycle.md §10.2). Also what closing the window does (M3.23):
+//! hide to the tray, or quit the app and the engine, asking once while agents work.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -14,10 +15,16 @@ use tauri_plugin_dialog::{
 use crate::engine::Engine;
 use crate::engine_http;
 use crate::paths::log_line;
+use crate::watch::Watch;
 
 const WAIT: &str = "Wait for running work";
 const STOP: &str = "Stop it";
 const LEAVE: &str = "Leave it running";
+const STOP_AND_QUIT: &str = "Stop them and quit";
+const CANCEL: &str = "Cancel";
+
+/// A close is being decided (its dialog may be open): a second click on X does nothing.
+static CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// What `set_count` updates.
 struct TrayState {
@@ -168,6 +175,79 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// The window's close button. "Keep running in the tray" hides the window as before; "Quit" (the
+/// default) closes the app and asks the engine to stop: at once when nothing runs, or after one
+/// dialog ("Stop them and quit" / "Cancel") while agents work. Stopped runs show as interrupted
+/// the next time, as after any stop.
+pub fn window_close_requested(app: &AppHandle) {
+    if app.state::<Watch>().settings().close_to_tray {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.hide();
+        }
+        return;
+    }
+    if CLOSING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    // The status call and the dialog block, so never on the main thread.
+    std::thread::spawn(move || {
+        let quit = confirm_close_quit(&app);
+        CLOSING.store(false, Ordering::SeqCst);
+        if quit {
+            app.exit(0);
+        }
+    });
+}
+
+/// Whether to quit, after asking the engine to stop. False: the user chose Cancel.
+fn confirm_close_quit(app: &AppHandle) -> bool {
+    let engine = app.state::<Engine>();
+    // No engine known: there's nothing to stop.
+    let Some(info) = engine.cached() else {
+        return true;
+    };
+    let active = engine_http::status(&info).map_or(0, |s| s.active_work);
+    let mode = if active > 0 {
+        let working = if active == 1 {
+            "1 agent or command is".to_string()
+        } else {
+            format!("{active} agents or commands are")
+        };
+        // Escape and the close button pick the last label, so it must be the harmless one.
+        // quirk: PLATFORM-022
+        let choice = app
+            .dialog()
+            .message(format!(
+                "{working} still working.\n\nQuitting stops them; they show as interrupted the \
+                 next time you open {name}.",
+                name = app.package_info().name
+            ))
+            .title(format!("Quit {}", app.package_info().name))
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                STOP_AND_QUIT.into(),
+                CANCEL.into(),
+            ))
+            .blocking_show_with_result();
+        log_line(
+            &engine.home,
+            &format!("window close with {active} active: {choice:?}"),
+        );
+        if !matches!(&choice, MessageDialogResult::Custom(label) if label == STOP_AND_QUIT) {
+            return false;
+        }
+        "stop"
+    } else {
+        // Nothing runs: the engine exits at once. Work that starts meanwhile still finishes.
+        "wait"
+    };
+    if let Err(e) = engine_http::drain(&info, mode) {
+        log_line(&engine.home, &format!("close: drain({mode}) failed: {e}"));
+    }
+    true
 }
 
 /// Quitting the shell never stops the engine by itself. With work running, the user chooses:

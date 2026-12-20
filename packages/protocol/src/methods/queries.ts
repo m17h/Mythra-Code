@@ -138,6 +138,22 @@ export const queries = {
     z.object({ provider: ProviderId }),
     z.object({ models: z.array(ModelInfo) }),
   ),
+  /**
+   * Who can write generated titles (M3.22): each ready provider that offers a read-only mode, its
+   * models, and the one used when Settings names none (its cheapest known model).
+   */
+  "titles.models": query(
+    Empty,
+    z.object({
+      providers: z.array(
+        z.object({
+          provider: ProviderId,
+          models: z.array(ModelInfo),
+          suggested: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
   "usage.query": query(
     UsageQuery,
     z.object({ rows: z.array(UsageRow), pricingTableDate: z.string() }),

@@ -21,6 +21,8 @@ use crate::{notify, tray};
 #[derive(Debug, Clone)]
 pub struct ShellSettings {
     pub notifications: bool,
+    /// "When I close the window" (M3.23): keep running in the tray instead of quitting.
+    pub close_to_tray: bool,
     pub editor: Option<String>,
     pub terminal: Option<String>,
 }
@@ -36,6 +38,8 @@ impl Watch {
             active_thread: Mutex::new(None),
             settings: Mutex::new(ShellSettings {
                 notifications: true,
+                // Until the engine's settings arrive, closing the window quits (the default).
+                close_to_tray: false,
                 editor: None,
                 terminal: None,
             }),
@@ -237,9 +241,15 @@ fn apply_settings(watch: &Watch, s: &Value) {
     };
     *watch.settings.lock().unwrap_or_else(|p| p.into_inner()) = ShellSettings {
         notifications: s["notifications"]["enabled"].as_bool().unwrap_or(true),
+        close_to_tray: close_to_tray(s),
         editor: text(&s["editor"]["command"]),
         terminal: text(&s["terminal"]["shell"]),
     };
+}
+
+/// `settings.window.onClose`: only an explicit "tray" keeps the shell running; absent means quit.
+fn close_to_tray(s: &Value) -> bool {
+    s["window"]["onClose"].as_str() == Some("tray")
 }
 
 fn show(app: &AppHandle, watch: &Watch, toasts: Vec<Toast>) {
@@ -254,5 +264,18 @@ fn show(app: &AppHandle, watch: &Watch, toasts: Vec<Toast>) {
             Ok(()) => log_line(&home, &format!("notification: {what}")),
             Err(e) => log_line(&home, &format!("notification {what} failed: {e}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::close_to_tray;
+    use serde_json::json;
+
+    #[test]
+    fn closing_the_window_quits_unless_the_tray_was_chosen() {
+        assert!(!close_to_tray(&json!({})));
+        assert!(!close_to_tray(&json!({ "window": { "onClose": "quit" } })));
+        assert!(close_to_tray(&json!({ "window": { "onClose": "tray" } })));
     }
 }

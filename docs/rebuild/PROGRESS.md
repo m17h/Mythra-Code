@@ -576,3 +576,28 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     UI of its own yet: the child's transcript shows notices for who answered (the M3.12 roster badge
     is still to come). The fake provider doesn't skip approvals in full mode, so the full-access test
     checks the inherited access, not a provider's silence.
+- **M3.22 and M3.23, engine, protocol and shell halves (decision 0007, branch
+  `t3/thread-title-generation-close-setting`):**
+  - **Settings live in the engine's `Settings`** (`titles`, `window.onClose`), changed with
+    `settings.update` and read from the `settings` topic, both optional so older stored settings still
+    parse (absent = titles on, quit on close). The close setting is there rather than in a shell file
+    because the shell already holds a `settings` subscription (`watch.rs`, for notifications and the
+    editor), the UI already writes settings through `settings.update`, and one store means one value
+    on every client. Until the first settings snapshot arrives the shell uses the default, `quit`.
+  - **Titles:** `Thread.titleSource` (`placeholder` / `firstMessage` / `generated` / `user`) is the
+    rename guard; revisions move on every turn, so they can't be. Core sets it at `thread.create`
+    (an explicit title is `user`), at the first `turn.send` of a thread made without a message, and to
+    `user` on any `thread.update` with a title. The engine's `TitleWriter` (features/titles.ts)
+    follows a new `titles` feature port's `turnChanged` hook: on a top-level thread's first turn once
+    it's `accepted`, it makes one read-only, tool-less call shaped like the Find run command's, with a
+    30 s limit, and writes through `FeatureHost.thread` only while `titleSource` is still
+    `firstMessage` and the title unchanged. The automatic model is the provider's cheapest priced
+    model (pricing table), else its default, else the thread's own. `titles.models` lists who can
+    write titles. Usage goes to `usage_records` with the thread's id.
+  - **Closing the window:** `tray::window_close_requested` hides to the tray for `tray`; for `quit` it
+    reads `/admin/status`, asks once ("Stop them and quit" / "Cancel") while work runs, drains (stop,
+    or wait when idle) and exits. Interrupted-on-next-launch already held: `lifecycle.test.ts`
+    ("drain(stop) interrupts the running turn") and recovery (§10.4).
+  - **Open:** the settings screen (both items' UI). A title call isn't counted in `/admin/status`, so
+    quitting doesn't wait for one (the engine's close ends it). A provider without a read-only mode
+    can't write titles; both shipped adapters have one.
