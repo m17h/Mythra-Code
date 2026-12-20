@@ -8,6 +8,7 @@ import type { EngineNotice, EntityMap, EntityType, OutputInfo, TopicRef } from "
 import { ENTITY_SCHEMAS } from "@mythra/protocol";
 import type { ConnectionStatus } from "./connection.ts";
 import type { Lenient } from "./tolerant.ts";
+import { dropUtf8Prefix, utf8Length } from "./utf8.ts";
 
 export type EntityOf<K extends EntityType> = Lenient<EntityMap[K]>;
 export type EntityTables = { readonly [K in EntityType]: ReadonlyMap<string, EntityOf<K>> };
@@ -17,6 +18,11 @@ export interface OutputBuffer {
   /** The retained tail of the output, starting at byte offset `tailOffset`. */
   tail: string;
   tailOffset: number;
+  /**
+   * The byte offset just after the tail. Offsets count UTF-8 bytes and `tail.length` counts UTF-16
+   * units, so the two only agree for ASCII; place new output by this, never by `tail.length`.
+   */
+  endOffset: number;
 }
 
 export interface ItemPaging {
@@ -201,21 +207,26 @@ class Draft implements Tx {
   appendOutput(outputId: string, offset: number, data: string): void {
     const buf = (this.outputs ?? this.base.outputs).get(outputId);
     if (!buf) return;
-    const end = buf.tailOffset + buf.tail.length;
+    const end = offset + utf8Length(data);
     let tail: string;
     let tailOffset = buf.tailOffset;
-    if (offset > end) {
+    if (offset > buf.endOffset) {
       // We missed a stretch (it can be paged with output.read): restart the tail here.
       tail = data;
       tailOffset = offset;
+    } else if (end <= buf.endOffset) {
+      return; // already held
     } else {
-      tail = buf.tail + data.slice(end - offset);
+      tail = buf.tail + dropUtf8Prefix(data, buf.endOffset - offset);
     }
     if (tail.length > OUTPUT_TAIL_MAX) {
-      tailOffset += tail.length - OUTPUT_TAIL_MAX;
-      tail = tail.slice(-OUTPUT_TAIL_MAX);
+      let cut = tail.length - OUTPUT_TAIL_MAX;
+      const c = tail.charCodeAt(cut);
+      if (c >= 0xdc00 && c <= 0xdfff) cut++; // never keep half a surrogate pair
+      tailOffset += utf8Length(tail.slice(0, cut));
+      tail = tail.slice(cut);
     }
-    this.setOutput(outputId, { ...buf, tail, tailOffset });
+    this.setOutput(outputId, { ...buf, tail, tailOffset, endOffset: end });
   }
 
   setOutput(outputId: string, buffer: OutputBuffer | null): void {

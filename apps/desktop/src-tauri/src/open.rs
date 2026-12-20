@@ -1,5 +1,5 @@
-//! Open a path in the user's editor, a terminal at a folder, or the file manager
-//! (`shell_open_*` in packages/protocol/src/shell.ts). Paths come from the engine. They must be
+//! Open a path in the user's editor, a terminal at a folder, or the file manager, and a web link in
+//! the default browser (`shell_open_*` in packages/protocol/src/shell.ts). Paths come from the engine. They must be
 //! absolute and exist, and they reach a program only as one argument or as its working directory,
 //! never inside a shell command line. All platform differences live in this file.
 
@@ -254,6 +254,48 @@ pub async fn shell_reveal_path(path: String) -> Result<(), ShellError> {
     launch(cmd, "the file manager", false)
 }
 
+/// An http(s) URL that reaches the opener as one argument: no whitespace, quotes or control
+/// characters, so nothing in it can be read as a switch or split into two arguments.
+fn check_url(url: &str) -> Result<&str, ShellError> {
+    let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    let scheme = lower.starts_with("http://") || lower.starts_with("https://");
+    let clean = !url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '<' | '>' | '`'));
+    let host = url.split_once("://").map_or("", |(_, rest)| rest);
+    if !scheme || !clean || url.len() > 2048 || host.is_empty() {
+        return Err(fail("invalidUrl", "only plain http and https links open"));
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+pub async fn shell_open_url(url: String) -> Result<(), ShellError> {
+    let url = check_url(&url)?;
+    #[cfg(windows)]
+    let cmd = {
+        // The URL protocol handler opens the default browser; explorer.exe would treat a comma in
+        // the URL as a switch separator.
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let mut cmd = Command::new(Path::new(&root).join("System32").join("rundll32.exe"));
+        cmd.arg("url.dll,FileProtocolHandler").arg(url);
+        cmd
+    };
+    #[cfg(target_os = "macos")]
+    let cmd = {
+        let mut cmd = Command::new("open");
+        cmd.arg(url);
+        cmd
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let cmd = {
+        let mut cmd = Command::new("xdg-open");
+        cmd.arg(url);
+        cmd
+    };
+    launch(cmd, "the browser", false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,6 +326,20 @@ mod tests {
         );
         let file = here.join("Cargo.toml").display().to_string();
         assert_eq!(resolve(&format!("{file}:3:1")).unwrap().1, Some(3));
+    }
+
+    #[test]
+    fn opens_only_plain_web_links() {
+        let ok = |u: &str| check_url(u).is_ok();
+        assert!(ok("http://localhost:5173/"));
+        assert!(ok("HTTPS://example.com/a?b=1,2#c"));
+        assert!(!ok("file:///C:/Windows/system32/calc.exe"));
+        assert!(!ok("javascript:alert(1)"));
+        assert!(!ok("http://"));
+        assert!(!ok("https://"));
+        assert!(!ok("http://a b"));
+        assert!(!ok("http://a\"b"));
+        assert!(!ok("http://a\nb"));
     }
 
     #[test]

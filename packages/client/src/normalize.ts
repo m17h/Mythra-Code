@@ -11,6 +11,7 @@ import {
 } from "@mythra/protocol";
 import { type Entry, entityIdOf, entityIdOfRef, type OutputBuffer } from "./store.ts";
 import { type OnceLog, tolerantParse } from "./tolerant.ts";
+import { utf8Length } from "./utf8.ts";
 
 /** A stable key per topic ref: "desk", "thread:thr_…", "project:prj_…". */
 export function topicKey(ref: TopicRef): string {
@@ -109,6 +110,7 @@ export function normalizeSnapshot(
         info: snap.output as OutputBuffer["info"],
         tail: String(snap.tail),
         tailOffset: Number(snap.tailOffset),
+        endOffset: Number(snap.tailOffset) + utf8Length(String(snap.tail)),
       },
     };
   }

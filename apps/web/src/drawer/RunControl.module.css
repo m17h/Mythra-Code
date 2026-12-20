@@ -1,0 +1,113 @@
+/* The Run control (screens.md › The Run control): one split button in the toolbar. */
+.runc {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  height: var(--control-h);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+}
+
+.part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  padding: 0 var(--sp-4);
+  color: var(--text-3);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.main {
+  padding: 0 var(--sp-12) 0 var(--sp-8);
+  color: var(--text-1);
+}
+
+.second {
+  padding: 0 var(--sp-6);
+  color: var(--text-2);
+}
+
+.part:first-child {
+  border-radius: calc(var(--r-sm) - 1px) 0 0 calc(var(--r-sm) - 1px);
+}
+
+.part:last-child {
+  border-radius: 0 calc(var(--r-sm) - 1px) calc(var(--r-sm) - 1px) 0;
+}
+
+.part + .part {
+  box-shadow: inset 1px 0 0 var(--line-1);
+}
+
+.part[aria-pressed="true"],
+.part[aria-expanded="true"] {
+  background: var(--fill-selected);
+}
+
+.part:disabled {
+  color: var(--text-4);
+  cursor: default;
+}
+
+.part:hover:not(:disabled) {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+/* Engine away: Run, disabled, "Waiting for the engine" */
+.runc[aria-disabled="true"] {
+  border-color: var(--line-1);
+  background: none;
+}
+
+.runc[aria-disabled="true"] > .part {
+  border-radius: inherit;
+}
+
+.play {
+  display: grid;
+  color: var(--text-1);
+}
+
+.part:disabled .play {
+  color: var(--text-4);
+}
+
+.state {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.time {
+  color: var(--text-2);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  display: block;
+  width: var(--dot-live);
+  height: var(--dot-live);
+  border-radius: var(--r-full);
+  animation: pop var(--dur-5) var(--spring-pop) both;
+}
+
+.live {
+  background: var(--live);
+}
+
+.fail {
+  background: var(--negative);
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}

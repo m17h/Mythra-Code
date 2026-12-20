@@ -24,35 +24,3 @@
     transform var(--dur-4) var(--ease-glide),
     visibility 0s linear var(--dur-4);
 }
-
-.head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-4);
-  height: var(--pane-head-h);
-  padding: 0 var(--sp-8);
-}
-
-.spacer {
-  flex: 1;
-}
-
-.head [role="tab"] > svg {
-  color: var(--text-3);
-}
-
-.body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--sp-8) var(--sp-16) var(--sp-16);
-}
-
-.empty {
-  margin: 0;
-  color: var(--text-3);
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-}
