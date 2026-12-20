@@ -16,6 +16,7 @@ import { BINDING, removeHome, startTestEngine } from "./test-support.ts";
 import {
   connectClient,
   descendants,
+  describeProcs,
   FAKE_MAIN,
   findSpawnHelper,
   startEngineProcess,
@@ -139,7 +140,8 @@ describe("kill and reopen (M1.9, PC)", () => {
       3,
     );
     await first.kill();
-    expect(await untilGone(tree)).toEqual([]);
+    const left = await untilGone(tree);
+    expect(left, `left from the killed engine's tree:\n${describeProcs(left)}`).toEqual([]);
     await until(() => S(c).connection.phase !== "ready", 5_000, "the client to notice");
 
     // Reopen on the same home. The new fake scripts would answer anything sent; nothing must be.

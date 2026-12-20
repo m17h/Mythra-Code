@@ -664,3 +664,25 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     legacy animated logo reads only the OS reduced-motion setting and sizes itself; M2.7 should drive
     it from `data-motion` and `--mark-new`. Vitest returns `.css?raw` empty in this config, so there
     is no test tying `TOKENS` to the CSS.
+- **Kill-and-reopen flake on main (9a2d845): a measurement artefact, fixed in the helper (branch
+  `t3/fix-flaky-kill-reopen-test`).**
+  - **Cause:** `descendants()` in `apps/engine/src/testing/engine-process.ts` walked the process
+    table by parent PID only. Windows keeps a dead parent's PID in `ParentProcessId` and hands that
+    PID out again, so when the engine was started on a recycled PID, older processes whose own
+    parent had once held it were recorded as the engine's tree. They never belonged to it, so they
+    were still alive 10 s after the kill. On this PC 17 of 412 processes had such a stale parent
+    PID at the time (explorer.exe's subtree, LM Studio, OneDrive, agents' node.exe, grep and tail
+    from other sessions); feeding each dead parent PID to the old walk recorded between 1 and 106
+    unrelated processes. It also happened on its own during the load runs below: one of the
+    engine's children got PID 1968, the long-dead parent of the session's `csrss.exe`,
+    `winlogon.exe`, `fontdrvhost.exe` and `dwm.exe`, and the old walk would have recorded all four
+    as the engine's tree.
+  - **Fix:** a child counts only when it was created after its parent (PLATFORM-002, extended).
+    Creation times are compared as FILETIME ticks. Every recorded process now carries its command
+    line, and the kill test's failure message lists survivors as `pid (parent) name: command line`.
+    `testing/engine-process.test.ts` covers the recycled-PID case with a synthetic table.
+  - **No real escape seen:** with the new diagnostics, 30 runs alone and 20 under load (32 CPU
+    stress workers and full-suite runs at the same time, the kill test passing inside each suite
+    run too) passed, every recorded tree was the
+    expected 11 processes (engine conhost, three mythra-spawn with their conhosts, two fake
+    providers, the Run's cmd.exe and node.exe), and every tree member was gone after the kill.

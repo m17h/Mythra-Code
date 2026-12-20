@@ -39,9 +39,12 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Handling: In 2.0, close the Job Object handle (kill-on-close) and never kill by PID or image name. If a
   PID fallback is unavoidable, check that the PID is still the engine's direct child with the same start
   time, and only while the child isn't reaped. Bound every fallback kill (1.x: each on its own thread, 3 s
-  total).
+  total). The same reuse affects `ParentProcessId`: Windows keeps a dead parent's PID there, so a
+  tree walked by parent PID counts a child only if it was created after its parent; otherwise a
+  process started on a recycled PID adopts unrelated older processes (this made the M1.9
+  kill-and-reopen test report survivors that were never the engine's).
 - Proof: unit test of the identity check (parent and start-time mismatch → no signal); kill-and-reopen
-  test from M1.9.
+  test from M1.9; `apps/engine/src/testing/engine-process.test.ts` for the tree walk.
 - Last known versions: 1.x 1.37.3
 - Removal condition: Never.
 - Source: lib.rs:1196-1270 (`ManagedProcessIdentity`, `identity_still_managed`), lib.rs:1300-1355
