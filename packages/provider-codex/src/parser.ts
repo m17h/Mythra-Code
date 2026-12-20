@@ -14,6 +14,7 @@ import {
   isToolItem,
   planUpdated,
   reasoningSummary,
+  SummaryParts,
   toolCompleted,
   toolStarted,
   turnEnded,
@@ -48,6 +49,7 @@ export class CodexParser implements FrameParser {
   readonly #tools = new Set<string>();
   readonly #files = new Map<string, string[]>();
   readonly #compactions = new Set<string>();
+  readonly #summaryParts = new SummaryParts();
   #lastError: string | null = null;
   #stderr = "";
 
@@ -207,8 +209,11 @@ export class CodexParser implements FrameParser {
         const delta = str(p.delta) ?? "";
         const itemId = str(p.itemId);
         if (delta === "" || !itemId) return { turn: [], outside: [] };
-        const channel = method === "item/agentMessage/delta" ? "assistant" : "reasoning";
-        return forTurn([{ type: "text.delta", channel, itemId, delta }]);
+        if (method === "item/agentMessage/delta") {
+          return forTurn([{ type: "text.delta", channel: "assistant", itemId, delta }]);
+        }
+        const part = this.#summaryParts.delta(itemId, p.summaryIndex, delta); // quirk: CODEX-058
+        return forTurn([{ type: "text.delta", channel: "reasoning", itemId, delta: part }]);
       }
       case "item/commandExecution/outputDelta":
       case "item/fileChange/outputDelta": {
@@ -313,6 +318,7 @@ export class CodexParser implements FrameParser {
         : [];
     }
     if (type === "reasoning") {
+      if (itemId) this.#summaryParts.done(itemId);
       const text = reasoningSummary(item);
       return text !== "" && itemId
         ? [{ type: "text.completed", channel: "reasoning", itemId, text }]
@@ -376,6 +382,7 @@ export class CodexParser implements FrameParser {
   #finish(end: NormalizedEvent[]): NormalizedEvent[] {
     if (end.length === 0) return end;
     const tools = this.#closeTools();
+    this.#summaryParts.done();
     this.turnId = null;
     return [...tools, ...end];
   }

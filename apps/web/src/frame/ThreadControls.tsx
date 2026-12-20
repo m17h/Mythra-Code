@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AgentMenu } from "../agents/AgentMenu.tsx";
 import { useCanCall, useCommand } from "../data/commands.ts";
-import { useSelector } from "../data/hooks.ts";
+import { useSelector, useThreadUnavailable } from "../data/hooks.ts";
 import { RunControl } from "../drawer/RunControl.tsx";
 import { HandoffHost, handoffBlocked } from "../handoff/HandoffHost.tsx";
 import { openHandoff } from "../handoff/open.ts";
@@ -22,7 +22,7 @@ import styles from "./Toolbar.module.css";
 /**
  * The view's own toolbar controls (they arrive and leave with the view): the Run control (not on a
  * sub-agent: Run is the thread's app), the terminal and ⋯. The checkout chip and About this thread
- * join them with their own plan items.
+ * join them with their own plan items. A thread the engine can't show has none.
  */
 export function ThreadControls({
   projectId,
@@ -38,8 +38,10 @@ export function ThreadControls({
   agent: boolean;
 }) {
   const frame = useFrame();
+  const unavailable = useThreadUnavailable(threadId);
   const drawer = frame.drawer(drawerOf);
   const shown = drawer.open && drawer.tab.startsWith("term");
+  if (unavailable) return null;
   return (
     <div className={styles.right}>
       <SeesButton threadId={threadId} projectId={projectId} />

@@ -8,7 +8,7 @@ exports[`recorded fixtures (codex-cli 0.177.1) > approval replays to the pinned 
   },
   {
     "command": {
-      "cmd": ""C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command 'New-Item -ItemType File hello.txt'",
+      "cmd": "New-Item -ItemType File hello.txt",
       "cwd": "~\\AppData\\Local\\Temp\\mythra-codex-fixture-rfik97",
     },
     "itemId": "exec-77c551a0-a5b9-442f-aa4a-78dea227db98",
@@ -36,7 +36,7 @@ exports[`recorded fixtures (codex-cli 0.177.1) > approval replays to the pinned 
     ],
     "prompt": {
       "action": "command",
-      "command": ""C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command 'New-Item -ItemType File hello.txt'",
+      "command": "New-Item -ItemType File hello.txt",
       "cwd": "~\\AppData\\Local\\Temp\\mythra-codex-fixture-rfik97",
       "kind": "approval",
       "title": "Run New-Item -ItemType File hello.txt?",
@@ -179,7 +179,7 @@ exports[`recorded fixtures (codex-cli 0.177.1) > interrupt replays to the pinned
   },
   {
     "command": {
-      "cmd": ""C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command 'Start-Sleep -Seconds 60'",
+      "cmd": "Start-Sleep -Seconds 60",
       "cwd": "~\\AppData\\Local\\Temp\\mythra-codex-fixture-rTNgDQ",
     },
     "itemId": "exec-33d50327-e04b-461f-afb9-1900c60949db",
@@ -243,7 +243,7 @@ exports[`recorded fixtures (codex-cli 0.177.1) > sandboxcwd replays to the pinne
   },
   {
     "command": {
-      "cmd": ""C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command '(Get-Location).Path'",
+      "cmd": "(Get-Location).Path",
       "cwd": "~\\AppData\\Local\\Temp\\mythra-codex-private-sOW2qb\\state\\worktrees\\wt",
     },
     "itemId": "exec-abdb1109-43f6-42d5-ac6e-029543866ad6",

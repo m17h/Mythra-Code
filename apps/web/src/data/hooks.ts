@@ -69,6 +69,21 @@ export function useThreadStatus(threadId: ThreadId) {
   return useSelector((s) => selectTopic(s, key));
 }
 
+/**
+ * The engine said this thread can't be shown (not found, or its topic closed). Reads the thread
+ * page's subscription and makes none, so the toolbar can drop the title and the thread's controls.
+ */
+export function useThreadUnavailable(threadId: string | undefined): boolean {
+  return useSelector((s) => {
+    if (!threadId) return false;
+    const phase = selectTopic(
+      s,
+      topicKey({ topic: "thread", threadId: threadId as ThreadId }),
+    )?.phase;
+    return phase === "error" || phase === "closed";
+  });
+}
+
 export function useThread(threadId: ThreadId) {
   const status = useThreadStatus(threadId);
   const thread = useSelector((s) => selectThread(s, threadId));

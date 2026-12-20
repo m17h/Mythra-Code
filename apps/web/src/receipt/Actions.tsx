@@ -6,7 +6,7 @@ import { useClient } from "../data/hooks.ts";
 import { Button } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { canStart, keepState } from "./keep.ts";
+import { canStart, keepDraft, keepState } from "./keep.ts";
 import styles from "./Receipt.module.css";
 
 type Thread = EntityOf<"thread">;
@@ -36,11 +36,14 @@ export function Actions({
   const [pending, setPending] = useState<Act | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Act, string>>>({});
   const [dialog, setDialog] = useState<"keep" | "discard" | null>(null);
-  const [message, setMessage] = useState(receipt.keepMessage ?? thread.title);
+  // The draft follows the thread's title until the message is edited.
+  const [edited, setMessage] = useState<string | null>(null);
+  const message = edited ?? keepDraft(receipt.keepMessage, thread);
 
   const keep = keepState({
     thread,
     receiptId: receipt.id,
+    changedFiles: receipt.files.length,
     checkRuns,
     canCall,
     committing: pending === "keep",
@@ -79,6 +82,8 @@ export function Actions({
   }
 
   const label = thread.label || "this attempt";
+  // Nothing changed, nothing to commit: Keep isn't offered, and Mark reviewed is the one action.
+  const nothing = keep.phase === "nothing";
   return (
     <div className={styles.actbar}>
       {keep.phase === "kept" ? (
@@ -90,16 +95,19 @@ export function Actions({
         <span className={styles.state}>Discarded. The worktree stays until you remove it.</span>
       ) : (
         <>
-          <Button
-            variant="key"
-            busy={keep.phase === "committing"}
-            disabled={!open}
-            onClick={() => setDialog("keep")}
-          >
-            {keep.phase === "committing" ? "Committing" : `Keep ${label}`}
-          </Button>
+          {!nothing && (
+            <Button
+              variant="key"
+              busy={keep.phase === "committing"}
+              disabled={!open}
+              onClick={() => setDialog("keep")}
+            >
+              {keep.phase === "committing" ? "Committing" : `Keep ${label}`}
+            </Button>
+          )}
           {thread.review === "unreviewed" && (
             <Button
+              variant={nothing ? "key" : "default"}
               busy={pending === "markReviewed"}
               disabled={!open}
               onClick={() => void run("markReviewed")}
@@ -108,6 +116,11 @@ export function Actions({
             </Button>
           )}
           {thread.review === "reviewed" && <span className={styles.stateQuiet}>Reviewed</span>}
+          {nothing && (
+            <span className={styles.stateQuiet}>
+              Nothing to keep: this attempt changed no files.
+            </span>
+          )}
           {errors.markReviewed && (
             <span className={styles.reasonNeg} role="status">
               {errors.markReviewed}

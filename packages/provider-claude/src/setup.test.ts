@@ -129,7 +129,8 @@ describe("session options", () => {
     const o = buildSessionOptions(input(false));
     expect(o.mcpServersDelivery).toBe("initialize");
     expect(JSON.stringify(o.extraArgs ?? {})).not.toContain("secret");
-    expect(o.allowedTools).toEqual(["mcp__mythra"]);
+    // Mythra's tools are allowed by the callback; an allow-list entry would skip it.
+    expect(o.allowedTools).toBeUndefined();
   });
 
   it("refuses flag-like values and maps unknown efforts to medium (CLAUDE-060, CLAUDE-051)", () => {
@@ -156,6 +157,10 @@ describe("permissions", () => {
     expect(autoDecision("readOnly", "AskUserQuestion")).toBeNull();
     expect(autoDecision("bypassPermissions", "Bash")).toEqual({ behavior: "allow" });
     expect(autoDecision("bypassPermissions", "ExitPlanMode")).toBeNull();
+    // Mythra's own tools never ask, read-only included; another server's tools do.
+    expect(autoDecision("readOnly", "mcp__mythra__mythra_report")).toEqual({ behavior: "allow" });
+    expect(autoDecision("default", "mcp__mythra__mythra_delegate")).toEqual({ behavior: "allow" });
+    expect(autoDecision("default", "mcp__github__create_issue")).toBeNull();
   });
 
   it("maps question answers by label and denies anything it can't map (CLAUDE-031)", () => {

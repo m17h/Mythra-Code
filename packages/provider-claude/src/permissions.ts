@@ -50,12 +50,17 @@ export function sdkPermissionMode(id: string): SdkPermissionMode {
 const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
 
 /**
- * Answers a request without asking when the mode decides it. Full access still gets some calls
- * routed to the prompt by the CLI's own safety checks; allow them unchanged, except the two that
- * are questions for the user (CLAUDE-033). Read-only denies everything but questions (CLAUDE-034).
+ * Answers a request without asking when the mode decides it. Mythra's own tools are allowed in
+ * every mode: they take no privileged action, the engine asks the user itself where one is needed,
+ * and a child's approvals go to its parent (subagents.md §2.2). They're allowed here rather than by
+ * an `allowedTools` entry, which would make the SDK skip this callback for them. Full access still
+ * gets some calls routed to the prompt by the CLI's own safety checks; allow them unchanged, except
+ * the two that are questions for the user (CLAUDE-033). Read-only denies everything else but
+ * questions (CLAUDE-034).
  * quirk: CLAUDE-033, CLAUDE-034
  */
 export function autoDecision(modeId: string, toolName: string): PermissionResult | null {
+  if (toolKind(toolName) === "mythra") return { behavior: "allow" };
   if (modeId === "bypassPermissions" && !QUESTION_TOOLS.has(toolName)) {
     return { behavior: "allow" };
   }

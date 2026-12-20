@@ -1,8 +1,9 @@
 // Keep's states on the Receipt (product.md §2.9). Guards the bugs that would make a second commit
 // or hide why Keep can't run: Keep is closed while it commits, while the agent or a check is still
-// running, and once the engine reports the attempt kept; a refusal shows the engine's reason.
+// running, and once the engine reports the attempt kept; a refusal shows the engine's reason. The
+// draft message takes the thread's title (QA found it drafting the first message, cut off).
 import { describe, expect, it } from "vitest";
-import { canStart, keepState } from "./keep.ts";
+import { canStart, keepDraft, keepState } from "./keep.ts";
 
 const thread = {
   review: "unreviewed" as const,
@@ -14,6 +15,7 @@ const thread = {
 const base = {
   thread,
   receiptId: "rcp_1",
+  changedFiles: 2,
   checkRuns: [{ status: "passed" as const }, { status: "failed" as const }],
   canCall: true,
   committing: false,
@@ -49,6 +51,15 @@ describe("Keep", () => {
     expect(canStart(working) || canStart(checking)).toBe(false);
   });
 
+  it("offers nothing to keep when the attempt changed no files, leaving the other actions open", () => {
+    const s = keepState({ ...base, changedFiles: 0 });
+    expect(s).toEqual({ phase: "nothing" });
+    expect(canStart(s)).toBe(true);
+    // Still blocked while the agent works: a new run may change files.
+    const working = { ...thread, activeTurnId: "trn_1" as never };
+    expect(keepState({ ...base, changedFiles: 0, thread: working }).phase).toBe("blocked");
+  });
+
   it("shows the engine's reason after a refusal and can be tried again", () => {
     const s = keepState({
       ...base,
@@ -59,5 +70,19 @@ describe("Keep", () => {
       reason: "HEAD moved since this Receipt (a commit or a checkout)",
     });
     expect(canStart(s)).toBe(true);
+  });
+});
+
+describe("Keep's draft message", () => {
+  it("takes the thread's own title as the subject, even one written after the Receipt", () => {
+    const draft =
+      "Add a subtract(a, b) function to math.js next to add, then run `node -e…\n\nDone.\n";
+    const generated = {
+      title: "Add subtract function to math.js",
+      titleSource: "generated" as const,
+    };
+    expect(keepDraft(draft, generated)).toBe("Add subtract function to math.js\n\nDone.\n");
+    const first = { title: "Add a subtract(a, b) function", titleSource: "firstMessage" as const };
+    expect(keepDraft(draft, first)).toBe(draft);
   });
 });

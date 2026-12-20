@@ -198,6 +198,51 @@ describe("Keep and the Desk", () => {
     expect(git(h.projectDir, "rev-parse", "HEAD")).toBe(head);
   });
 
+  it("never makes an empty commit: no files changed is nothing to keep", async () => {
+    const projectId = await start();
+    const { threadId } = await h.thread(projectId, "codex", "hello");
+    const receipt = await until(async () => (await snap(threadId)).latestReceipt);
+    expect(receipt.files).toEqual([]);
+    const head = git(h.projectDir, "rev-parse", "HEAD");
+
+    const r = await h.dispatch(
+      "attempt.keep",
+      { threadId, receiptId: receipt.id, message: "keep" },
+      { expectRev: (await snap(threadId)).thread.rev },
+    );
+
+    expect(r.ok ? null : r.error.data).toMatchObject({ details: { state: "nothingToKeep" } });
+    expect(git(h.projectDir, "rev-parse", "HEAD")).toBe(head);
+    expect((await snap(threadId)).thread.review).toBe("unreviewed");
+  });
+
+  it("keeps changes the agent already committed at HEAD, without an empty commit", async () => {
+    const projectId = await start({ claude: approval });
+    const { threadId } = await h.thread(projectId, "claude", "Add the notes and commit them");
+    const req = await until(async () =>
+      (await snap(threadId)).requests.find((r) => r.state === "open"),
+    );
+    commitAll(h.projectDir, { "notes.txt": "committed by the agent\n" });
+    const head = git(h.projectDir, "rev-parse", "HEAD");
+    await h.ok(
+      "request.answer",
+      { requestId: req.id, answer: { kind: "approval", optionId: "allow" } },
+      { expectRev: req.rev },
+    );
+    const receipt = await until(async () => (await snap(threadId)).latestReceipt);
+    expect(receipt.files.map((f) => f.path)).toEqual(["notes.txt"]);
+
+    const kept = await h.ok<{ commit: string }>(
+      "attempt.keep",
+      { threadId, receiptId: receipt.id, message: "Add the notes" },
+      { expectRev: (await snap(threadId)).thread.rev },
+    );
+
+    expect(kept.commit).toBe(head);
+    expect(git(h.projectDir, "rev-parse", "HEAD")).toBe(head);
+    expect((await snap(threadId)).thread).toMatchObject({ review: "kept", keptCommit: head });
+  });
+
   it("files a failed check under failed checks, and marking it reviewed clears it", async () => {
     const projectId = await start();
     writeFileSync(join(h.projectDir, "fail-check.js"), "process.exit(3);\n");

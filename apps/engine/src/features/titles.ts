@@ -1,8 +1,8 @@
 // Generated thread titles (PLAN.md M3.22, decisions/0007). A thread shows its first message's first
 // line at once (core does that); once that first turn reaches the provider, one short model call
-// here writes a 3–7 word title. The call is fenced like the Find run command's (run-find.ts): a
-// read-only permission mode, an empty folder as its working directory, no thread and no `/mcp`
-// tools, and a guard that drops the answer on any tool or request. It never blocks the turn (it
+// here writes a short title (cleanTitle). The call is fenced like the Find run command's
+// (run-find.ts): a read-only permission mode, an empty folder as its working directory, no thread
+// and no `/mcp` tools, and a guard that drops the answer on any tool or request. It never blocks the turn (it
 // starts after commit, on its own session), has a hard time limit, skips while paid turns are paused,
 // and is tried once: any failure keeps the first-message title and is only logged. The title is
 // written only while the thread's title is still the first-message one; a user rename (`titleSource:
@@ -46,8 +46,16 @@ interface Target {
 const MAX_WORDS = 7;
 const MAX_CHARS = 80;
 const MESSAGE_CHARS = 2_000;
+/** Words a cut title must not end on: QA saw "Starting Codex sub-agent to read README.md and". */
+const DANGLING =
+  /^(a|an|the|and|or|but|nor|so|to|of|for|with|from|into|onto|in|on|at|by|via|as|than|then|that|this|its|their|your|our|my|&|\+)?$/i;
+const END_PUNCTUATION = /[\s"'`“”‘’*.!?:;,–—-]+$/;
 
-/** The model's answer as a title: one line, no quotes or label, at most 7 words; null if empty. */
+/**
+ * The model's answer as a title: one line, no quotes, label or end punctuation; null if empty. The
+ * model is asked for 3 to 6 words; a longer answer is cut at a word boundary (7 words, 80
+ * characters at most) and never left ending on "and", "to" or "the".
+ */
 export function cleanTitle(text: string): string | null {
   const line = text
     .split(/\r?\n/)
@@ -57,20 +65,31 @@ export function cleanTitle(text: string): string | null {
   const t = line
     .replace(/^(thread\s+)?title\s*:\s*/i, "")
     .replace(/^[\s#*>"'`“”‘’-]+/, "")
-    .replace(/[\s"'`“”‘’*.!?:;,-]+$/, "")
+    .replace(END_PUNCTUATION, "")
     .replace(/\s+/g, " ")
     .trim();
   if (!t) return null;
   const words = t.split(" ");
-  const short = words.length > MAX_WORDS ? words.slice(0, MAX_WORDS).join(" ") : t;
-  return short.length > MAX_CHARS ? short.slice(0, MAX_CHARS).trimEnd() : short;
+  const kept: string[] = [];
+  for (const w of words) {
+    if (kept.length === MAX_WORDS || [...kept, w].join(" ").length > MAX_CHARS) break;
+    kept.push(w);
+  }
+  if (kept.length === words.length) return t;
+  // One word longer than the limit (a path or a URL) is the only thing ever cut mid-word.
+  if (kept.length === 0) return t.slice(0, MAX_CHARS);
+  const last = () => (kept.at(-1) ?? "").replace(END_PUNCTUATION, "");
+  while (kept.length > 1 && DANGLING.test(last())) kept.pop();
+  return kept.join(" ").replace(END_PUNCTUATION, "") || null;
 }
 
 function prompt(message: string): string {
   return [
-    "Write a short title, 3 to 7 words, for a coding conversation that starts with the message",
-    "below. Answer with the title alone: no quotes, no label, no punctuation at the end. Don't use",
-    "any tools.",
+    "Write a title of 3 to 6 words for a coding conversation that starts with the message below.",
+    "Name what the message asks for, as a complete phrase, like a short commit subject (for example",
+    '"Fix the flaky login test"). Describe the request itself, not what an assistant will do: no',
+    '"Starting", "Helping with" or "I will". Answer with the title alone: no quotes, no label, no',
+    "punctuation at the end. Don't use any tools.",
     "",
     "Message:",
     message.slice(0, MESSAGE_CHARS),

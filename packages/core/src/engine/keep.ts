@@ -10,6 +10,8 @@
 // 4. A step commits the result with the command's receipt and frees the lease.
 // A retry after a crash between 3 and 4 finds HEAD already holding that commit's tree on the
 // expected parent and records it without committing again (writes are never retried blindly).
+// Keep never makes an empty commit: an attempt that changed no files has nothing to keep, and when
+// HEAD already holds the Receipt's changes (the agent committed them), HEAD is recorded as kept.
 import type { Receipt, ReceiptId, Snapshot, Task, ThreadId } from "@mythra/protocol";
 import type { EngineCore } from "./core.ts";
 import { checkRev, EngineError, invalidState, notFound } from "./errors.ts";
@@ -89,12 +91,16 @@ function keptTree(core: EngineCore, x: Target, onto: string): Promise<string> {
   return core.ports.git.applyChanges(x.path, { onto, from: x.base.tree, to: x.receipt.tree });
 }
 
-/** Step 2: what Git says now. `done`: an earlier Keep already committed it (a retry). */
-async function gitChecks(
-  core: EngineCore,
-  x: Target,
-  acceptStale: boolean,
-): Promise<{ done: string } | { stale: boolean; tree: string }> {
+/** What step 2 found: a commit to make, or one to record as it is. */
+type GitState =
+  /** An earlier Keep already made this commit, and the engine stopped before recording it. */
+  | { kind: "retry"; commit: string }
+  /** HEAD already holds the Receipt's changes, so there is nothing to commit. */
+  | { kind: "held"; commit: string; stale: boolean }
+  | { kind: "commit"; tree: string; stale: boolean };
+
+/** Step 2: what Git says now. */
+async function gitChecks(core: EngineCore, x: Target, acceptStale: boolean): Promise<GitState> {
   const git = core.ports.git;
   if (!x.head.head) throw invalidState("unborn", "Keep needs a first commit on this branch");
   const head = await git.commitInfo(x.path, "HEAD");
@@ -103,7 +109,9 @@ async function gitChecks(
     // recording it. Record it; commit nothing again.
     if (head.parents[0] === x.head.head) {
       const parent = await git.commitInfo(x.path, x.head.head);
-      if (head.tree === (await keptTree(core, x, parent.tree))) return { done: head.id };
+      if (head.tree === (await keptTree(core, x, parent.tree))) {
+        return { kind: "retry", commit: head.id };
+      }
     }
     throw invalidState("headMoved", "HEAD moved since this Receipt (a commit or a checkout)");
   }
@@ -114,7 +122,16 @@ async function gitChecks(
       "the files changed after this Receipt; review them again, or keep the Receipt's version anyway",
     );
   }
-  return { stale, tree: await keptTree(core, x, head.tree) };
+  const tree = await keptTree(core, x, head.tree);
+  if (tree !== head.tree) return { kind: "commit", tree, stale };
+  // Nothing to commit, and never an empty commit.
+  if (x.receipt.files.length === 0) {
+    throw invalidState(
+      "nothingToKeep",
+      "this attempt changed no files, so there's nothing to keep",
+    );
+  }
+  return { kind: "held", commit: head.id, stale };
 }
 
 export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
@@ -125,11 +142,10 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
   let branch: string | null = null;
   let stale = false;
   let indexReset = true;
+  let held = false;
   try {
     const g = await gitChecks(core, x, a.acceptStale === true);
-    if ("done" in g) {
-      commit = g.done;
-    } else {
+    if (g.kind === "commit") {
       stale = g.stale;
       const kept = await core.ports.git.keep({
         path: x.path,
@@ -138,6 +154,12 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
         message: a.message,
       });
       ({ commit, branch, indexReset } = kept);
+    } else {
+      commit = g.commit;
+      if (g.kind === "held") {
+        stale = g.stale;
+        held = true;
+      }
     }
   } catch (err) {
     await actor.step(async (s) => {
@@ -147,7 +169,7 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
     throw fromGitError(err);
   }
   const r = await actor.step(
-    (s) => record(core, s, { commit, branch, stale, indexReset }),
+    (s) => record(core, s, { commit, branch, stale, indexReset, held }),
     ctx.cmd,
   );
   return { tx: r.tx, commit: r.commit };
@@ -157,7 +179,7 @@ export async function keep(ctx: HandlerCtx, a: KeepArgs): Promise<Handled> {
 async function record(
   core: EngineCore,
   s: ThreadStep,
-  o: { commit: string; branch: string | null; stale: boolean; indexReset: boolean },
+  o: { commit: string; branch: string | null; stale: boolean; indexReset: boolean; held: boolean },
 ): Promise<void> {
   const c = s.view.checkout;
   if (c) await releaseGitOp(s, core.store, c, "keep", (id) => core.wakeLeaseWaiters(id));
@@ -178,11 +200,14 @@ async function record(
   const index = o.indexReset
     ? ""
     : " Git's index couldn't be updated, so `git status` may show the kept files as staged changes.";
+  const kept = o.held
+    ? `Kept at ${short} on ${branch}, which already holds these changes, so no new commit was made.`
+    : `Kept as ${short} on ${branch}.`;
   s.addItem({
     type: "notice",
     turnId: null,
     notice: "info",
-    text: `Kept as ${short} on ${branch}. Nothing was pushed.${later}${index}`,
+    text: `${kept} Nothing was pushed.${later}${index}`,
   });
   s.tx.result = { commit: o.commit, branch };
 }

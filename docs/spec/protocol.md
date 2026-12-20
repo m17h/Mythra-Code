@@ -1101,7 +1101,9 @@ layer's `roles.main`; an explicit personal value wins.
   be the thread's latest (`INVALID_STATE notLatest`) and `HEAD == receipt snapshot head` in every checkout
   (`INVALID_STATE headMoved`). It refuses when the live tree differs from the receipt's (`STALE_EVIDENCE`
   unless `acceptStale`). The commit runs no hooks, moves the branch by compare-and-set and is never pushed; a
-  retry after a crash that finds the commit already made records it without committing again.
+  retry after a crash that finds the commit already made records it without committing again. It never
+  makes an empty commit: a receipt with no changed files is refused (`INVALID_STATE nothingToKeep`), and
+  when HEAD already holds the receipt's changes (the agent committed them) HEAD is recorded as kept.
 - **`checkout.remove`** removes a Mythra-created worktree only: refused while a turn, check, Run session or
   terminal is live (`THREAD_BUSY` / `LEASE_BUSY`) and, unless `discardUncommitted`, while it has uncommitted
   changes (`INVALID_STATE dirty`). Its branch is deleted only when every commit on it is on another branch;
