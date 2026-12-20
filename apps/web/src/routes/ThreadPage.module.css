@@ -74,52 +74,7 @@
   font-size: var(--fs-row);
 }
 
-/* ── Interim: the M1.8 thread view's bare elements, on the tokens, until M2.8 (timeline) and M2.9
- * (composer) replace Thread.tsx's insides. Scoped to the column so nothing else inherits it. ── */
-.column :global(h1) {
-  margin: 0 0 var(--sp-8);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  font-weight: var(--fw-semibold);
-  color: var(--text-1);
-}
-
-.column :global(button) {
-  height: var(--control-h-sm);
-  padding: 0 var(--sp-8);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
-  background: var(--bg-raised);
-  color: var(--text-1);
-  font-size: var(--fs-meta);
-}
-
-.column :global(button:hover) {
-  background-image: linear-gradient(var(--fill-hover), var(--fill-hover));
-}
-
-.column :global(button:disabled) {
-  opacity: var(--ghost);
-}
-
-.column :global(textarea) {
-  width: 100%;
-  padding: var(--sp-12) var(--sp-16);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-xl);
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-composer);
-  color: var(--text-1);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  resize: none;
-}
-
-.column :global(textarea:focus) {
-  border-color: var(--line-3);
-  outline: none;
-}
-
+/* Thread.tsx's own banners and request cards, on the tokens. Scoped to the column. */
 .column :global([role="alert"]) {
   color: var(--negative);
 }

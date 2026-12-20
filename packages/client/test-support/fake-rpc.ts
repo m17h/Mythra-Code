@@ -23,7 +23,7 @@ export function helloResult(protocol: number, instanceId: string, hostId: string
       kind: "local",
       scopes: ["view", "answer", "stop", "send", "host"],
     },
-    capabilities: ["subagents", "runSessions", "usage", "relay"],
+    capabilities: ["subagents", "runSessions", "usage", "relay", "voice"],
     limits: {
       maxInboundFrame: WIRE_LIMITS.maxInboundFrame,
       maxSubscriptions: WIRE_LIMITS.maxSubscriptions,

@@ -997,3 +997,41 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     - The setup flow's Find run command and the model pickers need a ready provider.
     - The protocol still allows `subagents.maxDepth` up to 5 (see M3.24's note); the UI never writes
       more than 1.
+- **M3.10 voice input, UI half (branch `t3/composer-voice-input-ui`; the box stays open until the
+  Settings › Providers key entry merges, then tick it):**
+  - **What landed:** `apps/web/src/composer/voice/`: `recorder.ts` (MediaRecorder, Opus at 32 kbps
+    in 1 s chunks, stops at 5 minutes or near the 6 MiB cap, an AnalyserNode for the level),
+    `useVoice.ts` (the states unavailable / setup / idle / starting / recording / transcribing),
+    `VoiceControl.tsx` (the strip: red dot, elapsed time, a five-bar meter written to one CSS
+    variable about 20 times a second, ×; the mic button), `messages.ts` (every error in words) and
+    `text.ts` (insert at the cursor, the hold key). Both composers use it; the box gets a red edge
+    while the microphone is on.
+  - **Gestures:** the mic button and Ctrl+Space work alike: hold to talk and let go to transcribe,
+    or tap (under 350 ms) to start and tap again to finish. Let go while the microphone is still
+    opening (a permission prompt), it keeps recording until the next press. Esc cancels and drops
+    the audio, or drops a transcript that's still coming (the upstream call still completes).
+    The key comes from `settings.voice.pushToTalkKey` (default Ctrl+Space); the shortcut only acts
+    for a composer that isn't under `[inert]` or a modal dialog. keyboard.md says all this.
+  - **Key and errors:** the web reads only `voice.status`'s `configured` and `provider`
+    (`pickStatus` drops anything else) and asks again on connect, on a settings change, on window
+    focus, and before explaining a missing key. No key: the mic says "Set up dictation" and a press
+    shows "Dictation uses your own OpenAI or OpenRouter key. Add one in Settings › Providers" with
+    a link that opens `?settings=providers`. Mic denied, no device, busy, too long, timeout (75 s
+    client wait over the engine's 60 s), lost connection and provider errors each have a plain
+    note; the draft is never touched on a failure.
+  - **Shell:** `main.rs` allows `PermissionKind::Microphone` for the app's own page only
+    (`tauri.localhost`, `tauri://localhost`, or the dev server in a debug build); everything else
+    gets WebView2's default. Checked in the real dev shell over CDP: `getUserMedia` resolved at once
+    with no prompt, and `audio/webm;codecs=opus` is supported.
+  - **Verified** in headless Chrome with a fake microphone against the composed engine (fake
+    provider, a memory key and a local fake upstream, no paid calls): hold, record, let go,
+    "Transcribing…", text inserted at the cursor; no key; mic denied. Shots:
+    `%LOCALAPPDATA%\mythra-dev\shots\m3.10\`.
+  - **Also:** `@mythra/client/test-support`'s fake hello now lists the `voice` capability.
+  - **Open:** (1) The legacy `ThreadPage.module.css` shim (`.column :global(button)`) still draws
+    borders on every composer button and on the Settings link, and shrinks them to 24 px. (2) A
+    reconnect while `voice.transcribe` is in flight makes the client re-send it. The engine's
+    receipt check only catches a re-send that arrives after the first one finished, so an overlap
+    can bill the provider twice. (3) On some Windows IMEs Ctrl+Space switches input mode; the
+    setting lets the user pick another key once Settings › Keyboard exposes it. (4) The new-thread
+    composer drops a recording when the project changes, like a thread change.

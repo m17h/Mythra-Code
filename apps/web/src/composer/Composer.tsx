@@ -6,18 +6,12 @@ import { useEffect, useRef } from "react";
 import { Box } from "./Box.tsx";
 import { isLevel } from "./binding.ts";
 import styles from "./Composer.module.css";
-import {
-  MicButton,
-  Note,
-  QueueRow,
-  SendButton,
-  StopButton,
-  Thumbs,
-  UploadFailed,
-} from "./parts.tsx";
+import { Note, QueueRow, SendButton, StopButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
 import { useUploads } from "./uploads.ts";
 import { type ThreadComposerModel, useThreadComposer } from "./useThreadComposer.ts";
+import { useVoice, type VoiceModel } from "./voice/useVoice.ts";
+import { VoiceControl, VoiceNote } from "./voice/VoiceControl.tsx";
 
 export function Composer({ threadId }: { threadId: ThreadId }) {
   const c = useThreadComposer(threadId);
@@ -25,6 +19,13 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const stopRef = useRef<(() => unknown) | undefined>(undefined);
   stopRef.current = c.canStop && !c.stopping ? c.stop : undefined;
+  const voice = useVoice({
+    field,
+    text: c.shown.text,
+    setText: c.edit,
+    blocked: c.thread && c.thread.state !== "open" ? "This thread is closed" : undefined,
+    scope: threadId,
+  });
 
   // Ctrl+. stops the agent of the thread on screen, wherever focus is (keyboard.md › Global).
   useEffect(() => {
@@ -78,6 +79,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
         placeholder={placeholder}
         label={subAgent ? "Message this agent" : `Message ${c.agent}`}
         away={!c.live}
+        recording={voice.phase === "recording"}
         attachWhy={attachWhy}
         addFiles={(files) => uploads.add(files, attachWhy)}
         keys={{
@@ -130,7 +132,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
           disabled={c.blocked}
         />
         <span className={styles.spacer} />
-        <MicButton />
+        <VoiceControl voice={voice} />
         {c.running && <StopButton busy={c.stopping || !c.canStop} onStop={() => void c.stop()} />}
         <SendButton
           queues={c.busy}
@@ -140,7 +142,7 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
           onSend={() => void c.submit(false)}
         />
       </Box>
-      <Notes c={c} uploads={uploads} />
+      <Notes c={c} uploads={uploads} voice={voice} />
     </div>
   );
 }
@@ -151,8 +153,17 @@ function attachReason(c: ThreadComposerModel) {
   return;
 }
 
-function Notes({ c, uploads }: { c: ThreadComposerModel; uploads: ReturnType<typeof useUploads> }) {
+function Notes({
+  c,
+  uploads,
+  voice,
+}: {
+  c: ThreadComposerModel;
+  uploads: ReturnType<typeof useUploads>;
+  voice: VoiceModel;
+}) {
   const notes = [];
+  if (voice.notice) notes.push(<VoiceNote key="voice" voice={voice} />);
   if (!c.live && c.thread?.state === "open")
     notes.push(
       <Note key="away">

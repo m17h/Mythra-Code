@@ -46,6 +46,18 @@ fn main() {
                 tray::window_close_requested(window.app_handle());
             }
         })
+        // Dictation (M3.10): the app's own page records with the microphone, so WebView2 doesn't
+        // put its "localhost wants to use your microphone" prompt in front of it. Windows' own
+        // privacy switch still applies. Anything else gets WebView2's default.
+        .on_permission_request(|webview, kind| {
+            use tauri::webview::{PermissionKind, PermissionResponse};
+            let own = webview.url().is_ok_and(|url| own_page(&url));
+            if matches!(kind, PermissionKind::Microphone) && own {
+                PermissionResponse::Allow
+            } else {
+                PermissionResponse::Default
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let engine = Engine::from_app(&handle)?;
@@ -70,4 +82,14 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running the Mythra Code shell");
+}
+
+/// The app's own frontend: the bundled page (`tauri://localhost` on macOS,
+/// `http://tauri.localhost` on Windows), or the Vite dev server in a debug build.
+fn own_page(url: &tauri::Url) -> bool {
+    let dev = cfg!(debug_assertions) && url.port() == Some(5173);
+    matches!(
+        (url.scheme(), url.host_str(), url.port()),
+        ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None)
+    ) || (dev && url.scheme() == "http" && url.host_str() == Some("localhost"))
 }
