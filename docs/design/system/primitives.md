@@ -1,0 +1,240 @@
+# Primitives
+
+The parts every screen is built from. Each is one component with one CSS module. States apply to all:
+**focus** is a 2 px `--focus` outline, 1 px out, on `:focus-visible` only; **disabled** is `--ghost`
+(45%) opacity or `--text-4`, no pointer events, and the reason in the tooltip; **hover and press fills
+are instant**. Behaviour (focus traps, roving focus, menus) can come from unstyled Radix primitives.
+
+Prototype classes are given in brackets so you can find the reference in `../round3.1/`.
+
+## Buttons [`.btn`]
+
+28 high (`--control-h`), 12 px padding, `--fs-ui` medium, `--r-sm`, hairline `--line-2` on `--bg-raised`.
+
+| Variant | Use |
+| --- | --- |
+| **Key** (`--key` ink, `--on-key` text) | the one primary action in a group. Never the accent |
+| Default | secondary actions |
+| **Ghost** (no border, `--text-2`) | tertiary actions, "Send now" in the queue row |
+| **lg** (32) | the answers in a request card |
+| **sm** (24, 8 px padding, `--fs-meta`) | row actions |
+| Negative text (`--negative`) | destructive actions. Red text, never a red fill |
+
+States: default · hover (`--fill-hover` laid over) · pressed (`--fill-press`) · focus · disabled ·
+busy (label stays, a 12 px spinner replaces the icon, `aria-busy`). Labels say what happens ("Allow
+once", "Show agents"), never "OK". A button can show its keycaps in its tooltip.
+
+Keys: Enter and Space activate. A held key never answers two requests: request answers ignore key
+repeat.
+
+## Icon buttons [`.ib`]
+
+28 square, `--r-sm`, icon 16 in `--text-2`. Hover: `--fill-hover`, `--text-1`. `--fill-selected` while
+pressed (`aria-pressed`) or while its menu is open (`aria-expanded`). `sm` is 24. **Always** an
+`aria-label` and a tooltip; an icon never stands alone. Send and Stop in the composer are 30 px round:
+Send is `--key` (disabled: `--fill-press` with `--text-4`), Stop is a hairline ring.
+
+## Chips [`.chip`]
+
+A borderless control showing a value and a chevron: model, access, checkout, project. 28 high, 8 px
+padding, `--text-2`; hover or open: `--fill-hover`, `--text-1`. A sub-value is `--text-3` ("Opus 5.5
+High"). It opens a picker (below). The checkout chip keeps its words; it never collapses to an icon.
+
+## Menus [`.pop`, `.mi`]
+
+`--bg-overlay`, hairline `--line-2`, `--r-md`, `--shadow-2`, 4 px padding, 224–440 px wide.
+
+- Rows (`--row-h` 30, `--fs-row`): optional 14 px icon in `--text-2`, label, then the key hint on the
+  right in `--text-3` `--fs-meta`. Hover or keyboard-active row: `--fill-hover`. A checked radio row
+  shows a tick on the right.
+- Section label: `--fs-meta` `--text-3`, sentence case. Separator: a full-bleed `--line-1` hairline.
+  Footnote (`.mfoot`): `--fs-meta` `--text-3`, says what the choice means.
+- A row of choices inside a menu (effort) is an inline segmented control, so it's one click, not a
+  second menu.
+- Destructive rows are `--negative` text, last, after a separator.
+
+States: closed · open (opener `aria-expanded`) · row hover/active · row checked · row disabled (with
+reason). Keys: the opener opens on Enter, Space or ↓; ↑/↓ move, Home/End jump, typing a letter jumps
+to the next row starting with it; Enter or Space chooses; ←/→ move within an inline segmented row;
+Esc or Tab closes and focus returns to the opener. Opens anchored to the opener's corner and flips to
+stay on screen.
+
+## Tooltips [`.tip`]
+
+Inverted in light mode (`--tip-bg`, `--tip-fg`), lifted with a hairline in dark. `--fs-meta`, 5 × 8 px
+padding, `--r-sm`, `--shadow-2`, max 300 px, with the shortcut's keycaps. Appears after `--tip-delay`
+(450 ms), then instantly while moving between controls for `--tip-warm` (600 ms). Also on keyboard
+focus. An overflowing title shows its full text as its tooltip, only when it is actually cut off. A
+tooltip is never the only name of a control (`aria-label` is). Esc hides it.
+
+## Keycaps [`.kbd`]
+
+18 high, `--fs-caption` medium, `--r-xs`, `--fill-quiet` with a 1 px `--line-1` bottom edge,
+`--text-3`. Platform-specific: Ctrl on Windows, ⌘ on macOS. Inside a key button they take
+`--on-key` at 16%.
+
+## Pickers
+
+A chip or a select-style button that opens a menu of choices. Same keys as menus; the current value is
+checked and gets focus when the menu opens.
+
+| Picker | Where | Choices |
+| --- | --- | --- |
+| **Model and effort** | composer | models grouped by provider with the account as the group label ("Claude Code · Claude Max", "Codex · ChatGPT Pro"), each with its provider logo and a billing note when it differs ("API key"); then **Effort** as one segmented row (Low, Medium, High, Max); a footnote on what effort costs. In a sub-agent: "Applies to this sub-agent only" |
+| **Access** | composer | Read only · Ask first · Edit files ("asks before commands") · Full access ("own worktree only"); footnote "Applies to this thread and the agents it starts. Project default: Ask first." In a sub-agent: only **Same as <agent>** or **Read only**, footnote "Its requests and questions go to <agent>, never to you" |
+| **Checkout** | toolbar | the thread's worktree or the main checkout, with its actions (a popover) |
+| **Project** | new thread | the projects, then "Add project…" |
+| **Where it works** | new thread | New worktree from main · This checkout (main) · Existing worktree…; footnote on what a worktree is |
+| **New terminal** | drawer + | the installed shells, then "Default shell…" |
+| **Select** [`.select`] | Settings | 180 px minimum, hairline, value and chevron; opens a menu |
+
+Provider logos: waiting on round 3.2 (see the [README](README.md#waiting-on-round-32)). Read the logo
+from provider metadata, never from a provider name.
+
+## List rows [`.row`, `.arow`]
+
+One status-glyph column (`--glyph-col` 16) on the left in every list, so glyphs align across the
+sidebar, the Inbox, the Agents panel, the agents record and the palette. Ages and counts right-aligned
+and tabular.
+
+| Row | Anatomy |
+| --- | --- |
+| Sidebar | `--row-h`, 8 px padding, glyph · title (`--fs-row`, `--text-2`) · age (`--fs-meta`). Hover reveals ⋯ over the age; a project row reveals + and ⚙ over its count |
+| Sub-agent in the sidebar | only the one you're viewing: 26 high, indented, a 2 px guide line, the one filled row; its thread's row reads in `--text-1` |
+| Agents panel | two lines: glyph · name (`--text-1`) · coarse age ("3m"); then provider logo · model · what it's doing now (`--text-3`, one line, cut with tooltip) |
+| Agents record | 30 px: glyph · name · model · time or state · › |
+| Inbox | `--list-pad-y`, glyph · "**who** what" · where · age; failed and review rows float their actions over the age on hover |
+
+States: default · hover (`--fill-hover`) · current or selected (`--fill-selected`, `--text-1`,
+`aria-current` or `aria-selected`) · focus · needs you (the accent dot in the glyph column, the only
+accent in the list) · stale (`--ghost`) · just returned to (glows once). Hover-revealed actions also
+appear on `:focus-within` and fade at `--dur-1`.
+
+Keys: lists are listboxes or menus; ↑/↓ move (J/K too on the Inbox and in the Agents panel), Enter
+opens, Home/End jump. A list is one Tab stop (roving focus), never one stop per row.
+
+## State glyphs [`.glyph`]
+
+One meaning each, everywhere. Status never relies on colour alone: a shape, a word and a colour.
+
+| Glyph | Meaning | Colour |
+| --- | --- | --- |
+| ● 7 px dot | **needs you** (a thread's own agent asks) | `--accent`, the only accent in any list |
+| ◌ turning arc | working, or waiting on its agents | `--text-2`; all spinners in one phase |
+| ● 6 px dot | ready to review | `--text-1` (ink) |
+| ⊗ | a check or a run failed | `--negative` |
+| ✓ in a circle | a check passed | `--positive` |
+| ◷ clock | queued; a follow-up waiting; a sub-agent waiting for its thread's agent | `--text-3` |
+| ○ ring | a statement nobody has proven yet | `--text-3` |
+| ✓ | a sub-agent is done | `--text-3` (not green: an agent finishing isn't a check passing) |
+| ■ | a sub-agent was stopped | `--text-3` |
+| ● 6 px dot | Run is up | `--live` |
+
+A sub-agent is always **working, waiting, queued, done** or **stopped**: the same five words in the
+record, the panel, the palette and About this thread. A changed glyph pops in (`--spring-pop`).
+
+## Badges and counts
+
+- **Count pill** (Agents button): `--badge-h` 18, `--r-full`, `--fill-quiet`, `--fs-meta` semibold,
+  `--text-2`, tabular. Neutral: agents never need you. No pill at zero.
+- **Inbox count**: bare text, `--fs-meta` semibold, `--accent-text`. The only accent in the sidebar.
+- **Tag** ("API key", "own worktree"): `--fs-meta`, `--text-3`, `--fill-quiet`, `--r-xs`, 2 × 6 px.
+  Never a decorative status pill (rule 1).
+- A count change pops (`--spring-pop`).
+
+## Inputs [`.input`, `.select`, switch, checkbox, segmented]
+
+- **Text input**: 28 high, 8 px padding, hairline `--line-2`, `--r-sm`, `--bg-raised`, `--fs-ui`;
+  placeholder `--text-3`. Focus: border `--focus` plus a 3 px ring of `--focus` at 20%. Invalid: border
+  `--negative` and one line under it saying what's wrong and how to fix it (`aria-invalid`,
+  `aria-describedby`). Disabled: `--ghost`.
+- **Search field** (palette): borderless, 16 px icon, the full width of its surface.
+- **Composer field**: see [screens.md › Composer](screens.md#composer-and-its-pickers).
+- **Switch**: 30 × 18 track; the track colour changes at once (`--fill-press` off, `--key` on), the knob
+  springs (`--dur-3`, snap). Space toggles. `role="switch"`, `aria-checked`.
+- **Checkbox**: 16 px, `--r-xs`, `--line-3` ring; checked: `--key` with an `--on-key` tick.
+- **Segmented control**: a `--fill-quiet` track, 2 px inset; a raised thumb (`--bg-raised`,
+  `--shadow-1`) glides to the chosen option as a shared element (`--dur-4`, glide). `role="radiogroup"`;
+  ←/→ move and choose.
+- **Slider** (conversation text size): native range on the tokens; ←/→ step one size, the preview
+  updates live.
+
+## Dialogs
+
+For a decision that must be made before anything else (the close-with-agents-running dialog of decision
+0007, discarding an attempt). Everything else is inline, a sheet or a layer.
+
+`--bg-overlay`, `--r-lg`, `--shadow-3`, 440 px wide, 24 px padding, over a `--scrim` at `--z-dialog`.
+Title `--fs-title` semibold; body `--fs-row` `--text-2`; actions right-aligned, the primary (key) last.
+A destructive primary is a key button with a plain verb ("Stop them and quit"), never red fill.
+
+Keys: focus starts on the least destructive action; Tab is trapped; Esc and clicking the scrim cancel;
+Enter activates the focused button only. Focus returns to the opener on close. `role="alertdialog"` when
+it interrupts, with `aria-labelledby` and `aria-describedby`.
+
+## Sheets [`.pop.sheet`]
+
+A popover with content and actions, anchored to its opener: **About this thread** (400 px, under the
+title). Sections with 12 px semibold heads, glyph rows with their actions on the right. Opens like a
+menu; Esc closes; focus moves into it and returns to the opener.
+
+## Toasts
+
+Not in the prototype; added here so builders don't invent their own. A toast only confirms an action you
+just took whose result isn't otherwise visible ("Link copied", "Exported to Downloads", "Archived ·
+Undo"). **Never** for engine state (shown in place), for what needs you (the Inbox and its dots), or for
+errors that need action (an inline error card).
+
+Bottom-right of the main area, 16 px inset, above the drawer. `--bg-overlay`, hairline `--line-2`,
+`--r-md`, `--shadow-2`, 8 × 12 px padding, `--fs-ui`, at most 360 px, optional one action (ghost button)
+and ×. One at a time: a new toast replaces the old. Stays 4 s, paused while hovered or focused.
+`role="status"`, polite. Esc dismisses it while focused. Review it in the real app before relying on it.
+
+## Code blocks
+
+- **Inline code**: `--font-mono` 0.86em on `--fill-selected`, `--r-xs`, 0.08 × 0.3em padding, no border,
+  ligatures off, the prose colour.
+- **Block**: `--bg-sunken`, `--r-md`, hairline `--line-1`, `--fs-code` / `--lh-code`, 12 × 16 px
+  padding, scrolls horizontally (no wrap) with a header line: language in `--text-3` and **Copy** (ghost,
+  sm) on hover or focus. Shiki highlights in a worker, with one light and one dark theme matching the
+  tokens; unhighlighted text shows at once and colour arrives when ready.
+- **Command well** (request card, work log): `--bg-sunken`, the prompt `$` in `--text-3` (not
+  selectable), the command in `--text-1`, the folder right-aligned in `--text-3` `--fs-meta`.
+- **Diff**: rows on `--diff-add` / `--diff-del`, gutter numbers `--text-3`, virtualized.
+- **Log and terminal**: `--font-mono`, `--text-prose`, `pre-wrap`, hanging indent 4ch; ANSI colours from
+  `--ansi-*`; links `--link` with a 40% underline, clickable.
+
+Keys: Copy is a real button; Ctrl+C copies a selection; a focused block scrolls with ←/→.
+
+## Tabs
+
+Tabs say what they are ("Run pnpm dev", "Terminal PowerShell"), never "Tab 1" (rule 3).
+
+**Drawer tabs** [`.dtab`]: 24 high, 8 px padding, `--r-sm`, `--fs-ui` `--text-2`; a 14 px glyph or icon
+first (Run's glyph is the run's state); selected: `--fill-selected`, `--text-1`. A closable tab has an
+18 px × that shows on hover and focus. **Section lists** (Settings, a project): vertical, 200 px, the
+selection glides between rows.
+
+Keys: `role="tablist"`; ←/→ (↑/↓ for vertical lists) move and select, Home/End jump; Delete or the ×
+closes a closable tab; the tab panel follows. Middle-click closes a terminal tab.
+
+## The drawer [`.drawer`]
+
+The container for Run and Terminal (see [layout.md](layout.md) and [screens.md](screens.md#the-run-and-terminal-drawer)).
+`--bg-panel`, a `--line-1` hairline on top, `--drawer-h` high. The top edge is a 9 px resize grab area.
+Header (`--pane-head-h` 40): tabs · + (new terminal) · spacer · Clear (on Run) · Hide ⌄. The body scrolls
+and fades out over `--fade-drawer` (14 px) under the header so a cut line reads as scrolled.
+
+States: closed · open on a tab · resizing (nothing animates) · empty ("Nothing is running in this
+checkout" and F5). Keys: Ctrl+J shows or hides it on the last tab; Ctrl+` opens it on a terminal; focus
+moves into the drawer when it opens from a key and back to where it was when hidden; the resize handle
+takes ↑/↓ (16 px steps) when focused.
+
+## Empty, loading and error states
+
+| State | How it looks |
+| --- | --- |
+| Empty | one sentence saying what will appear and the one action that makes it appear |
+| Loading | skeleton bars in the shape of what's coming (a 1.6 s pulse). Titles and the crumb show at once; only the body waits. Never a centred spinner |
+| Error | one quiet card: what happened, in words; the exact detail in mono; the actions that help |
+| Engine away | a banner ("Reconnecting in 3 s…", Retry now); Run disabled ("Waiting for the engine"); sending pauses ("Nothing you type is lost"); everything stays readable |

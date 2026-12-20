@@ -1,0 +1,71 @@
+# Keyboard
+
+Every shortcut in the app. Ctrl on Windows is ⌘ on macOS, and Alt is ⌥. Settings › Keyboard lists the
+same table. Keycaps in tooltips and menus come from this table; nothing else invents a shortcut.
+
+## Global
+
+| Keys | Does |
+| --- | --- |
+| Ctrl+K | the palette: threads, agents at work, projects, actions, each with its keys |
+| Ctrl+N | new thread |
+| Ctrl+1 | the Inbox |
+| Ctrl+B | show or hide the sidebar (a peek in a narrow window) |
+| Ctrl+Shift+A | show or hide the Agents panel |
+| Ctrl+J | show or hide the Run and Terminal drawer, on the tab you used last |
+| Ctrl+` | open the drawer on a terminal |
+| Ctrl+, | Settings |
+| F5 | Run (Restart while running) |
+| Shift+F5 | stop the run |
+| Ctrl+. | stop the agent of the thread on screen (in a sub-agent's thread, that agent only) |
+| Ctrl+Enter | allow once: the request in front of you. In the composer with text: steer now instead |
+| Ctrl+Backspace | deny the request in front of you (not while typing in a field) |
+| Esc | close the top thing: a tooltip, menu, sheet, dialog, the palette, a layer, the peeked sidebar. **In a sub-agent's thread, go back** (with a draft, the first Esc only leaves the field). Esc never stops anything |
+| Alt+← / Alt+→ | back / forward through the places you've been |
+| Ctrl+Space (hold) | dictate into the composer |
+
+A held key never answers two requests: Ctrl+Enter and Ctrl+Backspace ignore key repeat, so the next
+request has to be read first.
+
+## Composer
+
+| Keys | Does |
+| --- | --- |
+| Enter | send; while the agent works, queue |
+| Shift+Enter | new line |
+| Ctrl+Enter | with text: steer now (into the running turn); empty: allow the request in front of you |
+| Esc | in a sub-agent's thread: leave the field (keeps the draft), then go back |
+
+## Lists and panels
+
+| Where | Keys | Does |
+| --- | --- | --- |
+| Inbox | J / K, ↓ / ↑ | move the selection (the selected request opens in place) |
+| Inbox | Enter | open the selected item's thread |
+| Agents panel | ↓ / ↑, J / K | move between agents (the panel is one Tab stop) |
+| Agents panel | Enter | open that agent's thread |
+| Sidebar, any list | ↓ / ↑, Home / End, Enter | move, jump, open |
+| Palette | ↓ / ↑, Enter | move, run the item |
+| Palette | Ctrl+Enter | the item's second action (the footer says which) |
+| Drawer tabs, section lists | ← / → (↑ / ↓ vertical), Home / End | move and select |
+| Drawer tab | Delete, middle-click | close a terminal tab |
+| Resize handle (focused) | ↑ / ↓ or ← / → | resize by 16 px |
+
+## Menus, pickers, dialogs
+
+| Keys | Does |
+| --- | --- |
+| Enter, Space, ↓ on the opener | open |
+| ↓ / ↑, Home / End | move |
+| a letter | jump to the next item starting with it |
+| Enter, Space | choose |
+| ← / → | move within an inline segmented row (effort) |
+| Esc, Tab | close; focus returns to the opener |
+| Tab (dialog) | trapped inside; Esc cancels; Enter activates the focused button only |
+
+## Rules for new shortcuts
+
+- A shortcut is added to this table first, then to Settings › Keyboard and the palette.
+- Don't take a key the OS, WebView2 or a text field owns (Ctrl+C/V/X/Z/A, Ctrl+←/→, Alt+F4).
+- Single-letter keys (J/K) only where no text field has focus.
+- Every shortcut also has a visible control or palette entry; keys are never the only way.

@@ -1,0 +1,237 @@
+# Screens
+
+What each screen holds, in order, and what to get right. The prototype shows each one live: open
+`../round3.1/index.html` and use the route in brackets (README there lists the flags). Shots are in
+[`../round3.1/shots/`](../round3.1/shots/) and, for screens 3.1 didn't change, `../round3/shots/`.
+
+## New thread
+
+[`#/new`; shot `k-new-thread-1920`; no projects: `m-empty-1280`]
+
+Centred in the main area, nothing else on screen:
+
+1. **The animated Mythra mark** (`--mark-new`: 88, 120 or 152 px by window size). It is the legacy
+   mark, already ported to `apps/web/src/brand/AnimatedMythraLogo.tsx` (from `legacy/brand/`, the only
+   1.x asset that carries over). It assembles once (1.3 s, the only long animation, never blocking
+   typing), idles only while on screen and the window is visible, tilts toward the pointer, and comes
+   apart on hover or click. Its gradients are the brand's own (`--mark-*`, wired to the component's
+   `--mythra-mark-*` names in `tokens.css`) whatever the accent. **M2.7:** size it from `--mark-new`
+   instead of its own 168/96 px, and make it still under `data-motion="reduced"` (today it only reads the
+   OS setting).
+2. **"What should we build?"** in `--fs-display` semibold, `--font-display`, tight tracking.
+3. **The composer** (below) with an 88 px minimum field and the placeholder "Describe a task, or ask
+   about the code".
+4. **The context row** under it: the project chip, the where-it-works chip ("New worktree from main"),
+   and on the right, in `--text-3` `--fs-meta`, what the agent will read ("Reads AGENTS.md and 2 skills
+   · Claude Max", tooltip "Instructions and skills this thread starts with").
+
+Sending: the composer glides from the middle to the bottom (shared element) and the thread appears at
+the top of its project in the sidebar. With no projects: the mark, "Welcome to Mythra Code", one
+sentence, **Add project** (key, lg) and Clone a repository.
+
+## Running thread
+
+[`#/thread/queue`; shots `a-`, `b-`, `i-asking-`, `l-landed-`]
+
+Nothing above the conversation but the toolbar (rule 18). The timeline, top to bottom:
+
+1. **Your message**: a bubble on the right (`--bg-bubble`, `--r-lg`, 8 × 16 px, `--fs-body`, at most
+   86% or 600 px).
+2. **What you set with it**, hung under the bubble like a footnote, right-aligned, `--fs-meta`: "Done
+   when" then one line per criterion with its glyph; "Follow-up" then its title (a link) and when it
+   starts. Labels in `--text-3`.
+3. **The condensed run** (below), then the reply in `--fs-body` / `--lh-body`, `--text-prose`.
+4. **The agents record**, where the agent started sub-agents (below).
+5. **The request card**, only ever for the thread's own agent (decision 0006): `--accent-soft`, hairline
+   `--accent-line`, `--r-lg`, 16 px padding. Head: the dot, "**Opus** wants to run a command", "just
+   now". Then why (`--fs-row`, `--text-2`), the exact command in a command well with its folder, and the
+   answers: **Allow once** (key, lg, Ctrl+Enter), Allow for this thread, Deny (Ctrl+Backspace), and
+   Details ⌄ on the right (who asked, where it runs, what "for this thread" covers, the link that adds
+   it to the project's allowed commands). It draws above the timeline so content slides under it.
+6. **Records** of what happened ("Allowed once: `pnpm test` · 10:47"), one line each; **checks** with
+   their glyphs; the **landing card** (`--bg-raised`, `--shadow-1`: "Ready to review", the facts, **Review
+   changes** key and Show diff).
+7. **The live line** while it works: spinner, what it's doing ("Waiting on 6 agents"), elapsed time from
+   the engine's timestamp, `--text-3`. Needs you: `--accent-text`.
+
+The column is `--measure` wide, starts 32 px under the toolbar, and its top 16 px fade. Then the composer.
+
+**Toolbar here:** sidebar toggle · project / **title ⌄** (opens About this thread) · checkout chip · Run
+control · terminal · ⋯ (Rename, Fork, Copy link, Export, Archive) · | · Agents.
+
+**The Run control** is one split button, the only Run control anywhere (rule 2):
+
+| State | Main part | Second part | ⌄ menu |
+| --- | --- | --- | --- |
+| Idle | ▶ Run: starts the project's Run command (F5) | | commands, Show output, Edit commands |
+| Starting | ◌ Starting 0:02: shows or hides the output | ■ Stop | |
+| Running | ● Running 4:13 (`--live` dot): shows or hides the output | ■ Stop (Shift+F5) | Restart (F5), Open localhost:5173, … |
+| Exited | ● Exited code 1: shows the output | ↻ Run again | |
+| Engine away | ▶ Run, disabled, "Waiting for the engine" | | |
+
+Starting a run opens the drawer on Run if it's closed. A sub-agent's toolbar has no Run control.
+
+## The condensed run and its work log
+
+[`#/thread/queue?log=1`]
+
+Each agent turn condenses to one line above its reply: **› Worked for 2m 40s · read 9 files, 2 edits,
+2 commands** (`--fs-ui`, `--text-3`, a 12 px chevron; while running, "Working for 3m"). Hover:
+`--fill-hover`. Click or Enter unfolds the **work log** under it: a 1 px `--line-2` guide on the left,
+16 px indent, one 26 px row per step: 14 px icon (`--text-3`) · verb (`--text-3`: Read, Edited, Ran,
+Searched) · the file or command (code at 12 px, `--text-1`, cut with tooltip) · meta on the right
+(`+12 −3`, `exit 0`, `1.2 s`). The chevron turns (snap); rows fade in, what follows moves down (FLIP).
+Each view remembers its own open logs. Command output opens inline under its row as a log block.
+
+## A sub-agent's thread, with Back
+
+[`#/agent/tests`; shot `c-subagent-`; clip `02-agent-and-back`]
+
+Clicking an agent (a panel row, a record row, the palette) **pushes** its thread into the main window
+over its parent:
+
+- **Toolbar:** sidebar toggle · **← <thread title>**: a bordered pill named after where it goes (96–300
+  px, truncates last; carries the accent dot if that thread needs you; tooltip shows Esc) · the agent's
+  title ⌄ (opens **About this agent**: started by, model and billing, where it works, its access) ·
+  checkout chip · terminal · ⋯ (Stop this agent, Copy link, Export). No Run control.
+- **Sidebar:** the agent nests under its thread (the one filled row). **Agents panel:** its row is
+  selected.
+- **Conversation:** "Opus started this agent for <thread> · 10:43"; the brief as a bubble labelled "✳
+  Opus" (Opus is the one asking here, not you); its work log and what it says; what Opus allowed or
+  denied for it, where it happened; the live line ("Running pnpm vitest run · 3m 08s" or "Waiting for
+  Opus").
+- **Composer:** "Queue a message for this agent", its model chip, access "Same as Opus" (or Read only,
+  never more). Stop (Ctrl+.) stops this agent only.
+
+**Back** (the pill, Esc, Alt+←) pops to the parent at the scroll position you left; the row you came from
+glows once and takes focus. Esc with a draft in the field first leaves the field, keeping the draft.
+The pill always goes to the agent's own thread; Alt+← retraces history (they differ only when you came
+from elsewhere). Sub-agents are one level deep: an agent never shows its own agents.
+
+## The Agents panel
+
+[`#/thread/queue?agents=1`; shots `a-`, `b-agents-hidden-`, `h-finished-`, `m-empty-`; clips `01`, `04`]
+
+One purpose, one label: **every sub-agent at work, grouped by the thread that started it.** For watching
+and jumping; never for approving, and never the accent.
+
+- **Header:** "Agents" (`--fs-row` semibold) and, only when something is at work, the totals in
+  `--text-3` ("7 working · 1 waiting · 2 queued").
+- **A group per thread**, in sidebar order, hairlines between: a 28 px header in 12 px medium with the
+  project tile and the thread's title (`--text-3`; `--text-1` for the thread you're in). It opens the
+  thread.
+- **Agent rows** (two lines, see [primitives.md › List rows](primitives.md#list-rows-row-arow)). Coarse
+  ages ("3m") so ten rows don't tick every second. Short state words that always fit ("Waiting for
+  Opus", "Queued"); only an activity is cut, and its tooltip shows it all.
+- **Finished agents** fold into one 28 px line per group, "› 5 done · 1 stopped", names aligned with the
+  active names; unfolded, one line each with the time it took. A group whose agents all finished stays,
+  folded, until its thread lands.
+- **Empty:** "No agents are working. When a thread starts sub-agents, each one shows up here while it
+  works. Click one to open its thread." in `--text-3`, top-aligned.
+- **Show and hide:** the **Agents** button at the end of the toolbar on every page (pressed while open;
+  a neutral count pill of agents working, waiting or queued; its name says "Agents: 10 at work"),
+  Ctrl+Shift+A, or the palette's "Show agents". Remembered across threads and restarts; hidden on first
+  run.
+- ↑/↓ (or J/K) move between rows once focus is in the panel; Enter opens; the panel is one Tab stop. A
+  labelled `aside`.
+
+## The Run and Terminal drawer
+
+[`#/thread/queue?drawer=run`, `?drawer=term&terms=2`; shots `d-run-`, `e-terminal-`; clip `03`]
+
+Under the conversation, only when asked, as wide as the conversation (layout.md). Tabs that say what
+they are:
+
+| Tab | Shows | Opened by |
+| --- | --- | --- |
+| **● Run** `pnpm dev` | the Run command's output; the glyph is the run's state | the Run control's main part, F5, Ctrl+J |
+| **>_ Terminal** PowerShell | a shell in this thread's checkout; with two: "Terminal 2 · Git Bash", each with × | the toolbar's terminal button, Ctrl+`, + |
+
+Header: tabs · + (pick a shell) · Clear (on Run) · Hide ⌄ (Ctrl+J). The output is a virtualized mono
+log with clickable links and ANSI colours. Each thread remembers whether its drawer is open and on which
+tab; the height is global. A sub-agent's drawer has only its terminal, and says where it runs if the
+agent has its own worktree. Idle Run tab: "Nothing is running in this checkout" with F5.
+
+## Receipt
+
+[`#/receipt`; round 3 shots]
+
+The evidence for a task's attempts, side by side, at `--receipt-max`:
+
+- Page head: "Receipt", the Done-when criteria and the base it started from (`--fs-ui`, labels in
+  `--text-3`).
+- **The matrix**, in one bordered well (`--r-lg`, hairline): sticky row labels (Reproduce, Typecheck,
+  Unit suite, Statement, Risks, Changes); one column per attempt with its letter tile, provider and
+  model; the chosen column tinted `--fill-selected`. Cells carry glyphs and short facts; a running cell
+  shows a spinner; a stale attempt is ghosted (`--ghost`) with its reason and Re-run; a flag beside a pass
+  marks a risk.
+- Click an attempt's header to choose it; below: what it says and its diff.
+- **The action bar:** **Keep A** (key), Request changes, Try another approach, Discard, and ⋯ (Hand off to
+  the main checkout, Create a pull request, Open in VS Code, Copy branch name).
+
+## Inbox
+
+[`#/desk`; shot `j-desk-1280`]
+
+Everything waiting on you, across projects, at `--page-max`. **Only a thread's own agent can be here**:
+sub-agents never appear in the Inbox, its count, the sidebar dots or the tray (rule 17).
+
+- Title "Inbox" (`--fs-heading`), then sections that appear only when they have something: **Needs
+  you**, **Failed checks**, **Ready to review**. Section heads `--fs-ui` semibold with a `--text-3` count.
+- Rows: glyph · "**Opus** wants to run a command" · where (project › thread, `--fs-meta` `--text-3`) ·
+  age. The selected request expands in place into the request card, so most requests are answered
+  without leaving (Ctrl+Enter, Ctrl+Backspace). Failed and review rows float their actions over the age.
+- J/K or ↑/↓ move the selection at once; Enter opens the thread. An answered row slides away and the
+  rest close the gap.
+- Empty: "Nothing needs you" and how many threads are running.
+- The sidebar row is **Inbox** with its count in `--accent-text`, the only accent in the sidebar.
+
+## Composer and its pickers
+
+[every thread; shot `a-`; Folio lineage, rule 6]
+
+- `--bg-raised`, `--r-xl`, `--shadow-composer`, hairline; focus-within: `--line-3`. Width: the column.
+- **The queue row** attaches to its top edge while messages wait: queue icon · "Queued" (`--text-3`) ·
+  the message (cut) · Send now (ghost sm) · × (remove).
+- **The field:** auto-growing, `--fs-body`. Placeholder says what Enter does: "Describe a task…", or
+  while the agent works "Queue a message for Opus".
+- **The row:** + (attach files or images) · **model chip** (provider logo, model, effort in `--text-3`) ·
+  **access chip** (shield, level) · spacer · mic (hold to talk, Ctrl+Space) · Stop (while running,
+  Ctrl+.) · Send (30 px round key; disabled while empty).
+- Under it, optional notes in `--fs-meta` `--text-3` (the new-thread context row; "Nothing you type is
+  lost" while the engine is away).
+- Keys: Enter sends (or queues while running); Shift+Enter new line; **Ctrl+Enter with text steers now**
+  (sends into the running turn); Ctrl+Enter with an empty field allows the request in front of you;
+  Esc in a sub-agent with a draft leaves the field.
+- Pickers: model and effort, access. Their contents are in [primitives.md › Pickers](primitives.md#pickers).
+
+## About this thread
+
+[`#/thread/queue?pop=details`; shot `g-details-1280`]
+
+A 400 px sheet under the title button. Three sections, 12 px semibold heads, glyph rows with actions on
+the right:
+
+- **Done when:** each criterion, how it was proven, Re-run, Sign off, Add a criterion.
+- **Agents:** "12 started · up to 4 at once", their states in the five words, "They ask Opus, never you",
+  Show agents, Find in conversation.
+- **Follow-up:** its title, Open, Start now, Edit, Cancel.
+
+A thread without one of these says what it is in one line and offers to add it. In a sub-agent the same
+button opens **About this agent**.
+
+## Visuals in the chat
+
+**Waiting on round 3.2** (rule 23, decision 0007, M3.21). Charts, diagrams, HTML pages and images as
+timeline items: inline preview, one click to full size, view source, save. Until it lands, know the
+constraints: agent HTML renders in a sandboxed frame with no access to the app or network; charts use
+`--chart-bar` / `--chart-grid` with the current period in ink, never the accent.
+
+## Settings
+
+**Waiting on round 3.2** (rule 25; M3.20, M3.22, M3.23, M3.24). Known shape from round 3: a layer
+(Ctrl+,) with a section list (General, Appearance, Providers, Agent Relay, Keyboard), rows of label and
+hint on the left and the control on the right (`.srow`), each group one bordered list under a 13 px
+semibold title, never a card in a card. Appearance's hooks are in [tokens.md](tokens.md#appearance-hooks-for-m320).
+New in 2.0: "When I close the window" (Quit, the default, or Keep running in the tray), generated
+titles and their model, and the sub-agent guidance text box.

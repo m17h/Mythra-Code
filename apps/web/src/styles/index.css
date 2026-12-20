@@ -1,0 +1,8 @@
+/* The app's global stylesheet, imported once by main.tsx. Order matters: Tailwind's layers, then the
+ * tokens (unlayered custom properties), the bundled fonts, Tailwind's theme mapped onto the tokens,
+ * and the base layer. Components bring their own CSS modules. */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./fonts.css";
+@import "./tailwind-theme.css";
+@import "./base.css";

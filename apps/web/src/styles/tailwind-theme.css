@@ -1,0 +1,123 @@
+/* Tailwind's theme, replaced by the tokens. Utilities are allowed for layout glue (flex, grid, gap,
+ * padding, overflow, truncation); every value they can produce is a token, so a utility can't drift
+ * from the system. Tailwind's own palette, type scale, radii, shadows and easings are removed: there
+ * is no bg-red-500 to reach for. Shadows, motion and z-index have no utilities on purpose: they
+ * belong to specific primitives, written as CSS modules.
+ *
+ * Names: bg-<surface>, text-fg-<n>, border-line-<n>, bg-<fill>, text-<size>, rounded-<r>,
+ * w1024:<utility> (min-width breakpoints). Any other token: the (--token) shorthand, e.g.
+ * max-w-(--measure) or h-(--toolbar-h). The full table is in docs/design/system/tokens.md. */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+  --tracking-*: initial;
+  --leading-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --blur-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+  --breakpoint-*: initial;
+
+  --spacing: 4px; /* the 4 px grid: p-3 is 12 px */
+  --breakpoint-w800: 800px; /* below it, the Agents panel lies over the conversation */
+  --breakpoint-w1024: 1024px;
+  --breakpoint-w1280: 1280px;
+  --breakpoint-w1920: 1920px;
+}
+
+@theme inline {
+  /* Surfaces */
+  --color-app: var(--bg-app);
+  --color-panel: var(--bg-panel);
+  --color-content: var(--bg-content);
+  --color-raised: var(--bg-raised);
+  --color-sunken: var(--bg-sunken);
+  --color-bubble: var(--bg-bubble);
+  --color-overlay: var(--bg-overlay);
+  --color-scrim: var(--scrim);
+  /* Text */
+  --color-fg-1: var(--text-1);
+  --color-fg-prose: var(--text-prose);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-fg-4: var(--text-4);
+  /* Lines and fills */
+  --color-line-1: var(--line-1);
+  --color-line-2: var(--line-2);
+  --color-line-3: var(--line-3);
+  --color-hover: var(--fill-hover);
+  --color-press: var(--fill-press);
+  --color-selected: var(--fill-selected);
+  --color-quiet: var(--fill-quiet);
+  /* The primary button, the accent, status, focus */
+  --color-key: var(--key);
+  --color-key-hover: var(--key-hover);
+  --color-on-key: var(--on-key);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-on-accent: var(--on-accent);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-live: var(--live);
+  --color-focus: var(--focus);
+  --color-link: var(--link);
+
+  /* Type: size with its line height */
+  --text-caption: var(--fs-caption);
+  --text-caption--line-height: var(--lh-caption);
+  --text-meta: var(--fs-meta);
+  --text-meta--line-height: var(--lh-meta);
+  --text-ui: var(--fs-ui);
+  --text-ui--line-height: var(--lh-ui);
+  --text-row: var(--fs-row);
+  --text-row--line-height: var(--lh-row);
+  --text-body: var(--fs-body);
+  --text-body--line-height: var(--lh-body);
+  --text-code: var(--fs-code);
+  --text-code--line-height: var(--lh-code);
+  --text-title: var(--fs-title);
+  --text-title--line-height: var(--lh-title);
+  --text-heading: var(--fs-heading);
+  --text-heading--line-height: var(--lh-heading);
+  --text-display: var(--fs-display);
+  --text-display--line-height: var(--lh-display);
+  --text-hero: var(--fs-hero);
+  --text-hero--line-height: var(--lh-hero);
+  --font-weight-regular: var(--fw-regular);
+  --font-weight-medium: var(--fw-medium);
+  --font-weight-semibold: var(--fw-semibold);
+  --tracking-tight: var(--tracking-tight);
+  --font-sans: var(--font-ui);
+  --font-code: var(--font-mono);
+
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+}
+
+/* Variants follow the app's own settings, not only the OS: Settings › Appearance can force a mode
+ * or reduced motion. Prefer tokens (which switch by themselves) over dark: in components. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-mode="light"]), :root:not([data-mode="light"]) *) {
+      @slot;
+    }
+  }
+  &:where([data-mode="dark"], [data-mode="dark"] *) {
+    @slot;
+  }
+}
+@custom-variant motion-reduce (&:where([data-motion="reduced"], [data-motion="reduced"] *));
+@custom-variant motion-safe (&:where([data-motion="full"], [data-motion="full"] *));
