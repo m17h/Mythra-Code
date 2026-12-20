@@ -440,3 +440,41 @@ Code that handles one of these cites it as `// quirk: PLATFORM-NNN`.
 - Last known versions: Windows 11 (10.0.26300), Node 22.18
 - Removal condition: Never (it's how Windows works), unless the write stops replacing a file others read.
 - Source: apps/engine/src/bootstrap/engine-json.ts
+
+### PLATFORM-030 — Snap Layouts need a window of the shell's own over the app-drawn maximize button
+- Status: active (shell)
+- Seen in: Windows 11 (10.0.26300), Tauri 2.13.1 with WebView2, 2026-12-20
+- Symptom: Windows 11 opens the Snap Layouts flyout over a maximize button only when the window under
+  the pointer answers WM_NCHITTEST with HTMAXBUTTON. When the web view draws the frame, WebView2's own
+  child windows take the pointer, so neither the page nor the shell's top-level window can answer, and
+  hovering the drawn button shows nothing. A transparent child window can answer, but Windows creates
+  layered child windows only for apps whose manifest declares Windows 8 or later, and Tauri's default
+  manifest declares none: `CreateWindowExW` just fails.
+- Handling: apps/desktop/src-tauri/src/snap.rs lays a layered, transparent child window exactly over
+  the button the web view drew (`shell_window_caption` says where). It answers HTMAXBUTTON, maximizes or
+  restores on a click, and reports hover and press for the page to draw (`ShellWindowState`). build.rs
+  gives the app Tauri's manifest plus the Windows 10 `supportedOS` entry.
+- Proof: snap.rs unit tests (the hit test, and the placement at 100 to 200 % scale); manual QA in the
+  real app on 2026-12-20: the hit test over the drawn button answers HTMAXBUTTON, hovering it opens the
+  flyout, and a click maximizes and restores.
+- Last known versions: Windows 11 10.0.26300, Tauri 2.13.1 (tao 0.38.0, wry 0.58.2)
+- Removal condition: Tauri hit-tests app-drawn caption buttons itself, or the app stops drawing its own
+  frame.
+- Source: new in 2.0 (layout.md › Platform)
+
+### PLATFORM-031 — Tauri ignores every window drag after one that never started
+- Status: active (shell)
+- Seen in: Windows 11 (10.0.26300), Tauri 2.13.1 (tao 0.38.0), 2026-12-20
+- Symptom: `start_dragging` sets a flag in tao that only the end of the system's move loop
+  (WM_EXITSIZEMOVE) clears. A press that ends where it began (a click, or the first click of a
+  double-click) asks for a drag, no move loop starts because the button is already up, and from then on
+  every drag is ignored: the top bars stop moving the window until a resize clears the flag. Tauri's own
+  `data-tauri-drag-region` script starts the drag on mousedown too.
+- Handling: the web view asks for a drag only once a press in a top bar has moved 4 px (Windows' drag
+  threshold) with the button still down (`installWindowDrag` in apps/web/src/frame/chrome.ts).
+- Proof: apps/web/src/frame/chrome.test.ts, "asks for a drag only once the pointer moves, so a click
+  never does"; manual QA: after double-clicks on the toolbar, a drag still moves the window.
+- Last known versions: tao 0.38.0 (Tauri 2.13.1)
+- Removal condition: tao clears its flag when no move loop follows.
+- Source: tao src/platform_impl/windows/window.rs (`handle_os_dragging`), event_loop.rs
+  (WM_EXITSIZEMOVE)

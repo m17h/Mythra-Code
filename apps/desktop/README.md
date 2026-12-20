@@ -9,7 +9,8 @@ The Tauri 2 shell and the `mythra-spawn` helper, built to the recipes in
 Cargo.toml            workspace: mythra-spawn + src-tauri (shared CARGO_TARGET_DIR, never a local target/)
 mythra-spawn/         --detach trampoline, run-in-Job-Object, --secure-dir
 src-tauri/            the shell: window, tray and counts, notifications, open-in-editor/terminal,
-                      single instance, engine bootstrap, engine_connection, setup's drain helper
+                      single instance, engine bootstrap, engine_connection, setup's drain helper,
+                      the app-drawn window frame on Windows (chrome.rs, snap.rs)
 src-tauri/nsis/       hooks.nsh: drain-then-install and drain-then-uninstall (M7.3)
 scripts/desktop.mjs   stage Node + mythra-spawn + engine bundle; dev; build (NSIS)
 ```
@@ -201,6 +202,49 @@ hooks pass (`${BUNDLEID}`).
     `mythra-spawn --secure-dir` at every start. The packaged engine refuses to start if it can't
     apply it.
 
+## Window frame (Windows)
+
+On Windows the main window has no native title bar. The app draws its caption buttons in the top
+bar's `--caption-zone` (layout.md › Platform). The window is built in code
+(`chrome::create_main_window`; `create: false` in `tauri.conf.json`), so that only Windows gets
+`decorations(false)` and an init script that sets `globalThis.__MYTHRA_CHROME__ = "app"`
+(`SHELL_CHROME_GLOBAL`). macOS keeps its native frame for now (M3.8).
+
+- **What stays native.** An undecorated Tauri window keeps the system shadow, Windows 11's rounded
+  corners and the resize borders. tao handles the left, right and bottom edges, and Tauri's
+  `TAURI_DRAG_RESIZE_BORDERS` strip handles the top edge (the strip is gone while maximized).
+- **Caption buttons** (`apps/web/src/frame/CaptionButtons.tsx`). They are a React root of their own
+  in `<body>`, fixed top right at `--z-caption`, so no layer, dialog, palette or full-size viewer
+  covers them. They render only when the shell set the global, so never in the browser
+  (`pnpm dev:ui`) or on macOS.
+  - The buttons call `shell_window_minimize`, `shell_window_toggle_maximize` and
+    `shell_window_close`.
+  - Close goes through `tray::window_close_requested`, the same path as the system's close: it quits,
+    or it hides to the tray when Settings says so.
+- **Window state.** `shell_window_state` and the `mythra:window` event (`ShellWindowState`) carry
+  three things: whether the window is maximized (for the restore glyph), and whether the pointer is
+  over or pressing the maximize button (see Snap Layouts).
+- **Dragging.** Elements marked `data-window-drag` drag the window from their empty space: the
+  toolbar, the sidebar's brand row, the layer and Settings heads, and the viewer's bar.
+  - Controls inside them don't drag: buttons, links, fields, anything with a control role or a
+    tabindex, and `[data-no-drag]`.
+  - A double-click maximizes or restores.
+  - The drag starts only after the pointer moves 4 px with the button down (PLATFORM-031). tao ignores
+    every drag after one that never started a move.
+- **Snap Layouts** (`snap.rs`, PLATFORM-030). Windows 11 opens the layouts flyout when the window
+  under the pointer answers `WM_NCHITTEST` with `HTMAXBUTTON`, which a web view can't do.
+  - The shell puts a transparent child window of its own (`MythraSnapTarget`) over the app-drawn
+    maximize button. The web view reports the button's rectangle through `shell_window_caption`, and
+    the target follows resizes and DPI changes.
+  - The target answers `HTMAXBUTTON`, sends `SC_MAXIMIZE` or `SC_RESTORE` on a click, and reports
+    hover and press, so the web view draws the button's states.
+  - The target is a layered window. Windows creates layered child windows only for apps whose manifest
+    declares Windows 8 or later, so `build.rs` adds a `supportedOS` entry for Windows 10 and 11 to
+    Tauri's own manifest.
+- **The full-size viewer** is a modal of its own in `<body>` at `--z-dialog`, not a native `<dialog>`.
+  The top layer would cover the caption buttons.
+- **Not built:** the system menu on a right-click in the top bar.
+
 ## Gaps against the specs (for the protocol/lifecycle owners)
 
 - Paths differ from the specs in two places:
@@ -211,7 +255,8 @@ hooks pass (`${BUNDLEID}`).
   and nothing is killed.
 - macOS: `mythra-spawn` type-checks for `aarch64-apple-darwin`, using process groups, `setsid` and
   mode 0700. The shell can't be checked from this PC (no `cc` for objc2). Neither has run on a Mac,
-  and the Mac PID check is liveness only.
+  and the Mac PID check is liveness only. The window keeps its native title bar there; layout.md's
+  traffic lights in the brand row wait for M3.8.
 
 ## Verified on the PC (2026-12-19, Windows 11 Home 10.0.26300, installed NSIS build)
 
@@ -284,3 +329,23 @@ installing" on a real upgrade between two versions, and `/UPDATE` (no updater ye
 wait-timeout prompt inside setup (only the helper's exit code, at a 5 s limit). An installer window
 left open on its Finish page keeps `%LOCALAPPDATA%\Mythra Code Beta` as its working directory, so an
 uninstall run meanwhile leaves the empty folder behind (PLATFORM-028); that only happened in QA.
+
+## Verified on the PC for the window frame (2026-12-20)
+
+Windows 11 Home 10.0.26300 at 96 DPI. Port 5173 was held by another agent's `dev:ui`, so instead of
+`pnpm desktop:dev` the shell was built with `tauri build --debug --no-bundle --config
+src-tauri/tauri.dev.conf.json`: the dev identity, serving the built `apps/web` from
+`http://tauri.localhost`. `MYTHRA_HOME` pointed it at a data root seeded by the fake UI engine.
+Clicks and drags were real mouse input. Shots in light and dark, restored and maximized, are in
+`%LOCALAPPDATA%\mythra-dev\shots\chrome\`.
+
+| Check | Result |
+| --- | --- |
+| Frame | ✔ No native title bar. The app-drawn buttons sit in the toolbar's caption zone, and the shadow and rounded corners stay. |
+| Minimize, maximize, restore | ✔ Maximized fills the work area (1920×1048, taskbar visible) and the glyph turns to Restore. Restore brings back the earlier size. |
+| Snap Layouts | ✔ Hovering the app-drawn maximize button opens Windows 11's layouts flyout, and the button shows its hover. The target answers `HTMAXBUTTON` (9) and follows the button when the window is maximized. |
+| Drag | ✔ The toolbar and the brand row move the window, and a double-click maximizes and restores. Drags still work after a double-click or a plain click (PLATFORM-031). The toolbar's buttons stay buttons. |
+| Resize | ✔ The left, right and bottom edges (tao) and the top edge (Tauri's strip) hit-test as resize borders and resize the window. |
+| Close | ✔ The app-drawn Close quits like the system's close: the engine logged `drain(wait)` and shut down, and no process was left. Keep running in the tray takes the same function but wasn't tried by hand. |
+| Full-size viewer | ✔ The caption buttons stay above it and work; it can be maximized while open. The app behind it is inert, Tab stays inside, ← and → step, and Esc closes it and gives focus back. |
+| Ctrl+K palette (rebuilt after merging main) | ✔ The brand row's ⌕ opens the palette without moving the window, and the row's empty space still drags it. With the palette open, the caption buttons stay above its scrim, and Maximize and Restore work. |

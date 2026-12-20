@@ -9,7 +9,17 @@ import { ProjectId, ThreadId } from "./ids.ts";
 export const SHELL_EVENTS = {
   /** Payload `ShellNavigate`. The user clicked a notification; the window is already focused. */
   navigate: "mythra:navigate",
+  /** Payload `ShellWindowState`, each time it changes. Only when the app draws the frame. */
+  window: "mythra:window",
 } as const;
+
+/**
+ * Who draws the window's frame. On Windows the shell creates the main window without a title bar
+ * and defines `globalThis[SHELL_CHROME_GLOBAL] = "app"` before any page script runs: the web view
+ * then draws the caption buttons in `--caption-zone`, drags the window from its top bars and calls
+ * the `window*` commands (layout.md › Platform). Absent (macOS, a browser): the frame is native.
+ */
+export const SHELL_CHROME_GLOBAL = "__MYTHRA_CHROME__";
 
 export const ShellNavigateReason = z.enum(["needsYou", "checksFailed", "finished", "followUp"]);
 export type ShellNavigateReason = z.infer<typeof ShellNavigateReason>;
@@ -45,7 +55,52 @@ export const SHELL_COMMANDS = {
    * folder's absolute path, or null when the user cancels. Never rejects.
    */
   pickFolder: "shell_pick_folder",
+  /**
+   * No args; returns `ShellWindowState`. This and the window commands below are for when the app
+   * draws the frame (`SHELL_CHROME_GLOBAL`).
+   */
+  windowState: "shell_window_state",
+  /** No args. */
+  windowMinimize: "shell_window_minimize",
+  /** No args. Maximizes the window, or restores it when it's maximized. */
+  windowToggleMaximize: "shell_window_toggle_maximize",
+  /** No args. Like any other close: quit, or hide to the tray (`settings.window.onClose`). */
+  windowClose: "shell_window_close",
+  /**
+   * No args. Call on a left-button press in a top bar's empty space: the system moves the window
+   * until the button is released, snapping included.
+   */
+  windowStartDrag: "shell_window_start_drag",
+  /**
+   * Args `ShellCaptionLayout`: where the app drew the maximize button, so the shell can lay
+   * Windows 11's Snap Layouts target over it. `maximize: null` when the buttons are gone.
+   */
+  windowCaption: "shell_window_caption",
 } as const;
+
+/** The main window, for the app-drawn caption buttons. */
+export const ShellWindowState = z.object({
+  maximized: z.boolean(),
+  /**
+   * The pointer is over the maximize button, or pressing it. The shell's Snap Layouts target lies
+   * over that button and gets the pointer instead of the web view, so the shell reports both.
+   */
+  maximizeHover: z.boolean(),
+  maximizePressed: z.boolean(),
+});
+export type ShellWindowState = z.infer<typeof ShellWindowState>;
+
+/** A caption button, in CSS px from the window's top-right corner, which it moves with. */
+export const ShellCaptionRect = z.object({
+  right: z.number().min(0).max(4096),
+  top: z.number().min(0).max(4096),
+  width: z.number().positive().max(512),
+  height: z.number().positive().max(512),
+});
+export type ShellCaptionRect = z.infer<typeof ShellCaptionRect>;
+
+export const ShellCaptionLayout = z.object({ maximize: ShellCaptionRect.nullable() });
+export type ShellCaptionLayout = z.infer<typeof ShellCaptionLayout>;
 
 export const ShellActiveThread = z.object({ threadId: ThreadId.nullable() });
 export type ShellActiveThread = z.infer<typeof ShellActiveThread>;

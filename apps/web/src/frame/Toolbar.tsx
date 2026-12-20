@@ -35,7 +35,7 @@ export function Toolbar() {
   const sidebarLabel = open ? "Hide sidebar" : "Show sidebar";
 
   return (
-    <header className={styles.toolbar} data-sidebar={frame.layout.sidebar}>
+    <header className={styles.toolbar} data-sidebar={frame.layout.sidebar} data-window-drag>
       <div className={styles.left} data-flip="toolbar-left">
         <IconButton
           icon="sidebar"

@@ -1,9 +1,10 @@
 // Full size (round 3.2 ia.md §1): one click on a visual grows its stage out of the frame until it
 // fills the window, and Esc shrinks it back into the same frame. While it's open the inline frame
 // shows empty, so the visual is never in two places. ← and → step through every visual in the
-// thread. A native modal <dialog> gives the focus trap and the inert page; it's a private stand-in
-// until M2.7's Dialog primitive lands.
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+// thread. It's a modal of its own in <body>, with the app under it inert and Tab kept inside. Not a
+// native modal <dialog>: the top layer would cover the window's caption buttons on Windows.
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useTimelineEnv, useViewer, type ViewerTarget } from "../context.ts";
 import { Icon } from "../icons.tsx";
 import type { Row } from "../rows.ts";
@@ -28,6 +29,9 @@ function token(name: string, fallback: number): number {
 const easing = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
+const FOCUSABLE =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe, [tabindex]:not([tabindex="-1"])';
+
 /** The transform that puts the stage exactly on the inline frame, or null when that's not on screen. */
 function fromFrame(media: HTMLElement, key: string): { src: HTMLElement; t: string } | null {
   const src = document.querySelector<HTMLElement>(`[data-visual="${CSS.escape(key)}"]`);
@@ -49,7 +53,7 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
   const gallery = useMemo(() => galleryOf(rows), [rows]);
   const index = gallery.findIndex((e) => e.key === target.key);
   const entry = gallery[index];
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const media = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
 
@@ -63,7 +67,11 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
   useLayoutEffect(() => {
     const d = dialog.current;
     if (!d) return;
-    if (!d.open) d.showModal();
+    const opener = document.activeElement;
+    const app = document.getElementById("root");
+    const wasInert = app?.inert ?? false;
+    d.focus({ preventScroll: true });
+    if (app) app.inert = true;
     const m = media.current;
     const scrim = d.querySelector<HTMLElement>("[data-scrim]");
     const d3 = token("--dur-3", 200);
@@ -82,7 +90,11 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
         easing: easing("--ease-glide", "cubic-bezier(0.2, 0.8, 0.2, 1)"),
       });
     else m?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: d3 });
-    return () => d.close();
+    return () => {
+      if (app) app.inert = wasInert;
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
   }, []);
 
   /** Esc, Close or the backdrop: shrink back into the frame, then close. */
@@ -117,6 +129,33 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
   const step = (by: number) => {
     const next = gallery[index + by];
     if (next) viewer.open(next.key);
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (e.key === "Tab") {
+      const all = [...(dialog.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+      const first = all[0];
+      const last = all.at(-1);
+      const at = document.activeElement;
+      if (!first || !last) return e.preventDefault();
+      if (e.shiftKey && (at === first || at === dialog.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    if ((e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+    if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "ArrowRight") step(1);
   };
 
   if (!entry) return null;
@@ -155,21 +194,15 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
     </button>
   );
   const shell = { mediaRef: media, pager, closeButton, onBackdrop: close };
-  return (
-    <dialog
+  return createPortal(
+    <div
       ref={dialog}
-      className={styles.lb}
+      role="dialog"
+      aria-modal="true"
       aria-label={entry.type === "image" ? (entry.item.title ?? "Image") : entry.title}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      onKeyDown={(e) => {
-        const el = e.target as HTMLElement;
-        if (el.closest("input, textarea, [contenteditable]")) return;
-        if (e.key === "ArrowLeft") step(-1);
-        else if (e.key === "ArrowRight") step(1);
-      }}
+      tabIndex={-1}
+      className={styles.lb}
+      onKeyDown={onKey}
     >
       <div className={styles.scrim} data-scrim />
       {entry.type === "image" ? (
@@ -177,6 +210,7 @@ function Open({ rows, target }: { rows: readonly Row[]; target: ViewerTarget }) 
       ) : (
         <VisualView key={entry.key} entry={entry} tab={target.tab} {...shell} />
       )}
-    </dialog>
+    </div>,
+    document.body,
   );
 }

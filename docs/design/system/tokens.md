@@ -57,6 +57,7 @@ Translucent tokens are shown flattened on `--bg-content`.
 | `--live` | the Run dot | #2a9d67 | #65d097 |
 | `--focus` / `--link` | focus rings, resize handles / links | #4174b4 / #30629b | #94bff3 / #9ecafa |
 | `--tip-bg` | tooltips (inverted in light, lifted in dark) | #24262b | #353739 |
+| `--caption-close` / `--on-caption-close` | the Windows close button under the pointer | #c42b1c / white | #c42b1c / white |
 | `--diff-add`, `--diff-del`, `--ansi-*` | diffs, terminal colours | | |
 | `--chart-bar` | the one neutral chart series | #ced1d8 | #45484d |
 

@@ -76,7 +76,7 @@ export function LayerShell({
       inert={!open}
       onKeyDown={onKey}
     >
-      <header className={styles.head}>
+      <header className={styles.head} data-window-drag>
         {frame.layout.sidebar === "closed" && (
           <IconButton
             icon="sidebar"

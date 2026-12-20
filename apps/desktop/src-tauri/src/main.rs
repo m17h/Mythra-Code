@@ -1,10 +1,11 @@
-//! Mythra Code desktop shell. Thin on purpose (PLAN.md §2): a window, a tray with counts,
-//! notifications, open-in-editor/terminal, single-instance, and attach-or-start for the engine,
-//! which lives in its own process and outlives this one.
+//! Mythra Code desktop shell. Thin on purpose (PLAN.md §2): a window (with an app-drawn frame on
+//! Windows), a tray with counts, notifications, open-in-editor/terminal, single-instance, and
+//! attach-or-start for the engine, which lives in its own process and outlives this one.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod attention;
 mod bootstrap;
+mod chrome;
 mod engine;
 mod engine_http;
 mod installer;
@@ -13,6 +14,8 @@ mod open;
 mod paths;
 mod pick;
 mod process;
+#[cfg(windows)]
+mod snap;
 mod tray;
 mod watch;
 
@@ -40,6 +43,12 @@ fn main() {
             open::shell_reveal_path,
             open::shell_open_url,
             pick::shell_pick_folder,
+            chrome::shell_window_state,
+            chrome::shell_window_minimize,
+            chrome::shell_window_toggle_maximize,
+            chrome::shell_window_close,
+            chrome::shell_window_start_drag,
+            chrome::shell_window_caption,
         ])
         // Closing the window quits the app and the engine, or hides it to the tray when the user
         // chose that in Settings (M3.23). Either way the shell decides, so the close is held here.
@@ -48,6 +57,7 @@ fn main() {
                 api.prevent_close();
                 tray::window_close_requested(window.app_handle());
             }
+            chrome::window_event(window, event);
         })
         // Dictation (M3.10): the app's own page records with the microphone, so WebView2 doesn't
         // put its "localhost wants to use your microphone" prompt in front of it. Windows' own
@@ -70,9 +80,7 @@ fn main() {
             );
             app.manage(engine);
             app.manage(Watch::new());
-            if let Some(window) = app.get_webview_window("main") {
-                window.set_title(&app.package_info().name)?;
-            }
+            chrome::create_main_window(app)?.set_title(&app.package_info().name)?;
             tray::install(&handle)?;
             installer::listen_for_setup(handle.clone());
             // Attach or start in the background so the window shows at once; the webview's first

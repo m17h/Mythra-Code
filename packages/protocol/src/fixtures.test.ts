@@ -9,7 +9,7 @@ import { ERROR_CODES, ERROR_DETAILS, type ErrorCode } from "./errors.ts";
 import { EngineJson, HealthResponse, TicketResponse } from "./http.ts";
 import { HELLO, isMethod, METHOD_NAMES, paramsSchema, resultSchema } from "./registry.ts";
 import { HelloParams, HelloResult, JsonRpcFailure, JsonRpcRequest, JsonRpcSuccess } from "./rpc.ts";
-import { ShellError, ShellNavigate } from "./shell.ts";
+import { ShellCaptionLayout, ShellError, ShellNavigate, ShellWindowState } from "./shell.ts";
 import { DeltaBatch, isOpAllowedForTopic, NOTIFICATIONS } from "./subscriptions.ts";
 import { TOPIC_NAMES, TOPICS, type TopicName, TopicRef } from "./topics.ts";
 import { negotiateProtocol, PROTOCOL_VERSION, SUPPORTED_PROTOCOLS } from "./version.ts";
@@ -132,6 +132,8 @@ describe(`wire fixtures v${PROTOCOL_VERSION}`, () => {
   it("desktop shell payloads parse (the Rust shell's tests serialize to the same files)", () => {
     expectParses(ShellNavigate, readJson(join(current, "shell", "navigate.json")), "navigate");
     expectParses(ShellError, readJson(join(current, "shell", "error.json")), "shell error");
+    expectParses(ShellWindowState, readJson(join(current, "shell", "window.json")), "window");
+    expectParses(ShellCaptionLayout, readJson(join(current, "shell", "caption.json")), "caption");
   });
 });
 
