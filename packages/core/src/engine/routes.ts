@@ -29,6 +29,7 @@ const BY_PREFIX: readonly [string, keyof FeaturePorts][] = [
   ["project.relink", "host"],
   ["engine.", "engineControl"],
   ["providers.refresh", "engineControl"],
+  ["titles.", "titles"],
 ];
 
 export function featureFor(method: MethodName): keyof FeaturePorts | null {

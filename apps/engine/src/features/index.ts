@@ -1,5 +1,6 @@
 // The engine's feature ports: checks, the basic Receipt and the Find run command, Run, the user
-// terminal, voice, usage and spending limits, Agent Relay and the project agent config.
+// terminal, voice, usage and spending limits, Agent Relay, the project agent config and generated
+// thread titles.
 // `createFeaturePorts(deps)` returns one port object that serves all of them (plus a small one
 // for receipts); compose passes it to `createEngine({ features })`. Live Run sessions, terminals,
 // checks and finds are counted by `activeWork()` on that port, for idle exit.
@@ -15,6 +16,7 @@ import { Outputs } from "./outputs.ts";
 import { RelayFeature, type RelayFeatureOptions } from "./relay.ts";
 import { RunSessions } from "./run.ts";
 import { type TerminalOptions, Terminals } from "./terminal.ts";
+import { TitleWriter } from "./titles.ts";
 import { UsageFeature } from "./usage.ts";
 import { type VoiceDeps, VoiceFeature } from "./voice.ts";
 import { WorktreeSetups } from "./worktree-setup.ts";
@@ -40,9 +42,11 @@ export interface FeatureDeps {
   findTimeoutMs?: number | undefined;
   /** A worktree setup command's time limit (default 15 minutes). */
   worktreeSetupTimeoutMs?: number | undefined;
+  /** A generated title call's time limit (default 30 s). */
+  titleTimeoutMs?: number | undefined;
 }
 
-type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort;
+type Port = engine.ChecksPort & engine.UsagePort & engine.RelayPort & engine.TitlesPort;
 
 export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePorts> {
   const a = new Attached();
@@ -72,6 +76,13 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
     usageRecorded: () => usage.usageRecorded(),
     findTimeoutMs: deps.findTimeoutMs,
+  });
+
+  const titles = new TitleWriter(a, {
+    scratchDir: path.join(deps.dataDir, "titles"),
+    budgetReached: (billing) => usage.reachedBudgetId({ billing, threadId: null }) !== null,
+    usageRecorded: () => usage.usageRecorded(),
+    ...(deps.titleTimeoutMs === undefined ? {} : { timeoutMs: deps.titleTimeoutMs }),
   });
 
   const setups = new WorktreeSetups(a, outputs, {
@@ -133,6 +144,8 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
           return agentConfig.get(p.projectId as ProjectId);
         case "presets.list":
           return agentConfig.listPresets();
+        case "titles.models":
+          return titles.models();
         default: {
           const answer = checks.query(method, p);
           if (!answer) throw unsupported(method);
@@ -170,14 +183,25 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
       relay.close();
       usage.close();
       // Ending the processes may still write their final status; then nothing more is written.
-      await Promise.all([run.close(), terminals.dispose(), checks.close(), setups.close()]);
+      await Promise.all([
+        run.close(),
+        terminals.dispose(),
+        checks.close(),
+        setups.close(),
+        titles.close(),
+      ]);
       await outputs.flush();
       await a.lane.idle();
       a.close();
     },
 
     activeWork: () =>
-      run.activeWork() + terminals.activeWork() + checks.activeWork() + setups.activeWork(),
+      run.activeWork() +
+      terminals.activeWork() +
+      checks.activeWork() +
+      setups.activeWork() +
+      titles.activeWork(),
+    turnChanged: (e) => titles.turnChanged(e),
     turnEnded: (e) => checks.checksTurnEnded(e),
     supersede: (e) => checks.supersede(e),
 
@@ -204,6 +228,7 @@ export function createFeaturePorts(deps: FeatureDeps): Partial<engine.FeaturePor
     usage: port,
     relay: port,
     agentConfig: port,
+    titles: port,
     // Only the setup command so far; core answers `checkout.remove` itself (M2.4).
     host: { startWorktreeSetup: (req) => setups.start(req) },
   };

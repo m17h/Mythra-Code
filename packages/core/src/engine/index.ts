@@ -1,6 +1,7 @@
 // The engine: command bus, thread actors, provider event pipeline and publish bus (M1.4).
 export type { AgentApi } from "../delegation/agent.ts";
 export { type AgentCaller, ToolError } from "../delegation/context.ts";
+export { GUIDANCE_INTRO, guidanceBlock } from "../delegation/guidance.ts";
 export { DEFAULT_LIMITS as DEFAULT_SUBAGENT_LIMITS } from "../delegation/profile.ts";
 export {
   drainWork,

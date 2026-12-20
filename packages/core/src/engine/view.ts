@@ -266,6 +266,11 @@ export class ThreadStep {
     this.view.review = withReceipt(r, runs, this.view.review ?? EMPTY_REVIEW);
   }
 
+  /** A generated title replaces the first-message one (M3.22); the caller checked it may. */
+  setGeneratedTitle(title: string): void {
+    this.view.thread = { ...this.view.thread, title, titleSource: "generated" };
+  }
+
   /** One of this thread's check runs was written in this step. */
   checkRunChanged(run: CheckRun): void {
     this.view.review = withCheckRun(run, this.view.review ?? EMPTY_REVIEW);

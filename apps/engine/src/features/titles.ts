@@ -1,0 +1,309 @@
+// Generated thread titles (PLAN.md M3.22, decisions/0007). A thread shows its first message's first
+// line at once (core does that); once that first turn reaches the provider, one short model call
+// here writes a 3–7 word title. The call is fenced like the Find run command's (run-find.ts): a
+// read-only permission mode, an empty folder as its working directory, no thread and no `/mcp`
+// tools, and a guard that drops the answer on any tool or request. It never blocks the turn (it
+// starts after commit, on its own session), has a hard time limit, skips while paid turns are paused,
+// and is tried once: any failure keeps the first-message title and is only logged. The title is
+// written only while the thread's title is still the first-message one; a user rename (`titleSource:
+// "user"`) wins, whenever it lands.
+import { randomUUID } from "node:crypto";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { type engine, insertRow } from "@mythra/core";
+import {
+  type Billing,
+  DEFAULT_TITLE_SETTINGS,
+  type ModelInfo,
+  ProviderId,
+  type Settings,
+  type Thread,
+  type ThreadId,
+  type TitleSettings,
+  type Turn,
+} from "@mythra/protocol";
+import type { NormalizedEvent, TokenUsage } from "@mythra/provider-kit";
+import { findPrice, PRICING_TABLE } from "@mythra/usage";
+import type { Attached } from "./base.ts";
+
+export interface TitleOptions {
+  /** Where the call's empty working folders go (under the engine's data dir). */
+  scratchDir: string;
+  /** A reached spending limit pauses paid turns (Q1b); a title call waits for nothing and skips. */
+  budgetReached(billing: Billing): boolean;
+  usageRecorded(): void;
+  /** The whole call's time limit, model list included (default 30 s). */
+  timeoutMs?: number;
+}
+
+/** What a title call ran on, for its usage record. */
+interface Target {
+  provider: ProviderId;
+  model: string;
+  billing: Billing;
+}
+
+const MAX_WORDS = 7;
+const MAX_CHARS = 80;
+const MESSAGE_CHARS = 2_000;
+
+/** The model's answer as a title: one line, no quotes or label, at most 7 words; null if empty. */
+export function cleanTitle(text: string): string | null {
+  const line = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l !== "");
+  if (!line) return null;
+  const t = line
+    .replace(/^(thread\s+)?title\s*:\s*/i, "")
+    .replace(/^[\s#*>"'`“”‘’-]+/, "")
+    .replace(/[\s"'`“”‘’*.!?:;,-]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t) return null;
+  const words = t.split(" ");
+  const short = words.length > MAX_WORDS ? words.slice(0, MAX_WORDS).join(" ") : t;
+  return short.length > MAX_CHARS ? short.slice(0, MAX_CHARS).trimEnd() : short;
+}
+
+function prompt(message: string): string {
+  return [
+    "Write a short title, 3 to 7 words, for a coding conversation that starts with the message",
+    "below. Answer with the title alone: no quotes, no label, no punctuation at the end. Don't use",
+    "any tools.",
+    "",
+    "Message:",
+    message.slice(0, MESSAGE_CHARS),
+  ].join("\n");
+}
+
+/** The provider's cheapest priced model, else its default; never a hard-coded name. */
+export function suggestedModel(provider: ProviderId, models: readonly ModelInfo[], at: Date) {
+  let best: { id: string; cost: number } | null = null;
+  for (const m of models) {
+    const p = findPrice(PRICING_TABLE, provider, m.pricingKey ?? m.id, at);
+    if (!p) continue;
+    const cost = p.input + p.output;
+    if (!best || cost < best.cost) best = { id: m.id, cost };
+  }
+  return best?.id ?? models.find((m) => m.default)?.id ?? models[0]?.id ?? null;
+}
+
+export class TitleWriter {
+  readonly #a: Attached;
+  readonly #o: TitleOptions;
+  /** Threads whose first turn was seen this run: a title is tried once, never again. */
+  readonly #seen = new Set<string>();
+  readonly #live = new Set<() => Promise<void>>();
+  readonly #pending = new Set<Promise<void>>();
+
+  constructor(a: Attached, o: TitleOptions) {
+    this.#a = a;
+    this.#o = o;
+  }
+
+  activeWork(): number {
+    return this.#pending.size;
+  }
+
+  /** Core's after-commit hook. Only a top-level thread's first turn, once the provider took it. */
+  turnChanged(e: engine.TurnChangedEvent): void {
+    if (this.#a.closed || e.isChild || e.delivery !== "accepted") return;
+    if (e.origin !== "user" && e.origin !== "queue") return;
+    if (this.#seen.has(e.threadId)) return;
+    this.#seen.add(e.threadId);
+    const p = this.#title(e.threadId, e.turnId)
+      .catch((err) => this.#a.log(`title for ${e.threadId}: failed; keeping the first line`, err))
+      .finally(() => this.#pending.delete(p));
+    this.#pending.add(p);
+  }
+
+  /** `titles.models`: ready providers with a read-only mode, their models, and the default pick. */
+  async models(): Promise<unknown> {
+    const providers = this.#a.host.ports.providers;
+    const out: { provider: ProviderId; models: ModelInfo[]; suggested: string | null }[] = [];
+    for (const id of ProviderId.options) {
+      const info = providers.info(id);
+      if (info?.status !== "ready" || !readOnlyMode(info.capabilities.permissionModes)) continue;
+      const models = (await providers.models?.(id)) ?? [];
+      out.push({ provider: id, models, suggested: suggestedModel(id, models, this.#now()) });
+    }
+    return { providers: out };
+  }
+
+  async close(): Promise<void> {
+    await Promise.all([...this.#live].map((stop) => stop()));
+    await Promise.all([...this.#pending]);
+  }
+
+  async #title(threadId: ThreadId, turnId: string): Promise<void> {
+    const settings = await this.#settings();
+    if (!settings.enabled) return;
+    const { results } = await this.#a.store.read([
+      { sql: "SELECT doc FROM threads WHERE id = ?", params: [threadId] },
+      {
+        sql: "SELECT doc FROM turns WHERE thread_id = ? ORDER BY seq LIMIT 1",
+        params: [threadId],
+      },
+    ]);
+    const thread = parseDoc<Thread>(results[0]?.[0]);
+    const first = parseDoc<Turn>(results[1]?.[0]);
+    // Only the thread's first turn, and only while the first-message title stands.
+    if (thread?.titleSource !== "firstMessage" || first?.id !== turnId) return;
+    const message = first.input.text.trim();
+    if (!message) return;
+    const log = (why: string, err?: unknown) =>
+      this.#a.log(`title for ${threadId}: ${why}; keeping the first line`, err);
+
+    const title = await this.#ask(thread, settings, message, log);
+    if (!title) return;
+    const written = await this.#a.host.thread(threadId, (s) => {
+      // A rename (or anything else) since the call started wins.
+      if (s.thread.titleSource !== "firstMessage" || s.thread.title !== thread.title) return false;
+      s.setGeneratedTitle(title);
+      return true;
+    });
+    if (!written) log("the title changed meanwhile");
+  }
+
+  /** One read-only, tool-less model call, or null (logged). Never retried. */
+  async #ask(
+    thread: Thread,
+    settings: TitleSettings,
+    message: string,
+    log: (why: string, err?: unknown) => void,
+  ): Promise<string | null> {
+    const providers = this.#a.host.ports.providers;
+    const provider = settings.provider ?? thread.binding.provider;
+    const info = providers.info(provider);
+    const mode = info && readOnlyMode(info.capabilities.permissionModes);
+    // A provider that can't take a read-only, tool-less call doesn't write titles: not a failure.
+    if (info?.status !== "ready" || !mode) return null;
+    if (this.#o.budgetReached(info.auth.billing)) {
+      log("skipped: paid turns are paused by a spending limit");
+      return null;
+    }
+    let session: engine.OpenedSession["session"] | null = null;
+    let timedOut = false;
+    let stopped = false;
+    const stop = async () => {
+      stopped = true;
+      await session?.close().catch(() => {});
+    };
+    this.#live.add(stop);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      void stop();
+    }, this.#o.timeoutMs ?? 30_000);
+    const cwd = path.join(this.#o.scratchDir, `${thread.id}-${randomUUID().slice(0, 8)}`);
+    let target: Target | null = null;
+    let text = "";
+    let usage: TokenUsage | null = null;
+    let violated = false;
+    try {
+      const model = await this.#model(provider, thread, settings);
+      if (!model) {
+        log(`${provider} lists no model`);
+        return null;
+      }
+      target = { provider, model, billing: info.auth.billing };
+      await mkdir(cwd, { recursive: true });
+      if (stopped) throw new Error("stopped before the session opened");
+      session = (
+        await providers.open({
+          provider,
+          model,
+          effort: null,
+          permissionMode: mode,
+          cwd,
+          // A throwaway session with no thread: no runtime generation and no `/mcp` tools.
+          generation: 0,
+          onSessionEvent: () => {},
+        })
+      ).session;
+      if (stopped) throw new Error("stopped before the message was sent");
+      for await (const e of session.send({ text: prompt(message), origin: "engine" })) {
+        if (guardTrips(e)) {
+          violated = true;
+          await stop();
+        } else if (e.type === "text.delta" && e.channel === "assistant") text += e.delta;
+        else if (e.type === "text.completed" && e.channel === "assistant") text = e.text;
+        else if (e.type === "usage") usage = e.usage;
+      }
+    } catch (err) {
+      log(timedOut ? "timed out" : "the call failed", err);
+      return null;
+    } finally {
+      clearTimeout(timer);
+      this.#live.delete(stop);
+      await session?.close().catch(() => {});
+      if (usage && target) await this.#recordUsage(thread, target, usage);
+      await rm(cwd, { recursive: true, force: true }).catch(() => {});
+    }
+    if (violated) {
+      log("the model reached for a tool; its answer is dropped");
+      return null;
+    }
+    if (stopped) {
+      log(timedOut ? "timed out" : "the engine stopped");
+      return null;
+    }
+    const title = cleanTitle(text);
+    if (!title) log("the answer was empty");
+    return title;
+  }
+
+  async #model(provider: ProviderId, thread: Thread, s: TitleSettings): Promise<string | null> {
+    if (s.model) return s.model;
+    const models = (await this.#a.host.ports.providers.models?.(provider)) ?? [];
+    const own = provider === thread.binding.provider ? thread.binding.model : null;
+    return suggestedModel(provider, models, this.#now()) ?? own;
+  }
+
+  async #settings(): Promise<TitleSettings> {
+    const s = parseDoc<Settings>(await this.#a.store.get("SELECT doc FROM settings WHERE id = 1"));
+    return s?.titles ?? DEFAULT_TITLE_SETTINGS;
+  }
+
+  #now(): Date {
+    return new Date(this.#a.host.ports.clock.now());
+  }
+
+  async #recordUsage(thread: Thread, t: Target, u: TokenUsage): Promise<void> {
+    await this.#a.write((tx, at) => {
+      tx.write(
+        insertRow("usage_records", {
+          id: randomUUID(),
+          at,
+          day: at.slice(0, 10),
+          provider: t.provider,
+          model: t.model,
+          billing: t.billing,
+          project_id: thread.projectId,
+          thread_id: thread.id,
+          input_tokens: u.inputTokens,
+          output_tokens: u.outputTokens,
+          cached_input_tokens: u.cachedInputTokens,
+          reasoning_tokens: u.reasoningTokens ?? null,
+          estimated_cost_usd: u.costUsdHint,
+        }),
+      );
+      tx.afterCommit(() => this.#o.usageRecorded());
+    });
+  }
+}
+
+function readOnlyMode(modes: readonly { id: string; level: string }[]): string | null {
+  return modes.find((m) => m.level === "readOnly")?.id ?? null;
+}
+
+function parseDoc<T>(row: { doc?: unknown } | undefined): T | null {
+  return row && typeof row.doc === "string" ? (JSON.parse(row.doc) as T) : null;
+}
+
+/** A title call reads nothing and runs nothing: any tool or request drops its answer. */
+function guardTrips(e: NormalizedEvent): boolean {
+  return (
+    e.type === "request.opened" || e.type === "request.unsupported" || e.type === "tool.started"
+  );
+}

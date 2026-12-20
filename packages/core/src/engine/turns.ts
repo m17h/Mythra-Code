@@ -106,10 +106,13 @@ export async function turnEvent(
   return after;
 }
 
-/** Delegation follows child turns (task status) and wake runs (acceptance), after commit. */
+/**
+ * Delegation follows child turns (task status) and wake runs (acceptance), and generated titles
+ * follow a thread's first turn (M3.22), after commit.
+ */
 function announceChange(step: ThreadStep, io: ActorIo, t: Turn): void {
-  const hook = io.ports.features.delegation.turnChanged;
-  if (!hook) return;
+  const { delegation, titles } = io.ports.features;
+  if (!delegation.turnChanged && !titles.turnChanged) return;
   const e = {
     threadId: t.threadId,
     turnId: t.id,
@@ -119,7 +122,10 @@ function announceChange(step: ThreadStep, io: ActorIo, t: Turn): void {
     isChild: step.thread.lineage.kind === "child",
     generation: t.runtime.generation,
   };
-  step.tx.afterCommit(() => hook.call(io.ports.features.delegation, e));
+  step.tx.afterCommit(() => {
+    delegation.turnChanged?.(e);
+    titles.turnChanged?.(e);
+  });
 }
 
 async function applyEffects(

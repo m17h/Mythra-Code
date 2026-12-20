@@ -82,6 +82,37 @@ const ProviderSettings = z.object({
   defaultPermissionMode: z.string().optional(),
 });
 
+/**
+ * Generated thread titles (M3.22, decisions/0007). `provider` and `model` null: the thread's own
+ * provider and its cheapest model. Absent (older stored settings) = `DEFAULT_TITLE_SETTINGS`.
+ */
+export const TitleSettings = z.object({
+  enabled: z.boolean(),
+  provider: ProviderId.nullable(),
+  model: z.string().min(1).nullable(),
+});
+export type TitleSettings = z.infer<typeof TitleSettings>;
+export const DEFAULT_TITLE_SETTINGS: TitleSettings = { enabled: true, provider: null, model: null };
+
+/**
+ * "When I close the window" (M3.23, decisions/0007): quit the app and the engine, or keep running
+ * in the tray. Read by the desktop shell from the `settings` topic. Absent = `quit`.
+ */
+export const WindowCloseBehavior = z.enum(["quit", "tray"]);
+export type WindowCloseBehavior = z.infer<typeof WindowCloseBehavior>;
+export const DEFAULT_WINDOW_CLOSE: WindowCloseBehavior = "quit";
+
+/**
+ * The longest sub-agent guidance Settings keeps (M3.24), in characters: a few paragraphs, so the
+ * instructions block it becomes stays inside a provider's per-block limit (Codex: 4,000 bytes).
+ */
+export const SUBAGENT_GUIDANCE_MAX = 2_000;
+/**
+ * "How and when to use other models as sub-agents" (M3.24, decisions/0008): added to the
+ * instructions of every agent that can delegate. Empty = none. Absent (older stored settings) = "".
+ */
+export const SubagentGuidance = z.string().max(SUBAGENT_GUIDANCE_MAX);
+
 const VoiceProvider = z.enum(["openai", "openrouter"]);
 export const VoiceProviderId = VoiceProvider;
 
@@ -101,6 +132,12 @@ const settingsShape = {
   remote: z.object({ hosts: z.array(z.string()), origins: z.array(z.string()) }),
   /** Native notifications from the desktop shell (M2.12). Absent (older stored settings) = on. */
   notifications: z.object({ enabled: z.boolean() }).optional(),
+  /** Generated thread titles (M3.22). Absent (older stored settings) = on, automatic model. */
+  titles: TitleSettings.optional(),
+  /** The desktop window (M3.23). Absent (older stored settings) = quit on close. */
+  window: z.object({ onClose: WindowCloseBehavior }).optional(),
+  /** Sub-agent guidance (M3.24). Absent (older stored settings) = none. */
+  subagentGuidance: SubagentGuidance.optional(),
 };
 
 export const Settings = z.object({ rev: Rev, ...settingsShape });
@@ -118,6 +155,9 @@ export const SettingsPatch = z
     worktrees: settingsShape.worktrees.partial(),
     remote: settingsShape.remote.partial(),
     notifications: z.object({ enabled: z.boolean() }).partial(),
+    titles: TitleSettings.partial(),
+    window: z.object({ onClose: WindowCloseBehavior }).partial(),
+    subagentGuidance: SubagentGuidance,
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;

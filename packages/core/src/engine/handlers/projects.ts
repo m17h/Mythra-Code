@@ -1,6 +1,13 @@
 // Global-lane commands: projects, trust, tasks and settings.
 import { basename } from "node:path";
-import type { Project, Settings, SettingsPatch, Task } from "@mythra/protocol";
+import {
+  DEFAULT_TITLE_SETTINGS,
+  DEFAULT_WINDOW_CLOSE,
+  type Project,
+  type Settings,
+  type SettingsPatch,
+  type Task,
+} from "@mythra/protocol";
 import { upsertRow } from "../../store/sql.ts";
 import { checkRev, EngineError, invalidState, notFound } from "../errors.ts";
 import { loadProject, loadSettings, loadTask, parseDoc } from "../rows.ts";
@@ -39,6 +46,9 @@ function mergeSettings(s: Settings, p: SettingsPatch): Settings {
     worktrees: patch(s.worktrees, p.worktrees),
     remote: patch(s.remote, p.remote),
     notifications: patch(s.notifications ?? { enabled: true }, p.notifications),
+    titles: patch(s.titles ?? DEFAULT_TITLE_SETTINGS, p.titles),
+    window: patch(s.window ?? { onClose: DEFAULT_WINDOW_CLOSE }, p.window),
+    subagentGuidance: p.subagentGuidance ?? s.subagentGuidance ?? "",
   };
 }
 

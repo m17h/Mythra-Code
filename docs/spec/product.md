@@ -58,7 +58,8 @@ Rules:
 
 ### 2.2 Task [A1 implicit, M4 explicit]
 
-**Sees:** title (from first message, editable), the original request, pinned criteria, all attempts with
+**Sees:** title (the first message's first line at once, then a short generated title, §2.19; editable),
+the original request, pinned criteria, all attempts with
 their latest Receipt, and the task's overall state.
 
 **Does:** rename; pin/edit/remove criteria [M4]; try another approach [M4]; archive.
@@ -306,7 +307,11 @@ which answers them within its own access; they never reach the user's Desk or no
 (decisions/0006). The child's thread shows each request and who answered it.
 
 **Does:** open a child, steer or message it,
-stop it (stops its subtree), and after an engine restart **Deliver** or **Dismiss** held child results. A
+stop it (stops its subtree), and after an engine restart **Deliver** or **Dismiss** held child results. In Settings, write
+**How and when to use other models as sub-agents** (for example "Use GPT for code review. Use Haiku for
+quick searches."): every agent that can delegate gets it in its instructions from its next run, and what
+the user says in the chat overrides it (M3.24, decisions/0008). Sub-agents are one level, like T3 Code: a
+child can't start children of its own. A
 project that opts into `paidLaunch: confirm` also has Morgan approve or reject each paid launch ("Approve all
 from this run" too).
 
@@ -409,6 +414,32 @@ report); dismiss the one-time Relay hint when Relay is absent. Mythra never writ
 skill folders.
 
 ---
+
+### 2.19 Generated thread titles [A1, M3.22]
+
+After the first message, a thread shows that message's first line at once. Once the first turn reaches
+its provider, the engine asks a small model for a 3–7 word title and puts it in place of the first line.
+
+- **Settings:** on by default. The user can turn it off, or choose the provider and model that writes
+  titles. Unset, it's the thread's own provider and that provider's cheapest model, picked from the
+  models the provider reports and the pricing table (no model names are built in).
+- **The call** goes through the user's own setup like any other call: read-only, no tools, an empty
+  working folder, a hard time limit (30 s). It never blocks or delays the turn. Its usage is counted like
+  any other call's. It's skipped while a spending limit pauses paid turns.
+- **Failure** of any kind keeps the first-message title and is only logged; the call is never retried.
+- **A rename wins:** a title the user set is never overwritten, even by a call that was already running.
+- Child threads, and threads an agent or the engine named, keep their names.
+
+### 2.20 Closing the window [A1, M3.23]
+
+A setting, **When I close the window**: **Quit Mythra Code** (default) or **Keep running in the tray**.
+
+- **Quit** closes the app and asks the engine to stop. If agents (or checks, or Run commands) are still
+  working, one dialog says how many and offers **Stop them and quit** or **Cancel**. Stopped runs show as
+  interrupted the next time, as after any stop.
+- **Keep running in the tray** hides the window; the tray keeps counts and notifications going, and the
+  engine keeps serving other devices (phone access needs this).
+- Tray **Quit** asks as before (lifecycle.md §10.2).
 
 ## 3. Alpha 1 scope
 

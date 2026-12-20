@@ -9,6 +9,7 @@ import type {
   Principal,
   Receipt,
   SnapshotId,
+  Thread,
   ThreadId,
   TurnId,
   TurnOrigin,
@@ -51,6 +52,10 @@ export type FeatureLeaseOp =
 export interface FeatureStep {
   readonly tx: Tx;
   readonly at: string;
+  /** The thread as this step sees it. */
+  readonly thread: Thread;
+  /** Replaces the thread's title with a generated one (M3.22); the caller checks it may. */
+  setGeneratedTitle(title: string): void;
   /** A Receipt (and the check runs it queued) was written in this step. */
   receiptAdded(r: Receipt, runs: readonly CheckRun[]): void;
   /** One of the thread's check runs was written in this step. */

@@ -139,6 +139,11 @@ export interface DelegationPort extends FeaturePort {
   checksSettled?(e: { threadId: ThreadId; passed: boolean }): void;
 }
 
+/** Generated thread titles (M3.22): follows each thread's first turn after commit. */
+export interface TitlesPort extends FeaturePort {
+  turnChanged?(e: TurnChangedEvent): void;
+}
+
 /** Host actions, and the processes the engine starts for a checkout outside any turn. */
 export interface HostPort extends FeaturePort {
   /**
@@ -169,6 +174,7 @@ export interface FeaturePorts {
   host: HostPort;
   engineControl: FeaturePort;
   delegation: DelegationPort;
+  titles: TitlesPort;
 }
 
 export interface EnginePorts {

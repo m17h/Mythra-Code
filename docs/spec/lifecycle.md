@@ -404,6 +404,16 @@ decisions (an `unresolved` turn, a held queue) do not keep the engine alive; the
 Tray **Quit** asks: **Wait for running work** (`drain(wait)`, then quit shell), **Stop it** (`drain(stop)`),
 **Leave it running** (quit shell only; the engine sets `background` until idle).
 
+**Closing the window** (M3.23) follows `settings.window.onClose`, which the shell reads from its
+`settings` subscription (absent, or not yet received: `quit`):
+
+- `tray`: hide the window; nothing else changes.
+- `quit`: read `/admin/status`. With no `activeWork`, `drain(wait)` (the engine exits at once; work that
+  starts in the meantime still finishes) and quit the shell. Otherwise one dialog: **Stop them and quit**
+  (`drain(stop)`, then quit the shell) or **Cancel** (nothing happens; Escape and the close button pick
+  it, PLATFORM-022). Stopped turns end `interrupted` through E8/T14, or by §10.4 recovery if the engine
+  dies first, so they show as interrupted on the next launch either way.
+
 ### 10.3 Update (2.x → 2.x)
 
 Shell: B3 drain → verified exit → install → relaunch → B5. The installer never kills by image name.

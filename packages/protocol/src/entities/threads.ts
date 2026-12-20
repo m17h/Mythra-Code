@@ -98,6 +98,15 @@ export const ThreadLineage = z.discriminatedUnion("kind", [
 ]);
 export type ThreadLineage = z.infer<typeof ThreadLineage>;
 
+/**
+ * Where a thread's title came from (decisions/0007). `placeholder`: no message yet ("New task");
+ * `firstMessage`: the first message's first line, which a generated title may replace;
+ * `generated`: written by the title model; `user`: set by the user, never overwritten. Absent on
+ * threads made before M3.22 and on threads an agent or the engine named (never regenerated).
+ */
+export const ThreadTitleSource = z.enum(["placeholder", "firstMessage", "generated", "user"]);
+export type ThreadTitleSource = z.infer<typeof ThreadTitleSource>;
+
 export const Thread = z.object({
   id: ThreadId,
   rev: Rev,
@@ -106,6 +115,7 @@ export const Thread = z.object({
   /** "A", "B", "A2". */
   label: z.string(),
   title: z.string(),
+  titleSource: ThreadTitleSource.optional(),
   /** Applies to the next send. */
   binding: Binding,
   checkoutId: CheckoutId.nullable(),

@@ -16,6 +16,7 @@ import { answerInStep } from "../requests.ts";
 import { createTurnInStep } from "../turn-create.ts";
 import { turnEvent } from "../turns.ts";
 import { type HandlerCtx, type HandlerTable, onOwner, onThread } from "./context.ts";
+import { firstMessageTitle } from "./threads.ts";
 
 function queueHandler(action: (a: Record<string, unknown>) => QueueAction) {
   return (ctx: HandlerCtx, a: { queueEntryId: QueueEntryId } & Record<string, unknown>) =>
@@ -45,6 +46,9 @@ export const turnHandlers: HandlerTable = {
         // Re-captured now: the auth source or checkout may have changed since the thread's last send.
         binding = resolveBinding(ctx.core.ports.providers, bindingInput(binding), s.view.checkout);
       }
+      // A thread made without a message takes its first message's title now (M3.22).
+      const first = s.thread.titleSource === "placeholder" ? firstMessageTitle(a.input.text) : null;
+      if (first) s.view.thread = { ...s.view.thread, title: first, titleSource: "firstMessage" };
       const v = s.view;
       const reached = reachedBudget(ctx.core.ports, binding, s.thread.id);
       if (v.activeTurn || v.thread.hold || v.queue.length > 0 || reached !== null) {

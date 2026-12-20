@@ -13,7 +13,15 @@
           "codex": {
             "isolated": true
           }
-        }
+        },
+        "titles": {
+          "provider": "claude",
+          "model": null
+        },
+        "window": {
+          "onClose": "tray"
+        },
+        "subagentGuidance": ""
       }
     }
   },

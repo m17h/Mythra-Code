@@ -108,7 +108,7 @@ Result:
     "models": [{ "id": "claude-opus-5-5", "label": "Opus 5.5", "default": true,
                  "efforts": ["low","medium","high"], "priceHint": "$15/$75 per Mtok" }]
   }],
-  "limits": { "depth": 1, "maxDepth": 2, "activeChildren": 1, "maxActiveChildren": 6,
+  "limits": { "depth": 0, "maxDepth": 1, "activeChildren": 1, "maxActiveChildren": 6,
               "launchesThisRun": 1, "maxLaunchesPerRun": 12 },
   "yourCeiling": "auto-edits"
 }
@@ -313,6 +313,21 @@ lines at maximum depth.
 ```
 
 Children also get: `You are a sub-agent (depth N of M). Report with mythra_report when done.`
+
+**Sub-agent guidance (M3.24, decisions/0008).** When `settings.subagentGuidance` isn't empty, a session
+that can delegate (depth below the maximum: with the default of 1, every top-level thread) also gets a
+separate block, on both providers:
+
+```
+## Sub-agent guidance
+The user's standing guidance on which models to use as sub-agents (what the user says in this chat overrides it):
+<the guidance, at most 2,000 characters; the block is trimmed to stay under 3,800 bytes>
+```
+
+A child at the maximum depth can't delegate, so it never gets it. The runner assembles it with the Relay
+context and this section's block when it opens a session; the guidance is part of the session's reuse
+key, so a change reaches each thread's next run (its session is reopened or resumed) and never a running
+one.
 
 ---
 
@@ -685,7 +700,7 @@ paid, but still shows the notice without blocking.
   ANTHROPIC_API_KEY", "ChatGPT Pro subscription");
 - the price hint from the pricing table, and headroom on today's, this month's and this thread's budgets;
 - the isolation, checkout path and base (with "includes uncommitted edits" when it does);
-- the access mode, depth (`2 of 2`) and the parent run;
+- the access mode, depth (`1 of 1`) and the parent run;
 - the first 300 characters of the task, with "show all".
 
 **Approving (only under the opt-in `confirm`):**
