@@ -9,11 +9,13 @@ import { useClient, useProviders, useSelector } from "../data/hooks.ts";
 import { Box } from "./Box.tsx";
 import { accessChoices, agentName, unavailable } from "./binding.ts";
 import styles from "./Composer.module.css";
-import { MicButton, Note, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
+import { Note, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
 import { describe, Gate, isEmpty, toInput } from "./submit.ts";
 import { useUploads } from "./uploads.ts";
 import { useModels } from "./useModels.ts";
+import { useVoice } from "./voice/useVoice.ts";
+import { VoiceControl, VoiceNote } from "./voice/VoiceControl.tsx";
 
 export function NewThreadComposer({
   project,
@@ -38,6 +40,8 @@ export function NewThreadComposer({
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const gate = useRef(new Gate()).current;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const voice = useVoice({ field, text, setText, scope: String(project.id) });
   const uploads = useUploads((blob) =>
     setAttachments((now) => (now.some((a) => a.digest === blob.digest) ? now : [...now, blob])),
   );
@@ -116,6 +120,8 @@ export function NewThreadComposer({
   return (
     <div className={styles.wrap} data-new="">
       <Box
+        fieldRef={field}
+        recording={voice.phase === "recording"}
         value={text}
         onChange={setText}
         placeholder="Describe a task, or ask about the code"
@@ -153,7 +159,7 @@ export function NewThreadComposer({
           disabled={live ? undefined : "Waiting for the engine"}
         />
         <span className={styles.spacer} />
-        <MicButton />
+        <VoiceControl voice={voice} />
         <SendButton
           queues={false}
           steerHint={false}
@@ -164,6 +170,7 @@ export function NewThreadComposer({
       </Box>
       {context}
       <div className={styles.notes}>
+        <VoiceNote voice={voice} />
         {!live && <Note>Reconnecting to the engine. Nothing you type is lost.</Note>}
         {error && (
           <Note tone="error" dismiss={() => setError(undefined)}>

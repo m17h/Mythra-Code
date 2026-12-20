@@ -22,7 +22,7 @@ same table. Keycaps in tooltips and menus come from this table; nothing else inv
 | Ctrl+Backspace | deny the request in front of you (not while typing in a field) |
 | Esc | close the top thing: a tooltip, menu, sheet, dialog, the palette, a layer, the peeked sidebar. **In a sub-agent's thread, go back** (with a draft, the first Esc only leaves the field). Esc never stops anything |
 | Alt+← / Alt+→ | back / forward through the places you've been |
-| Ctrl+Space (hold) | dictate into the composer |
+| Ctrl+Space | dictate into the composer on screen: hold to talk and let go to transcribe, or tap to start and tap again to finish. Settings can change the key (`voice.pushToTalkKey`) |
 
 A held key never answers two requests: Ctrl+Enter and Ctrl+Backspace ignore key repeat, so the next
 request has to be read first.
@@ -34,7 +34,7 @@ request has to be read first.
 | Enter | send; while the agent works, queue |
 | Shift+Enter | new line |
 | Ctrl+Enter | with text: steer now (into the running turn); empty: allow the request in front of you |
-| Esc | in a sub-agent's thread: leave the field (keeps the draft), then go back |
+| Esc | while dictating: cancel and discard the audio (while transcribing: drop the transcript). Otherwise, in a sub-agent's thread: leave the field (keeps the draft), then go back |
 
 ## Lists and panels
 
