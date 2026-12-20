@@ -6,7 +6,16 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!legacy", "!!docs", "!!assets", "!**/*.md", "!!**/dist", "!!**/target"]
+    "includes": [
+      "**",
+      "!!legacy",
+      "!!docs",
+      "!!assets",
+      "!**/*.md",
+      "!**/*.svg",
+      "!!**/dist",
+      "!!**/target"
+    ]
   },
   "css": {
     "parser": {

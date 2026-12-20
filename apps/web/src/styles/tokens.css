@@ -412,6 +412,9 @@
   --negative-soft: light-dark(oklch(0.966 0.017 27), oklch(0.302 0.032 19));
   --live: light-dark(oklch(0.62 0.13 158), oklch(0.78 0.13 158)); /* the Run dot: it's up */
 
+  /* Provider logos (design round 3.2): the Claude Spark keeps Anthropic's Clay in both modes */
+  --logo-claude: #d97757;
+
   /* Focus and links: a blue that is never the accent */
   --focus: light-dark(oklch(0.554 0.114 255), oklch(0.793 0.088 254));
   --link: light-dark(oklch(0.49 0.106 253), oklch(0.825 0.082 251));

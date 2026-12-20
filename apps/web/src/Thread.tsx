@@ -1,38 +1,8 @@
 import type { ProjectId, ThreadId } from "@mythra/protocol";
-import { Root as Label } from "@radix-ui/react-label";
-import { useId } from "react";
-import { useDraft } from "./data/draft.ts";
+import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
 import { Requests } from "./Requests.tsx";
 import { Transcript } from "./Transcript.tsx";
-
-function DraftEditor({ threadId }: { threadId: ThreadId }) {
-  const field = useId();
-  const draft = useDraft(threadId);
-  return (
-    <div className="grid gap-1">
-      <div>
-        <Label htmlFor={field}>Draft</Label>
-        {draft.saving && <span> · Saving…</span>}
-      </div>
-      <textarea
-        id={field}
-        rows={3}
-        value={draft.text}
-        readOnly={!draft.canSave}
-        onChange={(event) => draft.setText(event.target.value)}
-      />
-      {draft.error && (
-        <div role="alert">
-          Draft unsaved · {draft.error}
-          <button type="button" disabled={!draft.canSave} onClick={() => draft.setText(draft.text)}>
-            Save draft
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
   const { thread, status, deliveryUnknown } = useThread(threadId);
@@ -54,7 +24,7 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
       )}
       <Transcript threadId={threadId} />
       <Requests threadId={threadId} />
-      <DraftEditor threadId={threadId} />
+      <Composer threadId={threadId} />
     </div>
   );
 }

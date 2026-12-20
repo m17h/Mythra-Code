@@ -9,6 +9,8 @@ interface Edit {
   attachments: BlobRef[];
   savedRevision?: number;
   error?: string;
+  /** Typed while the engine was away; saved once it's back (last writer wins). */
+  unsent?: boolean;
 }
 
 // Only local, in-flight edits live here. A single writer per thread survives
@@ -35,7 +37,9 @@ class Edits {
   async save(client: MythraClient, threadId: ThreadId, edit: Edit) {
     const previous = this.get(threadId);
     this.update(threadId, edit);
-    if (previous && previous.savedRevision === undefined && !previous.error) return;
+    // A save is already in flight: it picks up the newest edit when it returns.
+    if (previous && previous.savedRevision === undefined && !previous.error && !previous.unsent)
+      return;
     let current = edit;
     for (;;) {
       try {
@@ -89,18 +93,28 @@ export function useDraft(threadId: ThreadId) {
     if (echoed && edits.get(threadId) === edit) edits.update(threadId);
   }, [edits, threadId, edit, echoed]);
 
-  function setText(text: string) {
-    if (canSave)
-      void edits.save(client, threadId, {
-        text,
-        attachments: draft?.attachments ?? edit?.attachments ?? [],
-      });
+  const local = !echoed && edit ? edit : undefined;
+  const text = local ? local.text : (draft?.text ?? "");
+  const attachments = local ? local.attachments : (draft?.attachments ?? []);
+
+  // Nothing typed while the engine was away is lost: it's saved as soon as saving works again.
+  useEffect(() => {
+    if (canSave && edit?.unsent) void edits.save(client, threadId, { ...edit, unsent: false });
+  }, [canSave, client, edits, threadId, edit]);
+
+  function set(next: { text?: string; attachments?: BlobRef[] }) {
+    const value = { text: next.text ?? text, attachments: next.attachments ?? attachments };
+    if (canSave) void edits.save(client, threadId, value);
+    else edits.update(threadId, { ...value, unsent: true });
   }
   return {
-    text: !echoed && edit ? edit.text : (draft?.text ?? ""),
-    setText,
+    text,
+    attachments,
+    setText: (value: string) => set({ text: value }),
+    set,
     canSave,
-    saving: !!edit && !edit.error && edit.savedRevision === undefined,
+    saving: !!edit && !edit.error && !edit.unsent && edit.savedRevision === undefined,
+    unsent: !!edit?.unsent,
     error: edit?.error,
   };
 }

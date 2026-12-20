@@ -1,0 +1,183 @@
+// The composer on a new thread (screens.md › New thread): the first message creates the thread with
+// it (`thread.create` with `message`), once. Model and access are chosen here and become the thread's
+// binding.
+import { type EntityOf, selectConnection, selectSettings } from "@mythra/client";
+import type { BindingInput, BlobRef, ThreadId } from "@mythra/protocol";
+import { type ReactNode, useRef, useState } from "react";
+import { useCanCall } from "../data/commands.ts";
+import { useClient, useProviders, useSelector } from "../data/hooks.ts";
+import { Box } from "./Box.tsx";
+import { accessChoices, agentName, unavailable } from "./binding.ts";
+import styles from "./Composer.module.css";
+import { MicButton, Note, SendButton, Thumbs, UploadFailed } from "./parts.tsx";
+import { AccessPicker, ModelPicker } from "./pickers.tsx";
+import { describe, Gate, isEmpty, toInput } from "./submit.ts";
+import { useUploads } from "./uploads.ts";
+import { useModels } from "./useModels.ts";
+
+export function NewThreadComposer({
+  project,
+  open,
+  context,
+}: {
+  project: EntityOf<"project">;
+  open: (id: ThreadId) => void;
+  /** The context row under the box (M2.7's project and checkout chips). */
+  context?: ReactNode | undefined;
+}) {
+  const client = useClient();
+  const connection = useSelector(selectConnection);
+  const settings = useSelector(selectSettings);
+  const { status, providers } = useProviders();
+  const list = [...providers.values()].filter((p) => p.id !== "unknown");
+  const models = useModels(list.map((p) => String(p.id)));
+  const canCreate = useCanCall("thread.create");
+  const [text, setText] = useState("");
+  const [attachments, setAttachments] = useState<BlobRef[]>([]);
+  const [chosen, setChosen] = useState<Partial<BindingInput>>({});
+  const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
+  const gate = useRef(new Gate()).current;
+  const uploads = useUploads((blob) =>
+    setAttachments((now) => (now.some((a) => a.digest === blob.digest) ? now : [...now, blob])),
+  );
+
+  // Defaults: what was chosen here, else the project's, else the user's settings, else the
+  // provider's own default model and its "Ask first" mode.
+  const providerId =
+    chosen.provider ??
+    project.defaultProvider ??
+    list.find((p) => p.status === "ready")?.id ??
+    list[0]?.id;
+  const provider = providerId ? providers.get(providerId) : undefined;
+  const defaults = providerId
+    ? settings?.providers[providerId as BindingInput["provider"]]
+    : undefined;
+  const options = models.get(String(providerId)) ?? [];
+  const model =
+    chosen.model ??
+    (project.defaultProvider === providerId ? project.defaultModel : undefined) ??
+    defaults?.defaultModel ??
+    options.find((m) => m.default)?.id ??
+    options[0]?.id;
+  const effort = chosen.effort !== undefined ? chosen.effort : (defaults?.defaultEffort ?? null);
+  const modes = accessChoices(provider?.capabilities.permissionModes);
+  const permissionMode =
+    chosen.permissionMode ??
+    defaults?.defaultPermissionMode ??
+    modes.find((c) => c.level === "ask")?.mode.id ??
+    modes[0]?.mode.id;
+
+  const live = connection.phase === "ready" && status?.phase === "live";
+  const blocked = !live
+    ? "Waiting for the engine"
+    : !canCreate
+      ? "This device can't start threads"
+      : project.state !== "ready" || project.kind === "unknown"
+        ? "This project isn't ready"
+        : unavailable(provider);
+  const attachWhy =
+    blocked ??
+    (provider?.capabilities.images === true
+      ? undefined
+      : `${agentName(options, model)} can't read images`);
+  const empty = isEmpty({ text, attachments });
+  const sendWhy =
+    blocked ??
+    (!model || !permissionMode ? "Choose a model and access first" : undefined) ??
+    (uploads.uploading ? "Waiting for images to attach" : undefined);
+
+  async function create() {
+    if (empty || sendWhy || !provider || !model || !permissionMode) return;
+    await gate.run(async () => {
+      setSending(true);
+      setError(undefined);
+      try {
+        const { result } = await client.call("thread.create", {
+          projectId: project.id,
+          binding: {
+            provider: provider.id as BindingInput["provider"],
+            model,
+            effort,
+            permissionMode,
+          },
+          checkout: project.kind === "git" ? { kind: "newWorktree" } : { kind: "projectFolder" },
+          message: toInput({ text, attachments }),
+        });
+        open(result.threadId);
+      } catch (err) {
+        setError(describe(err));
+      } finally {
+        setSending(false);
+      }
+    });
+  }
+
+  return (
+    <div className={styles.wrap} data-new="">
+      <Box
+        value={text}
+        onChange={setText}
+        placeholder="Describe a task, or ask about the code"
+        label="Describe a task"
+        away={!live}
+        attachWhy={attachWhy}
+        addFiles={(files) => uploads.add(files, attachWhy)}
+        keys={{ enter: () => void create(), ctrlEnter: () => void create() }}
+        thumbs={
+          <Thumbs
+            attached={attachments}
+            uploads={uploads.uploads}
+            detach={(digest) => setAttachments((now) => now.filter((a) => a.digest !== digest))}
+            dismiss={uploads.dismiss}
+          />
+        }
+      >
+        <ModelPicker
+          providers={list}
+          models={models}
+          value={{ provider: String(providerId ?? ""), model: model ?? "", effort }}
+          onChange={(next) =>
+            setChosen((now) =>
+              next.provider && next.provider !== providerId
+                ? { ...without(now, "permissionMode"), ...next }
+                : { ...now, ...next },
+            )
+          }
+          disabled={live ? undefined : "Waiting for the engine"}
+        />
+        <AccessPicker
+          provider={provider}
+          permissionMode={permissionMode ?? ""}
+          onChange={(id) => setChosen((now) => ({ ...now, permissionMode: id }))}
+          disabled={live ? undefined : "Waiting for the engine"}
+        />
+        <span className={styles.spacer} />
+        <MicButton />
+        <SendButton
+          queues={false}
+          steerHint={false}
+          disabled={empty || !!sendWhy || sending}
+          reason={empty ? undefined : sendWhy}
+          onSend={() => void create()}
+        />
+      </Box>
+      {context}
+      <div className={styles.notes}>
+        {!live && <Note>Reconnecting to the engine. Nothing you type is lost.</Note>}
+        {error && (
+          <Note tone="error" dismiss={() => setError(undefined)}>
+            {error}
+          </Note>
+        )}
+        <UploadFailed uploads={uploads.uploads} dismiss={uploads.dismiss} />
+        {uploads.notice && <Note dismiss={uploads.clearNotice}>{uploads.notice}</Note>}
+      </div>
+    </div>
+  );
+}
+
+function without<T extends object, K extends keyof T>(value: T, key: K): Omit<T, K> {
+  const { [key]: _gone, ...rest } = value;
+  return rest;
+}
