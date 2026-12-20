@@ -175,8 +175,9 @@ export function useThreadComposer(threadId: ThreadId) {
   const removeQueued = (q: QueueEntry) =>
     run(q.id, () => client.call("queue.remove", { queueEntryId: q.id }, { expectRev: q.rev }));
 
-  // "Send now" steers a waiting message into the running turn. A held one is released instead,
-  // with the thread's current settings. Each step is one command, sent once.
+  // "Send now" steers a waiting message into the running turn in one claim-once command (the
+  // engine keeps it queued if the provider doesn't take it). A held one is released instead, with
+  // the thread's current settings.
   const sendQueuedNow = (q: QueueEntry) =>
     run(q.id, async () => {
       if (q.state === "held") {
@@ -188,14 +189,7 @@ export function useThreadComposer(threadId: ThreadId) {
         return;
       }
       if (!steerable || !turn) return;
-      await client.call("queue.remove", { queueEntryId: q.id }, { expectRev: q.rev });
-      const input = q.input as { text: string; attachments?: BlobRef[] };
-      try {
-        await client.call("turn.steer", { threadId, turnId: turn.id, input });
-      } catch (err) {
-        restore({ text: input.text, attachments: input.attachments ?? [] });
-        throw err;
-      }
+      await client.call("queue.steer", { queueEntryId: q.id }, { expectRev: q.rev });
     });
 
   // A new provider takes the same access level in its own mode (or the nearest narrower one), since

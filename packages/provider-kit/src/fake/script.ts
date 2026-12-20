@@ -98,8 +98,17 @@ export interface FakeScript {
   resumeTurns?: FakeTurn[];
   /** Write stdout in chunks of this many bytes, splitting lines and UTF-8 characters. */
   fragmentBytes?: number;
-  /** Capability switches the fake reports; everything else is on. */
-  caps?: { steer?: boolean; midTurnSafe?: boolean; resume?: boolean };
+  /**
+   * Capability switches the fake reports; everything else is on, except `images` (off unless set).
+   * `steerReply: "refuse"` rejects every steer, even into a running turn.
+   */
+  caps?: {
+    steer?: boolean;
+    midTurnSafe?: boolean;
+    resume?: boolean;
+    images?: boolean;
+    steerReply?: "refuse";
+  };
   permissionModes?: { id: string; label: string; level: AccessLevel }[];
 }
 

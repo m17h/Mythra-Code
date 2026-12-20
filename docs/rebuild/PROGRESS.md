@@ -722,3 +722,44 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     one place that does). (4) The sub-agent access picker ("Asks <parent>", Same as / Read only) is
     built but not exercised live (needs a delegated child). (5) Private stand-ins until M2.7: the
     tooltip (`Tip`) and icons in `composer/`. Dictation is inert until M3.10.
+- **Composer engine gaps: images, `queue.steer`, provider names (branch
+  `t3/composer-engine-gaps-images-steer`; M2.9 and M3.21 follow-up, no PLAN box):**
+  - **Images end to end:** `blob.put` (core `handlers/blobs.ts`, `visuals/attachments.ts`) checks
+    the bytes (PNG, JPEG, GIF, WebP; never SVG; `INVALID_PARAMS`), caps them at
+    `ATTACHMENT_LIMITS.imageBytes` (6 MiB, `TOO_LARGE`) and stores them in M3.21's content-addressed
+    store, so the same bytes are one file and a retry returns the same blob; `mime` comes from the
+    bytes. `draft.set`, `turn.send`, `turn.steer`, `queue.edit` and `thread.create` re-read each
+    attachment's type and size from the file (at most 10 per message) and refuse a provider without
+    `capabilities.images` (`CAPABILITY_UNSUPPORTED`). A draft (owner `draft`), a queue entry
+    (`queueEntry`) and a turn (`turn`) hold their images in `blob_refs`, so GC keeps them and
+    `blob.read` serves a draft's thumbnails after a reload. The user item is followed by one `image`
+    item per attachment (new `ImageSource` `attachment`, same blob, outside the per-turn visual
+    budget). The runner reads the bytes before `writeBegin` (a missing file fails as never sent) and
+    passes them as `TurnSend.images`. Claude: base64 image blocks before the text (CLAUDE-064, now
+    active; `provider-claude/src/content.ts`); Codex: `data:` URL `image` inputs, and models whose
+    `inputModalities` lack "image" report `images: false` and refuse before writing (CODEX-053,
+    new). Fixtures: the Claude fake CLI's `images` scenario echoes the blocks it read off stdin
+    through the real SDK; the Codex fake app-server logs `turn/start`.
+  - **`queue.steer`:** one claim-once command (lifecycle.md Q13–Q17). With a running turn on a
+    provider that steers, the entry goes `dispatching` with `steer.turnId` in the command's
+    transaction (nothing else can edit, remove or dispatch it), the steer goes out once after
+    commit, and a later step records the outcome: taken → `dispatched` and the user item joins that
+    turn; provably not taken → `pending` again with a notice; never confirmed → `held`
+    (`deliveryUnknown`, new hold reason). Recovery holds a steering entry the same way. The entry
+    joins the turn only with the binding it was queued with (I-Q1). Idle thread: it dispatches now,
+    revalidated (Q4–Q7), accepting how earlier turns ended as release does. Steer outcomes are now
+    three-way (`engine/steer.ts`): a new `ProviderError("deliveryUnknown")` marks a steer that was
+    written but never answered; Claude's ack timeout and an unanswered steer at the turn's end now
+    raise it instead of "not running". `turn.steer`'s notice says which happened. The composer's
+    Send now calls `queue.steer`.
+  - **Provider names:** `ProviderAdapter.displayName` and `logo` reach `ProviderInfo.displayName`
+    and `logo` (optional on the wire). `ProviderLogo.tsx` draws the mark for `logo` and names the
+    provider from `displayName`; it no longer reads `id`. The fake provider is "Fake provider" with
+    no logo (a neutral tile).
+  - **Open:** neither image path is recorded live yet (CLAUDE-064 and CODEX-053 rest on the fake
+    CLI and the generated 0.177.1 schema). A Claude steer acknowledged as `queued` and then dropped
+    by Stop still counts as taken (CLAUDE-011 says to requeue it; not done). Send now on a thread
+    whose head entry is held still steers or dispatches the chosen entry past it. The engine keeps
+    no image dimensions for attachments (the items have none). The fake adapter doesn't refuse
+    images itself when `caps.images` is off (the engine does). `Composer.test.tsx`'s provider
+    fixture has no `displayName`, so a group label there would read "claude".

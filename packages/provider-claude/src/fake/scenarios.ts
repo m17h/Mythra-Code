@@ -246,6 +246,13 @@ const SCENARIOS: Record<string, () => RawFrame[]> = {
     out({ type: "mythra_fake", op: "restart" }),
     ...answer(SECOND, "msg_r2", "It was 7."),
   ],
+  // quirk: CLAUDE-064
+  images: () => [
+    ...begin(PROMPT),
+    out({ type: "mythra_fake", op: "describePrompt", msg: "msg_img" }),
+    result([PROMPT]),
+    lifecycle(PROMPT, "completed"),
+  ],
   steer: () => [
     ...begin(PROMPT),
     ...say("msg_wait", "Waiting for your note."),
@@ -266,4 +273,23 @@ export function syntheticFrames(name: string): RawFrame[] {
   if (!make) throw new Error(`no synthetic Claude scenario "${name}"`);
   clock = 0;
   return [initAnswer(), ...make()];
+}
+
+/**
+ * A user message's content as one line: `text:<text>` or `image:<media type>:<base64 length>` per
+ * block, joined by ` | `. The fake CLI answers the `images` scenario with it.
+ */
+export function describeContent(content: unknown): string {
+  if (typeof content === "string") return `text:${content}`;
+  if (!Array.isArray(content)) return "none";
+  return content
+    .map((b: Data) => {
+      if (b?.type === "text") return `text:${String(b.text)}`;
+      const src = (b?.source ?? {}) as Data;
+      if (b?.type === "image" && src.type === "base64") {
+        return `image:${String(src.media_type)}:${String(src.data).length}`;
+      }
+      return `other:${String(b?.type)}`;
+    })
+    .join(" | ");
 }

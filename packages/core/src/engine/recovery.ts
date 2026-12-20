@@ -5,13 +5,13 @@
 //    (delivery unknown, never resent); open requests expire, claimed ones become undelivered;
 //    queue entries are held after an unclean stop (Q11); pending worktrees are set up again.
 import type { Checkout, ThreadId } from "@mythra/protocol";
-import { type QueueEntryState, reduceQueueEntry } from "../lifecycle/queue.ts";
+import { reduceQueueEntry } from "../lifecycle/queue.ts";
 import { upsertRow } from "../store/sql.ts";
 import type { EngineCore } from "./core.ts";
 import { applyLease, type LeaseRow } from "./leases.ts";
+import { mergeQueue, queueState } from "./queue.ts";
 import { requestEvent } from "./requests.ts";
 import { LIVE_TURN_STATUSES, parseDoc } from "./rows.ts";
-import { clean } from "./support.ts";
 import { turnEvent } from "./turns.ts";
 import { Tx } from "./tx.ts";
 import { pendingBase, setupInterrupted, setupWorktree } from "./worktree.ts";
@@ -114,15 +114,12 @@ async function recoverThread(
     }
     for (const r of [...v.requests]) requestEvent(s, r, { type: "engineRecovered" });
     for (const q of [...v.queue]) {
-      const state: QueueEntryState = clean({ ...q });
-      const r = reduceQueueEntry(state, {
+      const r = reduceQueueEntry(queueState(q), {
         type: "engineRecovered",
         cleanShutdown,
         threadHadNonTerminalTurn: hadTurn,
       });
-      if (r.ok && r.state.state !== q.state) {
-        s.setQueueEntry(clean({ ...q, state: r.state.state, hold: r.state.hold }));
-      }
+      if (r.ok && r.state.state !== q.state) s.setQueueEntry(mergeQueue(q, r.state));
     }
     if (c && quarantined.has(c.identity)) {
       s.view.thread = {

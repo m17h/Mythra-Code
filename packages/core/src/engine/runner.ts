@@ -6,15 +6,18 @@
 // written. A crash after that leaves the turn inFlight, and recovery marks it unresolved; nothing
 // is ever resent on its own (I-D2).
 import type { ItemId, RequestAnswer, RequestId, TurnId, TurnInput } from "@mythra/protocol";
-import { isProviderError, type NormalizedEvent, type TokenUsage } from "@mythra/provider-kit";
+import type { NormalizedEvent, TokenUsage, TurnImage } from "@mythra/provider-kit";
+import { isProviderError } from "@mythra/provider-kit";
 import { guidanceBlock, readGuidance } from "../delegation/guidance.ts";
 import { sessionProfile } from "../delegation/profile.ts";
+import { readTurnImages } from "../visuals/attachments.ts";
 import { isResolved } from "./binding.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
 import type { OpenedSession, SessionContext } from "./ports.ts";
 import { requestEvent } from "./requests.ts";
+import { type SteerOutcome, steerSession } from "./steer.ts";
 import { snapshot, turnEvent } from "./turns.ts";
 import { loadView, type ThreadStep, type ThreadView, workDir } from "./view.ts";
 
@@ -123,6 +126,11 @@ export class Runner implements PipelineHost {
     const v = loaded?.view;
     const t = v?.activeTurn;
     if (!v || !t || t.id !== turnId || t.status !== "starting" || t.delivery !== "notSent") return;
+    // Attachments are read before anything is written, so a missing one fails as never sent.
+    const images = await readTurnImages(this.io.ports.blobs, t.input.attachments).catch(
+      (err: unknown) => this.#openFailed(turnId, err).then(() => null),
+    );
+    if (!images) return;
     let live: LiveSession;
     try {
       live = await this.#session(v);
@@ -144,7 +152,7 @@ export class Runner implements PipelineHost {
     }
     const go = (await this.step((s) => this.#writeBegin(s, turnId, live))) === true;
     if (!go) return;
-    await this.#send(turnId, t.input, t.binding.effort, live);
+    await this.#send(turnId, t.input, images, t.binding.effort, live);
   }
 
   async #writeBegin(s: ThreadStep, turnId: TurnId, live: LiveSession): Promise<boolean> {
@@ -175,6 +183,7 @@ export class Runner implements PipelineHost {
   async #send(
     turnId: TurnId,
     input: TurnInput,
+    images: TurnImage[],
     effort: string | null,
     live: LiveSession,
   ): Promise<void> {
@@ -187,6 +196,7 @@ export class Runner implements PipelineHost {
           .send({
             text: input.text,
             ...(input.attachments ? { attachments: input.attachments } : {}),
+            ...(images.length ? { images } : {}),
             ...(input.skills ? { skills: input.skills } : {}),
             effort,
           })
@@ -215,9 +225,11 @@ export class Runner implements PipelineHost {
     }
   }
 
-  /** `busy` proves nothing was written (provider-kit contract); anything else is a broken pipe. */
+  /** `busy` and `unsupported` prove nothing was written; anything else is a broken pipe. */
   async #sendFailed(stream: TurnStream, err: unknown, seen: boolean): Promise<void> {
-    if (!seen && isProviderError(err, "busy")) {
+    if (!seen && (isProviderError(err, "busy") || isProviderError(err, "unsupported"))) {
+      const message =
+        err.code === "busy" ? "The provider was busy; nothing was sent." : err.message;
       stream.ended = true;
       await this.step(async (s) => {
         const t = s.view.activeTurn;
@@ -232,7 +244,7 @@ export class Runner implements PipelineHost {
             errorKind: "protocol",
             provesNotAccepted: true,
           },
-          { failure: { kind: "protocol", message: "The provider was busy; nothing was sent." } },
+          { failure: { kind: "protocol", message } },
         );
       });
       return;
@@ -377,16 +389,11 @@ export class Runner implements PipelineHost {
     return !!live && !live.closed && live.opened.session.init.capabilities.steer.midTurnSafe;
   }
 
-  /** Steers the running turn (a write RPC: sent once, never retried). */
-  async steer(input: TurnInput): Promise<boolean> {
+  /** Steers the running turn once (a write RPC, never retried); with `turnId`, only that turn. */
+  async steerOutcome(input: TurnInput, turnId?: TurnId): Promise<SteerOutcome> {
     const live = this.#live;
-    const steer = live?.opened.session.steer;
-    if (!live || live.closed || !steer) return false;
-    try {
-      const r = await steer.call(live.opened.session, { text: input.text });
-      return r.accepted;
-    } catch {
-      return false;
-    }
+    if (!live || live.closed) return "refused";
+    if (turnId !== undefined && this.stream?.turnId !== turnId) return "refused";
+    return steerSession(live.opened.session, input, this.io.ports.blobs);
   }
 }

@@ -155,7 +155,8 @@ export function createAgentApi(d: Delegation): AgentApi {
       const r = await d.lane(() => send(d, c, a, o.callId));
       if (!("steer" in r)) return r;
       // Provider I/O, off the lane: one bounded write RPC, sent once and never retried.
-      const steerRead = await d.core.actor(r.steer.threadId).runner.steer({ text: a.message });
+      const outcome = await d.core.actor(r.steer.threadId).runner.steerOutcome({ text: a.message });
+      const steerRead = outcome === "accepted";
       return { threadId: r.steer.threadId, runId: r.steer.turnId, delivery: "steered", steerRead };
     },
 

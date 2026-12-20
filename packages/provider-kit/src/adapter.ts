@@ -1,7 +1,7 @@
 // The provider adapter interface (PLAN.md §2 "Provider layer"). One adapter per provider; one
 // session per live provider conversation. The engine owns persistence, leases, timers and the
 // lifecycle reducer; an adapter only translates between a provider and NormalizedEvents.
-import type { AuthSource, BlobRef, ProviderInfo } from "@mythra/protocol";
+import type { AuthSource, BlobRef, ImageMime, ProviderInfo } from "@mythra/protocol";
 import type { AdapterCapabilities } from "./capabilities.ts";
 import type { NormalizedEvent, ProviderAnswer } from "./events.ts";
 import type { ProcessLauncher } from "./process/spawn.ts";
@@ -97,9 +97,22 @@ export interface SessionInit {
   capabilities: AdapterCapabilities;
 }
 
+/**
+ * An attached image, read and checked by the engine (the adapter never sees the blob store): the
+ * bytes are a PNG, JPEG, GIF or WebP whatever the file was called. Sent with the message, before
+ * its text, only when `capabilities.images`; otherwise the adapter refuses before writing.
+ */
+export interface TurnImage {
+  mime: ImageMime;
+  dataBase64: string;
+  name?: string;
+}
+
 export interface TurnSend {
   text: string;
+  /** The message's attachments as references; `images` carries their bytes. */
   attachments?: BlobRef[];
+  images?: TurnImage[];
   /** Explicit skill references from the composer. */
   skills?: string[];
   effort?: string | null;
@@ -107,6 +120,10 @@ export interface TurnSend {
   origin?: "user" | "engine";
 }
 
+/**
+ * `accepted: false` proves the provider didn't take the steer. A steer that was written but never
+ * confirmed or refused rejects with `ProviderError("deliveryUnknown")` instead.
+ */
 export type SteerResult =
   | { accepted: true; steerId: string }
   | { accepted: false; reason: "notRunning" | "turnMismatch" | "unsupported" };
@@ -135,6 +152,10 @@ export interface ProviderSession {
 export interface ProviderAdapter {
   /** Stable adapter id, e.g. `claude`, `codex`, `fake`. */
   readonly id: string;
+  /** The product name clients show (`ProviderInfo.displayName`). */
+  readonly displayName: string;
+  /** The bundled logo clients draw (`ProviderInfo.logo`); none gets a neutral mark. */
+  readonly logo?: string;
   detect(ctx: DetectContext): Promise<DetectResult>;
   models(ctx: DetectContext): Promise<ProviderModel[]>;
   capabilities(model: string, account: AuthSource): AdapterCapabilities;

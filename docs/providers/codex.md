@@ -777,3 +777,22 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: n/a (schema only, 0.177.1).
 - Removal condition: Codex changes either item's shape (the generated bindings will say).
 - Source: `packages/provider-codex/src/items.ts` (`imageOf`); decisions/0007.
+
+### CODEX-053 — Image input: an inline `data:` URL, and only for models that list "image"
+- Status: active
+- Seen in: `packages/provider-codex/src/generated/v2/UserInput.ts` and `v2/Model.ts` (codex-cli
+  0.177.1)
+- Symptom: `turn/start` and `turn/steer` take `UserInput[]`. An image is either `{type:"image",
+  url}` (or a server `fileId`) or `{type:"localImage", path}`, which makes Codex read a file and
+  guess its type from the path. Mythra's blob files are named by digest, with no extension. Each
+  `model/list` entry has `inputModalities`; a model without "image" can't read pictures.
+- Handling: Images go first, as `{type:"image", url:"data:<mime>;base64,<bytes>"}`, followed by the
+  text input (`config.ts` `userInput`), in turns and steers alike. The adapter remembers which
+  models leave "image" out of `inputModalities` and reports `capabilities.images: false` for them
+  (a model it hasn't listed is assumed to take images); the session refuses images for such a
+  model before writing anything.
+- Proof: `packages/provider-codex/src/images.test.ts` (fake app-server: the logged `turn/start`
+  input, and the refusal for a text-only model).
+- Last known versions: 0.177.1 (schema; not yet recorded live).
+- Removal condition: none expected; revisit if Codex accepts typed local files.
+- Source: `packages/provider-codex/src/config.ts` (`userInput`), `adapter.ts` (`textOnly`).

@@ -1,7 +1,7 @@
 // What a thread step may ask of its actor once the step has committed. Steps never do provider I/O
 // themselves; they register these calls with `tx.afterCommit`, so nothing happens for a rolled-back
 // or duplicate transaction (lifecycle.md §1: effects run after commit).
-import type { RequestAnswer, RequestId, TurnId } from "@mythra/protocol";
+import type { QueueEntryId, RequestAnswer, RequestId, TurnId, TurnInput } from "@mythra/protocol";
 import type { TimerName } from "../lifecycle/types.ts";
 import type { Store } from "../store/store.ts";
 import type { EnginePorts } from "./ports.ts";
@@ -20,6 +20,8 @@ export interface ActorIo {
   /** Closes the session and its process tree; the next send opens a new runtime generation. */
   dropSession(): void;
   armTimer(turnId: TurnId, timer: TimerName, ms: number): void;
+  /** Steers a claimed queue entry into `turnId`, once, and records the outcome (Q13 → Q14–Q16). */
+  steerQueued(entryId: QueueEntryId, turnId: TurnId, input: TurnInput): void;
   /** Delivers a claimed answer to the provider, once (R3 → R6/R7). */
   respond(requestId: RequestId, answer: RequestAnswer): void;
   /** This thread waits for the lease on `identity` (L6). */

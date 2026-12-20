@@ -386,7 +386,10 @@ interface Commands {
   "task.archive":       { args: { taskId: TaskId; archived: boolean }; result: {} };                  // task    req  send
   "draft.set":          { args: { threadId: ThreadId; text: string; attachments: BlobRef[] }; result: { draftRev: number } }; // — — send (last writer wins)
   "blob.put":           { args: { name: string; mime: string; dataBase64: string /* ≤ 6 MiB decoded */ };    // —      —    send
-                          result: { blob: BlobRef } };       // attachments (images); content-addressed
+                          result: { blob: BlobRef } };       // attachments (images); content-addressed. The bytes must be
+                          // PNG, JPEG, GIF or WebP (never SVG; else INVALID_PARAMS; over the cap TOO_LARGE); `blob.mime` is
+                          // what they are, whatever `mime` said. The same bytes always give the same blob, stored once.
+                          // An upload nothing references (a draft, queue entry or turn) is collected after an hour.
 
   // ── Turns and queue [A1] ──
   "turn.send":          { args: { threadId: ThreadId; input: TurnInput; binding?: Partial<BindingInput> }; // thread opt send
@@ -399,6 +402,12 @@ interface Commands {
   "queue.move":         { args: { queueEntryId: QueueEntryId; toIndex: number }; result: {} };        // entry   req  send
   "queue.remove":       { args: { queueEntryId: QueueEntryId }; result: {} };                         // entry   req  send
   "queue.release":      { args: { queueEntryId: QueueEntryId; rebind: true }; result: {} };           // entry   req  send
+  "queue.steer":        { args: { queueEntryId: QueueEntryId };                                       // entry   req  send
+                          result: { via: "steer" | "turn" | "held"; turnId?: TurnId } };
+                          // "Send now" on a pending entry, claimed once (lifecycle.md Q13–Q17). A running turn on a provider
+                          // with `capabilities.steer`: the entry is steered into it (`via: "steer"`; its state says how that
+                          // went: `dispatched`, `pending` again if refused, `held`/`deliveryUnknown` if never confirmed).
+                          // Nothing running: it dispatches now (`turn`) or revalidation holds it (`held`).
   "limits.allowOnce":   { args: { queueEntryId: QueueEntryId }; result: {} };                         // entry   req  host
 
   // ── Requests [A1] ──
@@ -568,7 +577,10 @@ interface EngineStatus {
   clients: number; activeTurns: number; activeRunSessions: number;
 }
 interface ProviderInfo {
-  id: ProviderId; status: "ready" | "notInstalled" | "tooOld" | "signedOut" | "billingAmbiguous" | "error";
+  id: ProviderId;
+  displayName?: string;  // the product name the adapter reports ("Claude Code"); clients show it, never a name from `id`
+  logo?: string;         // bundled artwork key ("claude", "codex"); unknown or absent → a neutral mark
+  status: "ready" | "notInstalled" | "tooOld" | "signedOut" | "billingAmbiguous" | "error";
   version?: string; minVersion: string; binaryPath?: string;
   auth: AuthSource; isolated: boolean; capabilities: Capabilities; error?: string;
 }
@@ -718,8 +730,10 @@ interface QueueEntry {
   binding: Binding;                                        // captured at enqueue
   requires: { afterTurnId: TurnId | null; status: "completed" };
   state: "pending" | "held" | "dispatching" | "dispatched" | "removed";
-  hold?: { reason: "contextChanged" | "priorTurnNotCompleted" | "spendingLimit" | "engineRestart"; diff?: Partial<Record<keyof Binding, { queued: unknown; current: unknown }>>; budgetId?: string };
-  allowOnce?: boolean; dispatchedTurnId?: TurnId; createdAt: Iso;
+  hold?: { reason: "contextChanged" | "priorTurnNotCompleted" | "spendingLimit" | "engineRestart" | "deliveryUnknown"; diff?: Partial<Record<keyof Binding, { queued: unknown; current: unknown }>>; budgetId?: string };
+  allowOnce?: boolean; dispatchedTurnId?: TurnId;
+  steer?: { turnId: TurnId };                              // while `queue.steer` delivers it into that turn (state `dispatching`)
+  createdAt: Iso;
 }
 
 type RequestKind = "approval" | "question" | "childLaunch" | "runControl";
@@ -772,7 +786,7 @@ snapshot and `item` deltas and survive reloads and restarts.
 
 ```ts
 type VisualKind = "html" | "svg" | "mermaid" | "chart";
-type ImageSource = "generated" | "screenshot" | "toolResult" | "file";
+type ImageSource = "generated" | "screenshot" | "toolResult" | "file" | "attachment"; // attachment: the user's, after their message
 type ImageMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp";   // raster only; SVG is a visual
 // A visual of kind "chart" holds a ChartSpec as JSON text: one value per label, pie/doughnut one series.
 interface ChartSpec {
@@ -788,6 +802,14 @@ interface ChartSpec {
   `imageView` and `imageGeneration` items (CODEX-052). Fenced `html`, `svg` and `mermaid` blocks in an
   assistant reply are not items: clients find them in the text (`apps/web/src/visuals/fenced.ts`) and render
   them through the same frame.
+- **Attachments.** Images the user attaches (`blob.put`, at most 10 per message, 6 MiB each, checked by their
+  bytes) travel as `TurnInput.attachments`. The engine re-reads each one's type and size from the stored file
+  on `draft.set`, `turn.send`, `turn.steer`, `queue.edit` and `thread.create`, refuses a provider without
+  `capabilities.images` (`CAPABILITY_UNSUPPORTED`), and reads the bytes again before the send, so a missing
+  file fails the turn as never sent. A draft, a queue entry and a turn each hold their attachments in
+  `blob_refs`; the user's message is followed by one `image` item per attachment (source `attachment`, the
+  same blob), which doesn't count toward the turn's visual budget. Claude gets base64 image blocks
+  (CLAUDE-064), Codex `data:` URL image inputs (CODEX-053).
 - **Storage.** Visual content up to 16 KiB rides in the item; larger content and every image is a blob
   (`<dataDir>/blobs`, content-addressed) referenced by its item in `blob_refs` in the same transaction, so
   blob GC keeps it exactly as long as the item. Clients read blobs with `blob.read`.

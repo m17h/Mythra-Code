@@ -52,8 +52,8 @@ export function claudeCapabilities(): AdapterCapabilities {
     resume: true,
     approvals: true,
     questions: true,
-    // Attachments wait on the engine's blob store; until then they're refused before sending.
-    images: false,
+    // Base64 image blocks in the user message. quirk: CLAUDE-064
+    images: true,
     permissionModes: CLAUDE_PERMISSION_MODES,
     efforts: CLAUDE_EFFORTS,
     nativeSubagents: true,
@@ -217,6 +217,8 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions): ProviderAdap
 
   return {
     id: "claude",
+    displayName: "Claude Code",
+    logo: "claude",
     detect,
     models: async (ctx) => {
       if (!catalog || Date.now() - catalog.at > 60_000) await detect(ctx);

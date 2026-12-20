@@ -1,7 +1,7 @@
 // Commands: threads, tasks, drafts, blobs, turns, queue, requests, children and follow-ups
 // (protocol.md §4.3, §5.7, §5.7a).
 import { z } from "zod";
-import { BindingInput, RequestAnswer, TurnInput } from "../entities/index.ts";
+import { ATTACHMENT_LIMITS, BindingInput, RequestAnswer, TurnInput } from "../entities/index.ts";
 import {
   CheckoutId,
   ChildTaskId,
@@ -14,7 +14,7 @@ import {
   TurnId,
 } from "../ids.ts";
 import { BlobRef, Count, Empty } from "../primitives.ts";
-import { base64Max, command, MiB, none, opt, req } from "./define.ts";
+import { base64Max, command, none, opt, req } from "./define.ts";
 
 const TurnOrQueued = z.union([
   z.object({ turnId: TurnId }),
@@ -79,11 +79,19 @@ export const threadCommands = {
     z.object({ threadId: ThreadId, text: z.string(), attachments: z.array(BlobRef) }),
     z.object({ draftRev: Count }),
   ),
-  /** Attachments (images); content-addressed. */
+  /**
+   * An image to attach (PNG, JPEG, GIF or WebP, checked by its bytes; never SVG), stored once by
+   * its sha256, so a retried upload returns the same blob. The result's `mime` is what the bytes
+   * are, whatever `mime` said. Unreferenced uploads are collected after an hour.
+   */
   "blob.put": command(
     "send",
     none,
-    z.object({ name: z.string().min(1), mime: z.string().min(1), dataBase64: base64Max(6 * MiB) }),
+    z.object({
+      name: z.string().min(1),
+      mime: z.string().min(1),
+      dataBase64: base64Max(ATTACHMENT_LIMITS.imageBytes),
+    }),
     z.object({ blob: BlobRef }),
   ),
 
@@ -131,6 +139,17 @@ export const threadCommands = {
     req("queueEntry"),
     z.object({ queueEntryId: QueueEntryId }),
     Empty,
+  ),
+  /**
+   * "Send now": claims a pending entry once and steers it into the running turn, or starts a turn
+   * with it when nothing runs. A steer the provider refuses leaves the entry pending; one it never
+   * confirms holds it (`deliveryUnknown`). `held`: revalidation held it instead (Q5, Q7).
+   */
+  "queue.steer": command(
+    "send",
+    req("queueEntry"),
+    z.object({ queueEntryId: QueueEntryId }),
+    z.object({ via: z.enum(["steer", "turn", "held"]), turnId: TurnId.optional() }),
   ),
   "queue.release": command(
     "send",

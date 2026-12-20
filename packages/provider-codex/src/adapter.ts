@@ -60,14 +60,15 @@ export interface CodexAdapter extends ProviderAdapter {
   dispose(): Promise<void>;
 }
 
-export function codexCapabilities(): AdapterCapabilities {
+/** `images`: false for a model whose `inputModalities` leave out "image" (quirk: CODEX-053). */
+export function codexCapabilities(o: { images?: boolean } = {}): AdapterCapabilities {
   return {
     steer: { supported: true, midTurnSafe: true },
     interrupt: true,
     resume: true,
     approvals: true,
     questions: true,
-    images: false,
+    images: o.images ?? true,
     permissionModes: PERMISSION_MODES,
     efforts: null,
     // Pinned off on every thread. quirk: CODEX-006
@@ -85,6 +86,10 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
   const homeDir = options.homeDir ?? homedir();
   const platform = options.platform ?? process.platform;
   const supervisor = options.supervisor ?? new CodexSupervisor(options.supervisorOptions);
+  // Models `model/list` says take no image input; any other model is assumed to.
+  // quirk: CODEX-053
+  const textOnly = new Set<string>();
+  const capsFor = (model: string) => codexCapabilities({ images: !textOnly.has(model) });
   let found: { path: string; args: readonly string[]; version: string | null } | null =
     options.command
       ? { path: options.command.path, args: options.command.args ?? ["app-server"], version: null }
@@ -191,7 +196,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
         version: rt.version,
         // quirk: CODEX-024
         auth: threadAuth(account, str(result.modelProvider) ?? provider),
-        capabilities: codexCapabilities(),
+        capabilities: capsFor(str(result.model) ?? o.model),
       };
       return session;
     } catch (err) {
@@ -202,6 +207,8 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
 
   return {
     id: "codex",
+    displayName: "Codex",
+    logo: "codex",
     supervisor,
 
     async detect(ctx): Promise<DetectResult> {
@@ -254,6 +261,11 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
                 isObject(e) && typeof e.reasoningEffort === "string" ? [e.reasoningEffort] : [],
               )
             : [];
+          if (Array.isArray(m.inputModalities) && !m.inputModalities.includes("image")) {
+            textOnly.add(m.id);
+          } else {
+            textOnly.delete(m.id);
+          }
           out.push({
             id: m.id,
             label: str(m.displayName) ?? m.id,
@@ -267,7 +279,7 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): CodexAdap
       return out;
     },
 
-    capabilities: () => codexCapabilities(),
+    capabilities: (model) => capsFor(model),
 
     async open(o) {
       const lease = await supervisor.acquire(await profile(o.env, o.launcher));

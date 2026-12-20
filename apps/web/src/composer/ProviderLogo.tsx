@@ -1,30 +1,29 @@
-// A provider's logo and product name, chosen from the provider metadata the engine reports
-// (`ProviderInfo.id`), never from a model's name (feedback rule 22, decisions/0007 §4, design round
-// 3.2 README "Provider logos"). This is the only file that knows which provider is which; the rest
-// of the UI reads capabilities. Logos sit next to a model or provider name, so they're aria-hidden.
+// A provider's logo and product name, from the metadata its adapter reports
+// (`ProviderInfo.displayName` and `logo`), never from its id or a model's name (feedback rule 22,
+// decisions/0007 §4, design round 3.2 README "Provider logos"). `logo` picks bundled artwork; the
+// rest of the UI reads capabilities. Logos sit next to a model or provider name, so they're
+// aria-hidden.
 import type { EntityOf } from "@mythra/client";
 import { CLAUDE_SPARK, CODEX_MARK } from "./logos/marks.generated.ts";
 
-type ProviderRef = Pick<EntityOf<"provider">, "id">;
+type ProviderRef = Partial<Pick<EntityOf<"provider">, "id" | "displayName" | "logo">>;
 
-interface Brand {
-  name: string;
+interface Mark {
   mark: { viewBox: string; d: string };
   fill: string;
   evenOdd?: boolean;
 }
 
-const BRANDS: Record<string, Brand> = {
+const MARKS: Record<string, Mark> = {
   // The Spark is always Clay, as Anthropic ships it; it reads on light and dark.
-  claude: { name: "Claude Code", mark: CLAUDE_SPARK, fill: "var(--logo-claude)" },
+  claude: { mark: CLAUDE_SPARK, fill: "var(--logo-claude)" },
   // The Codex mark is one colour, the text ink: black on light, white on dark.
-  codex: { name: "Codex", mark: CODEX_MARK, fill: "var(--text-1)", evenOdd: true },
+  codex: { mark: CODEX_MARK, fill: "var(--text-1)", evenOdd: true },
 };
 
 /** The provider's product name for group labels ("Claude Code · Claude Max"). */
 export function providerName(provider: ProviderRef | undefined): string {
-  const id = String(provider?.id ?? "");
-  return BRANDS[id]?.name ?? (id || "Unknown provider");
+  return provider?.displayName ?? (String(provider?.id ?? "") || "Unknown provider");
 }
 
 export function ProviderLogo({
@@ -34,9 +33,9 @@ export function ProviderLogo({
   provider: ProviderRef | undefined;
   size?: 12 | 14 | 16 | undefined;
 }) {
-  const brand = BRANDS[String(provider?.id ?? "")];
+  const brand = MARKS[provider?.logo ?? ""];
   if (!brand) {
-    // An engine newer than this build may report a provider it doesn't know: a neutral tile.
+    // No logo, or one this build doesn't bundle (a newer engine's provider): a neutral tile.
     return (
       <svg
         width={size}
@@ -64,7 +63,7 @@ export function ProviderLogo({
       height={size}
       viewBox={brand.mark.viewBox}
       aria-hidden="true"
-      data-logo={String(provider?.id)}
+      data-logo={provider?.logo}
       style={{ flex: "none", display: "block" }}
     >
       <path
