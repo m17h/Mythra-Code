@@ -1,0 +1,243 @@
+/* The command palette (keyboard.md › Ctrl+K; primitives.md › Search field). 640 wide at 13vh, over a
+ * scrim. motion.md: the scrim fades, the palette drops --rise and grows from 0.98 in --dur-3, and it
+ * leaves by fading in --dur-exit. Results re-rank with no motion. */
+.host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-palette);
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  padding: 13vh var(--sp-16) var(--sp-16);
+}
+
+.host[data-state="closed"] {
+  pointer-events: none;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: fade-in var(--dur-3) linear both;
+}
+
+.palette {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--palette-w), 100%);
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--bg-overlay);
+  box-shadow:
+    var(--shadow-3),
+    0 0 0 1px var(--line-2);
+  animation: drop var(--dur-3) var(--ease-out) both;
+}
+
+.host[data-state="closed"] .scrim,
+.host[data-state="closed"] .palette {
+  animation: fade-out var(--dur-exit) linear both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--rise) * -1)) scale(0.98);
+  }
+}
+
+/* The search row: 52 high, a 16 px icon in --text-3, a borderless field */
+.search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-16);
+  color: var(--text-3);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: var(--fw-regular) var(--fs-title) / var(--lh-row) var(--font-ui);
+}
+
+.field::placeholder {
+  color: var(--text-3);
+}
+
+.list {
+  position: relative;
+  max-height: min(440px, 58vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-6);
+  /* Keys keep the row they move to clear of the fade */
+  scroll-padding-block: var(--sp-6) var(--sp-40);
+}
+
+.group {
+  padding: var(--sp-8) var(--sp-8) var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  height: calc(36px * var(--density));
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-md);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  color: var(--text-1);
+  cursor: default;
+  user-select: none;
+}
+
+.row[data-active] {
+  background: var(--fill-selected);
+}
+
+.glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--glyph-col);
+  color: var(--text-2);
+}
+
+/* The label keeps its room; the second line gets what's left */
+.label,
+.sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label {
+  flex: 0 1 auto;
+}
+
+.label mark {
+  background: none;
+  color: var(--text-1);
+  font-weight: var(--fw-semibold);
+}
+
+.sub {
+  flex: 1 1 0%;
+  font-size: var(--fs-ui);
+  color: var(--text-3);
+}
+
+.end {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.row[aria-disabled="true"] .label,
+.row[aria-disabled="true"] .glyph {
+  color: var(--text-3);
+}
+
+/* A project's tile, as the sidebar draws it */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--glyph-col);
+  height: var(--tile);
+  border-radius: var(--r-xs);
+  background: var(--fill-press);
+  color: var(--text-2);
+  font: var(--fw-semibold) 9px / 1 var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+/* Lines under a group, or in place of one, start where the labels do */
+.more,
+.note {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-8) var(--sp-6) calc(var(--sp-8) + var(--glyph-col) + var(--sp-12));
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+}
+
+.note {
+  padding-top: var(--sp-8);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--sp-24) var(--sp-16);
+  text-align: center;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-3);
+}
+
+/* A cut-off last row reads as a bug: the edge fades while more waits below (painted, not a mask) */
+.fade {
+  position: sticky;
+  /* Sticky stops at the list's padding; reach past it to the edge */
+  bottom: calc(var(--sp-6) * -1);
+  height: var(--sp-40);
+  margin-top: calc(var(--sp-40) * -1);
+  background: linear-gradient(to bottom, transparent, var(--bg-overlay));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.list[data-below="true"] .fade {
+  opacity: 1;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-16);
+  padding: var(--sp-8) var(--sp-16);
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-3);
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 var(--line-1);
+}
+
+.foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+}

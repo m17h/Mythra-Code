@@ -1,9 +1,12 @@
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
 import { Requests } from "./Requests.tsx";
+import { threadPath } from "./routes/nav.ts";
+import styles from "./Thread.module.css";
 import { Timeline } from "./timeline/Timeline.tsx";
 import { Button } from "./ui/Button.tsx";
 
@@ -20,37 +23,95 @@ function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
   };
 }
 
+/**
+ * The thread's own states (primitives.md › Empty, loading and error states): the conversation's
+ * shape while it loads, never a line of text above the chat (feedback rule 18); one quiet card when
+ * the engine can't show it. A stale snapshot needs no line of its own: the engine banner says the
+ * engine is away, and the last known state stays readable.
+ */
 export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
   const { thread, status, deliveryUnknown } = useThread(threadId);
   const openAgent = useOpenAgent(projectId, threadId);
   const navigate = useNavigate();
+  const startNew = (
+    <Button size="sm" onClick={() => void navigate({ to: "/new" })}>
+      Start a new thread
+    </Button>
+  );
   // The app reopens the last thread on screen; one the engine doesn't have (removed, or another
   // engine's) gets plain words and a way on, not an error code.
   if (status?.phase === "error" && status.reason === "NOT_FOUND")
     return (
-      <div className="flex flex-col items-start gap-3">
-        <p>This thread isn't here any more.</p>
-        <Button size="sm" onClick={() => void navigate({ to: "/new" })}>
-          Start a new thread
-        </Button>
-      </div>
+      <Problem title="This thread isn't here any more" action={startNew}>
+        It may have been deleted, or it belongs to another engine.
+      </Problem>
     );
   if (status?.phase === "error" || status?.phase === "closed")
-    return <p role="alert">This thread can't be opened right now ({status.reason}).</p>;
-  if (!thread) return <p>Loading thread…</p>;
+    return (
+      <Problem title="This thread can't be opened right now" detail={status.reason}>
+        The engine couldn't load it.
+      </Problem>
+    );
+  if (!thread) return <Loading />;
   if (thread.projectId !== projectId)
-    return <p role="alert">This thread belongs to a different project.</p>;
+    return (
+      <Problem
+        title="This thread belongs to a different project"
+        action={
+          <Button size="sm" onClick={() => void navigate(threadPath(thread.projectId, threadId))}>
+            Open it in its project
+          </Button>
+        }
+      >
+        The link pointed at another project.
+      </Problem>
+    );
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      {status?.phase !== "live" && (
-        <p role="status">Waiting for a fresh snapshot. Showing the last known state.</p>
-      )}
       {deliveryUnknown && (
         <p role="alert">Delivery unknown. Check the previous turn before sending again.</p>
       )}
       <Timeline threadId={threadId} openThread={openAgent} />
       <Requests threadId={threadId} />
       <Composer threadId={threadId} />
+    </div>
+  );
+}
+
+/** The conversation's shape while the thread's snapshot arrives: a message, its run, a reply. */
+function Loading() {
+  return (
+    <div className={styles.loading} role="status" aria-busy="true" aria-label="Loading the thread">
+      <div className={styles.conversation}>
+        <span className={styles.bubble} />
+        <span className={`${styles.bar} ${styles.run}`} />
+        <span className={`${styles.bar} ${styles.long}`} />
+        <span className={`${styles.bar} ${styles.long}`} />
+        <span className={`${styles.bar} ${styles.short}`} />
+      </div>
+      <span className={styles.composer} />
+    </div>
+  );
+}
+
+/** One quiet card: what happened in words, the exact detail in mono, and the action that helps. */
+function Problem({
+  title,
+  detail,
+  action,
+  children,
+}: {
+  title: string;
+  detail?: string | undefined;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.problem}>
+      <p className={styles.problemTitle}>{title}</p>
+      <p className={styles.problemText}>{children}</p>
+      {detail && <p className={styles.problemDetail}>{detail}</p>}
+      {action && <div className={styles.problemActions}>{action}</div>}
     </div>
   );
 }

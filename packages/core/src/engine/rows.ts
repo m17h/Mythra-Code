@@ -1,5 +1,6 @@
 // Reading entities back. Every table keeps the full wire entity in `doc` (store/schema/v1-projects.ts),
 // so a read is one parse; the other columns exist for constraints, indexes and recovery queries.
+import { resolve } from "node:path";
 import {
   type Checkout,
   DEFAULT_TITLE_SETTINGS,
@@ -83,12 +84,26 @@ export function defaultSettings(worktreeRoot: string): Omit<Settings, "rev"> {
   };
 }
 
+/**
+ * Where new worktrees go when settings don't name a folder (`root`), and the folder that was the
+ * default before CODEX-056 (`legacy`: the data folder's own `worktrees`).
+ */
+export interface WorktreeRoots {
+  root: string;
+  legacy: string;
+}
+
 export async function loadSettings(
   s: Store,
-  worktreeRoot: string,
+  roots: WorktreeRoots,
 ): Promise<{ settings: Settings; stored: boolean }> {
   const row = parseDoc<Settings>(await s.get("SELECT doc FROM settings WHERE id = 1"));
-  return row
-    ? { settings: row, stored: true }
-    : { settings: { rev: 0, ...defaultSettings(worktreeRoot) }, stored: false };
+  if (!row) return { settings: { rev: 0, ...defaultSettings(roots.root) }, stored: false };
+  // Saving any setting stored the old default too. It follows the new default, so new worktrees
+  // leave the user-only data folder; the next save stores the new folder.
+  // quirk: CODEX-056
+  if (resolve(row.worktrees.root) === resolve(roots.legacy)) {
+    row.worktrees = { ...row.worktrees, root: roots.root };
+  }
+  return { settings: row, stored: true };
 }

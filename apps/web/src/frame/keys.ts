@@ -1,9 +1,13 @@
 import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { goBack, trailOf } from "../agents/back.ts";
+import { togglePalette } from "../palette/store.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { matches, typingTarget } from "../ui/keys.ts";
 import { useFrame } from "./state.tsx";
+
+/** A dialog that must be answered before anything else (the palette itself toggles). */
+const MODAL = '[aria-modal="true"]:not([data-palette]), [role="alertdialog"]';
 
 /**
  * The frame's global shortcuts, exactly as keyboard.md lists them. Menus, dialogs, tooltips and
@@ -71,6 +75,12 @@ export function useFrameKeys() {
         e.preventDefault();
         fn();
       };
+      if (matches(e, "Ctrl+K")) {
+        // Not over a dialog that must be answered first, or out of an open menu.
+        const menu = e.target instanceof Element && e.target.closest('[role="menu"]');
+        if (menu || document.querySelector(MODAL)) return;
+        return run(togglePalette);
+      }
       if (matches(e, "Ctrl+N")) return run(() => navigate({ to: "/new" }));
       if (matches(e, "Ctrl+1")) return run(() => navigate({ to: "/inbox" }));
       if (matches(e, "Ctrl+B")) return run(frame.toggleSidebar);

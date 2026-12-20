@@ -163,6 +163,7 @@ export async function startComposedEngine(o: ComposeOptions): Promise<ComposeRes
       // E3–E4: open (and migrate) the store, then recover in-flight work, before the port opens.
       const engine = await core.createEngine({
         dataDir: o.paths.home,
+        worktreeRoot: o.paths.worktrees,
         providers,
         exec: createExecPort(),
         features,

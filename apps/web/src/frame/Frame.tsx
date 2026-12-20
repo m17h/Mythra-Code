@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, Suspense, useEffect } from "react";
+import { Palette } from "../palette/Palette.tsx";
 import { useProjectLayerOpen } from "../project/nav.ts";
 import { ProjectLayers } from "../project/ProjectLayers.tsx";
 import { rememberLocation } from "../routes/last.ts";
@@ -79,6 +80,7 @@ function FrameView() {
         <SettingsLayer section={settings} />
       </div>
       <TooltipLayer />
+      <Palette />
     </div>
   );
 }

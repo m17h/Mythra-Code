@@ -167,4 +167,18 @@ describe("cleanTitle", () => {
     );
     expect(cleanTitle("  \n ")).toBeNull();
   });
+
+  it("cuts a long answer at a word boundary, never ending on and, to or the", () => {
+    // QA: Haiku's nine words were cut to "Starting Codex sub-agent to read README.md and".
+    expect(cleanTitle("Starting Codex sub-agent to read README.md and report its title line")).toBe(
+      "Starting Codex sub-agent to read README.md",
+    );
+    expect(cleanTitle("Refactor the parser for speed and the docs too")).toBe(
+      "Refactor the parser for speed",
+    );
+    // 80 characters reach "the": cut before "whole", then the dangling "the" goes.
+    const long = `Rename ${"x".repeat(60)} across the whole codebase`;
+    expect(cleanTitle(long)).toBe(`Rename ${"x".repeat(60)} across`);
+    expect(cleanTitle("Fix sign in")).toBe("Fix sign in");
+  });
 });

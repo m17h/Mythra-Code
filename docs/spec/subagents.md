@@ -66,7 +66,7 @@ PLAN §2 says "a session token for each run". Claude's SDK and Codex's config fi
 | | Claude (Agent SDK) | Codex (app-server) |
 | --- | --- | --- |
 | Server | `options.mcpServers.mythra = { type: "http", url, headers: { Authorization }, timeout: 3_900_000 }` | Thread config override `mcp_servers.mythra = { url, http_headers: { Authorization }, tool_timeout_sec: 3900 }` |
-| Pre-approval | `allowedTools` includes `mcp__mythra__*`. These tools take no privileged action; a child's approvals go to its parent agent (§4.5), not to Morgan. | Approval policy for the `mythra` server: auto-approve, for the same reason |
+| Pre-approval | The permission callback (`canUseTool`) allows `mcp__mythra__*` in every mode. These tools take no privileged action; a child's approvals go to its parent agent (§4.5), not to Morgan. No `allowedTools` entry: one would make the SDK skip the callback for those tools. | Approval policy for the `mythra` server: auto-approve, for the same reason |
 | Deferred tools | `_meta["anthropic/alwaysLoad"] = true` on `mythra_delegate`, `mythra_task_status`, `mythra_task_cancel` and `mythra_request_answer` (quirk CLAUDE-MCP-DEFER), and at every depth on `mythra_show` (decisions/0007) | If Code Mode nests blocking calls, add a direct-only second registration as T3 does (quirk CODEX-MCP-NESTED, to be verified in M3.5) |
 | Instructions | Append §2.4 to `systemPrompt: { type: "preset", preset: "claude_code", append }` | `developer_instructions`. Each block stays under 4,000 bytes (quirk CODEX-DEVINSTR-4K) |
 

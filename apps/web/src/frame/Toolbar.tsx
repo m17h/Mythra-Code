@@ -5,7 +5,7 @@ import { goBack } from "../agents/back.ts";
 import { useAgentsAtWork } from "../agents/data.ts";
 import { ProviderLogo } from "../composer/ProviderLogo.tsx";
 import { useDeskByThread, useInbox } from "../data/frame.ts";
-import { useProjects, useSelector } from "../data/hooks.ts";
+import { useProjects, useSelector, useThreadUnavailable } from "../data/hooks.ts";
 import { threadPath } from "../routes/nav.ts";
 import { TitleButton } from "../thread-about/TitleButton.tsx";
 import { CountPill } from "../ui/Badge.tsx";
@@ -111,6 +111,7 @@ function Crumb({
     params.threadId ? selectThread(s, params.threadId) : undefined,
   );
   const agent = useSelector((s) => (params.agentId ? selectThread(s, params.agentId) : undefined));
+  const missing = useThreadUnavailable(params.threadId);
   const desk = useDeskByThread();
   const router = useRouter();
 
@@ -150,11 +151,11 @@ function Crumb({
         {project && (
           <>
             <span className={styles.up}>{project.name}</span>
-            <span className={styles.slash}>/</span>
+            {!missing && <span className={styles.slash}>/</span>}
           </>
         )}
         {/* The title opens About this thread (screens.md › Running thread › Toolbar). */}
-        <TitleButton threadId={params.threadId} />
+        {!missing && <TitleButton threadId={params.threadId} />}
       </>
     );
   } else {

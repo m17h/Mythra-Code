@@ -1,7 +1,9 @@
 // The condensed run (screens.md › The condensed run and its work log): one line above the turn's
-// reply, "› Worked for 2m 40s · read 9 files, 2 edits, 2 commands", or "Working for 3m" while the
-// engine says the turn runs. It unfolds into the work log, one 26 px row per step; a command's
-// output opens inline under its row. Times come from the engine's timestamps; a timer only counts.
+// reply, "› Worked for 2m 40s · read 9 files, 2 edits, 2 commands". While the engine says the turn
+// runs, the live line carries its state and time, so this line only lists the work so far ("› Read
+// 3 files, 1 edit") and waits for the first step. It unfolds into the work log, one 26 px row per
+// step; a command's output opens inline under its row. Times come from the engine's timestamps; a
+// timer only counts.
 import { selectOutput } from "@mythra/client";
 import { useEffect, useState } from "react";
 import { useClient, useSelector } from "../data/hooks.ts";
@@ -37,20 +39,22 @@ export function RunRow({
 }) {
   const [open, toggle] = useOpen(rowKey);
   const running = !!turn && ACTIVE.has(turn.status);
+  // Never a clock while running: the live line already counts (QA found "Working for 1m" twice).
   const elapsed = useElapsed(
-    turn?.startedAt,
-    running ? undefined : (turn?.endedAt ?? turn?.startedAt),
-    running,
+    running ? undefined : turn?.startedAt,
+    turn?.endedAt ?? turn?.startedAt,
   );
   const summary = workSummary(work);
+  const empty = work.length === 0;
+  if (running && empty) return null;
   const lead = running
-    ? elapsed
-      ? `Working for ${elapsed}`
-      : "Working"
+    ? summary
+      ? summary.charAt(0).toUpperCase() + summary.slice(1)
+      : "Work log"
     : turn?.startedAt && turn.endedAt
       ? `Worked for ${elapsed}`
       : "Work log";
-  const empty = work.length === 0;
+  const tail = running ? "" : summary;
   return (
     <div className={styles.run}>
       <button
@@ -60,16 +64,12 @@ export function RunRow({
         disabled={empty}
         onClick={toggle}
       >
-        {running && empty ? (
-          <Spinner size={12} />
-        ) : (
-          <Icon name="chevron" size={12} className={styles.chev} />
-        )}
+        <Icon name="chevron" size={12} className={styles.chev} />
         <span>{lead}</span>
-        {summary && (
+        {tail && (
           <>
             <span className={styles.sepDot} aria-hidden="true" />
-            <span>{summary}</span>
+            <span>{tail}</span>
           </>
         )}
       </button>

@@ -1540,3 +1540,96 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
     changed code. The suite-reliability work should still look at it. Targeted suites
     (`provider-kit`, `core/src/engine`, `apps/web`, `apps/engine/src/dev` and that file):
     32 files, 149 tests passed.
+- **Ctrl+K command palette (2026-12-20, branch `t3/command-palette-ctrl-k`, no plan box; item 2 of
+  the QA pass):** Ctrl+K (⌘K) or the ⌕ in the sidebar's brand row opens the palette keyboard.md
+  describes (`apps/web/src/palette/`), in light and dark.
+  - **What it finds:** threads in every project (`threads.list` with no project, read again on each
+    open), agents at work, actions, projects and the Settings sections, each with its keys. With
+    nothing typed it shows the five most recent threads, the usual actions and the projects.
+    `rank.ts` is pure and tested: exact, prefix, word-start and initials matches beat letters
+    inside a word, case and accents fold, and a command beats a thread title that matches as well.
+  - **What it runs:** only existing routes and commands. A thread opens (Ctrl+Enter: its Receipt),
+    an agent opens pushed (Ctrl+Enter: its thread), a project starts a thread there (Ctrl+Enter: its
+    settings). The actions are New thread, Inbox, Stop the agent on screen (the Ctrl+. path), Run,
+    Restart and Stop the run, Back to the parent thread, Show agents, terminal and drawer, Usage,
+    Settings, the sidebar, Add project, and light or dark. A row that can't run now is ghosted, and
+    the footer says why.
+  - **Modal:** the app under it is inert and hears none of its keys, Tab stays in the field, Esc
+    closes, focus is back before the item runs, and a held Enter doesn't reach the composer.
+  - **Fix, Ctrl+.:** every mounted composer had its own listener, and a pushed sub-agent keeps its
+    parent thread mounted, so Ctrl+. in a sub-agent also stopped the parent's turn and every agent
+    it started. Now only the composer on screen answers (`composer/stopKey.ts`).
+  - **Wired:** Ctrl+Backspace (deny) and Ctrl+Enter (allow once) for the request card on a thread
+    when you aren't typing in a field (`requestKeys.ts`). Before, only the Inbox answered them, and
+    Ctrl+Enter only from the composer. A card under a pushed sub-agent, a layer or the palette never
+    answers.
+  - **Not done:** in the terminal Ctrl+K stays the shell's (kill to end of line); the ⌕ still opens
+    the palette there. Allow, Deny and dictation aren't palette rows: a request should be read
+    first, and dictation is hold-to-talk.
+  - **Tests:** ranking (7), the palette's focus, inert, keys and held Enter (3), Ctrl+. on screen
+    only (1), request keys on screen only (1). Screenshots (1280×800, light and dark):
+    `%LOCALAPPDATA%\mythra-dev\shots\palette\`.
+  - **`pnpm check`:** passed in 39.2 s (130 test files, 1135 tests). Runs while other agents were
+    checking took 55-66 s.
+
+- **Codex commands ran in `C:\` in sandboxed modes (QA finding 1; 2026-12-20, branch
+  `t3/fix-codex-windows-sandbox-cwd`, no plan box):**
+  - **Cause (CODEX-056):** managed worktrees lived in `<state folder>\worktrees`. The state folder's
+    protected, user-only DACL (0001 §2.7) stops Codex's sandbox account from reading the folders
+    above a worktree. Windows PowerShell 5.1, which wraps every Codex command, then starts in `C:\`,
+    and so does every command it runs. Mythra's thread and turn parameters were fine, and
+    extra writable roots made no difference. The plain `codex sandbox` CLI does the same in a
+    folder under a protected parent.
+  - **Fix:** worktrees now go beside the state folder, in `<state folder>-worktrees` (for the beta,
+    `~/.mythra/code-beta-worktrees`). A saved settings root that names the old default is read as
+    the new one. The user's sandbox setting is unchanged. Existing worktrees stay where they are and
+    keep the symptom; new threads are fine. Not handled: the Find run command and title turns still
+    run in folders under the state folder. They're read-only and need no commands.
+  - **Tests:** `apps/engine/src/worktree-root.test.ts` fails without either half of the fix. The new
+    `sandboxcwd` fixture (one paid gpt-6-luna turn: cwd = worktree, output `C:\`) replays in
+    `parser.test.ts`, and `scripts/record-fixtures.ts sandboxcwd` re-records it.
+  - **Side effect, reported to the coordinator:** an earlier model-free `command/exec` probe made
+    Codex's setup helper grant `CodexSandboxUsers` Modify on 110 top-level items of the user profile
+    (deferred quirk CODEX-057). The revert is waiting for Morgan's or the coordinator's go-ahead. The
+    Codex trust entries my runs wrote (CODEX-048) are removed again.
+
+
+- **Alpha 1 QA findings fixed (2026-12-20, branch `t3/fix-alpha1-qa-findings`, no plan box):**
+  - **Keep never makes an empty commit.** With no changed files the engine refuses
+    (`INVALID_STATE nothingToKeep`) and the Receipt doesn't offer Keep: it says "Nothing to keep",
+    and Mark reviewed becomes the key action. Changes the agent already committed are kept at HEAD,
+    with no new commit. Tests in `review.test.ts` (both fail without the fix) and `keep.test.ts`;
+    protocol.md §6 and product.md §2.9 updated.
+  - **Thread states:**
+    - Loading shows skeleton bars in the conversation's shape, and a bar for the title in the crumb.
+    - A missing or unopenable thread is one quiet card, and the toolbar drops its title, slash and
+      controls.
+    - The "fresh snapshot" line is gone; the engine banner covers that case.
+    - The "Delivery unknown" line above the chat is still there (`Thread.test.tsx` guards it) and
+      needs its own home.
+  - **Codex commands as typed (CODEX-059).** Codex quotes `command` for a POSIX shell even on
+    Windows; that quoting is the doubled backslashes. The card, the title fallback and the approval
+    show the script inside the shell wrapper. Proof: the recorded fixtures' pinned events and a
+    parser case.
+  - **Codex reasoning parts (CODEX-058).** A delta for a new `summaryIndex` starts a new paragraph.
+  - **Timeline:** it stays at the end when the drawer opens. In dev:ui, Ctrl+` used to leave the
+    end 288 px out of view; it is now 0.
+  - **Duplicates:** the sidebar shows no spend while a price is unknown. While running, the run line
+    lists the work so far and no time, because the live line keeps the clock (screens.md updated).
+  - **Claude:** Mythra's tools are allowed in `autoDecision`, in every mode, instead of by a bare
+    `allowedTools` entry, which made the SDK skip `canUseTool` and warn. Behaviour is unchanged;
+    subagents.md §2.2 updated.
+  - **Coordinator additions:**
+    - "Written by" in Settings names providers by their reported display name
+      (`Settings.test.tsx`).
+    - Keep's draft subject is the thread's own title, else the request's first line
+      (`receipts.test.ts`).
+    - Generated titles are cut at a word boundary without a dangling "and"/"to"/"the", and the
+      prompt asks for 3–6 words that name the request (`titles.test.ts`, product.md §2.19).
+  - **Quirk IDs:** CODEX-059 and 058. That's two above the highest (055), because another branch is
+    adding one now.
+  - **Shots** are in `%LOCALAPPDATA%\mythra-dev\shots\polish\`, light and dark: receipt-nothing,
+    thread-loading, thread-missing, thread-running, drawer. dev:ui can't show Codex quoting, an
+    unknown price, the titles summary or a Keep dialog (its fake turns change no files); the tests
+    cover those.
+  - **`pnpm check`:** passed in 30.8 s (127 test files, 1133 tests).

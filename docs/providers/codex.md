@@ -842,3 +842,109 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: n/a (not recorded live).
 - Removal condition: a recording shows Codex keeps one copy across resumes and re-reads AGENTS.md.
 - Source: `packages/provider-codex/src/config.ts` (`threadParams`); `packages/core/src/engine/runner.ts`.
+
+### CODEX-056 — Windows sandbox: commands start in `C:\` when a folder above the working folder is unreadable
+- Status: active
+- Seen in: Alpha 1 integration QA and the installed beta (2026-12-20), Windows 11, Morgan's
+  `[windows] sandbox = "elevated"`; Read only, Ask first and Edit files. Full access runs unsandboxed
+  and is fine.
+- Symptom: Codex runs each command as `powershell.exe -Command '<cmd>'` (Windows PowerShell 5.1)
+  under its sandbox account, with the right Win32 working folder. When that account can't read a
+  folder above the working folder, PowerShell can't resolve its start location and falls back to the
+  drive root. `(Get-Location).Path` prints `C:\`, and every native command it starts (`node`, `git`,
+  `rg`) runs in `C:\`. The item's `cwd` and the approval card still name the worktree. Mythra set this
+  off: managed worktrees lived in `<state folder>\worktrees`, and the state folder has a protected,
+  user-only DACL (0001 §2.7). Codex's sandbox setup grants access to the worktree and the repo's
+  `.git`, never to the folders above them. Folders that inherit normally are fine, because
+  `CodexSandboxUsers` can already read `~\.mythra` and `%LOCALAPPDATA%` (0001 §2.7). The plain CLI
+  does the same: `codex sandbox -P :read-only -C <dir>` in `<protected>\worktrees\wt` printed
+  `C:\` from PowerShell and the right folder from `cmd /c cd`, and printed the right folder from
+  both in `<open>\worktrees\wt`. So it isn't caused by Mythra's thread or turn parameters.
+- Handling: Managed worktrees go beside the state folder, never inside it. `enginePaths().worktrees`
+  is `<state folder>-worktrees` (`~/.mythra/code-worktrees`, `~/.mythra/code-beta-worktrees`), and
+  the composed engine uses it as its default root. Any settings save also stored the default root, so
+  a saved `worktrees.root` that names the old default is read as the new one (`loadSettings`), and
+  the next save stores that. The user's sandbox choice is left alone: no mode changes and no extra
+  grants. Worktrees made before the fix stay where they are and keep the symptom in sandboxed modes;
+  a new thread gets a worktree in the new folder. Not handled: the Find run command and title turns
+  still run in empty folders under the state folder (`run-find\`, `titles\`). They're read-only and
+  shouldn't need a command, but a read there sees `C:\`, not the empty folder.
+- Proof: `packages/provider-codex/fixtures/codex/sandboxcwd.jsonl`, recorded with
+  `scripts/record-fixtures.ts sandboxcwd`. It's a linked worktree below a user-only folder in Edit
+  files mode: the command's `cwd` is the worktree, and it prints `C:\`. `parser.test.ts` replays it.
+  `apps/engine/src/worktree-root.test.ts` checks that the composed engine creates a worktree outside
+  its state folder, also when saved settings name the old default.
+- Last known versions: Codex 0.177.1, Windows PowerShell 5.1, Windows 11 (build 26300)
+- Removal condition: a re-recorded `sandboxcwd` prints the worktree. Even then, worktrees stay out of
+  the user-only state folder; only the citations go.
+- Source: the QA and beta rollouts in `~/.codex/sessions/2026/12/20/`, the `codex sandbox` runs and
+  `~/.codex/.sandbox/sandbox.2026-12-20.log` (2026-12-20).
+
+### CODEX-057 — `command/exec` under `workspaceWrite` also makes the app-server's own folder writable
+- Status: deferred (the adapter never sends `command/exec`. Reactivate with CODEX-033 and CODEX-034
+  if any code starts using it.)
+- Seen in: a model-free probe on the PC during the CODEX-056 work (2026-12-20), elevated Windows
+  sandbox
+- Symptom: The probe sent `command/exec` with `cwd` set to a project folder and an explicit
+  `workspaceWrite` policy whose `writableRoots` named only that folder. Codex's sandbox setup still
+  used the app-server's own working folder as a write root. Mythra starts the app-server in
+  `homedir()`, so the setup helper gave `CodexSandboxUsers` and a capability SID Modify on every
+  top-level item of the user profile: 110 items, with `.ssh` skipped and deny ACEs reapplied on
+  `.codex`. It was still running after five minutes, and the command never ran. A `turn/start` from
+  the same kind of process doesn't do this: its setup covers only the turn's writable roots.
+- Handling: None while nothing sends `command/exec`. Before anything uses it, start the app-server
+  in a neutral folder (not the profile), and check the write roots in the sandbox log on a recording.
+- Proof: none in the repo. See `~/.codex/.sandbox/sandbox.2026-12-20.log` from 06:25:17 UTC: the
+  setup helper starts with `cwd=` the profile, then logs "granting write ACE" for each profile item.
+- Last known versions: Codex 0.177.1
+- Removal condition: a recorded `command/exec` shows the setup touching only the request's writable
+  roots.
+- Source: the CODEX-056 investigation (2026-12-20).
+
+### CODEX-059 — A command comes quoted for a POSIX shell, even on Windows
+- Status: active
+- Seen in: the Alpha 1 QA pass (command cards showed doubled backslashes), and in the recorded
+  `approval` and `interrupt` fixtures (codex-cli 0.177.1, Windows)
+- Symptom: `commandExecution.command` and the `command` of `item/commandExecution/requestApproval`
+  are one string quoted for a POSIX shell, whatever the platform. On Windows that is the PowerShell
+  wrapper, with the program path in double quotes and every backslash escaped, and the script in
+  single quotes: `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command
+  'New-Item -ItemType File hello.txt'`. The JSON is fine; the doubling is the shell quoting, so
+  shown as is it reads as doubled backslashes. `cwd` is a plain path, and
+  `commandActions[].command` holds the script without the wrapper.
+- Handling: `command.ts` parses the POSIX quoting: single quotes are literal; inside double quotes
+  a backslash escapes only `\`, `"`, `$`, `` ` `` and a newline; an unquoted backslash stays, as in
+  a Windows path. A shell wrapper (`powershell`, `pwsh`, `bash`, `sh`, `zsh` or `cmd`, with
+  `-Command`, `-c`, `-lc` or `/c` before its last word) shows as its script, the way the user would
+  type it at that shell. Any other command shows its words, quoted only where needed. Quotes that
+  don't close leave the string unchanged. This applies to the tool card (`command.cmd`), the title
+  fallback and the approval prompt's `command`; the legacy `execCommandApproval` argv gets the
+  same.
+- Proof: the recorded `approval` and `interrupt` fixtures replay to pinned events showing `New-Item
+  -ItemType File hello.txt` and `Start-Sleep -Seconds 60` (`packages/provider-codex/src/
+  parser.test.ts`, "recorded fixtures"), and the contract suite replays both through the fake
+  app-server. The parser case "shows a command as typed, not as Codex quotes it for a POSIX shell"
+  covers `pwsh` with flags, `zsh -lc` with a quoted quote, a plain program with a quoted path, and
+  quotes that don't close.
+- Last known versions: 0.177.1 (Windows, recorded).
+- Removal condition: Codex reports the command as an argument list, or as the script it runs.
+- Source: `packages/provider-codex/src/command.ts`; `items.ts` (`toolStarted`, `displayCommand`);
+  `approvals.ts`.
+
+### CODEX-058 — Reasoning summary parts stream with no break between them
+- Status: active
+- Seen in: the Alpha 1 QA pass (codex-cli 0.177.1); the shape is
+  `packages/provider-codex/src/generated/v2/ReasoningSummaryTextDeltaNotification.ts`
+- Symptom: `item/reasoning/summaryTextDelta` carries `summaryIndex`, the summary part a delta
+  belongs to, but no separator: a new part's first delta follows the last part's text directly
+  ("…first.**Planning the edit**"). The parts only came apart once the item completed, because the
+  completed `reasoning` item lists them in `summary[]`, which Mythra joins with a blank line.
+- Handling: The parser remembers each reasoning item's last `summaryIndex`. A delta for a later
+  part starts with a blank line, so the streamed text matches the completed text. The memory is
+  dropped when the item completes or the turn ends.
+- Proof: parser case "starts each reasoning summary part on its own paragraph while streaming"
+  (`packages/provider-codex/src/parser.test.ts`). Still needed: a recording of a turn whose
+  reasoning summary has several parts.
+- Last known versions: 0.177.1 (seen live; not yet in a recording).
+- Removal condition: Codex sends the separator itself, or an event that marks a new part.
+- Source: `packages/provider-codex/src/items.ts` (`SummaryParts`); `parser.ts`.

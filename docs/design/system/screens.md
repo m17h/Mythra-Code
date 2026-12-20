@@ -76,7 +76,8 @@ Starting a run opens the drawer on Run if it's closed. A sub-agent's toolbar has
 [`#/thread/queue?log=1`]
 
 Each agent turn condenses to one line above its reply: **› Worked for 2m 40s · read 9 files, 2 edits,
-2 commands** (`--fs-ui`, `--text-3`, a 12 px chevron; while running, "Working for 3m"). Hover:
+2 commands** (`--fs-ui`, `--text-3`, a 12 px chevron; while running, only the work so far, "Read 3
+files, 1 edit", since the live line carries the state and the time). Hover:
 `--fill-hover`. Click or Enter unfolds the **work log** under it: a 1 px `--line-2` guide on the left,
 16 px indent, one 26 px row per step: 14 px icon (`--text-3`) · verb (`--text-3`: Read, Edited, Ran,
 Searched) · the file or command (code at 12 px, `--text-1`, cut with tooltip) · meta on the right

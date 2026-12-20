@@ -2,12 +2,13 @@
 // works; Ctrl+Enter with text steers now, and with an empty field allows the request in front of
 // you; Stop (Ctrl+.) stops this thread's agent. Everything it shows is what the engine reports.
 import type { ThreadId } from "@mythra/protocol";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Box } from "./Box.tsx";
 import { isLevel } from "./binding.ts";
 import styles from "./Composer.module.css";
 import { Note, QueueRow, SendButton, StopButton, Thumbs, UploadFailed } from "./parts.tsx";
 import { AccessPicker, ModelPicker } from "./pickers.tsx";
+import { useStopKey } from "./stopKey.ts";
 import { useUploads } from "./uploads.ts";
 import { type ThreadComposerModel, useThreadComposer } from "./useThreadComposer.ts";
 import { useVoice, type VoiceModel } from "./voice/useVoice.ts";
@@ -27,16 +28,9 @@ export function Composer({ threadId }: { threadId: ThreadId }) {
     scope: threadId,
   });
 
-  // Ctrl+. stops the agent of the thread on screen, wherever focus is (keyboard.md › Global).
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "." || !(event.ctrlKey || event.metaKey) || event.repeat) return;
-      event.preventDefault();
-      void stopRef.current?.();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Ctrl+. stops the agent of the thread on screen, wherever focus is (keyboard.md › Global); in a
+  // sub-agent's thread, that agent only, not the thread mounted under it.
+  useStopKey(field, stopRef);
 
   const { thread, provider } = c;
   if (!thread) return null;

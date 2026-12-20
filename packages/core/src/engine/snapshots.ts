@@ -36,12 +36,18 @@ import type { FeaturePorts, ProviderPort } from "./ports.ts";
 import type { TopicSnapshotRead } from "./publish.ts";
 import { parseReview, reviewReadsFor } from "./review.ts";
 import { featureForTopic } from "./routes.ts";
-import { LIVE_TURN_STATUSES, loadSettings, parseDoc, parseDocs } from "./rows.ts";
+import {
+  LIVE_TURN_STATUSES,
+  loadSettings,
+  parseDoc,
+  parseDocs,
+  type WorktreeRoots,
+} from "./rows.ts";
 
 export interface SnapshotContext {
   store: Store;
   hostId: HostId;
-  worktreeRoot: string;
+  worktreeRoots: WorktreeRoots;
   providers: ProviderPort;
   features: FeaturePorts;
 }
@@ -134,7 +140,7 @@ export async function readTopic(ctx: SnapshotContext, topic: TopicRef): Promise<
     }
     case "settings": {
       const watermark = await store.watermark();
-      const { settings } = await loadSettings(store, ctx.worktreeRoot);
+      const { settings } = await loadSettings(store, ctx.worktreeRoots);
       return done({ settings }, watermark, ["settings"]);
     }
     case "providers": {

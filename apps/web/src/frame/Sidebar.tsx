@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { MythraMark } from "../brand/MythraMark.tsx";
 import { useInbox } from "../data/frame.ts";
 import { useProjects } from "../data/hooks.ts";
+import { openPalette } from "../palette/store.ts";
 import { useSettingsNav } from "../routes/nav.ts";
 import { NeedsCount } from "../ui/Badge.tsx";
-import { Kbd } from "../ui/Button.tsx";
+import { IconButton, Kbd } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { SpendToday } from "../usage/SpendToday.tsx";
 import { useAddProject } from "./AddProject.tsx";
@@ -43,6 +44,14 @@ export function Sidebar() {
       <div className={styles.brand} data-window-drag>
         <MythraMark size={18} />
         <span>Mythra Code</span>
+        <IconButton
+          icon="search"
+          label="Search and commands"
+          kbd="Ctrl+K"
+          size="sm"
+          className={styles.find}
+          onClick={openPalette}
+        />
       </div>
       <nav className={styles.nav} aria-label="Main">
         <NavRow
