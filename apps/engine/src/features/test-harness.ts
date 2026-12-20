@@ -15,6 +15,8 @@ import {
   createFakeAdapter,
   createProcessLauncher,
   type FakeScript,
+  type OpenOptions,
+  type ProviderAdapter,
 } from "@mythra/provider-kit";
 import type { RelayEnv } from "@mythra/relay";
 import { memoryBackend } from "@mythra/voice";
@@ -33,6 +35,15 @@ export interface HarnessOptions {
   codex?: Partial<FakeScript>;
   /** A generated title call's time limit (the feature's default otherwise). */
   titleTimeoutMs?: number;
+  /** Mythra's agent tools as the engine hands them to sessions (none otherwise). */
+  agentTools?: engine.AgentToolsPort;
+}
+
+/** A provider session the engine opened or resumed, as the adapter received it. */
+export interface OpenedCall {
+  provider: "codex" | "claude";
+  resumeId: string | null;
+  options: OpenOptions;
 }
 
 export interface UpstreamCall {
@@ -47,6 +58,7 @@ export class FeatureHarness {
   readonly relayEnv: RelayEnv;
   readonly errors: { message: string; err?: unknown }[] = [];
   readonly upstream: UpstreamCall[] = [];
+  readonly opened: OpenedCall[] = [];
   /** What the fake voice upstream answers. */
   respond: () => Response = () => Response.json({ text: "hello there" });
   features!: Partial<engine.FeaturePorts>;
@@ -77,15 +89,31 @@ export class FeatureHarness {
   }
 
   async boot(): Promise<void> {
-    const fake = (billing: "apiKey" | "subscription", extra: Partial<FakeScript> = {}) =>
-      createFakeAdapter({
+    const fake = (
+      provider: OpenedCall["provider"],
+      billing: "apiKey" | "subscription",
+      extra: Partial<FakeScript> = {},
+    ): ProviderAdapter => {
+      const a = createFakeAdapter({
         script: { session: { billing }, turns: TURNS, ...extra },
         closeGraceMs: 300,
       });
+      return {
+        ...a,
+        open: (o) => {
+          this.opened.push({ provider, resumeId: null, options: o });
+          return a.open(o);
+        },
+        resume: (id, o) => {
+          this.opened.push({ provider, resumeId: id, options: o });
+          return a.resume(id, o);
+        },
+      };
+    };
     const providers = engine.createAdapterProviderPort({
       adapters: {
-        codex: fake("apiKey", this.#o.codex),
-        claude: fake("subscription", this.#o.claude),
+        codex: fake("codex", "apiKey", this.#o.codex),
+        claude: fake("claude", "subscription", this.#o.claude),
       },
       launcher: createProcessLauncher(),
       env: buildProviderEnv({ parent: process.env }),
@@ -118,6 +146,7 @@ export class FeatureHarness {
       providers,
       exec: { isAlive: async () => false, killTree: async () => {} },
       features: this.features,
+      ...(this.#o.agentTools ? { agentTools: this.#o.agentTools } : {}),
       onError: (message, err) => this.errors.push({ message, err }),
     });
   }

@@ -518,6 +518,7 @@ interface Queries {
   "handoff.preview":    { params: { sourceThreadId: ThreadId; target: BindingInput; excerptItemIds?: ItemId[] }; result: HandoffPreview };
   "land.preview":       { params: { threadId: ThreadId; mode: "squash" | "merge" | "pr"; target: string }; result: LandPreview };  // [M4]
   "relay.preview":      { params: { threadId: ThreadId } | { projectId: ProjectId; provider: ProviderId; isolated?: boolean }; result: ContextPreview };
+  "thread.agentContext": { params: { threadId: ThreadId }; result: AgentContext };       // §5.10, M3.6
   "providers.models":   { params: { provider: ProviderId }; result: { models: ModelInfo[] } };
   "titles.models":      { params: {}; result: { providers: { provider: ProviderId; models: ModelInfo[]; suggested: string | null }[] } };
                                                            // M3.22: ready providers with a read-only mode; `suggested` = used when unset
@@ -994,6 +995,25 @@ interface ContextPreview {
   skills: { name: string; description: string; path: string; realPath: string; origin: "relay" | "user" | "project" | "builtin"; invocation: "auto" | "manual"; visibility: "native" | "injected" | "hidden"; duplicateOf?: string }[];
   injectedBytes: number;                                   // caps: 128 KiB per file, 256 KiB total
   problems: { kind: "duplicate" | "nameConflict" | "unreadable" | "overCap"; detail: string }[];
+}
+// What the thread's provider session was given when it opened (recorded in memory by the thread's
+// actor; null after an engine restart until the next run), each layer compared with what the next
+// run would get now. Schema: packages/protocol/src/entities/agent-context.ts.
+type Change = "same" | "changed" | "added" | "removed";
+interface AgentContext {
+  threadId: ThreadId;
+  session: { live: boolean; openedAt: Iso; generation: number; resumed: boolean } | null;
+  provider: ProviderId; model: string; effort: string | null; permissionMode: string; accessLevel: AccessLevel;
+  isolated: boolean; cwd: string;
+  bindingChanges: ("provider" | "model" | "effort" | "permissionMode" | "accessLevel" | "isolated" | "cwd")[];
+  layers: { id: string; kind: "globalInstructions" | "projectInstructions" | "localInstructions" | "skillsIndex"
+      | "skillPolicy" | "agentTools" | "subagentGuidance";
+    source: { type: "file"; path: string; via: "user" | "relay" | "project" } | { type: "setting"; setting: "subagentGuidance" | "disabledSkills" } | { type: "mythra" };
+    origin: "native" | "injected"; bytes: number; digest: string; truncated: boolean; text?: string; change: Change }[];
+  skills: (ContextPreview["skills"][number] & { root: string; disabled: boolean; change: Change })[];
+  mcpServers: { name: string; url: string; origin: "mythra"; alwaysLoad: string[]; change: Change }[];
+  injectedBytes: number;
+  problems: ContextPreview["problems"];
 }
 ```
 

@@ -72,6 +72,11 @@ export class EngineCore implements ActorHost {
     return a;
   }
 
+  /** The thread's actor if one exists; a read never creates one. */
+  peekActor(threadId: ThreadId): ThreadActor | undefined {
+    return this.#actors.get(threadId);
+  }
+
   gateOpen(): boolean {
     return this.state === "ready";
   }

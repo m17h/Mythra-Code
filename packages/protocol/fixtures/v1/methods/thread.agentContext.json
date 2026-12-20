@@ -1,0 +1,97 @@
+{
+  "params": { "threadId": "thr_01JFX0THREAD000000000000001" },
+  "result": {
+    "threadId": "thr_01JFX0THREAD000000000000001",
+    "session": {
+      "live": true,
+      "openedAt": "2026-12-19T10:31:04.120Z",
+      "generation": 2,
+      "resumed": true
+    },
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "permissionMode": "default",
+    "accessLevel": "ask",
+    "isolated": false,
+    "cwd": "C:\\Users\\morgan\\code\\mythra-code",
+    "bindingChanges": [],
+    "layers": [
+      {
+        "id": "file:C:\\Users\\morgan\\.claude\\CLAUDE.md",
+        "kind": "globalInstructions",
+        "source": {
+          "type": "file",
+          "path": "C:\\Users\\morgan\\.claude\\CLAUDE.md",
+          "via": "relay"
+        },
+        "origin": "native",
+        "bytes": 1840,
+        "digest": "0f2b8c3e2d7a6b5f4e3d2c1b0a99887766554433221100ffeeddccbbaa998877",
+        "truncated": false,
+        "change": "same"
+      },
+      {
+        "id": "file:C:\\Users\\morgan\\code\\mythra-code\\CLAUDE.md",
+        "kind": "projectInstructions",
+        "source": {
+          "type": "file",
+          "path": "C:\\Users\\morgan\\code\\mythra-code\\CLAUDE.md",
+          "via": "project"
+        },
+        "origin": "native",
+        "bytes": 412,
+        "digest": "6ebdb617a8104a7756d0cf36578ab01103dc9f07e4dc6feb751296b9c402faf7",
+        "truncated": false,
+        "change": "changed"
+      },
+      {
+        "id": "mythra:agent-tools",
+        "kind": "agentTools",
+        "source": { "type": "mythra" },
+        "origin": "injected",
+        "bytes": 30,
+        "digest": "b5bb9d8014a0f9b1d61e21e796d78dccdf1352f23cd32812f4850b878ae4944c",
+        "truncated": false,
+        "text": "## Mythra tools\nUse mythra_report.",
+        "change": "same"
+      },
+      {
+        "id": "mythra:subagent-guidance",
+        "kind": "subagentGuidance",
+        "source": { "type": "setting", "setting": "subagentGuidance" },
+        "origin": "injected",
+        "bytes": 40,
+        "digest": "7d865e959b2466918c9863afca942d0fb89d7c9ac0c99bafc3749504ded97730",
+        "truncated": false,
+        "text": "## Sub-agent guidance\nUse GPT for review.",
+        "change": "same"
+      }
+    ],
+    "skills": [
+      {
+        "name": "run",
+        "description": "Launch the app",
+        "path": "C:\\Users\\morgan\\.claude\\skills\\run",
+        "realPath": "C:\\Users\\morgan\\.claude\\skills\\run",
+        "origin": "relay",
+        "invocation": "auto",
+        "visibility": "native",
+        "root": "C:\\Users\\morgan\\.claude\\skills",
+        "disabled": false,
+        "change": "same"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "mythra",
+        "url": "http://127.0.0.1:52344/mcp",
+        "origin": "mythra",
+        "alwaysLoad": ["mythra_report", "mythra_show"],
+        "change": "same"
+      }
+    ],
+    "injectedBytes": 70,
+    "problems": []
+  }
+}

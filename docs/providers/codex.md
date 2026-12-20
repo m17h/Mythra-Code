@@ -310,7 +310,9 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
   compaction duplicates it. Older Codex dropped client developer messages during compaction.
 - Handling: Don't re-inject per-turn context after compaction on ≥ 0.171. This matters for PLAN's
   "visible exactly once" fixture.
-- Proof: recorded 0.177.1 transcript around a compaction; assert instructions appear once.
+- Proof: recorded 0.177.1 transcript around a compaction; assert instructions appear once. The
+  adapter never re-sends them per turn (`packages/provider-codex/src/exactly-once.test.ts`); the
+  compaction itself is still unrecorded.
 - Last known versions: Codex 0.171 (T3)
 - Removal condition: Minimum Codex ≥ 0.171 and the check is in the "exactly once" fixture.
 - Source: T3 orchestration-v2/Adapters/CodexAdapter.ts:2464-2470
@@ -598,7 +600,9 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
   injecting them too doubles them.
 - Handling: Shared mode: let Codex discover AGENTS.md (and `AGENTS.override.md`); inject only layers it
   can't see. Isolated mode: decide explicitly and cover with the PLAN "exactly once" fixture.
-- Proof: the "exactly once" fixture from PLAN section 3, on both modes.
+- Proof: the "exactly once" fixture from PLAN section 3: `apps/engine/src/features/agent-context.test.ts`
+  (native files are never in a session's instructions) and `packages/provider-codex/src/exactly-once.test.ts`.
+  Isolated mode is covered by the resolution test in `packages/relay/src/instructions.test.ts`.
 - Last known versions: Codex 0.172
 - Removal condition: None.
 - Source: lib.rs:4155-4162, :4341-4345; commit `75833f7` body
@@ -777,3 +781,22 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 - Last known versions: n/a (schema only, 0.177.1).
 - Removal condition: Codex changes either item's shape (the generated bindings will say).
 - Source: `packages/provider-codex/src/items.ts` (`imageOf`); decisions/0007.
+
+### CODEX-053 — A resume sends the developer instructions again
+- Status: unverified (the adapter's wire is proven; what Codex keeps in the thread isn't recorded)
+- Seen in: M3.6, from `ThreadResumeParams.developerInstructions` in the 0.177.1 bindings
+- Symptom: Instructions aren't persisted by Mythra in the thread, so every `thread/resume` carries the
+  full `developerInstructions` again, as `thread/start` did. If Codex appends them to the rollout
+  instead of replacing the earlier set, a thread resumed n times would hold n copies. A related open
+  question: whether an in-place resume (same process, CODEX-011) re-reads an AGENTS.md the user
+  edited. The engine reopens the session when a native file changes, so the next run resumes.
+- Handling: The adapter sends the engine's blocks once per start or resume and never on a turn; the
+  engine sends exactly the current set (each block once) on every open.
+- Proof: `packages/provider-codex/src/exactly-once.test.ts` (fake app-server: each block once on
+  `thread/start` and on a resume in a new process, none on `turn/start`) and
+  `apps/engine/src/features/agent-context.test.ts` (each open and resume gets every layer once).
+  Still needed: a recorded resume of a thread opened with instructions, then `thread/read` with
+  turns, counting the developer messages; and the same after editing AGENTS.md between turns.
+- Last known versions: n/a (not recorded live).
+- Removal condition: a recording shows Codex keeps one copy across resumes and re-reads AGENTS.md.
+- Source: `packages/provider-codex/src/config.ts` (`threadParams`); `packages/core/src/engine/runner.ts`.

@@ -1,6 +1,9 @@
 // Provider sessions, and what the engine adds to them (Relay context, Mythra's `/mcp` tools).
 import type {
   AccessLevel,
+  AgentContextLayer,
+  AgentContextSkill,
+  ContextPreview,
   FollowUpPolicy,
   ModelInfo,
   ProviderId,
@@ -63,8 +66,19 @@ export interface ProviderPort {
 export interface SessionContext {
   instructions: string[];
   skillRoots: string[];
-  /** Changes whenever the context does; a live session with another digest is reopened. */
+  /**
+   * Changes whenever the context does, native files included; a live session with another digest
+   * is reopened, so an edited AGENTS.md or CLAUDE.md reaches the thread on its next run.
+   */
   digest: string;
+  /**
+   * For "What this agent sees" (M3.6): every layer the provider gets, native files included, in
+   * order. The injected ones carry the text that is in `instructions`.
+   */
+  layers?: Omit<AgentContextLayer, "change">[];
+  skills?: Omit<AgentContextSkill, "change">[];
+  injectedBytes?: number;
+  problems?: ContextPreview["problems"];
 }
 
 /** Who a provider session is, when the engine opens it: what its `/mcp` credential binds. */
@@ -89,6 +103,17 @@ export interface AgentSessionTools {
 /** The engine's `/mcp` server (apps/engine). Null: the session opens without Mythra's tools. */
 export interface AgentToolsPort {
   sessionOpening(p: AgentSessionProfile): AgentSessionTools | null;
+  /**
+   * What `sessionOpening` would hand a session with this profile, without minting a credential:
+   * servers without headers. For "What this agent sees" before a session opens.
+   */
+  preview?(p: AgentSessionProfile): AgentToolsPreview | null;
+}
+
+/** A session's tools as "What this agent sees" shows them: no credential. */
+export interface AgentToolsPreview {
+  mcpServers: Omit<McpServerConfig, "headers">[];
+  instructions: string[];
 }
 
 /** Effective per-project agent settings (packages/project-config): sub-agent limits and follow-ups. */

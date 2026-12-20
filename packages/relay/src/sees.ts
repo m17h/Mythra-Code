@@ -1,5 +1,6 @@
 // Data for the per-thread "What this agent sees" panel. Always built from the current settings:
 // nothing is cached between calls.
+import { dirname } from "node:path";
 import { detectRelay } from "./detect.ts";
 import { defaultRelayEnv, type Provider, type RelayEnv } from "./env.ts";
 import { type InstructionLayer, resolveInstructions } from "./instructions.ts";
@@ -20,6 +21,8 @@ export interface SeenSkill {
   name: string;
   description: string | null;
   path: string;
+  /** The skills folder it was found in (its source root). */
+  root: string;
   source: ResolvedSkill["sourceRoot"];
   invocation: ResolvedSkill["invocation"][Provider];
   load: SkillLoad;
@@ -72,6 +75,7 @@ export async function buildWhatThisAgentSees(
       name: s.name,
       description: s.description,
       path: s.path,
+      root: s.locations.find((l) => l.root === s.sourceRoot)?.rootPath ?? dirname(s.path),
       source: s.sourceRoot,
       invocation: s.invocation[provider],
       load,

@@ -13,8 +13,10 @@ import { isResolved } from "./binding.ts";
 import type { ActorIo } from "./io.ts";
 import { recordLeaseProcess } from "./leases.ts";
 import { handleEvent, type PipelineHost, streamBroken, TurnStream } from "./pipeline.ts";
-import type { OpenedSession, SessionContext } from "./ports.ts";
+import type { OpenedSession } from "./ports.ts";
 import { requestEvent } from "./requests.ts";
+import { recordSession, type SessionRecord, sessionContext } from "./session-record.ts";
+import { iso } from "./support.ts";
 import { snapshot, turnEvent } from "./turns.ts";
 import { loadView, type ThreadStep, type ThreadView, workDir } from "./view.ts";
 
@@ -47,6 +49,7 @@ export interface RunnerHost {
 export class Runner implements PipelineHost {
   readonly #host: RunnerHost;
   #live: LiveSession | null = null;
+  #record: SessionRecord | null = null;
   #halted = false;
   readonly #beginning = new Set<TurnId>();
   stream: TurnStream | null = null;
@@ -65,6 +68,14 @@ export class Runner implements PipelineHost {
 
   nextItemId(): ItemId {
     return this.#host.nextItemId();
+  }
+
+  /** What the last session opened was given (M3.6), and whether it is still the live one. */
+  get session(): { record: SessionRecord; live: boolean } | null {
+    const r = this.#record;
+    if (!r) return null;
+    const live = this.#live;
+    return { record: r, live: !!live && !live.closed && live.generation === r.generation };
   }
 
   usageBase(next: TokenUsage): TokenUsage | null {
@@ -272,7 +283,7 @@ export class Runner implements PipelineHost {
   async #session(v: ThreadView): Promise<LiveSession> {
     const b = v.thread.binding;
     const cwd = workDir(v);
-    const context = await this.#context(v, cwd);
+    const context = await sessionContext(this.io, v, cwd, (m, e) => this.#host.log(m, e));
     const guidance = await readGuidance(this.io.store);
     const key = JSON.stringify([
       b.provider,
@@ -326,29 +337,21 @@ export class Runner implements PipelineHost {
       await opened.session.close().catch(() => {});
       throw new Error("engine halted");
     }
+    this.#record = recordSession({
+      at: iso(this.io.ports.clock.now()),
+      generation,
+      resumed: !!resume,
+      view: v,
+      cwd,
+      profile,
+      context,
+      tools,
+      guidance: steer,
+    });
     const live: LiveSession = { key, generation, opened, closed: false, usage: null, release };
     holder.live = live;
     this.#live = live;
     return live;
-  }
-
-  /** What the engine injects (Relay); a failure to resolve it never blocks the turn. */
-  async #context(v: ThreadView, cwd: string): Promise<SessionContext | null> {
-    const resolve = this.io.ports.features.relay.sessionContext;
-    if (!resolve) return null;
-    const b = v.thread.binding;
-    try {
-      return await resolve.call(this.io.ports.features.relay, {
-        provider: b.provider,
-        cwd,
-        isolated: b.isolated,
-        projectId: v.project.id,
-        projectPath: v.project.path,
-      });
-    } catch (err) {
-      this.#host.log("resolving the injected context failed", err);
-      return null;
-    }
   }
 
   /** Delivers a claimed answer once; the outcome is recorded either way, never retried (R6/R7). */

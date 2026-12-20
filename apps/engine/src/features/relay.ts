@@ -3,8 +3,6 @@
 // Nothing is cached between turns: every session open re-resolves the folders, so a skill or
 // instruction file Relay changed reaches the next turn. The watcher only keeps the `relay` topic's
 // status current.
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import type { engine } from "@mythra/core";
 import type {
   ContextPreview,
@@ -14,7 +12,6 @@ import type {
   ThreadId,
 } from "@mythra/protocol";
 import {
-  BUILTIN_SKILL,
   buildWhatThisAgentSees,
   detectRelay,
   onRelayChange,
@@ -23,12 +20,11 @@ import {
   type RelayEnv,
   type RelayWatcher,
   type Runner,
-  type SeenSkill,
-  type SkillRootKind,
   syncNow,
   type WhatThisAgentSees,
 } from "@mythra/relay";
 import { type Attached, EngineError, loadProject, loadThread, type Tx, workDir } from "./base.ts";
+import { relayContext, toPreview } from "./relay-context.ts";
 
 export interface RelayFeatureOptions {
   env?: RelayEnv | undefined;
@@ -48,46 +44,8 @@ interface Target {
   projectId: ProjectId;
 }
 
-const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
-
-const ORIGIN: Record<SkillRootKind, "relay" | "user" | "project"> = {
-  "claude-project": "project",
-  "agents-project": "project",
-  "claude-user": "user",
-  "codex-home": "user",
-  "agents-user": "user",
-  "relay-agent": "relay",
-  "relay-library": "relay",
-};
-
-const LAYER_KIND = {
-  global: "globalInstructions",
-  project: "projectInstructions",
-  local: "localInstructions",
-} as const;
-
 function isProvider(p: string): p is Provider {
   return (PROVIDERS as readonly string[]).includes(p);
-}
-
-/** The engine-written block listing skills the provider doesn't find itself. */
-function skillsBlock(sees: WhatThisAgentSees, disabled: ReadonlySet<string>): string | null {
-  const index = sees.injection.skillsIndex.filter((s) => !disabled.has(s.name.toLowerCase()));
-  if (index.length === 0) return null;
-  const lines = index.map(
-    (s) => `- ${s.name}${s.description ? `: ${s.description}` : ""} (${s.path})`,
-  );
-  return [
-    "## Skills",
-    "These skills are available. Read a skill's SKILL.md before you use it.",
-    ...lines,
-  ].join("\n");
-}
-
-function disabledBlock(sees: WhatThisAgentSees, disabled: ReadonlySet<string>): string | null {
-  const names = sees.skills.filter((s) => disabled.has(s.name.toLowerCase())).map((s) => s.name);
-  if (names.length === 0) return null;
-  return `Don't use these skills in this project: ${[...new Set(names)].join(", ")}.`;
 }
 
 export class RelayFeature {
@@ -167,7 +125,7 @@ export class RelayFeature {
   ): Promise<ContextPreview> {
     const t = await this.#target(params);
     const [sees, disabled] = await Promise.all([this.#sees(t), this.#disabled(t.projectId)]);
-    return this.#toPreview(sees, disabled);
+    return toPreview(sees, await relayContext(sees, disabled));
   }
 
   /** What the engine adds to a session: injected instruction layers and the skills index. */
@@ -180,13 +138,16 @@ export class RelayFeature {
     if (!isProvider(req.provider)) return { instructions: [], skillRoots: [], digest: "" };
     const t = { ...req, provider: req.provider };
     const [sees, disabled] = await Promise.all([this.#sees(t), this.#disabled(req.projectId)]);
-    const instructions = sees.instructions.flatMap((l) =>
-      l.injection && !l.omitted ? [l.injection.content] : [],
-    );
-    for (const block of [skillsBlock(sees, disabled), disabledBlock(sees, disabled)]) {
-      if (block) instructions.push(block);
-    }
-    return { instructions, skillRoots: [], digest: sha256(JSON.stringify(instructions)) };
+    const ctx = await relayContext(sees, disabled);
+    return {
+      instructions: ctx.instructions,
+      skillRoots: [],
+      digest: ctx.digest,
+      layers: ctx.layers,
+      skills: ctx.skills,
+      injectedBytes: ctx.injectedBytes,
+      problems: ctx.problems,
+    };
   }
 
   async #target(
@@ -226,77 +187,6 @@ export class RelayFeature {
   async #disabled(projectId: ProjectId): Promise<Set<string>> {
     const names = (await this.#o.disabledSkills?.(projectId)) ?? [];
     return new Set(names.map((n) => n.toLowerCase()));
-  }
-
-  async #toPreview(
-    sees: WhatThisAgentSees,
-    disabled: ReadonlySet<string>,
-  ): Promise<ContextPreview> {
-    const layers: ContextPreview["layers"] = [];
-    const problems: ContextPreview["problems"] = [];
-    for (const l of sees.instructions) {
-      if (l.omitted) {
-        problems.push({ kind: "overCap", detail: `${l.path} is past the 256 KiB injection cap` });
-        continue;
-      }
-      const bytes = await readFile(l.realPath).catch(() => null);
-      if (!bytes) {
-        problems.push({ kind: "unreadable", detail: `${l.path} can't be read` });
-        continue;
-      }
-      layers.push({
-        kind: LAYER_KIND[l.scope],
-        path: l.path,
-        origin: l.native ? "native" : "injected",
-        bytes: l.bytes,
-        digest: sha256(l.injection ? l.injection.content : bytes),
-        truncated: l.injection?.truncated ?? false,
-      });
-    }
-    const block = skillsBlock(sees, disabled);
-    if (block) {
-      layers.push({
-        kind: "injected",
-        path: "mythra:skills-index",
-        origin: "injected",
-        bytes: Buffer.byteLength(block),
-        digest: sha256(block),
-        truncated: false,
-      });
-    }
-    const skills = sees.skills.map((s) => this.#skill(s, disabled));
-    for (const s of sees.skills) {
-      if (s.conflicts.length > 0) {
-        problems.push({
-          kind: "nameConflict",
-          detail: `${s.name}: also at ${s.conflicts.join(", ")}`,
-        });
-      }
-    }
-    for (const p of sees.problems)
-      problems.push({ kind: "unreadable", detail: `${p.path}: ${p.message}` });
-    return {
-      provider: sees.provider,
-      isolated: sees.isolated,
-      layers,
-      skills,
-      injectedBytes: sees.injection.instructionBytes + (block ? Buffer.byteLength(block) : 0),
-      problems,
-    };
-  }
-
-  #skill(s: SeenSkill, disabled: ReadonlySet<string>): ContextPreview["skills"][number] {
-    const off = disabled.has(s.name.toLowerCase());
-    return {
-      name: s.name,
-      description: s.description ?? "",
-      path: s.path,
-      realPath: s.path,
-      origin: s.name === BUILTIN_SKILL ? "builtin" : ORIGIN[s.source],
-      invocation: s.invocation,
-      visibility: off || s.load === "by-name" ? "hidden" : s.load,
-      ...(s.conflicts[0] ? { duplicateOf: s.conflicts[0] } : {}),
-    };
   }
 
   async #readStatus(): Promise<RelayStatus> {
