@@ -175,7 +175,9 @@ async function record(
   }
   const short = o.commit.slice(0, 7);
   const later = o.stale ? " Edits made after the Receipt stay uncommitted." : "";
-  const index = o.indexReset ? "" : " Git's index couldn't be refreshed; run `git status` once.";
+  const index = o.indexReset
+    ? ""
+    : " Git's index couldn't be updated, so `git status` may show the kept files as staged changes.";
   s.addItem({
     type: "notice",
     turnId: null,

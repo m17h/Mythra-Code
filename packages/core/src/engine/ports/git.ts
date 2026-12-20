@@ -56,7 +56,8 @@ export interface GitPort {
   applyChanges(path: string, o: { onto: string; from: string; to: string }): Promise<string>;
   /**
    * Keep: commits `tree` exactly on top of `expectedHead` and moves HEAD's branch to it (compare
-   * and set), then resets the index to it. Runs no hook; never pushes.
+   * and set), then sets the index entries of the paths that commit changed as it has them, leaving
+   * every other entry (what the user staged) alone. Runs no hook; never pushes.
    */
   keep(o: { path: string; tree: string; expectedHead: string; message: string }): Promise<{
     commit: string;
