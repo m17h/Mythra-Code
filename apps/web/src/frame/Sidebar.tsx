@@ -40,7 +40,7 @@ export function Sidebar() {
       aria-label="Sidebar"
       inert={state === "closed"}
     >
-      <div className={styles.brand}>
+      <div className={styles.brand} data-window-drag>
         <MythraMark size={18} />
         <span>Mythra Code</span>
       </div>

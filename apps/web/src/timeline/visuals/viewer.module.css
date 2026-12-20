@@ -1,27 +1,15 @@
-/* A visual at full size (round 3.2 visuals.css): it covers the window, on the app's own background.
- * A bar with what it is and what you can do, the stage, and a footer with the caption and the pager. */
+/* A visual at full size (round 3.2 visuals.css): it covers the window, on the app's own background,
+ * under the caption buttons. A bar with what it is and what you can do, the stage, and a footer with
+ * the caption and the pager. */
 .lb {
   position: fixed;
+  z-index: var(--z-dialog);
   inset: 0;
-  width: 100vw;
-  height: 100vh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-1);
-  overflow: hidden;
-}
-
-.lb[open] {
   display: grid;
   grid-template-rows: calc(var(--sp-48) + var(--sp-4)) 1fr var(--sp-64);
-}
-
-.lb::backdrop {
-  background: transparent;
+  color: var(--text-1);
+  overflow: hidden;
+  outline: none;
 }
 
 .scrim {

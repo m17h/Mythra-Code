@@ -1,0 +1,206 @@
+//! The main window's frame (layout.md › Platform). On Windows the shell draws no title bar: the web
+//! view draws the caption buttons in `--caption-zone`, drags the window from its top bars, and calls
+//! the commands below (`SHELL_COMMANDS.window*` in packages/protocol/src/shell.ts). Windows 11's
+//! Snap Layouts get a target of their own over the maximize button (snap.rs). macOS keeps its
+//! native title bar until the Mac pass (M3.8). The platform differences live here and in snap.rs.
+
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, OnceLock};
+
+use serde::{Deserialize, Serialize};
+use tauri::{App, AppHandle, Emitter, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
+
+use crate::tray;
+
+pub const MAIN: &str = "main";
+/// `SHELL_EVENTS.window`.
+const WINDOW_EVENT: &str = "mythra:window";
+
+/// Runs before any page script: the frame is the web view's to draw (`SHELL_CHROME_GLOBAL`).
+#[cfg(windows)]
+const APP_CHROME: &str = r#"Object.defineProperty(globalThis,"__MYTHRA_CHROME__",{value:"app"});"#;
+
+/// `ShellWindowState`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowState {
+    pub maximized: bool,
+    pub maximize_hover: bool,
+    pub maximize_pressed: bool,
+}
+
+static STATE: Mutex<WindowState> = Mutex::new(WindowState {
+    maximized: false,
+    maximize_hover: false,
+    maximize_pressed: false,
+});
+
+/// Wakes the thread that sends the state to the web view. Sending from one thread keeps the
+/// events in order, and never from inside a window procedure (snap.rs changes the state there).
+static EMIT: OnceLock<Sender<()>> = OnceLock::new();
+
+/// `ShellCaptionRect`: an app-drawn caption button, in CSS px from the window's top-right corner.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct CaptionRect {
+    pub right: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl CaptionRect {
+    /// The protocol's bounds; anything else from the web view is ignored.
+    fn valid(&self) -> bool {
+        let within = |v: f64, max: f64| v.is_finite() && (0.0..=max).contains(&v);
+        within(self.right, 4096.0)
+            && within(self.top, 4096.0)
+            && within(self.width, 512.0)
+            && within(self.height, 512.0)
+            && self.width > 0.0
+            && self.height > 0.0
+    }
+}
+
+/// Builds the main window from tauri.conf.json, where it has `create: false` so that this module
+/// decides its frame.
+pub fn create_main_window(app: &App) -> tauri::Result<WebviewWindow> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN)
+        .cloned()
+        .ok_or(tauri::Error::WindowNotFound)?;
+    let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    // No title bar; Tauri keeps the resize borders, and the default `shadow` keeps the system's
+    // shadow and Windows 11's rounded corners.
+    #[cfg(windows)]
+    let builder = builder.decorations(false).initialization_script(APP_CHROME);
+    let window = builder.build()?;
+    start_emitter(app.handle().clone());
+    Ok(window)
+}
+
+fn start_emitter(app: AppHandle) {
+    let (tx, rx) = channel::<()>();
+    if EMIT.set(tx).is_err() {
+        return;
+    }
+    std::thread::spawn(move || {
+        while rx.recv().is_ok() {
+            let state = *lock();
+            let _ = app.emit_to(MAIN, WINDOW_EVENT, state);
+        }
+    });
+}
+
+fn lock() -> std::sync::MutexGuard<'static, WindowState> {
+    STATE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Changes the state; the web view hears about it when it changed.
+pub fn update<R>(change: impl FnOnce(&mut WindowState) -> R) -> R {
+    let mut state = lock();
+    let before = *state;
+    let out = change(&mut state);
+    if *state != before {
+        if let Some(tx) = EMIT.get() {
+            let _ = tx.send(());
+        }
+    }
+    out
+}
+
+/// Keeps the maximized state and the Snap Layouts target in step with the main window.
+pub fn window_event(window: &Window, event: &WindowEvent) {
+    if window.label() != MAIN {
+        return;
+    }
+    if let WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } = event {
+        let maximized = window.is_maximized().unwrap_or(false);
+        update(|s| s.maximized = maximized);
+        #[cfg(windows)]
+        crate::snap::follow(window);
+    }
+}
+
+#[tauri::command]
+pub fn shell_window_state(window: WebviewWindow) -> WindowState {
+    let maximized = window.is_maximized().unwrap_or(false);
+    update(|s| {
+        s.maximized = maximized;
+        *s
+    })
+}
+
+#[tauri::command]
+pub fn shell_window_minimize(window: WebviewWindow) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+pub fn shell_window_toggle_maximize(window: WebviewWindow) {
+    let _ = if window.is_maximized().unwrap_or(false) {
+        window.unmaximize()
+    } else {
+        window.maximize()
+    };
+}
+
+/// The app-drawn close button does what the system's close does (M3.23).
+#[tauri::command]
+pub fn shell_window_close(app: AppHandle) {
+    tray::window_close_requested(&app);
+}
+
+#[tauri::command]
+pub fn shell_window_start_drag(window: WebviewWindow) {
+    let _ = window.start_dragging();
+}
+
+/// Where the web view drew the maximize button. Sync commands run on the main thread, which owns
+/// the window, so snap.rs can create its child window here.
+#[tauri::command]
+pub fn shell_window_caption(window: WebviewWindow, maximize: Option<CaptionRect>) {
+    let maximize = maximize.filter(CaptionRect::valid);
+    #[cfg(windows)]
+    crate::snap::place(&window, maximize);
+    #[cfg(not(windows))]
+    let _ = (window, maximize);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_matches_the_protocol_fixture() {
+        let fixture = include_str!("../../../../packages/protocol/fixtures/v1/shell/window.json");
+        let state = WindowState {
+            maximized: true,
+            maximize_hover: true,
+            maximize_pressed: false,
+        };
+        let want: serde_json::Value = serde_json::from_str(fixture).unwrap();
+        assert_eq!(serde_json::to_value(state).unwrap(), want);
+    }
+
+    #[test]
+    fn caption_layout_reads_the_protocol_fixture() {
+        #[derive(Deserialize)]
+        struct Args {
+            maximize: Option<CaptionRect>,
+        }
+        let fixture = include_str!("../../../../packages/protocol/fixtures/v1/shell/caption.json");
+        let args: Args = serde_json::from_str(fixture).unwrap();
+        let rect = args.maximize.unwrap();
+        assert!(rect.valid());
+        assert_eq!((rect.right, rect.width, rect.height), (46.0, 46.0, 44.0));
+        let bad = CaptionRect {
+            width: f64::NAN,
+            ..rect
+        };
+        assert!(!bad.valid());
+    }
+}

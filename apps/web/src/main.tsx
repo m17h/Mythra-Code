@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { connectWeb } from "./data/connect.ts";
+import { CaptionButtons } from "./frame/CaptionButtons.tsx";
+import { appChrome, followWindow, installWindowDrag } from "./frame/chrome.ts";
 import "./styles/index.css";
 import { startAppearance } from "./theme/persist.ts";
 
@@ -10,6 +12,14 @@ if (!root) throw new Error("Missing #root element");
 
 // The saved appearance; public/appearance-boot.js already set the mode before the first paint.
 startAppearance();
+// Windows' desktop app draws its own frame (layout.md › Platform): every header leaves the caption
+// zone free, the top bars drag the window, and the caption buttons get a root of their own.
+const chrome = appChrome();
+if (chrome) {
+  document.documentElement.dataset.caption = "app";
+  installWindowDrag();
+  followWindow().catch(() => {}); // the buttons still work; Restore just reads Maximize
+}
 const client = connectWeb();
 if (import.meta.hot) import.meta.hot.dispose(() => client.close());
 createRoot(root).render(
@@ -17,3 +27,10 @@ createRoot(root).render(
     <App client={client} />
   </StrictMode>,
 );
+if (chrome) {
+  createRoot(document.body.appendChild(document.createElement("div"))).render(
+    <StrictMode>
+      <CaptionButtons />
+    </StrictMode>,
+  );
+}

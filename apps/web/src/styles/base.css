@@ -59,6 +59,11 @@
     scrollbar-width: thin;
     scrollbar-color: var(--line-2) transparent;
   }
+  /* A top bar that drags the window, when the app draws the frame (frame/chrome.ts) */
+  [data-caption="app"] [data-window-drag] {
+    cursor: default;
+    user-select: none;
+  }
   /* Still: for screenshots and tests. Every transition and loop rests at its end state. */
   [data-still] *,
   [data-still] *::before,

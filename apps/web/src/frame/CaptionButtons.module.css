@@ -1,0 +1,54 @@
+/* The Windows caption buttons (layout.md › Platform; prototype shell.css .caption): the toolbar's
+ * height, top right, over every layer, dialog and toast. */
+.caption {
+  position: fixed;
+  z-index: var(--z-caption);
+  top: 0;
+  right: 0;
+  display: flex;
+  height: var(--toolbar-h);
+}
+
+.button {
+  display: grid;
+  place-items: center;
+  width: var(--caption-w);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  transition:
+    background-color var(--dur-1) linear,
+    color var(--dur-1) linear;
+}
+
+/* Maximize gets the pointer through the shell (data-hover, data-pressed): its Snap Layouts target
+ * lies over it. The others see it themselves. */
+.button:hover,
+.button[data-hover] {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+
+.button:active,
+.button[data-pressed] {
+  background: var(--fill-press);
+  color: var(--text-1);
+  transition: none;
+}
+
+.close:hover {
+  background: var(--caption-close);
+  color: var(--on-caption-close);
+}
+
+.close:active {
+  background: color-mix(in srgb, var(--caption-close) 88%, transparent);
+  color: var(--on-caption-close);
+}
+
+/* The window isn't the active one: the glyphs step back, as the system's own do */
+.caption[data-inactive] .button:not(:hover, [data-hover]) {
+  color: var(--text-3);
+}

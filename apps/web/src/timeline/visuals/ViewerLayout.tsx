@@ -31,7 +31,7 @@ export function Layout({
 }) {
   return (
     <>
-      <header className={styles.bar} data-chrome>
+      <header className={styles.bar} data-chrome data-window-drag>
         <span className={styles.kindIcon}>{icon}</span>
         <div className={styles.t}>
           <span className={styles.title}>{title}</span>
