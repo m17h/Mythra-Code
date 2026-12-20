@@ -754,3 +754,54 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       M2.8 and M2.9 replace it.
     - "Clone a repository" and the glow on the row you came from (M3.12) aren't built.
     - Toasts sit bottom-right of the main area, over the Agents panel when it's docked.
+- **Settings screens: M3.20, and the UI halves of M3.22, M3.23 and M3.24 (branch
+  `t3/settings-screens-ui`):**
+  - **What landed:** `apps/web/src/settings/`, mounted by `routes/SettingsSections.tsx`. General
+    (When I close the window → `window.onClose`; Name new threads for me and Written by →
+    `titles`, models from `titles.models` with the real logos and the example row; Notifications →
+    `notifications.enabled`, which the shell already reads). Appearance (mode, theme cards, accent
+    swatches, interface and code font, conversation text size, density, motion, and a two-mode
+    preview, all through `setAppearance()` → `applyAppearance()`). Providers (each provider's logo,
+    sign-in state, account label and version from the `providers` topic, with Check again →
+    `providers.refresh`; the dictation key). Sub-agents (the guidance box, empty by default, the
+    example placeholder, "What you say in a chat overrides this", a 2,000-character counter, the
+    models you can name). Agent Relay (the `relay` topic: set up or not, last sync, library folder,
+    skills, what each agent gets; Sync now → `relay.syncNow`). Keyboard (keyboard.md, read-only).
+  - **Writes:** every settings write is one `settings.update` per gesture with the settings revision
+    the client holds, never retried. A control shows the value it asked for only while the write is
+    in flight, then the engine's; a refusal says why under the control. The guidance saves on blur
+    and after an 800 ms pause in typing (`settings/guidance.ts`, a pure reducer): an engine update
+    never replaces unsaved text, a failed save keeps the text and waits for a new edit or Try again,
+    and text over the limit is never sent.
+  - **Dictation key:** typed into an uncontrolled password field (never React state, so never
+    mirrored into a `value` attribute), sent once with `voice.setKey`, then the field is emptied.
+    After that the screen shows only "Saved · OpenAI" (from `voice.status`), Replace and Remove
+    (`voice.clearKey`, asked once). A refusal's message has the key cut out if the engine echoes it.
+  - **Tests:** `settings/Settings.test.tsx`: the key is never on the page after saving or in a
+    refusal; a failed guidance save keeps the text and isn't resent on its own, and Try again sends
+    it with the revision; past the limit nothing is sent; an engine update doesn't replace typing.
+  - **Verified** in the real web app against the composed engine with the fake provider in both
+    slots (a temporary `dev: true` copy of `testing/fake-engine.ts` with model lists and a read-only
+    mode, deleted afterwards) and a seeded Agent Relay setup. Screenshots of every section, light
+    and dark at 1280 × 800, are in `%LOCALAPPDATA%\mythra-dev\shots\settings\`.
+  - **Outside the item's files:** `routes/SettingsLayer.module.css`: the layer's rise animation
+    now fills `backwards` instead of `both`. With `both`, the finished animation left a transform on
+    the layer, which made it the containing block of every `position: fixed` menu inside, so
+    Settings' pickers opened a sidebar-width to the right (off screen).
+  - **Decisions:** no "Start when you sign in" (not in the plan). Provider rows offer Check again
+    instead of round 3.2's Manage, which had nothing to open. Sub-agents shows Access as a fact and
+    leaves out "At most at once" (that limit is per project, in project config). The title picker
+    marks the engine's suggested model "cheapest", which is how the engine picks it. Voice
+    language, read-aloud and the update channel (round 3.2's Voice and Updates groups) aren't
+    engine settings, so they aren't shown.
+  - **Open:**
+    - The quit dialog stays native (`tray.rs`, PLATFORM-022): the shell decides before the web view
+      is involved, and there's no event to hand it to the web view. A web dialog matching
+      `o-quit-dialog` (threads and sub-agent counts) needs a shell event and a reply command first.
+    - Provider API keys ("Claude API key", "Codex API key") and the weekly spending limit in round
+      3.2's Providers shot have no engine support: there's no command to store a provider key, and
+      budgets are `daily`, `monthly` or `thread`, not weekly. Spending limits are left to the Usage
+      screen.
+    - Signing in or out of a provider happens in the provider's own app; the row says so.
+    - `routes/SettingsLayer.module.css` still holds the M2.7 placeholder classes (`setTitle`,
+      `rows`, `later` and so on), now unused; the frame's owner can drop them.
