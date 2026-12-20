@@ -2,8 +2,11 @@ import { selectThread } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { useCommand } from "../data/commands.ts";
+import { useCanCall, useCommand } from "../data/commands.ts";
 import { useSelector } from "../data/hooks.ts";
+import { HandoffHost, handoffBlocked } from "../handoff/HandoffHost.tsx";
+import { openHandoff } from "../handoff/open.ts";
+import { useCapability } from "../thread-about/data.ts";
 import { Button, IconButton } from "../ui/Button.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { TextField } from "../ui/Field.tsx";
@@ -42,6 +45,7 @@ export function ThreadControls({
         onClick={() => frame.toggleDrawer(drawerOf)}
       />
       {!agent && <ThreadMenu threadId={threadId as ThreadId} />}
+      {!agent && <HandoffHost threadId={threadId} />}
     </div>
   );
 }
@@ -54,6 +58,9 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
   const toast = useToast();
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
+  const handoffOn = useCapability("handoff");
+  const canHandoff = useCanCall("handoff.start");
+  const handoffWhy = thread ? handoffBlocked(thread) : "Loading the thread";
 
   const setArchived = async (archived: boolean) => {
     const done = await archive.run({ threadId, archived });
@@ -93,6 +100,16 @@ function ThreadMenu({ threadId }: { threadId: ThreadId }) {
         >
           Rename…
         </MenuItem>
+        {handoffOn && thread?.lineage.kind !== "child" && (
+          <MenuItem
+            icon="relay"
+            disabled={!!handoffWhy || !canHandoff}
+            {...(handoffWhy ? { reason: handoffWhy } : {})}
+            onSelect={() => openHandoff(threadId)}
+          >
+            Hand off…
+          </MenuItem>
+        )}
         <MenuSeparator />
         <MenuItem
           icon="archive"
