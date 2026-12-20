@@ -3,6 +3,12 @@
  * Nothing sits between the toolbar and the conversation (rule 18). */
 
 .conv { position: absolute; inset: 0; display: flex; flex-direction: column; }
+/* The conversation scrolls under the toolbar; its top edge fades, like the composer's, so a line cut in
+   half reads as scrolled. A painted gradient, not a mask: cheap on a large scrolling surface. */
+.conv::before {
+  content: ""; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: var(--sp-16); pointer-events: none;
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg-content) 0%, transparent), var(--bg-content));
+}
 .measure { width: 100%; max-width: calc(var(--measure) + 2 * var(--sp-24)); margin: 0 auto; padding-left: var(--sp-24); padding-right: var(--sp-24); }
 
 /* ───────── Timeline ───────── */

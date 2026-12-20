@@ -68,8 +68,8 @@ the palette's Agents group, and a sub-agent with its terminal.
 | 2 | Drawer | The top output line was cut through its letters under the tab row, like a rendering glitch | R5 | The output fades out over 14 px under the tab row, so a cut line reads as scrolled |
 | 3 | A waiting sub-agent | Its work log said "Read Waiting for Opus": a fallback printed its status as if it were a file it read | R1, R5 | The agent has a real log, and the fallback is gone |
 
-A last pass, over the final clips and while writing system.md against the code, found three more
-gaps, all now fixed:
+A last pass, over the final clips and shots and while writing system.md against the code, found four
+more gaps, all now fixed:
 
 - **The toolbar drew things over each other during push and pop** (R5, R15). In `02-agent-and-back`
   at +40 ms, the checkout chip slid through the Run control as it left or arrived, the title travelling
@@ -82,6 +82,9 @@ gaps, all now fixed:
 - **The panel cut names and activities with no way to read them** (R21). Each now shows its full text
   on hover when it is cut off. Also, the work log's open state was shared between a thread and its
   agents, a prototype bug; now each view keeps its own.
+- **The conversation's top line was cut through its letters under the toolbar** (R5). This happened
+  whenever the conversation was scrolled, as it is with the drawer open (`d-run-1280`). Fix: its top
+  16 px fade, like the composer's edge and the drawer's.
 
 ## Rules 1–21
 

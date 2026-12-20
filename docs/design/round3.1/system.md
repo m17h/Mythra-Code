@@ -357,7 +357,9 @@ a fill that fades in feels slow. Only things that appear, leave or move are anim
 
 ### 7.3 The thread
 
-- **Nothing above the conversation** (rule 18). The toolbar is the only chrome over it.
+- **Nothing above the conversation** (rule 18). The toolbar is the only chrome over it. The
+  conversation scrolls under it, and its top 16 px fade like the composer's 24, so a line cut in half
+  reads as scrolled (a painted gradient, not a mask, so it costs nothing to scroll).
 - **Timeline items:**
   - the bubble (yours, right, `--bg-bubble`, 12 radius);
   - **pins** under the bubble, right-aligned like a footnote, at the meta size: "Done when" and
@@ -548,7 +550,7 @@ it, and so did these round 3.1 checks:
   266 in the same frames; both are 83% of the way at 100 ms.
 - **Drawer** (`03-run-and-terminal`): the drawer's top moves 800 → 544 and the composer's 653 → 397 in
   the same frames.
-- The largest gap between frames in any clip was under 25 ms.
+- The largest gap between frames in any clip was 25 ms (two frames at 50 fps are 20 ms apart).
 
 ## 9. Performance rules for the real app
 
