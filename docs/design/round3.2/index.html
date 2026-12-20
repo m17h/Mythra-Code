@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-booting>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mythra Code · round 3.2</title>
+<script>
+  /* Resolve the appearance before the first paint, so there is never a flash of the wrong mode.
+     Order: URL flags (used by the capture scripts), then saved settings, then the system. */
+  (function () {
+    var r = document.documentElement;
+    var q = new URLSearchParams((location.hash.split("?")[1]) || "");
+    var s = {};
+    try { s = JSON.parse(localStorage.getItem("mythra-r3-appearance") || "{}"); } catch (e) { s = {}; }
+    var pick = function (k, f, d) { return q.get(k) || s[f] || d; };
+    var mode = pick("mode", "modePref", "system");
+    if (mode === "system") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    var motion = pick("motion", "motion", "system");
+    if (motion === "system") motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "reduced" : "full";
+    r.dataset.mode = mode;
+    r.dataset.theme = pick("theme", "theme", "mythra");
+    r.dataset.accent = pick("accent", "accent", "orange");
+    r.dataset.density = pick("density", "density", "default");
+    r.dataset.uiFont = pick("font", "uiFont", "segoe-var");
+    r.dataset.codeFont = pick("code", "codeFont", "cascadia-mono");
+    r.dataset.textSize = String(pick("text", "text", 15));
+    r.dataset.motion = motion;
+    if (q.get("still") === "1") r.setAttribute("data-still", "");
+  })();
+</script>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="thread.css">
+<link rel="stylesheet" href="pages.css">
+<link rel="stylesheet" href="visuals.css">
+<link rel="stylesheet" href="motion.css">
+</head>
+<body>
+<div id="app" class="app" data-sidebar="open">
+  <aside id="sidebar" class="sidebar" aria-label="Sidebar"></aside>
+  <div class="main">
+    <header id="toolbar" class="toolbar"></header>
+    <main id="view" class="view"></main>
+    <aside id="agents" class="agents" aria-label="Agents"></aside>
+    <div id="layer" class="layer-host"></div>
+  </div>
+</div>
+<div class="caption"></div>
+<div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="overlay"></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="icons.js"></script>
+<script src="logos.js"></script>
+<script src="data.js"></script>
+<script src="data-visuals.js"></script>
+<script src="core.js"></script>
+<script src="views-shell.js"></script>
+<script src="views-thread.js"></script>
+<script src="views-agents.js"></script>
+<script src="views-pages.js"></script>
+<script src="views-config.js"></script>
+<script src="views-visuals.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
