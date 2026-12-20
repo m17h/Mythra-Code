@@ -99,3 +99,12 @@ we're much closer now than we were before."
     look at sub agent threads if they want but it should be displayed in the main chat window with an
     easy button to go back to the parent thread." One obvious "back to <parent>" control, always visible
     while viewing a sub-agent (and the keyboard equivalent), and the parent's place is kept on return.
+21. **A sub-agents window you can hide and bring back.** "This also means we need a nice persistent
+    window that can be hidden and reopened easily that displays all currently active sub agents and users
+    can easily click on any one of them to see their thread." One clearly labelled place (for example
+    "Agents") listing every active sub-agent: name, provider and model, what it's doing now, how long it
+    has run, and its state. It stays where the user left it (open or hidden, across threads and
+    restarts), toggles with one button and a shortcut, and shows a count while hidden. Clicking a row
+    opens that sub-agent's thread in the main window (rule 20). It is for watching and jumping, never for
+    approving (rule 17), and it must stay readable with 10+ sub-agents. This is the one panel that earns a
+    permanent spot; it must not reintroduce the mystery panel of rule 19.
