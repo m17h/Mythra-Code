@@ -91,6 +91,8 @@ export class World {
         return { status: this.get("relayStatus", "_") ?? makeRelayStatus() };
       case "thread":
         return this.threadSnapshot(String(p.threadId));
+      case "agents":
+        return this.agentsSnapshot();
       case "project":
         return this.projectSnapshot(String(p.projectId));
       case "task":
@@ -127,6 +129,8 @@ export class World {
         return this.inTask(type, v, String(p.taskId));
       case "output":
         return v.outputId === p.outputId;
+      case "agents":
+        return type === "childTask" || this.agentThreadIds().has(String(v.id));
       default:
         return true;
     }
@@ -160,6 +164,24 @@ export class World {
     }
     if (type === "checkRun") return this.get("thread", String(v.threadId))?.taskId === taskId;
     return v.taskId === taskId;
+  }
+
+  /** Every child task (the fake keeps no finished-turn rule), and the threads they link. */
+  private agentsSnapshot(): unknown {
+    const ids = this.agentThreadIds();
+    return {
+      children: this.list("childTask"),
+      threads: this.list("thread").filter((t) => ids.has(String(t.id))),
+    };
+  }
+
+  private agentThreadIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const c of this.list("childTask")) {
+      ids.add(String(c.parentThreadId));
+      ids.add(String(c.childThreadId));
+    }
+    return ids;
   }
 
   private threadSnapshot(threadId: string): unknown {

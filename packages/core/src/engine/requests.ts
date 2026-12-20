@@ -205,6 +205,8 @@ export async function answerInStep(
       turnId: request.turnId,
       notice: "info",
       text: `The parent agent answered: ${summarize(answer)}${noteOf(answer)}`,
+      // The UI draws this as "<parent> allowed <command>" from the request it names (M3.12).
+      refs: [{ type: "request", id: request.id }],
     });
   }
   for (const e of r.effects) {
@@ -273,6 +275,7 @@ export function denyRoutedInStep(
     turnId: request.turnId,
     notice: "info",
     text: `Mythra denied this request: ${reason}`,
+    refs: [{ type: "request", id: request.id }],
   });
   for (const e of r.effects) {
     if (e.type === "respondToProvider") step.tx.afterCommit(() => io.respond(request.id, e.answer));

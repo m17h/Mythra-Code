@@ -1,17 +1,27 @@
 import type { ProjectId, ThreadId } from "@mythra/protocol";
+import { useNavigate } from "@tanstack/react-router";
+import { noteOpened } from "./agents/back.ts";
 import { Composer } from "./composer/Composer.tsx";
 import { useThread } from "./data/hooks.ts";
 import { Requests } from "./Requests.tsx";
 import { Timeline } from "./timeline/Timeline.tsx";
 
-// A sub-agent's thread opens in the main window (feedback rule 20). Until M2.7's router wiring
-// passes its own opener, the hash route is the one way in that needs no router context here.
-function openThread(projectId: ProjectId, threadId: string) {
-  window.location.hash = `#/projects/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(threadId)}`;
+// A sub-agent's thread opens in the main window, pushed over this one (feedback rule 20); Back
+// returns focus to the record row it was opened from (agents/back.ts).
+function useOpenAgent(projectId: ProjectId, threadId: ThreadId) {
+  const navigate = useNavigate();
+  return (agentId: string) => {
+    noteOpened(agentId, "record");
+    void navigate({
+      to: "/projects/$projectId/threads/$threadId/agents/$agentId",
+      params: { projectId, threadId, agentId },
+    });
+  };
 }
 
 export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId: ThreadId }) {
   const { thread, status, deliveryUnknown } = useThread(threadId);
+  const openAgent = useOpenAgent(projectId, threadId);
   if (status?.phase === "error" || status?.phase === "closed")
     return <p role="alert">Thread unavailable · {status.reason}</p>;
   if (!thread) return <p>Loading thread…</p>;
@@ -25,7 +35,7 @@ export function Thread({ projectId, threadId }: { projectId: ProjectId; threadId
       {deliveryUnknown && (
         <p role="alert">Delivery unknown. Check the previous turn before sending again.</p>
       )}
-      <Timeline threadId={threadId} openThread={(id) => openThread(projectId, id)} />
+      <Timeline threadId={threadId} openThread={openAgent} />
       <Requests threadId={threadId} />
       <Composer threadId={threadId} />
     </div>

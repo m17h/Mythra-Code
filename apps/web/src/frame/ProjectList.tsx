@@ -2,6 +2,7 @@ import { type EntityOf, selectThread } from "@mythra/client";
 import type { ProjectId, ThreadId } from "@mythra/protocol";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useAgentGlyph } from "../agents/data.ts";
 import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
@@ -199,6 +200,7 @@ function ThreadRow({
   const archive = useCommand("thread.archive");
   const toast = useToast();
   const agentTitle = useSelector((s) => (agentId ? selectThread(s, agentId)?.title : undefined));
+  const agentGlyph = useAgentGlyph(agentId);
   const setArchived = async (archived: boolean) => {
     const done = await archive.run({ threadId: thread.id as ThreadId, archived });
     if (!done) return;
@@ -253,6 +255,7 @@ function ThreadRow({
           tabIndex={0}
           tone="child"
           current
+          glyph={<StateGlyph kind={agentGlyph} size={12} />}
           aria-label={`Sub-agent: ${agentTitle ?? "agent"}`}
           title={agentTitle ?? "Sub-agent"}
           data-tip-overflow=""

@@ -1,6 +1,7 @@
 // One timeline row, by kind. Rows are memoized on their row object, which `buildRows` keeps
 // identical while nothing in it changed, so a streaming reply re-renders only itself.
 import { memo } from "react";
+import { AgentBrief, WakeLine } from "../agents/AgentLines.tsx";
 import { AgentsRecord } from "./AgentsRecord.tsx";
 import { useTimelineEnv } from "./context.ts";
 import { Icon } from "./icons.tsx";
@@ -16,6 +17,10 @@ import { VisualFrame } from "./visuals/VisualFrame.tsx";
 export const RowView = memo(function RowView({ row }: { row: Row }) {
   switch (row.kind) {
     case "user":
+      // A sub-agent's brief comes from its parent agent, not from you, and a wake is Mythra talking
+      // to the agent (agents/AgentLines.tsx).
+      if (row.item.origin === "delegated") return <AgentBrief item={row.item} />;
+      if (row.item.origin === "childWake") return <WakeLine item={row.item} />;
       return <UserMessage item={row.item} />;
     case "run":
       return <RunRow rowKey={row.key} turn={row.turn} work={row.work} />;

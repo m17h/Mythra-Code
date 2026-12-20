@@ -2,6 +2,7 @@ import { selectThread } from "@mythra/client";
 import type { ThreadId } from "@mythra/protocol";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { AgentMenu } from "../agents/AgentMenu.tsx";
 import { useCommand } from "../data/commands.ts";
 import { useSelector } from "../data/hooks.ts";
 import { Button, IconButton } from "../ui/Button.tsx";
@@ -41,7 +42,7 @@ export function ThreadControls({
         pressed={shown}
         onClick={() => frame.toggleDrawer(drawerOf)}
       />
-      {!agent && <ThreadMenu threadId={threadId as ThreadId} />}
+      {agent ? <AgentMenu threadId={threadId} /> : <ThreadMenu threadId={threadId as ThreadId} />}
     </div>
   );
 }

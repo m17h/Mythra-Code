@@ -1,6 +1,7 @@
 import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { threadPath, useSettingsNav } from "../routes/nav.ts";
+import { goBack, trailOf } from "../agents/back.ts";
+import { useSettingsNav } from "../routes/nav.ts";
 import { matches, typingTarget } from "../ui/keys.ts";
 import { useFrame } from "./state.tsx";
 
@@ -24,6 +25,8 @@ export function useFrameKeys() {
   live.current = { frame, params, settings, navigate, router, settingsNav };
 
   useEffect(() => {
+    // Back from a sub-agent needs to know where you came from (agents/back.ts).
+    trailOf(live.current.router.history);
     // Where focus was before the drawer took it from a key, to give it back when it hides.
     let beforeDrawer: HTMLElement | null = null;
 
@@ -47,14 +50,14 @@ export function useFrameKeys() {
     };
 
     const onEscape = (e: KeyboardEvent) => {
-      const { frame, params, settings, navigate, settingsNav } = live.current;
+      const { frame, params, settings, router, settingsNav } = live.current;
       if (settings) return settingsNav.close();
       if (frame.layout.sidebar === "peek") return frame.closePeek();
       if (frame.layout.agents === "over") return frame.toggleAgents();
       if (params.agentId && params.projectId && params.threadId) {
         // With a draft in a field, the first Esc only leaves the field (keeping the draft).
         if (typingTarget(e.target)) return (e.target as HTMLElement).blur();
-        return void navigate(threadPath(params.projectId, params.threadId));
+        return goBack(router.history);
       }
     };
 
@@ -79,7 +82,8 @@ export function useFrameKeys() {
         if (drawerKey(true)) e.preventDefault();
         return;
       }
-      if (matches(e, "Alt+←")) return run(() => router.history.back());
+      // In a sub-agent, Alt+← goes where the Back pill does (one kind of Back, round 3.2).
+      if (matches(e, "Alt+←")) return run(() => goBack(router.history));
       if (matches(e, "Alt+→")) return run(() => router.history.forward());
       if (e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) onEscape(e);
     };

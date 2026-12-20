@@ -84,24 +84,6 @@
   color: var(--text-1);
 }
 
-.column :global(button) {
-  height: var(--control-h-sm);
-  padding: 0 var(--sp-8);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
-  background: var(--bg-raised);
-  color: var(--text-1);
-  font-size: var(--fs-meta);
-}
-
-.column :global(button:hover) {
-  background-image: linear-gradient(var(--fill-hover), var(--fill-hover));
-}
-
-.column :global(button:disabled) {
-  opacity: var(--ghost);
-}
-
 .column :global(textarea) {
   width: 100%;
   padding: var(--sp-12) var(--sp-16);

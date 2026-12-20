@@ -57,13 +57,3 @@
   padding: 0 var(--sp-8) var(--sp-24);
   scrollbar-gutter: stable;
 }
-
-.empty {
-  margin: 0;
-  padding: var(--sp-32) var(--sp-16);
-  color: var(--text-3);
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  text-align: center;
-  text-wrap: pretty;
-}

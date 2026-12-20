@@ -21,8 +21,19 @@ export interface PublishedRoute {
 
 export type SubItem =
   | { kind: "delta"; watermark: string; ops: DeltaOpInput[] }
-  | { kind: "resnapshot"; reason: "overflow"; snapshot: unknown; watermark: string }
+  | {
+      kind: "resnapshot";
+      reason: "overflow" | "scopeChanged";
+      snapshot: unknown;
+      watermark: string;
+    }
   | { kind: "closed"; reason: "notFound" };
+
+/** A child task's parent and child threads, which an `agents` subscription hears. */
+const threadsOf = (task: unknown) => {
+  const t = task as { parentThreadId?: unknown; childThreadId?: unknown };
+  return [String(t.parentThreadId), String(t.childThreadId)];
+};
 
 export interface SubscriptionSink {
   /** Items are waiting: call `take()`. Called on each empty → non-empty edge, never re-entrantly. */
@@ -102,6 +113,10 @@ class Sub implements Subscription {
       this.#buffer.push(batch);
       return;
     }
+    if (this.#outOfScope(batch)) {
+      this.#reread("scopeChanged");
+      return;
+    }
     const ops: DeltaOpInput[] = [];
     let watermark = "";
     for (const c of batch.ops) {
@@ -115,6 +130,23 @@ class Sub implements Subscription {
     if (ops.length === 0) return;
     this.#push({ kind: "delta", watermark, ops });
     if (this.#bytes > this.#bus.maxPendingBytes) this.#overflow();
+  }
+
+  /**
+   * The `agents` topic follows its tasks' threads. A task whose parent or child thread it doesn't
+   * hear yet (a new launch, a new parent) changes its scope: it reads a fresh snapshot, which brings
+   * those threads and their route keys, rather than showing an agent without its thread.
+   */
+  #outOfScope(batch: Batch): boolean {
+    if (this.ref.topic !== "agents" || this.afterSeq === null) return false;
+    const after = this.afterSeq;
+    return batch.ops.some(
+      (c) =>
+        c.seq > after &&
+        c.op.op === "upsert" &&
+        c.op.ref.type === "childTask" &&
+        threadsOf(c.op.value).some((id) => !this.interest.has(`thread:${id}`)),
+    );
   }
 
   /** A thread's subscription follows its checkout as the thread moves between checkouts. */
@@ -135,6 +167,11 @@ class Sub implements Subscription {
   }
 
   #overflow(): void {
+    this.#reread("overflow");
+  }
+
+  /** Drops what's queued and sends a fresh snapshot; changes meanwhile are buffered (settle). */
+  #reread(reason: "overflow" | "scopeChanged"): void {
     this.#queue = [];
     this.#bytes = 0;
     this.afterSeq = null;
@@ -142,7 +179,7 @@ class Sub implements Subscription {
       (read) => {
         if (!this.closed) {
           const { snapshot, watermark } = read;
-          this.settle(read, { kind: "resnapshot", reason: "overflow", snapshot, watermark });
+          this.settle(read, { kind: "resnapshot", reason, snapshot, watermark });
         }
       },
       () => {

@@ -791,3 +791,64 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
       deliveryUnknown banner beside the timeline's record.
     - `fake-engine.ts` runs with `dev: false`, so Vite on :5173 can't use it. This check used a
       temporary copy, now deleted.
+- **M3.12 managed sub-agents UI (branch `t3/managed-subagents-ui`):**
+  - **What landed:** `apps/web/src/agents/`. The Agents panel shows totals ("7 working · 1
+    waiting"), one group per thread, and two-line rows: glyph, name and coarse age, then provider
+    logo, model and what the agent is doing now. Finished agents fold into "2 done · 1 stopped".
+    ↑/↓/J/K/Home/End move between rows. A row opens the sub-agent pushed over its thread. The
+    toolbar's "Agents N" counts every thread, not only the ones this window subscribed to. The
+    panel shows no approvals and uses no accent colour.
+  - **The sub-agent view** is the router's `agents/$agentId` child of the thread route, so the
+    thread stays mounted under it. The Back pill, Esc and Alt+← all call `agents/back.ts`
+    `goBack`, which pops when the thread is the previous entry and replaces otherwise (with
+    tests). Focus returns to the row that opened the agent, which glows once (`--dur-came`).
+    The view shows "Opus started this agent for <thread>", the brief labelled with the agent that
+    sent it, and quiet lines for what the parent allowed or denied, or what Mythra denied when
+    nobody answered. "Asked Opus to run …" shows while a request is open. The ⋯ menu has "Stop
+    this agent" (`child.cancel`). The `openThread` hash route in `Thread.tsx` is now router
+    navigation. The sidebar nests only the viewed sub-agent, with its state glyph.
+  - **The agent record:** "Started 9 agents · 5 working · 1 waiting · 2 done · 1 stopped", then
+    "Opus answered 2 requests from them: 1 allowed, 1 denied", with every count from the engine.
+    Unfolded, it lists one row per agent and the requests that agent answered. A paid launch shows
+    its cost source ("API key") on its row as a notice; nothing waits on the user. The parent's
+    `childWake` messages are written for the agent, so the conversation shows one quiet line
+    ("Agent updates went to Opus") instead of the raw text.
+  - **Engine and protocol (read-only additions):**
+    - An `agents` topic (`childTask` and `thread` entities). It holds every non-terminal task, plus
+      the finished tasks of each parent's latest run while that parent is busy or still has active
+      agents. A task on a thread outside the subscription's scope resnapshots it (`scopeChanged`),
+      so a new parent's title arrives with its first agent.
+    - A `child.requests` query: the routed requests of a parent or child thread.
+    - The "parent agent answered" and "Mythra denied" notices now carry a `request` ref.
+  - **Engine fix:** the reducer's C4 and C5 (`requestOpened` → `blocked`, `requestSettled` →
+    `running`) were never dispatched, so a sub-agent waiting on its parent still read `running`.
+    `delegation/blocked.ts` now derives them from the child's open routes whenever a route opens
+    or closes. The agents-topic test now covers it.
+  - **Also:** removed the button rules from the interim shim in `ThreadPage.module.css`. They
+    outranked every timeline button's own class (24 px boxes with borders); the h1 and textarea
+    rules are still there.
+  - **Verified live** with the composed engine in dev mode and the fake provider: two parents in
+    two projects with 11 sub-agents (done, stopped, working, waiting, one denied by the parent, one
+    allowed, one paid on an API key, one denied by Mythra after the 10-minute window). Back kept
+    the parent's scroll position while the parent kept streaming (176 → 176 px). Esc and Alt+←
+    both landed on the thread, with focus on the row. Stop moved an agent into "2 done · 2
+    stopped". Another agent's Vite held :5173, and the engine accepts only that dev origin, so this
+    check used a temporary Vite on :5179 behind an origin-rewriting proxy (deleted).
+  - **Tests:** `agents/back.test.ts` (Back and Alt+← agree, and forward works),
+    `agents/approvals.test.tsx` (a routed request never shows Allow or Deny), and
+    `apps/engine/src/mcp/agents-topic.test.ts` (unsubscribed threads, the scope resnapshot, and
+    `blocked`).
+  - **Shots:** `%LOCALAPPDATA%\mythra-dev\shots\m3.12\`.
+  - **Open:**
+    - "Doing now" subscribes to each running child's thread topic while the panel is open. A
+      summary field on `ChildTask` (or on the agents topic) would avoid that.
+    - `queued` was not seen live: past `maxActiveChildren`, `mythra_delegate` refuses with
+      `fanout_limit` instead of queueing.
+    - The client store's `upsert` has no revision guard, so the agents topic never re-publishes a
+      thread doc it didn't change.
+    - The engine's dev origin is fixed at `http://localhost:5173`, so two agents can't each run a
+      Vite against their own engine.
+    - The fake provider joins consecutive text steps without a space ("…run it.Understood…").
+    - `engine/view.ts` passes `activeChildren: false` to `deriveActivity`, so a parent whose turn
+      ended never reads `waitingChildren`. The panel's "finished" rule checks for active tasks
+      itself.

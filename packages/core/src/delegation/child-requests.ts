@@ -13,6 +13,7 @@ import { turnEvent } from "../engine/turns.ts";
 import { Tx } from "../engine/tx.ts";
 import { insertRow, updateRows } from "../store/sql.ts";
 import type { Store } from "../store/store.ts";
+import { syncBlocked } from "./blocked.ts";
 import { activeTurn, commit, type DelegationCtx } from "./context.ts";
 import { touchDesk } from "./desk-refresh.ts";
 import { requestsWakeText, requestView } from "./request-views.ts";
@@ -138,6 +139,7 @@ export async function routeOpened(
     await denyRoute(ctx, req.id, why);
     return null;
   }
+  await syncBlocked(ctx, e.childThreadId, req.prompt.kind === "question" ? "question" : "approval");
   ctx.changed([task.id]); // a blocking wait on this task returns with the request (§4.4)
   return { parentThreadId, deadlineMs: ANSWER_WINDOW_MS };
 }
@@ -194,6 +196,7 @@ export async function closeRoute(
   );
   if (row.wake_id) await dropRequestsFromWake(ctx, tx, row.wake_id, [requestId], at);
   await commit(ctx, tx);
+  await syncBlocked(ctx, row.child_thread_id);
 }
 
 /** The deadline passed: deny whatever is still open, and close whatever was answered meanwhile. */

@@ -1,9 +1,11 @@
-import { selectThread } from "@mythra/client";
-import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
+import { type EntityOf, selectThread } from "@mythra/client";
+import { useLocation, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useAgentsAtWork, useDeskByThread, useInbox } from "../data/frame.ts";
+import { goBack } from "../agents/back.ts";
+import { useAgentsAtWork } from "../agents/data.ts";
+import { ProviderLogo } from "../composer/ProviderLogo.tsx";
+import { useDeskByThread, useInbox } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
-import { threadPath } from "../routes/nav.ts";
 import { CountPill } from "../ui/Badge.tsx";
 import { IconButton } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -108,7 +110,7 @@ function Crumb({
   );
   const agent = useSelector((s) => (params.agentId ? selectThread(s, params.agentId) : undefined));
   const desk = useDeskByThread();
-  const navigate = useNavigate();
+  const router = useRouter();
 
   let inner: ReactNode = null;
   if (params.agentId && params.threadId && params.projectId) {
@@ -123,12 +125,17 @@ function Crumb({
           aria-label={`Back to ${back}`}
           data-tip={`Back to ${back}`}
           data-kbd="Esc"
-          onClick={() => void navigate(threadPath(params.projectId ?? "", params.threadId ?? ""))}
+          onClick={() => goBack(router.history)}
         >
           <Icon name="arrow-left" size={14} />
           {needs && <span className={styles.needsDot} role="img" aria-label="Needs you" />}
           <span className={styles.ell}>{back}</span>
         </button>
+        {agent && (
+          <ProviderLogo
+            provider={{ id: agent.binding.provider } as Pick<EntityOf<"provider">, "id">}
+          />
+        )}
         <span className={styles.here} data-tip-overflow="">
           {agent?.title ?? "Sub-agent"}
         </span>

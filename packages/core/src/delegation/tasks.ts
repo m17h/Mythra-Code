@@ -1,6 +1,7 @@
 // `delegated_tasks` rows (subagents.md §3.2) ↔ the wire `ChildTask` (protocol.md §5.7). Enum values
 // are snake_case in the table and camelCase on the wire. Every write is a compare-and-set on `rev`
-// and publishes a `childTask` upsert on the parent's, the child's and the root's thread topics.
+// and publishes a `childTask` upsert on the parent's, the child's and the root's thread topics, and
+// on the `agents` topic.
 import type {
   AgentReport,
   ChildTask,
@@ -113,7 +114,9 @@ function columns(t: TaskRecord) {
   };
 }
 
+// "agents": the Agents panel's topic, which hears every task across threads (M3.12).
 const routes = (t: TaskRecord) => [
+  "agents",
   ...new Set([
     `thread:${t.parentThreadId}`,
     `thread:${t.childThreadId}`,
