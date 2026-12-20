@@ -8,6 +8,7 @@ import {
 import { lazy } from "react";
 import { Frame } from "../frame/Frame.tsx";
 import { InboxPage } from "../inbox/InboxPage.tsx";
+import { type ProjectSearch, parseProjectSearch } from "../project/nav.ts";
 import { lastLocation } from "./last.ts";
 import { UsagePage } from "./pages.tsx";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts";
@@ -22,6 +23,8 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections.ts"
  *   /inbox                                  what waits on you (M2.11)
  *   /usage                                  usage (its own item)
  *   ?settings=<section>                     Settings, a layer over whatever is on screen
+ *   ?projectSettings=<p>&section=<s>        a project's page, a layer (project/nav.ts)
+ *   ?setup=new|<p>&step=<s>                 Add project, or setting a project up again
  */
 const NewThreadPage = lazy(() =>
   import("./NewThreadPage.tsx").then((m) => ({ default: m.NewThreadPage })),
@@ -31,7 +34,7 @@ const ReceiptPage = lazy(() =>
   import("../receipt/ReceiptPage.tsx").then((m) => ({ default: m.ReceiptPage })),
 );
 
-export interface RootSearch {
+export interface RootSearch extends ProjectSearch {
   settings?: SettingsSection;
 }
 
@@ -39,9 +42,10 @@ const root = createRootRoute({
   component: Frame,
   validateSearch: (search: Record<string, unknown>): RootSearch => {
     const s = search.settings;
+    const project = parseProjectSearch(search);
     return typeof s === "string" && (SETTINGS_SECTIONS as readonly string[]).includes(s)
-      ? { settings: s as SettingsSection }
-      : {};
+      ? { ...project, settings: s as SettingsSection }
+      : project;
   },
 });
 

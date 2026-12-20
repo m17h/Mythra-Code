@@ -1,5 +1,7 @@
 import { Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, Suspense, useEffect } from "react";
+import { useProjectLayerOpen } from "../project/nav.ts";
+import { ProjectLayers } from "../project/ProjectLayers.tsx";
 import { rememberLocation } from "../routes/last.ts";
 import { SettingsLayer } from "../routes/SettingsLayer.tsx";
 import type { SettingsSection } from "../routes/settings-sections.ts";
@@ -35,6 +37,7 @@ function FrameView() {
   const { layout, prefs } = frame;
   const { settings } = useSearch({ strict: false }) as { settings?: SettingsSection };
   const { pathname } = useLocation();
+  const projectLayer = useProjectLayerOpen();
   useFrameKeys();
 
   // Going somewhere closes a peeked sidebar, and the app reopens on the last thread you had open.
@@ -60,8 +63,8 @@ function FrameView() {
     >
       <Sidebar />
       <div className={styles.main}>
-        {/* Under the Settings layer nothing takes focus or clicks; it stays mounted, so its place is kept. */}
-        <div className={styles.under} inert={settings !== undefined}>
+        {/* Under a layer nothing takes focus or clicks; it stays mounted, so its place is kept. */}
+        <div className={styles.under} inert={settings !== undefined || projectLayer}>
           <Toolbar />
           <EngineBanner />
           <main className={styles.view} aria-label="Conversation">
@@ -72,6 +75,7 @@ function FrameView() {
           <AgentsPanel />
         </div>
         <ToastRegion />
+        <ProjectLayers />
         <SettingsLayer section={settings} />
       </div>
       <TooltipLayer />

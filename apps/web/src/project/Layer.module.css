@@ -1,0 +1,234 @@
+/* A project's page and Add project: layers over the main area (layout.md › Layers; round 3.2
+ * views-config.js projectPage/setup, shell.css .layer, pages.css settings and project rules) */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-layer);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-content);
+}
+
+/* motion.md › Layer: in, rise --nudge while it fades; out, drop 6 px and fade */
+/* "backwards", not "both": a transform left on the layer after it lands would make it the
+ * containing block of every fixed-position menu inside it, and pickers would open off to the side. */
+.layer[data-state="open"] {
+  animation:
+    rise var(--dur-3) var(--ease-out) backwards,
+    fade var(--dur-2) linear backwards;
+}
+
+.layer[data-state="closed"] {
+  pointer-events: none;
+  animation:
+    drop var(--dur-layer-exit) var(--ease-in) both,
+    fade var(--dur-layer-exit) linear reverse both;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(var(--nudge));
+  }
+}
+
+@keyframes drop {
+  to {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-8);
+  height: var(--toolbar-h);
+  padding: 0 var(--sp-8);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+
+:global([data-caption="app"]) .head {
+  padding-right: calc(var(--caption-zone) + var(--sp-8));
+}
+
+.title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  margin: 0;
+  padding-left: var(--sp-2);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  color: var(--text-1);
+}
+
+.titleMeta {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-regular);
+  color: var(--text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--glyph-col);
+  height: var(--tile);
+  border-radius: var(--r-xs);
+  background: var(--fill-press);
+  color: var(--text-2);
+  font: var(--fw-semibold) 9px / 1 var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.nav {
+  flex: none;
+  width: var(--nav-w);
+  padding: var(--sp-16) var(--sp-8);
+  overflow-y: auto;
+}
+
+.main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  container-type: inline-size;
+}
+
+/* A section change fades the content (motion.md › Section change in a layer) */
+.in {
+  max-width: calc(var(--form-max) + 80px);
+  padding: var(--sp-32) var(--sp-40) var(--sp-64);
+  animation: fade var(--dur-2) linear backwards;
+}
+
+.wide {
+  max-width: 1040px;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16);
+  background: var(--bg-content);
+  box-shadow: inset 0 1px 0 var(--line-1);
+}
+
+.footNote {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+/* ── Steps (Add project) ───────────────────────────────────────────── */
+.steps {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 100%;
+  height: var(--row-h);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-row);
+  color: var(--text-2);
+  text-align: left;
+}
+
+.step:disabled {
+  opacity: var(--ghost);
+}
+
+.step:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+.stepN {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  font-size: 10.5px;
+  font-weight: var(--fw-semibold);
+  color: var(--text-2);
+}
+
+.step[aria-current="step"] {
+  background: var(--fill-selected);
+  color: var(--text-1);
+}
+
+.step[aria-current="step"] .stepN {
+  background: var(--key);
+  box-shadow: none;
+  color: var(--on-key);
+}
+
+.step[data-done] .stepN {
+  background: var(--fill-press);
+  box-shadow: none;
+  color: var(--text-1);
+}
+
+.detect {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-8) var(--sp-24);
+}
+
+.detect > div {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+
+.found {
+  color: var(--positive);
+}
+
+.notFound {
+  color: var(--text-3);
+}
+
+.fields {
+  display: grid;
+  gap: var(--sp-16);
+  max-width: 560px;
+}
+
+.form {
+  margin-top: var(--sp-32);
+}

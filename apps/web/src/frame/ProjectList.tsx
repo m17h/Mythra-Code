@@ -6,6 +6,7 @@ import { useCommand } from "../data/commands.ts";
 import { useDeskByThread } from "../data/frame.ts";
 import { useProjects, useSelector } from "../data/hooks.ts";
 import { useThreads } from "../data/threads.ts";
+import { ProjectMenu } from "../project/ProjectMenu.tsx";
 import { threadPath } from "../routes/nav.ts";
 import { IconButton } from "../ui/Button.tsx";
 import { ListRow } from "../ui/ListRow.tsx";
@@ -155,14 +156,17 @@ function ProjectGroup({
         }
         onClick={() => setCollapsed((c) => !c)}
         actions={
-          <IconButton
-            data-row-action=""
-            tabIndex={-1}
-            size="sm"
-            icon="plus"
-            label={`New thread in ${project.name}`}
-            onClick={() => void navigate({ to: "/new", search: { project: project.id } })}
-          />
+          <>
+            <ProjectMenu project={project} />
+            <IconButton
+              data-row-action=""
+              tabIndex={-1}
+              size="sm"
+              icon="plus"
+              label={`New thread in ${project.name}`}
+              onClick={() => void navigate({ to: "/new", search: { project: project.id } })}
+            />
+          </>
         }
       />
       {!collapsed && error && <p className={styles.rowError}>Couldn't load threads · {error}</p>}

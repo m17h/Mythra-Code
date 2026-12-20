@@ -959,3 +959,41 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Screenshots:** `%LOCALAPPDATA%\mythra-dev\shots\m2.11\`, light and dark at 1280×800, from a
     seeded fake engine. Port 5173 was taken by another agent's Vite, so the shots used a dev-mode
     engine and Vite on 5174, with the browser routing the 5173 origin to it.
+- **M3.16-M3.18 UI: project setup, instructions manager, agent config (branch
+  `t3/project-setup-instructions-agent-config-ui`):**
+  - **What landed:** `apps/web/src/project/`. The project's "More" menu in the sidebar opens a
+    Project settings layer (`?projectSettings=<id>&section=`), with Instructions, Agents, Checks & Run,
+    Skills and General. "Add project" and "Set up again" open the setup layer (`?setup=new|<id>&step=`):
+    Folder, Instructions, Agents, Checks & Run and Skills, every step skippable. `AddProject.tsx` now
+    only opens it. `Frame.tsx` mounts `ProjectLayers` and makes the main column inert while it's open.
+  - **Instructions (M3.17, ticked):** every layer the engine reports, in reading order: global files
+    (read only, Agent Relay), files above the project, the project's AGENTS.md and CLAUDE.md, and
+    nested ones. Each file lists which providers load it. Project files are edited against their
+    revision: a stale save writes nothing, keeps the draft, and offers "Load the file's version" or
+    "Save mine over it" (re-read, then write). The sync switch links CLAUDE.md to AGENTS.md; turning
+    it off writes AGENTS.md's text into CLAUDE.md, so Claude keeps reading the same rules. Diverged
+    files offer Use AGENTS.md, Use CLAUDE.md or Keep both.
+  - **Agents (M3.18, ticked):** a scope switch (the project file, or "Only me" for the personal layer),
+    presets (built-ins and the user's own, save and remove), role models with provider logos, access,
+    sub-agent limits and follow-up policy. Choosing a preset keeps your overrides and says how many win;
+    "Use the preset's values" clears them. Depth is a switch between 0 and 1 (decision 0008); a file that
+    asks for more shows a note. Paid launches offer only "Launch and show the cost" (decision 0006, and
+    the engine refuses `confirm`); a file set to `confirm` gets a link back to notify. Skills can be
+    turned off per project (`skills.disabled`).
+  - **Setup (M3.16, stays open):** it only adopts a folder that exists, typed as a path. Creating a new
+    folder or repo needs an engine method (there's none) and the shell needs a folder picker. The rest
+    of the flow works: starter AGENTS.md from what the engine found (or a copy from another project),
+    preset and models, Find run command, check suggestions, trust, skills.
+  - **Trust:** the engine runs Run, checks and worktree setup only in trusted projects. Checks & Run
+    asks for trust while the project isn't trusted, and General keeps the switch.
+  - **Verified** in Chromium against FakeEngine with two sample folders; screenshots in
+    `%LOCALAPPDATA%\mythra-dev\shots\project\`.
+  - **Open:**
+    - `SettingsLayer.module.css` animates `transform` with fill-mode `both`, so the finished layer
+      stays the containing block for `position: fixed` menus and pickers open off-screen. The project
+      layer uses `backwards`; Settings needs the same one-word fix.
+    - There's no push for agent-config or instruction changes; the layer re-reads after each write and
+      when it opens, so an edit made elsewhere shows after reopening.
+    - The setup flow's Find run command and the model pickers need a ready provider.
+    - The protocol still allows `subagents.maxDepth` up to 5 (see M3.24's note); the UI never writes
+      more than 1.
