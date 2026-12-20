@@ -11,8 +11,10 @@ import {
 } from "@mythra/protocol";
 import { type AgentApi, createAgentApi } from "../delegation/agent.ts";
 import { Delegation } from "../delegation/service.ts";
+import { BlobStore } from "../store/blobs.ts";
 import { upsertRow } from "../store/sql.ts";
 import { openStore, type Store } from "../store/store.ts";
+import { scheduleBlobGc } from "../visuals/blob-gc.ts";
 import { type EngineActivity, readActivity } from "./activity.ts";
 import { type DispatchReply, dispatch, type Envelope } from "./bus.ts";
 import { EngineCore, type EngineState } from "./core.ts";
@@ -123,6 +125,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
     ids: o.ids ?? ulidIds(clock),
     notify: o.notify ?? { notify: () => {} },
     features: { ...unsupportedFeatures(), ...o.features },
+    blobs: new BlobStore(join(o.dataDir, "blobs")),
     ...(o.agentTools ? { agentTools: o.agentTools } : {}),
     ...(o.agentConfig ? { agentConfig: o.agentConfig } : {}),
   };
@@ -150,6 +153,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
   await delegation.recover();
   core.state = "ready";
   const gc = scheduleSnapshotGc(core);
+  const blobGc = scheduleBlobGc(core);
   const closeFeatures = () =>
     Promise.all(
       core.featurePorts().map((p) => p.close?.().catch((err) => core.log("feature close", err))),
@@ -192,6 +196,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       closed = true;
       core.state = "draining";
       await gc.stop();
+      await blobGc.stop();
       await core.settle();
       await closeFeatures();
       await core.settle();
@@ -203,6 +208,7 @@ export async function createEngine(o: EngineOptions): Promise<Engine> {
       if (closed) return;
       closed = true;
       void gc.stop();
+      void blobGc.stop();
       await core.halt();
       await closeFeatures();
       await store.close();

@@ -41,6 +41,57 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
 });
 
 describe("codex.md parser cases", () => {
+  // Item shapes from the generated 0.177.1 bindings (ThreadItem, ImageGenerationItem).
+  // quirk: CODEX-052
+  it("maps imageView and imageGeneration items to image events", () => {
+    const PNG =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const gen = (id: string, extra: Record<string, unknown>) => ({
+      type: "imageGeneration",
+      id,
+      status: "completed",
+      revisedPrompt: "a red pixel",
+      failure: null,
+      generationId: null,
+      ...extra,
+    });
+    const done = (item: Record<string, unknown>) => n("item/completed", { turnId: "u1", item });
+    const events = run([
+      turnStart(),
+      reply(),
+      n("turn/started", { turn: { id: "u1" } }),
+      n("item/started", { turnId: "u1", item: { type: "imageView", id: "iv", path: "shot.png" } }),
+      done({ type: "imageView", id: "iv", path: "shot.png" }),
+      done(gen("g1", { result: PNG })),
+      done(gen("g2", { result: `data:image/webp;base64,${PNG}` })),
+      done(gen("g3", { fileId: "file_1" })),
+      done(
+        gen("g4", {
+          result: PNG,
+          status: "failed",
+          failure: { type: "usageLimitExceeded", limitId: "x", resetsAt: null },
+        }),
+      ),
+      completed(),
+    ]);
+    expect(turnStreamProblems(events)).toEqual([]);
+    expect(events.filter((e) => e.type === "image")).toEqual([
+      { type: "image", itemId: "iv", source: "file", image: { kind: "path", path: "shot.png" } },
+      {
+        type: "image",
+        itemId: "g1",
+        source: "generated",
+        image: { kind: "base64", data: PNG },
+        toolItemId: "g1",
+        caption: "a red pixel",
+      },
+      expect.objectContaining({
+        itemId: "g2",
+        image: { kind: "base64", data: PNG, mime: "image/webp" },
+      }),
+    ]);
+  });
+
   // quirk: CODEX-002
   it("completion before the turn/start reply ends the turn once, with its text", () => {
     const events = run([

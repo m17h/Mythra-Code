@@ -1,0 +1,74 @@
+// `mythra_show` (decisions/0007, PLAN M3.21): an agent shows Morgan a chart, a diagram, an HTML page
+// or a picture inside the conversation. The engine attaches it to the caller's running turn.
+import { z } from "zod";
+import { ChartSpec, ImageSource, VISUAL_LIMITS } from "../entities/visuals.ts";
+import { ItemId } from "../ids.ts";
+
+const PAYLOADS = ["html", "svg", "mermaid", "chart", "imagePath"] as const;
+
+export const ShowInput = z
+  .strictObject({
+    title: z
+      .string()
+      .min(1)
+      .max(VISUAL_LIMITS.titleChars)
+      .describe("A short title shown above it."),
+    html: z
+      .string()
+      .min(1)
+      .max(VISUAL_LIMITS.htmlBytes)
+      .optional()
+      .describe("A self-contained HTML page or fragment: inline CSS and JS only, no network."),
+    svg: z.string().min(1).max(VISUAL_LIMITS.svgBytes).optional().describe("SVG markup."),
+    mermaid: z
+      .string()
+      .min(1)
+      .max(VISUAL_LIMITS.mermaidBytes)
+      .optional()
+      .describe("Mermaid diagram source."),
+    chart: ChartSpec.optional().describe(
+      "A chart: {type: bar|line|area|pie|doughnut, labels: [...], series: [{name, values: [...]}]," +
+        " xLabel?, yLabel?, unit?, stacked?, horizontal?}. One value per label.",
+    ),
+    imagePath: z
+      .string()
+      .min(1)
+      .max(4_096)
+      .optional()
+      .describe(
+        "A PNG, JPEG, GIF or WebP file in your working folder, e.g. a screenshot you took.",
+      ),
+    imageSource: ImageSource.exclude(["toolResult"])
+      .optional()
+      .describe("For imagePath: screenshot, generated or file (default)."),
+    caption: z.string().max(VISUAL_LIMITS.textChars).optional(),
+    height: z
+      .int()
+      .min(40)
+      .max(4_000)
+      .optional()
+      .describe("Preferred height in pixels for html, svg, mermaid or chart."),
+  })
+  .superRefine((a, ctx) => {
+    const given = PAYLOADS.filter((k) => a[k] !== undefined);
+    if (given.length !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Give exactly one of ${PAYLOADS.join(", ")} (got ${given.length ? given.join(", ") : "none"}).`,
+      });
+    }
+    if (a.imageSource !== undefined && a.imagePath === undefined) {
+      ctx.addIssue({ code: "custom", path: ["imageSource"], message: "needs imagePath" });
+    }
+  });
+export type ShowArgs = z.output<typeof ShowInput>;
+
+export const ShowResult = z.object({
+  shown: z.literal(true),
+  itemId: ItemId,
+  kind: z.enum(["html", "svg", "mermaid", "chart", "image"]),
+  bytes: z.int().min(0),
+  /** What this turn has left before the per-turn limits. */
+  remaining: z.object({ items: z.int().min(0), bytes: z.int().min(0) }),
+});
+export type ShowResult = z.infer<typeof ShowResult>;

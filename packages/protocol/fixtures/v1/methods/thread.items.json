@@ -1,7 +1,7 @@
 {
   "params": {
     "threadId": "thr_01JFX0THREAD0000000000001",
-    "beforeSeq": 3,
+    "beforeSeq": 6,
     "limit": 100
   },
   "result": {
@@ -33,6 +33,54 @@
         "type": "assistant",
         "text": "Looking at the auth callback",
         "streaming": true
+      },
+      {
+        "id": "itm_01JFX0ITEM00000000000003",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "seq": 3,
+        "at": "2026-12-19T10:02:30.000Z",
+        "type": "visual",
+        "title": "Redirect flow before and after",
+        "kind": "mermaid",
+        "content": "flowchart LR\n  A[Sign in] --> B{returnTo set?}\n  B -- no --> C[\"/undefined\"]\n  B -- fixed --> D[\"/home\"]",
+        "size": 104
+      },
+      {
+        "id": "itm_01JFX0ITEM00000000000004",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "seq": 4,
+        "at": "2026-12-19T10:03:00.000Z",
+        "type": "visual",
+        "title": "Login latency",
+        "kind": "html",
+        "blob": {
+          "digest": "5d41402abc4b2a76b9719d911017c592b6c2f3a5e1b7c7a1e0b4c4e3d2f1a0b9",
+          "size": 40960,
+          "mime": "text/html"
+        },
+        "size": 40960,
+        "height": 360
+      },
+      {
+        "id": "itm_01JFX0ITEM00000000000005",
+        "threadId": "thr_01JFX0THREAD0000000000001",
+        "turnId": "trn_01JFX0TVRN00000000000001",
+        "seq": 5,
+        "at": "2026-12-19T10:03:30.000Z",
+        "type": "image",
+        "source": "screenshot",
+        "mime": "image/png",
+        "blob": {
+          "digest": "979380f5b4f4215c1e7c22e6aa43ac2f39f86fd11ac671054b4bb40af6c4f16b",
+          "size": 48213,
+          "mime": "image/png"
+        },
+        "width": 1280,
+        "height": 800,
+        "title": "Login page after the fix",
+        "alt": "The dashboard after signing in"
       }
     ],
     "hasMore": false

@@ -25,6 +25,10 @@ function textOf(i: Item): string {
       return i.text;
     case "request":
       return `(request ${i.requestId})`;
+    case "visual":
+      return `(${i.kind} visual: ${i.title})`;
+    case "image":
+      return `(image: ${i.title ?? i.alt ?? i.source})`;
   }
 }
 

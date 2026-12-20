@@ -47,6 +47,11 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
     "Record your final report for this run: a short summary, what you verified and how, what " +
     "you couldn't verify, risks and follow-ups. Call it once when your work is done, before " +
     "your final message.",
+  mythra_show:
+    "Show Morgan something visual inside the conversation: a chart, a Mermaid diagram, SVG, a " +
+    "self-contained HTML page (inline CSS/JS, no network), or an image file such as a screenshot " +
+    "you took. Use it to explain or show your work when a picture says it better than text. " +
+    "Give a title and exactly one of html, svg, mermaid, chart or imagePath. It renders sandboxed.",
   mythra_run_start:
     "Start this thread's Run command (the project's dev server or app). Without full access, " +
     "Morgan approves it in Mythra first and the status says so.",
@@ -59,8 +64,12 @@ export const TOOL_DESCRIPTIONS: Record<AgentToolName, string> = {
   mythra_checks_status: "Read check runs' status, exit code and the tail of their output.",
 };
 
+/** Always loaded for every session, at any depth (decisions/0007). */
+export const ALWAYS_LOAD_FOR_ALL: readonly AgentToolName[] = ["mythra_show"];
+
 /** Tools a model should see without a deferred lookup (Claude tool search). */
 export const ALWAYS_LOAD: readonly AgentToolName[] = [
+  ...ALWAYS_LOAD_FOR_ALL,
   "mythra_delegate",
   "mythra_task_status",
   "mythra_task_cancel",
@@ -106,6 +115,10 @@ export function agentInstructions(p: InstructionProfile): string {
       "  delay); don't poll.",
     );
   }
+  lines.push(
+    "- To explain or show your work visually (a chart, diagram, page or a screenshot you took),",
+    "  call mythra_show; it appears in the conversation. Don't paste big HTML into your reply.",
+  );
   lines.push("- When your work is done, call mythra_report once before your final message.");
   if (p.depth > 0) {
     lines.push(

@@ -273,6 +273,10 @@ export const McpErrorCode = z.enum([
   "launch_disabled",
   /** The launching thread already has the most open follow-ups the project allows. */
   "followup_limit",
+  /** mythra_show: an item or this turn's visuals are over a size or count limit (VISUAL_LIMITS). */
+  "visual_limit",
+  /** mythra_show: the image path resolves outside the working folder and the attachment store. */
+  "path_outside",
   /** No such task, thread or Run session for this caller. */
   "not_found",
   /** The target can't take this now (e.g. a steer to an idle thread). */

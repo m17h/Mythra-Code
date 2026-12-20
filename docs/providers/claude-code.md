@@ -1234,3 +1234,22 @@ then turn boundaries, then platform, then cosmetics.
 - Last known versions: n/a (docs only).
 - Removal condition: Claude Code changes when it loads nested files.
 - Source: `packages/project-config/src/instructions.ts`; Claude Code docs, "Manage Claude's memory".
+
+### CLAUDE-071 — Pictures reach Mythra only inside tool results
+- Status: unverified (Anthropic content-block shapes; not yet recorded through the SDK on 2.1.346)
+- Seen in: the Messages API content blocks the CLI relays in its `user` frames
+- Symptom: Claude Code has no image event. A picture the agent looks at (Read of a PNG, a browser
+  MCP tool's screenshot) arrives only as `{type:"image", source:{type:"base64", media_type, data}}`
+  blocks in a `tool_result`'s `content` array, next to text blocks. A native sub-agent's tool
+  results carry `parent_tool_use_id` and come through the same stream.
+- Handling: `ItemMapper.toolResults` turns each base64 image block of a root tool result that didn't
+  fail into an `image` event (`<tool_use_id>:image:<index>`; source `screenshot` when the tool's
+  name contains "screenshot", otherwise `toolResult`; the tool row's title as alt text). A native
+  child's images stay out of the root timeline, like its words (CLAUDE-036); Mythra's own
+  `mcp__mythra__*` tools are skipped. The engine sniffs the bytes and ignores `media_type`.
+- Proof: "maps images in a root tool result to image events, never a native child's" in
+  `packages/provider-claude/src/parser.test.ts` (synthetic frames in the recorded wire shapes);
+  still needed: a recorded turn that reads a PNG.
+- Last known versions: n/a (not yet recorded).
+- Removal condition: Claude Code emits images as events of their own.
+- Source: `packages/provider-claude/src/items.ts` (`#images`); decisions/0007.

@@ -19,6 +19,16 @@ export type FakeStep =
       subagent?: { description: string; agentType?: string; model?: string };
     }
   | { op: "toolOutput"; id: string; output: string }
+  /** An image event: bytes as base64, or a path the engine reads (and must find in the checkout). */
+  | {
+      op: "image";
+      id: string;
+      source: "generated" | "screenshot" | "toolResult" | "file";
+      base64?: string;
+      path?: string;
+      mime?: string;
+      alt?: string;
+    }
   | { op: "toolEnd"; id: string; status?: "done" | "failed" | "cancelled"; exitCode?: number }
   /** Raises an approval and blocks until it's answered (or the turn is interrupted). */
   | {

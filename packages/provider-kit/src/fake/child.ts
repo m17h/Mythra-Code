@@ -113,6 +113,17 @@ async function runStep(s: FakeStep, t: Running): Promise<void> {
     }
     case "toolOutput":
       return ev({ type: "tool.updated", itemId: s.id, output: s.output });
+    case "image":
+      return ev({
+        type: "image",
+        itemId: s.id,
+        source: s.source,
+        image:
+          s.path === undefined
+            ? { kind: "base64", data: s.base64 ?? "", ...(s.mime ? { mime: s.mime } : {}) }
+            : { kind: "path", path: s.path },
+        ...(s.alt ? { alt: s.alt } : {}),
+      });
     case "toolEnd":
       return ev({
         type: "tool.completed",

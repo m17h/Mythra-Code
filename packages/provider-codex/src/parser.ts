@@ -10,6 +10,7 @@ import { mapServerRequest, type PendingRequest, requestKey } from "./approvals.t
 import type { RequestId } from "./generated/index.ts";
 import {
   describeStartFailure,
+  imageOf,
   isToolItem,
   planUpdated,
   reasoningSummary,
@@ -329,7 +330,8 @@ export class CodexParser implements FrameParser {
     if (!isToolItem(item) || !itemId) return [];
     const start = this.#tools.has(itemId) ? [] : this.#startTool(item);
     this.#tools.delete(itemId);
-    return [...start, toolCompleted(item)];
+    const image = imageOf(item);
+    return [...start, ...(image ? [image] : []), toolCompleted(item)];
   }
 
   #startTool(item: JsonObject): NormalizedEvent[] {

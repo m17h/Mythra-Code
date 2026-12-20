@@ -1,0 +1,186 @@
+// The sandboxed frame every agent visual renders in (decisions/0007, protocol.md §5.5a). It turns a
+// visual into the `srcdoc` and attributes of an <iframe>, and knows nothing about styling.
+//
+// Safety, in layers:
+// - `sandbox="allow-scripts"` and never `allow-same-origin`: the frame gets an opaque origin, so its
+//   scripts can't reach the app's DOM, storage, cookies, the engine connection or its ticket. No
+//   forms, popups, top navigation, downloads or modals either.
+// - A CSP meta tag with `default-src 'none'`: inline script and style only, images and fonts only
+//   from data: and blob:, and no fetch, XHR, WebSocket, frames, workers, forms or base URL.
+// - Mermaid and Chart.js run inside the frame from the pinned copies in this build (libraries.ts),
+//   inlined into the document; nothing is ever loaded from a CDN.
+// The host page must also keep its own `frame-src` tight (no http/https), because a frame may
+// still try to navigate itself; that navigation is checked against the host's policy.
+import { ChartSpec, type VisualKind } from "@mythra/protocol";
+import { chartConfig } from "./chart.ts";
+
+/** The only sandbox tokens a visual frame ever gets. */
+export const FRAME_SANDBOX = "allow-scripts";
+
+export const FRAME_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src data: blob:",
+  "font-src data:",
+  "media-src data: blob:",
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "child-src 'none'",
+  "worker-src 'none'",
+  "object-src 'none'",
+  "manifest-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+].join("; ");
+
+export interface FrameLibraries {
+  /** The pinned mermaid.min.js source (needed for `mermaid`). */
+  mermaid?: string;
+  /** The pinned Chart.js UMD source (needed for `chart`). */
+  chart?: string;
+}
+
+export interface FrameOptions {
+  /** Ties the frame's messages to this frame (`readFrameMessage`). */
+  frameId: string;
+  theme: "light" | "dark";
+  /** Series colours for charts; a neutral default otherwise. */
+  palette?: readonly string[];
+  /** Height in CSS pixels for a chart's drawing area (default 320). */
+  chartHeight?: number;
+}
+
+/** Spread onto an <iframe>. `title` is the accessible name. */
+export interface FrameAttributes {
+  srcDoc: string;
+  sandbox: typeof FRAME_SANDBOX;
+  title: string;
+  referrerPolicy: "no-referrer";
+  allow: "";
+  loading: "lazy";
+}
+
+export interface VisualSource {
+  kind: VisualKind;
+  title: string;
+  content: string;
+}
+
+/** Text safe inside a <script> element: the JSON can't close the element or open a comment. */
+export function scriptJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+/**
+ * A pinned library inlined as a classic script. It must not contain `<script` or `</script` (that
+ * would end or confuse the element); the pinned builds don't, and a test holds them to it.
+ */
+function inlineLibrary(name: string, source: string | undefined): string {
+  if (!source) throw new Error(`The ${name} library wasn't loaded for this frame.`);
+  if (/<\/?script/i.test(source)) throw new Error(`The ${name} library can't be inlined safely.`);
+  return `<script>${source}</script>`;
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+
+/** Reports the content's height and any script error to the parent, tagged with the frame id. */
+function prelude(frameId: string): string {
+  return `<script>(()=>{const id=${scriptJson(frameId)};let last=-1;
+const post=(m)=>parent.postMessage(Object.assign({mythraFrame:id},m),"*");
+const size=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h!==last){last=h;post({type:"size",height:h});}};
+new ResizeObserver(size).observe(document.documentElement);addEventListener("load",size);
+addEventListener("error",(e)=>post({type:"error",message:String(e.message||"Script error")}));
+globalThis.__mythraFail=(m)=>{post({type:"error",message:String(m)});const p=document.createElement("pre");p.className="mythra-error";p.textContent=String(m);document.body.append(p);};
+})();</script>`;
+}
+
+function body(v: VisualSource, libs: FrameLibraries, o: FrameOptions): string {
+  switch (v.kind) {
+    case "html":
+      return v.content;
+    case "svg":
+      return `<div class="mythra-svg">${v.content}</div>`;
+    case "mermaid":
+      return `<div id="mythra-mermaid"></div>${inlineLibrary("Mermaid", libs.mermaid)}
+<script>(async()=>{try{mermaid.initialize({startOnLoad:false,securityLevel:"strict",suppressErrorRendering:true,theme:${scriptJson(
+        o.theme === "dark" ? "dark" : "default",
+      )}});const r=await mermaid.render("mythra-diagram",${scriptJson(v.content)});
+document.getElementById("mythra-mermaid").innerHTML=r.svg;}catch(e){__mythraFail(e&&e.message||e);}})();</script>`;
+    case "chart": {
+      let spec: ChartSpec;
+      try {
+        spec = ChartSpec.parse(JSON.parse(v.content));
+      } catch {
+        return `<pre class="mythra-error">This chart's data couldn't be read.</pre>`;
+      }
+      const height = o.chartHeight ?? 320;
+      return `<div style="position:relative;height:${height}px"><canvas id="mythra-chart"></canvas></div>
+${inlineLibrary("Chart.js", libs.chart)}
+<script>(()=>{try{const cfg=${scriptJson(chartConfig(spec, o.theme, o.palette))};const unit=${scriptJson(spec.unit ?? "")};
+if(unit){const fmt=(v)=>v+" "+unit;cfg.options.plugins.tooltip={callbacks:{label:(c)=>(c.dataset.label?c.dataset.label+": ":"")+c.formattedValue+" "+unit}};
+const axis=cfg.options.indexAxis==="y"?"x":"y";if(cfg.options.scales&&cfg.options.scales[axis])Object.assign(cfg.options.scales[axis].ticks,{callback:fmt});}
+new Chart(document.getElementById("mythra-chart"),cfg);}catch(e){__mythraFail(e&&e.message||e);}})();</script>`;
+    }
+  }
+}
+
+const BASE_STYLE = `html,body{margin:0;padding:0;background:transparent}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+.mythra-svg svg,#mythra-mermaid svg{display:block;max-width:100%;height:auto}
+.mythra-error{margin:8px;white-space:pre-wrap;font:12px ui-monospace,monospace}`;
+
+/** The srcdoc and attributes for one visual. Throws only when a needed library is missing. */
+export function buildVisualFrame(
+  v: VisualSource,
+  libs: FrameLibraries,
+  o: FrameOptions,
+): FrameAttributes {
+  const scheme = o.theme === "dark" ? "dark" : "light";
+  const srcDoc = `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${escapeHtml(FRAME_CSP)}">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="${scheme}">
+<title>${escapeHtml(v.title)}</title>
+<style>${BASE_STYLE}</style>
+${prelude(o.frameId)}
+</head><body>
+${body(v, libs, o)}
+</body></html>`;
+  return {
+    srcDoc,
+    sandbox: FRAME_SANDBOX,
+    title: v.title,
+    referrerPolicy: "no-referrer",
+    allow: "",
+    loading: "lazy",
+  };
+}
+
+export type FrameMessage = { type: "size"; height: number } | { type: "error"; message: string };
+
+/**
+ * A message from a visual frame, or null. Only messages whose source is that frame's window, with
+ * the opaque origin a sandboxed frame has and the frame's own id, are accepted.
+ */
+export function readFrameMessage(
+  e: { source: unknown; origin: string; data: unknown },
+  frameWindow: unknown,
+  frameId: string,
+): FrameMessage | null {
+  if (!frameWindow || e.source !== frameWindow || e.origin !== "null") return null;
+  const d = e.data as Record<string, unknown> | null;
+  if (!d || typeof d !== "object" || d.mythraFrame !== frameId) return null;
+  if (d.type === "size" && typeof d.height === "number" && Number.isFinite(d.height)) {
+    return { type: "size", height: Math.max(0, Math.min(d.height, 20_000)) };
+  }
+  if (d.type === "error" && typeof d.message === "string") {
+    return { type: "error", message: d.message.slice(0, 2_000) };
+  }
+  return null;
+}

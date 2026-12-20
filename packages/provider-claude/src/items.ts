@@ -17,6 +17,8 @@ export class ItemMapper {
   /** Content blocks seen per message id (CLAUDE-025). */
   readonly #blocks = new Map<string, number>();
   readonly #tools = new Set<string>();
+  /** Tool name and row title per root tool call, for the images its result carries. */
+  readonly #toolNames = new Map<string, { name: string; title: string }>();
   readonly #finished = new Set<string>();
   #streamMsg: string | null = null;
 
@@ -112,12 +114,42 @@ export class ItemMapper {
       if (!id || !this.#tools.has(id) || this.#finished.has(id)) continue;
       this.#finished.add(id);
       const failed = block.is_error === true;
+      if (!failed && !frame.parent_tool_use_id) out.push(...this.#images(id, block.content));
       out.push({
         type: "tool.completed",
         itemId: id,
         status: failed ? (stopping ? "cancelled" : "failed") : "done",
       });
     }
+    return out;
+  }
+
+  /**
+   * Base64 image blocks in a root tool result (Read of an image file, a browser tool's
+   * screenshot). A native sub-agent's images stay in its own transcript, like its words.
+   * quirk: CLAUDE-071
+   */
+  #images(toolId: string, content: unknown): NormalizedEvent[] {
+    if (!Array.isArray(content)) return [];
+    const tool = this.#toolNames.get(toolId);
+    // Mythra's own tools never return pictures: mythra_show already made its item.
+    if (!tool || tool.name.startsWith("mcp__mythra__")) return [];
+    const source = /screenshot/i.test(tool.name) ? "screenshot" : "toolResult";
+    const out: NormalizedEvent[] = [];
+    content.map(obj).forEach((block, i) => {
+      const src = obj(block.source);
+      const data = str(src.data);
+      if (block.type !== "image" || src.type !== "base64" || !data) return;
+      const mime = str(src.media_type);
+      out.push({
+        type: "image",
+        itemId: `${toolId}:image:${i}`,
+        source,
+        image: { kind: "base64", data, ...(mime ? { mime } : {}) },
+        toolItemId: toolId,
+        alt: tool.title,
+      });
+    });
     return out;
   }
 
@@ -157,6 +189,7 @@ export class ItemMapper {
               : path
                 ? `${name} ${path}`
                 : name;
+    if (parent === null) this.#toolNames.set(id, { name, title: clip(title) });
     return [
       {
         type: "tool.started",

@@ -615,3 +615,32 @@ Wave 2 also needs Morgan's pick of a design direction for M0.13.
   - **Open:** a project config can still set `subagents.maxDepth` up to 5 (the schema allows it); decision
     0008 says the one-level limit "is enforced, not only an instruction", so if that means a hard cap,
     the schema's maximum should drop to 1. The settings text box is M3.24's UI half.
+- **M3.21 visuals and images, engine side (branch `t3/engine-visuals-and-images`; M3.21 stays open
+  for the UI half):**
+  - **Built:** `visual` and `image` items (protocol.md §5.5a; additive, so `PROTOCOL_VERSION` stays
+    1) with `VISUAL_LIMITS` and `ChartSpec` in `@mythra/protocol`; the `visuals` engine capability;
+    `blob.read` served by core (only referenced blobs; MIME from `blob_refs.mime`). Migration v5
+    rebuilds `items` for the new type CHECK and adds `blob_refs.mime`. Blobs live in
+    `<dataDir>/blobs`, referenced by their item in the same transaction; blob GC now runs (5 min
+    after start, then every 6 h). `mythra_show` on `/mcp`, always loaded at every depth, plus two
+    instruction lines. Provider images: a new `image` normalized event; Claude tool-result image
+    blocks (CLAUDE-071) and Codex `imageView`/`imageGeneration` (CODEX-052) map to it; the
+    pipeline stores them, refuses paths outside the checkout, and adds one notice per turn for
+    skipped images. `@mythra/client` has `readBlob`/`readBlobText`. `apps/web/src/visuals/` has the
+    unstyled frame builder (`buildVisualFrame`, `readFrameMessage`), the chart-spec-to-Chart.js
+    mapping, the lazy loader for the pinned mermaid 12.4.1 and chart.js 4.6.2 UMD builds, and the
+    fenced-block finder (`splitFencedVisuals`).
+  - **For the UI half:** render items through `buildVisualFrame` and size frames from
+    `readFrameMessage`; images as `<img>` from a `blob:` URL of `readBlob`'s bytes, never opened as
+    a document (an SVG blob URL would run script). The desktop and web CSP must keep `frame-src`
+    without http(s) (`'self'` plus `about:` is enough for srcdoc), or a frame could navigate itself
+    to the network. Checked in headless Chrome: Mermaid and Chart.js render under the frame CSP;
+    `fetch`, remote images, `parent.document` and storage are blocked.
+  - **Open:** CLAUDE-071 and CODEX-052 are `unverified` until recorded turns (Claude reading a PNG,
+    Codex `view_image` and image generation); their tests use synthetic frames in the recorded and
+    generated shapes. A sub-agent's (native child's) images stay out of the root timeline. Codex
+    `savedPath`/`fileId`-only generations show nothing. mermaid.min.js is 5.7 MB and is inlined per
+    Mermaid frame; a shared offscreen renderer frame would be lighter if many diagrams show at
+    once. WebRTC isn't covered by CSP, so a script in a frame could still reach a STUN server; the
+    frame only holds what the agent itself wrote. Migration v5 may collide in number with another
+    branch's migration; renumber at merge.

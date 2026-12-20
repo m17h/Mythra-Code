@@ -17,6 +17,7 @@ import type {
   TopicRef,
   TurnId,
 } from "@mythra/protocol";
+import type { BlobStore } from "../../store/blobs.ts";
 import type { Store } from "../../store/store.ts";
 import type { Tx } from "../tx.ts";
 import type { ClockPort, ExecPort, IdPort, NotifyPort } from "./basics.ts";
@@ -185,6 +186,8 @@ export interface EnginePorts {
   ids: IdPort;
   notify: NotifyPort;
   features: FeaturePorts;
+  /** Digest-addressed files under `<dataDir>/blobs` (images, large visuals). */
+  blobs: BlobStore;
   /** Mythra's `/mcp` tools for each provider session; absent in tests that don't need them. */
   agentTools?: AgentToolsPort;
   agentConfig?: AgentConfigPort;

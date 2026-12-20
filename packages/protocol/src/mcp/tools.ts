@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { DELEGATION_TOOLS, McpReport } from "./delegation.ts";
 import { FOLLOWUP_TOOLS } from "./followups.ts";
+import { ShowInput, ShowResult } from "./show.ts";
 
 const ListOfText = z.array(z.string().max(4000)).max(50);
 
@@ -65,6 +66,7 @@ export const CheckRunSummary = z.object({
 
 export const OTHER_TOOLS = {
   mythra_report: { access: "mutate", input: ReportInput, result: ReportResult },
+  mythra_show: { access: "mutate", input: ShowInput, result: ShowResult },
   mythra_run_start: { access: "mutate", input: RunStartInput, result: RunStartResult },
   mythra_run_stop: { access: "mutate", input: RunStopInput, result: z.object({}) },
   mythra_run_read: { access: "read", input: RunReadInput, result: RunReadResult },

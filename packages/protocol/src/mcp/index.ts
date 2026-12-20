@@ -2,4 +2,5 @@
 export * from "./delegation.ts";
 export * from "./followups.ts";
 export * from "./requests.ts";
+export * from "./show.ts";
 export * from "./tools.ts";

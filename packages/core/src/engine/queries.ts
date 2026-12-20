@@ -2,6 +2,7 @@
 // feature port that owns them, or fail with CAPABILITY_UNSUPPORTED.
 import type { Checkout, Item, QueryName, Thread, Turn } from "@mythra/protocol";
 import { previewHandoff } from "../handoff/preview.ts";
+import { readBlob } from "../visuals/blob-read.ts";
 import type { EngineCore } from "./core.ts";
 import { type DiffScope, diffFile, diffSummary } from "./diffs.ts";
 import { unsupported } from "./errors.ts";
@@ -62,6 +63,8 @@ export async function runQuery(core: EngineCore, method: QueryName, p: Params): 
       return diffFile(store, ports.git, p);
     case "handoff.preview":
       return previewHandoff(core, p);
+    case "blob.read":
+      return readBlob(store, ports.blobs, p);
     case "providers.models": {
       const models = ports.providers.models ? await ports.providers.models(p.provider) : [];
       return { models };

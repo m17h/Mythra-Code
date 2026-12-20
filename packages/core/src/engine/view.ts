@@ -59,6 +59,12 @@ export interface ThreadView {
   followUps?: FollowUpDesk;
 }
 
+/** Where the thread's provider runs: its checkout, or the project folder without one. */
+export function workDir(v: ThreadView): string {
+  const c = v.checkout;
+  return c && c.kind !== "conversationOnly" && c.path !== "" ? c.path : v.project.path;
+}
+
 export interface LoadedView {
   view: ThreadView;
   maxItemSeq: number;
