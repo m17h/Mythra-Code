@@ -4,10 +4,11 @@
 // data/requests.ts; this file only lays them out on the tokens.
 import type { EntityOf } from "@mythra/client";
 import type { RequestPrompt, ThreadId } from "@mythra/protocol";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { usePendingRequests } from "./data/hooks.ts";
 import { type Questions, useRequest } from "./data/requests.ts";
 import styles from "./Requests.module.css";
+import { useRequestKeys } from "./requestKeys.ts";
 
 function QuestionFields({
   questions,
@@ -154,9 +155,11 @@ function variant(label: string, all: readonly { label: string }[]): "key" | "gho
 
 function RequestCard({ request, live }: { request: EntityOf<"request">; live: boolean }) {
   const { choices, prompt, submitQuestions, disabled, error } = useRequest(request, live);
+  const card = useRef<HTMLFieldSetElement>(null);
+  useRequestKeys(card, request, choices, disabled);
   const title = prompt?.kind === "approval" && HEADLINE[prompt.action] ? prompt.title : null;
   return (
-    <fieldset disabled={disabled} className={styles.card}>
+    <fieldset ref={card} disabled={disabled} className={styles.card}>
       <legend className={styles.head}>
         <span className={styles.dot} aria-hidden="true" />
         <span>

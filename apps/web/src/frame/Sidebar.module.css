@@ -50,6 +50,11 @@
   padding-left: 84px;
 }
 
+/* ⌕ opens the palette (Ctrl+K), at the brand row's end */
+.find {
+  margin-left: auto;
+}
+
 .nav,
 .foot {
   display: grid;

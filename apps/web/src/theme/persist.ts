@@ -94,7 +94,10 @@ export function getAppearance(): Appearance {
   return current;
 }
 
-/** Changes, applies and saves the appearance. Settings › Appearance is the only writer. */
+/**
+ * Changes, applies and saves the appearance. Settings › Appearance writes it, and so does the
+ * palette's switch to light or dark mode.
+ */
 export function setAppearance(patch: Partial<Appearance>) {
   current = { ...current, ...patch };
   stop();
