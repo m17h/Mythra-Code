@@ -67,7 +67,7 @@ async function send(threadId: string, text: string): Promise<Record<string, stri
 }
 
 // Each test takes about 3 s alone; Git on a loaded Windows machine can triple that.
-describe("hand-off", { timeout: 30_000 }, () => {
+describe("hand-off", () => {
   it("builds the same briefing for the same source and refuses a stale one", async () => {
     h = await Harness.start(
       { turns: [turn().text("I moved the redirect into redirect.ts.").end()] },
