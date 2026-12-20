@@ -1,0 +1,381 @@
+/* Mythra Code 2.0 · design tokens · round 3.1
+ *
+ * Every colour, size, radius, duration and easing on every screen comes from this file.
+ * Appearance settings only flip attributes on <html>:
+ *   data-mode     light | dark           (System is resolved before first paint)
+ *   data-theme    mythra | warm | slate | contrast
+ *   data-accent   orange | amber | teal | blue | violet | magenta | graphite
+ *   data-density  compact | default | comfortable
+ *   data-ui-font, data-code-font, data-text-size, data-motion (full | reduced)
+ *
+ * Colour: the default dark palette is Astra's (round 2), re-expressed in OKLCH so a theme is
+ * still just a canvas tint plus an accent. Light mode uses the same hue family and mirrors the
+ * hierarchy: the sidebar is the most recessed surface in both modes. Contrast ratios are in
+ * system.md (computed, not eyeballed).
+ */
+
+/* ───────────────────────── 1. Inputs ───────────────────────── */
+:root {
+  --canvas-h: 264;       /* hue of every neutral: Astra's cool grey */
+  --canvas-c: 0.0042;    /* how much of it */
+  --accent-h: 50;        /* Mythra orange */
+  --accent-c: 0.165;
+  --density: 1;
+  --text-body-size: 15px;
+  --text-code-size: 13px;
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system,
+    BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", -apple-system,
+    BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", ui-monospace, Consolas, monospace;
+}
+
+/* ───────────────────────── 2. Type ─────────────────────────
+ * Native faces. Chrome is 13 (controls) and 14 (rows people read: sidebar, lists, menus);
+ * the conversation is 15, because it is read, not scanned. Three weights. Never all caps. */
+:root {
+  --fs-caption: 11px;  --lh-caption: 14px;   /* keycaps, axis ticks */
+  --fs-meta: 12px;     --lh-meta: 16px;      /* timestamps, secondary facts, field hints */
+  --fs-ui: 13px;       --lh-ui: 18px;        /* buttons, chips, toolbar, inputs, table cells */
+  --fs-row: 14px;      --lh-row: 20px;       /* sidebar and list rows, menus, labels, popover text */
+  --fs-body: var(--text-body-size);          /* conversation prose */
+  --lh-body: calc(var(--text-body-size) * 1.6);
+  --fs-title: 16px;    --lh-title: 22px;     /* section titles, dialog titles */
+  --fs-heading: 22px;  --lh-heading: 28px;   /* page titles: Desk, Usage, Settings, a project */
+  --fs-display: 28px;  --lh-display: 34px;   /* the new-thread question */
+  --fs-hero: 40px;     --lh-hero: 44px;      /* the one hero figure on Usage */
+  --fs-code: var(--text-code-size);
+  --lh-code: calc(var(--text-code-size) * 1.55);
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --tracking-tight: -0.011em; /* headings 20 px and up */
+}
+
+/* ───────────────────────── 3. Space, size, radius ─────────────────────────
+ * A 4 px grid. 2 and 6 exist only for icon-to-text gaps and hairline insets. */
+:root {
+  --sp-2: 2px;   --sp-4: 4px;   --sp-6: 6px;   --sp-8: 8px;
+  --sp-12: 12px; --sp-16: 16px; --sp-20: 20px; --sp-24: 24px;
+  --sp-32: 32px; --sp-40: 40px; --sp-48: 48px; --sp-64: 64px;
+
+  /* Density scales the things you click, never the gaps between ideas. */
+  --row-h: calc(30px * var(--density));       /* sidebar, menu and list rows */
+  --control-h: calc(28px * var(--density));   /* buttons, chips, inputs */
+  --control-h-sm: calc(24px * var(--density));
+  --control-h-lg: calc(32px * var(--density)); /* the primary answer in a card */
+  --list-pad-y: calc(10px * var(--density));  /* Desk and table rows */
+
+  --toolbar-h: 44px;
+  --banner-h: 36px;        /* the engine-away banner */
+  --pane-head-h: 40px;      /* the drawer's tab row */
+  --caption-w: 46px;        /* one Windows caption button */
+  --caption-zone: 138px;    /* three of them: every header leaves this free */
+
+  --sidebar-w: 256px;       /* resizable 220–360 */
+  --agents-w: clamp(280px, 21vw, 336px); /* the Agents panel: resizable 260–420 */
+  --drawer-h: clamp(200px, 32vh, 360px); /* Run and Terminal: resizable 160 to 70% of the window */
+  --conv-min: 520px;        /* the conversation never gets narrower: the sidebar leaves first */
+  --measure: 720px;         /* the conversation column */
+  --page-max: 960px;        /* Desk, Usage */
+  --form-max: 720px;
+  --nav-w: 200px;           /* section list in Settings, Project and Setup */
+  --palette-w: 640px;
+  --pop-w: 320px;
+  --menu-min-w: 224px;
+  --tip-max-w: 300px;
+
+  --r-xs: 4px;   /* keycaps, checkboxes, tiny tags */
+  --r-sm: 6px;   /* buttons, chips, inputs, rows */
+  --r-md: 8px;   /* menus, popovers, code wells, panes */
+  --r-lg: 12px;  /* request card, landing card, dialogs */
+  --r-xl: 16px;  /* the composer, the palette */
+  --r-full: 999px;
+
+  --icon-xs: 12px; --icon-sm: 14px; --icon-md: 16px; --icon-lg: 20px; --icon-xl: 32px;
+
+  --hairline: 1px;
+  --dot-needs: 7px;   /* needs you (accent) */
+  --dot-review: 6px;  /* ready to review (ink) */
+  --dot-live: 6px;    /* Run is up (positive) */
+  --glyph-col: 16px;  /* the status glyph column in every list */
+  --tile: 16px;       /* project icon, attempt letter */
+  --badge-h: 18px;
+  --kbd-h: 18px;
+  --ghost: 0.45;      /* stale evidence is drawn at this opacity */
+  --mark-new: 120px;  /* the new-thread mark: 88 / 120 / 152 by window size */
+
+  --z-sticky: 5; --z-panel: 10; --z-sidebar-peek: 20; --z-layer: 30;
+  --z-popover: 50; --z-palette: 60; --z-tip: 70; --z-caption: 80;
+}
+@media (max-height: 760px) { :root { --mark-new: 88px; } }
+@media (min-height: 1000px) and (min-width: 1700px) { :root { --mark-new: 152px; } }
+
+/* ───────────────────────── 4. Motion ─────────────────────────
+ * Quick, smooth, interruptible. Only transform and opacity move. CSS transitions and the Web
+ * Animations the prototype starts (core.js) read the same tokens, so the reduced setting is one
+ * switch. Every curve that answers a click starts at full speed: nothing waits a frame to begin,
+ * and nothing creeps over its last few pixels (system.md §8 has the curves plotted as numbers). */
+:root {
+  --dur-1: 100ms;         /* tooltips, hover reveals, small fades */
+  --dur-2: 150ms;         /* menus and popovers in, view cross-fades */
+  --dur-3: 200ms;         /* arrivals: cards, rows, sheets, layers, the palette */
+  --dur-4: 280ms;         /* moves: sidebar, panel, anything that reflows (FLIP), shared elements */
+  --dur-5: 420ms;         /* pops: a tick, a badge, a dot (the overshoot needs time to settle) */
+  --dur-exit: 120ms;      /* everything leaves faster than it came */
+  --dur-sheen: 900ms;     /* one sweep of light across a landing; never loops */
+  --stagger: 40ms;        /* between items that arrive together */
+  --stagger-line: 24ms;   /* between streamed output lines */
+  --delay-room: 90ms;     /* an arrival in the middle of a list waits this long for room (a d4 glide is 80% done) */
+  --tip-delay: 450ms;
+
+  /* Moves: quart-out. 4x speed at the start, 80% there at 33% of the time, 95% at 54%, 99% at 71%. */
+  --ease-glide: cubic-bezier(0.25, 1, 0.5, 1);
+  /* Arrivals that fade, rise or scale in: expo-out, even faster off the mark. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Exits: what moves accelerates away. Their fades are linear (core.js), so a departure is mostly
+   * gone before anything takes its place; at 120 ms nobody waits for them. */
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  /* The sheen across a landing card: slow in, slow out, once. */
+  --ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+  /* Springs released with velocity (zeta 0.8 and 0.62, v = 6): they leave at once, then settle.
+   * snap: 2.7% overshoot, for a knob, a chevron, a card dropping into place.
+   * pop: 10.6% overshoot, for small things that appear: a status dot, a count, a tick. */
+  --spring-snap: linear(0, 0.117 2%, 0.215 3.8%, 0.307 5.5%, 0.38 7%, 0.461 8.8%, 0.524 10.3%, 0.592 12%,
+    0.653 13.8%, 0.709 15.5%, 0.758 17.3%, 0.801 19%, 0.84 20.8%, 0.873 22.5%, 0.906 24.5%, 0.933 26.5%,
+    0.958 28.7%, 0.986 32%, 1.007 35.8%, 1.02 40%, 1.027 44.8%, 1.026 52.5%, 1.005 79%, 1);
+  --spring-pop: linear(0, 0.109 1.8%, 0.384 6%, 0.522 8.3%, 0.608 9.8%, 0.674 11%, 0.736 12.3%, 0.793 13.5%,
+    0.844 14.8%, 0.899 16.3%, 0.939 17.5%, 0.98 19%, 1.009 20.3%, 1.038 21.8%, 1.061 23.3%, 1.079 24.8%,
+    1.093 26.5%, 1.103 28.5%, 1.106 30.8%, 1.104 33%, 1.089 37%, 1.041 46.3%, 1.02 51%, 1.004 56.3%,
+    0.995 61.8%, 0.991 70.5%, 1);
+
+  /* Distances: motion shows where something came from; it never travels far. */
+  --rise: 8px;            /* new items rise this far into place */
+  --nudge: 12px;          /* layers and cards arrive from this far */
+  --pop-from: 0.96;       /* menus and popovers grow from this scale */
+}
+[data-motion="reduced"] {
+  /* Nothing moves: positions change at once, and things fade quickly in place. */
+  --rise: 0px; --nudge: 0px; --pop-from: 1;
+  --dur-4: 1ms; --dur-5: 1ms; --dur-sheen: 1ms; --stagger: 0ms; --stagger-line: 0ms; --delay-room: 0ms;
+  --dur-2: 90ms; --dur-3: 90ms; --dur-exit: 60ms;
+}
+
+/* ───────────────────────── 5. Colour, light ─────────────────────────
+ * Declared on :root and on any [data-scope] element, so a theme preview re-derives its palette. */
+:root,
+[data-scope] {
+  --ink-c: calc(var(--canvas-c) * 2.4);
+
+  /* Surfaces, recessed → raised */
+  --bg-app: oklch(0.967 var(--canvas-c) var(--canvas-h));     /* sidebar, window base */
+  --bg-panel: oklch(0.981 var(--canvas-c) var(--canvas-h));   /* right panel, page wells */
+  --bg-content: oklch(1 0 0);                                  /* the conversation, pages */
+  --bg-raised: oklch(1 0 0);                                   /* composer, cards, inputs */
+  --bg-sunken: oklch(0.972 var(--canvas-c) var(--canvas-h));  /* code, commands, terminal wells */
+  --bg-bubble: oklch(0.958 calc(var(--canvas-c) * 0.7) var(--canvas-h)); /* your messages */
+  --bg-overlay: oklch(1 0 0);                                  /* menus, palette, layers */
+  --scrim: oklch(0.2 0.01 var(--canvas-h) / 0.2);
+
+  /* Text */
+  --text-1: oklch(0.248 var(--ink-c) var(--canvas-h));  /* titles, primary, ink */
+  --text-prose: oklch(0.355 var(--ink-c) var(--canvas-h)); /* long reading */
+  --text-2: oklch(0.47 var(--ink-c) var(--canvas-h));   /* secondary */
+  --text-3: oklch(0.54 var(--ink-c) var(--canvas-h));   /* meta, placeholders: 4.5:1 even on the sidebar */
+  --text-4: oklch(0.72 var(--ink-c) var(--canvas-h));   /* disabled only */
+
+  /* Lines: quiet by default, translucent so they sit on any surface */
+  --line-1: oklch(0.25 var(--ink-c) var(--canvas-h) / 0.09);  /* dividers */
+  --line-2: oklch(0.25 var(--ink-c) var(--canvas-h) / 0.15);  /* control and card borders */
+  --line-3: oklch(0.25 var(--ink-c) var(--canvas-h) / 0.26);  /* hover borders, handles */
+
+  /* Interaction fills (instant: hover and press never animate) */
+  --fill-hover: oklch(0.25 var(--ink-c) var(--canvas-h) / 0.05);
+  --fill-press: oklch(0.25 var(--ink-c) var(--canvas-h) / 0.09);
+  --fill-selected: oklch(0.25 var(--ink-c) var(--canvas-h) / 0.075);
+  --fill-quiet: oklch(0.25 var(--ink-c) var(--canvas-h) / 0.045); /* keycaps, tracks, tags */
+
+  /* The primary button is ink, never the accent */
+  --key: oklch(0.276 var(--ink-c) var(--canvas-h));
+  --key-hover: oklch(0.36 var(--ink-c) var(--canvas-h));
+  --on-key: oklch(1 0 0);
+
+  /* Accent: needs you, and nothing else on a working screen */
+  --accent-l: 0.655;        /* graphics: dots, rings, the current bar (3:1 on the sidebar) */
+  --accent-tl: 0.55;        /* text */
+  --accent-tc: 0.94;        /* text chroma, relative */
+  --accent: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+  --accent-text: oklch(var(--accent-tl) calc(var(--accent-c) * var(--accent-tc)) calc(var(--accent-h) - 6));
+  --accent-soft: color-mix(in srgb, var(--accent) 6%, var(--bg-content));  /* request card */
+  --accent-line: color-mix(in srgb, var(--accent) 30%, var(--bg-content));  /* its border */
+  --on-accent: oklch(1 0 0);
+
+  /* Status: green and red only. Stale is ghosted, never yellow. */
+  --positive: oklch(0.5 0.086 166);
+  --positive-soft: oklch(0.959 0.017 163);
+  --negative: oklch(0.532 0.15 28);
+  --negative-soft: oklch(0.966 0.017 27);
+  --live: oklch(0.62 0.13 158);          /* the Run dot: it's up */
+
+  /* Focus and links: a blue that is never the accent */
+  --focus: oklch(0.554 0.114 255);
+  --link: oklch(0.49 0.106 253);
+
+  /* Tooltips are inverted in light mode, lifted in dark */
+  --tip-bg: oklch(0.27 var(--ink-c) var(--canvas-h));
+  --tip-fg: oklch(0.97 0 0);
+  --tip-line: transparent;
+
+  /* Code, diff, terminal */
+  --diff-add: color-mix(in srgb, var(--positive) 10%, var(--bg-raised));
+  --diff-del: color-mix(in srgb, var(--negative) 9%, var(--bg-raised));
+  --ansi-green: oklch(0.52 0.12 150);
+  --ansi-red: oklch(0.55 0.17 27);
+  --ansi-yellow: oklch(0.6 0.12 80);
+  --ansi-blue: oklch(0.52 0.13 250);
+  --ansi-magenta: oklch(0.52 0.14 330);
+  --ansi-cyan: oklch(0.55 0.09 205);
+
+  /* Charts: one neutral series, the current period in ink (the accent stays for "needs you") */
+  --chart-bar: oklch(0.86 var(--ink-c) var(--canvas-h));
+  --chart-grid: var(--line-1);
+
+  /* Elevation: borders do the work, shadows hint. Never animated. */
+  --shadow-1: 0 1px 2px oklch(0.2 0.01 var(--canvas-h) / 0.05);
+  --shadow-2: 0 1px 3px oklch(0.2 0.01 var(--canvas-h) / 0.06),
+    0 10px 28px oklch(0.2 0.01 var(--canvas-h) / 0.11);
+  --shadow-3: 0 2px 8px oklch(0.2 0.01 var(--canvas-h) / 0.06),
+    0 24px 64px oklch(0.2 0.01 var(--canvas-h) / 0.18);
+  --shadow-composer: 0 1px 2px oklch(0.2 0.01 var(--canvas-h) / 0.04),
+    0 6px 20px oklch(0.2 0.01 var(--canvas-h) / 0.06);
+  color-scheme: light;
+}
+
+/* ───────────────────────── 6. Colour, dark (Astra's) ───────────────────────── */
+[data-mode="dark"],
+[data-scope="dark"] {
+  --bg-app: oklch(0.2 var(--canvas-c) var(--canvas-h));      /* #151618 */
+  --bg-panel: oklch(0.218 var(--canvas-c) var(--canvas-h));  /* #191a1c */
+  --bg-content: oklch(0.231 var(--canvas-c) var(--canvas-h)); /* #1c1d1f */
+  --bg-raised: oklch(0.268 var(--canvas-c) var(--canvas-h));  /* #252628 */
+  --bg-sunken: oklch(0.207 var(--canvas-c) var(--canvas-h));
+  --bg-bubble: oklch(0.292 calc(var(--canvas-c) * 1.4) var(--canvas-h)); /* #2a2c2f */
+  --bg-overlay: oklch(0.262 var(--canvas-c) var(--canvas-h));
+  --scrim: oklch(0.08 0 0 / 0.5);
+
+  --text-1: oklch(0.961 calc(var(--canvas-c) * 0.3) var(--canvas-h)); /* #f2f2f3 */
+  --text-prose: oklch(0.863 var(--ink-c) var(--canvas-h));            /* #d0d2d5 */
+  --text-2: oklch(0.749 var(--ink-c) var(--canvas-h));                /* #aaaeb4 */
+  --text-3: oklch(0.668 var(--ink-c) var(--canvas-h));                /* a step under #969ba3 */
+  --text-4: oklch(0.52 var(--ink-c) var(--canvas-h));
+
+  --line-1: oklch(0.98 0.004 var(--canvas-h) / 0.075);
+  --line-2: oklch(0.98 0.004 var(--canvas-h) / 0.13);
+  --line-3: oklch(0.98 0.004 var(--canvas-h) / 0.22);
+
+  --fill-hover: oklch(0.98 0.006 var(--canvas-h) / 0.055);
+  --fill-press: oklch(0.98 0.006 var(--canvas-h) / 0.1);
+  --fill-selected: oklch(0.98 0.006 var(--canvas-h) / 0.095);
+  --fill-quiet: oklch(0.98 0.006 var(--canvas-h) / 0.05);
+
+  --key: oklch(0.944 0.003 var(--canvas-h));     /* #ececee */
+  --key-hover: oklch(1 0 0);
+  --on-key: oklch(0.231 0.006 var(--canvas-h));  /* #1c1d20 */
+
+  --accent-l: 0.762;    /* #ff9148 */
+  --accent-tl: 0.815;   /* #ffad73 */
+  --accent-tc: 0.74;
+  --accent-soft: color-mix(in srgb, var(--accent) 7%, var(--bg-content));   /* #2b241f */
+  --accent-line: color-mix(in srgb, var(--accent) 30%, var(--bg-content));  /* #5d4332 */
+  --on-accent: oklch(0.2 0.02 var(--accent-h));
+
+  --positive: oklch(0.789 0.091 164.5);   /* #80cdab */
+  --positive-soft: oklch(0.317 0.035 169);
+  --negative: oklch(0.766 0.118 27.8);    /* #f59589 */
+  --negative-soft: oklch(0.302 0.032 19);
+  --live: oklch(0.78 0.13 158);
+
+  --focus: oklch(0.793 0.088 254);  /* #94bff3 */
+  --link: oklch(0.825 0.082 251);   /* #9ecafa */
+
+  --tip-bg: oklch(0.335 var(--canvas-c) var(--canvas-h));
+  --tip-fg: var(--text-1);
+  --tip-line: var(--line-2);
+
+  --diff-add: color-mix(in srgb, var(--positive) 12%, var(--bg-raised));
+  --diff-del: color-mix(in srgb, var(--negative) 11%, var(--bg-raised));
+  --ansi-green: oklch(0.79 0.12 150);
+  --ansi-red: oklch(0.74 0.13 25);
+  --ansi-yellow: oklch(0.83 0.11 85);
+  --ansi-blue: oklch(0.76 0.1 250);
+  --ansi-magenta: oklch(0.76 0.11 330);
+  --ansi-cyan: oklch(0.8 0.08 205);
+
+  --chart-bar: oklch(0.4 var(--ink-c) var(--canvas-h));
+
+  --shadow-1: 0 1px 2px oklch(0 0 0 / 0.25);
+  --shadow-2: 0 2px 6px oklch(0 0 0 / 0.28), 0 12px 32px oklch(0 0 0 / 0.36);
+  --shadow-3: 0 4px 12px oklch(0 0 0 / 0.3), 0 28px 72px oklch(0 0 0 / 0.5);
+  --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.2);
+  color-scheme: dark;
+}
+
+/* ───────────────────────── 7. Themes (the canvas tint) ─────────────────────────
+ * A theme or accent set on any element also re-tints the [data-scope] previews inside it. */
+[data-theme="mythra"] { --canvas-h: 264; --canvas-c: 0.0042; }
+[data-theme="warm"] { --canvas-h: 75; --canvas-c: 0.007; }
+[data-theme="slate"] { --canvas-h: 252; --canvas-c: 0.012; }
+[data-theme="contrast"] { --canvas-h: 264; --canvas-c: 0; }
+[data-theme="contrast"],
+[data-theme="contrast"] [data-scope] {
+  --text-prose: oklch(0.25 0 0); --text-2: oklch(0.36 0 0); --text-3: oklch(0.44 0 0);
+  --line-1: oklch(0.2 0 0 / 0.16); --line-2: oklch(0.2 0 0 / 0.32); --line-3: oklch(0.2 0 0 / 0.5);
+}
+[data-theme="contrast"][data-mode="dark"],
+[data-theme="contrast"] [data-scope="dark"] {
+  --bg-app: oklch(0.1 0 0); --bg-panel: oklch(0.12 0 0); --bg-content: oklch(0.135 0 0);
+  --bg-raised: oklch(0.18 0 0); --bg-sunken: oklch(0.11 0 0); --bg-bubble: oklch(0.22 0 0);
+  --text-prose: oklch(0.95 0 0); --text-2: oklch(0.86 0 0); --text-3: oklch(0.78 0 0);
+  --line-1: oklch(1 0 0 / 0.18); --line-2: oklch(1 0 0 / 0.32); --line-3: oklch(1 0 0 / 0.5);
+}
+
+/* ───────────────────────── 8. Accents ─────────────────────────
+ * None sits on a status hue (passed is 165, failed is 28), so "needs you" never reads as either.
+ * Each preset sets the lightnesses that keep its text at 4.5:1 and its dots at 3:1, even on the sidebar. */
+[data-accent="orange"], [data-accent="orange"] [data-scope] { --accent-h: 50; --accent-c: 0.165; }
+[data-accent="amber"], [data-accent="amber"] [data-scope] { --accent-h: 72; --accent-c: 0.15; --accent-l: 0.65; --accent-tl: 0.53; }
+[data-accent="teal"], [data-accent="teal"] [data-scope] { --accent-h: 200; --accent-c: 0.11; --accent-l: 0.62; --accent-tl: 0.51; }
+[data-accent="blue"], [data-accent="blue"] [data-scope] { --accent-h: 256; --accent-c: 0.16; --accent-l: 0.6; --accent-tl: 0.52; }
+[data-accent="violet"], [data-accent="violet"] [data-scope] { --accent-h: 295; --accent-c: 0.16; --accent-l: 0.6; --accent-tl: 0.52; }
+[data-accent="magenta"], [data-accent="magenta"] [data-scope] { --accent-h: 338; --accent-c: 0.17; --accent-l: 0.62; --accent-tl: 0.53; }
+[data-accent="graphite"], [data-accent="graphite"] [data-scope] { --accent-h: 264; --accent-c: 0; --accent-l: 0.45; --accent-tl: 0.34; }
+[data-mode="dark"][data-accent="amber"], [data-accent="amber"] [data-scope="dark"] { --accent-l: 0.8; --accent-tl: 0.84; }
+[data-mode="dark"][data-accent="teal"], [data-accent="teal"] [data-scope="dark"] { --accent-l: 0.74; --accent-tl: 0.8; }
+[data-mode="dark"][data-accent="blue"], [data-accent="blue"] [data-scope="dark"],
+[data-mode="dark"][data-accent="violet"], [data-accent="violet"] [data-scope="dark"],
+[data-mode="dark"][data-accent="magenta"], [data-accent="magenta"] [data-scope="dark"] { --accent-l: 0.72; --accent-tl: 0.8; }
+[data-mode="dark"][data-accent="graphite"], [data-accent="graphite"] [data-scope="dark"] { --accent-l: 0.82; --accent-tl: 0.9; }
+
+/* The brand mark keeps the brand's own colours whatever the accent (system.md §5.4). */
+:root {
+  --mark-a1: #ffc15e; --mark-a2: #ff9a2e;
+  --mark-b1: #ff7a1f; --mark-b2: #e8480c;
+  --mark-f1: #f96a16; --mark-f2: #d9480a;
+  --mark-caret: #fff4e6;
+}
+
+/* ───────────────────────── 9. Density, fonts, text size ───────────────────────── */
+[data-density="compact"] { --density: 0.875; }
+[data-density="comfortable"] { --density: 1.125; }
+
+[data-ui-font="segoe"] { --font-ui: "Segoe UI", -apple-system, system-ui, sans-serif; }
+[data-ui-font="bahnschrift"] { --font-ui: Bahnschrift, "Segoe UI", system-ui, sans-serif; }
+[data-code-font="cascadia-code"] { --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace; }
+[data-code-font="consolas"] { --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace; }
+
+[data-text-size="13"] { --text-body-size: 13px; --text-code-size: 12px; }
+[data-text-size="14"] { --text-body-size: 14px; --text-code-size: 12.5px; }
+[data-text-size="16"] { --text-body-size: 16px; --text-code-size: 13.5px; }
+[data-text-size="17"] { --text-body-size: 17px; --text-code-size: 14px; }
