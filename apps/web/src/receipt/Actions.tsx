@@ -12,22 +12,26 @@ import styles from "./Receipt.module.css";
 type Thread = EntityOf<"thread">;
 type Receipt = EntityOf<"receipt">;
 type CheckRun = EntityOf<"checkRun">;
+type Lease = EntityOf<"checkout">["lease"];
 type Act = "keep" | "discard" | "markReviewed";
 
 /**
  * The action bar (screens.md › Receipt): Keep (key), Mark reviewed, and Discard. Each gesture sends
  * one command, once, at the thread revision on screen; the states shown are the engine's (the
- * thread's review state) plus the one command in flight. `done` runs after an accepted command.
+ * thread's review state, its checkout's lease) plus the one command in flight. `done` runs after an
+ * accepted command.
  */
 export function Actions({
   thread,
   receipt,
   checkRuns,
+  lease,
   done,
 }: {
   thread: Thread;
   receipt: Receipt;
   checkRuns: readonly CheckRun[];
+  lease: Lease | undefined;
   done: (act: Act, text: string) => void;
 }) {
   const client = useClient();
@@ -45,6 +49,7 @@ export function Actions({
     receiptId: receipt.id,
     changedFiles: receipt.files.length,
     checkRuns,
+    lease,
     canCall,
     committing: pending === "keep",
     error: errors.keep,

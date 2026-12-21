@@ -1,17 +1,14 @@
 // Undo this turn (PLAN M3.28, decisions/0010), through `dispatch` with the fake provider and a temp
 // Git repository. Each test guards a rule the item names: undoing a turn undoes every later turn's
 // changes too; files changed by hand are kept, or replaced only with a warning and a backup Redo
-// brings back, never silently; nothing is restored while a turn, checks, a Run session or a sub-agent
-// in the shared checkout runs, or once the files changed after the preview; HEAD and Git's index are
-// never touched.
+// brings back, never silently; nothing is restored while a turn, checks or a Run session runs, or
+// once the files changed after the preview; HEAD and Git's index are never touched. A sub-agent
+// still at work in the shared checkout: `mcp/lease-group.test.ts` (M3.31).
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Item, ThreadSnapshot, Turn, UndoPreview } from "@mythra/protocol";
-import type { FakeScript } from "@mythra/provider-kit";
 import { afterEach, describe, expect, it } from "vitest";
-import { call as callTool, LOCAL, McpFixture } from "../mcp/testing.ts";
 import { FeatureHarness, type HarnessOptions, until } from "./test-harness.ts";
 
 let h: FeatureHarness;
@@ -208,50 +205,5 @@ describe("undo this turn", () => {
     await h.ok("turn.send", { threadId, input: { text: "And more" } });
     await until(async () => (await snap(threadId)).requests.find((r) => r.state === "open"));
     await refused("turn");
-  });
-
-  it("is refused while a sub-agent works in the shared checkout after the parent's turn ended", async () => {
-    // Both sides wait for a steer, so the test decides when each turn ends.
-    const waits: FakeScript = {
-      turns: [{ steps: [{ op: "waitSteer" }, { op: "end", status: "completed" }] }],
-    };
-    const f = await McpFixture.start({ parent: waits, child: waits, git: true });
-    try {
-      const parent = await f.parentRunning();
-      writeFileSync(join(f.projectDir, "plan.md"), "the parent's plan\n");
-      const agent = await f.client(parent.server);
-      const d = await callTool<{ childThreadId: string }>(agent, "mythra_delegate", {
-        task: "Draft the notes",
-        target: { providerId: "claude" },
-      });
-      expect(d.isError).toBe(false);
-      const running = (threadId: string) =>
-        until(async () => (await f.thread(threadId)).turns.find((t) => t.status === "running"));
-      await running(d.body.childThreadId);
-      const turnId = parent.turnId;
-      await f.ok("turn.steer", { threadId: parent.threadId, turnId, input: { text: "wrap up" } });
-      await until(async () =>
-        (await f.thread(parent.threadId)).turns.find((t) => t.id === turnId && t.endSnapshotId),
-      );
-
-      const r = await f.engine.dispatch(LOCAL, {
-        method: "undo.preview",
-        params: { threadId: parent.threadId, turnId },
-      });
-      const p = (r.ok ? r.result : null) as UndoPreview | null;
-      expect(p).toMatchObject({ blocked: "subagent", files: [{ path: "plan.md" }] });
-      const rev = (await f.thread(parent.threadId)).thread.rev;
-      const undo = await f.engine.dispatch(LOCAL, {
-        method: "turn.undo",
-        params: {
-          cmd: { id: randomUUID(), expectRev: rev },
-          args: { threadId: parent.threadId, turnId, previewId: p?.previewId },
-        },
-      });
-      expect(failure(undo)).toMatchObject({ code: "THREAD_BUSY" });
-      expect(readFileSync(join(f.projectDir, "plan.md"), "utf8")).toBe("the parent's plan\n");
-    } finally {
-      await f.close();
-    }
   });
 });

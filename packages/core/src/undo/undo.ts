@@ -128,7 +128,7 @@ export async function undoTurn(ctx: HandlerCtx, a: UndoArgs): Promise<Handled> {
 
 /**
  * THREAD_BUSY while a turn, checks, a Run session or a sub-agent works there; another writer is
- * LEASE_BUSY, with the lease as its holder (as the Git-op lease says), even while it reads free.
+ * LEASE_BUSY, with the lease as its holder (as the Git-op lease says).
  */
 export async function refuseBusy(core: EngineCore, s: ThreadStep, c: Checkout): Promise<void> {
   const why = await busyReason(core, s.view, c);

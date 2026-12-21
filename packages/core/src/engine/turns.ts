@@ -302,11 +302,11 @@ export async function snapshot(
   }
 }
 
+/** L3/L4: the turn leaves its writer group; the lease frees only when it was the last member. */
 async function leaveGroup(step: ThreadStep, io: ActorIo, turn: Turn): Promise<void> {
   const c = step.view.checkout;
   if (!c || c.kind === "conversationOnly" || !isResolved(c)) return;
-  const own = { threadId: turn.threadId, turnId: turn.id };
-  const r = await applyLease(step, io.store, c, { type: "release", holderId: turn.id }, own);
+  const r = await applyLease(step, io.store, c, { type: "release", holderId: turn.id });
   if (r.effects.some((e) => e.type === "wakeWaiters")) {
     step.tx.afterCommit(() => io.wakeLeaseWaiters(c.identity));
   }

@@ -5,6 +5,7 @@ import { relative, resolve } from "node:path";
 import type { Checkout, CleanupBlocked, CleanupLoss, Thread, ThreadId } from "@mythra/protocol";
 import { insideChats } from "../chats.ts";
 import type { EngineCore } from "../core.ts";
+import { leaseState, loadLeaseRow } from "../leases.ts";
 import { parseDocs } from "../rows.ts";
 import { countFiles } from "./folders.ts";
 
@@ -147,14 +148,11 @@ export async function blockedReason(
     if (c.setup === "pending" || c.setup === "running" || c.identity.startsWith("pending:")) {
       return "setup";
     }
-    const lease = await core.store.get<{ state: string; shared: number }>(
-      `SELECT state, shared_run_sessions + shared_terminals AS shared FROM checkout_leases
-         WHERE identity = ?`,
-      [c.identity],
-    );
-    if (lease?.state === "quarantined") return "quarantined";
-    if (lease?.state === "held") return "busy";
-    if (lease && lease.shared > 0) return "run";
+    // A turn group holds it until its last member ends, a sub-agent's turn included (§6).
+    const lease = leaseState(await loadLeaseRow(core.store, c.identity));
+    if (lease.state === "quarantined") return "quarantined";
+    if (lease.state === "held") return "busy";
+    if (lease.shared.runSessions + lease.shared.terminals > 0) return "run";
   }
   return null;
 }
