@@ -23,23 +23,27 @@ adapter doesn't use the feature the quirk is about yet; the entry says what brin
 
 Mythra maps its four levels to a Codex approval policy and sandbox. Every `turn/start` sends both,
 with the thread's own folder as `cwd`, so a turn never runs where the app-server started (CODEX-032,
-CODEX-057). The adapter reports each mode's `enforcement` (`osSandbox`, or `none` for Full access),
-and the composer's Access picker words its note from that, never from the provider's name.
+CODEX-057). The adapter reports each mode's `enforcement` (`osSandbox` for Read only and Edit files,
+`approvalOnly` for Ask first, `none` for Full access), and the composer's Access picker words its
+note from that, never from the provider's name.
 
 - **Read only** (`approvalPolicy: never`, `readOnly` sandbox): commands run in Codex's OS sandbox.
   They can read most of the disk and write nowhere, not even in the checkout or the temp folder.
-- **Ask first** (`untrusted`, `workspaceWrite`): Codex asks before each edit and each command it
-  doesn't know to be read-only. What it runs, it runs in the sandbox.
+- **Ask first** (`untrusted`, `dangerFullAccess`): no sandbox, like Claude Code's Ask first
+  (decisions/0009). Codex asks before each edit, inside the project too, and before each command
+  its rules don't allow. On Windows with 0.177.1 that included a plain `Get-Content`, so reads ask
+  too. What the user allows runs with their account's full access, inside or outside the project,
+  network included (CODEX-060).
 - **Edit files** (`on-request`, `workspaceWrite`): edits and commands run in the sandbox without
   asking. Codex asks when it wants to run something outside it.
 - **Full access** (`never`, `dangerFullAccess`): no sandbox and no asking. A command can do anything
   the user's account can.
 
-In Ask first and Edit files the sandbox reads most of the disk but writes only in the thread's
-checkout, in its Git common dir when it's a linked worktree (so `git commit` works), and in the
-user's temp folder. On Windows the elevated sandbox grants each writable root to `CodexSandboxUsers`
-with a capability SID of its own; a sandboxed command was denied in Documents, Desktop, `~/.t3` and
-`~/.ssh` (the coordinator's `codex sandbox -P :workspace` probe, 2026-12-20). The policy also sets
+In Edit files the sandbox reads most of the disk but writes only in the thread's checkout, in its
+Git common dir when it's a linked worktree (so `git commit` works), and in the user's temp folder.
+On Windows the elevated sandbox grants each writable root to `CodexSandboxUsers` with a capability
+SID of its own; a sandboxed command was denied in Documents, Desktop, `~/.t3` and `~/.ssh` (the
+coordinator's `codex sandbox -P :workspace` probe, 2026-12-20). The policy also sets
 `networkAccess: false`; whether Windows enforces that hasn't been checked.
 
 The temp folder is writable because the policy leaves `excludeTmpdirEnvVar` false, which is Codex's
@@ -51,7 +55,8 @@ sandbox_mode=read-only` was denied in both its own folder and the temp folder. E
 folder is a product decision and hasn't been made.
 
 Before anything is sent, Mythra refuses a writable root that is a drive, the home folder or a
-folder above it, or outside the checkout other than its confirmed Git common dir (CODEX-032).
+folder above it, or outside the checkout other than its confirmed Git common dir (CODEX-032). Only
+Edit files has writable roots.
 
 ---
 
@@ -522,7 +527,8 @@ folder above it, or outside the checkout other than its confirmed Git common dir
   root, the home folder or a folder above it (also when reached through a link or junction), or
   outside the checkout. The refusal is `ProviderError("unsupported")`, thrown by open, resume and
   send before a process starts or a request is written, so the engine shows it and knows nothing
-  was sent. Read only and Full access have no writable roots and aren't checked. 1-16 roots.
+  was sent. Read only, Ask first and Full access have no writable roots and aren't checked (Ask
+  first has no sandbox since decisions/0009, CODEX-060). 1-16 roots.
 - Proof: `sandbox.test.ts`: a drive, the home folder, a folder above it, a junction to it and a folder
   outside the checkout are refused; a real linked worktree adds its common dir; a tampered `.git`
   file, and a checkout whose `.git` borrows another worktree's admin dir, are refused; a thread in the
@@ -740,7 +746,9 @@ folder above it, or outside the checkout other than its confirmed Git common dir
 - Symptom: After a turn that ran a shell command in a folder Codex hadn't seen, `~/.codex/config.toml`
   gained `[projects.'<cwd, lower-cased>'] trust_level = "trusted"`. It happened with
   `danger-full-access` + `never` and with `workspace-write` + `untrusted` (after an accepted
-  approval). A turn with no command (`read-only`) and `thread/start` alone (five sandbox and approval
+  approval). With `danger-full-access` + `untrusted` (Ask first since decisions/0009), an accepted
+  `apply_patch` edit wrote it too, in a thread that ran no command (a probe, 2026-12-20). A turn with
+  no command (`read-only`) and `thread/start` alone (five sandbox and approval
   combinations, one with a per-thread `config.projects` override) left the file alone. Codex writes
   it, not Mythra, but it breaks CODEX-005's "config.toml stays byte-identical" in shared mode, and
   every managed worktree would add an entry.
@@ -748,8 +756,9 @@ folder above it, or outside the checkout other than its confirmed Git common dir
   and mtime) before each turn and reports a diagnostic when Codex changed it. Still open: whether a
   per-thread override or a flag stops the write, and whether entries for Mythra's own worktrees are
   acceptable to Morgan or need a cleanup step.
-- Proof: `approval.jsonl` and `interrupt.jsonl` were recorded while the file gained the entry (removed
-  by hand afterwards); unit test of the stamp in `packages/provider-codex/src/units.test.ts`.
+- Proof: `approval.jsonl`, `interrupt.jsonl` and `askfirst.jsonl` were recorded while the file gained
+  the entry (removed by hand afterwards); unit test of the stamp in
+  `packages/provider-codex/src/units.test.ts`.
 - Last known versions: Codex 0.177.1
 - Removal condition: Codex stops persisting trust on its own, or a per-thread setting prevents it and
   a recorded turn proves config.toml unchanged.
@@ -893,7 +902,7 @@ folder above it, or outside the checkout other than its confirmed Git common dir
 - Status: active
 - Seen in: Alpha 1 integration QA and the installed beta (2026-12-20), Windows 11, Morgan's
   `[windows] sandbox = "elevated"`; Read only, Ask first and Edit files. Full access runs unsandboxed
-  and is fine.
+  and is fine, and so does Ask first since decisions/0009 (CODEX-060).
 - Symptom: Codex runs each command as `powershell.exe -Command '<cmd>'` (Windows PowerShell 5.1)
   under its sandbox account, with the right Win32 working folder. When that account can't read a
   folder above the working folder, PowerShell can't resolve its start location and falls back to the
@@ -1004,3 +1013,36 @@ folder above it, or outside the checkout other than its confirmed Git common dir
 - Last known versions: 0.177.1 (seen live; not yet in a recording).
 - Removal condition: Codex sends the separator itself, or an event that marks a new part.
 - Source: `packages/provider-codex/src/items.ts` (`SummaryParts`); `parser.ts`.
+
+### CODEX-060 — An approved command still runs in the sandbox, so it can't write outside the checkout
+- Status: active
+- Seen in: probes on the PC (2026-12-20), codex-cli 0.177.1, Windows 11, Morgan's
+  `[windows] sandbox = "elevated"`. Other platforms not checked.
+- Symptom: With `approvalPolicy: untrusted` and a `workspaceWrite` sandbox (Ask first until
+  decisions/0009), Codex asked before `New-Item -ItemType File -Path '<a folder outside the
+  project>\from-codex.txt'`. Mythra allowed it, and the command still ran inside the sandbox.
+  PowerShell failed with "Access to the path ... is denied" (exit 1), and Codex didn't run it again
+  outside the sandbox. No approval answer can lift the sandbox for one command. The decisions are
+  `accept`, `acceptForSession`, `acceptWithExecpolicyAmendment`, `applyNetworkPolicyAmendment`,
+  `decline` and `cancel`, and the amendment saves a rule in the user's Codex rules (CODEX-040). Only
+  the model can ask for an unsandboxed run (`sandbox_permissions: "require_escalated"` on
+  `exec_command`), and it didn't. Separately, `untrusted` asked before a plain
+  `Get-Content README.txt` with either sandbox, so on Windows reads ask too.
+- Handling: Ask first sends `untrusted` with no sandbox: `sandbox: danger-full-access` on
+  `thread/start` and `thread/resume`, and `sandboxPolicy: dangerFullAccess` on every `turn/start`.
+  Its `enforcement` is `approvalOnly`. Codex still asks before every edit, inside the project too, and
+  before every command its rules don't allow. What the user allows runs with their account's full
+  access, as in Claude Code's Ask first. Read only and Edit files keep their sandbox, and the
+  writable-root guard (CODEX-032) has nothing to check for Ask first.
+- Proof: `packages/provider-codex/fixtures/codex/askfirst.jsonl`, recorded with
+  `scripts/record-fixtures.ts askfirst`. Codex asks before an `apply_patch` edit in the project and
+  before a `New-Item` into a folder beside it. Both are allowed, and the command exits 0.
+  `parser.test.ts` ("askfirst: Ask first asks before each change...") checks the recording against
+  the adapter's Ask first mapping and its events, and fails if Ask first gets a sandbox again.
+  `sandbox.test.ts` checks that Ask first has no roots to guard, also in the home folder. The run that
+  failed under the old mapping was a probe and isn't committed.
+- Last known versions: Codex 0.177.1 (Windows, recorded)
+- Removal condition: Codex runs an approved command outside the sandbox, or an approval answer can
+  ask for that, and Ask first should be sandboxed again. Re-record `askfirst` with that mapping and
+  check the write outside the project.
+- Source: the probes and the `askfirst` recording (2026-12-20); decisions/0009.

@@ -1,6 +1,8 @@
 // The Access picker once promised "own worktree only" for Full access and "asks before commands" for
 // a mode that runs commands in a sandbox without asking. What it says now comes from each mode's
-// `enforcement`, and a mode that doesn't report one gets no claim at all.
+// `enforcement`, and a mode that doesn't report one gets no claim at all. When the levels differ
+// (Codex's Ask first has no sandbox, its Read only and Edit files do: decisions/0009), the foot says
+// which is which instead of nothing.
 import type { PermissionMode } from "@mythra/protocol";
 import { expect, it } from "vitest";
 import { accessChoices, accessSub, enforcementNote } from "./binding.ts";
@@ -17,6 +19,12 @@ const checked: PermissionMode[] = [
   { id: "acceptEdits", label: "Auto-edit", level: "autoEdit", enforcement: "approvalOnly" },
   { id: "bypass", label: "Full access", level: "full", enforcement: "none" },
 ];
+const mixed: PermissionMode[] = [
+  { id: "read-only", label: "Read only", level: "readOnly", enforcement: "osSandbox" },
+  { id: "ask", label: "Ask", level: "ask", enforcement: "approvalOnly" },
+  { id: "auto", label: "Auto", level: "autoEdit", enforcement: "osSandbox" },
+  { id: "full", label: "Full", level: "full", enforcement: "none" },
+];
 const subs = (modes: PermissionMode[]) => accessChoices(modes).map((c) => accessSub(c.mode));
 
 it("says what holds each mode, from the modes' enforcement and never a provider name", () => {
@@ -30,12 +38,25 @@ it("says what holds each mode, from the modes' enforcement and never a provider 
   );
 });
 
-it("claims nothing for modes that don't report it, or that don't agree", () => {
+it("says which levels have a sandbox when they differ", () => {
+  expect(subs(mixed)).toEqual([undefined, undefined, "commands sandboxed", "never asks"]);
+  expect(enforcementNote(mixed)).toBe(
+    "Ask first has no sandbox: what you allow can act anywhere your account can. Read only and " +
+      "Edit files run commands in a sandbox: they can read most of your disk but write only in " +
+      "this checkout, its Git data and your temp folder. Full access has no sandbox.",
+  );
+});
+
+it("claims nothing for modes that don't report it, or that report no limit below Full access", () => {
   const bare = sandboxed.map(({ enforcement: _, ...m }) => m);
   expect(subs(bare)).toEqual([undefined, undefined, undefined, undefined]);
   expect(enforcementNote(bare)).toBeUndefined();
 
-  const mixed = [checked[0], sandboxed[1], sandboxed[2]].filter((m) => m !== undefined);
-  expect(enforcementNote(mixed)).toBeUndefined();
+  const partly = mixed.map((m) => (m.level === "autoEdit" ? bare[2] : m));
+  expect(enforcementNote(partly.filter((m) => m !== undefined))).toBeUndefined();
+  const unheld = mixed.map(
+    (m): PermissionMode => (m.level === "ask" ? { ...m, enforcement: "none" } : m),
+  );
+  expect(enforcementNote(unheld)).toBeUndefined();
   expect(enforcementNote(undefined)).toBeUndefined();
 });

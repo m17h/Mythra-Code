@@ -1,8 +1,10 @@
 // Where Codex may write. Codex's Windows sandbox grants write per writable root, so the roots Mythra
 // sends, plus the temp folder Codex adds by default, are all a sandboxed command can change: the
-// thread's checkout, and a linked worktree's shared Git dir so `git commit` works. Every root passes
-// one guard before anything is sent, and the app-server itself starts in an empty folder of
-// Mythra's own, never the profile or a project.
+// thread's checkout, and a linked worktree's shared Git dir so `git commit` works. Only Auto (Edit
+// files) has writable roots: Read only writes nowhere, and Ask and Full access have no sandbox, so
+// there is nothing here to guard for them (decisions/0009). Every root passes one guard before
+// anything is sent, and the app-server itself starts in an empty folder of Mythra's own, never the
+// profile or a project.
 // quirk: CODEX-032, CODEX-057
 import { lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";

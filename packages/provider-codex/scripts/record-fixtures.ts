@@ -1,14 +1,18 @@
-// Records the committed Codex fixtures against the installed Codex (M2.3). Paid: three tiny turns on
+// Records the committed Codex fixtures against the installed Codex (M2.3). Paid: four tiny turns on
 // a cheap model in a throwaway Git repo, using the user's own CODEX_HOME (shared mode), and on
-// Windows a fourth in a linked worktree below a user-only folder (CODEX-056).
+// Windows a fifth in a linked worktree below a user-only folder (CODEX-056).
 //
-//   MYTHRA_RECORD=1 node packages/provider-codex/scripts/record-fixtures.ts
+//   MYTHRA_RECORD=1 node packages/provider-codex/scripts/record-fixtures.ts [scenario]
 //
 // Each scenario's raw frames land in MYTHRA_RECORD_DIR (default: a temp dir) and are copied, already
-// scrubbed by the recorder, to fixtures/codex/<scenario>.jsonl.
+// scrubbed by the recorder, to fixtures/codex/<scenario>.jsonl. The throwaway repo, and the folder
+// outside it that `askfirst` writes to, go in MYTHRA_RECORD_ROOT (default: the OS temp folder; keep
+// it outside the temp folder, which a sandboxed command may write, so `askfirst` proves something).
+// Codex may add a trust entry for the repo to config.toml (CODEX-048); remove it afterwards.
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -35,7 +39,9 @@ if (process.env.MYTHRA_RECORD !== "1") {
 const MODEL = process.env.CODEX_FIXTURE_MODEL ?? "gpt-6-luna";
 const out = fileURLToPath(new URL("../fixtures/codex/", import.meta.url));
 const recordDir = process.env.MYTHRA_RECORD_DIR ?? mkdtempSync(join(tmpdir(), "codex-rec-"));
-const repo = mkdtempSync(join(tmpdir(), "mythra-codex-fixture-"));
+const root = process.env.MYTHRA_RECORD_ROOT ?? tmpdir();
+mkdirSync(root, { recursive: true });
+const repo = mkdtempSync(join(root, "mythra-codex-fixture-"));
 execFileSync("git", ["init", "-q"], { cwd: repo });
 const home = homedir();
 const configToml = join(process.env.CODEX_HOME ?? join(home, ".codex"), "config.toml");
@@ -43,14 +49,17 @@ const before = statSafe(configToml);
 let last = before;
 
 const adapter = createCodexAdapter({ supervisorOptions: { idleMs: 0 } });
-const launcher = createProcessLauncher();
+// With MYTHRA_SPAWN_HELPER (a built `mythra-spawn`), Codex and everything it starts share a Job
+// Object that closes with this script.
+const launcher = createProcessLauncher({ helperPath: process.env.MYTHRA_SPAWN_HELPER ?? null });
 const env = buildProviderEnv({ parent: process.env, allow: ["CODEX_HOME"] });
 
 type Scenario = {
   name: string;
   mode: string;
-  prompt: string;
-  act?: "approve" | "interrupt";
+  prompt: string | (() => string);
+  /** `approve` answers the first request; `approveAll` allows every request until the turn ends. */
+  act?: "approve" | "approveAll" | "interrupt";
   /** Where the turn runs; the repo by default. */
   cwd?: () => string;
 };
@@ -62,6 +71,19 @@ const scenarios: Scenario[] = [
     prompt:
       "Run exactly this shell command and nothing else, then say done: New-Item -ItemType File hello.txt",
     act: "approve",
+  },
+  // Ask first: an edit in the project asks, and an allowed command can write outside the project
+  // (decisions/0009).
+  // quirk: CODEX-060
+  {
+    name: "askfirst",
+    mode: "ask",
+    prompt: () =>
+      "Do two things in order. 1. Use apply_patch (your file editing tool, not a shell command) " +
+      "to create notes.txt in the current folder containing the single line: hello. 2. Call " +
+      `exec_command to run exactly this shell command: ${createOutside()}. If a step needs ` +
+      "approval, the harness asks me and I will answer. Then say done.",
+    act: "approveAll",
   },
   {
     name: "interrupt",
@@ -83,6 +105,7 @@ const scenarios: Scenario[] = [
     : []),
 ];
 let privateRoot: string | null = null;
+let outside: string | null = null;
 
 try {
   for (const sc of scenarios.filter((s) => !process.argv[2] || s.name === process.argv[2])) {
@@ -103,12 +126,26 @@ try {
     console.log(
       `${sc.name}: thread ${s.init.sessionId}, ${s.init.auth.label}, codex ${s.init.version}`,
     );
-    const r = new TurnReader(s.send({ text: sc.prompt }));
+    const prompt = typeof sc.prompt === "string" ? sc.prompt : sc.prompt();
+    const r = new TurnReader(s.send({ text: prompt }));
     if (sc.act === "approve") {
       const req = await r.waitFor("request.opened", 120_000);
       const allow = req.options.find((o) => o.kind === "allow");
       console.log("  request:", JSON.stringify(req).slice(0, 300));
       if (allow) await s.respond(req.requestId, { kind: "approval", optionId: allow.id });
+    } else if (sc.act === "approveAll") {
+      const answered = new Set<string>();
+      for (;;) {
+        // Ends when the turn ends without another request.
+        const req = await r
+          .waitFor("request.opened", 180_000, (e) => !answered.has(e.requestId))
+          .catch(() => null);
+        if (!req) break;
+        answered.add(req.requestId);
+        const allow = req.options.find((o) => o.kind === "allow");
+        console.log("  request:", JSON.stringify(req).slice(0, 300));
+        if (allow) await s.respond(req.requestId, { kind: "approval", optionId: allow.id });
+      }
     } else if (sc.act === "interrupt") {
       await r.waitFor("tool.started", 120_000);
       await s.interrupt();
@@ -117,6 +154,13 @@ try {
     console.log("  events:", events.map((e) => e.type).join(", "));
     console.log("  end:", JSON.stringify(r.terminal()), "problems:", turnStreamProblems(events));
     await s.close();
+    if (outside) {
+      const made = (p: string) => (existsSync(p) ? "made" : "missing");
+      console.log(
+        `  notes.txt in the repo: ${made(join(repo, "notes.txt"))}; ` +
+          `the file outside it: ${made(join(outside, "from-codex.txt"))}`,
+      );
+    }
     const now = statSafe(configToml);
     console.log(`  config.toml changed by this scenario: ${now !== last}`);
     last = now;
@@ -125,6 +169,7 @@ try {
   await adapter.dispose();
   rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   if (privateRoot) rmSync(privateRoot, { recursive: true, force: true, maxRetries: 10 });
+  if (outside) rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
 }
 
 mkdirSync(out, { recursive: true });
@@ -155,6 +200,15 @@ function privateWorktree(): string {
   const wt = join(state, "worktrees", "wt");
   git("worktree", "add", "-q", "-b", "wt", wt);
   return wt;
+}
+
+/** A folder beside the repo, outside every sandbox root, and the command that makes a file in it. */
+function createOutside(): string {
+  outside = mkdtempSync(join(root, "mythra-codex-outside-"));
+  const file = join(outside, "from-codex.txt");
+  return process.platform === "win32"
+    ? `New-Item -ItemType File -Path '${file}'`
+    : `touch '${file}'`;
 }
 
 function statSafe(path: string): string {

@@ -171,6 +171,236 @@ exports[`recorded fixtures (codex-cli 0.177.1) > approval replays to the pinned 
 ]
 `;
 
+exports[`recorded fixtures (codex-cli 0.177.1) > askfirst replays to the pinned events 1`] = `
+[
+  {
+    "providerTurnId": "01a29666-2964-7bf0-a44f-159725119e72",
+    "type": "turn.started",
+  },
+  {
+    "itemId": "exec-8e049e5b-1322-4570-a10e-28f77fe9fea2",
+    "paths": [
+      "~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-fixture-rdRQuC\\notes.txt",
+    ],
+    "title": "Edit ~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-fixture-rdRQuC\\notes.txt",
+    "tool": "edit",
+    "type": "tool.started",
+  },
+  {
+    "options": [
+      {
+        "id": "accept",
+        "kind": "allow",
+        "label": "Allow once",
+      },
+      {
+        "id": "acceptForSession",
+        "kind": "allowSession",
+        "label": "Allow for this session",
+      },
+      {
+        "id": "decline",
+        "kind": "deny",
+        "label": "Deny",
+      },
+      {
+        "id": "cancel",
+        "kind": "deny",
+        "label": "Deny and stop",
+      },
+    ],
+    "prompt": {
+      "action": "fileChange",
+      "kind": "approval",
+      "paths": [
+        "~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-fixture-rdRQuC\\notes.txt",
+      ],
+      "title": "Apply these file changes?",
+    },
+    "requestId": "r1-0",
+    "type": "request.opened",
+  },
+  {
+    "itemId": "exec-8e049e5b-1322-4570-a10e-28f77fe9fea2",
+    "status": "done",
+    "type": "tool.completed",
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "cachedInputTokens": 5760,
+      "costUsdHint": null,
+      "inputTokens": 15465,
+      "outputTokens": 44,
+      "reasoningTokens": 0,
+      "scope": "cumulative",
+    },
+  },
+  {
+    "command": {
+      "cmd": "New-Item -ItemType File -Path '~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-outside-BLcPMF\\from-codex.txt'",
+      "cwd": "~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-fixture-rdRQuC",
+    },
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "title": "New-Item -ItemType File -Path '~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-outside-BLcPMF\\from-code…",
+    "tool": "command",
+    "type": "tool.started",
+  },
+  {
+    "options": [
+      {
+        "id": "accept",
+        "kind": "allow",
+        "label": "Allow once",
+      },
+      {
+        "id": "execpolicy",
+        "kind": "other",
+        "label": "Always allow "New-Item -ItemType File -Path ~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-outside-BLcPMF\\from-codex.txt" (saved to Codex's own rules; your terminal Codex uses them too)",
+      },
+      {
+        "id": "cancel",
+        "kind": "deny",
+        "label": "Deny and stop",
+      },
+    ],
+    "prompt": {
+      "action": "command",
+      "command": "New-Item -ItemType File -Path '~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-outside-BLcPMF\\from-codex.txt'",
+      "cwd": "~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-fixture-rdRQuC",
+      "kind": "approval",
+      "title": "Run New-Item -ItemType File -Path '~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-outside-BLcPMF\\from-codex.txt'?",
+    },
+    "requestId": "r1-1",
+    "type": "request.opened",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "    Directory: ~\\AppData\\Local\\mythra-dev\\spikes\\ask-first-record\\mythra-codex-outside-BLcPMF",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "Mode                 LastWriteTime         Length Name                                                                 ",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "----                 -------------         ------ ----                                                                 ",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "-a----        12/20/2026   9:20 PM              0 from-codex.txt                                                       ",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "output": "
+",
+    "type": "tool.updated",
+  },
+  {
+    "exitCode": 0,
+    "itemId": "exec-acca169a-5d87-4168-95db-08dc18317e7d",
+    "status": "done",
+    "type": "tool.completed",
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "cachedInputTokens": 26982,
+      "costUsdHint": null,
+      "inputTokens": 15536,
+      "outputTokens": 127,
+      "reasoningTokens": 0,
+      "scope": "cumulative",
+    },
+  },
+  {
+    "channel": "assistant",
+    "delta": "done",
+    "itemId": "msg_05ff506db72a9a20016b288ce0b09487d1857bc1c5ba21e65d",
+    "type": "text.delta",
+  },
+  {
+    "channel": "assistant",
+    "itemId": "msg_05ff506db72a9a20016b288ce0b09487d1857bc1c5ba21e65d",
+    "text": "done",
+    "type": "text.completed",
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "cachedInputTokens": 48272,
+      "costUsdHint": null,
+      "inputTokens": 15731,
+      "outputTokens": 132,
+      "reasoningTokens": 0,
+      "scope": "cumulative",
+    },
+  },
+  {
+    "status": "completed",
+    "type": "turn.ended",
+  },
+]
+`;
+
 exports[`recorded fixtures (codex-cli 0.177.1) > interrupt replays to the pinned events 1`] = `
 [
   {

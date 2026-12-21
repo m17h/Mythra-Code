@@ -2,6 +2,7 @@
 // docs/providers/codex.md. The parser is the code the live session runs.
 import { join } from "node:path";
 import {
+  type EventOf,
   type NormalizedEvent,
   type RawFrame,
   readFixture,
@@ -12,6 +13,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { requestKey } from "./approvals.ts";
 import { typedCommand } from "./command.ts";
+import { modeSettings, PERMISSION_MODES } from "./config.ts";
 import { CodexParser } from "./parser.ts";
 import { FIXTURES_DIR } from "./testing/fake-script.ts";
 
@@ -30,7 +32,7 @@ const run = (frames: RawFrame[]) => replayFrames(frames, new CodexParser({ threa
 
 describe("recorded fixtures (codex-cli 0.177.1)", () => {
   // sandboxcwd: the command's cwd is its worktree, yet it prints `C:\`. quirk: CODEX-056
-  for (const name of ["plain", "approval", "interrupt", "sandboxcwd"]) {
+  for (const name of ["plain", "approval", "interrupt", "sandboxcwd", "askfirst"]) {
     it(`${name} replays to the pinned events`, () => {
       const events = replayFixture(
         readFixture(join(FIXTURES_DIR, `${name}.jsonl`)),
@@ -40,6 +42,47 @@ describe("recorded fixtures (codex-cli 0.177.1)", () => {
       expect(events).toMatchSnapshot();
     });
   }
+
+  // With a sandbox, Ask first's allowed command still ran in it and couldn't write outside the
+  // checkout. The recording is what the adapter sends for Ask first today: Codex asked before the
+  // edit in the project and before the command, and the allowed command made a file outside the
+  // project (decisions/0009).
+  // quirk: CODEX-060
+  it("askfirst: Ask first asks before each change, and what's allowed works outside the project", () => {
+    const fx = readFixture(join(FIXTURES_DIR, "askfirst.jsonl"));
+    const sent = (method: string) => {
+      const frame = fx.frames.find(
+        (f) => f.dir === "in" && (f.data as { method?: unknown }).method === method,
+      );
+      return (frame?.data as { params?: unknown } | undefined)?.params;
+    };
+    expect(modeSettings("ask")).toEqual({
+      approvalPolicy: "untrusted",
+      sandbox: "danger-full-access",
+    });
+    expect(PERMISSION_MODES.find((m) => m.id === "ask")?.enforcement).toBe("approvalOnly");
+    expect(sent("thread/start")).toMatchObject(modeSettings("ask"));
+    expect(sent("turn/start")).toMatchObject({
+      approvalPolicy: "untrusted",
+      sandboxPolicy: { type: "dangerFullAccess" },
+    });
+
+    const events = replayFixture(fx, new CodexParser());
+    const asked = events.flatMap((e) =>
+      e.type === "request.opened" && e.prompt.kind === "approval" ? [e.prompt.action] : [],
+    );
+    expect(asked).toEqual(["fileChange", "command"]);
+    const command = events.find(
+      (e): e is EventOf<"tool.started"> => e.type === "tool.started" && e.tool === "command",
+    );
+    expect(command?.command?.cwd).toMatch(/mythra-codex-fixture-[^\\]+$/);
+    expect(command?.command?.cmd).toMatch(
+      /^New-Item .*mythra-codex-outside-[^\\]+\\from-codex\.txt'$/,
+    );
+    expect(
+      events.find((e) => e.type === "tool.completed" && e.itemId === command?.itemId),
+    ).toMatchObject({ status: "done", exitCode: 0 });
+  });
 });
 
 describe("codex.md parser cases", () => {
